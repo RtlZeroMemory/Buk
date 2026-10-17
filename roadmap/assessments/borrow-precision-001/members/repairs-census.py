@@ -203,12 +203,31 @@ DQ13 = ("DQ-13 (routed from DIAG to REPAIRS, the exactMaterialization owner; REP
 if DQ13_KEY in rows:
     adjudicate(DQ13_KEY, 'REPAIR', DQ13,
                refs=[RP + 'dq13-take-transfer-then-look-valid.buk', RP + 'dq13-nested-take-transfer-valid.buk',
+                     RP + 'dq13-transfer-into-field-valid.buk',
                      FP + 'dq13-take-transfer-argument-conflict.buk'],
                twins=[{'caseId': FP + 'dq13-nested-take-transfer-conflict.buk', 'mechanism': 'DQ-13',
                        'distinction': 'the borrow transferred through two Take calls meets View(a) (SEM125)',
                        'reviewed': False},
                       {'caseId': FP + 'dq13-take-transfer-returned-local.buk', 'mechanism': 'DQ-13',
-                       'distinction': 'the transferred borrow of a local array is returned (SEM351)', 'reviewed': False}])
+                       'distinction': 'the transferred borrow of a local array is returned (SEM351)', 'reviewed': False},
+                      {'caseId': FP + 'dq13-transfer-into-field-conflict.buk', 'mechanism': 'DQ-13',
+                       'distinction': "the borrow transferred into a view struct's field meets View(a) (SEM125, r3 d5b)",
+                       'reviewed': False}])
+
+R5_KEY = 'internal-error/replace-return-explicit-contract-MIR062'
+R5 = ("R5 (BP-R153, REPAIR inside today's contract; MirRelationInference.replacingParameter, BP-R175): after the "
+      "CORE-INT/FINAL-INT merge the probe gave SEM358, not MIR062: the inferred relation named spare beside from as a "
+      "source of the Replace result, because BP-R175 dropped a Take parameter from that upper bound only when the "
+      "Replace was its single use, and spare is also closed in the None arm. The rule now asks whether any other use "
+      "of the parameter can reach the Replace's block (CFG reachability, reflexive); a use on a disjoint arm cannot "
+      "have put it into the referent. The probe runs 42 natively and in an oracle build in both modes; the twin that "
+      "reads spare on the path to the Replace stays SEM358 (fails closed).")
+if R5_KEY in rows:
+    adjudicate(R5_KEY, 'REPAIR', R5, refs=[RP + 'r5-replace-return-explicit-contract.buk'],
+               twins=[{'caseId': FP + 'r5-replace-spare-used-before.buk', 'mechanism': 'R5',
+                       'distinction': 'spare read on the path to the Replace (SEM358)', 'reviewed': False}])
+else:
+    report.append('absent on this branch: ' + R5_KEY)
 
 # The R4 neighbour, first carried by the coordinator (BP-R141), repaired after rev-repairs-r1 P2 (BP-R167).
 RES_KEY = 'repairs-residual/r4-wrap-outer-list-valid-SEM351'
@@ -282,7 +301,16 @@ adjudicate(RES_KEY, 'REPAIR', R4N, refs=[RES_CASE, RP + 'r4-wrap-outer-two-moved
                   {'caseId': FP + 'r4-reassigned-local-own-view.buk', 'mechanism': 'R4 neighbour',
                    'distinction': "a reassigned local's last value views Wrap's own array (SEM351)", 'reviewed': False},
                   {'caseId': FP + 'r4-local-aggregate-own-view.buk', 'mechanism': 'R4 neighbour',
-                   'distinction': "the moved local aggregate views Wrap's own array (SEM351)", 'reviewed': False}],
+                   'distinction': "the moved local aggregate views Wrap's own array (SEM351)", 'reviewed': False},
+                  {'caseId': FP + 'r4-local-two-path-stores.buk', 'mechanism': 'R4 neighbour',
+                   'distinction': "one path re-stores the local with a view of Wrap's own array (SEM351, r3 l1)",
+                   'reviewed': False},
+                  {'caseId': FP + 'r4-local-partial-overwrite-view.buk', 'mechanism': 'R4 neighbour',
+                   'distinction': "a field of the local overwritten with a view of Wrap's own array (SEM351, r3 l2)",
+                   'reviewed': False},
+                  {'caseId': FP + 'r4-local-scratch-field-overwrite.buk', 'mechanism': 'R4 neighbour',
+                   'distinction': 'a field of the local overwritten with a scratch-backed List (SEM329, r3 l8)',
+                   'reviewed': False}],
            impact='constructors returning a view beside an owner allocated in the caller storage are accepted')
 residual = rows[RES_KEY]
 residual['caseRefs'] = [ref for ref in residual['caseRefs'] if ref != RES_PROBE]

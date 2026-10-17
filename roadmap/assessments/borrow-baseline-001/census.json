@@ -27794,6 +27794,177 @@
       "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~fr1-generic-failure-payload-ke\"",
       "route": "source",
       "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-precision/dq13-transfer-into-field-conflict.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-precision/dq13-transfer-into-field-conflict.buk",
+      "variant": "retained",
+      "inputSha256": "73702c9bbe5ca799ec06abdf617e180cae794f107ebb761047e843bfba996ea2",
+      "sourceSha256": "8cb710d35bd0dfad5beaff8445bed75c96e5ff4b4d795ea5e832367d54ed6468",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~dq13-transfer-into-field-confl\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-precision/r4-local-partial-overwrite-view.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-precision/r4-local-partial-overwrite-view.buk",
+      "variant": "retained",
+      "inputSha256": "d32b392e529c76f0b07c93c4da7d170daa790a064371a09caa6ebe975fe0a97a",
+      "sourceSha256": "8be02ec6121b7b0ae26de9fe9c4408deafb60b997dd7d1aa4a75fed269db2037",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Memory"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~r4-local-partial-overwrite-vie\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-precision/r4-local-scratch-field-overwrite.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-precision/r4-local-scratch-field-overwrite.buk",
+      "variant": "retained",
+      "inputSha256": "8c358c5cc628cdf1a3b161a2f51a135aa810b4f3ff54f4a5d306ad3409d78bc7",
+      "sourceSha256": "0dc45786b1d0eb1ccfb6199bf4864eb83f45a5f9e9d61a30103daa79cf592018",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Memory"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~r4-local-scratch-field-overwri\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-precision/r4-local-two-path-stores.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-precision/r4-local-two-path-stores.buk",
+      "variant": "retained",
+      "inputSha256": "fe4ff25c4273d4d7bb1b0437133e39088f9d96130461432c2024abf35644fb7c",
+      "sourceSha256": "37705c31581a808a9c38069cea2f896cdebf1f63c37749dc5a8f8a5d64224a6d",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Memory"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~r4-local-two-path-stores\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-precision/r5-replace-spare-used-before.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-precision/r5-replace-spare-used-before.buk",
+      "variant": "retained",
+      "inputSha256": "ed45098afba3a5e2ca3bb844ee4a681d66af382efebbd5b4e69e49f4a86d134b",
+      "sourceSha256": "b5c664fffeb50114b0140be900befe3b12d51cae097911cc061a95aec84a3d0b",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~r5-replace-spare-used-before\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-precision/dq13-transfer-into-field-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-precision/dq13-transfer-into-field-valid.buk",
+      "variant": "retained",
+      "inputSha256": "b0fa5f5627838360ba9d30ed2e82458a481d4b6422584c8894b28a7d4040c2a4",
+      "sourceSha256": "9700f083f3f0477e177882c2873fda380a64d0f3a4404c29c3d174907422ee0d",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~dq13-transfer-into-field-valid\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-precision/r5-replace-return-explicit-contract.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-precision/r5-replace-return-explicit-contract.buk",
+      "variant": "retained",
+      "inputSha256": "0a7c8fe2077213c29f37a0d9806566feb4e08e0803a92281292d104c93bf23de",
+      "sourceSha256": "c3c7f8125da76215241b2d1bc410d27c13b6fb5e17b6a287f7a90dd6d76a5d41",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~r5-replace-return-explicit-con\"",
+      "route": "source",
+      "execution": null
     }
   ],
   "rows": [
@@ -30515,7 +30686,8 @@
       "caseRefs": [
         "tests/corpus/run/borrow-precision/dq13-take-transfer-then-look-valid.buk",
         "tests/corpus/run/borrow-precision/dq13-nested-take-transfer-valid.buk",
-        "tests/corpus/fail/borrow-precision/dq13-take-transfer-argument-conflict.buk"
+        "tests/corpus/fail/borrow-precision/dq13-take-transfer-argument-conflict.buk",
+        "tests/corpus/run/borrow-precision/dq13-transfer-into-field-valid.buk"
       ],
       "historicalPins": [],
       "contractArgument": null,
@@ -30530,6 +30702,12 @@
           "caseId": "tests/corpus/fail/borrow-precision/dq13-take-transfer-returned-local.buk",
           "mechanism": "BORROW-PRECISION-001 REPAIRS (BORROW-PRECISION-REPAIRS-001)",
           "distinction": "the transferred borrow of a local array is returned (SEM351)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/dq13-transfer-into-field-conflict.buk",
+          "mechanism": "BORROW-PRECISION-001 REPAIRS (BORROW-PRECISION-REPAIRS-001)",
+          "distinction": "the borrow transferred into a view struct's field meets View(a) (SEM125, r3 d5b)",
           "reviewed": false
         }
       ],
@@ -43396,7 +43574,7 @@
       "partition": "programme-owned",
       "owner": "BORROW-PRECISION-001 REPAIRS (BORROW-PRECISION-REPAIRS-001)",
       "mechanism": {
-        "verdict": "REPAIR",
+        "verdict": "unresolved",
         "reason": "R2 reclassified (BP-R148): a correct rejection, not a false one. `out = Mk()` can panic while `out` holds the List retained from the scratch region; Panic is a controlled cleanup exit, so the caller's cleanup drops it through the freed scratch allocator (storesLocalAllocation reaches only that Panic exit). The matrix verdict is now reject SEM351; the panic-free forms (in-block-nopanic-valid, read-before-valid) run 42 natively and in an oracle build on ffe430cce already; one-branch and loop twins stay SEM351. No compiler change. Record: roadmap/assessments/borrow-precision-001/members/repairs.md. Earlier reason: Historical provenance is not a newly diagnosed case; re-derive applicable contract and owner before census adjudication.",
         "trigger": "BORROW-PRECISION-001 REPAIRS (BORROW-PRECISION-REPAIRS-001)",
         "stdImpact": "none"
@@ -43581,13 +43759,13 @@
       "owner": "BORROW-PRECISION-001 REPAIRS (BORROW-PRECISION-REPAIRS-001)",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "Executed on the final integration tree a7763b7dc4d8acfb6ae102af1319f46a0ca2617a (commit 9d4f8c57fd0f7235328b55afe42f81fe37bc3426): Every executed case behaves as its oracle states. Executed: rr15b-generic-iterator-pull.buk accepted, oracle-build exit 42, native ran:42. Evidence: roadmap/assessments/borrow-closeout-001/evidence/cases.json (oracle-build snapshot, shadow-assert, + native runs). Earlier reason: BP-R157 move: the RR-15b false SEM202 is gone on this branch (T4.1 instantiated slot reading); the case runs 42 natively and in an oracle build, its write-while-held twin rr15b-pull-item-kept-across-write stays SEM202, and the known-failure mark is removed. BORROW-PRECISION-REPAIRS-001 R1: R1 (RR-15, REPAIR inside today's associated-relation contract): MirSummaryScheduler.copyForwarded reads a Change input whose template type is a bare type parameter, reached only through bounds whose exact conformances lend nothing exclusively at their associated relations, as a shared item source; the materialized body is checked against that reading. rr15b and rr15d run 42 natively and in an oracle build, in Production and shadow-assert, and source-free (BorrowRelationNativeTests). Record: roadmap/assessments/borrow-precision-001/members/repairs.md. Earlier reason: Historical provenance is not a newly diagnosed case; re-derive applicable contract and owner before census adjudication.",
-        "trigger": "BORROW-CLOSEOUT-001 CENSUS-TRIAGE",
-        "stdImpact": "none"
+        "reason": "R1 (RR-15, REPAIR inside today's associated-relation contract): MirSummaryScheduler.copyForwarded reads a Change input whose template type is a bare type parameter, reached only through bounds whose exact conformances lend nothing exclusively at their associated relations, as a shared item source; the materialized body is checked against that reading. rr15b and rr15d run 42 natively and in an oracle build, in Production and shadow-assert, and source-free (BorrowRelationNativeTests). Record: roadmap/assessments/borrow-precision-001/members/repairs.md. Earlier reason: Historical provenance is not a newly diagnosed case; re-derive applicable contract and owner before census adjudication.",
+        "trigger": "BORROW-PRECISION-001 REPAIRS (BORROW-PRECISION-REPAIRS-001)",
+        "stdImpact": "generic iterator adapters over borrowed items (Pull, FirstItem) are accepted"
       },
       "status": "open",
       "openGaps": [
-        "current-execution-in-ledger"
+        "member-review-pending"
       ],
       "observations": [],
       "shrinkage": null,
@@ -43651,13 +43829,13 @@
       "owner": "BORROW-PRECISION-001 REPAIRS (BORROW-PRECISION-REPAIRS-001)",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "Executed on the final integration tree a7763b7dc4d8acfb6ae102af1319f46a0ca2617a (commit 9d4f8c57fd0f7235328b55afe42f81fe37bc3426): Every executed case behaves as its oracle states. Executed: rr15d-generic-iterator-first-item.buk accepted, oracle-build exit 42, native ran:42. Evidence: roadmap/assessments/borrow-closeout-001/evidence/cases.json (oracle-build snapshot, shadow-assert, + native runs). Earlier reason: BP-R157 move: the RR-15d false SEM202 is gone on this branch (T4.1 instantiated slot reading); the item is read before the write, the case runs 42 natively and in an oracle build, and the known-failure mark is removed. BORROW-PRECISION-REPAIRS-001 R1: R1 (RR-15, REPAIR inside today's associated-relation contract): MirSummaryScheduler.copyForwarded reads a Change input whose template type is a bare type parameter, reached only through bounds whose exact conformances lend nothing exclusively at their associated relations, as a shared item source; the materialized body is checked against that reading. rr15b and rr15d run 42 natively and in an oracle build, in Production and shadow-assert, and source-free (BorrowRelationNativeTests). Record: roadmap/assessments/borrow-precision-001/members/repairs.md. Earlier reason: Historical provenance is not a newly diagnosed case; re-derive applicable contract and owner before census adjudication.",
-        "trigger": "BORROW-CLOSEOUT-001 CENSUS-TRIAGE",
-        "stdImpact": "none"
+        "reason": "R1 (RR-15, REPAIR inside today's associated-relation contract): MirSummaryScheduler.copyForwarded reads a Change input whose template type is a bare type parameter, reached only through bounds whose exact conformances lend nothing exclusively at their associated relations, as a shared item source; the materialized body is checked against that reading. rr15b and rr15d run 42 natively and in an oracle build, in Production and shadow-assert, and source-free (BorrowRelationNativeTests). Record: roadmap/assessments/borrow-precision-001/members/repairs.md. Earlier reason: Historical provenance is not a newly diagnosed case; re-derive applicable contract and owner before census adjudication.",
+        "trigger": "BORROW-PRECISION-001 REPAIRS (BORROW-PRECISION-REPAIRS-001)",
+        "stdImpact": "generic iterator adapters over borrowed items (Pull, FirstItem) are accepted"
       },
       "status": "open",
       "openGaps": [
-        "current-execution-in-ledger"
+        "member-review-pending"
       ],
       "observations": [],
       "shrinkage": null,
@@ -58019,7 +58197,7 @@
       "partition": "programme-owned",
       "owner": "BORROW-PRECISION-001 REPAIRS (BORROW-PRECISION-REPAIRS-001)",
       "mechanism": {
-        "verdict": "REPAIR",
+        "verdict": "unresolved",
         "reason": "R2 reclassified (BP-R148): a correct rejection, not a false one. `out = Mk()` can panic while `out` holds the List retained from the scratch region; Panic is a controlled cleanup exit, so the caller's cleanup drops it through the freed scratch allocator (storesLocalAllocation reaches only that Panic exit). The matrix verdict is now reject SEM351; the panic-free forms (in-block-nopanic-valid, read-before-valid) run 42 natively and in an oracle build on ffe430cce already; one-branch and loop twins stay SEM351. No compiler change. Record: roadmap/assessments/borrow-precision-001/members/repairs.md. Earlier reason: Historical provenance is not a newly diagnosed case; re-derive applicable contract and owner before census adjudication.",
         "trigger": "BORROW-PRECISION-001 REPAIRS (BORROW-PRECISION-REPAIRS-001)",
         "stdImpact": "none"
@@ -58523,13 +58701,13 @@
       "owner": "BORROW-PRECISION-001 REPAIRS (BORROW-PRECISION-REPAIRS-001)",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "Executed on the final integration tree a7763b7dc4d8acfb6ae102af1319f46a0ca2617a (commit 9d4f8c57fd0f7235328b55afe42f81fe37bc3426): Every executed case behaves as its oracle states. Executed: rr15b-generic-iterator-pull.buk accepted, oracle-build exit 42, native ran:42. Evidence: roadmap/assessments/borrow-closeout-001/evidence/cases.json (oracle-build snapshot, shadow-assert, + native runs). BORROW-PRECISION-REPAIRS-001 R1: R1 (RR-15, REPAIR inside today's associated-relation contract): MirSummaryScheduler.copyForwarded reads a Change input whose template type is a bare type parameter, reached only through bounds whose exact conformances lend nothing exclusively at their associated relations, as a shared item source; the materialized body is checked against that reading. rr15b and rr15d run 42 natively and in an oracle build, in Production and shadow-assert, and source-free (BorrowRelationNativeTests). Record: roadmap/assessments/borrow-precision-001/members/repairs.md. Earlier reason: Historical provenance is not a newly diagnosed case; re-derive applicable contract and owner before census adjudication.",
-        "trigger": "BORROW-CLOSEOUT-001 CENSUS-TRIAGE",
+        "reason": "R1 (RR-15, REPAIR inside today's associated-relation contract): MirSummaryScheduler.copyForwarded reads a Change input whose template type is a bare type parameter, reached only through bounds whose exact conformances lend nothing exclusively at their associated relations, as a shared item source; the materialized body is checked against that reading. rr15b and rr15d run 42 natively and in an oracle build, in Production and shadow-assert, and source-free (BorrowRelationNativeTests). Record: roadmap/assessments/borrow-precision-001/members/repairs.md. Earlier reason: Historical provenance is not a newly diagnosed case; re-derive applicable contract and owner before census adjudication.",
+        "trigger": "BORROW-PRECISION-001 REPAIRS (BORROW-PRECISION-REPAIRS-001)",
         "stdImpact": "generic iterator adapters over borrowed items (Pull, FirstItem) are accepted"
       },
       "status": "open",
       "openGaps": [
-        "current-execution-in-ledger"
+        "member-review-pending"
       ],
       "observations": [],
       "shrinkage": null,
@@ -58606,13 +58784,13 @@
       "owner": "BORROW-PRECISION-001 REPAIRS (BORROW-PRECISION-REPAIRS-001)",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "Executed on the final integration tree a7763b7dc4d8acfb6ae102af1319f46a0ca2617a (commit 9d4f8c57fd0f7235328b55afe42f81fe37bc3426): Every executed case behaves as its oracle states. Executed: rr15d-generic-iterator-first-item.buk accepted, oracle-build exit 42, native ran:42. Evidence: roadmap/assessments/borrow-closeout-001/evidence/cases.json (oracle-build snapshot, shadow-assert, + native runs). BORROW-PRECISION-REPAIRS-001 R1: R1 (RR-15, REPAIR inside today's associated-relation contract): MirSummaryScheduler.copyForwarded reads a Change input whose template type is a bare type parameter, reached only through bounds whose exact conformances lend nothing exclusively at their associated relations, as a shared item source; the materialized body is checked against that reading. rr15b and rr15d run 42 natively and in an oracle build, in Production and shadow-assert, and source-free (BorrowRelationNativeTests). Record: roadmap/assessments/borrow-precision-001/members/repairs.md. Earlier reason: Historical provenance is not a newly diagnosed case; re-derive applicable contract and owner before census adjudication.",
-        "trigger": "BORROW-CLOSEOUT-001 CENSUS-TRIAGE",
+        "reason": "R1 (RR-15, REPAIR inside today's associated-relation contract): MirSummaryScheduler.copyForwarded reads a Change input whose template type is a bare type parameter, reached only through bounds whose exact conformances lend nothing exclusively at their associated relations, as a shared item source; the materialized body is checked against that reading. rr15b and rr15d run 42 natively and in an oracle build, in Production and shadow-assert, and source-free (BorrowRelationNativeTests). Record: roadmap/assessments/borrow-precision-001/members/repairs.md. Earlier reason: Historical provenance is not a newly diagnosed case; re-derive applicable contract and owner before census adjudication.",
+        "trigger": "BORROW-PRECISION-001 REPAIRS (BORROW-PRECISION-REPAIRS-001)",
         "stdImpact": "generic iterator adapters over borrowed items (Pull, FirstItem) are accepted"
       },
       "status": "open",
       "openGaps": [
-        "current-execution-in-ledger"
+        "member-review-pending"
       ],
       "observations": [],
       "shrinkage": null,
@@ -67446,23 +67624,30 @@
       "censusKind": "internal-error",
       "rowKind": "internal-error",
       "caseRefs": [
-        "roadmap/assessments/borrow-core-001/probes/replace-return-explicit-contract-mir062.buk"
+        "roadmap/assessments/borrow-core-001/probes/replace-return-explicit-contract-mir062.buk",
+        "tests/corpus/run/borrow-precision/r5-replace-return-explicit-contract.buk"
       ],
       "historicalPins": [],
       "contractArgument": null,
-      "unsafeTwinRefs": [],
+      "unsafeTwinRefs": [
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/r5-replace-spare-used-before.buk",
+          "mechanism": "BORROW-PRECISION-001 REPAIRS (BORROW-PRECISION-REPAIRS-001)",
+          "distinction": "spare read on the path to the Replace (SEM358)",
+          "reviewed": false
+        }
+      ],
       "partition": "programme-owned",
-      "owner": "BORROW-PRECISION-001 CLOSEOUT-A",
+      "owner": "BORROW-PRECISION-001 REPAIRS (BORROW-PRECISION-REPAIRS-001)",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "internal: MIR062 invalid inferred relation summary (inference failed). BorrowExports.verifyResultContract compares a stated contract of an allocation-backed result (T2.12b, BP-R111); MirRelationInference resolves no facts for a returned `.Some(slot.Replace(take spare))`, so the comparison has no inference. Fails closed.",
-        "trigger": "BORROW-PRECISION-001 CLOSEOUT-A (MIR internal errors; re-owned by the BORROW-CORE-001 integration)",
+        "reason": "R5 (BP-R153, REPAIR inside today's contract; MirRelationInference.replacingParameter, BP-R175): after the CORE-INT/FINAL-INT merge the probe gave SEM358, not MIR062: the inferred relation named spare beside from as a source of the Replace result, because BP-R175 dropped a Take parameter from that upper bound only when the Replace was its single use, and spare is also closed in the None arm. The rule now asks whether any other use of the parameter can reach the Replace's block (CFG reachability, reflexive); a use on a disjoint arm cannot have put it into the referent. The probe runs 42 natively and in an oracle build in both modes; the twin that reads spare on the path to the Replace stays SEM358 (fails closed). Record: roadmap/assessments/borrow-precision-001/members/repairs.md. Earlier reason: internal: MIR062 invalid inferred relation summary (inference failed). BorrowExports.verifyResultContract compares a stated contract of an allocation-backed result (T2.12b, BP-R111); MirRelationInference resolves no facts for a returned `.Some(slot.Replace(take spare))`, so the comparison has no inference. Fails closed.",
+        "trigger": "BORROW-PRECISION-001 REPAIRS (BORROW-PRECISION-REPAIRS-001)",
         "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "current-execution-in-ledger",
-        "owning-mechanism-repair"
+        "member-review-pending"
       ],
       "observations": [],
       "shrinkage": null,
@@ -67755,6 +67940,24 @@
           "caseId": "tests/corpus/fail/borrow-precision/r4-local-aggregate-own-view.buk",
           "mechanism": "BORROW-PRECISION-001 REPAIRS (BORROW-PRECISION-REPAIRS-001)",
           "distinction": "the moved local aggregate views Wrap's own array (SEM351)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/r4-local-two-path-stores.buk",
+          "mechanism": "BORROW-PRECISION-001 REPAIRS (BORROW-PRECISION-REPAIRS-001)",
+          "distinction": "one path re-stores the local with a view of Wrap's own array (SEM351, r3 l1)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/r4-local-partial-overwrite-view.buk",
+          "mechanism": "BORROW-PRECISION-001 REPAIRS (BORROW-PRECISION-REPAIRS-001)",
+          "distinction": "a field of the local overwritten with a view of Wrap's own array (SEM351, r3 l2)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/r4-local-scratch-field-overwrite.buk",
+          "mechanism": "BORROW-PRECISION-001 REPAIRS (BORROW-PRECISION-REPAIRS-001)",
+          "distinction": "a field of the local overwritten with a scratch-backed List (SEM329, r3 l8)",
           "reviewed": false
         }
       ],
@@ -69752,7 +69955,7 @@
   "provisionalAccounting": {
     "meaning": "Post-performance census counters, recomputed by the ledger test on every run (the block keeps its schema name). Counts are source rows, canonical cases and open links; they are not executed diagnoses. Every row stays open unless adjudicated, and open links may later converge through reviewed canonical reconciliation.",
     "sourceRows": 618,
-    "canonicalCases": 1074,
+    "canonicalCases": 1081,
     "applicableOpenSourceRows": 454,
     "linkedOpenObligationIds": 453,
     "nonCensusSourceRows": 164,
