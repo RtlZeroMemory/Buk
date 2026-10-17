@@ -215,6 +215,11 @@ the ledger tests rerun.
 | intake | census affinity: `MirVerifierTests.fs`, which FORGERY now pins in the census, selects the ledger tests | `b2e5f7614` | integration-only, as ruled | |
 | MERGE 14 | WITNESS `fc6462628` (includes `bcc33790f`; READY evidence pending) | `2390d1228` | BorrowSolve: WITNESS's own extraction (`conflictWitness`, `witnessItem`, `ruleViolations`) is a pure refactor of the code already ported into the integrated BP-R125 split, so the integrated file was kept. `nearestLaterRead` now reads through `MirValue.readsLocal` (BorrowDiagnostics, merged as is) | |
 | MERGE 15 | CORE-INT `2e6490761` (p17 requiredVariants; `3d2c8af0c` readsContract form, BP-R165) | `e34522f9f` | none; re-pin no change | build 0 errors, grants PASS, borrow-matrix selftest PASS; focused 859/859 in both modes (below) |
+| MERGE 16 | RELATIONS `9f8b73189` (READY) | `ab54437ab` | MirSummaryScheduler, ProjectionConformanceVerify: CORE's CONFREF1 member rule (TV-3) and RELATIONS's BA11 completion become one `RelationDescriptor.refinesConformanceSlot`, called by P6 and BKI202. MirVerification: malformed (BP-R93) plus MIR019. Tests: method unions. Census: identity merge | first focused run: 3 failures, fixed in `a065d6b8f` |
+| intake | RELATIONS over CORE fixes | `a065d6b8f` | `recoverCallSources` extracted (size ceiling 152/150, no behaviour change); stale `readsContract` allowlist entry dropped; census affinity adds `check/` and `run/from-union-borrowed-case` | |
+| MERGE 17 | EXPLAIN `c4a1ae1ec` (READY) | `9c9b5941d` | MirVerification in EXPLAIN's list shape `Error [ ... ]` carrying the BP-R93 and MIR019 checks; test-affinity: both rules; perf-parity t3-7/t4-11d/t4-5 kept from CORE, to be re-captured once (BP-R128/R150) | |
+| MERGE 18 | WITNESS `df516b423` (READY; records only, WE-3) | `7c3e33e38` | none | |
+| MERGE 19 | FORGERY `65824544f` (FIXED P1 F1) | `46b128fb4` | MirVerification: FORGERY's MIR019 over every minted TypeId in the list shape | VC1 line still matches (d) MIR022 and (e) MIR064 |
 | intake | census re-pin | `ac06a883b` | BP-R77 script after merges 2-7 | |
 | intake | TRUST: VC1 line, T5.4-8 row; BKI-CLEANUP-CONTRACT-001 stub and named limit (BP-R147) | `24fa628c7` | | |
 | intake | TV-19 flips (`tv19-flip.py`), ledger pin, re-pin | `daf7d60c3` | the first focused run failed only on `soundness integration census probes retain today's outcome`: it pinned the MIR022 internal error, which TV-19 fixes on this tree | probes: see below |
@@ -300,3 +305,14 @@ BorrowRelationNativeTests is native and too heavy for a light run; it is left to
 | --- | --- | --- |
 | Production | `.buk/test-results/8551e5eb1a9946a5a48f345e436e044f/k3nig_NULLPTRXDE_2026-10-17_06_09_01_net10.0.trx` | 859/859 |
 | shadow-assert | `.buk/test-results/4f41a9c508ff4a0aa910eeb332a461ba/k3nig_NULLPTRXDE_2026-10-17_06_19_57_net10.0.trx` | 859/859 |
+
+### Focused run after merges 16-19
+
+The filter covers RELATIONS, EXPLAIN and FORGERY classes plus FactProducerGate, the ledger, BorrowParity and the
+parity goldens. Production `.buk/test-results/73e2b66e4c4a4047bea74adab20a6283/`: 1501/1540. shadow-assert
+`.buk/test-results/76e1fee4e34b4abf9fcf1833ac54ae3e/`: 1501/1540. The 39 failures are the same in both modes,
+and all are golden hashes awaiting the single BP-R150 re-capture:
+- PrimitiveParity: 37 fingerprints;
+- DenseParityTests: 1, with t3-7 rows;
+- PathologyParityTests: 1, with t4-11d rows.
+Each moved row still has to be shown identity-only or explained at the re-capture.
