@@ -1,0 +1,113 @@
+{
+  "schemaVersion": "buk.fuzz-record.v1",
+  "command": "pwsh ./tools/buk.ps1 fuzz -Control bki-relation-boundary-admission -Seed 1 -Cases 2000 -Seconds 300",
+  "head": "77cfc6e42d9707106e7e94abb03d757ebd560f6d",
+  "tree": "dff48441f9266b0232bfbe0ff115661c10d79257",
+  "trackedContentDigest": "8b4bb483ccddc4319bbe9b2a380c6d9bbf07bba2d7bc69fe266eccc783fe0b63",
+  "startedUtc": "2026-10-17T15:33:37.9494682Z",
+  "budgets": {
+    "seed": 1,
+    "cases": 2000,
+    "seconds": 300
+  },
+  "control": {
+    "name": "bki-relation-boundary-admission",
+    "kind": "fuzz",
+    "removes": "the RelationDescriptor.create admission that decodeRelation reports as BKI201",
+    "image": {
+      "patch": "tests/fuzz/controls/bki-relation-boundary-admission.patch",
+      "patchSha256": "20f54da552736dcf97bca205f369005bb32c610452d039ec8dc831d40b19e520",
+      "sourceTree": "dff48441f9266b0232bfbe0ff115661c10d79257",
+      "directory": "F:\\Buk-worktrees\\borrow-core-integration-001\\.buk\\fuzz\\images\\bki-relation-boundary-admission-595f5c46f9bdce95",
+      "compiler": "F:\\Buk-worktrees\\borrow-core-integration-001\\.buk\\fuzz\\images\\bki-relation-boundary-admission-595f5c46f9bdce95\\src\\Buk.Compiler\\bin\\Release\\net10.0\\win-x64\\bukc-host.exe",
+      "compilerSha256": "f4e92359320c6901c8529bb6a8ab50dc6b7923ab6ce4e54dedfa02b1a10b3f4d",
+      "testAssemblySha256": "b5ffe3d16ba78d19fd24dc6de3f67057f39b73535dda1dc8f7b1c0880f126588",
+      "outputDirectories": [
+        "F:\\Buk-worktrees\\borrow-core-integration-001\\.buk\\fuzz\\images\\bki-relation-boundary-admission-595f5c46f9bdce95\\src\\Buk.Compiler\\bin\\Release\\net10.0\\win-x64",
+        "F:\\Buk-worktrees\\borrow-core-integration-001\\.buk\\fuzz\\images\\bki-relation-boundary-admission-595f5c46f9bdce95\\tests\\Buk.Tests\\bin\\Release\\net10.0\\win-x64"
+      ],
+      "outputsSha256": "0fb8aa5e21991af93511d7358c976903998f9fc3c3805d5aa18276c4e39e68e0"
+    }
+  },
+  "target": "bki-relation",
+  "run": {
+    "casesBudget": 2000,
+    "completed": 1,
+    "control": "bki-relation-boundary-admission",
+    "coverage": {
+      "atom=exclusive": 2,
+      "atom=shared": 1,
+      "hostile=exclusive-beside-shared": 1
+    },
+    "findings": [
+      {
+        "case": 0,
+        "detail": "exclusive fact over e overlaps a shared fact",
+        "kind": "admitted-invalid"
+      }
+    ],
+    "firstFinding": 0,
+    "schemaVersion": "buk.fuzz-run.v1",
+    "seconds": 0.0477198,
+    "secondsBudget": 300,
+    "seed": 1,
+    "target": "bki-relation"
+  },
+  "production": {
+    "casesBudget": 1,
+    "completed": 1,
+    "control": null,
+    "coverage": {
+      "atom=exclusive": 2,
+      "atom=shared": 1,
+      "hostile=exclusive-beside-shared": 1
+    },
+    "findings": [],
+    "firstFinding": null,
+    "schemaVersion": "buk.fuzz-run.v1",
+    "seconds": 0.0306261,
+    "secondsBudget": 300,
+    "seed": 1,
+    "target": "bki-relation",
+    "genuineTwin": {
+      "counts": {
+        "damaged/refused/BKI104": 1,
+        "damaged/refused/BKI132": 2,
+        "damaged/refused/BKI201": 2,
+        "damaged/refused/BKI301": 6,
+        "damaged/refused/BKI302": 1,
+        "genuine/native-runs": 1,
+        "genuine/oracle-runs": 1,
+        "resealed/admitted": 2,
+        "resealed/family/add-row": 1,
+        "resealed/family/add-source": 3,
+        "resealed/family/drawn": 2,
+        "resealed/family/drop-row": 1,
+        "resealed/family/drop-source": 2,
+        "resealed/family/section-flip": 3,
+        "resealed/native-runs": 2,
+        "resealed/oracle-runs": 2,
+        "resealed/refused/BKI201": 6,
+        "resealed/refused/BKI223": 3,
+        "resealed/refused/SEM354": 1,
+        "resealed/violation-refused/BKI201": 6,
+        "resealed/violation-refused/BKI223": 2,
+        "resealed/violation-refused/SEM202": 3,
+        "resealed/violation-refused/SEM354": 1
+      },
+      "damagedCopies": 12,
+      "problems": [],
+      "resealedVariants": 12,
+      "schemaVersion": "buk.fuzz-genuine-twin.v1",
+      "seed": 1
+    }
+  },
+  "detection": {
+    "case": 0,
+    "kind": "admitted-invalid",
+    "detail": "exclusive fact over e overlaps a shared fact",
+    "casesBudget": 2000
+  },
+  "verdict": "detected",
+  "finishedUtc": "2026-10-17T15:36:50.9315558Z"
+}

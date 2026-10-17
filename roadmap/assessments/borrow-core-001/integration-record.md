@@ -281,8 +281,9 @@ source-path and published-artifact library modes, on `cd0eea0a5`:
 ### Numeric policy
 
 `numeric-policy -Strict` on `cd0eea0a5` (heavy wrapper): production mirWork **5,466,510** =
-origin/main 5,344,379 + SOLVER's ruled delta +122,131 (BP-R109) exactly; no other member moves
-it.
+origin/main 5,344,379 + SOLVER's ruled delta +122,131 (BP-R109) exactly; no other member merged by
+then moved it. The later soundness fixes do (solver-evidence review F3): see "Final candidate
+evidence" below (final 5,481,468).
 
 ### Interaction check against origin/main (BP-R38)
 
@@ -517,3 +518,35 @@ Production and `BUK_VERIFY=shadow-assert`:
   EXITS's adjudication over all 100 rows: no admission or conflict set changed; g10b2b keeps SEM329 and
   differs only in one LoanId number (26 to 30) and in work. DenseParity then passes
   (`.buk/int2/int3-parity3.log`).
+
+### Final candidate evidence (`77cfc6e42`, tree `dff48441`)
+
+- **Full borrow-matrix compare (BP-R157)**, `BUK_VERIFY=shadow-assert`, 3,197 cases against the stored
+  `.buk/int2/snap-base` (origin/main `6383be76b`; never a re-run of the moved base worktree),
+  `.buk/int2/snapdiff-final.txt`. 11 verdict moves, all documented:
+  - nine TOTAL-VERIFY cells, from internal-error: c33-wt-look-valid, c33-wt9-valid,
+    tv12-sf-cleanup-owner-holds-shared, tv11-sf-iterator-generic-count and (with TEMPLATE's TV-11
+    port, BP-R191) tv11-sf-iterator-generic-step accept 42; tv12b-sf-returned-committed-take accepts
+    41 (its expectation); tv11-n1b-sf-generic-step-export SEM351; tv4-sf-default-live-after-write
+    SEM202; tv4-sf-default-stated-violated SEM358 (census rows of TOTAL-VERIFY's TV-4/TV-11/TV-12 and
+    C33's wt rows);
+  - g1b fx02-n-parent-local-change and runtime-v-body-look-write-after-spawn, base tool-errors, accept 42.
+  - g10b/sf-scratch-claim-token-put-valid keeps accept 42; only its header moved (TEMPLATE re-pin).
+  - New cells (TEMPLATE, `residual/generic-replace-template-empty-contract`): g10b/sf-generic-replace-result-escape
+    SEM351 (main accepted it, wrong code), g10b/sf-assoc-item-replace-escape SEM351 and -valid 42,
+    closeout-b/sf-iterator-generic-step-scratch-escape and closeout-b/sf-default-backing-token-escape
+    SEM351. tv19-sf-generic-change-receiver-unused-binding left the matrix for a probe
+    (`internal/var-holder-field-box-get-view-MIR070`). 0 text-only moves; no undocumented move.
+- **mirWork** (`numeric-policy -Strict`, `.buk/int2/numeric-policy-final.json`): **5,481,468**, compliant.
+  Attribution: 5,466,510 (main + SOLVER, BP-R109) + 286 (EXITS BP-R160a, measured at `68af6a411`
+  and again at `27057c5bb`, so BP-R160b adds 0) + 14,672 for the soundness fixes merged after
+  `27057c5bb` together (CLOSEOUT-C BP-R176, EXITS BP-R179 and BP-R193, TEMPLATE BP-R187), not measured
+  one by one. Each is a soundness or false-rejection repair charge, not a performance change.
+- **Landing soaks and controls** (records copied to `integration-evidence/fuzz/final/`, run
+  sequentially on the heavy slots; the gate table cites them): relation 100,000 of 100,000 clean;
+  bki-relation 20,000 of 20,000 clean with the genuine twin (131 re-sealed variants admitted, 131
+  native and 131 oracle runs, 0 problems); borrow-program 500 of 500 programs (1,257 records) clean,
+  matrix exits 0. Controls all `detected`: relation-exclusive-write case 456,
+  relation-authority-liveness case 744, bki-relation-boundary-admission case 0, h08-call-access, and
+  borrow-program-exclusive-write program 112 of 200 (wrong-code, within the 36 min cap), each with a
+  clean production replay.
