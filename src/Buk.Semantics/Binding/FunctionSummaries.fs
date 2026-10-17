@@ -1544,6 +1544,8 @@ module internal FunctionSummaries =
           HandsBack: FunctionId -> bool
           // Whether a value of a type is disposition-Copy, so it cannot hold an owner.
           Copy: TypeId -> bool
+          // Whether a value of a type can carry write authority into storage it does not own.
+          WriteAuthority: TypeId -> bool
           InterfaceTarget: TypeId -> InterfaceId -> TypeId list -> FunctionId -> FunctionId option }
 
     // One walk of one Take parameter (analyzeTake, FALLIBLE-JOIN-DISPOSITION-001): each move of the
@@ -1625,15 +1627,17 @@ module internal FunctionSummaries =
             if handsBack then
                 place walk StoredSite
 
-    // Whether a call's `change` arguments include one the caller does not reach through a
-    // parameter, where the callee may keep a taken argument (BA8 retention, BP-R58); a
-    // disposition-Copy one cannot hold an owner (BP-R61).
+    // Whether a call's arguments include one the caller does not reach through a parameter
+    // where the callee may keep a taken argument (BA8 retention, BP-R58): a `change` argument
+    // that is not disposition-Copy, or an argument of any mode that carries write authority (a
+    // MutView, MutableSpan or an aggregate holding one, BP-R61). HirCallContracts and
+    // MirCallContracts read the same rule.
     let private retainsLocally (walk: OwnerWalk) values =
         values
         |> List.exists (fun (argument: BoundExpression) ->
             match ownerStep argument with
             | Changed nested -> not (walk.Sites.Copy argument.Type) && not (reachesParameter walk nested)
-            | _ -> false)
+            | _ -> walk.Sites.WriteAuthority argument.Type && not (reachesParameter walk argument))
 
     let rec private ownerExpression (walk: OwnerWalk) site (value: BoundExpression) =
         let expression = ownerExpression walk
@@ -1959,6 +1963,10 @@ module internal FunctionSummaries =
             { Direct = directDisposition
               HandsBack = handsBack
               Copy = resultCopy
+              WriteAuthority =
+                OwnershipObligations.carriesWriteAuthority
+                    (OwnershipObligations.isCopyScalar declarationState.Builtins)
+                    (TypeDefinitions.writeAuthorityShape definitionsById fixedArrays)
               InterfaceTarget = interfaceTarget }
 
         let analyzeParameter (function': BoundFunction) (parameter: BoundParameter) =

@@ -195,6 +195,73 @@ module OwnershipObligations =
         BuiltinTypeIdentity.tryParseStableKey key
         |> Option.exists (fun identity -> builtinOwnership identity = BuiltinOwnership.CopyScalar)
 
+    /// Whether a value of one type can carry write authority into storage it does not own
+    /// (carriesWriteAuthority): it is such a root, or it may hold one through these members.
+    type WriteAuthorityShape<'typeId> =
+        | WriteAuthorityRoot
+        | WriteAuthorityMembers of 'typeId list
+
+    // The builtins that write into storage they do not own.
+    let private writeAuthorityIdentities =
+        set
+            [ BuiltinTypeIdentity.MutView
+              BuiltinTypeIdentity.MutableSpan
+              BuiltinTypeIdentity.Out
+              BuiltinTypeIdentity.OutPtr
+              BuiltinTypeIdentity.MutPtr
+              BuiltinTypeIdentity.NullableMutPtr ]
+
+    /// The write-authority shape of a representation (BP-R61 retention): a mutable view, span,
+    /// out slot or mutable pointer is a root; a callable (whose environment may capture one) and
+    /// an erased value are assumed to be; an allocator, a scalar and a read-only view hold none;
+    /// any other value may hold one through its members or payloads.
+    let writeAuthorityShape callable (storedMembers: 'typeId list) representation =
+        if callable then
+            WriteAuthorityRoot
+        else
+            match representation with
+            | BuiltinRepresentation(identity, payload) ->
+                if writeAuthorityIdentities.Contains identity then
+                    WriteAuthorityRoot
+                elif identity = BuiltinTypeIdentity.Allocator then
+                    WriteAuthorityMembers []
+                else
+                    match builtinOwnership identity with
+                    | BuiltinOwnership.CopyScalar
+                    | BuiltinOwnership.CopyView -> WriteAuthorityMembers []
+                    | BuiltinOwnership.ErasedInterface -> WriteAuthorityRoot
+                    | BuiltinOwnership.WriteToken
+                    | BuiltinOwnership.MoveOnlyValue
+                    | BuiltinOwnership.StorageOwner
+                    | BuiltinOwnership.SharedClaim
+                    | BuiltinOwnership.InlineCollection
+                    | BuiltinOwnership.InlineIterator -> WriteAuthorityMembers payload
+            | ErasedRepresentation -> WriteAuthorityRoot
+            | OpaqueRepresentation representation -> WriteAuthorityMembers [ representation ]
+            | DeclaredRepresentation -> WriteAuthorityMembers storedMembers
+
+    /// Whether a value of `root` can carry write authority into storage it does not own, so a
+    /// callee receiving it beside a taken owner may store the owner there (BP-R61: a MutView,
+    /// MutableSpan or an aggregate holding one, passed by Look or Take). A type without a shape
+    /// (a generic parameter, an unknown type) is assumed to carry one. The binder, HIR and MIR
+    /// retention rules read this one walk (FunctionSummaries, HirCallContracts, MirCallContracts).
+    let carriesWriteAuthority isCopyScalar (tryShape: 'typeId -> WriteAuthorityShape<'typeId> option) (root: 'typeId) =
+        let visited = HashSet<'typeId>()
+        let pending = Stack<'typeId>()
+        pending.Push root
+        let mutable found = false
+
+        while not found && pending.Count > 0 do
+            let typeId = pending.Pop()
+
+            if visited.Add typeId && not (isCopyScalar typeId) then
+                match tryShape typeId with
+                | Some(WriteAuthorityMembers members) -> members |> List.iter pending.Push
+                | Some WriteAuthorityRoot
+                | None -> found <- true
+
+        found
+
     /// The Copy shape of a representation. Declared types use their root flags and
     /// stored members; builtins use the table, whatever flags their definition carries.
     let copyShape moveOnlyRoot mustDropRoot (storedMembers: 'typeId list) representation =
@@ -328,6 +395,11 @@ module OwnershipObligations =
     let semanticCopyShape (definition: SemanticTypeDefinition) =
         semanticRepresentation definition.Kind definition.InlineOpaque
         |> copyShape definition.MoveOnlyRoot definition.MustDropRoot (semanticStoredMembers definition)
+
+    /// The write-authority shape of a binder definition (carriesWriteAuthority).
+    let semanticWriteAuthorityShape (definition: SemanticTypeDefinition) =
+        semanticRepresentation definition.Kind definition.InlineOpaque
+        |> writeAuthorityShape definition.Kind.IsCallableType (semanticStoredMembers definition)
 
     /// The cleanup shape of a binder definition.
     let semanticCleanupShape (definition: SemanticTypeDefinition) =

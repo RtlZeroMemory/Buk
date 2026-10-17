@@ -151,6 +151,25 @@ module internal MirCallContracts =
 
         let dispositionCopy = MirFacts.summaryDispositionCopy input
 
+        // Whether a value of a type can carry write authority into storage it does not own
+        // (OwnershipObligations.carriesWriteAuthority, the binder's FunctionSummaries twin).
+        let writeAuthority =
+            OwnershipObligations.carriesWriteAuthority (OwnershipObligations.isCopyScalar builtins) (fun typeId ->
+                match Map.tryFind typeId typeDefinitions with
+                | Some definition -> Some(MirFacts.writeAuthorityShape definition)
+                | None ->
+                    Map.tryFind typeId fixedArrays
+                    |> Option.map (fun array -> OwnershipObligations.WriteAuthorityMembers [ array.ElementTypeId ]))
+
+        // The local an argument is rooted at: its place, or the local it moves out.
+        let rec passedRoot (value: MirValue) =
+            MirValue.argumentWindowRoot value
+            |> Option.orElseWith (fun () -> BorrowForms.movedLocal value)
+            |> Option.orElseWith (fun () ->
+                match BorrowForms.passing value with
+                | ValuePassing.PassedArgument(_, _, _, _, nested) -> passedRoot nested
+                | ValuePassing.NoPassingForm -> None)
+
         let importedCleanup = MirFacts.importedCleanup builtins importedFunctionsById
 
         let functionRelations =
@@ -271,6 +290,9 @@ module internal MirCallContracts =
             // a taken owner in that local storage (BA8 retention, read from the call site; BP-R58):
             // the call is not the owner's disposition, as FunctionSummaries.ownerArguments reads it. A
             // disposition-Copy Change argument cannot hold the owner (BP-R61).
+            //
+            // An argument of any mode that carries write authority (a MutView, MutableSpan or an
+            // aggregate holding one) and is not rooted at a parameter may also keep it (BP-R61).
             let retainedLocally (values: MirValue list) =
                 values
                 |> List.exists (fun value ->
@@ -278,7 +300,9 @@ module internal MirCallContracts =
                     | Some root ->
                         not (dispositionCopy value.Type)
                         && not (root |> Option.exists parameterLocals.Contains)
-                    | None -> false)
+                    | None ->
+                        writeAuthority value.Type
+                        && not (passedRoot value |> Option.exists parameterLocals.Contains))
 
             // The owner passed as a direct `take` argument at `index`: the callee's disposition, or its
             // published failure dispositions, unless it may hand the owner back or keep it locally.
