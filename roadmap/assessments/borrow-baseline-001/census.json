@@ -27502,8 +27502,7 @@
       "censusKind": "false-rejection",
       "rowKind": "documentary",
       "caseRefs": [
-        "tests/borrow-matrix/g2b2/rr15b-generic-iterator-pull.buk",
-        "tests/borrow-matrix/g2b2/rr15b-pull-item-kept-across-write.buk"
+        "tests/borrow-matrix/g2b2/rr15b-generic-iterator-pull.buk"
       ],
       "historicalPins": [],
       "contractArgument": null,

@@ -258,8 +258,7 @@ OPTIONAL = {
         'BP-R157 move: the RR-15b false SEM202 is gone on this branch (T4.1 instantiated slot reading); the case runs '
         '42 natively and in an oracle build, its write-while-held twin rr15b-pull-item-kept-across-write stays '
         'SEM202, and the known-failure mark is removed.',
-        ['tests/borrow-matrix/g2b2/rr15b-generic-iterator-pull.buk',
-         'tests/borrow-matrix/g2b2/rr15b-pull-item-kept-across-write.buk']),
+        ['tests/borrow-matrix/g2b2/rr15b-generic-iterator-pull.buk']),
     'live-matrix-mark/tests/borrow-matrix/g2b2/rr15d-generic-iterator-first-item.buk': (
         'REPAIR',
         'BP-R157 move: the RR-15d false SEM202 is gone on this branch (T4.1 instantiated slot reading); the item is '
