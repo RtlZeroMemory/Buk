@@ -27,4 +27,3 @@ export func Work(change cell: Cell): i32
     Reset(change cell);
     return cell.Value;
 }
-
