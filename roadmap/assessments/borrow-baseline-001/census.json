@@ -12514,8 +12514,8 @@
       "kind": "file",
       "path": "tests/corpus/fail/borrow-core/bp-r199-v4-const-beside-put-call.buk",
       "variant": "retained",
-      "inputSha256": "4e75aed935f08e0ac9bee5dae2251abcae3528db19e579f259287ec2205a8ecb",
-      "sourceSha256": "7deddef2b98276ddb61a5e0ae71b725c80b932b4814a11be4c8867787ffbaa03",
+      "inputSha256": "86a029b0a0b434d64333874ed11903616b61991b4a3c6c8ccc67abbcdeac6eb6",
+      "sourceSha256": "45c4b4fcdaae99ad96b9971fda7f6d8ce036320f46addff3189cc9e846c12e66",
       "header": {
         "stage": null,
         "deps": [

@@ -1,6 +1,7 @@
 // corpus: fail
 // deps: Std.Kernel, Std.Memory
-// expect-error: SEM202 @ 18:5
+// expect-error: SEM202 @ 19:5
+// expect-error: SEM202 @ 19:5
 // BP-R199 main miscompile pin (rev-repairs-1 v4-const-beside-put-call): a call sequenced inside a terminator operand (a constant left operand)
 // retains its argument into a Change argument; the retention now holds whatever terminator consumes the result.
 module Main;
