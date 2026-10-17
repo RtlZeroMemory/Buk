@@ -2750,7 +2750,8 @@ module internal MirRelationInference =
                 match exit, block.Terminator with
                 | ResultExit, Some(MirReturn value)
                 | FailureExit, Some(MirFail value) -> Some(block, value)
-                | _ -> None)
+                | ResultExit, _
+                | FailureExit, _ -> None)
 
         if
             inferenceDiverged
@@ -2959,7 +2960,7 @@ module internal MirRelationInference =
         (function': MirFunction)
         =
         match function'.FailureType with
-        | Some _ ->
+        | Some failureType ->
             let blocks =
                 function'.Blocks |> mapWithWork checkWork (fun block -> block.Id, block)
 
@@ -2979,15 +2980,32 @@ module internal MirRelationInference =
                     blocks
             with
             | Ok(Some facts) ->
-                // Only the kinds a failure fact admits; any other inferred fact is dropped, so
-                // the export check (which compares each fail exit with the stated facts) rejects
-                // a payload whose dependencies it would have described.
+                // Only the borrow facts: a payload path that holds a view (a borrow, an exclusive
+                // borrow, or the transfer of a view). A payload that holds no view keeps today's
+                // reading (its allocation backing is checked at the exit, G10B), and any other
+                // fact is dropped, so the export check rejects a payload whose dependencies it
+                // would have described (fail closed).
+                let holdsView (target: BoundaryPlace) =
+                    MirRelationCatalog.boundaryTypeAt checkWork typeDefinitions failureType target.Path
+                    |> Option.exists catalog.ViewTypes.Contains
+
                 facts
                 |> List.filter (function
-                    | SharedBorrow({ Root = ResultRoot }, _)
-                    | ExclusiveBorrow({ Root = ResultRoot }, _)
-                    | BackedBy({ Root = ResultRoot }, _) -> true
-                    | _ -> false)
+                    | SharedBorrow({ Root = ResultRoot } as target, _)
+                    | ExclusiveBorrow({ Root = ResultRoot } as target, _)
+                    | BackedBy({ Root = ResultRoot } as target, _) -> holdsView target
+                    | Owned _
+                    | SharedBorrow _
+                    | ExclusiveBorrow _
+                    | BackedBy _
+                    | InvalidatedBy _
+                    | RetainedUntil _
+                    | GenerationBound _
+                    | PriorBackedBy _
+                    | Disjoint _
+                    | NoSuspendWhileLive _
+                    | CrossingRequirement _
+                    | FailureRelation _ -> false)
                 |> List.map FailureRelation
             | Ok None
             | Error _ -> []
