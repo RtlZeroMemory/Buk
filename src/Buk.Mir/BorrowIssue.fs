@@ -477,7 +477,10 @@ module internal BorrowIssue =
                 | MirCall _
                 | MirInterfaceCall _
                 | MirCallableCall _ -> results projections value
-                | MirBinary(operand, MirFixedArrayIntoIter, _) -> viewed projections operand
+                // A consuming iterator holds its source's elements (a List's or SmallList's
+                // IntoIter takes over the container), so its element places are the source's.
+                | MirBinary(operand, MirFixedArrayIntoIter, _)
+                | MirUnary((MirListIntoIter | MirSmallListIntoIter), operand) -> viewed projections operand
                 | MirBinary(receiver, MirSmallListRemove, _)
                 | MirUnary(MirListNext, receiver) -> consumed projections receiver
                 | MirUnary _
@@ -1177,7 +1180,6 @@ module internal BorrowIssue =
 
         let issue =
             { Loan = loan
-              Origin = OriginId.create (LoanId.value loan)
               Place = source
               Kind = kind
               Point = issuePoint }
@@ -1469,7 +1471,6 @@ module internal BorrowIssue =
                             issues.Add(
                                 { child with
                                     Loan = loan
-                                    Origin = OriginId.create (LoanId.value loan)
                                     Point = issuePoint },
                                 ResizeArray
                                     [ { target with
@@ -1519,7 +1520,6 @@ module internal BorrowIssue =
 
         issues.Add(
             { Loan = loan
-              Origin = OriginId.create (LoanId.value loan)
               Place = source
               Kind = kind
               Point = issuePoint },
@@ -1602,7 +1602,6 @@ module internal BorrowIssue =
 
                 issues.Add(
                     { Loan = loan
-                      Origin = OriginId.create (LoanId.value loan)
                       Place = source
                       Kind = ExclusiveLoan
                       Point = issuePoint },
@@ -1885,6 +1884,17 @@ module internal BorrowIssue =
 
         handledPartitionNext
 
+    // Whether a compiler-known view's operand is static data, through nested views and
+    // passes: a string literal or a code address, which needs no caller-owned place.
+    let rec private staticViewOperand typeDefinitions (operand: MirValue) =
+        MirValue.isStaticConstant operand
+        || match operand.Kind with
+           | MirPass(_, _, _, _, nested)
+           | MirTransfer(_, _, nested) -> staticViewOperand typeDefinitions nested
+           | _ ->
+               compilerKnownLoan typeDefinitions operand
+               |> Option.exists (fun (nested, _, _) -> staticViewOperand typeDefinitions nested)
+
     // The loans of one recovered compiler-known view, for its selected carrier.
     let private issueCompilerKnownLoans
         (context: LoanIssueContext)
@@ -1925,6 +1935,9 @@ module internal BorrowIssue =
                  |> Option.map (LoanCarrier.at storedIn))
             with
             | Some _, Some carrier when rawPointer && not (carriesRawPointer context carrier) -> ()
+            // A view of static data (a string literal's bytes, BorrowCalls.staticBoundary's
+            // rule) is backed by storage that outlives every local: it borrows no place.
+            | None, _ when staticViewOperand typeDefinitions operand -> ()
             | Some source, Some carrier ->
                 for kind in kinds do
                     let loan = LoanId.create state.NextLoan
@@ -1932,7 +1945,6 @@ module internal BorrowIssue =
 
                     issues.Add(
                         { Loan = loan
-                          Origin = OriginId.create (LoanId.value loan)
                           Place = source
                           Kind = kind
                           Point = issuePoint },
@@ -2072,7 +2084,6 @@ module internal BorrowIssue =
         state.Issues.Add(
             { guard with
                 Loan = loan
-                Origin = OriginId.create (LoanId.value loan)
                 Point = descriptor.IssuePoint },
             ResizeArray [ descriptor.Carrier ]
         )
@@ -2197,7 +2208,6 @@ module internal BorrowIssue =
 
             state.Issues.Add(
                 { Loan = guard
-                  Origin = OriginId.create (LoanId.value guard)
                   Place = carrier
                   Kind = SharedLoan
                   Point = point },
@@ -2276,7 +2286,6 @@ module internal BorrowIssue =
 
                     issues.Add(
                         { Loan = loan
-                          Origin = OriginId.create (LoanId.value loan)
                           Place = source
                           Kind = kind
                           Point = afterPoint.Value },
@@ -2692,7 +2701,6 @@ module internal BorrowIssue =
 
                 context.State.Issues.Add(
                     { Loan = loan
-                      Origin = OriginId.create (LoanId.value loan)
                       Place = { Root = owner; Projections = [] }
                       Kind = BackingLoan
                       Point = issuePoint },

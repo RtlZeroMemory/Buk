@@ -191,5 +191,10 @@
     <Compile Include="MirQueryFamilyTests.fs" />
     <Compile Include="BodyReuseParityTests.fs" />
     <Compile Include="HostTests.fs" />
+    <Compile Include="FuzzCore.fs" />
+    <Compile Include="FuzzReference.fs" />
+    <Compile Include="FuzzRelation.fs" />
+    <Compile Include="FuzzBki.fs" />
+    <Compile Include="FuzzTests.fs" />
   </ItemGroup>
 </Project>

@@ -706,7 +706,6 @@ export func Main(): i32
                 [ { Point = point accessPoint
                     Place = place
                     Kind = if writes then WriteAccess else ReadAccess } ]
-              DisjointPlaces = []
               AffineFacts = []
               DisjointLoans = []
               SameAuthorityLoans = []
@@ -718,30 +717,23 @@ export func Main(): i32
               CrossingDemands = []
               SuspensionResumePolicy = SameExecutionContextSameNativeThread
               SuspensionDemands = []
-              Backings = []
-              PlaceBackings = []
-              Invalidations = []
-              RegionChildren = []
-              Marks = []
-              BackingsAfterMarks = []
-              Rewinds = []
               SyntheticPoints = Set.empty }
 
-        Assert.Equal(accepted, (Relations.solve input).Errors.IsEmpty)
+        Assert.Equal(accepted, (RelationSolve.admitted input).Errors.IsEmpty)
 
         let afterKill =
             { input with
                 Accesses = []
                 LoanUses = [ loan, point 3 ] }
 
-        Assert.False((Relations.solve afterKill).Errors.IsEmpty)
+        Assert.False((RelationSolve.admitted afterKill).Errors.IsEmpty)
 
         let killedActivation =
             { input with
                 Accesses = []
                 LoanKills = [ loan, point 1 ] }
 
-        Assert.False((Relations.solve killedActivation).Errors.IsEmpty)
+        Assert.False((RelationSolve.admitted killedActivation).Errors.IsEmpty)
 
     [<Theory; Trait("Category", "Native"); Trait("Category", "BorrowCore")>]
     [<InlineData("values[0] = values[0] + 1;")>]

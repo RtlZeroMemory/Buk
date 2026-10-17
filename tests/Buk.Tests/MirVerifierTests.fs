@@ -7060,6 +7060,78 @@ export func Main(): i32 { return GetDisjointMut() catch { _ => 0, }; }"""
 
         Assert.True(Pipeline.tryAdmitUnchecked builtins invalidRecursive |> Result.isError)
 
+    // VERIFIER-CONFORMANCE-EMPTY-SLOT-001 tripwire: the verifier's conformance invariant reads
+    // an empty slot (a Self result) with CONFREF1's one member rule. A member whose relations
+    // were forged past P6 to back its result by the receiver is MIR027; an Owned fact is the
+    // carve-out every route admits, and the genuine member stays admitted.
+    [<Theory; InlineData("genuine"); InlineData("owned"); InlineData("backed"); Trait("Category", "MIR")>]
+    member _.``MIR conformance invariant compares an empty slot reading with the Owned carve-out``(scenario: string) =
+        let source =
+            "module Main; struct Cell { State: i32; } interface Duplicate { func Again(self): Self; } conform Cell to Duplicate { func Again(self): Cell { return Cell { State: self.State }; } } export func Main(): i32 { return Cell { State: 42 }.Again().State; }"
+
+        let bound = Helpers.bind source |> Helpers.get
+        let builtins = Helpers.builtins bound.Module.Context
+        let verified = Hir.lower bound |> Hir.verify builtins |> Helpers.get
+
+        let forge (body: UncheckedMir) =
+            let conformance = Assert.Single(body.Conformances)
+            let slot = Assert.Single(conformance.MethodBindings)
+
+            let method' =
+                body.Interfaces
+                |> List.collect _.Methods
+                |> List.find (fun method' -> method'.FunctionId = slot.Slot)
+
+            Assert.Empty(RelationDescriptor.relations method'.Relations)
+
+            let result = { Root = ResultRoot; Path = [] }
+
+            let relations =
+                match scenario with
+                | "owned" -> Some [ Owned result ]
+                | "backed" ->
+                    Some
+                        [ BackedBy(
+                              { result with Path = [ "State" ] },
+                              [ { Root = ReceiverRoot
+                                  Path = [ "State" ] } ]
+                          ) ]
+                | _ -> None
+
+            match relations with
+            | None -> body
+            | Some relations ->
+                let forged = RelationDescriptor.create relations |> Helpers.get
+
+                { body with
+                    Functions =
+                        body.Functions
+                        |> List.map (fun function' ->
+                            if function'.FunctionId = slot.Target then
+                                { function' with Relations = forged }
+                            else
+                                function') }
+
+        // The structural verifier alone (P6 is bypassed): the body as admission received it.
+        let mutable captured = None
+
+        Pipeline.tryAdmitSemanticGenericUnchecked
+            (fun body ->
+                captured <- Some body
+                body)
+            (Pipeline.lower builtins verified)
+        |> Helpers.get
+
+        match
+            MirVerification.verifyUnchecked SemanticGeneric builtins Map.empty Map.empty (forge captured.Value),
+            scenario
+        with
+        | Ok _, ("genuine" | "owned") -> ()
+        | Error problem, ("genuine" | "owned") ->
+            failwith $"{scenario} empty-slot member was rejected: {MirRejection.message problem}"
+        | Error problem, _ -> Assert.Contains("MIR027", MirRejection.message problem)
+        | Ok _, _ -> failwith "a member backing its result by the receiver refined an empty slot"
+
     // A conformance member of a generic interface method is a template whose
     // parameters are the conformance parameters followed by the member's own
     // method parameters. The verifier maps the slot's method parameters onto

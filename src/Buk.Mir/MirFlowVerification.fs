@@ -1052,6 +1052,7 @@ module internal MirFlowVerification =
 
                 let boundaryProblem, boundaryWitnesses =
                     verifyBoundaryLoansObserved
+                        checkWork
                         context.BorrowReads.Contract
                         context.BorrowReads.Body
                         context.BoundaryLoans.Value

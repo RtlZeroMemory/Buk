@@ -1,0 +1,50 @@
+// TV-10 (BP-R22) valid twin of probe v6: a MustDrop holder built inside a scratch block from a Shared
+// allocated outside it leaves the block with no scratch backing and runs. The escaping form (the
+// Shared allocated in the scratch region) is SEM351 under SCRATCH-CLAIM-CONTAINER-ESCAPE-001.
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+module Main;
+import Std.Kernel.{Discharge};
+struct State { Value: i32; }
+@must_drop struct Resource
+{
+    State: Shared[State];
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap] { self.State.Release(); return; }
+}
+enum ResourcePolicy { Active }
+conform ResourcePolicy to Discharge[Resource]
+{
+    func Discharge(take value: Resource) [noalloc, no_panic, no_trap] { value.Close(); return; }
+}
+struct Resources
+{
+    Remaining: i32;
+    State: Shared[State];
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap] { self.State.Release(); return; }
+    func Create(take state: Shared[State]): Resources { return Resources { Remaining: 2, State: take state }; }
+    func Next(change self): Option[Resource]
+    {
+        if self.Remaining <= 0 { return .None; }
+        self.Remaining = self.Remaining - 1;
+        return .Some(Resource { State: self.State.Retain() });
+    }
+    func One(change self): Resource { return Resource { State: self.State.Retain() }; }
+}
+@must_drop struct Holder { Value: Resource; @cleanup func Close(take self) [noalloc, no_panic, no_trap] { self.Value.Close(); return; } }
+func Run(using policy: ResourcePolicy, in storage: Allocator): Holder fails AllocError
+{
+    scratch 256 as temp
+    {
+        use state = try Shared[State].Create(State { Value: 40 });
+        use source = Resources.Create(take state.Retain());
+        use holder = Holder { Value: source.One() };
+        return take holder;
+    }
+}
+export func Main(in storage: Allocator): i32
+{
+    let policy = ResourcePolicy.Active;
+    use items = Run(policy: policy) catch { _ => trap, };
+    return 42;
+}

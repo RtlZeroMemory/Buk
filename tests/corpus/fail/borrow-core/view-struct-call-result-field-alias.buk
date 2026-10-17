@@ -1,0 +1,9 @@
+// corpus: fail
+// expect-error: SEM202 @ 9:119
+// BP-R113 twin: reading the source while the moved descriptor lives stays SEM202.
+module Main;
+view struct Pair { A: Span[u8]; B: MutableSpan[u8]; }
+struct Impl { Arr: [u8; 2]; }
+func Make(change s: Impl, a: Span[u8]): Pair { return Pair { A: a, B: s.Arr.AsMutableSpan() }; }
+func Leaf(change s: Impl, a: Span[u8]): MutableSpan[u8] { return Make(change s, a).B; }
+export func Main(): i32 { var x: [u8; 2] = [42; 2]; var i = Impl { Arr: [1; 2] }; var r = Leaf(change i, x.AsSpan()); let k = i32.From(i.Arr[0]); r[0] = 2; return k + 41; }

@@ -1,0 +1,28 @@
+// TEMPLATE-SUSPENSION-FACTS-001 (BA12, ruling BP-R13): a lock guard of a concrete type kept
+// live across an await in a generic function is a type-independent suspension fact, so the
+// unapplied template is rejected at the template (it was accepted before: only applications
+// carried suspension demands, R35(2)).
+// corpus: fail
+// deps: Std.Kernel, Std.Runtime, Std.Sync
+// expect-error: SEM349 @ 20:5
+module Main;
+
+import Std.Runtime.{Operation};
+import Std.Sync.{MutexGuard};
+
+struct Cell
+{
+    Value: i32;
+}
+
+func Cross[T](take guard: MutexGuard[Cell], take operation: Operation[i32], value: T): i32
+{
+    let marker = await operation.Await();
+    guard.Release();
+    return 42 + marker;
+}
+
+export func Main(): i32
+{
+    return 42;
+}

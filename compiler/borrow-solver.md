@@ -279,9 +279,9 @@ mutable items. It does not introduce another iterator protocol.
 ## Baseline fixed-point semantics
 
 Reachability propagates liveness over CFG edges until a kill; subset propagates
-loan containment; overlap plus live active/reserved loans derives conflicts;
-region-child/backing close transitively; ancestor/generation invalidation
-conflicts with live dependents. Obligation transfer removes the source carrier
+loan containment; overlap plus live active/reserved loans derives conflicts.
+The region, generation, mark and rewind relations above are design: the solver
+does not implement them (see "Implemented solver input"). Obligation transfer removes the source carrier
 and adds the target at that point. Invocation completion kills a reborrow unless
 returned backing carries it.
 
@@ -342,8 +342,46 @@ exclusive, and overlapping reservation; compatible shared reads may occur until
 activation. Successful call entry activates. Failed argument evaluation does
 not.
 
-Rewind invalidates exactly backing after the mark and descendant backing; reset
-advances generation and invalidates prior marks, children, and descendants.
+**Implemented solver input (BORROW-CORE-001 T2.5, decision FN4).**
+`Relations.solve` reads points, edges, loans, uses, kills, Change reservations,
+accesses, affine facts, disjoint loan pairs, same-authority pairs, shared strong
+claims with their backings and releases, loan carriers, crossing evidence and
+demands, suspension demands and the synthetic points. The region backing,
+generation invalidation, arena mark, rewind and raw place-disjointness inputs
+had no production producer and were deleted with their validation and error
+cases, as was the loan origin wrapper, which always equalled the loan. Kept: the
+boundary atoms `GenerationBound` and `InvalidatedBy`, the `GenerationBoundLoan`
+kind and the `ResetAccess` and `RewindAccess` kinds, which the boundary-event
+route of `BorrowCalls` can produce. `GenerationBoundLoan`'s one dedicated
+conflict is with `ResetAccess`, which no current producer mints. A reset or
+rewind at the boundary conflicts with live shared, exclusive and backing loans
+and with its own invalidation and retention kinds; arena-generation reasoning
+beyond that is design, not implemented.
+
+**Write-through authority (BORROW-CORE-001 T2.2, C05).** A write through a
+carrier (`WriteThroughAccess`) is authorized by the carrier's exclusive
+authority, the written loan itself or an established alias of it
+(`SameAuthorityLoans`), only while that authority holds at the write: a Change
+reservation only while active, never while merely reserved or at its own kill
+(C07); an ordinary loan while live there, or when it is used at the write's own
+point, whose uses precede its kill (C06). A dead alias authorizes nothing.
+
+**Budgets and metering (T2.6, T2.7; C08 to C11).** `Relations.solve` admits at
+most 32,768 points, 131,072 edges, 2,097,152 input facts and 2,097,152 retained
+facts (points times loans, reservations and shared claims), and 8,388,608 units
+of worklist work; a value equal to its limit is admitted. A crossing is a typed
+refusal, `RelationCapacity` (limit, maximum, observed), never an exception.
+`BorrowSolve` raises it once as the request's capacity outcome
+(`QueryCapacity` with key `borrow-relations` and a `CapacityLocation`: the
+function's stable key and its source offset), which every route reports as
+exit 4 (`CompilationCapacity`). The solve's `Work`, its worklist operations plus
+the 64-bit words of its dense point-set operations, is charged to the function's
+mir-work through the verifier's work check, one unit per `RelationWorkUnit`.
+
+**Identities (T2.1, C04).** A loan id that occurs twice, in `Loans`,
+`ChangeReservations` or across both, is a `DuplicateLoan`; such an id has no
+kind or live set and takes part in no conflict. No input identity makes the
+solver throw.
 
 An operation's loans/backing remain live through cancel request and terminal
 completion until `operation_drained_at`. Cancellation request never proves

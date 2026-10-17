@@ -86,6 +86,53 @@ module internal BorrowCalls =
                 appliedAccessSummary false method'.AccessSummary)
         | _ -> None
 
+    // A slot whose relations apply an associated relation (`applies(Self.R, result, self)`)
+    // that no exact conformance selects: its call has no relations until a type argument
+    // fixes the conformance (effectiveInterfaceRelations reads None).
+    let private appliesUnselectedAssociated (context: BorrowBoundaryFacts) subject interfaceId interfaceArguments slot =
+        match Map.tryFind slot context.Calls.InterfaceMethods with
+        | Some(owner, _, method') when owner = interfaceId && not method'.RelationApplications.IsEmpty ->
+            match
+                selectExactConformance
+                    context.Constructors
+                    context.TypeApplications
+                    context.Calls.Definitions
+                    context.FixedArrays
+                    context.Conformances
+                    subject
+                    interfaceId
+                    interfaceArguments
+            with
+            | ExactConformance _ -> false
+            | NoExactConformance
+            | AmbiguousExactConformance -> true
+        | _ -> false
+
+    /// Whether a body calls an interface slot whose relations depend on an associated
+    /// relation no exact conformance selects (a template's `Self.R`, as in a default body
+    /// that returns `self.Get()` of a lending slot). Such a body's result relation depends on
+    /// its type arguments, so each application's body is checked against the contract its
+    /// application completes (BorrowExports.verifyResultContract,
+    /// FORWARDED-LENDING-DEFAULT-ICE-001).
+    let internal callsUnselectedAssociatedRelation (context: BorrowBoundaryFacts) (function': MirFunction) =
+        let applies call =
+            match call with
+            | ValueCall.InterfaceCall(subject, interfaceId, target, _, interfaceArguments) ->
+                appliesUnselectedAssociated context subject interfaceId interfaceArguments target
+            | ValueCall.DirectCall _
+            | ValueCall.CallableCall _
+            | ValueCall.ScopeCall _
+            | ValueCall.InvokedCall _
+            | ValueCall.NotACall -> false
+
+        let rec valueCalls (value: MirValue) =
+            applies (BorrowForms.call value)
+            || (MirValue.children value |> List.exists valueCalls)
+
+        (function'.Blocks
+         |> List.exists (fun block -> block.Terminator |> Option.exists (BorrowForms.terminatorCall >> applies)))
+        || (MirFacts.functionValues function' |> List.exists valueCalls)
+
     // MIR lists a call's arguments in evaluation order, each pass naming its parameter
     // (an `in` destination is evaluated last wherever its parameter is declared). Every
     // boundary fact (modes, relations, access summaries, parameter roles) indexes the
@@ -321,22 +368,13 @@ module internal BorrowCalls =
 
     // One total terminator owner supplies both callable relations and the separate
     // constructor-storage relation. Initializers keep the callback as the call while
-    // the constructor backing stays indexed by the constructor's own arguments.
-    let private deriveTerminatorCallReadings (context: BorrowBoundaryFacts) =
-        function
-        | Some(MirInvoke(target, arguments, _, _))
-        | Some(MirInvokeNoPanic(target, arguments, _))
-        | Some(MirInvokePanic(target, arguments, _, _))
-        | Some(MirInvokeFailurePanic(target, arguments, _, _, _)) -> callable context.Calls target arguments, None
-        | Some(MirInterfaceInvoke(subject, interfaceId, target, arguments, _, _, interfaceArguments))
-        | Some(MirInterfaceInvokeNoPanic(subject, interfaceId, target, arguments, _, interfaceArguments))
-        | Some(MirInterfaceInvokePanic(subject, interfaceId, target, arguments, _, _, interfaceArguments))
-        | Some(MirInterfaceInvokeFailurePanic(subject, interfaceId, target, arguments, _, _, _, interfaceArguments)) ->
-            (effectiveInterfaceRelations context subject interfaceId interfaceArguments target
-             |> Option.map (fun ((signature: BoundarySignature), resultType, relations, accessSummary) ->
-                 signature, resultType, relations, accessSummary, parameterOrdered arguments),
-             None)
-        | Some(MirCallableInvoke(callable, arguments, _, _, _)) -> callableValue context.Calls callable arguments, None
+    // the constructor backing stays indexed by the constructor's own arguments. Which
+    // terminator is a call is BorrowForms.terminatorCall's one partition; owner creation is
+    // not a call there (its contract is compiler-owned), so only its storage relation and its
+    // owner-creation contract are read here.
+    let private deriveTerminatorCallReadings (context: BorrowBoundaryFacts) terminator =
+        match terminator with
+        | None -> None, None
         | Some(MirBoxCreate(_, ownerType, arguments, _, _, None))
         | Some(MirSystemBoxAllocate(_, ownerType, arguments, _, _, None)) ->
             ownerCreation context.Calls.Definitions ownerType arguments,
@@ -344,26 +382,21 @@ module internal BorrowCalls =
         | Some(MirBoxCreate(_, ownerType, arguments, _, _, Some _))
         | Some(MirSystemBoxAllocate(_, ownerType, arguments, _, _, Some _)) ->
             None, ownerBackingCall context.Calls.Definitions ownerType arguments
-        // Container growth and checked operations are compiler-owned primitives: their
-        // receiver and operand accesses come from BorrowAccesses and the primitive effect
-        // table, not from a call boundary.
-        | Some(MirListReserve _)
-        | Some(MirSystemListReserve _)
-        | Some(MirSmallListAdd _)
-        | Some(MirSmallListSet _)
-        | Some(MirCheckedBinary _)
-        | Some(MirCheckedBinaryFailure _)
-        | Some(MirCheckedRefCount _)
-        // A result test forwards its operand; control transfers and exits call nothing.
-        | Some(MirTryResult _)
-        | Some(MirReturn _)
-        | Some(MirFail _)
-        | Some MirPanic
-        | Some MirTrap
-        | Some(MirGoto _)
-        | Some(MirBranch _)
-        | Some MirUnreachable
-        | None -> None, None
+        | Some terminator ->
+            match BorrowForms.terminatorCall terminator with
+            | ValueCall.DirectCall(target, arguments) -> callable context.Calls target arguments, None
+            | ValueCall.InterfaceCall(subject, interfaceId, target, arguments, interfaceArguments) ->
+                (effectiveInterfaceRelations context subject interfaceId interfaceArguments target
+                 |> Option.map (fun ((signature: BoundarySignature), resultType, relations, accessSummary) ->
+                     signature, resultType, relations, accessSummary, parameterOrdered arguments),
+                 None)
+            | ValueCall.CallableCall(callable, arguments) -> callableValue context.Calls callable arguments, None
+            // Container growth, checked operations, result tests, control transfers and exits
+            // call nothing: their accesses come from BorrowAccesses and the primitive effect
+            // table. A terminator is never a scope call or an invoked result.
+            | ValueCall.ScopeCall _
+            | ValueCall.InvokedCall _
+            | ValueCall.NotACall -> None, None
 
     let private terminatorCallReadings (context: BorrowBoundaryFacts) terminator =
         match terminator with

@@ -1013,7 +1013,8 @@ type ImportAdmissionTests() =
                 { Key = "imports"
                   Limit = "imported-bytes"
                   Maximum = 0
-                  Observed = FileInfo(path).Length }
+                  Observed = FileInfo(path).Length
+                  Location = None }
 
             let refuse _ _ = Error(CompilationCapacity capacity)
 
@@ -1570,7 +1571,8 @@ type ImportAdmissionTests() =
                 { Key = "imports"
                   Limit = "imported-bytes"
                   Maximum = 0
-                  Observed = FileInfo(bundlePath).Length }
+                  Observed = FileInfo(bundlePath).Length
+                  Location = None }
 
             let refuse (_: string) (_: int64) = Error(CompilationCapacity refused)
 

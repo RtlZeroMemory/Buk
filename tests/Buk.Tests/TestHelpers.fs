@@ -68,6 +68,26 @@ module internal MirText =
     let codegenReady body =
         Pipeline.codegenReady body |> Result.mapError MirRejection.message
 
+/// The relation solve of a test input that its budget admits: a refusal is the test's failure,
+/// raised with the refusal's BND001 text (a budget test matches `Relations.solve`'s Error).
+module internal RelationSolve =
+    let admitted input =
+        match Relations.solve input with
+        | Ok solution -> solution
+        | Error refusal -> invalidOp (RelationCapacity.message refusal)
+
+    /// One function with `count` span borrows of one array: its relation input's points times
+    /// loans crosses the retained-fact admission limit once `count` is large enough (T2.6).
+    /// The statement count the route tests use for overBudgetProgram.
+    let overBudgetStatements = 1100
+
+    let overBudgetProgram count =
+        let statements =
+            [ for index in 0 .. count - 1 -> $"    let s{index} = a.AsSpan();\n" ]
+            |> String.concat ""
+
+        $"module Main; export func Main(): i32 {{ let a: [i32; 4] = [1; 4];\n{statements}    return 42; }}"
+
 module internal Helpers =
     let get =
         function

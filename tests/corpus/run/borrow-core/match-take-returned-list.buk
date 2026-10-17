@@ -1,0 +1,10 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// MTP (MATCH-TAKE-TRANSFER-PLACEMENT-001), the spec's exact line in Main with the minimal Make and Drop
+// that the spec implies, so a returned match whose arm takes its List binding. Not reproducible at ffe430cce (accepted 42 there
+// and here); pinned so the transfer placement stays total (BP-R15(3)).
+module Main;
+func Make(in storage: Allocator): Option[List[i32]] { var values = List[i32].Create(2) catch { _ => trap, }; values.AddReserved(42); return .Some(take values); }
+func Drop(take values: List[i32]): i32 { return values.AsSpan()[0]; }
+export func Main(in storage: Allocator): i32 { return match Make() { .Some(value) => Drop(take value), .None => 0, }; }

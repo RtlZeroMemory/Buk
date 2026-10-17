@@ -1,11 +1,13 @@
 // What this file is:
-// Relations owns loan, backing, reservation and crossing constraints over MIR points.
+// Relations owns loan, shared-claim backing, reservation and crossing constraints over MIR points.
 // What it does:
 // Solves liveness and conflicts and returns ordered witnesses plus work telemetry.
 // Why and how:
 // One solve call owns graph indexes and mutable claim/work state. Forward/backward
-// reachability and must-live shared claims keep access conflicts distinct from backing
-// invalidation; typed point/loan/region wrappers do not allocate semantic identities.
+// reachability and must-live shared claims keep access conflicts distinct from shared
+// backing releases; typed point/loan/claim wrappers do not allocate semantic identities.
+// Region, arena-mark, rewind and place-disjointness inputs had no production producer and
+// were deleted (BORROW-CORE-001 T2.5, decision FN4).
 namespace Buk.Mir
 
 open System.Collections.Generic
@@ -13,11 +15,7 @@ open Buk.Base
 
 type PointId = private PointId of int
 type LoanId = private LoanId of int
-type OriginId = private OriginId of int
 type BackingId = private BackingId of int
-type RegionId = private RegionId of int
-type GenerationId = private GenerationId of int
-type MarkId = private MarkId of int
 type SharedClaimId = private SharedClaimId of int
 
 // PointId wraps the caller-supplied CFG point identity for this relation input.
@@ -34,35 +32,11 @@ module LoanId =
     let create value = LoanId value
     let value (LoanId value) = value
 
-// OriginId wraps the caller-supplied loan origin identity for this relation input.
-// The distinct type prevents mixing identity domains; it owns no allocation counter.
-[<RequireQualifiedAccess>]
-module OriginId =
-    let create value = OriginId value
-
 // BackingId wraps the caller-supplied backing identity for this relation input.
 // The distinct type prevents mixing identity domains; it owns no allocation counter.
 [<RequireQualifiedAccess>]
 module BackingId =
     let create value = BackingId value
-
-// RegionId wraps the caller-supplied region identity for this relation input.
-// The distinct type prevents mixing identity domains; it owns no allocation counter.
-[<RequireQualifiedAccess>]
-module RegionId =
-    let create value = RegionId value
-
-// GenerationId wraps the caller-supplied region generation identity for this relation input.
-// The distinct type prevents mixing identity domains; it owns no allocation counter.
-[<RequireQualifiedAccess>]
-module GenerationId =
-    let create value = GenerationId value
-
-// MarkId wraps the caller-supplied arena mark identity for this relation input.
-// The distinct type prevents mixing identity domains; it owns no allocation counter.
-[<RequireQualifiedAccess>]
-module MarkId =
-    let create value = MarkId value
 
 // SharedClaimId wraps the caller-supplied strong shared claim identity for this relation input.
 // The distinct type prevents mixing identity domains; it owns no allocation counter.
@@ -112,7 +86,6 @@ type AccessKind =
 
 type LoanIssue =
     { Loan: LoanId
-      Origin: OriginId
       Place: Place
       Kind: LoanKind
       Point: PointId }
@@ -128,23 +101,6 @@ type Access =
     { Point: PointId
       Place: Place
       Kind: AccessKind }
-
-type Backing =
-    { Backing: BackingId
-      Region: RegionId
-      Generation: GenerationId }
-
-type BackingInvalidation =
-    { Region: RegionId
-      Generation: GenerationId
-      Point: PointId }
-
-type ArenaMark =
-    { Mark: MarkId
-      Region: RegionId
-      Generation: GenerationId }
-
-type ArenaRewind = { Mark: MarkId; Point: PointId }
 
 type SharedStrongClaim =
     { Claim: SharedClaimId
@@ -186,7 +142,6 @@ type RelationInput =
       LoanKills: (LoanId * PointId) list
       ChangeReservations: ChangeReservation list
       Accesses: Access list
-      DisjointPlaces: (Place * Place) list
       AffineFacts: (PointId * AffineFact) list
       DisjointLoans: (LoanId * LoanId) list
       // Two static loans of one evaluated borrow: a loan re-issued for the carrier a
@@ -201,13 +156,6 @@ type RelationInput =
       CrossingDemands: CrossingDemand list
       SuspensionResumePolicy: SuspensionResumePolicy
       SuspensionDemands: SuspensionDemand list
-      Backings: Backing list
-      PlaceBackings: (Place * BackingId) list
-      Invalidations: BackingInvalidation list
-      RegionChildren: (RegionId * RegionId) list
-      Marks: ArenaMark list
-      BackingsAfterMarks: (BackingId * MarkId) list
-      Rewinds: ArenaRewind list
       // Points that exist only in the solve and stand for no source position of their own
       // (the planned cleanup executions and storage reclaims of a body before Primitive,
       // PERF-VERIFY-001 R58). A planned point can be a conflict, but a conflict's "used later"
@@ -223,15 +171,8 @@ type RelationError =
     | ActivationWithoutReservation of LoanId
     | CompletionWithoutActivation of LoanId
     | InvalidBacking of BackingId
-    | DuplicateBacking of BackingId
-    | InvalidMark of MarkId
-    | DuplicateMark of MarkId
-    | CyclicRegion of RegionId
-    | MultipleRegionParents of RegionId
-    | InvalidGeneration of RegionId * GenerationId
     | ConflictingLoans of PointId * LoanId * LoanId
     | ConflictingAccess of PointId * LoanId * AccessKind
-    | ContradictoryDisjoint of Place * Place
     | ContradictoryDisjointLoan of LoanId * LoanId
     | DuplicateSharedClaim of SharedClaimId
     | InvalidSharedClaimLoan of LoanId
@@ -243,7 +184,6 @@ type RelationError =
     | NoSuspendAcrossSuspension of PointId * Place
     | MissingRetainedSuspensionBacking of PointId * Place
     | UnsatisfiedSuspensionContext of PointId * Place * CrossingFact
-    | InvalidatedLiveBacking of PointId * LoanId * BackingId
 
 // The (loan, point) pairs where each loan is live, and where each change reservation
 // is reserved or active, sorted by loan and point. No verdict reads them; they are an
@@ -254,10 +194,16 @@ type RelationLoanStates =
       ActiveChanges: (LoanId * PointId) list }
 
 type RelationSolution =
-    { LoanStates: Lazy<RelationLoanStates>
-      ConflictWitnesses: (RelationError * LoanId * PointId option) list
-      Errors: RelationError list
-      Telemetry: RelationTelemetry }
+    {
+        LoanStates: Lazy<RelationLoanStates>
+        ConflictWitnesses: (RelationError * LoanId * PointId option) list
+        Errors: RelationError list
+        Telemetry: RelationTelemetry
+        /// The solve's metered work (BORROW-CORE-001 T2.7, C09/C10): its charged worklist
+        /// operations plus the 64-bit words its dense point sets read and write, so the charge
+        /// tracks the pair loop's traffic. The admission budget stays the worklist count alone.
+        Work: int64
+    }
 
 and RelationTelemetry =
     { RelationCount: int
@@ -267,6 +213,25 @@ and RelationTelemetry =
       ProofDepth: int
       WorklistOperations: int
       CutoffCount: int }
+
+/// A relation solve refused at one of its admission limits (BORROW-CORE-001 T2.6, C08): the
+/// limit's name, its maximum and the observed value. A value, never an exception: the caller
+/// that knows the function maps it to the request's capacity outcome.
+type RelationCapacity =
+    { Limit: string
+      Maximum: int64
+      Observed: int64 }
+
+[<RequireQualifiedAccess>]
+module RelationCapacity =
+    /// The refusal's BND001 text: the work limit, or the input/fact admission limits.
+    let message (capacity: RelationCapacity) =
+        if capacity.Limit = "relation-work" then
+            "BND001 relation solving exceeds the admitted work budget"
+        else
+            "BND001 relation solving exceeds the admitted input/fact budget"
+
+exception private RelationWorkExceeded of RelationCapacity
 
 // Relations interprets the input graph and loan facts into conflicts and witnesses.
 // Its per-call indexes share one budget; no state is retained between analyses.
@@ -289,20 +254,12 @@ module RelationError =
         | UnsatisfiedCrossingDemand(point, _, _)
         | NoSuspendAcrossSuspension(point, _)
         | MissingRetainedSuspensionBacking(point, _)
-        | UnsatisfiedSuspensionContext(point, _, _)
-        | InvalidatedLiveBacking(point, _, _) -> Some point
+        | UnsatisfiedSuspensionContext(point, _, _) -> Some point
         | DuplicateLoan _
         | UnknownLoan _
         | ActivationWithoutReservation _
         | CompletionWithoutActivation _
         | InvalidBacking _
-        | DuplicateBacking _
-        | InvalidMark _
-        | DuplicateMark _
-        | CyclicRegion _
-        | MultipleRegionParents _
-        | InvalidGeneration _
-        | ContradictoryDisjoint _
         | ContradictoryDisjointLoan _
         | DuplicateSharedClaim _
         | InvalidSharedClaimLoan _
@@ -410,61 +367,12 @@ module Relations =
 
     let placeOverlaps left right = placeOverlapsWith [] left right |> fst
 
-    // Reject oversized input/fact products before retaining per-point loan state.
-    // Later traversal, pair and affine-proof work shares charge; the ceilings are
-    // admission limits, not a claim that solving is linear in the input facts.
-    let solve (input: RelationInput) =
-        let maxPoints = 32768
-        let maxEdges = 131072
-        let maxFacts = 2097152L
-        let maxWork = 8388608
+    let private maxPoints = 32768
+    let private maxEdges = 131072
+    let private maxFacts = 2097152L
+    let private maxWork = 8388608
 
-        let relationCount =
-            input.Loans.Length
-            + input.ChangeReservations.Length
-            + input.Accesses.Length
-            + input.DisjointPlaces.Length
-            + input.DisjointLoans.Length
-            + input.SameAuthorityLoans.Length
-
-        let inputFactCount =
-            [ relationCount
-              input.Edges.Length
-              input.LoanUses.Length
-              input.LoanKills.Length
-              input.AffineFacts.Length
-              input.SharedStrongClaims.Length
-              input.SharedLoanBackings.Length
-              input.SharedBackingReleases.Length
-              input.LoanCarriers.Length
-              input.CrossingEvidence.Length
-              input.CrossingDemands.Length
-              input.SuspensionDemands.Length
-              input.Backings.Length
-              input.PlaceBackings.Length
-              input.Invalidations.Length
-              input.RegionChildren.Length
-              input.Marks.Length
-              input.BackingsAfterMarks.Length
-              input.Rewinds.Length ]
-            |> List.sumBy int64
-
-        let retainedFactCeiling =
-            int64 input.Points.Length
-            * int64 (
-                input.Loans.Length
-                + input.ChangeReservations.Length
-                + input.SharedStrongClaims.Length
-            )
-
-        if
-            input.Points.Length > maxPoints
-            || input.Edges.Length > maxEdges
-            || inputFactCount > maxFacts
-            || retainedFactCeiling > maxFacts
-        then
-            invalidOp "BND001 relation solving exceeds the admitted input/fact budget"
-
+    let private solveAdmitted (input: RelationInput) relationCount =
         let mutable worklistOperations = 0
         let mutable disjointnessQueries = 0
         let mutable affineProofQueries = 0
@@ -472,11 +380,19 @@ module Relations =
         let mutable cutoffCount = 0
         let mutable edgeSensitiveFallbackCount = 0
 
+        // Words of the dense point sets read or written (T2.7); metered, never budgeted.
+        let mutable wordOperations = 0L
+
         let charge amount =
             worklistOperations <- worklistOperations + amount
 
             if worklistOperations > maxWork then
-                invalidOp "BND001 relation solving exceeds the admitted work budget"
+                raise (
+                    RelationWorkExceeded
+                        { Limit = "relation-work"
+                          Maximum = int64 maxWork
+                          Observed = int64 worklistOperations }
+                )
 
         let factsByPoint =
             input.AffineFacts
@@ -519,9 +435,15 @@ module Relations =
         // Point sets are bitsets over the points in ascending order (DenseAnalysis), so
         // their iteration is the ascending order the F# sets they replace had.
         let pointIndex = DenseIndex(Set.toArray points)
+        let setWords = int64 ((pointIndex.Count + 63) / 64)
+
+        // One unit per word of each of `sets` dense point-set operations.
+        let chargeWords sets =
+            wordOperations <- wordOperations + int64 sets * setWords
 
         let reachable (table: Dictionary<PointId, ResizeArray<PointId>>) starts blocked =
             let reached = DenseSet pointIndex
+            chargeWords 1
             let pending = Queue<PointId>()
             starts |> Seq.iter pending.Enqueue
 
@@ -546,41 +468,6 @@ module Relations =
             broader.Root = narrower.Root
             && broader.Projections.Length <= narrower.Projections.Length
             && List.take broader.Projections.Length narrower.Projections = broader.Projections
-
-        let disjoint =
-            input.DisjointPlaces
-            |> List.choose (fun (left, right) ->
-                if placeOverlaps left right then
-                    errors.Add(ContradictoryDisjoint(left, right))
-                    None
-                else
-                    Some(left, right))
-
-        let placePairKey (left: Place) (right: Place) =
-            if LocalId.value left.Root <= LocalId.value right.Root then
-                left.Root, right.Root
-            else
-                right.Root, left.Root
-
-        let disjointByRoots = Dictionary<LocalId * LocalId, ResizeArray<Place * Place>>()
-
-        for left, right in disjoint do
-            let key = placePairKey left right
-
-            match disjointByRoots.TryGetValue key with
-            | true, values -> values.Add(left, right)
-            | _ -> disjointByRoots[key] <- ResizeArray([ left, right ])
-
-        let provenDisjoint left right =
-            match disjointByRoots.TryGetValue(placePairKey left right) with
-            | true, candidates ->
-                candidates
-                |> Seq.exists (fun (first, second) ->
-                    charge 1
-
-                    (contains first left && contains second right)
-                    || (contains first right && contains second left))
-            | _ -> false
 
         let disjointLoans =
             input.DisjointLoans
@@ -683,6 +570,7 @@ module Relations =
             let backward = reachable predecessors uses killsAfterUses.Contains
             let livePoints = (forward.Intersect backward).ExceptKeys kills
             charge livePoints.Count
+            chargeWords 4
             live[issue.Loan] <- livePoints
             kinds[issue.Loan] <- issue.Kind, issue.Place
 
@@ -749,6 +637,7 @@ module Relations =
             |> Set.iter (fun point -> errors.Add(DeadLoanUse(reservation.Loan, point)))
 
             charge (reservedPoints.Count + activePoints.Count + livePoints.Count)
+            chargeWords 10
             reserved[reservation.Loan] <- reservedPoints
             active[reservation.Loan] <- activePoints
             live[reservation.Loan] <- livePoints
@@ -769,7 +658,10 @@ module Relations =
 
             reserved', active'
 
-        let orderedLoans = allLoanIds |> Set.toArray |> Array.sortBy LoanId.value
+        // Only admitted loans enter the loan loops: a duplicate id (across Loans and
+        // ChangeReservations too) is a DuplicateLoan and has no kind or live set, so no loop
+        // ever reads an identity outside `kinds` (BORROW-CORE-001 T2.1, C04).
+        let orderedLoans = kinds.Keys |> Seq.toArray |> Array.sortBy LoanId.value
 
         let issuePoints =
             (validLoans |> List.map (fun loan -> loan.Loan, loan.Point))
@@ -785,6 +677,7 @@ module Relations =
                 | _ ->
                     let reached = reachable successors [ source ] (fun _ -> false)
                     charge reached.Count
+                    chargeWords 1
                     reachableFrom[source] <- reached
                     reached
 
@@ -1093,13 +986,13 @@ module Relations =
                     let rightKind, rightPlace = kinds[right]
 
                     if
-                        not (provenDisjoint leftPlace rightPlace)
-                        && not (provenDisjointLoans left right)
+                        not (provenDisjointLoans left right)
                         && not (sameAuthority left right)
                         && canCoexist left right
                     then
                         let coexistence = live[left].Intersect live[right]
                         charge coexistence.Count
+                        chargeWords 3
 
                         coexistence.Keys
                         |> Seq.iter (fun point ->
@@ -1152,7 +1045,6 @@ module Relations =
 
                     let conflict =
                         placeOverlapsAt access.Point place access.Place
-                        && not (provenDisjoint place access.Place)
                         && (match access.Kind with
                             | ReadAccess -> active' || (kind = ExclusiveLoan && not reserved')
                             | WriteAccess ->
@@ -1163,6 +1055,20 @@ module Relations =
                                 || kind = InvalidationLoan
                                 || kind = NextChangeRetentionLoan
                             | WriteThroughAccess carrier ->
+                                // The carrier's exclusive authority (the loan itself or an
+                                // established alias of it) authorizes the write only while it
+                                // holds at the write (BORROW-CORE-001 T2.2, C05): a reservation
+                                // only while active, never while merely reserved or at its kill
+                                // (C07); an ordinary loan while live, or used at the write's own
+                                // point, whose uses precede its kill (C06).
+                                let authorityHolds authority =
+                                    if reservationLoans.Contains authority then
+                                        snd (state authority access.Point)
+                                    else
+                                        (live.ContainsKey authority && live[authority].Contains access.Point)
+                                        || (Map.tryFind authority usesByLoan
+                                            |> Option.exists (fun uses -> uses.Contains access.Point))
+
                                 let authorizedByCarrier =
                                     kind = ExclusiveLoan
                                     && contains place access.Place
@@ -1170,6 +1076,7 @@ module Relations =
                                         |> Map.exists (fun authority carriers ->
                                             List.contains carrier carriers
                                             && (authority = loan || sameAuthority authority loan)
+                                            && authorityHolds authority
                                             && (match kinds.TryGetValue authority with
                                                 | true, (ExclusiveLoan, authorityPlace) ->
                                                     contains authorityPlace access.Place
@@ -1232,225 +1139,6 @@ module Relations =
                     if conflict then
                         errors.Add(ConflictingAccess(access.Point, loan, access.Kind))))
 
-        let duplicateBackings =
-            input.Backings
-            |> List.groupBy _.Backing
-            |> List.choose (fun (backing, facts) ->
-                if facts |> List.distinct |> List.length > 1 then
-                    Some backing
-                else
-                    None)
-            |> Set.ofList
-
-        duplicateBackings |> Set.iter (DuplicateBacking >> errors.Add)
-
-        let backings =
-            input.Backings
-            |> List.distinct
-            |> List.filter (_.Backing >> duplicateBackings.Contains >> not)
-            |> List.map (fun backing -> backing.Backing, backing)
-            |> Map.ofList
-
-        let placeBackings =
-            input.PlaceBackings
-            |> List.groupBy fst
-            |> List.map (fun (place, facts) -> place, facts |> List.map snd |> Set.ofList)
-            |> Map.ofList
-
-        input.PlaceBackings
-        |> List.iter (fun (_, backing) ->
-            if not (Map.containsKey backing backings) then
-                errors.Add(InvalidBacking backing))
-
-        let duplicateMarks =
-            input.Marks
-            |> List.countBy _.Mark
-            |> List.choose (fun (mark, count) -> if count > 1 then Some mark else None)
-            |> Set.ofList
-
-        duplicateMarks |> Set.iter (DuplicateMark >> errors.Add)
-
-        let marks =
-            input.Marks
-            |> List.filter (_.Mark >> duplicateMarks.Contains >> not)
-            |> List.map (fun mark -> mark.Mark, mark)
-            |> Map.ofList
-
-        let regions =
-            (backings |> Map.values |> Seq.map _.Region)
-            |> Seq.append (marks |> Map.values |> Seq.map _.Region)
-            |> Seq.append (input.RegionChildren |> Seq.collect (fun (child, parent) -> [ child; parent ]))
-            |> Set.ofSeq
-
-        let parents =
-            input.RegionChildren
-            |> List.groupBy fst
-            |> List.map (fun (child, facts) -> child, facts |> List.map snd |> Set.ofList)
-            |> Map.ofList
-
-        parents
-        |> Map.iter (fun child values ->
-            if values.Count > 1 then
-                errors.Add(MultipleRegionParents child))
-
-        // Region ancestry follows parent edges with a visited set, so malformed
-        // cycles terminate and can be diagnosed. Reset and rewind reuse this walk
-        // to include descendant backings without assuming a valid tree up front.
-        let descendsFrom child ancestor =
-            let reached = HashSet<RegionId>()
-            let pending = Queue<RegionId>()
-            pending.Enqueue child
-            let mutable found = false
-
-            while pending.Count > 0 && not found do
-                charge 1
-                let region = pending.Dequeue()
-
-                if reached.Add region then
-                    if region = ancestor then
-                        found <- true
-                    else
-                        Map.tryFind region parents
-                        |> Option.defaultValue Set.empty
-                        |> Set.iter pending.Enqueue
-
-            found
-
-        regions
-        |> Set.iter (fun region ->
-            Map.tryFind region parents
-            |> Option.defaultValue Set.empty
-            |> Set.filter (fun parent -> descendsFrom parent region)
-            |> Set.iter (fun _ -> errors.Add(CyclicRegion region)))
-
-        input.BackingsAfterMarks
-        |> List.iter (fun (backing, mark) ->
-            if not (Map.containsKey backing backings) then
-                errors.Add(InvalidBacking backing)
-
-            if not (Map.containsKey mark marks) then
-                errors.Add(InvalidMark mark)
-
-            match Map.tryFind backing backings, Map.tryFind mark marks with
-            | Some backingFact, Some markFact when
-                not (
-                    backingFact.Region = markFact.Region
-                    || descendsFrom backingFact.Region markFact.Region
-                )
-                || (backingFact.Region = markFact.Region
-                    && backingFact.Generation <> markFact.Generation)
-                ->
-                errors.Add(InvalidMark mark)
-            | _ -> ())
-
-        let backingsByMark =
-            input.BackingsAfterMarks
-            |> List.groupBy snd
-            |> List.map (fun (mark, values) -> mark, (values |> List.map fst |> Set.ofList))
-            |> Map.ofList
-
-        let invalidate point invalidatedBackings =
-            orderedLoans
-            |> Array.iter (fun loan ->
-                charge 1
-
-                if live.ContainsKey loan && live[loan].Contains point then
-                    let _, place = kinds[loan]
-
-                    Map.tryFind place placeBackings
-                    |> Option.defaultValue Set.empty
-                    |> Set.intersect invalidatedBackings
-                    |> Set.iter (fun backing -> errors.Add(InvalidatedLiveBacking(point, loan, backing))))
-
-        input.Invalidations
-        |> List.iter (fun invalidation ->
-            if not (points.Contains invalidation.Point) then
-                errors.Add(InvalidPoint invalidation.Point)
-
-            let generationKnown =
-                (backings
-                 |> Map.values
-                 |> Seq.exists (fun fact ->
-                     charge 1
-                     fact.Region = invalidation.Region && fact.Generation = invalidation.Generation))
-                || (marks
-                    |> Map.values
-                    |> Seq.exists (fun fact ->
-                        charge 1
-                        fact.Region = invalidation.Region && fact.Generation = invalidation.Generation))
-
-            if not generationKnown then
-                errors.Add(InvalidGeneration(invalidation.Region, invalidation.Generation))
-
-            let invalidated =
-                backings
-                |> Map.toSeq
-                |> Seq.choose (fun (backing, fact) ->
-                    charge 1
-
-                    if
-                        (fact.Region = invalidation.Region && fact.Generation = invalidation.Generation)
-                        || (fact.Region <> invalidation.Region
-                            && descendsFrom fact.Region invalidation.Region)
-                    then
-                        Some backing
-                    else
-                        None)
-                |> Set.ofSeq
-
-            invalidate invalidation.Point invalidated)
-
-        // A mark becomes stale when an invalidation can reach the rewind. The
-        // rewind invalidates its recorded backing seeds and descendant regions;
-        // unrelated allocations in the same generation are not added implicitly.
-        input.Rewinds
-        |> List.iter (fun rewind ->
-            if not (points.Contains rewind.Point) then
-                errors.Add(InvalidPoint rewind.Point)
-
-            match Map.tryFind rewind.Mark marks with
-            | None -> errors.Add(InvalidMark rewind.Mark)
-            | Some mark ->
-                let stale =
-                    input.Invalidations
-                    |> List.exists (fun invalidation ->
-                        charge 1
-
-                        ((mark.Region = invalidation.Region && mark.Generation = invalidation.Generation)
-                         || (mark.Region <> invalidation.Region
-                             && descendsFrom mark.Region invalidation.Region))
-                        && (reachable successors [ invalidation.Point ] (fun _ -> false)).Contains rewind.Point)
-
-                if stale then
-                    errors.Add(InvalidMark rewind.Mark)
-
-                let seeds = Map.tryFind rewind.Mark backingsByMark |> Option.defaultValue Set.empty
-
-                let seedRegions =
-                    seeds
-                    |> Seq.choose (fun backing -> Map.tryFind backing backings |> Option.map _.Region)
-                    |> Set.ofSeq
-
-                let invalidated =
-                    backings
-                    |> Map.toSeq
-                    |> Seq.choose (fun (backing, fact) ->
-                        charge 1
-
-                        if
-                            seeds.Contains backing
-                            || (seedRegions
-                                |> Set.exists (fun region ->
-                                    charge 1
-                                    fact.Region <> region && descendsFrom fact.Region region))
-                        then
-                            Some backing
-                        else
-                            None)
-                    |> Set.ofSeq
-
-                invalidate rewind.Point invalidated)
-
         let pairs (table: Dictionary<LoanId, DenseSet<PointId>>) =
             table
             |> Seq.collect (fun pair -> pair.Value.Keys |> Seq.map (fun point -> pair.Key, point))
@@ -1506,8 +1194,7 @@ module Relations =
                 match error with
                 | ConflictingLoans(point, left, right) ->
                     [ error, left, nearestUse left point; error, right, nearestUse right point ]
-                | ConflictingAccess(point, loan, _)
-                | InvalidatedLiveBacking(point, loan, _) -> [ error, loan, nearestUse loan point ]
+                | ConflictingAccess(point, loan, _) -> [ error, loan, nearestUse loan point ]
                 | _ -> [])
 
         { LoanStates =
@@ -1524,4 +1211,61 @@ module Relations =
               AffineProofQueries = affineProofQueries
               ProofDepth = proofDepth
               WorklistOperations = worklistOperations
-              CutoffCount = cutoffCount } }
+              CutoffCount = cutoffCount }
+          Work = int64 worklistOperations + wordOperations }
+
+    // Reject oversized input/fact products before retaining per-point loan state.
+    // Later traversal, pair and affine-proof work shares charge; the ceilings are
+    // admission limits, not a claim that solving is linear in the input facts. A crossing
+    // is a typed refusal (the first limit crossed, in the order points, edges, facts,
+    // retained facts, then work during the solve); the at-cap comparisons are unchanged.
+    let solve (input: RelationInput) : Result<RelationSolution, RelationCapacity> =
+
+        let relationCount =
+            input.Loans.Length
+            + input.ChangeReservations.Length
+            + input.Accesses.Length
+            + input.DisjointLoans.Length
+            + input.SameAuthorityLoans.Length
+
+        let inputFactCount =
+            [ relationCount
+              input.Edges.Length
+              input.LoanUses.Length
+              input.LoanKills.Length
+              input.AffineFacts.Length
+              input.SharedStrongClaims.Length
+              input.SharedLoanBackings.Length
+              input.SharedBackingReleases.Length
+              input.LoanCarriers.Length
+              input.CrossingEvidence.Length
+              input.CrossingDemands.Length
+              input.SuspensionDemands.Length ]
+            |> List.sumBy int64
+
+        let retainedFactCeiling =
+            int64 input.Points.Length
+            * int64 (
+                input.Loans.Length
+                + input.ChangeReservations.Length
+                + input.SharedStrongClaims.Length
+            )
+
+        let refusal =
+            [ "relation-points", int64 maxPoints, int64 input.Points.Length
+              "relation-edges", int64 maxEdges, int64 input.Edges.Length
+              "relation-facts", maxFacts, inputFactCount
+              "relation-retained-facts", maxFacts, retainedFactCeiling ]
+            |> List.tryFind (fun (_, maximum, observed) -> observed > maximum)
+
+        match refusal with
+        | Some(limit, maximum, observed) ->
+            Error
+                { Limit = limit
+                  Maximum = maximum
+                  Observed = observed }
+        | None ->
+            try
+                Ok(solveAdmitted input relationCount)
+            with RelationWorkExceeded capacity ->
+                Error capacity

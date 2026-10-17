@@ -821,4 +821,4 @@ module internal CompilationHost =
         | InfrastructureFailure message -> message
         | CompilerInvariantFailure message -> $"internal compiler error: {message}"
         | CompilationCancelled -> "compilation cancelled"
-        | CompilationCapacity capacity -> $"{capacity.Limit} limit {capacity.Maximum} exceeded at {capacity.Key}"
+        | CompilationCapacity capacity -> QueryCapacity.describe capacity

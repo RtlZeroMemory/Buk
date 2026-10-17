@@ -1,0 +1,22 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM329 @ 13:5
+// BP-R117 (b) BP-R73 twin: a scratch Box stored into an outer List through a token passed to a helper
+// keeps the scratch borrowed past its end, as the direct Replace does (SEM329); on ffe430cce the internal
+// error MIR061 masked it.
+module Main;
+func M1(a: MutView[Box[i32]], take e: Box[i32]): Box[i32] { return a.Replace(take e); }
+export func Main(in storage: Allocator): i32
+{
+    var xs = List[Box[i32]].Create(1, in: storage) catch { _ => trap, };
+    xs.AddReserved(Box[i32].Create(1, in: storage) catch { _ => trap, });
+    scratch 256 as temp
+    {
+        let e = Box[i32].Create(40, in: temp) catch { _ => trap, };
+        var h = xs.AsMutableSpan();
+        let a = match h.GetMutChecked(0) { .Some(x) => x, .None => trap, };
+        let o = M1(a, take e);
+    }
+    let s = xs.AsSpan();
+    return s[0].Get() + 2;
+}

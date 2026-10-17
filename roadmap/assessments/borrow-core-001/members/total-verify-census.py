@@ -1,0 +1,211 @@
+"""TOTAL-VERIFY census re-pin and adjudications (BP-R77).
+
+Run from the worktree root: python roadmap/assessments/borrow-core-001/members/total-verify-census.py <base>
+Re-pins the sha256 of every census sourceFiles entry and test-method case whose file this branch
+changed since <base>, after proving each test-method's file diff is pure insertion (existing
+methods byte-identical) or the case is one this member re-adjudicates. Never touches an
+observation or a compiler, assembly or driver identity. Then applies the BP-R73/BP-R77
+adjudications of the rows TOTAL-VERIFY's fixes close or move.
+"""
+import hashlib
+import json
+import subprocess
+import sys
+
+CENSUS = 'roadmap/assessments/borrow-baseline-001/census.json'
+base = sys.argv[1]
+
+
+def sha(path):
+    with open(path, 'rb') as handle:
+        return hashlib.sha256(handle.read()).hexdigest()
+
+
+def pure_insertion(path):
+    diff = subprocess.run(['git', 'diff', '-U0', base, '--', path], capture_output=True, text=True, check=True).stdout
+    hunks = [line for line in diff.splitlines() if line.startswith('@@')]
+    return all(hunk.split(' ')[1].endswith(',0') for hunk in hunks)
+
+
+changed = set(subprocess.run(['git', 'diff', '--name-only', base], capture_output=True, text=True, check=True).stdout.split())
+with open(CENSUS, encoding='utf-8') as handle:
+    census = json.load(handle)
+
+KNOWN_DEFECT = 'test/tests/Buk.Tests/GeneratedNameTests.fs#known defect: a raw view reconstructed inside a closure fails verification'
+NAME_CASE = 'test/tests/Buk.Tests/GeneratedNameTests.fs#a raw view reconstructed inside a nested closure of an unsafe function is SEM397, not HIR083'
+METHOD_CASE = 'test/tests/Buk.Tests/GeneratedNameTests.fs#a raw view reconstructed inside a closure of an unsafe method is SEM397, not HIR083'
+FORGED_CASE = 'test/tests/Buk.Tests/GeneratedNameTests.fs#closure and defer reconstruction evidence names its thunk and forged owners stay HIR083'
+LIBRARY_CASE = 'test/tests/Buk.Tests/GeneratedNameTests.fs#a raw view reconstructed inside a closure of a library generic is SEM397 in the library'
+
+report = []
+for source in census['sourceFiles']:
+    if source['path'] in changed and source['sha256'] != sha(source['path']):
+        source['sha256'] = sha(source['path'])
+        report.append('source ' + source['path'])
+
+# The known-defect method was replaced by TV-2 (BP-R62); its case moves to the replacement methods.
+generated = 'tests/Buk.Tests/GeneratedNameTests.fs'
+cases = [case for case in census['cases'] if case['id'] != KNOWN_DEFECT]
+present = {case['id'] for case in cases}
+for case_id in [NAME_CASE, METHOD_CASE, FORGED_CASE, LIBRARY_CASE]:
+    if case_id in present:
+        continue
+    variant = case_id.split('#', 1)[1]
+    with open(generated, encoding='utf-8') as handle:
+        assert '``' + variant + '``' in handle.read(), variant
+    cases.append({'id': case_id, 'kind': 'test-method', 'path': generated, 'variant': variant,
+                  'inputSha256': sha(generated), 'sourceSha256': sha(generated), 'header': None,
+                  'reproductionCommand': 'pwsh ./tools/buk.ps1 test -Filter "FullyQualifiedName~GeneratedNameTests"',
+                  'route': 'source', 'execution': None})
+census['cases'] = cases
+
+for case in census['cases']:
+    if case['kind'] == 'test-method' and case['path'] in changed and case['sourceSha256'] != sha(case['path']):
+        assert case['path'] == generated or pure_insertion(case['path']), case['id']
+        case['sourceSha256'] = case['inputSha256'] = sha(case['path'])
+        report.append('method ' + case['id'])
+
+# Probe cases whose headers TOTAL-VERIFY re-adjudicated (review P3-3): their identity and header
+# come from the matrix runner's census projection, never by hand.
+PROBES = 'roadmap/assessments/borrow-baseline-integration-001/probes'
+projection_path = '.buk/tv/probe-census.json'
+subprocess.run(['pwsh', '-NoProfile', '-Command', f'pwsh ./tools/borrow-matrix.ps1 census -Path {PROBES} -Output {projection_path}'],
+               check=True, capture_output=True)
+with open(projection_path, encoding='utf-8-sig') as handle:
+    projected = {case['id']: case for case in json.load(handle)['cases']}
+for case in census['cases']:
+    if case['id'] in projected and case.get('path', '') in {path.rstrip('/') for path in changed} | {
+            path.rsplit('/', 1)[0] for path in changed}:
+        for field in ['inputSha256', 'sourceSha256', 'header']:
+            case[field] = projected[case['id']][field]
+        report.append('probe ' + case['id'])
+
+rows = {row['id']: row for row in census['rows']}
+C33 = 'SCRATCH-CLAIM-CONTAINER-ESCAPE-001'
+SCRATCH = {'path': 'language/memory-allocation.md',
+           'section': 'Buk Memory, Allocation, and Storage (scratch retention)',
+           'text': 'Retention of arena/scratch-backed pointers participates in normal backing rules; scratch cannot escape and arena invalidation is blocked while retained.'}
+
+for key, fix in [('integration-observation/BP-R28/consumer-generic-step-ABI002', 'TV-11 (9ddc93069)')]:
+    row = rows[key]
+    row['censusKind'] = 'soundness'
+    row['rowKind'] = 'production'
+    row['owner'] = C33
+    row['contractArgument'] = SCRATCH
+    row['mechanism'] = {
+        'verdict': 'REPAIR',
+        'reason': 'Confirmed soundness, C33 cohort, pending merge (BP-R73): ' + fix + ' removed the internal error, which '
+                  'masked a scratch-backed Shared claim stored into a longer-lived owner; accepted on the TOTAL-VERIFY branch, '
+                  'oracle violation pinned (RuntimeOracleTests BP-R32 theory); SEM351 on the C33 + TOTAL-VERIFY trial merge.',
+        'trigger': C33 + ' in the soundness bundle (BP-R73/BP-R75).',
+        'stdImpact': 'none'}
+    row['openGaps'] = ['contract-unsound-in-sprint-1', 'owning-repair-' + C33]
+    row['applicability']['candidateKind'] = 'soundness'
+    row['applicability']['reason'] = 'Integration observation; confirmed soundness, C33 cohort, pending merge (BP-R73).'
+
+for key, fix in [('integration-observation/BP-R28/export-cleanup-without-mustdrop-BKI201',
+                  'TV-12 (b8110c29d): the index verifier admits a @cleanup owner that is MustDrop by closure (SEM162); '
+                  'matrix total-verify/tv12-sf-cleanup-owner-holds-shared accept 42; forged non-MustDrop owner stays BKI201 (ProjectionHostileTests)'),
+                 ('integration-observation/BP-R37/export-returned-committed-BKI201',
+                  'TV-12b (b8110c29d): canonical take-failure order checked by the index and capsule verifiers; '
+                  'matrix total-verify/tv12b-sf-returned-committed-take accept 41; reordered or duplicated rows stay refused'),
+                 ('integration-observation/BP-R49/replace-struct-literal-HIR004',
+                  'TV-13 (9ddc93069): a view exchange is a fresh use initializer (HIR verifier shape rule); the reduced probe '
+                  'has no scratch and is sound; corpus run/view-replace-use/{literal,bound}-retain-argument 42; the C33 wt-look '
+                  'program it was reduced from is a SEM351 cell pending the C33 merge')]:
+    row = rows[key]
+    row['mechanism'] = {'verdict': 'REPAIR', 'reason': 'Fixed by ' + fix + '; the probe is accepted and runs 42 (BP-R73).',
+                        'trigger': 'BORROW-CORE-001 TOTAL-VERIFY', 'stdImpact': 'none'}
+    row['openGaps'] = ['current-execution-in-ledger']
+
+row = rows['internal/CLOSURE-RAW-VIEW-EVIDENCE-001']
+row['caseRefs'] = [NAME_CASE]
+row['mechanism'] = {'verdict': 'REPAIR',
+                    'reason': 'Closed by TV-2 (6115e26a8, BP-R62): the reconstruction site names the closure or defer thunk with its '
+                              '(empty) caller obligation, so the missing proof is the user SEM397, not HIR083; forged owners stay HIR083.',
+                    'trigger': 'BORROW-CORE-001 TOTAL-VERIFY', 'stdImpact': 'none'}
+for variant in row['requiredVariants']:
+    if variant['id'] == 'existing-GeneratedName-method':
+        variant['caseRefs'] = [METHOD_CASE, LIBRARY_CASE]
+        variant['reason'] = 'TV-2c: method-owned closure and library-generic closure are SEM397, not HIR083.'
+    if variant['id'] == 'forged-owner-sibling':
+        variant['caseRefs'] = [FORGED_CASE]
+        variant['reason'] = 'TV-2b: forged declaration or sibling-thunk names and proof classes stay HIR083.'
+row['openGaps'] = ['current-execution-in-ledger']
+for assertion in row['presentSourceAssertions']:
+    if assertion['caseId'] == KNOWN_DEFECT:
+        assertion['caseId'] = FORGED_CASE
+
+UNLOCATED = 'diagnostic/sf-default-body-application-unlocated'
+if UNLOCATED not in rows:
+    census['rows'].append({
+        'id': UNLOCATED, 'sourceKey': UNLOCATED,
+        'sourceRecord': {'sourceKey': UNLOCATED,
+                         'sourcePath': 'roadmap/assessments/borrow-core-001/members/total-verify.md',
+                         'historicalDescription': 'TOTAL-VERIFY member review r1 P3-1: a source-free application of an imported '
+                                                  'default body reports SEM358 without a location and names "a closure".',
+                         'historicalTree': None, 'historicalDiagnosticIds': ['SEM358']},
+        'censusKind': 'diagnostic-stage', 'rowKind': 'production',
+        'caseRefs': [], 'historicalPins': [], 'contractArgument': None, 'unsafeTwinRefs': [],
+        'partition': 'programme-owned', 'owner': 'BORROW-WITNESS-001',
+        'mechanism': {'verdict': 'REPAIR',
+                      'reason': 'The consumer application of an imported default body needs the generic-function anchor '
+                                '("this call or conformance instantiates the generic body") and the default body name; the '
+                                'verdict (SEM358) is right in both library modes (matrix total-verify/tv4-sf-default-stated-violated).',
+                      'trigger': 'BORROW-WITNESS-001 diagnostics (Sprint 3)', 'stdImpact': 'none'},
+        'status': 'open', 'openGaps': ['located-diagnostic'], 'observations': [], 'shrinkage': None,
+        'sourceInspection': {'tree': None, 'kind': 'source-inspection', 'actualExecution': None,
+                             'baseCommit': 'f542889c50698bcf42873b74bb2dd5ba39918eeb', 'sourceChanges': True,
+                             'baseTree': 'c01502c169d941a9742deec307f39015dfa36c8f'},
+        'applicability': {'state': 'pending', 'candidateKind': 'diagnostic-stage', 'censusRefs': [UNLOCATED],
+                          'reason': 'Member review observation (TOTAL-VERIFY r1 P3-1); open until Sprint 3 locates it.',
+                          'reviewEvidence': None},
+        'historicalObservations': []})
+    accounting = census['provisionalAccounting']
+    for counter in ['sourceRows', 'applicableOpenSourceRows', 'linkedOpenObligationIds']:
+        accounting[counter] += 1
+    accounting['partitionCounts']['programme-owned'] += 1
+
+HIR079 = 'internal/closure-await-nonsuspends-HIR079'
+if HIR079 not in rows:
+    census['rows'].append({
+        'id': HIR079, 'sourceKey': HIR079,
+        'sourceRecord': {'sourceKey': HIR079,
+                         'sourcePath': 'roadmap/assessments/borrow-core-001/members/tv14-closure-await-nonsuspends.buk',
+                         'historicalDescription': 'BP-R83: a closure containing await passed as a non-suspends func fails '
+                                                  'ConsumerVerification "HIR079 invalid callable closure" (pre-existing, also on main).',
+                         'historicalTree': None, 'historicalDiagnosticIds': ['HIR079']},
+        'censusKind': 'internal-error', 'rowKind': 'internal-error',
+        'caseRefs': [], 'historicalPins': [], 'contractArgument': None, 'unsafeTwinRefs': [],
+        'partition': 'programme-owned', 'owner': 'BORROW-CORE-001 TOTAL-VERIFY (TV-14)',
+        'mechanism': {'verdict': 'REPAIR',
+                      'reason': 'Expected outcome: a located user diagnostic (callable contract mismatch: the closure suspends, '
+                                'the parameter type does not), never acceptance. Repro: '
+                                'roadmap/assessments/borrow-core-001/members/tv14-closure-await-nonsuspends.buk.',
+                      'trigger': 'TOTAL-VERIFY successor, before the Sprint 2 integration (BP-R83)', 'stdImpact': 'none'},
+        'status': 'open', 'openGaps': ['owning-mechanism-adjudication', 'executable-pin', 'variant:located-diagnostic'], 'observations': [],
+        'shrinkage': None,
+        'sourceInspection': {'tree': None, 'kind': 'source-inspection', 'actualExecution': None,
+                             'baseCommit': 'f542889c50698bcf42873b74bb2dd5ba39918eeb', 'sourceChanges': True,
+                             'baseTree': 'c01502c169d941a9742deec307f39015dfa36c8f'},
+        'applicability': {'state': 'pending', 'candidateKind': 'internal-error', 'censusRefs': [HIR079],
+                          'reason': 'Member observation (TOTAL-VERIFY, BP-R83); open until TV-14 lands.',
+                          'reviewEvidence': None},
+        'requiredVariants': [{'id': 'located-diagnostic', 'caseRefs': [], 'status': 'open',
+                              'reason': 'TV-14 adds the located diagnostic and its regression.'}],
+        'presentSourceAssertions': [],
+        'historicalObservations': []})
+    accounting = census['provisionalAccounting']
+    for counter in ['sourceRows', 'applicableOpenSourceRows', 'linkedOpenObligationIds']:
+        accounting[counter] += 1
+    accounting['partitionCounts']['programme-owned'] += 1
+
+kinds = {}
+for row in census['rows']:
+    kinds[row['censusKind']] = kinds.get(row['censusKind'], 0) + 1
+census['provisionalAccounting']['candidateSourceRowsByKind'] = dict(sorted(kinds.items()))
+census['provisionalAccounting']['canonicalCases'] = len(census['cases'])
+
+with open(CENSUS, 'w', encoding='utf-8', newline='\n') as handle:
+    json.dump(census, handle, indent=2, ensure_ascii=False)
+print('\n'.join(report))

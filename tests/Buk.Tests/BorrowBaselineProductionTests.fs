@@ -114,6 +114,7 @@ type BorrowBaselineProductionTests() =
                 let observed = ResizeArray()
 
                 MirBorrow.verifyBoundaryLoansSolveObserved
+                    ignore
                     (fun recovery scheduled (input: Lazy<RelationInput>) ->
                         let problem = recovery.Problem
 
@@ -123,7 +124,7 @@ type BorrowBaselineProductionTests() =
                             if problem.IsSome then
                                 None
                             else
-                                Some(input.Value, scheduled, Relations.solve input.Value)
+                                Some(input.Value, scheduled, RelationSolve.admitted input.Value)
                         ))
                     program
                     canonical
@@ -167,7 +168,6 @@ type BorrowBaselineProductionTests() =
               rows "LoanKills" input.LoanKills
               rows "ChangeReservations" input.ChangeReservations
               rows "Accesses" input.Accesses
-              rows "DisjointPlaces" input.DisjointPlaces
               rows "AffineFacts" input.AffineFacts
               rows "DisjointLoans" input.DisjointLoans
               rows "SameAuthorityLoans" input.SameAuthorityLoans
@@ -180,13 +180,6 @@ type BorrowBaselineProductionTests() =
               "SuspensionResumePolicy\n"
               + printed "SuspensionResumePolicy" input.SuspensionResumePolicy
               rows "SuspensionDemands" input.SuspensionDemands
-              rows "Backings" input.Backings
-              rows "PlaceBackings" input.PlaceBackings
-              rows "Invalidations" input.Invalidations
-              rows "RegionChildren" input.RegionChildren
-              rows "Marks" input.Marks
-              rows "BackingsAfterMarks" input.BackingsAfterMarks
-              rows "Rewinds" input.Rewinds
               rows "SyntheticPoints" input.SyntheticPoints
               rows "LiveLoans" solution.LoanStates.Value.LiveLoans
               rows "ReservedChanges" solution.LoanStates.Value.ReservedChanges
@@ -195,7 +188,7 @@ type BorrowBaselineProductionTests() =
               rows "Errors" solution.Errors
               "Telemetry\n" + printed "Telemetry" solution.Telemetry ]
 
-        Assert.Equal(33, fields.Length)
+        Assert.Equal(25, fields.Length)
         String.concat "\n\n" fields
 
     let functionEvidence (function': MirFunction) =

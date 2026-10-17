@@ -1,0 +1,46 @@
+{
+  "schemaVersion": "buk.fuzz-controls.v1",
+  "description": "Negative controls of the borrow fuzz targets and the runtime oracle (BORROW-CORE-001 T2.14, ruling BP-R14). Each control is a tracked patch applied to a private export of HEAD and built into a private image (`pwsh ./tools/buk.ps1 fuzz -Control <name>`). A fuzz control must be detected (a finding of one of its `detect` kinds) within the run's case budget, and the production image must not show that kind on the same seed and cases. A test control runs `filter` against the image with `environment` set and must pass. No control define or flag exists in production source.",
+  "controls": [
+    {
+      "name": "relation-exclusive-write",
+      "kind": "fuzz",
+      "target": "relation",
+      "patch": "relation-exclusive-write.patch",
+      "removes": "the `kind = ExclusiveLoan` disjunct of the WriteAccess arm in Relations.solve",
+      "detect": ["verdict"]
+    },
+    {
+      "name": "relation-authority-liveness",
+      "kind": "fuzz",
+      "target": "relation",
+      "patch": "relation-authority-liveness.patch",
+      "removes": "the T2.2 (C05) `authorityHolds` conjunct of `authorizedByCarrier` in the WriteThroughAccess arm of Relations.solve: a carrier write is then authorized by a dead alias or a merely reserved Change reservation",
+      "detect": ["verdict"]
+    },
+    {
+      "name": "borrow-program-exclusive-write",
+      "kind": "fuzz",
+      "target": "borrow-program",
+      "patch": "relation-exclusive-write.patch",
+      "removes": "the `kind = ExclusiveLoan` disjunct of the WriteAccess arm in Relations.solve, met through generated programs and their native oracle runs",
+      "detect": ["wrong-code"]
+    },
+    {
+      "name": "bki-relation-boundary-admission",
+      "kind": "fuzz",
+      "target": "bki-relation",
+      "patch": "bki-relation-boundary-admission.patch",
+      "removes": "the RelationDescriptor.create admission that decodeRelation reports as BKI201",
+      "detect": ["admitted-invalid"]
+    },
+    {
+      "name": "h08-call-access",
+      "kind": "test",
+      "patch": "h08-call-access.patch",
+      "removes": "the callable call's summary/mode application (BorrowAccesses.addCallableAccesses), the H-08 runtime-oracle control (i)",
+      "filter": "FullyQualifiedName~RuntimeOracleTests.H08 production sibling rejects and isolated control image exposes stale resize",
+      "environment": { "BUK_ORACLE_CONTROL_EXPECTED": "1" }
+    }
+  ]
+}

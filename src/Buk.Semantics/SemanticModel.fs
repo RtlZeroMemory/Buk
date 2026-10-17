@@ -2614,15 +2614,27 @@ type ExecutionCall =
     | Ordinary of FunctionId
     | Interface of TypeId * InterfaceId * TypeId list * FunctionId
 
+// One step from a pattern subject to a nested pattern: a case payload field by
+// position, or a product field.
+[<RequireQualifiedAccess>]
+type ExecutionPatternStep =
+    | CasePayload of CaseId * int
+    | ProductField of FieldId
+
 // A structural dependency view of an admitted body. Imports derive it from the
 // existing authenticated generic capsule; it carries no selected implementation
 // or trusted execution result. Declaration completion resolves the same demands
 // as a source body and the independent HIR owner checks the completed graph.
+// PatternProjections names each non-wildcard node of an `is`/`match` pattern by its
+// subject type and path: a node below a View or MutView subject is projected as the
+// lent view of its field type (MirLowering), which no expression carries when the
+// binding is never read (MIR022, TV-18).
 type ExecutionBodyDependencies =
     { Calls: ExecutionCall list
       Demands: ExecutionCall list
       CallableTypes: TypeId list
       Types: TypeId list
+      PatternProjections: (TypeId * ExecutionPatternStep list) list
       Intrinsic: ExecutionKind
       EntersRuntimeHost: bool }
 

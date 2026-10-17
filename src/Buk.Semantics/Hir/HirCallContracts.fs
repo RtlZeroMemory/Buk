@@ -672,10 +672,6 @@ module internal HirCallContracts =
         && Map.tryFind target callSignatures = Some(modes, types, result, failure)
 
 
-    let callableExecutionSatisfies required actual =
-        required = Selectable || required = actual
-
-
     let validBlocking nonBlocking blocking =
         nonBlocking = (blocking = BlockingPolicy.NonBlocking)
 

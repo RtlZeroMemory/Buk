@@ -153,7 +153,14 @@ module Program =
                 writer.WriteString("key", capacity.Key)
                 writer.WriteString("limit", capacity.Limit)
                 writer.WriteNumber("maximum", capacity.Maximum)
-                writer.WriteNumber("observed", capacity.Observed))
+                writer.WriteNumber("observed", capacity.Observed)
+
+                capacity.Location
+                |> Option.iter (fun location ->
+                    writer.WriteString("function", location.Function)
+
+                    location.SourceOffset
+                    |> Option.iter (fun offset -> writer.WriteNumber("sourceOffset", offset))))
 
     /// The buk.cli-diagnostics.v1 object for a malformed invocation (`failure` is usage).
     let usageJson (message: string) =
@@ -172,8 +179,7 @@ module Program =
         | InfrastructureFailure message -> [ $"infrastructure: {message}" ]
         | CompilerInvariantFailure message -> [ $"internal compiler error: {message}"; InternalErrorHint ]
         | CompilationCancelled -> [ "compilation cancelled" ]
-        | CompilationCapacity capacity ->
-            [ $"capacity: {capacity.Limit} limit {capacity.Maximum} exceeded at {capacity.Key}" ]
+        | CompilationCapacity capacity -> [ $"capacity: {QueryCapacity.describe capacity}" ]
 
     // `rootSource` is consulted only for root UserDiagnostics that name a file, so successful
     // runs and project-level failures never reload the workspace.

@@ -1,0 +1,84 @@
+// corpus: run
+// expect-exit: 42
+// SEQUENCE-END (BP-R107, CLEANUP-JOIN-TAKE-001 owner): c points into a List local to the block (raw
+// pointer, its Close reads it). c is registered after the List, so it closes before the List is reclaimed
+// at the block end: log 2134, no oracle violation. Before the fix c closed at Run's end, after the List was
+// freed - native 95, poison-quarantine-v1 exit 127 (the poisoned freed element was read).
+module Main;
+
+enum Bad { Broken }
+
+@must_drop struct Token
+{
+    Value: i32;
+    Log: MutPtr[i32];
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap]
+    {
+        unsafe "Log points at Main's log, which outlives every Token"
+        {
+            self.Log.Write(self.Log.Read().WrappingMul(10).WrappingAdd(self.Value));
+        }
+        return;
+    }
+}
+
+@must_drop struct Probe
+{
+    Data: Ptr[i32];
+    Log: MutPtr[i32];
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap]
+    {
+        unsafe "Data points into the block's List, which Probe's registration outlives only if cleanup is late"
+        {
+            self.Log.Write(self.Log.Read().WrappingMul(10).WrappingAdd(self.Data.Read()));
+        }
+        return;
+    }
+}
+
+func Head(data: Span[i32]): Ptr[i32]
+{
+    unsafe "the pointer is read only while the List lives"
+    {
+        return data.AsPointer();
+    }
+}
+
+func Consume(take first: Token, take second: Token)
+{
+    use x = take first;
+    use y = take second;
+}
+
+func Flag(): bool { return true; }
+func Other(): bool { return false; }
+func Pick(): i32 { return 0; }
+func Fail(now: bool) fails Bad { if now { fail Bad.Broken; } }
+
+func Run(log: MutPtr[i32], in storage: Allocator)
+{
+    use a = Token { Value: 1, Log: log };
+    use b = Token { Value: 2, Log: log };
+    {
+        Consume(take a, take b);
+        var data = List[i32].Create(1, in: storage) catch { _ => trap, };
+        data.AddReserved(3);
+        use c = Probe { Data: Head(data.AsSpan()), Log: log };
+    }
+    use d = Token { Value: 4, Log: log };
+}
+
+func Logged(log: MutableSpan[i32], in storage: Allocator)
+{
+    unsafe "the log outlives every Token Run creates; Run returns before Logged does"
+    {
+        Run(log.AsPointer(), in: storage);
+    }
+}
+
+export func Main(in storage: Allocator): i32
+{
+    var log: [i32; 1] = [0];
+    Logged((change log)[..], in: storage);
+    return if log[0] == 2134 { 42 } else { log[0] };
+}

@@ -356,8 +356,26 @@ module internal BorrowModel =
               ClosureStores = lazy [] }
 
         // One body's definitions. A field store with an empty path is a MutView Set (a
-        // write through the view), not a definition of the view local.
-        let ofBody localTypes closureStores (blocks: MirBlock list) =
+        // write through the view), not a definition of the view local. A container
+        // element store (List.AddReserved's checked insert, a SmallList's Add or Set)
+        // defines every element place of its receiver place with the stored value: a
+        // token stored there and later moved out (`for x in take xs`, B1-R4) views what
+        // the stored token views (BP-R67, era1 n9).
+        let ofBody typeDefinitions localTypes closureStores (blocks: MirBlock list) =
+            let elementStore receiver value =
+                BorrowPlaces.place typeDefinitions [] receiver
+                |> Option.map (fun (place: Place) ->
+                    place.Root, (place.Projections @ [ RangeProjection(0UL, System.UInt64.MaxValue) ], value))
+
+            let elementStores =
+                blocks
+                |> List.choose (fun block ->
+                    match block.Terminator with
+                    | Some(MirCheckedBinary(receiver, MirListAddReserved, value, _, _, _))
+                    | Some(MirSmallListAdd(receiver, value, _, _))
+                    | Some(MirSmallListSet(receiver, _, value, _, _)) -> elementStore receiver value
+                    | _ -> None)
+
             let definitions =
                 blocks
                 |> List.collect _.Instructions
@@ -368,6 +386,7 @@ module internal BorrowModel =
                         Some(local, (path |> List.map (snd >> FieldProjection), value))
                     | None, Some(_, [], _)
                     | None, None -> None)
+                |> fun stores -> stores @ elementStores
                 |> List.groupBy fst
                 |> List.map (fun (local, entries) -> local, List.map snd entries)
                 |> Map.ofList
@@ -563,6 +582,24 @@ module internal BorrowModel =
                         Map.add application.FunctionId instance mapped
                     | None -> mapped)
                 direct
+
+        // An application's relation contract is its template's at its substitution (P3c).
+        // When the source states the template's contract (Explicit), a body of an
+        // application outside it is the source program's violation (SEM358 at the template's
+        // return), as the template's own would be; a default body that returns through a
+        // slot an associated relation fixes is checked only in its applications
+        // (FORWARDED-LENDING-DEFAULT-ICE-001).
+        let contractStates =
+            applications
+            |> List.fold
+                (fun (states: Map<FunctionId, MirContractStates>) (application: MirApplicationLocals) ->
+                    match
+                        Map.tryFind application.FunctionId states, Map.tryFind application.TemplateFunctionId states
+                    with
+                    | None, Some template when template.RelationState = Explicit ->
+                        Map.add application.FunctionId template states
+                    | _ -> states)
+                contractStates
 
         let declaredLocals =
             let parameters =

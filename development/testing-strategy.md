@@ -218,6 +218,11 @@ and blocking saturation.
 
 Fuzz lexer/parser, .bki importer, IR verifiers, borrow facts, JSON/serialization,
 unsafe wrappers, and query schedules. Minimized failures become regressions.
+The borrow targets exist: `pwsh ./tools/buk.ps1 fuzz -Target relation|borrow-program|bki-relation`
+(BORROW-CORE-001 T2.14, [tests/fuzz](../tests/fuzz/README.md)). Each case has a
+process-independent seed, every target has a negative control (a tracked patch built into a
+private image) that must be detected within the gate-table budget, and the ordinary suite runs a
+fixed-seed budget of each target (Category=Fuzz).
 
 Unsafe tests attack unsafe-func body loopholes, reasons, trust grants, default-
 deny RawFfi declaration/import/call, attempted unsafe-block bypass, exact-module

@@ -1,0 +1,20 @@
+// expect-verdict: reject SEM202
+// TV-4 source-free unsafe twin (review P3-1): through the imported default body Get, the result
+// borrows h under the forwarded relation, so writing h while it is live is a borrow conflict.
+module Main;
+import Lib.{Src};
+
+struct H { A: [i32; 3]; }
+conform H to Src
+{
+    relation R = .Forwarded;
+    func Get(change self): Span[i32] { return self.A.AsSpan(); }
+}
+
+export func Main(): i32
+{
+    var h = H { A: [1, 2, 3] };
+    let s = h.Get();
+    h.A[0] = 40;
+    return s[0];
+}

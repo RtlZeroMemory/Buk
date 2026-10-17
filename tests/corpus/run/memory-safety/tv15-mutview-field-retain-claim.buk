@@ -1,0 +1,90 @@
+// TV-15 (rev-c33-sound r3 F-a, x1b): Retain and Downgrade of a Shared field read through a MutView write token
+// observe the owner in place; the program was MIR070 "invalid Copy read through View" and is valid (the Shared
+// is allocated outside the scratch block). Twin: fail/memory-safety/tv15-mutview-field-retain-claim-scratch (SEM351).
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+module Main;
+import Std.Kernel.{Discharge};
+
+struct State { Value: i32; }
+
+@must_drop struct Resource
+{
+    State: Shared[State];
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap]
+    {
+        self.State.Release();
+        return;
+    }
+}
+
+enum ResourcePolicy { Active }
+conform ResourcePolicy to Discharge[Resource]
+{
+    func Discharge(take value: Resource) [noalloc, no_panic, no_trap]
+    {
+        value.Close();
+        return;
+    }
+}
+
+struct Resources
+{
+    Remaining: i32;
+    State: Shared[State];
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap]
+    {
+        self.State.Release();
+        return;
+    }
+
+    func Create(take state: Shared[State]): Resources
+    {
+        return Resources { Remaining: 2, State: take state };
+    }
+
+    func Next(change self): Option[Resource]
+    {
+        if self.Remaining <= 0 { return .None; }
+        self.Remaining = self.Remaining - 1;
+        return .Some(Resource { State: self.State.Retain() });
+    }
+}
+func Claim(b: MutView[Resource]): Resource
+{
+    use weak = b.State.Downgrade();
+    weak.Release();
+    return Resource { State: b.State.Retain() };
+}
+func Both(a: MutView[Resource], b: MutView[Resource])
+{
+    use r = Claim(b);
+    use old = a.Replace(take r);
+    return;
+}
+func Run(using policy: ResourcePolicy, in storage: Allocator): List[Resource] fails AllocError
+{
+    use outer = try Shared[State].Create(State { Value: 2 }, in: storage);
+    use items = try List[Resource].Create(0, discharge: policy);
+    try items.Reserve(1);
+    items.AddReserved(Resource { State: outer.Retain() });
+    scratch 256 as temp
+    {
+        use state = try Shared[State].Create(State { Value: 40 }, in: storage);
+        use inner = try List[Resource].Create(0, discharge: policy);
+        try inner.Reserve(1);
+        inner.AddReserved(Resource { State: state.Retain() });
+        let span = items.AsMutableSpan();
+        let ispan = inner.AsMutableSpan();
+        match span.GetMutChecked(0) { .None => {}, .Some(a) => { match ispan.GetMutChecked(0) { .None => {}, .Some(b) => { Both(a, b); }, }; }, };
+    }
+    return take items;
+}
+
+export func Main(in storage: Allocator): i32
+{
+    let policy = ResourcePolicy.Active;
+    use items = Run(policy: policy) catch { _ => trap, };
+    return 42;
+}

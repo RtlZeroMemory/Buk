@@ -1587,7 +1587,8 @@ type CompilerCliTests() =
                     { Key = "ParsePackage"
                       Limit = "syntax-characters"
                       Maximum = 4
-                      Observed = 5L })
+                      Observed = 5L
+                      Location = None })
             |> parse
         )
 
@@ -1595,6 +1596,72 @@ type CompilerCliTests() =
             [ schema; "failure", "usage"; "message", "'build' requires '--out'" ],
             Program.usageJson "'build' requires '--out'" |> parse
         )
+
+    // BORROW-CORE-001 T2.6 (C08): a function past the relation solve's admission budget is the
+    // request's capacity outcome (exit 4), located at that function, on the one-shot build, the
+    // explain route and the session API; never an infrastructure or internal failure.
+    [<Fact; Trait("Category", "BorrowCore")>]
+    member _.``a function past the relation budget is a located capacity outcome on build explain and session``() =
+        Helpers.withArtifactRoot "relation-budget-routes" (fun root ->
+            Directory.CreateDirectory(Path.Combine(root, "src")) |> ignore
+
+            File.WriteAllText(
+                Path.Combine(root, "buk.toml"),
+                "[package]
+name = \"relation-budget\"
+kind = \"executable\"
+root = \"src\"
+entry = \"src/main.buk\"
+"
+            )
+
+            File.WriteAllText(
+                Path.Combine(root, "src", "main.buk"),
+                RelationSolve.overBudgetProgram RelationSolve.overBudgetStatements
+            )
+
+            let located (text: string) =
+                Assert.Contains(
+                    "relation-retained-facts limit 2097152 exceeded at borrow-relations in function ",
+                    text
+                )
+
+                Assert.Contains("/function/Main (source offset ", text)
+
+            let exitCode, _, error = runCompilerIn root [ "build"; "buk.toml"; "--out"; "out" ]
+            Assert.Equal(4, exitCode)
+            located error
+            Assert.DoesNotContain("BND001", error)
+
+            let jsonExit, _, jsonError =
+                runCompilerIn root [ "--diagnostics"; "json"; "build"; "buk.toml"; "--out"; "out" ]
+
+            Assert.Equal(4, jsonExit)
+
+            do
+                use document = JsonDocument.Parse jsonError
+                let payload = document.RootElement
+                Assert.Equal("capacity", payload.GetProperty("failure").GetString())
+                Assert.Equal("relation-retained-facts", payload.GetProperty("limit").GetString())
+                Assert.EndsWith("/function/Main", payload.GetProperty("function").GetString())
+                Assert.True(payload.GetProperty("sourceOffset").GetInt32() >= 0)
+
+            let explainExit, _, explainError =
+                runCompilerIn root [ "explain"; "borrow"; "buk.toml" ]
+
+            Assert.Equal(4, explainExit)
+            located explainError
+
+            let session, _ =
+                PackageCompilation.createSession (Path.Combine(root, "buk.toml")) |> Helpers.get
+
+            // The session's diagnostics run the verified MIR spine, where the borrow solve runs.
+            match session.Diagnostics() with
+            | Error(CompilationCapacity capacity) ->
+                Assert.Equal("relation-retained-facts", capacity.Limit)
+                Assert.True(capacity.Location.IsSome)
+                located ("capacity: " + QueryCapacity.describe capacity)
+            | other -> failwithf "expected the relation capacity outcome, got %A" (other |> Result.map List.length))
 
     [<Fact; Trait("Category", "NativeSpine")>]
     member _.``the CLI writes usage and infrastructure failures as one JSON object``() =

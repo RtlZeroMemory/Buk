@@ -1,0 +1,243 @@
+# BORROW-CORE-001 integration record
+
+Integration branch `slice/borrow-core-integration-001`, created at origin/main `6383be76b`
+(soundness bundle). Writer: CORE-INT-1. Merge order (int-c1, BP-R123): SOLVER, EXITS, TOTAL-MIR,
+TOTAL-VERIFY, FUZZ, then the TM-34 side branch `ddfaf4acd`.
+
+## 1. Phase 0 conflict map (trial merge, 2026-10-16)
+
+A trial merge of the members' pushed heads ran on the local branch `tmp/core-int-trial`
+(tip `57d30b9e2`, left in place, not pushed). Several heads were WIP; the map shows where the real
+merges will need work. No build ran.
+
+| Order | Member | Head merged | Textual result |
+| --- | --- | --- | --- |
+| 1 | SOLVER | `033d57772` (WIP, M2) | clean |
+| 2 | EXITS | `f1a69fbe2` (WIP, T2.12b) | 1 file: `roadmap/assessments/borrow-baseline-001/census.json` |
+| 3 | TOTAL-MIR | `544ef6353` (WIP) | clean |
+| 4 | TOTAL-VERIFY | `9cbd7f19b` | clean |
+| 5 | FUZZ | `5506ef6b4` | clean |
+| 6 | TM-34 | `ddfaf4acd` | clean |
+
+### Textual conflicts
+
+- **`census.json` (EXITS onto SOLVER).** 23 hunks, all `sha256` / `inputSha256` /
+  `sourceSha256` pins only, for `compiler/borrow-solver.md`,
+  `tests/Buk.Tests/BorrowRelationTests.fs` and `tests/Buk.Tests/BorrowBaselineProductionTests.fs`
+  (and the `solver-evidence/raw/C04-*` rows that pin BorrowRelationTests). Each side pinned its own
+  edit of the same file; neither hash matches the merged file. Rows, adjudications and method
+  names do not conflict (the C04 rename to "is DuplicateLoan and never throws" is SOLVER's and
+  merges cleanly). Planned resolution: take either side at the merge, then the one integrated
+  re-pin (BP-R77) recomputes every pin from the merged files with a recorded script. No row is
+  dropped.
+
+### Auto-merged files that two independent members edit (semantic watch list)
+
+Shared ancestry is excluded (FUZZ holds SOLVER M1 `ff090932b`; TOTAL-VERIFY holds TOTAL-MIR AGC
+`6fb26b46b`; TM-34 sits on TOTAL-MIR). Git merged these without conflict; each needs a read of the
+merged function and the focused selections of both members after the real merge.
+
+| File | Members (commits) | What to check |
+| --- | --- | --- |
+| `BorrowCalls.fs` | EXITS `69754cd7b` (T2.12b contract readings, `CarriesBacking` filter), TOTAL-VERIFY `2b86bfa00`/`15ecea65e` (TV-4/TV-5 BorrowForms classification) | both edit call-reading derivation; P3-6 (rebuild `deriveTerminatorCallReadings` on `BorrowForms.terminatorCall`) is still open on the merged tree and lands after both |
+| `BorrowModel.fs` | EXITS (`AllocationBacked`, `CarriesBacking` on `BorrowBoundaryFacts`), TOTAL-MIR n9/AGC, TOTAL-VERIFY TV-4 | the record gains fields; the two construction sites (`MirBorrow.fs`, `MirSummaryScheduler.fs`) both carry EXITS's fields on the trial tree; recheck any construction a later member commit adds |
+| `MirSummaryScheduler.fs` | EXITS (boundary facts fields), TOTAL-VERIFY TV-3 `8d8139842` (CONFREF1 `refinesConformanceMember`, MIR027) | EXITS's WIP fails MIR027 in the multi-package build (BP-R124); TV-3 rewrites the MIR027 member rule. Triage MIR027 on the merged tree, not on EXITS alone |
+| `BorrowExports.fs` | EXITS T2.12b export gate, TOTAL-VERIFY TV-4/TV-11/TV-13 | export backing rule (BP-R105/R111) against TV's interface-Self and body-free-package changes |
+| `BorrowRecovery.fs` | SOLVER FN4 one-liners, EXITS T2.12b, TOTAL-MIR TM-35 `forwardedSources`, TM-34 | three distinct functions per the int-c1 overlap table; read the merged `forwardedSources` |
+| `BorrowIssue.fs` | SOLVER FN4, TOTAL-MIR n9/TM-35/TM-36 | distinct hunks |
+| `BorrowSolve.fs` | SOLVER M1/M2 (`solveBoundaryLoans` split, BP-R125), EXITS T2.8–T2.10 (`collectSharedClaims`) | SOLVER's split must keep EXITS's claims collection; integrated `check` must pass (BP-R125) |
+| `MirBorrow.fs` | SOLVER M2, EXITS, TOTAL-MIR, TOTAL-VERIFY | distinct hunks on the trial tree |
+| `ProjectionEncoding.fs`, `ProjectionHostileTests.fs` | TOTAL-VERIFY TV-5/TV-11/TV-13, FUZZ (`decodeR...` relation targets) | FUZZ's bki-relation decoding against TV's projection changes |
+| `BorrowRelationTests.fs`, `BorrowBaselineProductionTests.fs`, `compiler/borrow-solver.md` | SOLVER, EXITS, TOTAL-VERIFY, FUZZ | census pins (see above); test names stay distinct |
+| `MirLowering.fs`, `MirAsync.fs`, `BorrowBaselineLedgerTests.fs`, `ModeParityTests.fs` | TOTAL-MIR and TOTAL-VERIFY/TM-34 only through shared ancestry | no independent overlap |
+
+### Census
+
+`census.json` is edited by all six heads; five merged textually. Every pinned file edited by more
+than one member carries one side's hash after the merge, so the integrated re-pin (BP-R77) is
+mandatory, not cosmetic. Member scripts exist (`solver-evidence/census-repin.py`,
+`exits-census.py`, `total-mir-census.py`, `total-verify-census.py`); the integration re-pin uses
+one recorded script over the merged tree, then `BorrowBaselineLedgerTests`.
+
+### Not resolved in the trial
+
+Nothing was aborted. The trial resolves census pins by taking HEAD's side only; the real merges
+take the members' cleared heads as the coordinator orders them.
+
+## 2. Merge log
+
+### FUZZ `fede319f2` (READY, member tree `0b0e071b`; BP-R126 merge on READY)
+
+- Merge commit `2e2ecbd21` (`--no-ff`), clean: no conflict. FUZZ carries SOLVER M1 `ff090932b`;
+  SOLVER's later head arrives in its own merge.
+- Build: full Release rebuild through `machine.ps1 -Class light`, 0 warnings, 0 errors. `grants` PASS.
+- FUZZ notes carried here: (1) `check` fails on FUZZ's tree only on SOLVER's `solveBoundaryLoans`
+  size (BP-R125); SOLVER's split arrives with its merge and the integrated `check` must pass.
+  (2) `harness-test` failed in FUZZ's worktree with "Access is denied" starting pwsh after the
+  S3-slot self-tests (infrastructure); rerun on this tree below.
+- FUZZ rows left to the integration writers:
+  - Gate-table rows (BP-R72): applied to the landed `borrow-baseline-001/gate-table.md` and
+    measured once all Sprint 2 members are merged. The fuzz-policy sentence already names the
+    borrow-program exception (200 of 500, 40 %, BP-R78); no correction needed.
+  - L1-L3 coverage rows (`PriorBackedBy`, `Reclaimed of TypeId`, CRS1 Change-source `backed_by`)
+    extend the targets with Sprint 4 facts (RELATIONS, OWNERSHIP, RESIDUALS). None of them exists
+    on the Sprint 2 tree. **Moved (BP-R136)** to the Sprint 3/4 integration, which merges
+    RELATIONS, OWNERSHIP and RESIDUALS; that integration writer owns them.
+- Focused selection `Category=Fuzz|FullyQualifiedName~DenseParityTests` on the merged tree:
+  28/28 Production (`.buk/test-results/e211e9025fa64318984c4ec3eff473a4/k3nig_NULLPTRXDE_2026-10-16_23_19_13_net10.0.trx`)
+  and 28/28 under `BUK_VERIFY=shadow-assert`
+  (`.buk/test-results/142e58ca9ffc48b99747330312306db6/k3nig_NULLPTRXDE_2026-10-16_23_22_31_net10.0.trx`);
+  classes FuzzTests and DenseParityTests.
+- `harness-test` (once, through `machine.ps1 -Class light`): **reproduces**. Every step through
+  truth and the S3-slot acquisitions passes; it then fails in the Windows kill-on-close self-test
+  (`tools/harness-state.ps1`, the `$bound = [Diagnostics.Process]::Start($start)` that starts pwsh
+  with `-EncodedCommand`): "Access is denied" starting pwsh with the worktree as working
+  directory. The same start (pwsh, `-NoProfile -NonInteractive -EncodedCommand`, no shell
+  execute, redirected output) succeeds from an ordinary agent shell, so the denial depends on the
+  harness-test process state at that point, not on pwsh or the encoding. `tools/` is unchanged by
+  every member (last edit `767c1c407`). Log in the ignored `.buk/harness-test-int.log`.
+  **Disposition (BP-R136): infrastructure.** The agent-launched process already sits in a job
+  object, so the self-test's child cannot be started into the kill-on-close job. `harness-test`
+  is a maintenance command that `validate` does not run, and `validate` binds kill-on-close with a
+  non-fatal warning (`harness-state.ps1` `Enable-ProcessTreeKillOnExit`). Not a regression; not an
+  integration owner; not fixed here. Reproduction: from an agent-launched shell in this worktree,
+  `pwsh -NoProfile -File F:/Buk/.buk/orchestration/borrow-programme/tools/machine.ps1 -Class light -Command "pwsh ./tools/buk.ps1 harness-test"`.
+
+### Successor CORE-INT-2 (BP-R138)
+
+CORE-INT-1 stopped at the weekly usage limit. Its uncommitted record edits and the re-pin script
+were committed unchanged as `8daef0c51`. Merge orders (coordinator, BP-R126 adjusted): the four
+IMPLEMENTED heads below, in the int-c1 order; later READY or FIXED heads are re-merged.
+
+### SOLVER `3e808359b`
+
+- Merge commit `98f212808`, clean.
+- Semantic conflict with FUZZ: SOLVER M2 (T2.6) makes `Relations.solve` return
+  `Result<RelationSolution, RelationCapacity>`; FUZZ's `FuzzRelation.solveOnce` and the
+  DenseParity reference test still read a bare solution. Resolution `45a2bf338`: both solve
+  through `RelationSolve.admitted` (TestHelpers), which raises the refusal's BND001 text, so a
+  budget refusal stays a fuzz finding exactly as the former throw was. FUZZ's semantics are
+  unchanged; SOLVER's API stays the one owner.
+
+### EXITS `728524c42` (T2.12b)
+
+- Merge commit `339d92c2f`. Textual conflict: 23 hunks in `census.json`, all sha256 pins.
+  The first resolution took HEAD's whole file and so dropped EXITS's non-conflicting census rows;
+  `d9c767272` restores the three-way result with only the 23 pin hunks resolved to HEAD.
+- `MirContracts`: EXITS added an Imports `targetShape` lookup for MIR027 ("TV-3's targetShape
+  replaces this one at integration"); resolved in the TOTAL-VERIFY merge below.
+
+### TOTAL-MIR `97a96f8fc`
+
+- Merge commit `651e5b2f9`. `census.json` conflicted on inserted rows (EXITS's and TOTAL-MIR's
+  new cases at the same position) and on the provisional accounting. Resolved by the recorded
+  JSON three-way merge `integration-census-merge.py`: objects key by key, rows and cases by
+  `id` (source files by `path`), a member's new entries after their predecessor, hash pins to
+  HEAD (re-derived by the re-pin), provisional counts take both deltas (the ledger test
+  re-derives them); any other disagreement stops it. Check: the result holds exactly
+  HEAD's cases plus TOTAL-MIR's new ones minus the one case TOTAL-MIR retired, and every entry
+  equals one side's.
+
+### TOTAL-VERIFY `0bcbee785`
+
+- Merge commit `21750b2cb`. `census.json` merged textually; the JSON merge script gives the
+  identical document.
+- `MirContracts` (MIR027): two hunks. Kept TV-3's side whole: one `targetShape` lookup (owned
+  body or import), the shared `classifier`, and `refinesConformanceMember`. EXITS's
+  `targetHoldsNoView` wrapper goes; EXITS's T2.12b intent (an imported member's shape) is
+  TV-3's lookup verbatim. The file now equals TOTAL-VERIFY's.
+
+### Integration items done after the merges
+
+- **P3-6** (`c9fb1ef80`): `BorrowCalls.deriveTerminatorCallReadings` reads every call through
+  `BorrowForms.terminatorCall`, the one terminator call partition; owner creation keeps its
+  storage relation and creation contract. `f05b853b3` is Fantomas over merged members' lines.
+- **Census affinity gap** (`594ac9bd6`): three `development/test-affinity.json` rules select
+  `Category=BorrowBaselineLedger` for every census-pinned tracked path (source files, case
+  inputs, historical pins), and the ledger test `every census-pinned path selects the
+  reconciliation tests` fails on any unselected pin.
+- **Soundness record** (rev-sound-int round 3 N1): condition 3 reads "`CallerRetained` and
+  Change targets".
+- **BP-R77 re-pin** (`630977f90`): `integration-census-repin.py 6383be76b --apply`; every drift
+  explained by a changed path; a second run reports no change. Output in
+  `integration-evidence/census-repin.txt`.
+
+### Focused evidence on the integrated tree (`1212b03d8`, code as of `630977f90`)
+
+Full Release build through `machine.ps1` (0 errors), `grants` PASS. One combined selection of every
+member's focus, both modes:
+`FullyQualifiedName~BorrowRelation|Category=PerfParity|Category=BorrowCore|FullyQualifiedName~MirRenumberingDense|FullyQualifiedName~relation budget|Category=Fuzz|FullyQualifiedName~DenseParityTests|Category=BorrowBaselineLedger|DisplayName~borrow-core|DisplayName~view-replace-result|FullyQualifiedName~MirVerifierTests|FullyQualifiedName~MirBorrowTests`.
+- Production 1422/1422 (`.buk/test-results/be617e945b3640ef8633bcaa46188eb9/k3nig_NULLPTRXDE_2026-10-17_00_23_50_net10.0.trx`).
+- `BUK_VERIFY=shadow-assert` 1422/1422 (`.buk/test-results/f4e5f5eb553d43a89fb02d5df63e404b/k3nig_NULLPTRXDE_2026-10-17_00_33_48_net10.0.trx`).
+- Classes include MirVerifierTests 217, BorrowRelationTests 157, BorrowRelationNativeTests 76,
+  BorrowBaselineLedgerTests 93 (with the new affinity guard), FuzzTests 16, DenseParityTests 9,
+  MirBorrowTests 53, the PerfParity families and 82 corpus cases over the 16 shards.
+- `Slice=architecture` 192/192 (`.buk/test-results/d3c1dc7e2d624253856e8a0e8219e5ff/k3nig_NULLPTRXDE_2026-10-17_00_43_55_net10.0.trx`).
+
+### x1-family pins (C33 x1 family with TV-1 HIR054 on one tree)
+
+rev-c33-anchors F-b: on the soundness tree the x1 family stopped at HIR054; with C33 and
+TOTAL-VERIFY's TV-1 together it reaches the borrow checker. The reviewer's probes
+(`F:/rv1/allint/x1*`) are pinned as corpus cases:
+- `fail/borrow-core/c33-x1-token-claim-returned-scratch.buk`: SEM351 @ 74:5;
+- `fail/borrow-core/c33-x1c-shared-returned-scratch.buk`: SEM351 @ 73:5;
+- `run/borrow-core/c33-x1-token-claim-returned-valid.buk` and
+  `run/borrow-core/c33-x1c-shared-returned-valid.buk` (state in the caller's storage,
+  `Reserve(2)`): exit 42.
+
+All four pass in Production (`.buk/test-results/8d25127eeb2a4eb082c24ff830b9e861/k3nig_NULLPTRXDE_2026-10-17_01_26_58_net10.0.trx`),
+under `BUK_VERIFY=shadow-assert` (`.buk/test-results/911302375248467d885ced2a90045c88/k3nig_NULLPTRXDE_2026-10-17_01_28_06_net10.0.trx`)
+and with `BUK_RUNTIME_ORACLE=poison-quarantine-v1` in the test process, so the run cases are
+oracle builds (BP-R139; `.buk/test-results/d5386bcb04844941ad945fb391e05179/k3nig_NULLPTRXDE_2026-10-17_01_29_15_net10.0.trx`).
+The SEM351 text still names `'storage'` as the outliving region (F-b's region naming); that
+wording belongs to WITNESS's diagnostics, not to this pin.
+
+### EXITS `8a024e01a` (T2.12c)
+
+- Merge commit `44f146ff0`. Conflict in `BorrowBaselineLedgerTests` (the BP-R28 probe block):
+  EXITS turned the move-replace-slot MIR032 assertion into the located SEM351 (T2.12c: the Replace
+  result keeps its referent's backing) inside the old internal-failure loop; TOTAL-VERIFY had
+  already re-adjudicated the loop's other entries (BKI201 exports accepted and run 42, ABI002
+  moved to RuntimeOracleTests). Kept EXITS's SEM351 assertion and TOTAL-VERIFY's loop; dropped
+  HEAD's MIR032 assertion and EXITS's copy of the old loop.
+
+### TM-34 side branch `ddfaf4acd` (BP-R123)
+
+- Merge commit `0881120e0` (pushed only after the proof below). It adds the
+  `MirLowering.freshResultOwner` MutView.Replace arm and the c2/q1 fail pins. In the same merge:
+  EXITS's hand-over `fail/borrow-core/view-replace-result-into-list.buk` (SEM351 @ 62:26, a CRS1
+  residual beside `fail/memory-safety/claim-change-to-change-store`, owner RESIDUALS) replaces
+  the side branch's `run/borrow-core/view-replace-result-into-list.buk` (the same program, pinned
+  42 before T2.12c), and `fail/borrow-core/view-replace-result-returned-scratch-escape.buk`
+  (SEM351) is added. The run twin `view-replace-result-returned` is not added (MIR062 under EXITS
+  triage).
+- Proof: build, grants, `DisplayName~view-replace-result|DisplayName~borrow-core-exits|Category=BorrowBaselineLedger`:
+  134/134 Production (`.buk/test-results/60248513428949a3a46e41afc93833cb/k3nig_NULLPTRXDE_2026-10-17_02_25_47_net10.0.trx`)
+  and 134/134 shadow-assert (`.buk/test-results/43f42b546eb54514b3b08b2593277a38/k3nig_NULLPTRXDE_2026-10-17_02_34_10_net10.0.trx`).
+  c2, q1, into-list and returned-scratch-escape are SEM351 in both modes; the reduced BP-R28
+  move-replace-slot probe is SEM351 with TM-34 on the tree.
+- **TM-34 positive pin (BP-R154).** `run/borrow-core/view-replace-result-local-owner.buk`: a
+  List element's `slot.Replace(take e)` passed by take to a local consumer that reads and drops
+  it (not stored, not returned). 42 in Production, shadow-assert and an oracle build
+  (`.buk/test-results/{ad0bc1597ae64236880242a4bc45125d,c82148c0ffec4d738d7b92c430916209,189dbe1d98f24d3cb150b89313fc041b}/`).
+  On origin/main (base worktree `core-int2-base-6383be76b`, borrow-matrix snapshot through its
+  `bukc-host`) the same program is the internal error MIR032 "implicit Take requires Copy", so
+  the case discriminates. Probe siblings (`.buk/int2/vr/`): the let-bound form already runs 42 on
+  both compilers; `a.Replace(take e).Get()` and a match-arm `let old = …; old.Get()` are SEM202
+  on both compilers alike (no move).
+
+### SOLVER `b91c9efd7` (READY, tree `7a9a57a8`)
+
+- Merge commit `d7fbecd8f`, clean; matrix only since `3e808359b`. Carried: the T2.6d/T2.7e
+  pathology timing (coordinator, quiet window before S3, on this tree); SOLVER's goldens
+  t3-7/t4-11d/t4-5/borrow-baseline-live are already re-captured on its branch and merged.
+
+### Census adjudications on the integrated tree
+
+`integration-census-adjudicate.py` (idempotent; its new case entries take identity and header from
+`tools/borrow-matrix.ps1 census`): `integration-observation/BP-R28/move-replace-slot-MIR032`
+(TOTAL-MIR; REPAIR, the four Replace pins cited) and SOLVER's member adjudications
+(`claim/C05/T2b`, `member-observation/SOLVER/raw/C09-product` and `C09-ceiling`,
+`plan-disposition/RELATION-BUDGET-CAPACITY-001`), each REPAIR, status open with the one gap
+`current-execution-in-ledger`. The re-pin script reports no change afterwards. Ledger
+93/93 under shadow-assert (`.buk/int2/ledger.log`); the Production rerun follows below.

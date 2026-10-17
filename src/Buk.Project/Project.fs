@@ -521,7 +521,8 @@ module Loader =
                     { Key = path
                       Limit = limit
                       Maximum = maximum
-                      Observed = observed }
+                      Observed = observed
+                      Location = None }
             )
 
     // Admit the observed length before allocation, then check cancellation between chunks.
