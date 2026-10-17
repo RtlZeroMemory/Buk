@@ -10099,8 +10099,8 @@
       "kind": "file",
       "path": "tests/corpus/fail/borrow-core/match-arm-move-or-close-escape.buk",
       "variant": "retained",
-      "inputSha256": "8f2985a9d25f884b67fc9a08e7c246939a6852b8819c7cf1659ba19b8a7fdbed",
-      "sourceSha256": "9b2ecffcc50744520a1483a95640ba9e98ce1e679fcb5427a0ae93ad654afe64",
+      "inputSha256": "04c228405bd0c02e82a49a4ccea8283dcac852343e60202871b574e7faf45adb",
+      "sourceSha256": "dd6259a666b65baf99fbf86962f64f4f016bd8014e06eb933dc69f13f7ba4a1e",
       "header": {
         "stage": null,
         "deps": [
