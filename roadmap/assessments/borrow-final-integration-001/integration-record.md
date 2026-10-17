@@ -208,6 +208,7 @@ the ledger tests rerun.
 | MERGE 7 | TRUST `70e4d2612` | `6f6be6696` | none | grants PASS |
 | MERGE 8 | OWNERSHIP `5d1b987a9` (READY; records only since `17a63312c`) | see the commit after `b624c606b` | none | no rebuild needed (ownership.md only) |
 | MERGE 9 | PARITY `b6b912bb9` (FIXED: judge timeouts, consumer stage, stdout and positions; `parity-rejudge`) | `ad2151bf6` | none (`tools/borrow-matrix.ps1` auto-merged) | `borrow-matrix.ps1 selftest` PASS; build 0 errors; `Category=BorrowParity` 2/2 Production (`.buk/test-results/c31dce00503343358ee8af57a413d517/`), 2/2 shadow-assert (`.buk/test-results/c20e4476f9084f79bad1505bdc090f0b/`) |
+| MERGE 10 | PLACES `7ab4d80d2` (READY: F13 and records) | `db6b59bb5` | none; census re-pin reports no change | `Category=BorrowBaselineLedger` 93/93 Production (`.buk/test-results/2523611b9d0c412dac57ef9ed2114fbc/`), 93/93 shadow-assert (`.buk/test-results/dafce2facc884356960acca1db3ea74c/`; an earlier shadow run also passed 93/93 but got no evidence because I committed the record while it ran) |
 | intake | census re-pin | `ac06a883b` | BP-R77 script after merges 2-7 | |
 | intake | TRUST: VC1 line, T5.4-8 row; BKI-CLEANUP-CONTRACT-001 stub and named limit (BP-R147) | `24fa628c7` | | |
 | intake | TV-19 flips (`tv19-flip.py`), ledger pin, re-pin | `daf7d60c3` | the first focused run failed only on `soundness integration census probes retain today's outcome`: it pinned the MIR022 internal error, which TV-19 fixes on this tree | probes: see below |
