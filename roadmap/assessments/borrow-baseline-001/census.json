@@ -11683,8 +11683,8 @@
       "kind": "file",
       "path": "tests/corpus/fail/borrow-core/view-replace-result-returned-scratch-escape.buk",
       "variant": "retained",
-      "inputSha256": "b82130b4dd757cea9fbf6a2f083a2e7b2d5d7f5afc8b3eb2b68e0bb866349c19",
-      "sourceSha256": "6491babe26250c350921c4e89854b1ee8130349a2118206abb33d7e2b2447c2c",
+      "inputSha256": "a7a5d0cae9052cfdaaa68a585bd93408c7baab5779515e0d3e478a7524c8cd3a",
+      "sourceSha256": "81ffe30a52f2a7a07f2428a80de008b0f99fc32f2765e1bea5de74b6fc54d3ee",
       "header": {
         "stage": null,
         "deps": [
@@ -11819,6 +11819,35 @@
         "problems": []
       },
       "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 run -Path tests/borrow-matrix/g10b/sf-scratch-claim-token-put-valid",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "roadmap/assessments/borrow-core-001/probes/var-holder-field-box-get-view-MIR070.buk",
+      "kind": "file",
+      "path": "roadmap/assessments/borrow-core-001/probes/var-holder-field-box-get-view-MIR070.buk",
+      "variant": "retained",
+      "inputSha256": "da9c6b1f79d393b82de963932a480e3ef0090248ad5e6225fed9bd1ffc6a571d",
+      "sourceSha256": "8540920691142937d9a2dc975855736ed409411fb46431b1c5f57e7c052abc23",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": {
+          "kind": "verdict",
+          "reject": null,
+          "accept": 42,
+          "reason": null
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "BUK_VERIFY=shadow-assert pwsh ./tools/borrow-matrix.ps1 snapshot -Path roadmap/assessments/borrow-core-001/probes/var-holder-field-box-get-view-MIR070.buk",
       "route": "source",
       "execution": null
     }
@@ -50343,6 +50372,70 @@
         "reviewEvidence": null
       },
       "historicalObservations": []
+    },
+    {
+      "id": "internal/var-holder-field-box-get-view-MIR070",
+      "sourceKey": "internal/var-holder-field-box-get-view-MIR070",
+      "sourceRecord": {
+        "sourceKey": "internal/var-holder-field-box-get-view-MIR070",
+        "sourcePath": "roadmap/assessments/borrow-core-001/integration-record.md",
+        "historicalDescription": "Sprint 2 integration gate observation routed to BORROW-CORE-001 TOTAL-VERIFY follow-up.",
+        "historicalTree": null,
+        "historicalDiagnosticIds": [
+          "MIR070"
+        ]
+      },
+      "censusKind": "internal-error",
+      "rowKind": "internal-error",
+      "caseRefs": [
+        "roadmap/assessments/borrow-core-001/probes/var-holder-field-box-get-view-MIR070.buk"
+      ],
+      "historicalPins": [],
+      "contractArgument": null,
+      "unsafeTwinRefs": [],
+      "partition": "programme-owned",
+      "owner": "BORROW-CORE-001 TOTAL-VERIFY follow-up",
+      "mechanism": {
+        "verdict": "REPAIR",
+        "reason": "rev-total-verify P3-5 (h1): `var b = Bag { Item: .Some(take bx) }; match b.Item { .Some(x) => x.Get() ... }` fails closed with the internal error MIR070 \"invalid Copy read through View\" in Production and shadow-assert, pre-existing on origin/main (the generic Bag[T] form a2-tv19-box-unused too). The program is valid; a REPAIR of the MIR read of a matched payload through the holder field, carried open as a follow-up of TOTAL-VERIFY.",
+        "trigger": "BORROW-CORE-001 TOTAL-VERIFY follow-up",
+        "stdImpact": "none"
+      },
+      "status": "open",
+      "openGaps": [
+        "owning-mechanism-adjudication"
+      ],
+      "observations": [],
+      "shrinkage": null,
+      "sourceInspection": {
+        "tree": null,
+        "kind": "source-inspection",
+        "actualExecution": null,
+        "baseCommit": "f542889c50698bcf42873b74bb2dd5ba39918eeb",
+        "sourceChanges": true,
+        "baseTree": "c01502c169d941a9742deec307f39015dfa36c8f"
+      },
+      "applicability": {
+        "state": "pending",
+        "candidateKind": "internal-error",
+        "censusRefs": [
+          "internal/var-holder-field-box-get-view-MIR070"
+        ],
+        "reason": "Integration gate observation; open until its owner repairs it.",
+        "reviewEvidence": null
+      },
+      "historicalObservations": [],
+      "requiredVariants": [
+        {
+          "id": "executed-regression",
+          "caseRefs": [
+            "roadmap/assessments/borrow-core-001/probes/var-holder-field-box-get-view-MIR070.buk"
+          ],
+          "status": "open",
+          "reason": "The probe is the regression once the owner repairs it."
+        }
+      ],
+      "presentSourceAssertions": []
     }
   ],
   "evidenceAnchors": [
@@ -51045,10 +51138,10 @@
   "baselineCommit": "687f1f3037a2a1b83632aedea38258c6294467be",
   "provisionalAccounting": {
     "meaning": "Post-performance census counters, recomputed by the ledger test on every run (the block keeps its schema name). Counts are source rows, canonical cases and open links; they are not executed diagnoses. Every row stays open unless adjudicated, and open links may later converge through reviewed canonical reconciliation.",
-    "sourceRows": 597,
-    "canonicalCases": 439,
-    "applicableOpenSourceRows": 433,
-    "linkedOpenObligationIds": 433,
+    "sourceRows": 598,
+    "canonicalCases": 440,
+    "applicableOpenSourceRows": 434,
+    "linkedOpenObligationIds": 434,
     "nonCensusSourceRows": 164,
     "candidateSourceRowsByKind": {
       "control": 28,
@@ -51056,12 +51149,12 @@
       "experiment": 1,
       "false-rejection": 126,
       "historical": 164,
-      "internal-error": 76,
+      "internal-error": 77,
       "soundness": 49,
       "unclassified": 109
     },
     "partitionCounts": {
-      "programme-owned": 154,
+      "programme-owned": 155,
       "residual": 8,
       "shrinkage": 0,
       "unassigned": 435

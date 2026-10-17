@@ -110,23 +110,30 @@ for key, adjudication in ADJUDICATIONS.items():
 
 # New rows found by the integration gate (coordinator, Sprint 2 INT gate).
 P17 = 'roadmap/assessments/borrow-core-001/probes/p17-map-collect-captured-claim.buk'
+MIR070 = 'roadmap/assessments/borrow-core-001/probes/var-holder-field-box-get-view-MIR070.buk'
 NEW_ROWS = [
     ('internal/p17-map-collect-captured-claim-shadow-instantiated', 'BORROW-PRECISION-001 REPAIRS', ['SEM351'],
      'c33-precision p17 (OWNERSHIP w3 probes): Production accepts the map-collect captured claim and it runs 42 natively '
      'and in an oracle build; BUK_VERIFY=shadow-assert fails closed at the Instantiated phase (rule:BorrowedResultEscape, '
      'SEM351), the same on ffe430cce and on the BORROW-CORE-001 integration tree, in source-path and published-artifact '
      'modes. A Production/Instantiated disagreement, fail-closed; REPAIR inside the current contract (the BP-R137 family).',
-     [P17])]
+     [P17], 'BORROW-PRECISION-001 REPAIRS'),
+    ('internal/var-holder-field-box-get-view-MIR070', 'BORROW-CORE-001 TOTAL-VERIFY follow-up', ['MIR070'],
+     'rev-total-verify P3-5 (h1): `var b = Bag { Item: .Some(take bx) }; match b.Item { .Some(x) => x.Get() ... }` '
+     'fails closed with the internal error MIR070 "invalid Copy read through View" in Production and shadow-assert, '
+     'pre-existing on origin/main (the generic Bag[T] form a2-tv19-box-unused too). The program is valid; a REPAIR '
+     'of the MIR read of a matched payload through the holder field, carried open as a follow-up of TOTAL-VERIFY.',
+     [MIR070], 'BORROW-CORE-001 TOTAL-VERIFY follow-up')]
 paths_file2 = '.buk/int2/adjudicate-new-paths.json'
 projection_file2 = '.buk/int2/adjudicate-new-projection.json'
 with open(paths_file2, 'w', encoding='utf-8') as handle:
-    json.dump([refs[0] for *_, refs in NEW_ROWS], handle)
+    json.dump([refs[0] for _, _, _, _, refs, _ in NEW_ROWS], handle)
 subprocess.run(['pwsh', '-NoProfile', '-File', 'tools/borrow-matrix.ps1', 'census', '-Path', P17,
                 '-CensusPaths', paths_file2, '-Output', projection_file2], check=True, capture_output=True)
 with open(projection_file2, encoding='utf-8-sig') as handle:
     projected2 = {case['id']: case for case in json.load(handle)['cases']}
 present = {case['id']: case for case in census['cases']}
-for key, owner, ids, reason, refs in NEW_ROWS:
+for key, owner, ids, reason, refs, trigger in NEW_ROWS:
     for path in refs:
         entry = projected2[path]
         assert not entry['header']['problems'], (path, entry['header']['problems'])
@@ -146,7 +153,7 @@ for key, owner, ids, reason, refs in NEW_ROWS:
                          'historicalTree': None, 'historicalDiagnosticIds': ids},
         'censusKind': 'internal-error', 'rowKind': 'internal-error', 'caseRefs': refs, 'historicalPins': [],
         'contractArgument': None, 'unsafeTwinRefs': [], 'partition': 'programme-owned', 'owner': owner,
-        'mechanism': {'verdict': 'REPAIR', 'reason': reason, 'trigger': 'BORROW-PRECISION-001 REPAIRS',
+        'mechanism': {'verdict': 'REPAIR', 'reason': reason, 'trigger': trigger,
                       'stdImpact': 'none'},
         'status': 'open', 'openGaps': ['owning-mechanism-adjudication'], 'observations': [], 'shrinkage': None,
         'sourceInspection': {'tree': None, 'kind': 'source-inspection', 'actualExecution': None,

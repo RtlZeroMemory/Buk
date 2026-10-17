@@ -749,7 +749,7 @@ module internal MirLowering =
         // The type of a projection a pattern reads (a binding, a nested test). The
         // binder lends it and declaration completion demands it for every instantiation
         // (ExecutionBodyDependencies.PatternProjections), so a miss is a lowering invariant
-        // failure, never a fallback to the unlent field type (MIR022, TV-18).
+        // failure, never a fallback to the unlent field type (MIR022, TV-19).
         // A wildcard reads nothing, so its (unused) projection keeps the shape-query type.
         let patternProjectionType pattern subjectType fieldType =
             match pattern, tryProjectedType subjectType fieldType with
@@ -3923,14 +3923,9 @@ module internal MirLowering =
                     { operands.Head with
                         Type = expression.Type }
                 else
-                    // A fresh Take operand that lowered to a carrier local (a nested exchange's
-                    // old payload, `a.Replace(b.Replace(take e))`) moves out of its carrier, as a
-                    // returned or stored carrier does; any other operand keeps its passing form (TV-16).
-                    let stored =
-                        match operands[1].Kind with
-                        | MirPass(_, Take, false, None, ({ Kind = MirLoadLocal _ } as carrier)) ->
-                            transferOwnedLocal carrier
-                        | _ -> transferredArgument operands[1]
+                    // A nested exchange's old payload (`a.Replace(b.Replace(take e))`) is a fresh
+                    // result owner (freshResultOwner, TM-34), so its carrier moves like any other.
+                    let stored = transferredArgument operands[1]
 
                     let address = operands[0]
 

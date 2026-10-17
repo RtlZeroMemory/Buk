@@ -2628,7 +2628,7 @@ type ExecutionPatternStep =
 // PatternProjections names each non-wildcard node of an `is`/`match` pattern by its
 // subject type and path: a node below a View or MutView subject is projected as the
 // lent view of its field type (MirLowering), which no expression carries when the
-// binding is never read (MIR022, TV-18).
+// binding is never read (MIR022, TV-19).
 type ExecutionBodyDependencies =
     { Calls: ExecutionCall list
       Demands: ExecutionCall list

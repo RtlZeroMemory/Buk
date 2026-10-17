@@ -7517,8 +7517,8 @@ module internal DeclarationCompletion =
 
                     // A pattern node below a View or MutView subject is projected as the lent
                     // view of its field type (BodyBinding.bindPattern, MirLowering
-                    // projectedPatternType); demand it here even when no expression reads
-                    // the binding (TV-18).
+                    // patternProjectionType); demand it here even when no expression reads
+                    // the binding (TV-19).
                     dependencies.PatternProjections
                     |> List.iter (fun (subjectType, steps) ->
                         let viewOf typeId =
