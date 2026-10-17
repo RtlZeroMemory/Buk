@@ -1454,9 +1454,9 @@ entry = \"src/main.buk\"
         // then reuses every accepted Verified(function) product (only rejected, transient ones
         // recompute, R95) and returns the fresh explanation's rejections with the fresh work, at
         // every job width. `unreachable-application` is the domain fixture: an accepted interface
-        // default at the generic head's own `Crate[T]` that the build never verifies, so a producer
-        // that verified more than the build's set would compute an accepted (non-transient)
-        // product after the build and fail the zero below.
+        // default at the generic head's own `Crate[T]` that the build never verifies. A producer
+        // that verified more than the build's set fails the positive control (its fresh count
+        // exceeds the build's) and, for a non-transient product, the computes-equal-transient check.
         let prelude =
             "view struct TestView { Value: i32; } struct Cell { Value: i32; } func Borrow(source: Cell): TestView [invalidated_by(result, reset(source))] { return TestView { Value: source.Value }; } func Reset(change source: Cell) [invalidated_by(source, reset(source))] { source.Value = 42; }"
 
@@ -1509,8 +1509,12 @@ entry = \"src/main.buk\"
             Assert.Equal<Map<string, int64>>(freshWork, work)
             Assert.Equal(count "functions-verified-transient", count "functions-verified")
 
-            if accepted then
+            // Only transient products recompute (R95: rejected ones, and here the interface
+            // default's application, which touches the shared substitution catalog).
+            if shape = "accepted" then
                 Assert.Equal(0L, count "functions-verified")
+            elif accepted then
+                Assert.Equal(1L, count "functions-verified")
             else
                 Assert.True(count "functions-verified" > 0L, "the rejected products did not recompute")
 
@@ -1528,7 +1532,8 @@ entry = \"src/main.buk\"
         let cancelled, _, cancelledCount =
             MirFamilyRun.stagesCancellingAt "functions-verified" 1 retained source (fun counted builtins hir ->
                 Pipeline.lowerWithWork counted builtins hir
-                |> Pipeline.semanticGenericRejectionsWithWork Production counted)
+                |> Pipeline.semanticGenericRejectionsWithWork Production counted
+                |> fun rejections -> (Ok rejections: Result<MirRejection list, MirRejection>))
 
         Assert.True(cancelledCount "functions-verified" >= 1L, "the cancel point was never reached")
 

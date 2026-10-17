@@ -611,7 +611,7 @@ type CompilationDriverTests() =
         DriverFixture.write
             root
             "explain-app/src/main.buk"
-            "module Main; import Driver.Trusted.{Boundary}; view struct TestView { Value: i32; } struct Cell { Value: i32; } func Borrow(source: Cell): TestView [invalidated_by(result, reset(source))] { return TestView { Value: source.Value }; } func Reset(change source: Cell) [invalidated_by(source, reset(source))] { source.Value = 42; } export func Main(): i32 { var cell = Cell { Value: Boundary(0) }; let borrowed = Borrow(cell); Reset(change cell); return borrowed.Value; }"
+            "module Main; import Driver.Trusted.{Boundary}; view struct TestView { Value: i32; } struct Cell { Value: i32; } func Borrow(source: Cell): TestView [invalidated_by(result, reset(source))] { return TestView { Value: source.Value }; } func Reset(change source: Cell) [invalidated_by(source, reset(source))] { source.Value = 42; } export func Main(): i32 { var cell = Cell { Value: await Boundary(0) }; let borrowed = Borrow(cell); Reset(change cell); return borrowed.Value; }"
 
         let manifest = Path.Combine(root, "explain-app", "buk.toml")
 
@@ -637,7 +637,7 @@ type CompilationDriverTests() =
             |> Result.map (fun report -> Service.renderSemanticExplanation true report)
 
         let first = explain () |> Helpers.get
-        Assert.Contains("SEM202", first)
+        Assert.True(first.Contains "SEM202", first)
 
         File.Delete granted
 
