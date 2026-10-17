@@ -579,6 +579,9 @@ module internal BorrowCalls =
 
     /// The physical referent of an evaluated view operand. Nested views retain
     /// their authenticated projections; unresolved operands remain unnameable.
+    /// A place-preserving wrapper (a read through the view, a pass) over a nested
+    /// compiler-known view (`r.Get().AsSpan()` reads the List through Box.Get's view)
+    /// names that view's referent, as the place algebra does for a stored view.
     let internal compilerKnownOperandPlace definitions directPlace affineValue value =
         let rec source depth (value: MirValue) =
             if depth >= QueryLimits.defaults.MaxDepth then
@@ -586,10 +589,14 @@ module internal BorrowCalls =
             else
                 directPlace [] value
                 |> Option.orElseWith (fun () ->
-                    compilerKnownLoan definitions value
-                    |> Option.bind (fun (operand, _, _) ->
+                    match compilerKnownLoan definitions value, value.Kind with
+                    | Some(operand, _, _), _ ->
                         source (depth + 1) operand
-                        |> Option.map (compilerKnownLoanSource affineValue value)))
+                        |> Option.map (compilerKnownLoanSource affineValue value)
+                    | None, MirUnary(operation, nested) when (MirOperation.unaryClassification operation).PreservesPlace ->
+                        source (depth + 1) nested
+                    | None, (MirPass(_, _, _, _, nested) | MirTransfer(_, _, nested)) -> source (depth + 1) nested
+                    | None, _ -> None)
 
         source 0 value
 
