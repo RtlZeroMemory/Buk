@@ -183,6 +183,9 @@ module RelationDescriptorError =
             $"'{place target}' is stated as two different borrows (shared and exclusive, or exclusive from different sources); one path can carry only one borrow"
         | ContradictoryBoundaryDisjoint(left, right) ->
             $"'{place left}' and '{place right}' overlap, so they cannot be stated disjoint"
+        // FR1: a failure fact wraps one result-shaped borrow, exclusive borrow, backing or owned fact.
+        | InvalidFailureRelation _ ->
+            "a failure fact names the failure payload with one borrow, exclusive borrow, backing or owned fact"
 
 /// The passing modes of one boundary's inputs, as its callers pass them.
 /// ParameterModes follows the argument order, with a method receiver first; a
