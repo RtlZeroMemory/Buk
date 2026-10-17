@@ -36,10 +36,12 @@ Design note: [forgery-design.md](forgery-design.md). States: `open`, `done` (evi
 
 | Row | Item | State | Evidence |
 | --- | --- | --- | --- |
-| E1 | Focused selection (new class + governance + touched classes), Production and `BUK_VERIFY=shadow-assert`, TRX counted | open | |
-| E2 | `Slice=architecture` | open | |
-| E3 | `pwsh ./tools/buk.ps1 check` | open | |
+| E1 | Focused selection (new class + governance + touched classes), Production and `BUK_VERIFY=shadow-assert`, TRX counted | done | PrimitiveForgery + CompilerPrimitiveInventoryTests + MirVerifierTests + MirBorrowTests + PrimitiveMemoryTests + BorrowBaselineLedgerTests: 723/723 under `BUK_VERIFY=shadow-assert` (`.buk/test-results/f4f97c7f31554120b9688404f853727e/`) and 723/723 in Production (`.buk/test-results/eb3ed3c512fe40b59e13195e72b61341/`) |
+| E2 | `Slice=architecture` | done | `Slice=architecture` 192/192 (`.buk/test-results/eef12f4a2cfd4995a948d850c788506c/`) |
+| E3 | `pwsh ./tools/buk.ps1 check` | done | `check` PASS (truth, format, build, architecture, locks, diff-check) |
 | E4 | test-affinity rule for the new test file | done | development/test-affinity.json: `PrimitiveForgeryBreadthTests.fs` -> `Category=PrimitiveForgery` |
+| E5 | Heavy evidence once under `BUK_VERIFY=shadow-assert` (BP-R142): corpus plus the borrow-matrix sample, zero verdict moves | done | `Category=Corpus|FullyQualifiedName~BorrowMatrixSampleShard` 5013/5013 (`.buk/test-results/808008c0ecf9458993bff18bd9a94289/`); every corpus and sample expectation holds, so no verdict moved |
+| E6 | BP-R157: full tests/borrow-matrix snapshot (shadow-assert, poison-quarantine-v1) compared with the 6383be76b base snapshot | done | Candidate snapshot `.buk/w3-snap-cand/snapshot.json` (3182 cases, `BUK_VERIFY=shadow-assert`, `BUK_RUNTIME_ORACLE=poison-quarantine-v1`) against `borrow-core-integration-001/.buk/int2/snap-base/snapshot.json` (6383be76b compiler, 3193 cases; its 11 extra cases are total-verify cases not on this branch): 3182 common, **0 real verdict moves**, 0 text/position moves. The diff script (int2 snapdiff.py, output in forgery-evidence/matrix-snapdiff.txt) lists 2 moves, both base-side infrastructure: g1b/fx02-n-parent-local-change and g1b/runtime-v-body-look-write-after-spawn are `tool-error` in the base ("native object/executable/compiler/driver identity changed during execution") and `accept 42` here, which is their header expectation; INT2 saw the same two. `borrow-matrix.ps1 compare` fails only on the 2 base-only tv4 cases (no candidate record), not on a difference |
 
 ## Checkpoint findings (WIP, 2026-10-16)
 
