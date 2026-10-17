@@ -249,9 +249,14 @@ R4N = ("R4 neighbour (rev-repairs-r1 P2, REPAIR inside today's contract; BorrowE
        "(fail closed when none is found). (2) BorrowForwarding.scalarBorrowedSource read the Take-moved List (a "
        'type that carries no borrow but holds the backing loan) as an inexact scalar source; an argument the '
        "call's relations transfer into its result (resultTransfers) is no longer one, since (1) checks that "
-       'backing. r4-wrap-outer-list-valid runs 42 natively and in an oracle build in both modes; the scratch twins '
-       'and the scratch caller stay rejected, located.')
-adjudicate(RES_KEY, 'REPAIR', R4N, refs=[RES_CASE],
+       'backing. (3) The same result moved through a single-store local (`let q = P(take l, a); return q;`, '
+       'SEM351 on base): scanLocalBacking reads a moved local as its value, and returnedCallPaths sees the call '
+       'through the move and the initializer. Result relations are read through the one projection '
+       'RelationDescriptor.resultSources (rev-repairs r2 P3-1). The valid cases run 42 natively and in an oracle '
+       'build in both modes; the scratch, own-view and stated-contract twins stay rejected, located.')
+adjudicate(RES_KEY, 'REPAIR', R4N, refs=[RES_CASE, RP + 'r4-wrap-outer-two-moved-fields-valid.buk',
+                                         RP + 'r4-wrap-local-then-return-valid.buk',
+                                         RP + 'r4-wrap-take-param-local-then-return-valid.buk'],
            twins=[{'caseId': FP + 'r4-wrap-outer-list-scratch-caller.buk', 'mechanism': 'R4 neighbour',
                    'distinction': "Wrap's result built in a scratch region kept past it (SEM329)", 'reviewed': False},
                   {'caseId': FP + 'r4-scratch-list-stored-outer.buk', 'mechanism': 'R4 neighbour',
@@ -265,7 +270,19 @@ adjudicate(RES_KEY, 'REPAIR', R4N, refs=[RES_CASE],
                    'reviewed': False},
                   {'caseId': FP + 'r4-direct-wrap-scratch-list-escapes.buk', 'mechanism': 'R4 neighbour',
                    'distinction': 'Wrap allocates the List in its own scratch region and returns it (SEM351)',
-                   'reviewed': False}],
+                   'reviewed': False},
+                  {'caseId': FP + 'r4-stated-partial-view-path.buk', 'mechanism': 'R4 neighbour',
+                   'distinction': 'a stated contract names one of two routed view paths (SEM358, rev-repairs r2 q1)',
+                   'reviewed': False},
+                  {'caseId': FP + 'r4-stated-omits-take-transfer-path.buk', 'mechanism': 'R4 neighbour',
+                   'distinction': 'a stated contract omits a Take transfer path (SEM358, rev-repairs r2 q2b)',
+                   'reviewed': False},
+                  {'caseId': FP + 'r4-local-then-return-own-view.buk', 'mechanism': 'R4 neighbour',
+                   'distinction': "the moved local views Wrap's own array (SEM351)", 'reviewed': False},
+                  {'caseId': FP + 'r4-reassigned-local-own-view.buk', 'mechanism': 'R4 neighbour',
+                   'distinction': "a reassigned local's last value views Wrap's own array (SEM351)", 'reviewed': False},
+                  {'caseId': FP + 'r4-local-aggregate-own-view.buk', 'mechanism': 'R4 neighbour',
+                   'distinction': "the moved local aggregate views Wrap's own array (SEM351)", 'reviewed': False}],
            impact='constructors returning a view beside an owner allocated in the caller storage are accepted')
 residual = rows[RES_KEY]
 residual['caseRefs'] = [ref for ref in residual['caseRefs'] if ref != RES_PROBE]

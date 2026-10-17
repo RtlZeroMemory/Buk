@@ -383,6 +383,24 @@ module RelationDescriptor =
         | RelationDescriptor relations -> relations
         | UnspecifiedRelationDescriptor -> []
 
+    /// Each relation whose target is a result path, once per source place: a borrow's
+    /// or a backing's listed sources, an invalidation's or retention's event place, a
+    /// generation bound's source. The one projection that result-relation readers share.
+    let resultSources descriptor =
+        relations descriptor
+        |> List.collect (fun relation ->
+            match relation with
+            | SharedBorrow(({ Root = ResultRoot } as target), sources)
+            | ExclusiveBorrow(({ Root = ResultRoot } as target), sources)
+            | BackedBy(({ Root = ResultRoot } as target), sources) ->
+                sources |> List.map (fun source -> relation, target, source)
+            | InvalidatedBy(({ Root = ResultRoot } as target),
+                            (NextChange source | Reset source | Rewind source | Release source))
+            | RetainedUntil(({ Root = ResultRoot } as target),
+                            (NextChange source | Reset source | Rewind source | Release source))
+            | GenerationBound(({ Root = ResultRoot } as target), source) -> [ relation, target, source ]
+            | _ -> [])
+
     // Empty facts can mean either a proven independent boundary or an omitted
     // bodyless contract. Keep that distinction at the canonical descriptor owner.
     /// The descriptor with every place (targets, sources and event places) mapped by

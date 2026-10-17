@@ -603,12 +603,26 @@ module internal BorrowExports =
 
     // The result paths of a returned call into which a loan can flow: each result relation
     // of the call whose source argument holds one of the loan's carriers, lies within one,
-    // or names no place. Empty when the returned value is not a call or no source argument
-    // holds the loan; the caller then reads it as unauthenticated (fail closed).
+    // or names no place. The call is the returned value, seen through a move or pass and
+    // through a single-store local's initializer (`let q = P(take l, a); return q;`). Empty
+    // when the returned value is no such call or no source argument holds the loan; the
+    // caller then reads it as unauthenticated (fail closed).
     let private returnedCallPaths (context: ExportContext) (returnedValue: MirValue) (issue: LoanIssue) =
         let origins = context.Origins
         let valuePlaces = valuePlaces origins.Boundary.Calls.Definitions
         let resolvedCall = resolvedCall origins
+
+        let rec returnedCall visited (value: MirValue) =
+            match resolvedCall value with
+            | Some call -> Some call
+            | None ->
+                match value.Kind with
+                | MirTransfer(_, _, nested)
+                | MirPass(_, _, _, _, nested) -> returnedCall visited nested
+                | MirLoadLocal local when not (Set.contains local visited) ->
+                    Map.tryFind local origins.Initializers
+                    |> Option.bind (returnedCall (Set.add local visited))
+                | _ -> None
 
         let issueCarriers =
             context.State.Issues
@@ -626,22 +640,13 @@ module internal BorrowExports =
                     issueCarriers
                     |> List.exists (fun carrier -> carries carrier place || carries place carrier))
 
-        match resolvedCall returnedValue with
+        match returnedCall Set.empty returnedValue with
         | Some(signature, _, relations, _, arguments) ->
-            RelationDescriptor.relations relations
-            |> List.collect (function
-                | SharedBorrow(({ Root = ResultRoot } as target), sources)
-                | ExclusiveBorrow(({ Root = ResultRoot } as target), sources)
-                | BackedBy(({ Root = ResultRoot } as target), sources) ->
-                    sources |> List.map (fun source -> target, source)
-                | InvalidatedBy(({ Root = ResultRoot } as target), event)
-                | RetainedUntil(({ Root = ResultRoot } as target), event) -> [ target, eventPlace event ]
-                | GenerationBound(({ Root = ResultRoot } as target), source) -> [ target, source ]
-                | _ -> [])
-            |> List.filter (fun (_, source) ->
+            RelationDescriptor.resultSources relations
+            |> List.filter (fun (_, _, source) ->
                 BoundarySignature.item signature.HasReceiver source arguments
                 |> Option.exists holdsIssue)
-            |> List.map (fun (target, _) -> target.Path)
+            |> List.map (fun (_, target, _) -> target.Path)
             |> List.distinct
         | None -> []
 
@@ -660,31 +665,24 @@ module internal BorrowExports =
                 && (resolvedCall returnedValue |> Option.exists borrowsResult)
                 && (valuePlaces returnedValue |> List.exists (carries carrier)))
 
+        // The issue kinds each result relation authorizes; an exclusive contract also
+        // authorizes a shared loan of a listed source, and each return path's loan lies
+        // within the listed upper bound (RE1).
+        let authorizes relation =
+            match relation with
+            | SharedBorrow _
+            | ExclusiveBorrow _ -> issue.Kind = SharedLoan || issue.Kind = ExclusiveLoan
+            | BackedBy _ -> issue.Kind = BackingLoan
+            | InvalidatedBy(_, event) -> issue.Kind = invalidationLoanKind event
+            | RetainedUntil(_, event) -> issue.Kind = retentionLoanKind event
+            | GenerationBound _ -> issue.Kind = GenerationBoundLoan
+            | _ -> false
+
         let authenticatedWhere targetCovered =
             RelationDescriptor.lending (functionSignature function') function'.Relations
-            |> RelationDescriptor.relations
-            |> List.exists (function
-                | SharedBorrow(({ Root = ResultRoot } as target), sources) when
-                    issue.Kind = SharedLoan || issue.Kind = ExclusiveLoan
-                    ->
-                    targetCovered target && List.exists sourceCovered sources
-                | BackedBy(({ Root = ResultRoot } as target), sources) when issue.Kind = BackingLoan ->
-                    targetCovered target && List.exists sourceCovered sources
-                // Each return path's loan lies within the listed upper bound (RE1); an
-                // exclusive contract also authorizes a shared loan of a listed source.
-                | ExclusiveBorrow(({ Root = ResultRoot } as target), sources) when
-                    issue.Kind = ExclusiveLoan || issue.Kind = SharedLoan
-                    ->
-                    targetCovered target && List.exists sourceCovered sources
-                | InvalidatedBy(({ Root = ResultRoot } as target), NextChange source) when issue.Kind = InvalidationLoan ->
-                    targetCovered target && sourceCovered source
-                | InvalidatedBy(({ Root = ResultRoot } as target), event) when issue.Kind = invalidationLoanKind event ->
-                    targetCovered target && sourceCovered (eventPlace event)
-                | RetainedUntil(({ Root = ResultRoot } as target), event) when issue.Kind = retentionLoanKind event ->
-                    targetCovered target && sourceCovered (eventPlace event)
-                | GenerationBound(({ Root = ResultRoot } as target), source) when issue.Kind = GenerationBoundLoan ->
-                    targetCovered target && sourceCovered source
-                | _ -> false)
+            |> RelationDescriptor.resultSources
+            |> List.exists (fun (relation, target, source) ->
+                authorizes relation && targetCovered target && sourceCovered source)
 
         // A returned call's result carries the loan as a whole value: every result path its
         // relations route the loan into must be authenticated, as for a returned aggregate
@@ -757,14 +755,13 @@ module internal BorrowExports =
                         // A backing source is flagged: it keeps its argument's allocation backing,
                         // not a view of the argument's storage.
                         let sources =
-                            RelationDescriptor.relations relations
-                            |> List.collect (function
-                                | SharedBorrow({ Root = ResultRoot }, sources)
-                                | ExclusiveBorrow({ Root = ResultRoot }, sources) ->
-                                    sources |> List.map (fun source -> source, false)
-                                | BackedBy({ Root = ResultRoot }, sources) ->
-                                    sources |> List.map (fun source -> source, true)
-                                | _ -> [])
+                            RelationDescriptor.resultSources relations
+                            |> List.choose (fun (relation, _, source) ->
+                                match relation with
+                                | SharedBorrow _
+                                | ExclusiveBorrow _ -> Some(source, false)
+                                | BackedBy _ -> Some(source, true)
+                                | _ -> None)
 
                         if sources.IsEmpty then
                             if canCarryBorrow Set.empty origin.Type then
@@ -791,7 +788,9 @@ module internal BorrowExports =
                     | None ->
                         match origin.Kind, place [] origin with
                         | _ when MirValue.isStaticConstant origin -> None
-                        | MirPass(_, _, _, _, passed), _ -> scan visited passed
+                        | MirPass(_, _, _, _, passed), _
+                        // A moved local (`let q = P(take l, a); return q;`) is its value.
+                        | MirTransfer(_, _, passed), _ -> scan visited passed
                         | MirClosedThunk(_, captures, _, _, _), _ ->
                             match borrowedCaptureValues captures with
                             | Some borrowed -> borrowed |> List.tryPick (scan visited)

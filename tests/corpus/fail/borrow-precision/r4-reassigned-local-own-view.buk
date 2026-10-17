@@ -1,0 +1,10 @@
+// deps: Std.Kernel, Std.Memory
+// corpus: fail
+// expect-error: SEM351 @ 9:239
+// R4n unsafe twin: a reassigned local (no single initializer) whose last value views Wrap's own array.
+module Main;
+struct Pair[T] { A: Span[T]; L: List[T]; }
+func Head(s: Span[u32]): u32 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func P(take l: List[u32], a: Span[u32]): Pair[u32] { return Pair[u32] { A: a, L: take l }; }
+func Wrap(a: Span[u32], in storage: Allocator): Pair[u32] { let own: [u32; 1] = [1]; var l = List[u32].Create(4) catch { _ => panic, }; var k = List[u32].Create(4) catch { _ => panic, }; var q = P(take l, a); q = P(take k, own.AsSpan()); return q; }
+export func Main(in storage: Allocator): i32 { let x: [u32; 1] = [1]; let p = Wrap(x.AsSpan()); return i32.Truncate(Head(p.L.AsSpan()) + Head(p.A)); }

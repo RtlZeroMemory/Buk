@@ -10966,6 +10966,205 @@
       "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~dq13-take-transfer-then-look-v\"",
       "route": "source",
       "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-precision/r4-local-aggregate-own-view.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-precision/r4-local-aggregate-own-view.buk",
+      "variant": "retained",
+      "inputSha256": "f6d1e5c526e810dc3ee0bdf6b82cd67b5ad5e4e210e61ff1a27b297eb149cd51",
+      "sourceSha256": "c2cf391693633eb9f225900ac176f2d869a4d498a522ef46a44910b7cc6b5035",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Memory"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~r4-local-aggregate-own-view\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-precision/r4-local-then-return-own-view.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-precision/r4-local-then-return-own-view.buk",
+      "variant": "retained",
+      "inputSha256": "457644abdc6d32df83389b950fe4c8f2deba3b1c66de12fc6df87218658f20ec",
+      "sourceSha256": "f0f092719ce9a7dfe00b799c94e75e3e85b8c6302765b8401dca468751143450",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Memory"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~r4-local-then-return-own-view\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-precision/r4-reassigned-local-own-view.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-precision/r4-reassigned-local-own-view.buk",
+      "variant": "retained",
+      "inputSha256": "ffa8a85b04894715667c94ff4c144e1c7356ab0bd5364b83cb5ce4ffd5fba950",
+      "sourceSha256": "b76bc87d2e20b6fc8efa216d2cf994b14043fb9a8397451ee5e468d979776429",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Memory"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~r4-reassigned-local-own-view\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-precision/r4-stated-omits-take-transfer-path.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-precision/r4-stated-omits-take-transfer-path.buk",
+      "variant": "retained",
+      "inputSha256": "6b6412529f2647469ec054dc7d78d767c887248fdc694bb99c0158c4798e2505",
+      "sourceSha256": "afef61899684922ee2071c2594f79f74a4ff2a5c6206023c8e66e081462433bd",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Memory"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~r4-stated-omits-take-transfer-\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-precision/r4-stated-partial-view-path.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-precision/r4-stated-partial-view-path.buk",
+      "variant": "retained",
+      "inputSha256": "44bc513c313cbbf5994358913ba1d033a0ef00adf8b735b32eec5f744e56e2fb",
+      "sourceSha256": "269634faabb44648e0aeecee56f1722caba150b779a58f95f0de4625687fc6a8",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~r4-stated-partial-view-path\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-precision/r4-wrap-local-then-return-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-precision/r4-wrap-local-then-return-valid.buk",
+      "variant": "retained",
+      "inputSha256": "6625c77d67fa17e5e2a75d9a97e3e23f7b89eb8a5b79e5f929c66a90783ee74c",
+      "sourceSha256": "9c11a775d449719295d040c084fdfe8a59aed824a494110bff50256d2bfcf601",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Memory"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~r4-wrap-local-then-return-vali\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-precision/r4-wrap-outer-two-moved-fields-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-precision/r4-wrap-outer-two-moved-fields-valid.buk",
+      "variant": "retained",
+      "inputSha256": "50abfcc7b2489a0eade85390cd59e7f244087a36a99806ac5db43de825a70276",
+      "sourceSha256": "0c1d07d92af8a3a5275c4efb82649be3ce01c36dc99f21ea483f4b897612880e",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Memory"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~r4-wrap-outer-two-moved-fields\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-precision/r4-wrap-take-param-local-then-return-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-precision/r4-wrap-take-param-local-then-return-valid.buk",
+      "variant": "retained",
+      "inputSha256": "338e1f980a4d9fd215ef2c21e4430f7df59529acc5c49403d34cf84077b15379",
+      "sourceSha256": "c83f8a6b66a755711bf820349a7f0e07ec5709a54bcb32fa803988660e40ce98",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Memory"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~r4-wrap-take-param-local-then-\"",
+      "route": "source",
+      "execution": null
     }
   ],
   "rows": [
@@ -48703,7 +48902,10 @@
       "censusKind": "false-rejection",
       "rowKind": "production",
       "caseRefs": [
-        "tests/corpus/run/borrow-precision/r4-wrap-outer-list-valid.buk"
+        "tests/corpus/run/borrow-precision/r4-wrap-outer-list-valid.buk",
+        "tests/corpus/run/borrow-precision/r4-wrap-outer-two-moved-fields-valid.buk",
+        "tests/corpus/run/borrow-precision/r4-wrap-local-then-return-valid.buk",
+        "tests/corpus/run/borrow-precision/r4-wrap-take-param-local-then-return-valid.buk"
       ],
       "historicalPins": [],
       "contractArgument": null,
@@ -48737,13 +48939,43 @@
           "mechanism": "BORROW-PRECISION-001 REPAIRS (BORROW-PRECISION-REPAIRS-001)",
           "distinction": "Wrap allocates the List in its own scratch region and returns it (SEM351)",
           "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/r4-stated-partial-view-path.buk",
+          "mechanism": "BORROW-PRECISION-001 REPAIRS (BORROW-PRECISION-REPAIRS-001)",
+          "distinction": "a stated contract names one of two routed view paths (SEM358, rev-repairs r2 q1)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/r4-stated-omits-take-transfer-path.buk",
+          "mechanism": "BORROW-PRECISION-001 REPAIRS (BORROW-PRECISION-REPAIRS-001)",
+          "distinction": "a stated contract omits a Take transfer path (SEM358, rev-repairs r2 q2b)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/r4-local-then-return-own-view.buk",
+          "mechanism": "BORROW-PRECISION-001 REPAIRS (BORROW-PRECISION-REPAIRS-001)",
+          "distinction": "the moved local views Wrap's own array (SEM351)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/r4-reassigned-local-own-view.buk",
+          "mechanism": "BORROW-PRECISION-001 REPAIRS (BORROW-PRECISION-REPAIRS-001)",
+          "distinction": "a reassigned local's last value views Wrap's own array (SEM351)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/r4-local-aggregate-own-view.buk",
+          "mechanism": "BORROW-PRECISION-001 REPAIRS (BORROW-PRECISION-REPAIRS-001)",
+          "distinction": "the moved local aggregate views Wrap's own array (SEM351)",
+          "reviewed": false
         }
       ],
       "partition": "programme-owned",
       "owner": "BORROW-PRECISION-001 REPAIRS (BORROW-PRECISION-REPAIRS-001)",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "R4 neighbour (rev-repairs-r1 P2, REPAIR inside today's contract; BorrowExports and BorrowForwarding, not relation inference: Wrap's inferred relation already states BackedBy(result.L, storage)). Two readings lost the moved List's backing on its result path. (1) BorrowExports.authenticatesReturnedLoan matched a relation's result path only against an aggregate's places, so a returned call `P(take l, a)` that carries the backing as a whole value matched no path; returnedCallPaths now routes the loan through the call's result relations to every path whose source argument holds it, and each such path must be authenticated (fail closed when none is found). (2) BorrowForwarding.scalarBorrowedSource read the Take-moved List (a type that carries no borrow but holds the backing loan) as an inexact scalar source; an argument the call's relations transfer into its result (resultTransfers) is no longer one, since (1) checks that backing. r4-wrap-outer-list-valid runs 42 natively and in an oracle build in both modes; the scratch twins and the scratch caller stay rejected, located. Record: roadmap/assessments/borrow-precision-001/members/repairs.md. Earlier reason: Carried (BP-R141): a sound imprecision inside the current contract; the returned result keeps the backing of the body's allocator parameter, which the export check reads as an escape. Not repaired by R3 or R4. Record: roadmap/assessments/borrow-precision-001/members/repairs.md.",
+        "reason": "R4 neighbour (rev-repairs-r1 P2, REPAIR inside today's contract; BorrowExports and BorrowForwarding, not relation inference: Wrap's inferred relation already states BackedBy(result.L, storage)). Two readings lost the moved List's backing on its result path. (1) BorrowExports.authenticatesReturnedLoan matched a relation's result path only against an aggregate's places, so a returned call `P(take l, a)` that carries the backing as a whole value matched no path; returnedCallPaths now routes the loan through the call's result relations to every path whose source argument holds it, and each such path must be authenticated (fail closed when none is found). (2) BorrowForwarding.scalarBorrowedSource read the Take-moved List (a type that carries no borrow but holds the backing loan) as an inexact scalar source; an argument the call's relations transfer into its result (resultTransfers) is no longer one, since (1) checks that backing. (3) The same result moved through a single-store local (`let q = P(take l, a); return q;`, SEM351 on base): scanLocalBacking reads a moved local as its value, and returnedCallPaths sees the call through the move and the initializer. Result relations are read through the one projection RelationDescriptor.resultSources (rev-repairs r2 P3-1). The valid cases run 42 natively and in an oracle build in both modes; the scratch, own-view and stated-contract twins stay rejected, located. Record: roadmap/assessments/borrow-precision-001/members/repairs.md. Earlier reason: Carried (BP-R141): a sound imprecision inside the current contract; the returned result keeps the backing of the body's allocator parameter, which the export check reads as an escape. Not repaired by R3 or R4. Record: roadmap/assessments/borrow-precision-001/members/repairs.md.",
         "trigger": "BORROW-PRECISION-001 REPAIRS (BORROW-PRECISION-REPAIRS-001)",
         "stdImpact": "constructors returning a view beside an owner allocated in the caller storage are accepted"
       },
@@ -49474,7 +49706,7 @@
   "provisionalAccounting": {
     "meaning": "Post-performance census counters, recomputed by the ledger test on every run (the block keeps its schema name). Counts are source rows, canonical cases and open links; they are not executed diagnoses. Every row stays open unless adjudicated, and open links may later converge through reviewed canonical reconciliation.",
     "sourceRows": 584,
-    "canonicalCases": 402,
+    "canonicalCases": 410,
     "applicableOpenSourceRows": 420,
     "linkedOpenObligationIds": 420,
     "nonCensusSourceRows": 164,
