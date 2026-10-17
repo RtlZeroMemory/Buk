@@ -12430,6 +12430,18 @@
       "reproductionCommand": "BUK_VERIFY=shadow-assert pwsh ./tools/borrow-matrix.ps1 snapshot -Path roadmap/assessments/borrow-core-001/probes/p17-map-collect-captured-claim.buk",
       "route": "source",
       "execution": null
+    },
+    {
+      "id": "test/tests/Buk.Tests/MirVerifierTests.fs#VerifierGap allocator-role-relabel is accepted at SemanticGeneric",
+      "kind": "test-method",
+      "path": "tests/Buk.Tests/MirVerifierTests.fs",
+      "variant": "VerifierGap allocator-role-relabel is accepted at SemanticGeneric",
+      "inputSha256": "4d25560d7690cc8d95539da28a5f3cbd94077a7a67f1c7de694291920fe80168",
+      "sourceSha256": "4d25560d7690cc8d95539da28a5f3cbd94077a7a67f1c7de694291920fe80168",
+      "header": null,
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~MirVerifierTests.VerifierGap allocator-role-relabel is accepted at SemanticGeneric\"",
+      "route": "source",
+      "execution": null
     }
   ],
   "rows": [
@@ -51844,6 +51856,57 @@
         }
       ],
       "presentSourceAssertions": []
+    },
+    {
+      "id": "verifier-gap/allocator-role-relabel",
+      "sourceKey": "verifier-gap/allocator-role-relabel",
+      "sourceRecord": {
+        "sourceKey": "verifier-gap/allocator-role-relabel",
+        "sourcePath": "roadmap/assessments/borrow-qualify-001/members/forgery.md",
+        "historicalDescription": "BP-R122/BP-R130 converted vacuous MIR064 site (MirVerifierTests, allocator Role relabel) routed to MirContracts.",
+        "historicalTree": null,
+        "historicalDiagnosticIds": []
+      },
+      "censusKind": "internal-error",
+      "rowKind": "verifier-tripwire",
+      "caseRefs": [
+        "test/tests/Buk.Tests/MirVerifierTests.fs#VerifierGap allocator-role-relabel is accepted at SemanticGeneric"
+      ],
+      "historicalPins": [],
+      "contractArgument": null,
+      "unsafeTwinRefs": [],
+      "partition": "programme-owned",
+      "owner": "MirContracts (BORROW-QUALIFY-001 FORGERY carry)",
+      "mechanism": {
+        "verdict": "REPAIR",
+        "reason": "BP-R130 (c): SemanticGeneric admits an `in storage: Allocator` parameter of a local function relabelled Role=Ordinary (forged MIR through Pipeline.tryAdmitSemanticGenericUnchecked; MirLowering copies the HIR Role). HIR ties Role to a declaration only for Main and the entry failure reporter, and no authenticated MIR fact records a local function's declared roles, so there is no rule to mirror. Reachable only through forged input: lowering takes roles from verified HIR. REPAIR in MirContracts: authenticate each function's parameter roles against its HIR declaration. Pinned by the named gap pin test/tests/Buk.Tests/MirVerifierTests.fs#VerifierGap allocator-role-relabel is accepted at SemanticGeneric (asserts today's acceptance; it fails when the gap closes).",
+        "trigger": "MirContracts parameter-role authentication",
+        "stdImpact": "none"
+      },
+      "status": "open",
+      "openGaps": [
+        "owning-mechanism-repair"
+      ],
+      "observations": [],
+      "shrinkage": null,
+      "sourceInspection": {
+        "tree": null,
+        "kind": "source-inspection",
+        "actualExecution": null,
+        "baseCommit": "6383be76b54aaabc18e105b15d34cce4b5b47822",
+        "sourceChanges": true,
+        "baseTree": "34de622105d074c09dd9506753bb283cd9a322ec"
+      },
+      "applicability": {
+        "state": "pending",
+        "candidateKind": "internal-error",
+        "censusRefs": [
+          "verifier-gap/allocator-role-relabel"
+        ],
+        "reason": "Verifier gap found by the BP-R122 site conversion (BP-R130 (c)); carried REPAIR, pinned by its named gap test.",
+        "reviewEvidence": null
+      },
+      "historicalObservations": []
     }
   ],
   "evidenceAnchors": [
@@ -52546,10 +52609,10 @@
   "baselineCommit": "687f1f3037a2a1b83632aedea38258c6294467be",
   "provisionalAccounting": {
     "meaning": "Post-performance census counters, recomputed by the ledger test on every run (the block keeps its schema name). Counts are source rows, canonical cases and open links; they are not executed diagnoses. Every row stays open unless adjudicated, and open links may later converge through reviewed canonical reconciliation.",
-    "sourceRows": 596,
-    "canonicalCases": 465,
-    "applicableOpenSourceRows": 432,
-    "linkedOpenObligationIds": 432,
+    "sourceRows": 597,
+    "canonicalCases": 466,
+    "applicableOpenSourceRows": 433,
+    "linkedOpenObligationIds": 433,
     "nonCensusSourceRows": 164,
     "candidateSourceRowsByKind": {
       "control": 28,
@@ -52557,12 +52620,12 @@
       "experiment": 1,
       "false-rejection": 126,
       "historical": 164,
-      "internal-error": 76,
+      "internal-error": 77,
       "soundness": 49,
       "unclassified": 109
     },
     "partitionCounts": {
-      "programme-owned": 153,
+      "programme-owned": 154,
       "residual": 8,
       "shrinkage": 0,
       "unassigned": 435

@@ -263,7 +263,29 @@ type CompilerPrimitiveInventoryTests() =
                         |> Map.find evidence.FamilyId
                         |> Seq.map (fun identity -> evidence.FamilyId, evidence.Dimension, evidence.TestId, identity))
 
-                Seq.append exact family |> Seq.toArray)
+                // Per-identity theories: every MemberData row is one identity's evidence.
+                let perIdentity =
+                    method'.GetCustomAttributes<PrimitiveIdentityEvidenceAttribute>()
+                    |> Seq.collect (fun evidence ->
+                        Assert.Contains(evidence.TestId, hostileIds)
+
+                        let rows =
+                            method'.DeclaringType
+                                .GetProperty("Identities", BindingFlags.Static ||| BindingFlags.Public)
+                                .GetValue(null)
+                            :?> seq<obj array>
+
+                        rows
+                        |> Seq.map (fun row ->
+                            let identity = row[0] :?> string
+
+                            let familyId =
+                                identitiesByFamily
+                                |> Map.findKey (fun _ identities -> Set.contains identity identities)
+
+                            familyId, evidence.Dimension, evidence.TestId, identity))
+
+                Seq.concat [ exact; family; perIdentity ] |> Seq.toArray)
             |> Array.sort
             |> Array.toList
 
@@ -271,6 +293,43 @@ type CompilerPrimitiveInventoryTests() =
             declaredEvidence |> Seq.distinct |> Seq.sort |> Seq.toList,
             reflectedEvidence
         )
+
+        // BORROW-QUALIFY-001 T5.2: every identity of every family has its own forgery row in each
+        // forgery dimension (a per-identity theory row, never only a family-wide claim). The count
+        // of families without that evidence is 0.
+        let perIdentityForgery =
+            typeof<CompilerPrimitiveInventoryTests>.Assembly.GetTypes()
+            |> Array.collect (fun testType ->
+                testType.GetMethods(BindingFlags.Instance ||| BindingFlags.Public ||| BindingFlags.NonPublic))
+            |> Array.collect (fun method' ->
+                method'.GetCustomAttributes<PrimitiveIdentityEvidenceAttribute>()
+                |> Seq.map (fun evidence ->
+                    let rows =
+                        method'.DeclaringType
+                            .GetProperty("Identities", BindingFlags.Static ||| BindingFlags.Public)
+                            .GetValue(null)
+                        :?> seq<obj array>
+
+                    evidence.Dimension, rows |> Seq.map (fun row -> row[0] :?> string) |> Set.ofSeq)
+                |> Seq.toArray)
+            |> Array.groupBy fst
+            |> Array.map (fun (dimension, sets) -> dimension, sets |> Array.map snd |> Set.unionMany)
+            |> Map.ofArray
+
+        let familiesWithoutPerIdentityForgery =
+            identitiesByFamily
+            |> Map.filter (fun _ identities ->
+                [ "hir-forgery-denial"; "mir-forgery-denial"; "projection-forgery-denial" ]
+                |> List.exists (fun dimension ->
+                    not (
+                        Set.isSubset
+                            identities
+                            (perIdentityForgery |> Map.tryFind dimension |> Option.defaultValue Set.empty)
+                    )))
+            |> Map.keys
+            |> Seq.toList
+
+        Assert.Equal<string list>([], familiesWithoutPerIdentityForgery)
 
     [<Fact>]
     member _.``semantic identity minting is deny by default with exact admissions``() =

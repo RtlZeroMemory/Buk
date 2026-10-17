@@ -37,6 +37,14 @@ type PrimitiveEvidenceAttribute(familyId: string, dimension: string, testId: str
     member _.TestId = testId
     member _.Identity = identity
 
+/// Per-identity evidence: a theory whose MemberData rows (a static `Identities` property of the
+/// declaring type) are primitive stable keys, each row one identity of the dimension.
+[<AttributeUsage(AttributeTargets.Method, AllowMultiple = true)>]
+type PrimitiveIdentityEvidenceAttribute(dimension: string, testId: string) =
+    inherit Attribute()
+    member _.Dimension = dimension
+    member _.TestId = testId
+
 [<AttributeUsage(AttributeTargets.Method, AllowMultiple = true)>]
 type PrimitiveFamilyEvidenceAttribute(familyId: string, dimension: string, testId: string) =
     inherit Attribute()

@@ -334,6 +334,19 @@ Use(change right); // accepted through authenticated Disjoint(left, right)
 Partition IDs, range-analysis state, and proof traces are local compiler facts;
 only stable `Disjoint` conclusions cross package boundaries.
 
+A published `Disjoint` conclusion is producer-trusted (FN7). The producer must
+prove it when the library is built: a declared `disjoint(result.Left,
+result.Right)` that is not produced by distinct exclusive loans is MIR061
+(`BorrowExports.disjointAuthenticated`), pinned by `DisjointTrustBoundaryTests`
+"Disjoint negative: an overlapping-result producer is refused when the library
+is built". A source-free consumer then relies on the published fact without the
+library's source: "Disjoint positive: a source-deleted SplitBoth library is
+accepted source-free and runs" (42 natively and in a
+`poison-quarantine-v1` build, and the consumer that reads the holder while the
+split views live stays SEM202). A well-formed change of a published conclusion
+under the trusted signer is not detectable by the consumer; that is the
+producer-trust boundary, not a consumer check.
+
 ## Discriminant-sensitive places and strong updates
 
 Sum payload places are conditioned on the proven active case. Pattern/match/`is`
