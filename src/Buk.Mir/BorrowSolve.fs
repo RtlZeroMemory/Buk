@@ -1,7 +1,7 @@
 // What this file is:
-// BorrowSolve owns the relation solve of the boundary loans and the shared-claim facts it consumes.
+// BorrowSolve owns the relation solve of the boundary loans and the shared-claim facts it consumes, the mapping of a solve's capacity refusal to the request's located capacity outcome, and the solve's mir-work metering.
 // What it does:
-// Builds one RelationInput from the collected loans and the generated accesses and demands, runs the Relations solver on it, maps its failures to rule violations, and collects the Shared claims of a function.
+// Builds one RelationInput from the collected loans and the generated accesses and demands, runs the Relations solver on it through solveMetered (a RelationCapacity refusal becomes QueryWork.raiseCapacity with the function's stable key and source offset, BORROW-CORE-001 T2.6; the solve's Work, divided by RelationWorkUnit, is charged on the function's checkWork, T2.7), maps its failures to rule violations, and collects the Shared claims of a function.
 // Why and how:
 // The solver engine lives in Relations; this module adapts the borrow facts to it (D3 module 11). It compiles after BorrowAccesses, whose generated accesses solveAccesses solves.
 namespace Buk.Mir

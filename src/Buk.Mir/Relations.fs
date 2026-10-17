@@ -205,6 +205,9 @@ type RelationSolution =
         Work: int64
     }
 
+/// The solve's counters. Production reads only WorklistOperations (inside Work); the others
+/// are a test-observable surface kept because the pinned historical DenseParity preimages hash
+/// this record's `%A` text, so adding or removing a field would break them (T2.7c).
 and RelationTelemetry =
     { RelationCount: int
       EdgeSensitiveFallbackCount: int
@@ -224,7 +227,9 @@ type RelationCapacity =
 
 [<RequireQualifiedAccess>]
 module RelationCapacity =
-    /// The refusal's BND001 text: the work limit, or the input/fact admission limits.
+    /// The refusal's BND001 text: the work limit, or the input/fact admission limits. Test-only:
+    /// production maps the refusal to QueryCapacity; the raw relation tests and the pinned
+    /// DenseParity preimages keep this historical text (T2.6c).
     let message (capacity: RelationCapacity) =
         if capacity.Limit = "relation-work" then
             "BND001 relation solving exceeds the admitted work budget"
@@ -1089,6 +1094,11 @@ module Relations =
                                 // there) and containing the written place, cannot reach the
                                 // live loan's part (COINCIDENT-USE-LIVENESS-001: the cursor's
                                 // remainder is live up to the next Next that reads it).
+                                // Deliberately stricter than authorityHolds: an ordinary sibling
+                                // must be live at the write, with no use-at-the-write grace (C06),
+                                // because no rule proves that a sibling used and killed at the
+                                // write still separates the parts. Sharing authorityHolds would
+                                // loosen this, so it stays a separate check (review F5).
                                 let disjointByCarrier =
                                     carriersByLoan
                                     |> Map.exists (fun authority carriers ->
