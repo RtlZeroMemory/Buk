@@ -82,6 +82,27 @@ for row in census['rows']:
         row['openGaps'] = ['current-execution-in-ledger']
         report.append('row ' + GAP)
 
+# BP-R183: the RESIDUALS row (merged from borrow-precision-residuals-001; absent before that merge).
+CLEANUP = 'internal-error/cleanup-export-without-must-drop-BKI201'
+CLEANUP_PROBE = 'roadmap/assessments/borrow-closeout-001/probes/bki201-cleanup-export-without-must-drop'
+CLEANUP_TEST = 'test/tests/Buk.Tests/TrustBoundaryTests.fs#an exported cleanup of a type MustDrop by its fields imports and runs'
+for row in census['rows']:
+    if row['id'] != CLEANUP:
+        continue
+    reason = ('BP-R183 (BORROW-CLOSEOUT-001 CLOSEOUT-TRUST): no longer reproduces on 9d4f8c57f. TV-12 (b8110c29d) made '
+              'the index verifier read a @cleanup owner as MustDrop by what it stores, as the binder SEM162 does, so '
+              'the exported cleanup Finish of Resources (no @must_drop, stores a Shared claim) is projected and admitted. '
+              'Executed: ' + CLEANUP_TEST + ' builds the two-package probe ' + CLEANUP_PROBE + ' and runs 42 natively '
+              'and in a poison-quarantine-v1 build (' + evidence + '); the forged non-MustDrop owner stays BKI201 '
+              '(ProjectionHostileTests TV-12 negative twin). The original probe also returned source.One() past '
+              'source, a separate SEM351 from source and source-free alike (Shared.Retain read as backed by its '
+              'receiver), reported to the coordinator apart from this row.')
+    if row['mechanism']['reason'] != reason:
+        row['mechanism'] = {'verdict': 'REPAIR', 'reason': reason,
+                            'trigger': 'BORROW-CLOSEOUT-001 CLOSEOUT-TRUST', 'stdImpact': 'none'}
+        row['openGaps'] = ['current-execution-in-ledger']
+        report.append('row ' + CLEANUP)
+
 census['provisionalAccounting']['canonicalCases'] = len(census['cases'])
 
 with open(CENSUS, 'w', encoding='utf-8', newline='\n') as handle:
