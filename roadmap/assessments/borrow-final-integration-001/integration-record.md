@@ -227,6 +227,7 @@ the ledger tests rerun.
 | intake | TRUST: VC1 line, T5.4-8 row; BKI-CLEANUP-CONTRACT-001 stub and named limit (BP-R147) | `24fa628c7` | | |
 | intake | TV-19 flips (`tv19-flip.py`), ledger pin, re-pin | `daf7d60c3` | the first focused run failed only on `soundness integration census probes retain today's outcome`: it pinned the MIR022 internal error, which TV-19 fixes on this tree | probes: see below |
 | MERGE 21 | CORE-INT `68af6a411` (TOTAL-MIR revert `c185f48d8`; EXITS through `635aed6ac`) | `c66d55e0c` | MirRelationInference.factsAt: FN2's `priorPayloadToken` arm first, EXITS's `replacedBacking` (BackingOrigin upper bound) as the fallback for unproven lineage (BP-R174); census identity merge | see BP-R174/BP-R175 below |
+| MERGE 22 | CENSUS-TRIAGE `385f9d848` (292 rows closed by `census-close.py`, `triage.md`) | `f83a3cedd` | census (identity merge); `census-close.py` rerun on the merged census only reorders the executed-case lists in reasons; re-pin no change | ledger + Contract 276/276 Production (`.buk/test-results/bb90502d4d1a4966bdf28a98fc7725c6/`), 276/276 shadow-assert (`.buk/test-results/0f788112466147ea9f7c875a62df3bed/`) |
 
 ### TV-19 probe runs (integrated tree after merge 7, `.buk/tv19/run-probes.ps1`)
 
@@ -348,3 +349,11 @@ Every unsafe twin is still rejected with its user diagnostic (the corpus headers
   borrow-precision, relations: 551/551 Production (`.buk/test-results/ef836f9cb94a47d7b793100e9f354940/`),
   551/551 shadow-assert (`.buk/test-results/7987c1226abd4acf87d2f20df8de0264/`); the nine
   `fail/borrow-core-exits/t212b-*` cases (a04, a10, a12, a13, a14, g6, g7) keep their SEM351/SEM358 headers.
+
+### BP-R178 / BP-R179 probe checks on `f83a3cedd` (light, both modes, native and oracle build)
+
+- BP-R178: RELATIONS's fwd probes `bp-r117b-rev-a1-scratch-old-into-outer` and `a1-change-token` are rejected
+  with the located SEM329 in all 8 cells (`.buk/r178/results.txt`).
+- BP-R179: the reviewer's T2.12c probes q01, q02, q03 and q06 are ACCEPTED wrong code on this tree: native 42,
+  oracle build poison read (-572662266) in all 16 cells (`.buk/r179/results.txt`). EXITS-W5 fixes them;
+  this branch re-merges the CORE-INT head that carries the fix, and no dependent heavy run starts before.
