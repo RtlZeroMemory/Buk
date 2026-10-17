@@ -695,6 +695,11 @@ module internal BorrowIssue =
             | Some _
             | None -> None
 
+        let allocationBacked (value: MirValue) =
+            recovery.AllocationBackedTypes.Contains value.Type
+            || recovery.CallableTypes.Contains value.Type
+            || value.Type = recovery.Builtins.Allocator
+
         let keeps (views, backing) (value: MirValue) =
             if holdsWriteToken origins value.Type then
                 // The source token's own referent must be able to hold allocation backing
@@ -702,26 +707,28 @@ module internal BorrowIssue =
                 // referent type this body does not read here, holds everything (fail closed).
                 let sourceBacking = capacity value |> Option.map snd |> Option.defaultValue true
 
-                if backing && sourceBacking then
-                    Some RetainedDependencies.ReferentBacking
-                else
-                    None
+                // An aggregate that holds a token beside other parts (`Pair { T: t, L: l }`)
+                // also keeps those parts' allocation backing: the callee may move them into
+                // the referent (ruling BP-R176). A literal names no place for the referent
+                // backing to be forwarded from, so the backing is kept from its value.
+                let partsBacking = backing && (capacity value).IsNone && allocationBacked value
+
+                [ if backing && sourceBacking then
+                      RetainedDependencies.ReferentBacking
+                  if partsBacking then
+                      RetainedDependencies.AllocationBacking ]
             else
                 let viewLoans =
                     views
                     && (canCarryView recovery value.Type || recovery.CallableTypes.Contains value.Type)
 
-                let allocationBacking =
-                    backing
-                    && (recovery.AllocationBackedTypes.Contains value.Type
-                        || recovery.CallableTypes.Contains value.Type
-                        || value.Type = recovery.Builtins.Allocator)
+                let allocationBacking = backing && allocationBacked value
 
                 match viewLoans, allocationBacking with
-                | true, true -> Some RetainedDependencies.Everything
-                | true, false -> Some RetainedDependencies.ViewLoans
-                | false, true -> Some RetainedDependencies.AllocationBacking
-                | false, false -> None
+                | true, true -> [ RetainedDependencies.Everything ]
+                | true, false -> [ RetainedDependencies.ViewLoans ]
+                | false, true -> [ RetainedDependencies.AllocationBacking ]
+                | false, false -> []
 
         [ for index, token in List.indexed inputs do
               match capacity token with
@@ -729,11 +736,11 @@ module internal BorrowIssue =
                   let sources =
                       inputs
                       |> List.indexed
-                      |> List.choose (fun (other, value) ->
+                      |> List.collect (fun (other, value) ->
                           if other = index then
-                              None
+                              []
                           else
-                              keeps held value |> Option.map (fun kept -> value, kept))
+                              keeps held value |> List.map (fun kept -> value, kept))
 
                   match argumentPlace token with
                   | Some targetPlace ->
