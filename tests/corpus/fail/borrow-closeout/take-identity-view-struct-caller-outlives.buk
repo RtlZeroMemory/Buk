@@ -1,0 +1,17 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202
+// CLOSEOUT-B, unsafe twin of run/borrow-closeout/take-identity-view-struct: the caller keeps the result of the
+// generic Take identity after the array its field views is overwritten.
+module Main;
+func Byte(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Id[T](take v: T): T { return v; }
+view struct Pair { A: Span[u8]; B: Span[u8]; }
+export func Main(): i32
+{
+    var x: [u8; 2] = [42; 2];
+    let y: [u8; 2] = [1; 2];
+    let p = Id[Pair](Pair { A: y.AsSpan(), B: x.AsSpan() });
+    x[0] = 3;
+    return i32.From(Byte(p.B));
+}

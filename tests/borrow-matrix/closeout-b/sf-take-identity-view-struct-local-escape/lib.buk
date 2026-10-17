@@ -1,0 +1,4 @@
+module Lib;
+export view struct Pair { A: Span[u8]; B: Span[u8]; }
+export func Id[T](take v: T): T { return v; }
+export func Byte(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }

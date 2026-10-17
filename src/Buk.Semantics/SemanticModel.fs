@@ -2219,12 +2219,52 @@ module CallableContract =
                         Some target
                     | _ -> None)
 
+        // A borrow of a result place that is not itself a borrowed path reaches the result's
+        // views only through the borrowed paths under it, so it is that borrow of each of them:
+        // an application's contract is widened to the whole result (BodylessReading.bodyBound),
+        // a callable's reading names each path (a generic closure's instance, JOINS g02). Its
+        // backing is read the same way; the backing of a part that holds no view needs no
+        // atom, since a call through a callable value follows the result into every
+        // allocation-backed argument and capture (G10B, BorrowRecovery.undescribedBacking).
+        // Read only over a known result shape; an unknown one is unchanged.
+        let actualRelations =
+            match BodylessReading.borrowedPaths classifier.BorrowShape required.ResultType with
+            | None -> Some actualRelations
+            | Some paths ->
+                let under (target: BoundaryPlace) =
+                    let below =
+                        paths
+                        |> List.map fst
+                        |> List.filter (fun path ->
+                            path.Length >= target.Path.Length
+                            && List.take target.Path.Length path = target.Path)
+
+                    if below.IsEmpty || below = [ target.Path ] then
+                        [ target ]
+                    else
+                        below |> List.map (fun path -> { target with Path = path })
+
+                RelationDescriptor.relations actualRelations
+                |> List.collect (function
+                    | SharedBorrow({ Root = ResultRoot } as target, sources) ->
+                        under target |> List.map (fun place -> SharedBorrow(place, sources))
+                    | ExclusiveBorrow({ Root = ResultRoot } as target, sources) ->
+                        under target |> List.map (fun place -> ExclusiveBorrow(place, sources))
+                    | BackedBy({ Root = ResultRoot } as target, sources) ->
+                        under target |> List.map (fun place -> BackedBy(place, sources))
+                    | relation -> [ relation ])
+                |> List.distinct
+                |> RelationDescriptor.create
+                |> Result.toOption
+
         sharedOnWritable.IsEmpty
-        && RelationDescriptor.satisfies
-            (BoundarySignature.create false (Some required.Invocation) required.ParameterModes)
-            (BorrowClassifier.holdsNoView classifier false required.ParameterTypes)
-            (completed classifier required).Relations
-            actualRelations
+        && (actualRelations
+            |> Option.exists (
+                RelationDescriptor.satisfies
+                    (BoundarySignature.create false (Some required.Invocation) required.ParameterModes)
+                    (BorrowClassifier.holdsNoView classifier false required.ParameterTypes)
+                    (completed classifier required).Relations
+            ))
 
     /// The result paths of a callable contract that have no reading; a call or
     /// coercion through such a contract needs its facts stated (SEM357).

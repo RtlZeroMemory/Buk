@@ -1,0 +1,7 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: accept 42
+// CLOSEOUT-B, source-free pair of corpus run/borrow-closeout/generic-closure-instance-whole-result: the generic
+// body holding the closure is the library's capsule, instantiated with T = Span[u8] by the consumer (was MIR079).
+module Main;
+import Lib.{Use};
+export func Main(): i32 { return Use[Span[u8]](); }
