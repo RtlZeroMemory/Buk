@@ -174,8 +174,13 @@ for key, owner, ids, reason, refs, trigger in NEW_ROWS:
     accounting['candidateSourceRowsByKind']['internal-error'] += 1
     print('row ' + key)
 
-# The ledger test re-derives the counters; canonicalCases counts the case entries.
+# The ledger test re-derives the counters; canonicalCases counts the case entries and the
+# kind histogram counts the rows (the TOTAL-MIR script's rule; a JSON merge sums deltas instead).
 census['provisionalAccounting']['canonicalCases'] = len(census['cases'])
+kinds = {}
+for row in census['rows']:
+    kinds[row['censusKind']] = kinds.get(row['censusKind'], 0) + 1
+census['provisionalAccounting']['candidateSourceRowsByKind'] = dict(sorted(kinds.items()))
 
 with open(CENSUS, 'w', encoding='utf-8', newline='\n') as handle:
     json.dump(census, handle, indent=2, ensure_ascii=False)
