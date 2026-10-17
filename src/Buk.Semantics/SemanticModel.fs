@@ -150,10 +150,17 @@ module InferredBorrowOrigin =
     /// access relation (BA1).
     /// `addressBacked` says whether the path's type holds an address, which then
     /// backs a borrow too. A Look/Change mix is the mixed-authority pair, after dropping
-    /// each Look place on or under a Change place (FN3 stage 2, classes B and B0); a Look
-    /// place above a Change place is irreducible. Other missing normalizations remain
+    /// each Look place on or under a Change place (FN3 stage 2, classes B and B0) and
+    /// widening the exclusive half to each Look place above a Change place when
+    /// `exclusiveCapable` authorises an exclusive borrow of it (B0-above, BP-R167); an
+    /// unauthorised ancestor is irreducible. Other missing normalizations remain
     /// unavailable, rather than becoming a source proof.
-    let private accessRelationsOf addressBacked target (sources: (BoundaryPlace * InferredBorrowOrigin) list) =
+    let private accessRelationsOf
+        (exclusiveCapable: BoundaryPlace -> bool)
+        addressBacked
+        target
+        (sources: (BoundaryPlace * InferredBorrowOrigin) list)
+        =
         let transferred, others =
             sources |> List.distinct |> List.partition (snd >> (=) TransferOrigin)
 
@@ -179,10 +186,12 @@ module InferredBorrowOrigin =
                 origins
                 |> List.forall (fun (_, origin) -> origin = AccessOrigin Look || origin = AccessOrigin Change)
             then
-                // A Look/Change mix (FN3 stage 2). B0: a Look place on or under a Change place
-                // is subsumed by the exclusive borrow. B: the remaining Look places are the
-                // shared half of the mixed-authority pair. A Look place above a Change place is
-                // not subsumed by it, so that mix stays irreducible.
+                // A Look/Change mix (FN3 stage 2). B0-above: a Look place above a Change place
+                // joins the exclusive half when an exclusive borrow of it is authorised; its
+                // exclusive loan covers the shared reads and the writes under it, an
+                // over-approximation of the pair. B0: a Look place on or under an exclusive place
+                // is subsumed by it. B: the remaining Look places are the shared half of the
+                // mixed-authority pair. An unauthorised Look ancestor stays irreducible.
                 let sourcesOf mode =
                     origins
                     |> List.filter (snd >> (=) (AccessOrigin mode))
@@ -195,7 +204,22 @@ module InferredBorrowOrigin =
                     && broader.Path.Length <= narrower.Path.Length
                     && List.take broader.Path.Length narrower.Path = broader.Path
 
-                let exclusiveSources = sourcesOf Change
+                let changeSources = sourcesOf Change
+
+                let widened =
+                    sourcesOf Look
+                    |> List.filter (fun look ->
+                        changeSources
+                        |> List.exists (fun change -> look <> change && covers look change)
+                        && exclusiveCapable look)
+
+                let exclusiveSources =
+                    let all = changeSources @ widened |> List.distinct
+                    // A place under another exclusive place folds into it (one canonical list).
+                    all
+                    |> List.filter (fun place ->
+                        not (all |> List.exists (fun other -> other <> place && covers other place)))
+                    |> List.sort
 
                 let sharedSources =
                     sourcesOf Look
@@ -264,7 +288,7 @@ module InferredBorrowOrigin =
     /// FN2: a path whose only origin is one entry payload is that payload
     /// (`prior_backed_by`); mixed with any other origin, the payload reads as its token's
     /// exclusive borrow, as the token's reading was before FN2.
-    let relationsOf addressBacked target (sources: (BoundaryPlace * InferredBorrowOrigin) list) =
+    let relationsOf exclusiveCapable addressBacked target (sources: (BoundaryPlace * InferredBorrowOrigin) list) =
         match List.distinct sources with
         | [ source, PriorPayloadOrigin ] -> Ok(Some [ PriorBackedBy(target, source) ])
         | sources ->
@@ -272,13 +296,14 @@ module InferredBorrowOrigin =
             |> List.map (function
                 | source, PriorPayloadOrigin -> source, AccessOrigin Change
                 | origin -> origin)
-            |> accessRelationsOf addressBacked target
+            |> accessRelationsOf exclusiveCapable addressBacked target
 
     /// The relations a MIR body's inferred result facts give: an
     /// owned result without facts; otherwise each target's `relationsOf` over its
     /// origins, Take origins read by `transferredOn`. Known irreducibility stays
     /// distinct from unavailable normalization through the owning inference pass.
     let inferredRelations
+        (exclusiveCapable: BoundaryPlace -> bool)
         (addressBacked: BoundaryPlace -> bool)
         (pathCarries: BoundaryPlace -> bool)
         result
@@ -298,7 +323,7 @@ module InferredBorrowOrigin =
                         | Some accumulated ->
                             sources
                             |> List.map (snd >> transferredOn (pathCarries target))
-                            |> relationsOf (addressBacked target) target
+                            |> relationsOf exclusiveCapable (addressBacked target) target
                             |> Result.map (Option.map (fun added -> added @ accumulated))))
                 (Ok(Some []))
 

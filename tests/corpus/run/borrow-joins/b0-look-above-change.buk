@@ -1,12 +1,12 @@
-// corpus: fail
+// corpus: run
 // deps: Std.Kernel, Std.Memory
-// expect-error: SEM410 @ 16:60
+// expect-exit: 42
 // BORROW-PRECISION-001 T4.3 boundary-join gate (FN3 stage 1; record
 // roadmap/assessments/borrow-precision-001/joins-gate.md): B0 overlap direction ABOVE (rev-b c4):
 // a Look source on the whole input s and a Change source on s.Y, joined across two returns. SEM351
 // today. B0 drops only a Look place on or under a Change place, so this stays irreducible (SEM410
 // under B0); it is never widened.
-// FN3 stage 2 implemented (BORROW-PRECISION-001 T4.4, BP-R114): rejected, SEM410 (was SEM351 @ 15:60).
+// FN3 stage 2 implemented (BORROW-PRECISION-001 T4.4, BP-R114): rejected, SEM410 (was SEM351 @ 15:60). B0-above (BP-R167): the exclusive half widens to s, so it runs 42 natively and in an oracle build.
 module Main;
 func Byte(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
 struct Two { X: [u8; 2]; Y: [u8; 2]; }

@@ -147,9 +147,13 @@ are a conjunctive claim about distinct sources, not alternatives. A shared
 source place on or under an exclusive source place is subsumed by the exclusive
 borrow and dropped (B0); with no shared source left, the summary is the single
 `ExclusiveBorrow`. A shared source place above an exclusive source place is not
-subsumed (an exclusive loan of `s.Y` does not cover a shared read of `s.X`), so
-that mix stays irreducible: located Unsupported SEM410 at the producer's
-return. The pair may be stated (`[borrows(result, a), borrows(result, s)]`) and
+subsumed (an exclusive loan of `s.Y` does not cover a shared read of `s.X`); the
+exclusive half widens to it instead when an exclusive borrow of that ancestor is
+authorised (B0-above), which over-approximates the pair: callers loan the whole
+ancestor exclusively. An unauthorised ancestor stays irreducible (located
+Unsupported SEM410 at the producer's return); it is a defensive guard that no
+source program reaches today, since a token reached through a Look holder cannot
+be returned (SEM207). The pair may be stated (`[borrows(result, a), borrows(result, s)]`) and
 projects through `.bki` with the existing atoms. Separate public paths, owned
 results and authenticated trusted boundaries remain distinct contracts. Missing
 or malformed summaries still fail independent verification.

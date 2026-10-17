@@ -1,10 +1,11 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM410 @ 19:21
+// expect-error: SEM202 @ 20:21
+// expect-error: SEM202 @ 23:5
 // DS1 (PERF-IDENTITY-001 T4.4): two returns that mix shared and exclusive authority; the one inside
 // the loop comes first in source but its block is numbered after the tail's, so it is the witness.
 // Under FN3 stage 2 (BORROW-PRECISION-001 T4.4) the mix is a Look source s above a Change source
-// s.Y (B0: not subsumed), so it stays irreducible.
+// s.Y; B0-above (BP-R167) widens it to s, exposing the producer error: G borrows the whole s.
 module Main;
 func Byte(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
 view struct Pair { A: Span[u8]; B: MutableSpan[u8]; }
