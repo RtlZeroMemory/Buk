@@ -11730,6 +11730,97 @@
       "reproductionCommand": "BUK_VERIFY=shadow-assert pwsh ./tools/borrow-matrix.ps1 snapshot -Path roadmap/assessments/borrow-core-001/probes/p17-map-collect-captured-claim.buk",
       "route": "source",
       "execution": null
+    },
+    {
+      "id": "roadmap/assessments/borrow-core-001/probes/replace-return-explicit-contract-mir062.buk",
+      "kind": "file",
+      "path": "roadmap/assessments/borrow-core-001/probes/replace-return-explicit-contract-mir062.buk",
+      "variant": "retained",
+      "inputSha256": "e4e49093fdb749d3bc099b59c319f6c7465ef6d7135dde85bed368c77ef280eb",
+      "sourceSha256": "cda3eae9331d1d13711238f07d43ced176a39311115163e8edfd63e07060b674",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": {
+          "kind": "unsupported",
+          "reject": null,
+          "accept": null,
+          "reason": "current internal error MIR062 (invalid inferred relation summary: inference failed) with TM-34, pinned by BP-R152"
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "bukc build of the probe as a Std.Kernel package on a tree with TM-34 (ddfaf4acd): roadmap/assessments/borrow-core-001/probes/replace-return-explicit-contract-mir062.buk",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/borrow-matrix/g10b/sf-generic-replace-result-escape",
+      "kind": "source-path",
+      "path": "tests/borrow-matrix/g10b/sf-generic-replace-result-escape",
+      "variant": "retained",
+      "inputSha256": "b98502dd719879b4a5dcc0653169bad08b9090a6771810c77164eaa036c3d553",
+      "sourceSha256": "a95e6420dc4422979735d96ce5cfe386253e2c7fa5f56b659fc6d9502a7acd6e",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": {
+          "kind": "verdict",
+          "reject": [
+            "SEM358"
+          ],
+          "accept": null,
+          "reason": null
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 run -Path tests/borrow-matrix/g10b/sf-generic-replace-result-escape",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/borrow-matrix/g10b/sf-scratch-claim-token-put-valid",
+      "kind": "source-path",
+      "path": "tests/borrow-matrix/g10b/sf-scratch-claim-token-put-valid",
+      "variant": "retained",
+      "inputSha256": "cde059aa67b8460e4b3645b517004a6bd30eeb67a09b8cd4b82eb6ed83e0dc2c",
+      "sourceSha256": "644d2e4baba5db90908c8b03520e2210ab13d296e551d819d24678e99269b695",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": {
+          "kind": "verdict",
+          "reject": [
+            "SEM358"
+          ],
+          "accept": null,
+          "reason": null
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 run -Path tests/borrow-matrix/g10b/sf-scratch-claim-token-put-valid",
+      "route": "source",
+      "execution": null
     }
   ],
   "rows": [
@@ -50138,6 +50229,120 @@
         }
       ],
       "presentSourceAssertions": []
+    },
+    {
+      "id": "internal-error/replace-return-explicit-contract-MIR062",
+      "sourceKey": "internal-error/replace-return-explicit-contract-MIR062",
+      "sourceRecord": {
+        "sourceKey": "internal-error/replace-return-explicit-contract-MIR062",
+        "sourcePath": "roadmap/assessments/borrow-core-001/members/exits.md",
+        "historicalDescription": "BORROW-CORE-001 EXITS T2.12c returned-result twin (BP-R146, BP-R152); observed with TM-34 in a temporary tree, with and without the T2.12c arms.",
+        "historicalTree": null,
+        "historicalDiagnosticIds": [
+          "MIR062"
+        ]
+      },
+      "censusKind": "internal-error",
+      "rowKind": "internal-error",
+      "caseRefs": [
+        "roadmap/assessments/borrow-core-001/probes/replace-return-explicit-contract-mir062.buk"
+      ],
+      "historicalPins": [],
+      "contractArgument": null,
+      "unsafeTwinRefs": [],
+      "partition": "programme-owned",
+      "owner": "BORROW-CORE-001 REPAIRS",
+      "mechanism": {
+        "verdict": "REPAIR",
+        "reason": "internal: MIR062 invalid inferred relation summary (inference failed). BorrowExports.verifyResultContract compares a stated contract of an allocation-backed result (T2.12b, BP-R111); MirRelationInference resolves no facts for a returned `.Some(slot.Replace(take spare))`, so the comparison has no inference. Fails closed.",
+        "trigger": "BORROW-CORE-001 EXITS T2.12c (BP-R152)",
+        "stdImpact": "none"
+      },
+      "status": "open",
+      "openGaps": [
+        "current-execution-in-ledger",
+        "owning-mechanism-repair"
+      ],
+      "observations": [],
+      "shrinkage": null,
+      "sourceInspection": {
+        "tree": null,
+        "kind": "source-inspection",
+        "actualExecution": null,
+        "baseCommit": "ffe430cce",
+        "sourceChanges": true,
+        "baseTree": "a320b5da2407798f4da5297887837e041e3af476"
+      },
+      "applicability": {
+        "state": "pending",
+        "candidateKind": "internal-error",
+        "censusRefs": [
+          "internal-error/replace-return-explicit-contract-MIR062"
+        ],
+        "reason": "Member record row (BP-R152), carried open to REPAIRS.",
+        "reviewEvidence": null
+      },
+      "historicalObservations": []
+    },
+    {
+      "id": "residual/generic-replace-template-empty-contract",
+      "sourceKey": "residual/generic-replace-template-empty-contract",
+      "sourceRecord": {
+        "sourceKey": "residual/generic-replace-template-empty-contract",
+        "sourcePath": "roadmap/assessments/borrow-core-001/members/exits.md",
+        "historicalDescription": "BORROW-CORE-001 EXITS BP-R158: the T2.12b x TOTAL-VERIFY interaction on sf-scratch-claim-token-put-valid exposed an empty generic Replace template contract; the escape twin is accepted wrong code on ffe430cce.",
+        "historicalTree": null,
+        "historicalDiagnosticIds": [
+          "SEM358",
+          "MIR062"
+        ]
+      },
+      "censusKind": "soundness",
+      "rowKind": "production",
+      "caseRefs": [
+        "tests/borrow-matrix/g10b/sf-generic-replace-result-escape",
+        "tests/borrow-matrix/g10b/sf-scratch-claim-token-put-valid"
+      ],
+      "historicalPins": [],
+      "contractArgument": {
+        "path": "language/borrowing.md",
+        "section": "Boundary relations",
+        "text": "A MutView.Replace result is the owner moved out of the token's referent, so it keeps that referent's allocation backing; a generic template returning it must state or infer backed_by(result, token), never an empty result relation (BP-R158, BP-R159)."
+      },
+      "unsafeTwinRefs": [],
+      "partition": "programme-owned",
+      "owner": "BORROW-CORE-001 EXITS",
+      "mechanism": {
+        "verdict": "REPAIR",
+        "reason": "Template inference reads a generic Replace result (`slot.Replace(take r)` with T unknown) as carrying nothing, so SwapG projects an empty result contract. Main accepted the escape (native 42, oracle 125) and the valid twin through it. BorrowExports compares an application of an Explicit allocation-backed result (T2.12b) and fails closed with SEM358 on both. Repair: template inference reads a generic Replace result as BackedBy(result, token), and the application drops the replacing value.",
+        "trigger": "BORROW-CORE-001 EXITS (BP-R158, BP-R159)",
+        "stdImpact": "none"
+      },
+      "status": "open",
+      "openGaps": [
+        "owning-mechanism-adjudication",
+        "integration-executed-observation"
+      ],
+      "observations": [],
+      "shrinkage": null,
+      "sourceInspection": {
+        "tree": null,
+        "kind": "source-inspection",
+        "actualExecution": null,
+        "baseCommit": "ffe430cce",
+        "sourceChanges": true,
+        "baseTree": "a320b5da2407798f4da5297887837e041e3af476"
+      },
+      "applicability": {
+        "state": "pending",
+        "candidateKind": "soundness",
+        "censusRefs": [
+          "residual/generic-replace-template-empty-contract"
+        ],
+        "reason": "Member record row (BP-R159), open until the template repair lands.",
+        "reviewEvidence": null
+      },
+      "historicalObservations": []
     }
   ],
   "evidenceAnchors": [
@@ -50840,10 +51045,10 @@
   "baselineCommit": "687f1f3037a2a1b83632aedea38258c6294467be",
   "provisionalAccounting": {
     "meaning": "Post-performance census counters, recomputed by the ledger test on every run (the block keeps its schema name). Counts are source rows, canonical cases and open links; they are not executed diagnoses. Every row stays open unless adjudicated, and open links may later converge through reviewed canonical reconciliation.",
-    "sourceRows": 595,
-    "canonicalCases": 436,
-    "applicableOpenSourceRows": 431,
-    "linkedOpenObligationIds": 431,
+    "sourceRows": 597,
+    "canonicalCases": 439,
+    "applicableOpenSourceRows": 433,
+    "linkedOpenObligationIds": 433,
     "nonCensusSourceRows": 164,
     "candidateSourceRowsByKind": {
       "control": 28,
@@ -50851,12 +51056,12 @@
       "experiment": 1,
       "false-rejection": 126,
       "historical": 164,
-      "internal-error": 75,
+      "internal-error": 76,
       "soundness": 49,
       "unclassified": 109
     },
     "partitionCounts": {
-      "programme-owned": 152,
+      "programme-owned": 154,
       "residual": 8,
       "shrinkage": 0,
       "unassigned": 435

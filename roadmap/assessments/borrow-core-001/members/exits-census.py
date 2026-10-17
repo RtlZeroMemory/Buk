@@ -197,10 +197,124 @@ for row_id, reason, refs in T212B_ROWS:
         'historicalObservations': []})
     report.append('added row ' + row_id)
 
+# BP-R152: the T2.12c returned-result twin fails closed with MIR062 under T2.12b's stated-contract
+# comparison (inference gives None for a Replace return). A REPAIR inside today's contract, carried
+# to REPAIRS; the probe is tracked, never a corpus pin (an internal error is never a pin).
+MIR062_ROW = 'internal-error/replace-return-explicit-contract-MIR062'
+MIR062_PROBE = 'roadmap/assessments/borrow-core-001/probes/replace-return-explicit-contract-mir062.buk'
+if MIR062_ROW not in existing:
+    census['rows'].append({
+        'id': MIR062_ROW,
+        'sourceKey': MIR062_ROW,
+        'sourceRecord': {
+            'sourceKey': MIR062_ROW,
+            'sourcePath': 'roadmap/assessments/borrow-core-001/members/exits.md',
+            'historicalDescription': 'BORROW-CORE-001 EXITS T2.12c returned-result twin (BP-R146, BP-R152); '
+                                     'observed with TM-34 in a temporary tree, with and without the T2.12c arms.',
+            'historicalTree': None,
+            'historicalDiagnosticIds': ['MIR062']},
+        'censusKind': 'internal-error',
+        'rowKind': 'internal-error',
+        'caseRefs': [MIR062_PROBE],
+        'historicalPins': [],
+        'contractArgument': None,
+        'unsafeTwinRefs': [],
+        'partition': 'programme-owned',
+        'owner': 'BORROW-CORE-001 REPAIRS',
+        'mechanism': {
+            'verdict': 'REPAIR',
+            'reason': 'internal: MIR062 invalid inferred relation summary (inference failed). '
+                      'BorrowExports.verifyResultContract compares a stated contract of an allocation-backed '
+                      'result (T2.12b, BP-R111); MirRelationInference resolves no facts for a returned '
+                      '`.Some(slot.Replace(take spare))`, so the comparison has no inference. Fails closed.',
+            'trigger': 'BORROW-CORE-001 EXITS T2.12c (BP-R152)',
+            'stdImpact': 'none'},
+        'status': 'open',
+        'openGaps': ['current-execution-in-ledger', 'owning-mechanism-repair'],
+        'observations': [],
+        'shrinkage': None,
+        'sourceInspection': {
+            'tree': None,
+            'kind': 'source-inspection',
+            'actualExecution': None,
+            'baseCommit': base,
+            'sourceChanges': True,
+            'baseTree': git('rev-parse', base + '^{tree}').strip()},
+        'applicability': {
+            'state': 'pending',
+            'candidateKind': 'internal-error',
+            'censusRefs': [MIR062_ROW],
+            'reason': 'Member record row (BP-R152), carried open to REPAIRS.',
+            'reviewEvidence': None},
+        'historicalObservations': []})
+    report.append('added row ' + MIR062_ROW)
+
+# BP-R158, BP-R159: a generic template returning `slot.Replace(take r)` projects an empty result contract,
+# so main read its Replace result as unbacked (accepted wrong code: the escape ran oracle 125 on
+# ffe430cce). T2.12b's application comparison fails closed (SEM358), which also rejects the valid twin
+# until the template projects backed_by(result, slot).
+GENERIC_REPLACE_ROW = 'residual/generic-replace-template-empty-contract'
+GENERIC_REPLACE_CASES = ['tests/borrow-matrix/g10b/sf-generic-replace-result-escape',
+                         'tests/borrow-matrix/g10b/sf-scratch-claim-token-put-valid']
+if GENERIC_REPLACE_ROW not in existing:
+    census['rows'].append({
+        'id': GENERIC_REPLACE_ROW,
+        'sourceKey': GENERIC_REPLACE_ROW,
+        'sourceRecord': {
+            'sourceKey': GENERIC_REPLACE_ROW,
+            'sourcePath': 'roadmap/assessments/borrow-core-001/members/exits.md',
+            'historicalDescription': 'BORROW-CORE-001 EXITS BP-R158: the T2.12b x TOTAL-VERIFY interaction on '
+                                     'sf-scratch-claim-token-put-valid exposed an empty generic Replace template '
+                                     'contract; the escape twin is accepted wrong code on ffe430cce.',
+            'historicalTree': None,
+            'historicalDiagnosticIds': ['SEM358', 'MIR062']},
+        'censusKind': 'soundness',
+        'rowKind': 'production',
+        'caseRefs': GENERIC_REPLACE_CASES,
+        'historicalPins': [],
+        'contractArgument': {
+            'path': 'language/borrowing.md',
+            'section': 'Boundary relations',
+            'text': "A MutView.Replace result is the owner moved out of the token's referent, so it keeps that "
+                    "referent's allocation backing; a generic template returning it must state or infer "
+                    "backed_by(result, token), never an empty result relation (BP-R158, BP-R159)."},
+        'unsafeTwinRefs': [],
+        'partition': 'programme-owned',
+        'owner': 'BORROW-CORE-001 EXITS',
+        'mechanism': {
+            'verdict': 'REPAIR',
+            'reason': 'Template inference reads a generic Replace result (`slot.Replace(take r)` with T unknown) '
+                      'as carrying nothing, so SwapG projects an empty result contract. Main accepted the '
+                      'escape (native 42, oracle 125) and the valid twin through it. BorrowExports compares an '
+                      'application of an Explicit allocation-backed result (T2.12b) and fails closed with SEM358 '
+                      'on both. Repair: template inference reads a generic Replace result as '
+                      'BackedBy(result, token), and the application drops the replacing value.',
+            'trigger': 'BORROW-CORE-001 EXITS (BP-R158, BP-R159)',
+            'stdImpact': 'none'},
+        'status': 'open',
+        'openGaps': ['owning-mechanism-adjudication', 'integration-executed-observation'],
+        'observations': [],
+        'shrinkage': None,
+        'sourceInspection': {
+            'tree': None,
+            'kind': 'source-inspection',
+            'actualExecution': None,
+            'baseCommit': base,
+            'sourceChanges': True,
+            'baseTree': git('rev-parse', base + '^{tree}').strip()},
+        'applicability': {
+            'state': 'pending',
+            'candidateKind': 'soundness',
+            'censusRefs': [GENERIC_REPLACE_ROW],
+            'reason': 'Member record row (BP-R159), open until the template repair lands.',
+            'reviewEvidence': None},
+        'historicalObservations': []})
+    report.append('added row ' + GENERIC_REPLACE_ROW)
+
 # The rows' corpus cases, through the borrow-matrix census projection (never by hand), as the
 # soundness integration's census script does.
 known_cases = {case['id'] for case in census['cases']}
-new_case_paths = sorted({ref for _, _, refs in T212B_ROWS for ref in refs} - known_cases)
+new_case_paths = sorted(({ref for _, _, refs in T212B_ROWS for ref in refs} | {MIR062_PROBE} | set(GENERIC_REPLACE_CASES)) - known_cases)
 if new_case_paths:
     import os
     os.makedirs('.buk/exits-census', exist_ok=True)
@@ -216,9 +330,11 @@ if new_case_paths:
     for path in new_case_paths:
         fresh = projected[path]
         census['cases'].append({
-            'id': path, 'kind': 'file', 'path': path, 'variant': 'retained',
+            'id': path, 'kind': 'source-path' if os.path.isdir(path) else 'file', 'path': path, 'variant': 'retained',
             'inputSha256': fresh['inputSha256'], 'sourceSha256': fresh['sourceSha256'], 'header': fresh['header'],
-            'reproductionCommand': 'pwsh ./tools/buk.ps1 test -Filter "Category=Corpus&DisplayName~'
+            'reproductionCommand': ('pwsh ./tools/borrow-matrix.ps1 run -Path ' + path) if os.path.isdir(path)
+                                   else ('bukc build of the probe as a Std.Kernel package on a tree with TM-34 (ddfaf4acd): ' + path) if path == MIR062_PROBE
+                                   else 'pwsh ./tools/buk.ps1 test -Filter "Category=Corpus&DisplayName~'
                                    + os.path.basename(path)[:-4][:30] + '"',
             'route': 'source', 'execution': None})
         report.append('new case ' + path)
