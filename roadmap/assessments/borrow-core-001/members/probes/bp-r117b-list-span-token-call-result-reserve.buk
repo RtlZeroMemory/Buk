@@ -1,6 +1,5 @@
-// corpus: fail
+// Probe, not a corpus case (REV-TOTAL-MIR P1-1, BP-R117 (b) reverted fail-closed). Outcomes in README.md.
 // deps: Std.Kernel
-// expect-error: SEM202 @ 16:5
 // BP-R117 (b) twin: the List is reserved (it may move) while the call result reborrowing its token
 // lives; on ffe430cce the internal error MIR061 masked it.
 module Main;

@@ -1,6 +1,5 @@
-// corpus: fail
+// Probe, not a corpus case (REV-TOTAL-MIR P1-1, BP-R117 (b) reverted fail-closed). Outcomes in README.md.
 // deps: Std.Kernel
-// expect-error: SEM329 @ 13:5
 // BP-R117 (b) BP-R73 twin: a scratch Box stored into an outer List through a token passed to a helper
 // keeps the scratch borrowed past its end, as the direct Replace does (SEM329); on ffe430cce the internal
 // error MIR061 masked it.
