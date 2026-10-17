@@ -340,6 +340,36 @@ BP_R160_ROWS = [
      '(BorrowIssue.callRetentions): a closure invoked at a point that stores a captured value into a Change '
      'capture is an AllocationBacking retention of that value into the destination, so the scratch backing is '
      'recovered from the capture and issued there.'),
+    ('soundness/replace-result-token-lineage-backing',
+     [
+      'tests/corpus/fail/borrow-core/bp-r179-q01-view-struct-let-bound.buk',
+      'tests/corpus/run/borrow-core/bp-r179-q01-view-struct-let-bound-storage-valid.buk',
+      'tests/corpus/fail/borrow-core/bp-r179-q02-view-struct-field-copy-out.buk',
+      'tests/corpus/run/borrow-core/bp-r179-q02-view-struct-field-copy-out-storage-valid.buk',
+      'tests/corpus/fail/borrow-core/bp-r179-q03-tuple-holding-span.buk',
+      'tests/corpus/run/borrow-core/bp-r179-q03-tuple-holding-span-storage-valid.buk',
+      'tests/corpus/fail/borrow-core/bp-r179-a04-view-struct-temp-replace-inline.buk',
+      'tests/corpus/run/borrow-core/bp-r179-a04-view-struct-temp-replace-inline-storage-valid.buk',
+      'tests/corpus/fail/borrow-core/bp-r179-w04-tuple-destructure-inline.buk',
+      'tests/corpus/run/borrow-core/bp-r179-w04-tuple-destructure-inline-storage-valid.buk',
+      'tests/corpus/fail/borrow-core/bp-r179-c02-closure-replace-captured-token.buk',
+      'tests/corpus/run/borrow-core/bp-r179-c02-closure-replace-captured-token-storage-valid.buk',
+      'tests/corpus/fail/borrow-core/bp-r179-q06-closure-token-replace-let.buk',
+      'tests/corpus/run/borrow-core/bp-r179-q06-closure-token-replace-let-storage-valid.buk',
+      'tests/corpus/fail/borrow-core/bp-r179-q09-callable-param-token.buk',
+      'tests/corpus/run/borrow-core/bp-r179-q09-callable-param-token-storage-valid.buk',
+      'tests/corpus/fail/borrow-core/bp-r179-q10-closure-token-param.buk',
+      'tests/corpus/run/borrow-core/bp-r179-q10-closure-token-param-storage-valid.buk'],
+     'BP-R179 (core-soundness final review P1-1, P2-1): a Replace result through a token reached by a '
+     'view-struct field, a tuple, a closure capture or a callable argument was accepted with a temp-backed old '
+     'element stored past the region (oracle 127); q02, q03, a04 and w04 were MIR032 on main 6383be76b.',
+     "A MutView.Replace result keeps the allocation backing of the token's referent however the token "
+     "travelled; when the referent's storage cannot be named, every backing reachable from the token's "
+     "lineage is an upper bound (BP-R179).",
+     'elementStorage resolved only direct span/list tokens; a token loaded from an aggregate field, a capture '
+     'or an argument reached no storage, and the backing recovery stopped at the compiler-known view. Repair '
+     '(BorrowRecovery.recoverValue): for a root that holds no view, the allocation-backing recovery follows a '
+     'compiler-known view into its operand, so the viewed storage and its elements back the owner.'),
 ]
 for row_id, refs, history, contract, reason in BP_R160_ROWS:
     if row_id in existing:
