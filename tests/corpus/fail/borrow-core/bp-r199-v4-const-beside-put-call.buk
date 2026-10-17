@@ -1,0 +1,26 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM202 @ 18:5
+// BP-R199 main miscompile pin (rev-repairs-1 v4-const-beside-put-call): a call sequenced inside a terminator operand (a constant left operand)
+// retains its argument into a Change argument; the retention now holds whatever terminator consumes the result.
+module Main;
+view struct W { Value: i32; }
+struct Cell { Value: i32; }
+func See(source: Cell): W [borrows(result, source)] { return W { Value: source.Value }; }
+func A0M0(left: W, right: W, n: i32): W { if n <= 0 { return left; } return A0M1(right, left, n - 1); }
+func A0M1(left: W, right: W, n: i32): W { if n <= 0 { return left; } return A0M0(right, left, n - 1); }
+struct Holder { Slot: W; }
+func Put(change h: Holder, w: W): i32 { h.Slot = w; return 0; }
+export func Main(): i32
+{
+    let keep = Cell { Value: 1 };
+    var h = Holder { Slot: See(keep) };
+    {
+        let c = Cell { Value: 7 };
+        let d = Cell { Value: 35 };
+        let a = See(c);
+        let b = See(d);
+        let y = 1 + Put(change h, A0M0(b, a, 0));
+    }
+    return h.Slot.Value;
+}

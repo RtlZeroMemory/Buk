@@ -12458,6 +12458,381 @@
       "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path roadmap/assessments/borrow-core-001/probes/p17w-scratch-shared-retain-collect-count.buk (and with BUK_VERIFY=shadow-assert)",
       "route": "source",
       "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-core/bp-r199-v10-heap-uaf-plus-put.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-core/bp-r199-v10-heap-uaf-plus-put.buk",
+      "variant": "retained",
+      "inputSha256": "b49d8f36ca4dfb896c8c3b989ce5027a4a485149de97693b3dc1899b97d107e8",
+      "sourceSha256": "b592565ef9c694ffe039ccd4c846f8be36140caf3d9c5d8d63e4b5d48bb17eee",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Memory"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r199-v10-heap-uaf-plus-put\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-core/bp-r199-v3-scalar-beside-put-direct-view.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-core/bp-r199-v3-scalar-beside-put-direct-view.buk",
+      "variant": "retained",
+      "inputSha256": "b3455e69c8cc6dee40bc090078e065bba42d9d558806bbc26158b60b98f7479a",
+      "sourceSha256": "d520d02c46fe7bc28963deee1e1e68938d00b9e57946c082170cf77fae6eaf12",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Memory"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r199-v3-scalar-beside-put-d\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-core/bp-r199-v4-const-beside-put-call.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-core/bp-r199-v4-const-beside-put-call.buk",
+      "variant": "retained",
+      "inputSha256": "4e75aed935f08e0ac9bee5dae2251abcae3528db19e579f259287ec2205a8ecb",
+      "sourceSha256": "7deddef2b98276ddb61a5e0ae71b725c80b932b4814a11be4c8867787ffbaa03",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Memory"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r199-v4-const-beside-put-ca\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-core/bp-r199-v6-put-call-beside-scalar.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-core/bp-r199-v6-put-call-beside-scalar.buk",
+      "variant": "retained",
+      "inputSha256": "311f4fad9e31f630cf7e70a4880dbe784a811dcd9cb6e8f0887a511d544b5c8d",
+      "sourceSha256": "58f71c2c00da00cc0d7f2f97c64a4a28903063a4f311212020fac868b7c294e7",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Memory"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r199-v6-put-call-beside-sca\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-core/bp-r199-x1-less-put.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-core/bp-r199-x1-less-put.buk",
+      "variant": "retained",
+      "inputSha256": "734a9b0ad148650eb95f885af22584ba467b6b7089b9011501631f2efb8f3b3c",
+      "sourceSha256": "6bc8c5ddc19756ee1442d3eeaede454bb2a66160300386761e1fa9d3ed044d47",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Memory"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r199-x1-less-put\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-core/bp-r199-x2-if-eq-put.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-core/bp-r199-x2-if-eq-put.buk",
+      "variant": "retained",
+      "inputSha256": "3575b743bd2339e40d52510cb81193f42f55c538ef627cfda5c15d73d2bf6d1f",
+      "sourceSha256": "426808f2895c552b025ebd17bcb3ce4e414cbe633bf444f2dfb60c9bafcad7a2",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Memory"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r199-x2-if-eq-put\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-core/bp-r199-x3-and-put.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-core/bp-r199-x3-and-put.buk",
+      "variant": "retained",
+      "inputSha256": "58f1233f6deed43f8b206ae30ea7dc04ed77713ae214b89b1c375cfeac4b0540",
+      "sourceSha256": "9cb17c3e972bafcfe7938fc4631b9796ccb65c3f049c80b03444bc81076b053f",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Memory"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r199-x3-and-put\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-core/bp-r199-x4-nested-arith.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-core/bp-r199-x4-nested-arith.buk",
+      "variant": "retained",
+      "inputSha256": "64d9807a98e2b261247d5e24fc9bd8d5c5cdf2426bfa67af9fc6c848dbd5c04c",
+      "sourceSha256": "b6dd8948df4d6626d99c53c9d71eece3f370c03bf2455d929d6e1849e4a5805e",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Memory"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r199-x4-nested-arith\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-core/bp-r199-v10v-storage-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-core/bp-r199-v10v-storage-valid.buk",
+      "variant": "retained",
+      "inputSha256": "3f14e176169d1bab5cc830a7c9d61a0449603f17f03f3ffe3db661302677f31a",
+      "sourceSha256": "5357f4c9c463579ad3b4a5f365fd5a26469a2934a1ecf441d5631b23cc67f120",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Memory"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r199-v10v-storage-valid\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-core/bp-r199-v3-scalar-beside-put-direct-view-twin.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-core/bp-r199-v3-scalar-beside-put-direct-view-twin.buk",
+      "variant": "retained",
+      "inputSha256": "7936b3896dfec860f2ca1709352102561f652a900d4bebef4ba0c23bee80f1ab",
+      "sourceSha256": "4f5906622af4444718fea9304921847094116b199bb97653d103695645a2210f",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Memory"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r199-v3-scalar-beside-put-d\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-core/bp-r199-v4-const-beside-put-call-twin.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-core/bp-r199-v4-const-beside-put-call-twin.buk",
+      "variant": "retained",
+      "inputSha256": "ba8d36074612828e50fe2fbee3f92d6d617fb8d65c3e40d19b439be2a8fe07b2",
+      "sourceSha256": "93646442f47a440074ef2f3542448518a15cc2ae1db9121a1b82907db469e0b7",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Memory"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r199-v4-const-beside-put-ca\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-core/bp-r199-x1-less-put-twin.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-core/bp-r199-x1-less-put-twin.buk",
+      "variant": "retained",
+      "inputSha256": "153e98a1f70207528bbfd1e67b0a17daac71ce1706280957e4292d2f7de73655",
+      "sourceSha256": "d213e92d32597b985cd98582ca77cb9f42b25991f3e781eef13eebecd20beaae",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Memory"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r199-x1-less-put-twin\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-core/bp-r199-x2-if-eq-put-twin.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-core/bp-r199-x2-if-eq-put-twin.buk",
+      "variant": "retained",
+      "inputSha256": "e90f3609ef24550d60847aac96cfb5a8ebde9879546ec5f8f9f2f62d7efee865",
+      "sourceSha256": "2c52c2d43c236025c54ba048cda550f13928f53986807e5cf7758e7adbd1a9a4",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Memory"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r199-x2-if-eq-put-twin\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-core/bp-r199-x3-and-put-twin.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-core/bp-r199-x3-and-put-twin.buk",
+      "variant": "retained",
+      "inputSha256": "ee57e27bff5136476c9d9e1033771f0f393c3ba8ef22101fd95b603f5f6d6143",
+      "sourceSha256": "d0b9fbf535fd35b67b8bd19a6529f78d2a88f3a8b56dd77a31ba48ac974ed667",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Memory"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r199-x3-and-put-twin\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-core/bp-r199-x4-nested-arith-twin.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-core/bp-r199-x4-nested-arith-twin.buk",
+      "variant": "retained",
+      "inputSha256": "f0a2eb251ca9c340417503cc83c9276b53166e904d41d2154e1101d35987c7cd",
+      "sourceSha256": "7ac8b0da6675602eaed8e17111655f5d2720d01747aa0fef63d3a07b601aa217",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Memory"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r199-x4-nested-arith-twin\"",
+      "route": "source",
+      "execution": null
     }
   ],
   "rows": [
@@ -51412,6 +51787,75 @@
         "reviewEvidence": null
       },
       "historicalObservations": []
+    },
+    {
+      "id": "soundness/terminator-operand-call-retention",
+      "sourceKey": "soundness/terminator-operand-call-retention",
+      "sourceRecord": {
+        "sourceKey": "soundness/terminator-operand-call-retention",
+        "sourcePath": "roadmap/assessments/borrow-core-001/members/exits.md",
+        "historicalDescription": "BP-R199 (rev-repairs-1): `1 + Put(change h, l.AsSpan())` was accepted on main 6383be76b and read freed memory (v10 oracle 127); v3, v4, x2 (`if 0 == Put(...)`) and x4 (nested checked arithmetic) were accepted too.",
+        "historicalTree": null,
+        "historicalDiagnosticIds": []
+      },
+      "censusKind": "soundness",
+      "rowKind": "production",
+      "caseRefs": [
+        "tests/corpus/fail/borrow-core/bp-r199-v3-scalar-beside-put-direct-view.buk",
+        "tests/corpus/fail/borrow-core/bp-r199-v4-const-beside-put-call.buk",
+        "tests/corpus/fail/borrow-core/bp-r199-v6-put-call-beside-scalar.buk",
+        "tests/corpus/fail/borrow-core/bp-r199-v10-heap-uaf-plus-put.buk",
+        "tests/corpus/fail/borrow-core/bp-r199-x1-less-put.buk",
+        "tests/corpus/fail/borrow-core/bp-r199-x2-if-eq-put.buk",
+        "tests/corpus/fail/borrow-core/bp-r199-x3-and-put.buk",
+        "tests/corpus/fail/borrow-core/bp-r199-x4-nested-arith.buk",
+        "tests/corpus/run/borrow-core/bp-r199-v10v-storage-valid.buk",
+        "tests/corpus/run/borrow-core/bp-r199-v3-scalar-beside-put-direct-view-twin.buk",
+        "tests/corpus/run/borrow-core/bp-r199-v4-const-beside-put-call-twin.buk",
+        "tests/corpus/run/borrow-core/bp-r199-x1-less-put-twin.buk",
+        "tests/corpus/run/borrow-core/bp-r199-x2-if-eq-put-twin.buk",
+        "tests/corpus/run/borrow-core/bp-r199-x3-and-put-twin.buk",
+        "tests/corpus/run/borrow-core/bp-r199-x4-nested-arith-twin.buk"
+      ],
+      "historicalPins": [],
+      "contractArgument": {
+        "path": "language/borrowing.md",
+        "section": "Boundary relations",
+        "text": "A call retains its arguments into its Change arguments as its contract states, wherever its result is consumed (CARRIED-LOAN-CONTAINERS-001, BP-R199)."
+      },
+      "unsafeTwinRefs": [],
+      "partition": "programme-owned",
+      "owner": "BORROW-CORE-001 EXITS",
+      "mechanism": {
+        "verdict": "REPAIR",
+        "reason": "BorrowCalls.retainingCalls read only the own call of a terminator for a terminator point; a direct call sequenced inside a terminator operand (a checked binary, a comparison, a branch condition) issued no retention. Repair: a terminator point also yields the direct calls of its operand roots, as an instruction point does.",
+        "trigger": "BORROW-CORE-001 EXITS (BP-R160)",
+        "stdImpact": "none"
+      },
+      "status": "open",
+      "openGaps": [
+        "integration-executed-observation"
+      ],
+      "observations": [],
+      "shrinkage": null,
+      "sourceInspection": {
+        "tree": null,
+        "kind": "source-inspection",
+        "actualExecution": null,
+        "baseCommit": "ffe430cce",
+        "sourceChanges": true,
+        "baseTree": "a320b5da2407798f4da5297887837e041e3af476"
+      },
+      "applicability": {
+        "state": "pending",
+        "candidateKind": "soundness",
+        "censusRefs": [
+          "soundness/terminator-operand-call-retention"
+        ],
+        "reason": "Member record row (BP-R160), open until the integration observes it.",
+        "reviewEvidence": null
+      },
+      "historicalObservations": []
     }
   ],
   "evidenceAnchors": [
@@ -52114,10 +52558,10 @@
   "baselineCommit": "687f1f3037a2a1b83632aedea38258c6294467be",
   "provisionalAccounting": {
     "meaning": "Post-performance census counters, recomputed by the ledger test on every run (the block keeps its schema name). Counts are source rows, canonical cases and open links; they are not executed diagnoses. Every row stays open unless adjudicated, and open links may later converge through reviewed canonical reconciliation.",
-    "sourceRows": 604,
-    "canonicalCases": 465,
-    "applicableOpenSourceRows": 440,
-    "linkedOpenObligationIds": 440,
+    "sourceRows": 605,
+    "canonicalCases": 480,
+    "applicableOpenSourceRows": 441,
+    "linkedOpenObligationIds": 441,
     "nonCensusSourceRows": 164,
     "candidateSourceRowsByKind": {
       "control": 28,
@@ -52126,11 +52570,11 @@
       "false-rejection": 127,
       "historical": 164,
       "internal-error": 77,
-      "soundness": 55,
+      "soundness": 56,
       "unclassified": 109
     },
     "partitionCounts": {
-      "programme-owned": 161,
+      "programme-owned": 162,
       "residual": 8,
       "shrinkage": 0,
       "unassigned": 435
