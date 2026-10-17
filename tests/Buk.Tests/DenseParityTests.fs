@@ -86,7 +86,13 @@ module internal DenseParity =
                 match session.MirGeneric() with
                 | Ok body ->
                     let mutable work = 0L
-                    let conflicts = Pipeline.borrowConflictsWithWork (fun () -> work <- work + 1L) body
+                    // The build's SemanticGeneric rejections (EXPLAIN-BORROW-QUERY-001).
+                    let conflicts =
+                        Pipeline.semanticGenericRejectionsWithWork
+                            Production
+                            (MirWork.unmetered (fun () -> work <- work + 1L) ignore)
+                            body
+
                     sprintf "%A\nwork=%d" conflicts work
                 | Error problems -> sprintf "%A" problems
 
@@ -133,7 +139,6 @@ module internal DenseParity =
           Loans =
             [ for index in 0 .. loans - 1 ->
                   { Loan = LoanId.create index
-                    Origin = OriginId.create index
                     Place = place ()
                     Kind = kinds[random.Next(0, kinds.Length)]
                     Point = point () } ]
@@ -151,7 +156,6 @@ module internal DenseParity =
                   { Point = point ()
                     Place = place ()
                     Kind = if random.Next(0, 2) = 0 then ReadAccess else WriteAccess } ]
-          DisjointPlaces = []
           AffineFacts = []
           DisjointLoans = []
           SameAuthorityLoans = []
@@ -169,30 +173,22 @@ module internal DenseParity =
           CrossingDemands = []
           SuspensionResumePolicy = SameExecutionContextSameNativeThread
           SuspensionDemands = []
-          Backings = []
-          PlaceBackings = []
-          Invalidations = []
-          RegionChildren = []
-          Marks = []
-          BackingsAfterMarks = []
-          Rewinds = []
           SyntheticPoints = Set.empty }
 
     /// A seeded input's whole solution (loan states, witnesses, errors, work telemetry) or
     /// its budget refusal, hashed.
     let private historicalInputHash input =
+        // A refusal hashes its BND001 text, the preimage of the historical fixtures.
         let text =
-            try
-                let solution = Relations.solve input
-
+            match Relations.solve input with
+            | Ok solution ->
                 sprintf
                     "%A\n%A\n%A\n%A"
                     solution.LoanStates.Value
                     solution.ConflictWitnesses
                     solution.Errors
                     solution.Telemetry
-            with :? InvalidOperationException as error ->
-                error.Message
+            | Error refusal -> RelationCapacity.message refusal
 
         hash text
 
@@ -220,23 +216,18 @@ module internal DenseParity =
           rows "ActiveChanges" states.ActiveChanges
           rows "ConflictWitnesses" solution.ConflictWitnesses
           rows "Errors" solution.Errors
-          "Telemetry\n" + printed "Telemetry" solution.Telemetry ]
+          "Telemetry\n" + printed "Telemetry" solution.Telemetry
+          $"Work\n{solution.Work}" ]
         |> String.concat "\n\n"
 
     let baselineSolutionHash solution = hash (baselineSolutionText solution)
 
     let private inputHash input =
-        // Catch the solve's budget refusal only. Encoding refusal must propagate,
-        // never turn a truncated required field into an apparently valid hash.
-        let solved =
-            try
-                Ok(Relations.solve input)
-            with :? InvalidOperationException as error ->
-                Error error.Message
-
-        match solved with
+        // Only the solve's budget refusal is a hashed outcome. Encoding refusal must
+        // propagate, never turn a truncated required field into an apparently valid hash.
+        match Relations.solve input with
         | Ok solution -> baselineSolutionHash solution
-        | Error refusal -> hash ("BudgetRefusal\n" + refusal)
+        | Error refusal -> hash ("BudgetRefusal\n" + RelationCapacity.message refusal)
 
     // The historical fixtures own their original random algorithm. The baseline fixture
     // owns these bounded, independent witnesses; every seed exercises all live fields.
@@ -253,7 +244,6 @@ module internal DenseParity =
 
         let issue value root kind =
             { Loan = loan value
-              Origin = OriginId.create (id value)
               Place = place root
               Kind = kind
               Point = point 0 }
@@ -416,8 +406,8 @@ module internal DenseParity =
     /// computed by this function at the parent 68061041.
     let relationDecidedHash seed =
         let text =
-            try
-                let solution = Relations.solve (historicalRelationInput seed)
+            match Relations.solve (historicalRelationInput seed) with
+            | Ok solution ->
 
                 let errors =
                     solution.Errors
@@ -430,8 +420,7 @@ module internal DenseParity =
                     solution.ConflictWitnesses
                     (String.concat "\n" errors)
                     solution.Telemetry
-            with :? InvalidOperationException as error ->
-                error.Message
+            | Error refusal -> RelationCapacity.message refusal
 
         hash text
 
@@ -441,17 +430,16 @@ type DenseParityTests() =
     [<Fact>]
     member _.``pinned borrow cases decide and charge as at the parent commit``() =
         if Environment.GetEnvironmentVariable "BUK_PERF_PARITY_CAPTURE" = "1" then
-            let rows =
-                (DenseParity.cases () |> List.map (fun path -> path, DenseParity.caseHash path))
-                @ [ for seed in 1..100 -> $"{DenseParity.relationPrefix}{seed}", DenseParity.historicalRelationHash seed ]
-                |> List.map (fun (path, hash) -> KeyValuePair(path, hash))
-                |> Dictionary
-
-            File.WriteAllText(
-                DenseParity.goldenPath (),
-                JsonSerializer.Serialize(rows, JsonSerializerOptions(WriteIndented = true, NewLine = "\n"))
-                + "\n"
-            )
+            // A re-capture keeps the pinned case set and order (BP-R128): only the hashes move.
+            PrimitiveParity.golden "t3-7"
+            |> Map.keys
+            |> Seq.map (fun key ->
+                if key.StartsWith(DenseParity.relationPrefix, StringComparison.Ordinal) then
+                    key, DenseParity.historicalRelationHash (int (key.Substring DenseParity.relationPrefix.Length))
+                else
+                    key, DenseParity.caseHash key)
+            |> Seq.toList
+            |> PrimitiveParity.writeGolden "t3-7" true
 
         // `#` keys are the file's notes (the FP1 #decided-delta, R90); the file keeps its key order.
         let golden =
@@ -497,7 +485,7 @@ type DenseParityTests() =
 
     [<Theory; InlineData(99); InlineData(100); InlineData(101); InlineData(118)>]
     member _.``baseline encoding retains collection tails beyond structured format limits``(count: int) =
-        let original = Relations.solve (DenseParity.relationInput 1)
+        let original = RelationSolve.admitted (DenseParity.relationInput 1)
         let states = original.LoanStates.Value
         Assert.Equal(118, states.LiveLoans.Length)
         let pairs = states.LiveLoans |> List.take count
@@ -575,7 +563,7 @@ type DenseParityTests() =
             |> Array.toList
 
         Assert.Equal<string list>(
-            [ "LoanStates"; "ConflictWitnesses"; "Errors"; "Telemetry" ],
+            [ "LoanStates"; "ConflictWitnesses"; "Errors"; "Telemetry"; "Work" ],
             names typeof<RelationSolution>
         )
 
@@ -592,7 +580,7 @@ type DenseParityTests() =
             names typeof<RelationTelemetry>
         )
 
-        let original = Relations.solve (DenseParity.relationInput 1)
+        let original = RelationSolve.admitted (DenseParity.relationInput 1)
         let actual = original.Telemetry
 
         let changes =
@@ -617,21 +605,25 @@ type DenseParityTests() =
                 DenseParity.baselineSolutionHash { original with Telemetry = telemetry }
             )
 
+        // The metered work (BORROW-CORE-001 T2.7) is encoded too.
+        Assert.NotEqual<string>(
+            DenseParity.baselineSolutionHash original,
+            DenseParity.baselineSolutionHash
+                { original with
+                    Work = original.Work + 1L }
+        )
+
     [<Fact>]
     member _.``baseline encoding refuses truncated nested error values``() =
-        let original = Relations.solve (DenseParity.relationInput 1)
+        let original = RelationSolve.admitted (DenseParity.relationInput 1)
 
         let deep =
             { Root = LocalId.create 1
               Projections = [ for index in 1..101 -> IndexProjection index ] }
 
-        let other =
-            { Root = LocalId.create 2
-              Projections = [] }
-
         let value =
             { original with
-                Errors = [ ContradictoryDisjoint(deep, other) ] }
+                Errors = [ ContradictoryCrossingEvidence deep ] }
 
         let refused =
             Assert.Throws<InvalidOperationException>(fun () -> DenseParity.baselineSolutionHash value |> ignore)
@@ -684,7 +676,7 @@ type DenseParityTests() =
 
         for seed in 1..100 do
             let input = DenseParity.relationInput seed
-            let baseline = Relations.solve input
+            let baseline = RelationSolve.admitted input
             let expected = golden[$"relations/{seed}"]
             Assert.Equal(expected, DenseParity.relationHash seed)
 
@@ -703,20 +695,12 @@ type DenseParityTests() =
             let kinds = input.Accesses |> List.map (_.Kind >> accessCase) |> Set.ofList
             Assert.Equal(9, kinds.Count)
             Assert.Equal(12, input.Loans |> List.map _.Kind |> Set.ofList |> Set.count)
-            Assert.Empty input.DisjointPlaces
-            Assert.Empty input.Backings
-            Assert.Empty input.PlaceBackings
-            Assert.Empty input.Invalidations
-            Assert.Empty input.RegionChildren
-            Assert.Empty input.Marks
-            Assert.Empty input.BackingsAfterMarks
-            Assert.Empty input.Rewinds
 
             let mutations = DenseParity.sensitivityInputs input
             Assert.Equal(19, mutations.Length)
 
             for field, changed in mutations do
-                let solved = Relations.solve changed
+                let solved = RelationSolve.admitted changed
 
                 let semantic solution =
                     solution.LoanStates.Value, solution.ConflictWitnesses, solution.Errors

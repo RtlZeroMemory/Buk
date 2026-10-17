@@ -1,0 +1,12 @@
+// deps: Std.Kernel
+// expect-verdict: unsupported current internal error CMP001 (pattern projection below a view has no lent view application), census row internal/imported-generic-pattern-lent-view-CMP001
+// TV-19b (carried, REPAIR): the consumer route of TV-19. The imported template's HIR names the `is` subject by its
+// value type (Option[T]), not the lent MutView the source binder sees, so declaration completion demands no
+// MutView[i32] for the unused binding and MirLowering.patternProjectionType fails closed (was MIR022 on ffe430cce).
+// Expected after the repair: accept 42 in both library modes (then this case returns to tests/borrow-matrix).
+// TV-19 (MIR022): a consumer instantiates a library generic method whose unused `is` binding through `change self`
+// binds a MutView of the payload; the imported template's dependencies (HirFacts) demand the lent view as the
+// source binder's do (ExecutionBodyDependencies.PatternProjections).
+module Main;
+import Lib.{Bag};
+export func Main(): i32 { var b = Bag[i32] { Item: .None }; return b.F(1) + 41; }

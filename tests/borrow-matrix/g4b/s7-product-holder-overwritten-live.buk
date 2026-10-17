@@ -1,6 +1,7 @@
 // deps: Std.Kernel, Std.Memory
-// expect-verdict: reject SEM351
-// G4B2B3: rejected as SEM351, as its direct twin (`var c = h.Span; h.Span = ...`) is on base (parity).
+// expect-verdict: reject SEM202
+// G4B2B3: rejected; it was SEM351 for parity with its direct twin (`var c = h.Span; h.Span = ...`). FIELD-STORE-LOAN-001
+// (BORROW-PRECISION-001 PLACES) keeps the field store in the local holder, so the located conflict is SEM202 at `h.Span = ...` while `c` is live.
 // OD2b: a write token read out of a holder's field into an aggregate is a reborrow of the held token.
 module Main;
 func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }

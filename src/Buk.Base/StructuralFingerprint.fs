@@ -293,10 +293,8 @@ module StructuralFingerprint =
     [<Struct>]
     type private Work = { Value: obj; Remaining: int }
 
-    /// Returns the SHA-256 identity of the complete structural encoding of `value`.
-    /// Equal immutable values produce equal fingerprints; any difference in a field,
-    /// union case, element or length produces a different encoding.
-    let ofValue (value: 'value) =
+    // The encoding walk behind ofValue and ofValueExcluding.
+    let private encode (excluded: Type -> bool) (value: 'value) =
         use hash = IncrementalHash.CreateHash HashAlgorithmName.SHA256
 
         let encoder =
@@ -357,6 +355,11 @@ module StructuralFingerprint =
 
                     match work.Value with
                     | null -> writeByte encoder NullTag
+                    // An excluded node encodes as its type alone, so values that differ only
+                    // inside excluded nodes share an encoding.
+                    | current when excluded (current.GetType()) ->
+                        let runtimeType = current.GetType()
+                        writeType encoder (canonicalType (shapeOf runtimeType) runtimeType)
                     | current ->
                         let runtimeType = current.GetType()
                         let shape = shapeOf runtimeType
@@ -416,3 +419,12 @@ module StructuralFingerprint =
         |> _.ToLowerInvariant()
         |> ContentHash.tryParse
         |> Option.defaultWith (fun () -> invalidOp "SHA-256 produced a malformed content hash")
+
+    /// Returns the SHA-256 identity of the complete structural encoding of `value`.
+    /// Equal immutable values produce equal fingerprints; any difference in a field,
+    /// union case, element or length produces a different encoding.
+    let ofValue (value: 'value) = encode (fun _ -> false) value
+
+    /// As ofValue, except that every node whose runtime type `excluded` selects is encoded by
+    /// its type alone: a fingerprint insensitive to, for example, source ranges.
+    let ofValueExcluding (excluded: Type -> bool) (value: 'value) = encode excluded value

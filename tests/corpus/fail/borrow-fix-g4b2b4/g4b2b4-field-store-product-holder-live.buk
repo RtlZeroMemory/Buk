@@ -1,7 +1,7 @@
 // corpus: fail
-// expect-error: SEM351
+// expect-error: SEM202 @ 9:212
 // Mirror of tests/borrow-matrix/g4b2b4/field-store-product-holder-live.buk.
-// G4B2B4: invalid twin of field-store-product-valid: the holder's token is used while the stored aggregate is live.
+// G4B2B4, FIELD-STORE-LOAN-001: invalid twin of field-store-product-valid: the holder's token is used while the aggregate stored into `o.In` (which carries its loan) is live: SEM202 at `W(h.Span)` (it was SEM351 at the field store).
 module Main;
 func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
 struct Holder { Span: MutableSpan[u8]; }

@@ -65,8 +65,7 @@ module internal AwaitFacts =
                 MirSourceDiagnostics.failure (PackageSources.text session.Snapshot.Sources) generic rejection
                 |> CompilerFailure.localize session.Snapshot.Sources
             with
-            | UserDiagnostics diagnostics ->
-                let sources = Service.rootDiagnosticSource manifest
+            | Helpers.DiagnosedIn(sources, diagnostics) ->
 
                 diagnostics
                 |> List.map (fun diagnostic -> diagnostic.Id, Corpus.position root sources diagnostic)
@@ -110,8 +109,7 @@ module internal AwaitFacts =
 
             let built =
                 match Service.build manifest (Path.Combine(root, "out")) with
-                | Error(UserDiagnostics diagnostics) ->
-                    let sources = Service.rootDiagnosticSource manifest
+                | Error(Helpers.DiagnosedIn(sources, diagnostics)) ->
 
                     diagnostics
                     |> List.map (fun diagnostic -> diagnostic.Id, Corpus.position root sources diagnostic)
@@ -573,7 +571,8 @@ type AwaitFactTests() =
         Assert.True(differences.IsEmpty, $"{path}: {compared} compared, differing %A{differences}")
 
     // R38: the borrow-matrix awaits whose rejection only a later phase produced at the parent,
-    // with the parent's diagnostics (line:column of src/main.buk).
+    // with the build's diagnostics (line:column of src/main.buk). DIAG-003 item 23 and the
+    // block-statement locations moved them: one SEM202 per borrow, none at a function head.
     static member RoutedMatrixCases: obj array seq =
         // rr15b-generic-iterator-pull and rr15d-generic-iterator-first-item are accepted since
         // BORROW-PRECISION-REPAIRS-001 R1; their unsafe twin keeps the routed rejection, now only at
@@ -861,8 +860,7 @@ type AwaitCapsuleTests() =
 
     static let rejectsWithSem349 (result: Result<'T, CompilerFailure>) =
         match result with
-        | Error(UserDiagnostics diagnostics)
-        | Error(PackageDiagnostics(_, diagnostics)) -> Assert.Contains("SEM349", diagnostics |> List.map _.Id)
+        | Error(Helpers.Diagnosed diagnostics) -> Assert.Contains("SEM349", diagnostics |> List.map _.Id)
         | Error failure -> failwithf "expected SEM349, got %A" failure
         | Ok _ -> failwith "a Span kept across an imported generic's await was accepted"
 

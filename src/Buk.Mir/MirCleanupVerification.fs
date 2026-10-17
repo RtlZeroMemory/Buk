@@ -964,7 +964,10 @@ module internal MirCleanupVerification =
                            | _ -> exactRetirementCover context isCopy function' false field.Type tails)
 
                 match definition.Kind with
+                // A view struct's fields are its descriptors: an exact cover of a fresh one
+                // moves each descriptor out, as for a struct (BP-R113).
                 | MirStruct
+                | MirViewStruct
                 | MirTuple _ ->
                     exactFields
                         (fun field ->

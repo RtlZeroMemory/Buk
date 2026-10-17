@@ -1,0 +1,45 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM351
+// False rejection (census row false-rejection/shared-retain-read-as-receiver-backed, owner CLOSEOUT-B): `Shared.Retain`
+// (StorageBinding BoundSharedRetain, ReceiverResult) is read as backed by its receiver, although a retained
+// claim is owned, so `return source.One()` past `use source` is SEM351 from source and source-free alike.
+// The program is valid: it should accept 42. Found by CLOSEOUT-TRUST (BP-R183, probe bki201-inline).
+module Main;
+struct State { Value: i32; }
+@must_drop struct Resource
+{
+    State: Shared[State];
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap]
+    {
+        self.State.Release();
+        return;
+    }
+}
+struct Resources
+{
+    State: Shared[State];
+    @cleanup func Finish(take self) [noalloc, no_panic, no_trap]
+    {
+        self.State.Release();
+        return;
+    }
+    func Create(take state: Shared[State]): Resources
+    {
+        return Resources { State: take state };
+    }
+    func One(change self): Resource
+    {
+        return Resource { State: self.State.Retain() };
+    }
+}
+func First(in storage: Allocator): Resource fails AllocError
+{
+    use state = try Shared[State].Create(State { Value: 40 }, in: storage);
+    use source = Resources.Create(take state.Retain());
+    return source.One();
+}
+export func Main(in storage: Allocator): i32
+{
+    use item = First() catch { _ => trap, };
+    return item.State.Get().Value + 2;
+}

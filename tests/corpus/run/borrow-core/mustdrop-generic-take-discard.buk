@@ -1,0 +1,17 @@
+// corpus: run
+// expect-exit: 42
+// MDI-7 (MUSTDROP-INLINE-TAKE-ARG-001 IE-37 remainder): a generic T and a Wrap[T] taking an owned List,
+// their results discarded with `_ =`. Not reproducible at ffe430cce (42 there and here); the bare
+// expression statement is the located SEM149 (fail twin mustdrop-generic-take-statement).
+module Main;
+func MakeL(in storage: Allocator): List[u8] { var l = List[u8].Create(1) catch { _ => panic, }; l.AddReserved(7); return l; }
+func Pass[T](take v: T): T { return v; }
+struct Wrap[T] { V: T; }
+export func Main(in storage: Allocator): i32
+{
+    let l = MakeL();
+    _ = Pass(take l);
+    let m = MakeL();
+    _ = Pass(take Wrap { V: m });
+    return 42;
+}

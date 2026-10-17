@@ -93,6 +93,18 @@ not completion of the designed surfaces below. Public source/source-free views
 share projection facts; local borrow witnesses retain roles and source ranges.
 Human locations explicitly use zero-based UTF-16 offsets and retain diagnostic
 notes. API differences include previous/current normalized facts.
+`explain borrow` has one producer and one renderer (EXPLAIN-BORROW-QUERY-001,
+ruling BP-R97): the build's own SemanticGeneric verification
+(`MirAdmission.semanticGenericRejectionsWithWork`: the reachable function set,
+its Verified(function) products and every rejection of the reported class in
+DS1 order, whose head the build reports) and the borrow branch of
+`CompilerSession.Explain`. Its diagnostics are the build's rendered diagnostics;
+its witnesses, explanation identities and diagnostics name their member file
+(`File`) with file-local offsets, so the borrow subject serves source
+dependencies and composite packages (the other subjects keep SVC007/SVC017).
+A materialized application the build never verifies is not explained. The
+normalized relation facts of private functions are the semantic `borrow`
+operation's facts (`semanticReport "borrow"`); there is no separate text route.
 Accepted source-operation records append resolved Take call-entry retirement and
 cleanup transfer, typed-failure continuation/conversion, selected storage
 destination and explicit Panic witnesses. They read the existing bound snapshot
@@ -251,7 +263,7 @@ path that prefixes the positionals, so `numeric-policy verify-inputs` is not
 | `numeric-policy` | `<root>` | **`--out <report.json>`**, `--strict` |
 | `numeric-policy verify-inputs` | `<root> <report.json>` | none |
 | `unsafe-map` | `<buk.toml>` | `--json` |
-| `explain` | `<subject> <buk.toml>` or `api <before.toml> <after.toml>` | `--json` |
+| `explain` | `<code>`, `<subject> <buk.toml>` or `api <before.toml> <after.toml>` | `--json` (subjects) |
 | `concurrency-map` | `<buk.toml>` | none |
 | `facts` | `<operation> <buk.toml>` | none |
 | `cache clean` | none | `--rotate-key` |
@@ -261,6 +273,13 @@ path that prefixes the positionals, so `numeric-policy verify-inputs` is not
 and `help` print the usage summary and exit 0. `explain` subjects are
 `ownership`, `failure`, `storage`, `borrow` and `execution` (human or `--json`),
 `api` over two manifests, and the text reports `ffi` and `concurrency`.
+`explain <code>` (a diagnostic code such as `SEM202`, matched before the
+subjects) prints that code's catalogue entry without a manifest: what the
+diagnostic means, why, a minimal program that reports it and its fix
+(`DiagnosticExplanations`, DIAG-003 item 2). The catalogue covers the 30 most
+frequent codes of `tests/corpus`, SEM202 and SEM349 among them;
+`DiagnosticExplanationTests` compiles every example (it reports exactly its
+code) and every fix (it builds). An uncovered code is a usage error naming it.
 
 Every bukc command attaches the per-user persistent library cache
 ([incremental compilation](incremental-compilation.md), decisions PC1–PC5).
@@ -305,18 +324,53 @@ a compiler bug to report. JSON mode writes exactly one
 - `failure`: `diagnostics`, `infrastructure`, `internal`, `cancelled`,
   `capacity` or `usage`.
 - `diagnostics`: an ordered array (for `diagnostics` only). Each item has `id`,
-  `category`, `stage`, `path`, `line`, `column`, `endLine`, `endColumn`
-  (one-based; the end is exclusive), `start` and `length` (UTF-16 source
-  offsets), `message`, `related` (objects with the same location members) and
-  `notes` (strings). Each `related` object also has `label`, the related span's
-  role. Location members are `null` when the file or range is unknown.
+  `severity` (`"error"`: every source diagnostic is an error), `category`,
+  `stage`, `path`, `line`, `column`, `endLine`, `endColumn` (one-based; the end
+  is exclusive), `start` and `length` (UTF-16 source offsets), `message`,
+  `related` (objects with the same location members), `notes` (strings) and
+  `fixes`. Each `related` object also has `label`, the related span's role.
+  Location members are `null` when the file or range is unknown.
+- `fixes`: the repairs the producing stage proved for that diagnostic (an empty
+  array when none). Each fix is `{id, applicability, start, length,
+  replacement, message}`: the canonical fix id (for example `CAN023`), the
+  applicability (`machine-applicable`: applying it keeps the program's meaning;
+  `maybe-incorrect`: it compiles but may change an observable effect, so it
+  needs review), the UTF-16 range it replaces (`length` 0 inserts), the
+  replacement text and a one-line description. A CLI fix carries no `path` and
+  no source fingerprint: it applies to the diagnostic's own `path` only (fixes
+  that would leave that file are dropped). The service's canonical fixes carry
+  their file and source fingerprint instead.
 - `message`: the infrastructure, internal-error or usage message.
 - `key`, `limit`, `maximum`, `observed`: the exceeded query key, limit name,
   configured maximum and observed amount (for `capacity` only).
+- `function`, `sourceOffset` (optional, `capacity` only): present only when one
+  function owns the crossing, today the borrow relation solve of one function
+  (`relation-points`, `relation-edges`, `relation-facts`,
+  `relation-retained-facts` and `relation-work`; BORROW-CORE-001 T2.6).
+  `function` is that function's stable key text (for example
+  `<package>/Main/function/Main`). `sourceOffset` is the start of the
+  function's source range: a zero-based UTF-16 offset into the source file of
+  the module that declares it, the same unit as a diagnostic's `start`. It is
+  absent when the function has no source range (a synthetic function).
+  Request-wide limits carry neither member.
+
+The human form of a capacity failure is
+`capacity: <limit> limit <maximum> exceeded at <key>`; a located one appends
+` in function <function>`, then ` (source offset <sourceOffset>)` when the
+offset is known (`QueryCapacity.describe`). The explain routes and the compile
+host print the same text; the session API returns the typed `QueryCapacity`
+with the same `Location`.
 
 A usage error honors `--diagnostics json` when the flag was read before the
 error: classification stops at the first malformed flag, and an invalid format
 value is itself reported as human text.
+
+The service reports carry the same facts per diagnostic (`SemanticDiagnosticV1`):
+`Id`, `File`, `Severity`, `Category`, `Stage`, `Range`, `Message`, `Related` and
+`Notes`. Each `Related` entry is `{Start, Length, Label}`, with the same role
+label as the CLI's `related.label`; `Label` was added to schema version 1 as an
+additive member (BORROW-WITNESS-001 T3.5). A test holds the service DTO and the
+CLI JSON to identical facts over the diagnostic snapshot corpus.
 
 Exit codes: 0 success; 1 source diagnostics or a strict numeric-policy failure;
 2 infrastructure failure; 3 cancelled; 4 capacity exceeded; 5 internal compiler

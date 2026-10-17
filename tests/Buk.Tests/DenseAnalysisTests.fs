@@ -261,6 +261,7 @@ type DenseAnalysisTests() =
               InterfaceMethods = Map.empty
               Definitions = Map.empty
               CallableRelations = fun _ -> Unchecked.defaultof<_>
+              SlotRelations = fun _ _ _ _ relations -> relations
               AllocationBacked = (fun _ -> false)
               CarriesBacking = (fun _ -> false) }
 

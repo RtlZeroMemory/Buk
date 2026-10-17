@@ -1,5 +1,5 @@
 // deps: Std.Kernel
-// expect-verdict: unsupported current library admission failure BKI201 (invalid callable contract: Reject), pinned by BP-R37
+// expect-verdict: accept 42
 // BP-R37: a library export whose failure disposition is Returned|Committed(Eat) is refused when a
 // consumer imports it (infrastructure VerificationFailed BKI201, exit 2). Owner: Sprint 2
 // TOTAL-VERIFY (TV-12b, with the BP-R28 BKI201 row). Today's outcome is asserted, never marked.

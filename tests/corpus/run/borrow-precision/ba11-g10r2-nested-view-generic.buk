@@ -1,0 +1,21 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+// BA11 (T4.1): a generic caller of the Box[List[Span]] default implementation runs 42. Twin: fail/borrow-precision/ba11-g10r2-nested-view-generic-write.
+module Main;
+interface Wrap { func Make(self, take value: Box[List[Span[u8]]]): Box[List[Span[u8]]] { return value; } }
+struct P { Tag: u8; }
+conform P to Wrap {}
+func Read(s: Span[u8]): u8 { return match s.GetChecked(0) { .Some(v) => v, .None => 0, }; }
+func Go[W](w: W, take b: Box[List[Span[u8]]]): Box[List[Span[u8]]] requires W: Wrap { return w.Make(take b); }
+export func Main(in storage: Allocator): i32 {
+    var a: [u8; 2] = [42; 2];
+    let p = P { Tag: 0 };
+    var l = List[Span[u8]].Create(1) catch { _ => trap, };
+    l.AddReserved(a.AsSpan());
+    let b = Box[List[Span[u8]]].Create(take l) catch { _ => trap, };
+    let r = Go(p, take b);
+    let inner = r.IntoInner();
+    let s = match inner.AsSpan().GetChecked(0) { .Some(v) => v, .None => trap, };
+    return i32.From(Read(s));
+}

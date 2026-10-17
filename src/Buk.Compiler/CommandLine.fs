@@ -201,7 +201,7 @@ module CommandLine =
           command [ "numeric-policy" ] 1 (Some 1) [ "--out" ] [ "--out" ] [ "--strict" ]
           command [ "numeric-policy"; "verify-inputs" ] 2 (Some 2) [] [] []
           command [ "unsafe-map" ] 1 (Some 1) [] [] [ "--json" ]
-          command [ "explain" ] 2 (Some 3) [] [] [ "--json" ]
+          command [ "explain" ] 1 (Some 3) [] [] [ "--json" ]
           command [ "concurrency-map" ] 1 (Some 1) [] [] []
           command [ "facts" ] 2 (Some 2) [] [] []
           command [ "cache"; "clean" ] 0 (Some 0) [] [] [ "--rotate-key" ]
@@ -228,6 +228,7 @@ module CommandLine =
               "  bukc numeric-policy <root> --out <report.json> [--strict]"
               "  bukc numeric-policy verify-inputs <root> <report.json>"
               "  bukc unsafe-map [--json] <buk.toml>"
+              "  bukc explain <code>   (a diagnostic code such as SEM202)"
               "  bukc explain <ownership|failure|storage|borrow|execution|api> [--json] <buk.toml>"
               "  bukc explain api <before.toml> <after.toml> [--json]"
               "  bukc explain <ffi|concurrency> <buk.toml>"
@@ -336,6 +337,8 @@ module CommandLine =
 
         match invocation.Path, invocation.Positionals with
         | [ "explain" ], [ "api"; _; _ ] -> set [ 1; 2 ]
+        // `explain <code>` (SEM202) names no file.
+        | [ "explain" ], [ _ ] -> Set.empty
         | [ "explain" ], _
         | [ "facts" ], _ -> set [ count - 1 ]
         | [ "authority"; "grant" ], _

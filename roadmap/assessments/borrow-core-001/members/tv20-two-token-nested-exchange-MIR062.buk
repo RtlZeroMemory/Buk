@@ -1,0 +1,26 @@
+// TV-20 (BP-R117 a): z8d, the nested two-token exchange a.Replace(b.Replace(take e)) of the soundness integration
+// review; MIR062 on 0bcbee785; the generic form runs 42 (tv16-nested-exchange-generic).
+// expect-verdict: unsupported current internal error MIR062 (relation contract not produced), census row internal/view-replace-allocation-backed-holder-MIR062
+// deps: Std.Kernel
+module Main;
+struct Holder { O: Option[Box[i32]]; }
+view struct VW { B: MutView[Holder]; D: MutView[Holder]; }
+func Clob(in storage: Allocator): i32 { var q = List[i32].Create(64) catch { _ => trap, }; var i = 0; while i < 64 { q.AddReserved(7); i = i + 1; } return i32.Truncate(q.Count()); }
+func Mv(a: MutView[Holder], b: MutView[Holder], take e: Holder): Holder { return a.Replace(b.Replace(take e)); }
+export func Main(in storage: Allocator): i32
+{
+    var arr: [Holder; 1] = [Holder { O: .None }];
+    scratch 512 as temp
+    {
+        let b = Box[i32].Create(41, in: storage) catch { _ => trap, };
+        var ins: [Holder; 1] = [Holder { O: .Some(take b) }];
+        var m = arr.AsMutableSpan();
+        var n = ins.AsMutableSpan();
+        let w = match m.GetMutChecked(0) { .Some(x) => x, .None => trap, };
+        let w2 = match n.GetMutChecked(0) { .Some(x) => x, .None => trap, };
+        let o = Mv(w, w2, Holder { O: .None });
+    }
+    let c = Clob();
+    let v = match arr[0].O { .None => 9, .Some(x) => x.Get() + 0, };
+    return v + 1 + c - 64;
+}

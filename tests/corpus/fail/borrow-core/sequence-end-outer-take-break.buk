@@ -1,0 +1,56 @@
+// corpus: fail
+// expect-error: SEM123 @ 39:5
+// expect-error: SEM169 @ 39:5
+// SEQUENCE-END (BP-R107): a loop body that takes outer use owners before a break is rejected (SEM123, also
+// SEM169), so a break never runs to a depth below a disarmed outer registration.
+module Main;
+
+enum Bad { Broken }
+
+@must_drop struct Token
+{
+    Value: i32;
+    Log: MutPtr[i32];
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap]
+    {
+        unsafe "Log points at Main's log, which outlives every Token"
+        {
+            self.Log.Write(self.Log.Read().WrappingMul(10).WrappingAdd(self.Value));
+        }
+        return;
+    }
+}
+
+func Consume(take first: Token, take second: Token)
+{
+    use x = take first;
+    use y = take second;
+}
+
+func Flag(): bool { return true; }
+func Other(): bool { return false; }
+func Pick(): i32 { return 0; }
+func Fail(now: bool) fails Bad { if now { fail Bad.Broken; } }
+
+func Run(log: MutPtr[i32])
+{
+    use a = Token { Value: 1, Log: log };
+    use b = Token { Value: 2, Log: log };
+    loop { Consume(take a, take b); break; }
+    use d = Token { Value: 4, Log: log };
+}
+
+func Logged(log: MutableSpan[i32])
+{
+    unsafe "the log outlives every Token Run creates; Run returns before Logged does"
+    {
+        Run(log.AsPointer());
+    }
+}
+
+export func Main(): i32
+{
+    var log: [i32; 1] = [0];
+    Logged((change log)[..]);
+    return if log[0] == 214 { 42 } else { log[0] };
+}

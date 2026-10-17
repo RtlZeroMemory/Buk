@@ -1,0 +1,21 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM351 @ 9:5
+// FN2 twin: a call that writes through the token before the Replace refuses the atom (two
+// uses of the token); the body is rejected at the callee, as on the base.
+module Main;
+func Fill(change slot: MutView[Span[u8]], next: Span[u8]) { slot.Set(next); }
+func Swap(change slot: MutView[Span[u8]], next: Span[u8], empty: Span[u8]): Span[u8] {
+    Fill(change slot, next);
+    return slot.Replace(empty);
+}
+export func Main(): i32 {
+    var first: [u8; 1] = [42];
+    var second: [u8; 1] = [7];
+    var third: [u8; 1] = [9];
+    var holders: [Span[u8]; 1] = [first.AsSpan()];
+    var slot = match holders.GetMutChecked(0) { .Some(value) => value, .None => panic, };
+    let old = Swap(change slot, second.AsSpan(), third.AsSpan());
+    second[0] = 1;
+    return i32.From(old[0]);
+}

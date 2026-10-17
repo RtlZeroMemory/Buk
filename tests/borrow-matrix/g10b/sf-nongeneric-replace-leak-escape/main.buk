@@ -1,0 +1,23 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM329
+// BP-R202 accepted wrong code on main (6383be76b and ffe430cce: native 42, oracle build reads 0xDDDDDDDA): the
+// imported non-generic Leak returns a.Replace(take e) through a MutView parameter, so its result is the old
+// element of a scratch-backed list, and the caller moves it into a list that outlives the scratch region.
+// Leak's inferred contract now states backed_by(result, a) (MirRelationInference reads the Replace result held
+// in a local as backing, not as an exclusive borrow), and the caller follows the view argument into its
+// referent's backing, so the escape is a located SEM329 in both library modes.
+module Main;
+import Lib.{Leak};
+export func Main(in storage: Allocator): i32
+{
+    var keep = List[Box[i32]].Create(1, in: storage) catch { _ => trap, };
+    scratch 256 as temp
+    {
+        var xs = List[Box[i32]].Create(1, in: temp) catch { _ => trap, };
+        xs.AddReserved(Box[i32].Create(1, in: temp) catch { _ => trap, });
+        let e = Box[i32].Create(40, in: storage) catch { _ => trap, };
+        var h = xs.AsMutableSpan(); let a = match h.GetMutChecked(0) { .Some(x) => x, .None => trap, }; keep.AddReserved(Leak(a, take e));
+    }
+    let s = keep.AsSpan();
+    return s[0].Get() + 41;
+}

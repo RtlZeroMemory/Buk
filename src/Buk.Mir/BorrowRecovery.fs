@@ -258,7 +258,18 @@ module internal BorrowRecovery =
         let matching =
             upstream |> List.filter (fun (issue, _) -> preserves issue.Kind current.Kind)
 
-        if matching.IsEmpty then
+        // An upstream backing loan grants no access authority: it records the allocation
+        // the carrier's referent lives in, which the borrow's own backing sibling keeps
+        // (the check above). A shared or exclusive reborrow of a carrier whose upstream is
+        // backing only (a List's MutableSpan, split by SplitAtMut) weakens nothing: like a
+        // carrier with no upstream, it borrows its own place (TM-35).
+        if
+            matching.IsEmpty
+            && current.Kind <> BackingLoan
+            && upstream |> List.forall (fun (issue, _) -> issue.Kind = BackingLoan)
+        then
+            [ source ], Set.singleton current.Loan, complete
+        elif matching.IsEmpty then
             state.Problem <- Some "MIR061 forwarded relation cannot weaken its source loan"
             [ source ], Set.singleton current.Loan, complete
         else
@@ -404,7 +415,6 @@ module internal BorrowRecovery =
 
                         { issue with
                             Loan = loan
-                            Origin = OriginId.create (LoanId.value loan)
                             Place = source }
 
                 for guard in guardOf source @ parents do
@@ -1388,6 +1398,10 @@ module internal BorrowRecovery =
           // loans): an undescribed call result is then also followed into its
           // allocation-backed arguments (undescribedBacking).
           AllocationBackingOnly: bool
+          // Whether the backing recovery follows a compiler-known view into its operand
+          // (BP-R179): only for a root that holds no view. Its holder can have moved an owner
+          // out of the viewed storage; a view root's own loans already keep that storage.
+          FollowsViewedBacking: bool
           // Boundary interpretation needs the complete producer, rather than
           // separately collecting that producer's loan and backing operands.
           ProducersOnly: bool
@@ -1520,6 +1534,11 @@ module internal BorrowRecovery =
                 Some [ storage, at ]
             else
                 elementStorage visiting at storage
+        // A span or list element token reaches its operand's element storage (T2.12c: a Replace
+        // through `span.GetMutChecked(i)` moves the old element out of that storage).
+        | MirBinary(storage, (MirSpanGetChecked | MirMutableSpanGetChecked | MirMutableSpanGetMutChecked), _) ->
+            elementStorage visiting at storage
+        | MirBinary(storage, MirListGetChecked, _) -> Some [ storage, at ]
         | MirUnary((MirListAsSpan | MirListAsMutableSpan | MirFixedArrayAsSpan | MirFixedArrayAsMutableSpan), storage)
         | MirUnary(MirOwnedArrayAsPointer, storage) -> Some [ storage, at ]
         | _ ->
@@ -1579,6 +1598,20 @@ module internal BorrowRecovery =
         | None -> []
 
     let private transferredArguments = callArguments resultTransfers
+
+    // FN2: the token arguments whose referent's payload at the call a call's result is
+    // (RelationDescriptor.priorPayloads). The result is recovered as a payload read of
+    // each token at the call, as an in-body Replace's result is (recoverPayloadRead); no
+    // loan of the token place is followed.
+    let private priorPayloadArguments (recovery: BorrowValueRecovery) (value: MirValue) =
+        match resultCall recovery.Facts.Boundary recovery.Graph value with
+        | Some call ->
+            resultPriorPayloads call
+            |> List.map (fun (_, _, argument) ->
+                match argument.Kind with
+                | MirPass(_, _, _, _, passed) -> passed
+                | _ -> argument)
+        | None -> []
 
     // C33: the backing recovery also follows a result into each argument whose
     // allocations it lives in (a non-transfer `BackedBy` source, resultBackingSources):
@@ -1650,28 +1683,33 @@ module internal BorrowRecovery =
         | Some _
         | None -> []
 
+    // Whether a contract states a result fact other than an owned one. A call whose contract
+    // does not leaves its result to the caller default (undescribedBacking, G10B); the export
+    // check reads a stated contract as exact only when it does (BorrowExports, TV-11).
+    let internal statesResultFact relations =
+        RelationDescriptor.relations relations
+        |> List.exists (function
+            | SharedBorrow({ Root = ResultRoot }, _)
+            | ExclusiveBorrow({ Root = ResultRoot }, _)
+            | BackedBy({ Root = ResultRoot }, _)
+            | InvalidatedBy({ Root = ResultRoot }, _)
+            | RetainedUntil({ Root = ResultRoot }, _)
+            | GenerationBound({ Root = ResultRoot }, _)
+            | PriorBackedBy({ Root = ResultRoot }, _) -> true
+            | Owned _
+            | SharedBorrow _
+            | ExclusiveBorrow _
+            | BackedBy _
+            | InvalidatedBy _
+            | RetainedUntil _
+            | GenerationBound _
+            | PriorBackedBy _
+            | Disjoint _
+            | NoSuspendWhileLive _
+            | CrossingRequirement _ -> false)
+
     let private undescribedBacking (recovery: BorrowValueRecovery) (value: MirValue) =
         let facts = recovery.Facts
-
-        let describesResult relations =
-            RelationDescriptor.relations relations
-            |> List.exists (function
-                | SharedBorrow({ Root = ResultRoot }, _)
-                | ExclusiveBorrow({ Root = ResultRoot }, _)
-                | BackedBy({ Root = ResultRoot }, _)
-                | InvalidatedBy({ Root = ResultRoot }, _)
-                | RetainedUntil({ Root = ResultRoot }, _)
-                | GenerationBound({ Root = ResultRoot }, _) -> true
-                | Owned _
-                | SharedBorrow _
-                | ExclusiveBorrow _
-                | BackedBy _
-                | InvalidatedBy _
-                | RetainedUntil _
-                | GenerationBound _
-                | Disjoint _
-                | NoSuspendWhileLive _
-                | CrossingRequirement _ -> false)
 
         // A callable call may also return a value in the allocation its closure captured
         // (G10B2): the invoked callable is followed like an argument.
@@ -1692,7 +1730,7 @@ module internal BorrowRecovery =
             // implementations' allocation backing, described result or not (BP-R105).
             | Some(_, resultType, relations, _, arguments) when
                 facts.AllocationBackedTypes.Contains resultType
-                && (not (describesResult relations)
+                && (not (statesResultFact relations)
                     || readsContract (fun block -> Map.tryFind block recovery.Graph.BlocksById) value)
                 ->
                 arguments @ callee
@@ -2048,13 +2086,14 @@ module internal BorrowRecovery =
         (graph: BorrowStoreGraph)
         at
         readPoint
-        root
+        (root: MirValue)
         =
         recoverValuesWith
             (HashSet())
             Set.empty
             context
             allocationBackingOnly
+            (allocationBackingOnly && not (canCarryView context root.Type))
             producersOnly
             reportsCall
             activeFunctions
@@ -2071,6 +2110,7 @@ module internal BorrowRecovery =
         (visiting: Set<PointId * LocalId * PlaceProjection list>)
         (context: BorrowRecoveryFacts)
         allocationBackingOnly
+        followsViewedBacking
         producersOnly
         (reportsCall: MirValue -> bool)
         activeFunctions
@@ -2078,12 +2118,13 @@ module internal BorrowRecovery =
         (graph: BorrowStoreGraph)
         at
         readPoint
-        root
+        (root: MirValue)
         =
         let recovery: BorrowValueRecovery =
             { Facts = context
               ReportsCall = reportsCall
               AllocationBackingOnly = allocationBackingOnly
+              FollowsViewedBacking = followsViewedBacking
               ProducersOnly = producersOnly
               ActiveFunctions = activeFunctions
               Work = work
@@ -2184,6 +2225,8 @@ module internal BorrowRecovery =
             @ undescribedBacking recovery value
             @ failureBacking recovery value
 
+        let priorPayloads = priorPayloadArguments recovery value
+
         let constructedAggregate =
             match value.Kind with
             | MirProduct _
@@ -2194,10 +2237,16 @@ module internal BorrowRecovery =
 
         match compilerKnownLoan value, value.Kind with
         | _, MirUnary((MirPointerRead | MirViewRead), operand)
-        | _, MirBinary(operand, MirViewReplace, _) when canCarryBorrow Set.empty value.Type ->
+        | _, MirBinary(operand, MirViewReplace, _) when
+            canCarryBorrow Set.empty value.Type
+            || recovery.AllocationBackingOnly && carriesBacking recovery value.Type
+            ->
             // Payload observations recover the old reached payload even when the
             // caller requests producers only. The operation is not its payload's
             // producer, and its descriptor address is not a carried dependency.
+            // A Replace result is the owner moved out of the token's referent, so it
+            // also carries that referent's allocation backing when it holds no view
+            // (T2.12c, BP-R123): storing it into another Change input escapes (C33).
             let strict = value.Kind = MirUnary(MirPointerRead, operand)
             recoverPayloadRead recovery strict (prefix, selection, at, fallback, visiting) operand
         // A shared partition of a span (`src[0..1]`) produces no borrow of its own: it
@@ -2250,16 +2299,24 @@ module internal BorrowRecovery =
             push (operand, prefix, selection)
         | _, MirBinary(_, MirMutableSpanGetDisjointMut, _) ->
             found.Add(value, prefix, selection, recoveredAt fallback at)
-        | Some(_, _, path), _ ->
+        | Some(operand, _, path), _ ->
             match appendProjections value.Type path [] with
             | Some path when selectedCarrier prefix selection path |> Option.isNone -> ()
             | _ -> found.Add(value, prefix, selection, recoveredAt fallback at)
+
+            // The backing recovery also follows a compiler-known view into its operand: its
+            // holder can move an owner out of the viewed storage (`token.Replace(take e)`),
+            // so whatever backs that storage and its elements is an upper bound of what such
+            // a value keeps, however the view travelled (a view-struct or tuple field, a
+            // capture, a callable argument; BP-R179).
+            if recovery.FollowsViewedBacking then
+                push (operand, prefix, [])
         | _, MirBinary(_, MirMutableSpanSplitAt, _) -> found.Add(value, prefix, selection, recoveredAt fallback at)
-        | _ when not transfers.IsEmpty ->
+        | _ when not transfers.IsEmpty || not priorPayloads.IsEmpty ->
             if reportsCall value then
                 found.Add(value, prefix, selection, recoveredAt fallback at)
 
-            recoverTransfers recovery value transfers (prefix, selection, at, fallback, visiting)
+            recoverCallSources recovery value transfers priorPayloads (prefix, selection, at, fallback, visiting)
         // An allocator source is a physical value too. Recover its reaching
         // parameter/store before reporting a scalar leaf; replaying the same
         // load as a root producer would lose its authentic entry authority.
@@ -2274,6 +2331,28 @@ module internal BorrowRecovery =
         | _ when canCarryBorrow Set.empty value.Type ->
             recoverAggregate recovery value (prefix, selection, at, fallback, visiting)
         | _ -> ()
+
+    // A call's sources: the arguments its result carries (BA1 transfers, backing, the T2.12b
+    // undescribed backing and failure backing) and, under FN2, the payload each Change token's
+    // referent held before the call exchanged it, read where the call read it.
+    and private recoverCallSources
+        (recovery: BorrowValueRecovery)
+        (value: MirValue)
+        transfers
+        priorPayloads
+        (prefix, selection, at, fallback, visiting)
+        =
+        if not (List.isEmpty transfers) then
+            recoverTransfers recovery value transfers (prefix, selection, at, fallback, visiting)
+
+        let producedAt =
+            if Option.isSome at then
+                valueProducerPoint recovery.Graph at value
+            else
+                at
+
+        for operand in priorPayloads do
+            recoverPayloadRead recovery false (prefix, selection, producedAt, fallback, visiting) operand
 
     // The arguments a transferring call's result carries (BA1), each followed at the result
     // part's carrier: through the same path when the source part has the result part's
@@ -2343,6 +2422,7 @@ module internal BorrowRecovery =
                 visiting
                 context
                 recovery.AllocationBackingOnly
+                recovery.FollowsViewedBacking
                 recovery.ProducersOnly
                 recovery.ReportsCall
                 recovery.ActiveFunctions
@@ -2451,6 +2531,7 @@ module internal BorrowRecovery =
                         Set.empty
                         context
                         recovery.AllocationBackingOnly
+                        recovery.FollowsViewedBacking
                         recovery.ProducersOnly
                         recovery.ReportsCall
                         recovery.ActiveFunctions
@@ -2531,8 +2612,16 @@ module internal BorrowRecovery =
             for mutationPoint, completed, _ in mutations do
                 recoverCallbackStores recovery local (prefix, selection, at, fallback, visiting) mutationPoint completed
 
-                if recovery.Graph.FunctionBody.FunctionId <> context.Function.FunctionId then
-                    recoverCallRetentions recovery local (prefix, selection, at, fallback, visiting) mutationPoint
+                if
+                    recovery.Graph.FunctionBody.FunctionId <> context.Function.FunctionId
+                    || recovery.AllocationBackingOnly
+                then
+                    recoverCallRetentions
+                        recovery
+                        local
+                        value.Type
+                        (prefix, selection, at, fallback, visiting)
+                        mutationPoint
         // A revisit of the same load along a definition cycle (a loop that narrows the
         // local) adds no origin: the first visit already follows every reaching
         // definition (FR-14).
@@ -2602,7 +2691,7 @@ module internal BorrowRecovery =
                                     recoveryProblem
                                     (BorrowRecoveryFacts.violation
                                         context
-                                        BorrowedResultEscape
+                                        (BorrowedResultEscape BorrowEscapeWitness.unnamed)
                                         (BorrowRecoveryFacts.locationOf context mutationPoint))
                                     "MIR061 callback store origin is not admitted"
                     | None -> ()
@@ -2615,6 +2704,7 @@ module internal BorrowRecovery =
     and private recoverCallRetentions
         (recovery: BorrowValueRecovery)
         local
+        localType
         (prefix, selection, at: PointId, fallback, visiting)
         mutationPoint
         =
@@ -2626,7 +2716,7 @@ module internal BorrowRecovery =
         let argumentPlace =
             retentionTargetPlace graph.BlocksById (place context.Boundary.Calls.Definitions [])
 
-        for signature, pairs, arguments in retainingCalls context.Boundary instruction roots terminator do
+        for signature, pairs, _, arguments in retainingCalls context.Boundary instruction roots terminator do
             for target, source in pairs do
                 let item boundary =
                     BoundarySignature.item signature.HasReceiver boundary arguments
@@ -2636,9 +2726,21 @@ module internal BorrowRecovery =
                     match storedSelection prefix selection destination.Projections with
                     | Some(storePrefix, storeSelection) ->
                         // A retention between parts of the arguments keeps the source's
-                        // whole value in the selected carrier.
+                        // whole value in the selected carrier, and so does one that adds the
+                        // value as a part of the destination (an element a container keeps,
+                        // BP-R160): the selection names the destination's shape, not the
+                        // retained value's.
+                        let destinationType =
+                            typeAtPlace
+                                context.Boundary.Calls.Definitions
+                                context.Boundary.FixedArrays
+                                localType
+                                destination.Projections
+
+                        let wholeValue = destinationType = Some value.Type
+
                         let storeSelection =
-                            if target.Path.IsEmpty && source.Path.IsEmpty then
+                            if target.Path.IsEmpty && source.Path.IsEmpty && wholeValue then
                                 storeSelection
                             else
                                 []

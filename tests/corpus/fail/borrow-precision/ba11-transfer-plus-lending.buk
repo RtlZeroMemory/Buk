@@ -1,0 +1,8 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM355 @ 7:23
+// BA11 guard 3 (T4.1): a writable result path with a writable transfer and a Change
+// source has two exclusive-capable sources (EL1 rule 3) and needs an annotation.
+module Main;
+interface Pass { func Hand(take m: MutableSpan[u8], change other: [u8; 2]): MutableSpan[u8]; }
+export func Main(): i32 { return 42; }

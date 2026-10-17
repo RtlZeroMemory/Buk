@@ -1,0 +1,15 @@
+// TV-17 match sibling: a `match` arm binding the write token moves it out of `keep` like `is` does; the second
+// match reads a retired binding (SEM117).
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM117 @ 13:11
+module Main;
+struct P { X: u8; }
+export func Main(): i32 {
+    var a: [P; 4] = [P { X: 1 }; 4];
+    var keep: Option[MutableSpan[P]] = .Some(a.AsMutableSpan());
+    var seen: usize = 0;
+    match keep { .Some(k) => { seen = k.Count(); }, .None => {}, };
+    match keep { .Some(k2) => { seen = seen + k2.Count(); }, .None => {}, };
+    return i32.Truncate(seen) + 34;
+}

@@ -117,8 +117,8 @@ module internal VerificationShadow =
     let private ruleName =
         function
         | UnwitnessedBorrowConflict -> "UnwitnessedBorrowConflict"
-        | UnprovenCrossingRequirement -> "UnprovenCrossingRequirement"
-        | BorrowedResultEscape -> "BorrowedResultEscape"
+        | UnprovenCrossingRequirement _ -> "UnprovenCrossingRequirement"
+        | BorrowedResultEscape _ -> "BorrowedResultEscape"
         | AllocationBackingEscape _ -> "AllocationBackingEscape"
         | ScratchRegionExitHolder -> "ScratchRegionExitHolder"
         | FrameEnvironmentEscape -> "FrameEnvironmentEscape"
@@ -127,7 +127,7 @@ module internal VerificationShadow =
         | UninferredBoundaryEvent -> "UninferredBoundaryEvent"
         | ArgumentBorrowConflict _ -> "ArgumentBorrowConflict"
         | SharedTokenWrite _ -> "SharedTokenWrite"
-        | ReturnOutsideStatedRelation -> "ReturnOutsideStatedRelation"
+        | ReturnOutsideStatedRelation _ -> "ReturnOutsideStatedRelation"
         | IrreducibleResultRelation _ -> "IrreducibleResultRelation"
         | ConformanceRelationNotRefined _ -> "ConformanceRelationNotRefined"
         | CallableRelationNotRefined _ -> "CallableRelationNotRefined"
@@ -292,8 +292,11 @@ module internal VerificationShadow =
         | Error rejection ->
             let rendered = render rejection
 
+            // A user rejection renders as diagnostics in either shape: a localized route's
+            // diagnostics carry their package's sources (DIAG-003 item 3).
             match rendered with
-            | UserDiagnostics _ -> ()
+            | UserDiagnostics _
+            | PackageDiagnostics _ -> ()
             | _ -> recordTransformFailure (MirRejection.message rejection)
 
             Error rendered

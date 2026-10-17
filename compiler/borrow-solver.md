@@ -35,6 +35,7 @@ Owned(place)
 SharedBorrow(place, finite sources)
 ExclusiveBorrow(place, finite sources)
 BackedBy(place, finite sources)
+PriorBackedBy(place, Change input or directly held Look write token)
 InvalidatedBy(place, boundary event)
 RetainedUntil(place, owner or operation)
 GenerationBound(place, binder or owner)
@@ -52,6 +53,14 @@ sources; a return outside the set of a pinned body is SEM358 at that return.
 Body inference produces an exclusive list when return paths borrow different
 Change sources. `Disjoint` between exclusive lists pairs every loan of one
 target with every loan of the other.
+
+`PriorBackedBy(result, slot)` (FN2) is inferred by
+`MirRelationInference.payloadObservation` only for a `MirViewReplace` payload
+with proven entry lineage (`PriorPayloadOrigin`); any mix or derivation reads
+as the token's exclusive borrow. A caller applies only the prior payload's
+loans (`RelationDescriptor.priorPayloads`, BorrowCalls) and issues no loan of
+the token place; the `.bki` carries it as its own atom kind (cohort
+relation-3) and the importer verifies its signature like every atom.
 
 Bodyless boundaries without stated facts use one reading owner,
 `BodylessReading` (decision EL1), through `BorrowClassifier`: the binder, HIR
@@ -106,7 +115,14 @@ runtime-link imports: every Change input retains every Take and Look input.
 
 - **Publisher (BA6, implemented).** `MirSummaryScheduler` completes body-derived
   relations through `MirRelationInference`, including retention into a Change
-  input's reachable storage through retained locals and retaining calls.
+  input's reachable storage through retained locals and retaining calls, and
+  each parameter invalidation event its calls cause (`InvalidatedBy(p, e(p))`,
+  DG2, read through the one call-event reading `BorrowExports` authenticates,
+  BORROW-PRECISION-001 T4.5). A Change input that is not a write token is a
+  retention source for its allocation backing only (decision CRS1): the callee
+  admits a stored value carrying that backing (`BorrowForwarding.retainedBacking`)
+  and the caller retains `RetainedDependencies.AllocationBacking` of the
+  argument, never its storage, views or captures.
   `HirRelations.inferRetentions` is not a production publisher. A stated
   relation is a ceiling checked against the completed MIR body; callers consume
   the admitted contract, including source-unavailable imported contracts.
@@ -279,9 +295,9 @@ mutable items. It does not introduce another iterator protocol.
 ## Baseline fixed-point semantics
 
 Reachability propagates liveness over CFG edges until a kill; subset propagates
-loan containment; overlap plus live active/reserved loans derives conflicts;
-region-child/backing close transitively; ancestor/generation invalidation
-conflicts with live dependents. Obligation transfer removes the source carrier
+loan containment; overlap plus live active/reserved loans derives conflicts.
+The region, generation, mark and rewind relations above are design: the solver
+does not implement them (see "Implemented solver input"). Obligation transfer removes the source carrier
 and adds the target at that point. Invocation completion kills a reborrow unless
 returned backing carries it.
 
@@ -342,8 +358,46 @@ exclusive, and overlapping reservation; compatible shared reads may occur until
 activation. Successful call entry activates. Failed argument evaluation does
 not.
 
-Rewind invalidates exactly backing after the mark and descendant backing; reset
-advances generation and invalidates prior marks, children, and descendants.
+**Implemented solver input (BORROW-CORE-001 T2.5, decision FN4).**
+`Relations.solve` reads points, edges, loans, uses, kills, Change reservations,
+accesses, affine facts, disjoint loan pairs, same-authority pairs, shared strong
+claims with their backings and releases, loan carriers, crossing evidence and
+demands, suspension demands and the synthetic points. The region backing,
+generation invalidation, arena mark, rewind and raw place-disjointness inputs
+had no production producer and were deleted with their validation and error
+cases, as was the loan origin wrapper, which always equalled the loan. Kept: the
+boundary atoms `GenerationBound` and `InvalidatedBy`, the `GenerationBoundLoan`
+kind and the `ResetAccess` and `RewindAccess` kinds, which the boundary-event
+route of `BorrowCalls` can produce. `GenerationBoundLoan`'s one dedicated
+conflict is with `ResetAccess`, which no current producer mints. A reset or
+rewind at the boundary conflicts with live shared, exclusive and backing loans
+and with its own invalidation and retention kinds; arena-generation reasoning
+beyond that is design, not implemented.
+
+**Write-through authority (BORROW-CORE-001 T2.2, C05).** A write through a
+carrier (`WriteThroughAccess`) is authorized by the carrier's exclusive
+authority, the written loan itself or an established alias of it
+(`SameAuthorityLoans`), only while that authority holds at the write: a Change
+reservation only while active, never while merely reserved or at its own kill
+(C07); an ordinary loan while live there, or when it is used at the write's own
+point, whose uses precede its kill (C06). A dead alias authorizes nothing.
+
+**Budgets and metering (T2.6, T2.7; C08 to C11).** `Relations.solve` admits at
+most 32,768 points, 131,072 edges, 2,097,152 input facts and 2,097,152 retained
+facts (points times loans, reservations and shared claims), and 8,388,608 units
+of worklist work; a value equal to its limit is admitted. A crossing is a typed
+refusal, `RelationCapacity` (limit, maximum, observed), never an exception.
+`BorrowSolve` raises it once as the request's capacity outcome
+(`QueryCapacity` with key `borrow-relations` and a `CapacityLocation`: the
+function's stable key and its source offset), which every route reports as
+exit 4 (`CompilationCapacity`). The solve's `Work`, its worklist operations plus
+the 64-bit words of its dense point-set operations, is charged to the function's
+mir-work through the verifier's work check, one unit per `RelationWorkUnit`.
+
+**Identities (T2.1, C04).** A loan id that occurs twice, in `Loans`,
+`ChangeReservations` or across both, is a `DuplicateLoan`; such an id has no
+kind or live set and takes part in no conflict. No input identity makes the
+solver throw.
 
 An operation's loans/backing remain live through cancel request and terminal
 completion until `operation_drained_at`. Cancellation request never proves
@@ -1324,7 +1378,11 @@ none through aliases, generics, callables or `.bki`.
 - **Capsules.** `HirOwnershipVerification.verifySharedDowngrade` runs
   `HirTokenReach.firstSharedWrite` on imported executable-capsule bodies
   (`importedGenericBodyWithFacts`, S2's gate): HIR086 fails closed
-  (`SharedDowngradeTests` checks HIR086 and MIR agree on the same bodies).
+  (`SharedDowngradeTests` checks HIR086 and MIR agree on the same bodies). Each leaf
+  of a written value that reads a local stored whole more than once is left to MIR by
+  name (`TokenReach.reachOmitting`, decision TOKEN-REACH-DEFER1): only MIR has the
+  reaching definitions it is read through. The value's other leaves are still decided
+  by HIR, and `SharedDowngradeTests` pins the split.
 
 ## Owner decisions for BA6 and story 2
 
@@ -1338,7 +1396,7 @@ none through aliases, generics, callables or `.bki`.
 | 6 | `.bki` and the states | Verified and Explicit are published alike, so uncorrected contracts keep their identity; a body-bearing export is never Unavailable; the Unavailable encoding for access summaries follows CALL-ACCESS-001 |
 | 7 | SEM125 locations once MIR is the only producer | the call's source point; binder cases located on an argument token move and are listed. A per-argument origin mechanism can follow if the moved locations read badly |
 | 8 | Differences from today's four checks under the one rule | accept, each with a corpus case: a nested non-retiring Take of a Copy place after a Change (the binder rejects today), a lent Look beside a non-retiring Copy Take (MIR066 rejects today), and an earlier nested Change followed by a later lent Look, `f(g(change x), x)` (MIR066 rejects today, ignoring order); all three are sound under the two rules |
-| 9 | A capsule whose body does not refine its published contract | fail closed as an invalid imported fact, not a located user diagnostic, since the source is the producer's |
+| 9 | A capsule whose body does not refine its published contract | fail closed as an invalid imported fact, not a located user diagnostic, since the source is the producer's (relations: BKI253 from P6's capsule check before the borrow verifier, BP-R170) |
 | 10 | Dependence on BA1 | template contracts, the budget ceiling and specialization substitution rely on BA1's symbolic transfer dependencies; ratify BA1 before BORROW-OWNERS-001 starts |
 
 ## Phase-8 layer C: finite disjointness/partition solving
@@ -1661,7 +1719,15 @@ included; the binder no longer decides it. HIR re-derives the same fact
 binder never saw: a capsule body with a write-authority use of a downgraded
 token is HIR086, an invalid imported fact that fails closed (owner decision 9).
 Source HIR is left to MIR, since HIR verification runs first and would turn the
-located SEM202 into an infrastructure failure.
+located SEM202 into an infrastructure failure. One class is deferred to MIR on
+capsules too (decision TOKEN-REACH-DEFER1): a write through a local stored whole
+more than once is read through the definitions that reach it
+(BORROW-PRECISION-SURVIVORS-001), and HIR has no flow facts. HIR leaves each leaf of
+the written value that reads such a local out by name, never deciding it Direct, and
+decides the value's other leaves (a downgraded sibling arm stays HIR086); MIR checks
+every materialized instance of the capsule template at the consumer and rejects a
+downgraded definition with SEM202 (`SharedDowngradeTests`, the reassigned-local rows
+and the consumer capsule test).
 
 ## Meta boundary
 

@@ -1,8 +1,7 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202 @ 15:5
-// expect-error: SEM202 @ 16:5
-// The call of f also writes m through f's own exclusive capture (the pinned duplicate of capture-demand-closure-element-write-live-view).
+// expect-error: SEM202 @ 14:5
+// The call of f also writes m through f's own exclusive capture.
 // WRITE-TOKEN-FORWARD-001 Item 2 respelling: the closure is created before the view and called while the view is live.
 module Main;
 func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }

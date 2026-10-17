@@ -1,0 +1,7 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// FIELD-STORE-LOAN-001 (BORROW-PRECISION-001 PLACES), source-free: an imported generic capsule stores a view of its own local array
+// into a local holder's field and reads it back.
+module Main;
+import Lib.{Pick};
+export func Main(): i32 { let a: [u8; 2] = [9; 2]; return i32.From(Pick[i32](1, a.AsSpan())); }

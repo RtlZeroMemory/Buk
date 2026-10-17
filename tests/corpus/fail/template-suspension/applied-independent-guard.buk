@@ -1,0 +1,31 @@
+// TEMPLATE-SUSPENSION-FACTS-001 (BA12): the same template applied reports the type-independent
+// crossing once, at the template.
+// corpus: fail
+// deps: Std.Kernel, Std.Runtime, Std.Sync
+// expect-error: SEM349 @ 18:5
+module Main;
+
+import Std.Runtime.{Operation};
+import Std.Sync.{MutexGuard};
+
+struct Cell
+{
+    Value: i32;
+}
+
+func Cross[T](take guard: MutexGuard[Cell], take operation: Operation[i32], value: T): i32
+{
+    let marker = await operation.Await();
+    guard.Release();
+    return 42 + marker;
+}
+
+func Use(take guard: MutexGuard[Cell], take operation: Operation[i32]): i32
+{
+    return await Cross[i32](take guard, take operation, 7);
+}
+
+export func Main(): i32
+{
+    return 42;
+}

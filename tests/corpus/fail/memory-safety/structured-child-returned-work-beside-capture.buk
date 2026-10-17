@@ -1,7 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel, Std.Thread
-// expect-error: SEM202 @ 19:33
-// expect-error: SEM202 @ 20:31
+// expect-error: SEM202 @ 18:33
 // A Work handed back by a Scope without capacity still holds its Change capture until
 // the join: passing it beside a Change of the captured place conflicts.
 module Main;

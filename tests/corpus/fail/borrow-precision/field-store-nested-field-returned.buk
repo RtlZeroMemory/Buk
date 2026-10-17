@@ -1,0 +1,16 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM351 @ 14:5
+// FIELD-STORE-LOAN-001 escape twin: a view stored into a nested field of a local holder, which is returned (SEM351).
+module Main;
+struct Holder { S: Span[u8]; }
+struct Outer { In: Holder; }
+func Make(): Outer
+{
+    let a: [u8; 2] = [42; 2];
+    let b: [u8; 1] = [7; 1];
+    var o = Outer { In: Holder { S: b.AsSpan() } };
+    o.In.S = a.AsSpan();
+    return o;
+}
+export func Main(): i32 { let o = Make(); return i32.Truncate(o.In.S.Count()); }

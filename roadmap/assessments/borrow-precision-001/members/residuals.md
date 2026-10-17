@@ -1,0 +1,82 @@
+# BORROW-PRECISION-001 RESIDUALS member: completion matrix
+
+Member of [BORROW-PRECISION-001](../../../slices/BORROW-PRECISION-001.md) (T4.2, T4.5, CRS1 and v11
+under BP-R101), branch `slice/borrow-precision-residuals-001`, base `ffe430cce` (the soundness bundle
+tip), MERGE-BASE `728524c42` (EXITS T2.12b). Design note: [residuals-design.md](residuals-design.md).
+Verdict moves are reported against `ffe430cce` (BP-R38). Census updates are made only by
+[residuals-census.py](residuals-census.py).
+
+States: `open`, `in-progress`, `done` (evidence named), `verdict` (REPAIR/NEW given, ruling named).
+
+Probe tool: `.buk/res/probe-run.sh <base|cand> <case>` (ignored; one single-module package, private
+cache, native and `poison-quarantine-v1` runs when accepted). Base is the soundness-integration build of
+`ffe430cce`.
+
+## T4.2 REPAIR versus NEW (out-of-programme census rows; rulings BP-R115, BP-R133)
+
+| Row | Census key(s) | base / branch | Verdict | State |
+| --- | --- | --- | --- | --- |
+| R1 | `g2b2/rr15b-generic-iterator-pull`, `rr15d-generic-iterator-first-item` | SEM202 / SEM202 | REPAIR (associated-relation forwarding inside today's contract) | repair in progress: BORROW-PRECISION-REPAIRS-001 (BP-R133) |
+| R2 | `g10b2/g10b2-overwritten-in-block-valid` | SEM351 / SEM351 | REPAIR (flow-sensitive `storesLocalAllocation`, body-local) | repair in progress: BORROW-PRECISION-REPAIRS-001 |
+| R3 | `g2b3/fr03-failure-payload-take`, `fr03-c04-p51-stringmap-failure-payload` | SEM351 / SEM351 | NEW: no failure relation atom; owner FN3 stage 2 (design-gated decision row); Std impact: failure payloads holding an argument view | verdict |
+| R4 | `g1c/ie40-scope-fail-span-read-after` (BP-R115: the escape cell is RESIDUALS') | SEM351 / SEM351 | NEW, as R3 | verdict |
+| R5a | f09/FR08 | 42 / 42 (native and oracle) | REPAIR already landed before this sprint; reconciled header stale | done |
+| R5b | i13/FR25 | 42 / 42 (`run/relations/g2a-bl-i13-field-of-elem-asspan`) | REPAIR already landed (closeout group 4) | done |
+| R5c | rr23/PP-04 | SEM202 / SEM202 | NEW: BA16 keeps the token-move rule; owner BA16 follow-up decision row | verdict |
+| R6 | `residual/token-inside-aggregate-callee-store` (j1, j2, x11, x8, n1, n3-n5, z twins; BP-R117 n1) | rejected | NEW (record); owner OD2b follow-up decision row | verdict |
+| R7 | `residual/token-referent-buffer-backing` (r3b) | rejected | NEW (per-allocation own-buffer backing fact) | verdict |
+| R8 | `residual/token-allocator-or-look-claim-retained` | rejected | NEW (OD2b follow-up) | verdict |
+| R9 | `residual/CRS1/*` (5 rows, formerly CB1) | SEM351 / run | NEW at the contract level, ratified CRS1 (BP-R101) | done |
+| R9a | CB1 renamed CRS1: decision log, `language/borrowing.md`, `compiler/borrow-solver.md`, MirModel, census (script) | - | - | done |
+| R9b | BP-R88 native Collect discharge test restored (`NativeConcurrencyTests` "Iterator Collect discharges each materialized resource", 42) | - | - | done |
+| R10 | `precision/v11-call-result-backing-loan` and BP-R22 `owned-method-result-return` | SEM351 / 42 | REPAIR (v11, inside today's contract), landed after T2.12b | done |
+| R11 | BP-R22 `plus-chain-view-recursion` | SEM351 / SEM351 | REPAIR, repair in progress: BORROW-PRECISION-REPAIRS-001 | verdict |
+| R11b | BP-R53 `x-field-loop-view` | SEM351 | REPAIR, re-owned to PLACES (BP-R133) | verdict |
+
+## CRS1 (BP-R101 conditions)
+
+| Condition | Evidence | State |
+| --- | --- | --- |
+| Admission, inference, caller retention | `BoundarySignature.isRetentionSource`/`isBackingOnlyRetentionSource`, `RelationDescriptor.validateSignature`, `MirRelationInference` (Change non-token sources), `BorrowForwarding.retainedBacking`, `BorrowIssue` (`AllocationBacking` keeps), `MirSummaryScheduler` holders for symbolic item types | done |
+| `Iterator.Collect` contract and `.bki` | `lib/Std.Kernel/src/kernel.buk`: `[backed_by(result, storage, self)]`; no format-version bump here (the Sprint 4 integration takes one step for PriorBackedBy, Reclaimed and CRS1) | done |
+| Every newly accepted program runs 42 natively and under the oracle | `run/memory-safety/{g10b-collect-shared-claim-valid, g10b-loop-shared-claim-valid, g3c-default-collect-fail-path-closes (41: one item discharged on the failure path, the pre-C33 expectation), collect-claim-retaining-resources-discharge, claim-change-to-change-store-valid, crs1-collect-async-carrier-valid}`, `run/relations/confref-collect-forwarded-item-field`, corpus under `poison-quarantine-v1` | done |
+| Verdict matches source-free in both modes | `g10b/sf-crs1-change-retention{,-valid}`; ModeParityTests `run/relations/confref-collect-forwarded-item-field` | done (matrix sample run pending) |
+| The importer rejects a forged Change-source `backed_by` | ProjectionHostileTests "an imported Change-source retention names a whole input that is not a write token" (write token, target itself, path: BKI223; the whole Change input is admitted) | done |
+| Every bundle unsafe set and every CRS1 unsafe twin stays rejected | c1 `scratch-claim-container-collect`, c3 `-loop`, `-change-shared-helper`, `-generic-pull`, `-callable-pull`, `-box-holder`, `-interface-stated` (SEM351 now at the caller's region exit, headers re-pinned), `-closure-change-capture`, `-inline-loop`, `claim-change-stated-without-retention`, `carried-loan-stated-retention-change-source-view` | done |
+| Closure-capture and async-carrier variants probed | closure variants above; `crs1-collect-async-carrier-{valid,scratch}` | done |
+
+## T4.5 invalidation-event inference (DIAG-003 item 12, DG2)
+
+| Item | Evidence | State |
+| --- | --- | --- |
+| E1 | `MirSummaryScheduler` + `BorrowExports` call-event reading (9737d952a); BorrowRelationNativeTests reset and transferred-release cases | done |
+| E2 | `run/memory-safety/inferred-parameter-invalidation` (42) | done |
+| E3 | `fail/.../inferred-parameter-invalidation-{use-after,transitive,field,recursive}` SEM202 with valid twins | done |
+| E4 | `diagnostics/sf-inferred-invalidation{,-valid}` | done |
+| E5 | `stated-contract-omits-parameter-invalidation` SEM353 | done |
+| E6 | DG2, DIAG-003 item 12, `compiler/diagnostics.md`, `compiler/borrow-solver.md` | done |
+
+## v11 local form and source-free pair
+
+| Item | Evidence | State |
+| --- | --- | --- |
+| Local allocation-backed leaf (BP-R22 `owned-method-result-return`, BP-R133) | `BorrowIssue` `BackingLeaf.BackingLocal` (2fad78def); `run/memory-safety/v11-call-result-backing-local-valid` 42 native and oracle build; BorrowBaselineLedgerTests asserts the BP-R22 probe runs 42 | done |
+| Unsafe twins | `fail/memory-safety/v11-call-result-backing-local-scratch` SEM351, `v11-call-result-backing-scratch` SEM329 | done |
+| a13 / `v11-forged-stated` after T2.12b | SEM358 (forged-transfer-stated-backing too) | done |
+| Source-free pair | `tests/borrow-matrix/g10b/sf-v11-call-result-backing{,-valid}`: SEM351 / 42 in source-path and published-artifact | done |
+| BKI201 found by the source-free probe (BP-R147) | census row `internal-error/cleanup-export-without-must-drop-BKI201` (REPAIR, open, owner BKI-CLEANUP-CONTRACT-001); probe `probes/bki201-cleanup-export-without-must-drop` (exit 2 on 6383be76b and this branch; never a pin, BP-R129) | carried |
+
+## Evidence (member level)
+
+| Line | State |
+| --- | --- |
+| Focused selection (claim, collect, crs1, confref, carried-loan, T4.5, v11, t212b corpus; BorrowDiagnostic, ModeParity, NativeConcurrency, BorrowRelation, BorrowRelationNative, the importer forgery test, BorrowBaselineLedger, `Slice=architecture`), Production: 927/927, `.buk/test-results/572990fb583c422aa073b2dea6d66643/k3nig_NULLPTRXDE_2026-10-17_01_17_28_net10.0.trx` | done |
+| Same selection, `BUK_VERIFY=shadow-assert`: 927/927, `.buk/test-results/db59bfb00bab419bbdb2e36c7259e722/k3nig_NULLPTRXDE_2026-10-17_01_40_43_net10.0.trx` | done |
+| Oracle corpus subset (`BUK_RUNTIME_ORACLE=poison-quarantine-v1` in the in-process build): 258/258, `.buk/test-results/8bf91a36b2eb446c96a8b620a4516465/k3nig_NULLPTRXDE_2026-10-17_03_58_22_net10.0.trx` | done |
+| Heavy, shadow-assert, `Category=Corpus\|Category=BorrowMatrixSample` (BP-R142): 5047/5060, `.buk/test-results/71c03049289b4183a88d35c4959f18bc/k3nig_NULLPTRXDE_2026-10-17_05_14_01_net10.0.trx`. All 13 failures are infrastructure: 8 corpus cases and CompileHostTests lost their `.buk/test-artifacts` directories to the BP-R161 disk prune in their first 17 s, and the 4 sample shards failed only on compile timeouts under machine load (an earlier attempt died on a full disk). The 9 tests rerun by name under shadow-assert: 9/9, `.buk/test-results/63ea71b5b87e4a2ba360a2c9d0ac6b92/k3nig_NULLPTRXDE_2026-10-17_06_48_57_net10.0.trx`; the sample is superseded by the full snapshot below (coordinator ruling) | done |
+| BP-R157 full `tests/borrow-matrix` snapshot (3188 cases) against `ffe430cce` (places `snap-base`, 3182): the tool's compare reports input drift on every case because each input hashes the library (CRS1 changed `kernel.buk`), so outcomes were compared per case id (outcome, run exit, class, diagnostic ids). One in-place move, `g10b/collect-claim-retaining-resources-discharge` SEM351 to 42 (CRS1); renamed CRS1 flips `g10b/claim-change-to-change-store(-valid)`, `g10b/g10b-collect-shared-claim-(change-helper→valid)`, `g10b/g10b-loop-shared-claim-(change-helper→valid)` SEM351 to 42 and `g3c/default-collect-(claim-change-helper→fail-path-closes)` SEM351 to 41; new pairs `g10b/sf-crs1-change-retention{,-valid}`, `g10b/sf-v11-call-result-backing{,-valid}`, `diagnostics/sf-inferred-invalidation{,-valid}` (unsafe rejected, valid 42). The 2 internal outcomes (gi02 MIR032, dg01b HIR055) are unchanged from the base. No other move | done |
+| Corpus verdict moves against `ffe430cce` (BP-R38): CRS1 fail→run `collect-claim-retaining-resources-discharge`, `g10b-collect-shared-claim-valid`, `g10b-loop-shared-claim-valid`, `g3c-default-collect-fail-path-closes` (41), `confref-collect-forwarded-item-field`; T4.5 `undeclared-parameter-invalidation` → `run/memory-safety/inferred-parameter-invalidation`; the CRS1 unsafe twins keep SEM351 (positions re-pinned to the caller's region exit) | done |
+| Census by script (BP-R77, BP-R149): `python roadmap/assessments/borrow-precision-001/members/residuals-census.py ffe430cce` (idempotent): library identity re-pinned, every file and package case re-projected through `tools/borrow-matrix.ps1 census`, 19 observations moved to history by the tool's own step, no row lacked a required current observation; BorrowBaselineLedger in the focused runs | done |
+| Gate fixes after the first `check` (3f3e85b84): the v11 and CRS1 code moved into module-level helpers (`retentionKeeps`, `retainedOwner`, `holdsNoView`, `resultSourceBacking`, `resultBackingLeaves`, `issueBackingLeaves`) so every borrow function is within 150/60 lines; allowlist `callerOrigins` renamed `callerOriginsOf` (T4.5 moved the same site) and `retainedOwner` added as `keeps`. Re-run on that tree: focused Production 927/927 `.buk/test-results/c285bd0d34da419a991720238883d786/k3nig_NULLPTRXDE_2026-10-17_10_39_18_net10.0.trx`, shadow-assert 927/927 `.buk/test-results/9143c009ef9544078a8c6e837aada58b/k3nig_NULLPTRXDE_2026-10-17_10_49_39_net10.0.trx`; full matrix snapshot on 97cc771ae identical to the earlier one (0 moves between them; the same CRS1/v11/T4.5 moves against `ffe430cce`) | done |
+| `check`: truth, format, build and architecture pass; the only failing gate is `FactProducerGateTests` "core borrow producers" on `src/Buk.Mir/BorrowCalls.fs readsContract`, inherited from MERGE-BASE 728524c42 (EXITS T2.12b; CORE-INT replaces it with the no-catch-all form, BP-R165; no allowlist entry here by ruling); `git diff --check ffe430cce` clean | done (one inherited gate failure) |
+| CB1/CRS1 triage rows (BP-R173): g10b-collect-shared-claim-change-helper, g10b-loop-shared-claim-change-helper, g3c-default-collect-claim-change-helper, confref-collect-forwarded-item-field-change-helper and claim-change-to-change-store are fixed by CRS1 on this branch (each runs; see the snapshot moves and the CRS1 table); `claim-change-stated-without-retention` is the stated-upper-bound boundary twin (SEM351) | done |

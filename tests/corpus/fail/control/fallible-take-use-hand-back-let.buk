@@ -1,0 +1,18 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM174 @ 17:18
+// FALLIBLE-TAKE-RECLAIM-001 unsafe twin (BB1): the hand-back result is bound by `let`, not registered by `use`, so the owner may stay alive in it at the later failure point.
+module Main;
+enum A { X }
+@must_drop struct Holder
+{
+    L: List[i32];
+    func Create(take l: List[i32]): Holder { return Holder { L: take l }; }
+    @cleanup func Close(take self) { return; }
+}
+struct Plain { L: List[i32]; }
+func FA(v: i32): i32 fails A { if v == 1 { fail A.X; } return v; }
+func Make(in storage: Allocator): List[i32] { var xs = List[i32].Create(2) catch { _ => trap, }; xs.AddReserved(1); return xs; }
+func Wrap(take l: List[i32]): Plain { return Plain { L: take l }; }
+func Use(v: i32, take l: List[i32]): i32 fails A { let h = Wrap(take l); return try FA(v); }
+export func Main(in storage: Allocator): i32 { return Use(1, Make()) catch { _ => 42, }; }

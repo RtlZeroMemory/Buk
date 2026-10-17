@@ -2237,7 +2237,7 @@ type LibraryArtifactCacheTests() =
                     (output + "-uncached")
 
             match result, uncached with
-            | Error(UserDiagnostics [ actual ], _), Error(UserDiagnostics [ expected ], _) ->
+            | Error(Helpers.Diagnosed [ actual ], _), Error(Helpers.Diagnosed [ expected ], _) ->
                 Assert.Equal("PRJ032", actual.Id)
                 Assert.Equal(expected, actual)
             | other -> failwithf "an ungranted root reused a granted product or changed diagnostics: %A" other

@@ -120,6 +120,58 @@ module internal GeneratedNameFixture =
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
         archiveText (Path.Combine(output, "Lib.bki"))
 
+    /// Builds a one-module executable whose raw reconstruction sits in a closure or defer and
+    /// expects the user's SEM397, never the infrastructure HIR083 (CLOSURE-RAW-VIEW-EVIDENCE-001).
+    let rejectsRawReconstructionWithSem397 name (source: string) =
+        let root = Helpers.testArtifactRoot name
+        Directory.CreateDirectory(Path.Combine(root, "src")) |> ignore
+
+        File.WriteAllText(
+            Path.Combine(root, "buk.toml"),
+            "[package]\nname = \"app\"\nkind = \"executable\"\nroot = \"src\"\nentry = \"src/main.buk\"\n"
+        )
+
+        File.WriteAllText(Path.Combine(root, "src", "main.buk"), source)
+
+        match Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out")) with
+        | Ok _ -> failwith "a closure or defer raw reconstruction without a caller obligation was admitted"
+        | Error failure ->
+            let text = sprintf "%A" failure
+            Assert.Contains("SEM397", text)
+            Assert.DoesNotContain("HIR083", text)
+            Assert.DoesNotContain("ConsumerVerification", text)
+
+    /// The same check across a package boundary: the reconstruction sits in a closure of a
+    /// library generic, so the site is authenticated where the library's template is checked and
+    /// the SEM397 names the library source (TV-2c).
+    let rejectsLibraryRawReconstructionWithSem397 name (librarySource: string) (mainSource: string) =
+        let root = Helpers.testArtifactRoot name
+        let lib = Path.Combine(root, "Lib")
+        Directory.CreateDirectory(Path.Combine(lib, "src")) |> ignore
+        File.WriteAllText(Path.Combine(lib, "src", "lib.buk"), librarySource)
+
+        File.WriteAllText(
+            Path.Combine(lib, "buk.toml"),
+            "[package]\nname = \"Lib\"\nkind = \"library\"\nroot = \"src\"\n"
+        )
+
+        Directory.CreateDirectory(Path.Combine(root, "src")) |> ignore
+        File.WriteAllText(Path.Combine(root, "src", "main.buk"), mainSource)
+
+        File.WriteAllText(
+            Path.Combine(root, "buk.toml"),
+            "[package]\nname = \"app\"\nkind = \"executable\"\nroot = \"src\"\nentry = \"src/main.buk\"\n[dependencies]\nlib = { path = \"Lib\" }\n"
+        )
+
+        match Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out")) with
+        | Ok _ -> failwith "a library closure raw reconstruction without a caller obligation was admitted"
+        | Error failure ->
+            let text = sprintf "%A" failure
+            Assert.Contains("SEM397", text)
+            Assert.Contains("lib.buk", text)
+            Assert.DoesNotContain("HIR083", text)
+            Assert.DoesNotContain("ConsumerVerification", text)
+
 [<Trait("Slice", "projection")>]
 [<Trait("Category", "Projection")>]
 type GeneratedNameTests() =
@@ -431,41 +483,187 @@ type GeneratedNameTests() =
                 diagnostics |> List.map (fun diagnostic -> diagnostic.Id, diagnostic.Message)
             )
 
-    // Pre-existing defect (ruling R59, confirmed at 68061041 with `bukc build`: infrastructure
-    // HIR083): a raw-view reconstruction site records its enclosing declaration's name, while HIR
-    // verification checks the closure body under its thunk's name, so a valid program fails to build.
-    // ID1 changes the thunk's name, not the mismatch. This pins today's refusal; the follow-up bug
-    // stub (recorded by INT) fixes the site name and turns this into a build-and-run case (42).
+    // CLOSURE-RAW-VIEW-EVIDENCE-001 (ruling BP-R62): a raw reconstruction inside a closure or defer
+    // is recorded under the generated thunk that holds it, with the thunk's caller obligation
+    // (none: a closure body is not implicitly unsafe, language/unsafe-ffi.md). HIR verification
+    // authenticates the site, and the missing proof is the user's SEM397, never the infrastructure
+    // HIR083 that the former known-defect pin recorded.
     [<Fact>]
-    member _.``known defect: a raw view reconstructed inside a closure fails verification``() =
-        let root = Helpers.testArtifactRoot "generated-name-raw-view"
-        Directory.CreateDirectory(Path.Combine(root, "src")) |> ignore
+    member _.``a raw view reconstructed inside a nested closure of an unsafe function is SEM397, not HIR083``() =
+        GeneratedNameFixture.rejectsRawReconstructionWithSem397
+            "generated-name-raw-view"
+            ("module Main;\n"
+             + "unsafe func Rebuild(values: Span[i32]): i32\n"
+             + "{\n"
+             + "    let outer: func(): i32 = || {\n"
+             + "        let callback: func(View[i32]): i32 = |value| value;\n"
+             + "        unsafe \"the pointer comes from this live initialized aligned span\"\n"
+             + "        {\n"
+             + "            return callback(View.FromRaw(values.AsPointer()));\n"
+             + "        }\n"
+             + "    };\n"
+             + "    return outer();\n"
+             + "}\n"
+             + "export func Main(): i32 { var values = [42, 0]; return unsafe \"the span holds two live initialized aligned elements\" { Rebuild(values.AsSpan()) }; }\n")
 
-        File.WriteAllText(
-            Path.Combine(root, "buk.toml"),
-            "[package]\nname = \"app\"\nkind = \"executable\"\nroot = \"src\"\nentry = \"src/main.buk\"\n"
-        )
+    // TV-2c: a closure owned by a method names its thunk under the method's key, and a closure of
+    // a library generic is authenticated where the library checks its template. Neither reaches
+    // HIR083; the missing proof is the user's SEM397. (A capsule round trip of an admitted closure
+    // site is unreachable: a closure body cannot assert extent, and derived extent needs FFI
+    // result provenance.)
+    [<Fact>]
+    member _.``a raw view reconstructed inside a closure of an unsafe method is SEM397, not HIR083``() =
+        GeneratedNameFixture.rejectsRawReconstructionWithSem397
+            "generated-name-raw-view-method"
+            ("module Main;\n"
+             + "struct Holder\n"
+             + "{\n"
+             + "    Seed: i32;\n"
+             + "    unsafe func Rebuild(self, values: Span[i32]): i32\n"
+             + "    {\n"
+             + "        let outer: func(): i32 = || {\n"
+             + "            unsafe \"the pointer comes from this live initialized aligned span\"\n"
+             + "            {\n"
+             + "                let value = View.FromRaw(values.AsPointer());\n"
+             + "                return value;\n"
+             + "            }\n"
+             + "        };\n"
+             + "        return outer();\n"
+             + "    }\n"
+             + "}\n"
+             + "export func Main(): i32 { var values = [42, 0]; let holder = Holder { Seed: 1 }; return unsafe \"the span holds two live initialized aligned elements\" { holder.Rebuild(values.AsSpan()) }; }\n")
 
-        File.WriteAllText(
-            Path.Combine(root, "src", "main.buk"),
-            "module Main;\n"
-            + "unsafe func Rebuild(values: Span[i32]): i32\n"
-            + "{\n"
-            + "    let outer: func(): i32 = || {\n"
-            + "        let callback: func(View[i32]): i32 = |value| value;\n"
-            + "        unsafe \"the pointer comes from this live initialized aligned span\"\n"
-            + "        {\n"
-            + "            return callback(View.FromRaw(values.AsPointer()));\n"
-            + "        }\n"
-            + "    };\n"
-            + "    return outer();\n"
-            + "}\n"
-            + "export func Main(): i32 { var values = [42, 0]; return unsafe \"the span holds two live initialized aligned elements\" { Rebuild(values.AsSpan()) }; }\n"
-        )
+    [<Fact>]
+    member _.``a raw view reconstructed inside a closure of a library generic is SEM397 in the library``() =
+        GeneratedNameFixture.rejectsLibraryRawReconstructionWithSem397
+            "generated-name-raw-view-library"
+            ("module Lib;\n"
+             + "export unsafe func Rebuild[T](values: Span[T]): i32\n"
+             + "{\n"
+             + "    let outer: func(): i32 = || {\n"
+             + "        unsafe \"the pointer comes from this live initialized aligned span\"\n"
+             + "        {\n"
+             + "            let value = View.FromRaw(values.AsPointer());\n"
+             + "            return 42;\n"
+             + "        }\n"
+             + "    };\n"
+             + "    return outer();\n"
+             + "}\n")
+            ("module Main;\n"
+             + "import Lib.{Rebuild};\n"
+             + "export func Main(): i32 { var values = [42, 0]; return unsafe \"the span holds two live initialized aligned elements\" { Rebuild[i32](values.AsSpan()) }; }\n")
 
-        match Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out")) with
-        | Error failure -> Assert.Contains("HIR083", sprintf "%A" failure)
-        | Ok _ -> failwith "the raw-view site defect is fixed: make this a build-and-run case"
+    [<Fact>]
+    member _.``a raw view reconstructed inside a defer of an unsafe function is SEM397, not HIR083``() =
+        GeneratedNameFixture.rejectsRawReconstructionWithSem397
+            "generated-name-raw-view-defer"
+            ("module Main;\n"
+             + "unsafe func Rebuild(values: Span[i32]): i32\n"
+             + "{\n"
+             + "    defer { unsafe \"the pointer comes from this live initialized aligned span\" { let value = View.FromRaw(values.AsPointer()); } }\n"
+             + "    return 42;\n"
+             + "}\n"
+             + "export func Main(): i32 { var values = [42, 0]; return unsafe \"the span holds two live initialized aligned elements\" { Rebuild(values.AsSpan()) }; }\n")
+
+    // The site names its thunk and asserts the thunk's (empty) caller obligation, so HIR
+    // verification admits it; evidence naming the enclosing declaration or the sibling thunk, or
+    // asserting the declaration's proof classes, is a forgery HIR083 refuses.
+    [<Fact>]
+    member _.``closure and defer reconstruction evidence names its thunk and forged owners stay HIR083``() =
+        let context = Helpers.semanticContext ()
+        let builtins = SemanticContext.builtins context
+
+        let hir =
+            "module Main; unsafe func Rebuild(values: Span[i32]): i32 { defer { unsafe \"the caller proves one element\" { let kept = View.FromRaw(values.AsPointer()); } } let read: func(): i32 = || { unsafe \"the caller proves one element\" { let value = View.FromRaw(values.AsPointer()); return value; } }; return read(); } export func Main(): i32 { return 0; }"
+            |> Helpers.parse
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+            |> Hir.lower
+
+        let rec evidenceIn statements =
+            statements
+            |> List.collect (function
+                | HirLocalDeclaration(_, _, { Kind = HirUnary(HirViewFromRaw evidence, _) }, _) -> [ evidence ]
+                | HirIf(_, yes, no, _) -> evidenceIn yes @ evidenceIn no
+                | HirWhile(_, body, _)
+                | HirLoop(body, _)
+                | HirAwaitFor(body, _)
+                | HirBlock(body, _) -> evidenceIn body
+                | _ -> [])
+
+        let sites =
+            hir.Bodies
+            |> List.collect (fun body -> evidenceIn body.Statements |> List.map (fun evidence -> body, evidence))
+
+        Assert.Equal(2, sites.Length)
+
+        for body, evidence in sites do
+            Assert.NotEqual<string>("Rebuild", body.Name)
+            Assert.Equal(body.Name, UnsafeSiteId.declarationName evidence.Site)
+            Assert.True(evidence.AssertedProofClasses.IsEmpty)
+
+        Assert.True(Hir.verify builtins hir |> Result.isOk, "thunk-named evidence authenticates")
+
+        let forge (target: HirBody) replacement =
+            let rec rewrite statements =
+                statements
+                |> List.map (function
+                    | HirLocalDeclaration(local,
+                                          mutable',
+                                          ({ Kind = HirUnary(HirViewFromRaw current, operand) } as value),
+                                          origin) ->
+                        HirLocalDeclaration(
+                            local,
+                            mutable',
+                            { value with
+                                Kind = HirUnary(HirViewFromRaw(replacement current), operand) },
+                            origin
+                        )
+                    | HirIf(condition, yes, no, origin) -> HirIf(condition, rewrite yes, rewrite no, origin)
+                    | HirWhile(condition, body, origin) -> HirWhile(condition, rewrite body, origin)
+                    | HirLoop(body, origin) -> HirLoop(rewrite body, origin)
+                    | HirAwaitFor(body, origin) -> HirAwaitFor(rewrite body, origin)
+                    | HirBlock(body, origin) -> HirBlock(rewrite body, origin)
+                    | statement -> statement)
+
+            { hir with
+                Bodies =
+                    hir.Bodies
+                    |> List.map (fun body ->
+                        if body.FunctionId = target.FunctionId then
+                            { body with
+                                Statements = rewrite body.Statements }
+                        else
+                            body) }
+
+        let refuses forged =
+            match Hir.verify builtins forged with
+            | Error problem -> Assert.Contains("HIR083", problem)
+            | Ok _ -> Assert.Fail("forged raw reconstruction evidence authenticated")
+
+        let renamed owner (current: UnsafeReconstructionEvidence) =
+            { current with
+                Site =
+                    UnsafeSiteId.create
+                        (UnsafeSiteId.moduleName current.Site)
+                        owner
+                        (UnsafeSiteId.category current.Site)
+                        (UnsafeSiteId.range current.Site) }
+
+        for body, _ in sites do
+            refuses (forge body (renamed "Rebuild"))
+
+            for other, _ in sites do
+                if other.FunctionId <> body.FunctionId then
+                    refuses (forge body (renamed other.Name))
+
+            refuses (
+                forge body (fun current ->
+                    { current with
+                        AssertedProofClasses =
+                            Set.ofList [ ProvenanceProof; AlignmentProof; ExtentProof; InitializationProof ] })
+            )
 
     // R86: a closure the origin walk did not see (the missing-origin path) is a compiler
     // invariant, never a user diagnostic: the binder reports it with category `Invariant`, and
@@ -489,6 +687,6 @@ type GeneratedNameTests() =
             Assert.DoesNotContain("SEM", message)
         | other -> failwith $"classified as {other}"
 
-        match DriverBindFailure.classify id [ user ] with
-        | UserDiagnostics [ only ] -> Assert.Equal("SEM001", only.Id)
-        | other -> failwith $"classified as {other}"
+        // Classification precedes localization (CompilerFailure.localize gives the boundary
+        // shape), so the driver-internal failure is the unlocalized user diagnostic itself.
+        Assert.Equal(UserDiagnostics [ user ], DriverBindFailure.classify id [ user ])

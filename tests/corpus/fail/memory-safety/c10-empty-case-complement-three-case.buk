@@ -1,0 +1,17 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM203 @ 12:9
+// EMPTY-CASE-EVIDENCE-001 unsafe twin: excluding one case of a three-case union proves no remaining case.
+module Main;
+union Three[T] { None, A(T), B(T) }
+struct Bag[T] {
+    Item: Three[T];
+    func F(change self, take t: T): i32
+    {
+        if self.Item is .A(x) { Drop[T](take t); return 0; }
+        self.Item = .A(take t);
+        return 1;
+    }
+}
+func Drop[T](take t: T) { return; }
+export func Main(): i32 { var b = Bag[i32] { Item: .None }; return b.F(1) + 41; }

@@ -1,0 +1,21 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM351 @ 9:56
+// CLOSEOUT-C: as scratch-claim-container-token-held-sibling-span with a span of a block-local array;
+// main 6383be76b accepts it (a dangling span). The sibling view escapes at the callee.
+module Main;
+struct HS { S: Span[i32]; }
+struct VS { V: MutView[HS]; S: Span[i32]; }
+func Mv(take vh: VS) { match vh { VS { V: v, S: s } => v.Set(HS { S: s }), }; return; }
+export func Main(): i32
+{
+    let keep: [i32; 1] = [1];
+    var arr: [HS; 1] = [HS { S: keep.AsSpan() }];
+    {
+        let local: [i32; 1] = [42];
+        var m = arr.AsMutableSpan();
+        let v = match m.GetMutChecked(0) { .Some(p) => p, .None => trap, };
+        Mv(take VS { V: v, S: local.AsSpan() });
+    }
+    return match arr[0].S.GetChecked(0) { .None => 0, .Some(x) => x, };
+}

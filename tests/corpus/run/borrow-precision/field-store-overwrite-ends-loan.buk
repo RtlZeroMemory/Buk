@@ -1,0 +1,17 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// FIELD-STORE-LOAN-001: overwriting the holder's field ends the stored view's loan, so the later write to `a` is valid.
+module Main;
+struct Holder { S: Span[u8]; }
+export func Main(): i32
+{
+    var a: [u8; 2] = [42; 2];
+    let b: [u8; 1] = [7; 1];
+    var h = Holder { S: b.AsSpan() };
+    h.S = a.AsSpan();
+    let n = i32.Truncate(h.S.Count());
+    h.S = b.AsSpan();
+    a[0] = 7;
+    return n + 40 + i32.Truncate(h.S.Count()) - 1;
+}

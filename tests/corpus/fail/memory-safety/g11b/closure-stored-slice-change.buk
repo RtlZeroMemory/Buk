@@ -1,8 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202 @ 16:13
-// expect-error: SEM202 @ 17:15
-// expect-error: SEM202 @ 17:18
+// expect-error: SEM202 @ 14:13
 module Main;
 import Std.Kernel.{Range};
 func Call(change f: scoped func change()): u8 { f(); return 0; }

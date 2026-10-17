@@ -931,7 +931,8 @@ module internal SourceFreeDependencies =
                                      | CommittedContract key -> Some key
                                      | ReturnedContract
                                      | TransferredContract _
-                                     | InvokedContract _ -> None))))
+                                     | InvokedContract _
+                                     | ReclaimedContract _ -> None))))
                   for application in capsule.PrivateTypeApplications do
                       yield application.TypeKey
                       yield application.TemplateKey
@@ -1142,7 +1143,8 @@ module internal SourceFreeDependencies =
                                            | DischargedContract key
                                            | EnvironmentDischargedContract key
                                            | CommittedContract key
-                                           | InvokedContract key -> Some key
+                                           | InvokedContract key
+                                           | ReclaimedContract key -> Some key
                                            | ReturnedContract -> None)))
                                 @ (function'.Constraints
                                    |> List.collect (fun constraint' ->
@@ -1175,7 +1177,8 @@ module internal SourceFreeDependencies =
                                                   | DischargedContract key
                                                   | EnvironmentDischargedContract key
                                                   | CommittedContract key
-                                                  | InvokedContract key -> Some key
+                                                  | InvokedContract key
+                                                  | ReclaimedContract key -> Some key
                                                   | ReturnedContract -> None)))))
 
                         prerequisites
@@ -1329,46 +1332,28 @@ module internal SourceFreeDependencies =
                                 | Ok() -> None
                                 | Error problem -> Some problem)
 
-                    // A directly held write token lends exclusive referent authority by Look.
-                    let writeToken key =
-                        Projection.typeApplications dependency.Bundle
-                        |> List.tryFind (fun application -> application.TypeKey = key)
-                        |> Option.bind (fun application ->
-                            BuiltinTypeIdentity.tryParseStableKey (StableKey.value application.TemplateKey))
-                        |> Option.exists (function
-                            | MutView
-                            | MutableSpan -> true
-                            | _ -> false)
-
                     let invalidCallable =
-                        contracts
-                        |> List.choose (fun contract ->
-                            match contract.Shape with
-                            | FunctionDeclaration callable -> Some(contract, callable)
-                            | _ -> None)
-                        |> List.exists (fun (contract, callable) ->
-                            let atoms =
-                                contract.Relations
-                                |> List.collect (fun hash ->
-                                    Map.tryFind hash descriptors
-                                    |> Option.map RelationDescriptor.relations
-                                    |> Option.defaultValue [])
+                        Projection.relationSignatureMismatch
+                            (fun hash -> Map.tryFind hash descriptors)
+                            (Projection.typeApplications dependency.Bundle)
+                            contracts
 
-                            match RelationDescriptor.create atoms with
-                            | Error _ -> true
-                            | Ok descriptor ->
-                                RelationDescriptor.validateSignature
-                                    callable.HasReceiver
-                                    (callable.Parameters |> List.map _.Mode)
-                                    (callable.Parameters |> List.map (_.TypeKey >> writeToken))
-                                    descriptor
-                                |> List.isEmpty
-                                |> not)
+                    let invalidDisjoint =
+                        Projection.disjointPlaceMismatch
+                            (fun hash -> Map.tryFind hash descriptors)
+                            (Projection.declarations dependency.Bundle)
+                            (Projection.typeApplications dependency.Bundle)
+                            contracts
 
                     match invalidConformance with
                     | Some problem -> Error problem
                     | None when invalidCallable ->
-                        Error(VerificationFailed "BKI223 imported callable relation/signature mismatch")
+                        Error(VerificationFailed "BKI223 imported relation/signature mismatch")
+                    | None when invalidDisjoint.IsSome ->
+                        Error(
+                            VerificationFailed
+                                $"BKI255 imported Disjoint names a place outside the exclusive results of {StableKey.value invalidDisjoint.Value}"
+                        )
                     | None ->
                         loadedGenerics.Value
                         |> Result.bind (fun (genericAuthorities, generics) ->
@@ -1600,7 +1585,8 @@ module internal SourceFreeDependencies =
                                                       | DischargedContract key
                                                       | EnvironmentDischargedContract key
                                                       | CommittedContract key
-                                                      | InvokedContract key -> Some key)) ]
+                                                      | InvokedContract key
+                                                      | ReclaimedContract key -> Some key)) ]
                                     | InterfaceDeclaration interface' ->
                                         [ yield interface'.SelfTypeKey
                                           yield! interface'.GenericParameters |> List.map snd

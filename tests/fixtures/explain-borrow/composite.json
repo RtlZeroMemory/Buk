@@ -1,0 +1,127 @@
+{
+  "schemaVersion": 1,
+  "subject": "borrow",
+  "snapshotIdentity": "<snapshot>",
+  "fileIdentity": "<case>\\src\\main.buk",
+  "publicContractHash": "237a88ad5457b79019c702a00c5df6cdb818fcc3d8d3bcdef01f2b17a3c56ddd",
+  "explanations": [
+    {
+      "subjectIdentity": "composite/Main/function/Main",
+      "name": "Main",
+      "truth": [
+        {
+          "kind": "access",
+          "subject": "composite/Main/function/Main",
+          "properties": []
+        }
+      ],
+      "cause": "verified public declaration contract",
+      "witnesses": [],
+      "consequence": "Consumers must satisfy this normalized public contract.",
+      "unsupportedReason": "The public contract does not retain the private operation that introduced an inferred fact."
+    },
+    {
+      "subjectIdentity": "<snapshot>:borrow:activation:src/bad.buk:389:19,borrow-issued:src/bad.buk:360:28,later-use:src/bad.buk:409:22,source-place:src/bad.buk:330:29,borrowed-item:src/bad.buk:360:28",
+      "name": "conflicting borrow activation",
+      "truth": [
+        {
+          "kind": "borrow-conflict",
+          "subject": "<snapshot>:borrow:activation:src/bad.buk:389:19,borrow-issued:src/bad.buk:360:28,later-use:src/bad.buk:409:22,source-place:src/bad.buk:330:29,borrowed-item:src/bad.buk:360:28",
+          "properties": [
+            {
+              "item1": "relations",
+              "item2": "ResetInvalidationLoan"
+            },
+            {
+              "item1": "witness-use",
+              "item2": "reachable after activation"
+            }
+          ]
+        }
+      ],
+      "cause": "Conflicting reset while the borrowed item remains live.",
+      "witnesses": [
+        {
+          "role": "activation",
+          "file": "src/bad.buk",
+          "range": {
+            "start": 389,
+            "length": 19
+          }
+        },
+        {
+          "role": "borrow-issued",
+          "file": "src/bad.buk",
+          "range": {
+            "start": 360,
+            "length": 28
+          }
+        },
+        {
+          "role": "later-use",
+          "file": "src/bad.buk",
+          "range": {
+            "start": 409,
+            "length": 22
+          }
+        },
+        {
+          "role": "source-place",
+          "file": "src/bad.buk",
+          "range": {
+            "start": 330,
+            "length": 29
+          }
+        },
+        {
+          "role": "borrowed-item",
+          "file": "src/bad.buk",
+          "range": {
+            "start": 360,
+            "length": 28
+          }
+        }
+      ],
+      "consequence": "The activation is rejected; its live borrow must retain the authenticated backing and invalidation contract.",
+      "unsupportedReason": "No semantics-preserving repair has been proven for this conflict."
+    }
+  ],
+  "diagnostics": [
+    {
+      "id": "SEM202",
+      "file": "src/bad.buk",
+      "severity": "error",
+      "category": "Semantic",
+      "stage": "borrow",
+      "range": {
+        "start": 389,
+        "length": 19
+      },
+      "message": "\u0027cell\u0027 is reset here while \u0027borrowed\u0027, which borrows from it, is still live",
+      "related": [
+        {
+          "start": 360,
+          "length": 28,
+          "label": "\u0027cell\u0027 is borrowed here"
+        },
+        {
+          "start": 409,
+          "length": 22,
+          "label": "\u0027borrowed\u0027 is used later here"
+        },
+        {
+          "start": 330,
+          "length": 29,
+          "label": "\u0027cell\u0027 is declared here"
+        }
+      ],
+      "notes": [
+        "\u0027borrowed\u0027 borrows from \u0027cell\u0027 until \u0027cell\u0027 is reset",
+        "help: end that use of \u0027borrowed\u0027 before \u0027cell\u0027 is reset, or borrow from \u0027cell\u0027 again after it",
+        "no automatic fix: the two repairs compile and observe different values (the value before the change, or after it)"
+      ]
+    }
+  ],
+  "repairs": [],
+  "unsupportedReason": "Private operation history is unavailable except for reported borrow and execution witnesses; repairs are limited to authenticated canonical candidates."
+}

@@ -1,0 +1,30 @@
+// corpus: run
+// deps: Std.Kernel, Std.Runtime
+// expect-exit: 28
+// ASYNC-GENERIC-CLOSURE-FRAME-001 second repro (PERF-IDENTITY-001 MIRID r1 F2): two closures in a
+// generic Suspending function, the second created between the awaits, after a suspend marker in its
+// block (was CGN004). A ModeParity case.
+module Main;
+import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost};
+type Work = func(): i32;
+func Config(): RuntimeConfig { return RuntimeConfig.Create(1, 8, 8, 4096) catch { _ => trap, }; }
+func Step[C](runtime: Runtime[C], weight: i32): i32
+{
+    var total = weight + 3;
+    let first: Work = [copy weight] || weight + 1;
+    defer { total = 0; }
+    await runtime.Yield();
+    let second: Work = [copy weight] || weight * 2;
+    await runtime.Yield();
+    return first() + second() + total;
+}
+func Outer[C](runtime: Runtime[C], weight: i32): i32
+{
+    let doubled = weight + weight;
+    let half = await Step(runtime, doubled - weight);
+    return half;
+}
+export func Main(in storage: Allocator): i32
+{
+    return RuntimeHost.Run(Config(), |runtime| await Outer(runtime, 6), in: storage) catch { _ => 0, };
+}

@@ -1,6 +1,7 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM351 @ 62:5
+// expect-error: SEM351 @ 75:9
+// Decision CRS1: the callee may retain the Change input's allocation backing, so the escape is caught where the scratch-backed value leaves its region in the caller (PastScratchRegion).
 // C33 round-1 F4 (m2): a generic helper over an interface stating `backed_by(result, self)`.
 module Main;
 import Std.Kernel.{Discharge};

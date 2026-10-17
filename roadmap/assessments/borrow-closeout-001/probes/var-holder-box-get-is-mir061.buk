@@ -1,0 +1,15 @@
+// CLOSEOUT-A probe (moved from tests/corpus/run/borrow-closeout/var-holder-box-get-is.buk at the FINAL-INT merge): the `is`
+// form of a var holder's Option[Box] field read through Get(). MIR061 on the integrated tree (fail closed): it ran 42 only
+// under the BP-R117 (b) relaxation TOTAL-MIR c185f48d8 reverted; census row internal/list-span-box-token-call-MIR061 (BP-R185).
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+module Main;
+struct Bag { Item: Option[Box[i32]]; }
+export func Main(in storage: Allocator): i32
+{
+    let bx = Box[i32].Create(41, in: storage) catch { _ => trap, };
+    var b = Bag { Item: .Some(take bx) };
+    if b.Item is .Some(x) { let g = x.Get(); return g + 1; }
+    return 0;
+}

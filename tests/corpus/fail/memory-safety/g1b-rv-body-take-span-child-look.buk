@@ -1,6 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel, Std.Thread
-// expect-error: SEM351 @ 23:36
+// expect-error: SEM351 @ 24:15
 // Mirror of tests/borrow-matrix/g1b/rv-body-take-span-child-look.buk (G1b).
 // Review (a) F2: the child Look-captures the body's Take-captured span, a slot in the body frame that dies before the join (crashed 0xC0000005 on the base).
 // Body take-captures a span; child Look-captures the body's span capture.

@@ -1,0 +1,50 @@
+{
+  "schemaVersion": 1,
+  "subject": "borrow",
+  "snapshotIdentity": "<snapshot>",
+  "fileIdentity": "<case>\\src\\main.buk",
+  "publicContractHash": "097cfdb982ec14c1fa852f1c2b26d09c46c8b5e024aa93ef39cd29406e580e72",
+  "explanations": [
+    {
+      "subjectIdentity": "test/Main/function/Main",
+      "name": "Main",
+      "truth": [
+        {
+          "kind": "access",
+          "subject": "test/Main/function/Main",
+          "properties": []
+        }
+      ],
+      "cause": "verified public declaration contract",
+      "witnesses": [],
+      "consequence": "Consumers must satisfy this normalized public contract.",
+      "unsupportedReason": "The public contract does not retain the private operation that introduced an inferred fact."
+    }
+  ],
+  "diagnostics": [
+    {
+      "id": "SEM353",
+      "file": "src/main.buk",
+      "severity": "error",
+      "category": "Unsupported",
+      "stage": "borrow",
+      "range": {
+        "start": 389,
+        "length": 19
+      },
+      "message": "bukc cannot yet infer that a closure invalidates a borrowed parameter through this call",
+      "related": [
+        {
+          "start": 381,
+          "length": 29,
+          "label": "a closure is declared here"
+        }
+      ],
+      "notes": [
+        "pin the invalidation with \u0060invalidated_by(...)\u0060 on a closure"
+      ]
+    }
+  ],
+  "repairs": [],
+  "unsupportedReason": "Private operation history is unavailable except for reported borrow and execution witnesses; repairs are limited to authenticated canonical candidates."
+}

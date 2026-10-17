@@ -1,0 +1,31 @@
+// corpus: run
+// expect-exit: 42
+// BORROW-WITNESS-001 T3.3: the executed repair of the SEM356 snapshot case
+// (fail/relations/forwarded-relation-underivable.buk): "state an exact associated relation that
+// all members refine". The conformance states the exclusive lend its member implements.
+module Main;
+
+union Option[T] { None, Some(T) }
+view struct TestView { Value: i32; }
+
+interface Iterator
+{
+    type Item;
+    relation ItemRelation = .Independent;
+    func Next(change self): Option[Self.Item] [applies(Self.ItemRelation, result.Some, self)];
+}
+
+struct Cursor
+{
+    Current: TestView;
+
+    func Next(change self): Option[TestView]
+        [borrows(result.Some, self), backed_by(result.Some, self), invalidated_by(result.Some, next_change(self))]
+    {
+        return Option[TestView].Some(self.Current);
+    }
+}
+
+conform Cursor to Iterator { type Item = TestView; relation ItemRelation = .ExclusiveLend; }
+
+export func Main(): i32 { return 42; }

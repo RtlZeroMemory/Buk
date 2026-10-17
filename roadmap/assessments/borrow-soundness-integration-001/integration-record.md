@@ -256,8 +256,8 @@ nested tokens:**
 2. **Own referent (`HeldToken`).** A source under the longest token prefix of the written place,
    with no nested token on either path, stays in the same caller storage. That referent can hold no
    token, so it reaches no other storage.
-3. **The same-root skip (`CallerRetained`).** The source lies inside the one top-level token's
-   referent, which holds no token. This is the same argument as condition 2.
+3. **The same-root skip (`CallerRetained` and Change targets).** The source lies inside the one
+   top-level token's referent, which holds no token. This is the same argument as condition 2.
 4. **`capturedTogether` (`CallerRetained` and Change targets only).** The closure's creator retains
    its captures into each other (BP-R49) for a top-level token or a Change input. It is never
    consulted for a held or nested token.

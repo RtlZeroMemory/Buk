@@ -1,0 +1,25 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// BA11 (BORROW-PRECISION-001 T4.1): a From member that stores its borrowed Take input in
+// the result transfers it. The From slot states nothing over Self and T, so at this
+// conformance it reads as BA11's transfer, backed_by(result, value), and the member
+// refines it (was SEM356). Twins: fail/borrow-precision/ba11-generic-from-source-write.
+module Main;
+import Std.Kernel.{From};
+
+enum Code { Bad }
+
+union AppError { Held(Span[u8]), Plain(Code) }
+
+conform AppError to From[Span[u8]]
+{
+    func From(take value: Span[u8]): AppError { return AppError.Held(value); }
+}
+
+export func Main(): i32
+{
+    let bytes: [u8; 2] = [42; 2];
+    let error = AppError.From(take bytes.AsSpan());
+    return match error { .Held(held) => i32.From(held[0]), .Plain(_) => 0, };
+}

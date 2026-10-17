@@ -1,0 +1,8 @@
+module Lib;
+
+export interface Src
+{
+    relation R = .Independent;
+    func Get(change self): Span[i32] [applies(Self.R, result, self)];
+    func Again(change self, other: Span[i32]): Span[i32] [relation result = .SharedFrom(other)] { return self.Get(); }
+}

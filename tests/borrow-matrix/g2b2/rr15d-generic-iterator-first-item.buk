@@ -1,5 +1,6 @@
 // deps: Std.Kernel
 // expect-verdict: accept 42
+// BORROW-PRECISION-001 RELATIONS (T4.1, BP-R157): accepted and runs 42 natively and in an oracle build; the write-while-held twin stays SEM202 (was a known false-rejection SEM202).
 // RR-15 repaired (BORROW-PRECISION-REPAIRS-001 R1): the generic body reaches the Change iterator only through its bound, whose exact conformance lends nothing exclusively at its associated relations, so the item is a shared borrow of the iterator (MirSummaryScheduler.copyForwarded).
 // Valid neighbour of a4-43: the item is read before a is written.
 // the conformance's forwarded relation (a view of a); writing a while it lives conflicts.

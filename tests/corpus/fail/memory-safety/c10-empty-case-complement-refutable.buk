@@ -1,0 +1,17 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM203 @ 12:9
+// EMPTY-CASE-EVIDENCE-001 unsafe twin: the false edge of the refutable test `is .Some(.None)` does not exclude
+// `.Some`, so the old value may be `.Some(.Some(x))`.
+module Main;
+struct Bag[T] {
+    Item: Option[Option[T]];
+    func F(change self, take t: T): i32
+    {
+        if self.Item is .Some(.None) { Drop[T](take t); return 0; }
+        self.Item = .Some(.Some(take t));
+        return 1;
+    }
+}
+func Drop[T](take t: T) { return; }
+export func Main(): i32 { var b = Bag[i32] { Item: .None }; return b.F(1) + 41; }

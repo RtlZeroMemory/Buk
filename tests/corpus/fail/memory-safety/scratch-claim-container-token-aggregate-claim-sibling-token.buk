@@ -1,6 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM351 @ 64:96
+// expect-error: SEM351 @ 85:5
 // Soundness integration (BP-R91), n1: Move takes one aggregate MS holding the destination token
 // Slot and a MutableSpan Source; it claims an element read through Source (its Shared lives in
 // scratch region 'temp') and stores the claim through Slot into the outer list. origin/main
@@ -8,8 +8,10 @@
 // oracle exit 125 (oracle violation)). The callee fails closed on a store through a write token
 // held inside an aggregate parameter (or of a value read through one): only the token's own
 // referent is admitted. The sound outer-allocated twin is
-// scratch-claim-container-token-aggregate-claim-sibling-token-outer (census
+// scratch-claim-container-token-aggregate-claim-sibling-token-outer-valid (census
 // residual/token-inside-aggregate-callee-store).
+// BORROW-CLOSEOUT-001 CLOSEOUT-C: since the caller retains into the referent of a write token a Take
+// argument holds at a plain field path, the escape is reported at the caller (SEM351).
 module Main;
 import Std.Kernel.{Discharge};
 

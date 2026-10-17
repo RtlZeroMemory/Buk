@@ -1,8 +1,7 @@
 // corpus: fail
 // deps: Std.Kernel
+// expect-error: SEM202 @ 19:5
 // expect-error: SEM202 @ 20:5
-// expect-error: SEM202 @ 21:5
-// expect-error: SEM202 @ 22:5
 // Control of g2c-carrier-overwrite-assigned-kept: after `g = f` and the overwrite of `f`,
 // a read of `b` while the new `f` is live is still a conflict (point-sensitive reaching
 // stores drop only the false conflicts through the copied carrier `g`).

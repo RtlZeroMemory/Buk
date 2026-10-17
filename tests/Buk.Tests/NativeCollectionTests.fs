@@ -706,7 +706,6 @@ export func Main(): i32
                 [ { Point = point accessPoint
                     Place = place
                     Kind = if writes then WriteAccess else ReadAccess } ]
-              DisjointPlaces = []
               AffineFacts = []
               DisjointLoans = []
               SameAuthorityLoans = []
@@ -718,30 +717,23 @@ export func Main(): i32
               CrossingDemands = []
               SuspensionResumePolicy = SameExecutionContextSameNativeThread
               SuspensionDemands = []
-              Backings = []
-              PlaceBackings = []
-              Invalidations = []
-              RegionChildren = []
-              Marks = []
-              BackingsAfterMarks = []
-              Rewinds = []
               SyntheticPoints = Set.empty }
 
-        Assert.Equal(accepted, (Relations.solve input).Errors.IsEmpty)
+        Assert.Equal(accepted, (RelationSolve.admitted input).Errors.IsEmpty)
 
         let afterKill =
             { input with
                 Accesses = []
                 LoanUses = [ loan, point 3 ] }
 
-        Assert.False((Relations.solve afterKill).Errors.IsEmpty)
+        Assert.False((RelationSolve.admitted afterKill).Errors.IsEmpty)
 
         let killedActivation =
             { input with
                 Accesses = []
                 LoanKills = [ loan, point 1 ] }
 
-        Assert.False((Relations.solve killedActivation).Errors.IsEmpty)
+        Assert.False((RelationSolve.admitted killedActivation).Errors.IsEmpty)
 
     [<Theory; Trait("Category", "Native"); Trait("Category", "BorrowCore")>]
     [<InlineData("values[0] = values[0] + 1;")>]
@@ -775,7 +767,7 @@ export func Main(): i32
         let root = Helpers.tempSourcePackage source
 
         match Service.emitLlvm (Path.Combine(root, "buk.toml")) with
-        | Error(UserDiagnostics diagnostics) ->
+        | Error(Helpers.Diagnosed diagnostics) ->
             let expectedIds = expected.Split('|')
             Assert.Contains(diagnostics, fun diagnostic -> Array.contains diagnostic.Id expectedIds)
         | Error error -> failwithf "expected borrow/ownership diagnostics, got %A" error
@@ -804,7 +796,8 @@ export func Main(): i32
         let root = Helpers.tempSourcePackage source
 
         match Service.emitLlvm (Path.Combine(root, "buk.toml")) with
-        | Error(UserDiagnostics diagnostics) -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM202")
+        | Error(Helpers.Diagnosed diagnostics) ->
+            Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM202")
         | other -> failwithf "expected overlapping retained-view diagnostic, got %A" other
 
     [<Fact; Trait("Category", "Native"); Trait("Category", "BorrowCore")>]
@@ -832,7 +825,7 @@ export func Main(): i32
         let root = Helpers.tempSourcePackage source
 
         match Service.emitLlvm (Path.Combine(root, "buk.toml")) with
-        | Error(UserDiagnostics _) -> ()
+        | Error(Helpers.Diagnosed _) -> ()
         | other -> failwithf "invalid indexed place did not reject at source binding: %A" other
 
     [<Theory; Trait("Category", "Native")>]
@@ -914,7 +907,8 @@ export func Main(): i32
                 "module Main; export func Main(): i32 { let values = [20, 21, 22]; return values[3]; }"
 
         match Service.build (Path.Combine(constant, "buk.toml")) (Path.Combine(constant, "out")) with
-        | Error(UserDiagnostics diagnostics) -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM219")
+        | Error(Helpers.Diagnosed diagnostics) ->
+            Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM219")
         | Error problem -> failwith $"constant bounds failure was not a user diagnostic: {problem}"
         | Ok _ -> failwith "constant out-of-bounds fixed-array index was accepted"
 
@@ -1033,7 +1027,7 @@ export func Main(): i32
 
         for rejected in [ root; lookalike ] do
             match Service.build (Path.Combine(rejected, "buk.toml")) (Path.Combine(rejected, "out")) with
-            | Error(UserDiagnostics diagnostics) ->
+            | Error(Helpers.Diagnosed diagnostics) ->
                 Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM227")
             | result -> failwithf "expected SEM227 diagnostic, got %A" result
 
@@ -1064,7 +1058,8 @@ export func Main(): i32
                 "module Main; enum CapacityError { Full } struct Rejected[T,E] { Value: T; Error: E; } func Bad(take value: i32) { panic; }  export func Main(): i32 { var items = SmallList[i32, 1].Create(); items.Add(42) catch { _ => {}, }; items.Drain(|take value| Bad(take value)); return 0; }"
 
         match Service.build (Path.Combine(unsafeRoot, "buk.toml")) (Path.Combine(unsafeRoot, "out")) with
-        | Error(UserDiagnostics diagnostics) -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM227")
+        | Error(Helpers.Diagnosed diagnostics) ->
+            Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM227")
         | result -> failwithf "expected scoped-consumer safety diagnostic, got %A" result
 
         let allocatingRoot =
@@ -1092,7 +1087,8 @@ export func Main(): i32
                 "module Main; enum CapacityError { Full } struct Rejected[T,E] { Value: T; Error: E; } export func Main(): i32 { var items = SmallList[i32, 1].Create(); items.Add(42) catch { _ => {}, }; let value = 0; items.Drain([value] |take value| {}); return 0; }"
 
         match Service.build (Path.Combine(collisionRoot, "buk.toml")) (Path.Combine(collisionRoot, "out")) with
-        | Error(UserDiagnostics diagnostics) -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM011")
+        | Error(Helpers.Diagnosed diagnostics) ->
+            Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM011")
         | result -> failwithf "expected duplicate closure binding diagnostic, got %A" result
 
     [<Fact; Trait("Category", "StdCore"); Trait("Category", "Native")>]

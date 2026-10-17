@@ -93,32 +93,20 @@ module internal ProjectionIndexVerify =
 
                 value
 
-    let validBoundaryPlacePathsIndexed
+    // Whether every place's path names fields (or cases) of the type its root has, read
+    // through the published declarations and applications; `rootType` gives a root's type, or
+    // None for a root the caller does not admit.
+    let private validPlacePathsWith
         (byKey: Map<StableKey, DeclarationContract>)
         (applications: Map<StableKey, TypeApplicationContract>)
-        hasReceiver
-        (parameters: ParameterContract list)
+        (rootType: BoundaryPlace -> StableKey option)
         (places: BoundaryPlace list)
         =
-        let parameters = List.toArray parameters
         let mutable boundaryWork = 0
 
         let charge amount =
             boundaryWork <- boundaryWork + amount
             boundaryWork <= 1048576
-
-        let parameterType place =
-            match place.Root with
-            | ReceiverRoot when hasReceiver && parameters.Length > 0 -> Some parameters[0].TypeKey
-            | ParameterRoot index when index < 0 -> None
-            | ParameterRoot index ->
-                let index = index + if hasReceiver then 1 else 0
-
-                if index >= 0 && index < parameters.Length then
-                    Some parameters[index].TypeKey
-                else
-                    None
-            | _ -> None
 
         let substituteBoundaryType substitutions root =
             let resolved = Dictionary<StableKey, StableKey>()
@@ -234,10 +222,50 @@ module internal ProjectionIndexVerify =
             valid
 
         let validPlace place =
-            parameterType place
-            |> Option.exists (fun typeKey -> validPath typeKey place.Path)
+            rootType place |> Option.exists (fun typeKey -> validPath typeKey place.Path)
 
         places |> List.forall validPlace
+
+    let validBoundaryPlacePathsIndexed
+        (byKey: Map<StableKey, DeclarationContract>)
+        (applications: Map<StableKey, TypeApplicationContract>)
+        hasReceiver
+        (parameters: ParameterContract list)
+        (places: BoundaryPlace list)
+        =
+        let parameters = List.toArray parameters
+
+        let parameterType place =
+            match place.Root with
+            | ReceiverRoot when hasReceiver && parameters.Length > 0 -> Some parameters[0].TypeKey
+            | ParameterRoot index when index < 0 -> None
+            | ParameterRoot index ->
+                let index = index + if hasReceiver then 1 else 0
+
+                if index >= 0 && index < parameters.Length then
+                    Some parameters[index].TypeKey
+                else
+                    None
+            | _ -> None
+
+        validPlacePathsWith byKey applications parameterType places
+
+    let validResultPlacePaths
+        (declarations: DeclarationContract list)
+        (typeApplications: TypeApplicationContract list)
+        (resultType: StableKey)
+        (places: BoundaryPlace list)
+        =
+        validPlacePathsWith
+            (declarations
+             |> List.map (fun value -> value.DeclarationKey, value)
+             |> Map.ofList)
+            (typeApplications |> List.map (fun value -> value.TypeKey, value) |> Map.ofList)
+            (fun place ->
+                match place.Root with
+                | ResultRoot -> Some resultType
+                | _ -> None)
+            places
 
     let validBoundaryPlacePaths
         (declarations: DeclarationContract list)
@@ -1228,7 +1256,8 @@ module internal ProjectionIndexVerify =
                         | DischargedContract _
                         | EnvironmentDischargedContract _
                         | CommittedContract _
-                        | InvokedContract _ -> true
+                        | InvokedContract _
+                        | ReclaimedContract _ -> true
                         | ReturnedContract
                         | TransferredContract _ -> false))
 
@@ -1292,6 +1321,7 @@ module internal ProjectionIndexVerify =
         | CommittedContract key -> isInfallibleFunction key || allowUnknown
         | InvokedContract key
         | EnvironmentDischargedContract key -> key = parameterType && (isTakeCallable key || allowUnknown)
+        | ReclaimedContract key -> key = parameterType && (isType key || allowUnknown)
 
     let conformanceMatchChildren (applicationsByKey: Map<StableKey, TypeApplicationContract>) expected found =
         match Map.tryFind expected applicationsByKey, Map.tryFind found applicationsByKey with
@@ -1478,6 +1508,9 @@ module internal ProjectionIndexVerify =
         // function and of the conformances that bind it as a member (IE-04, BF-G5C).
         let dispositionCopyUnder =
             projectedDispositionCopyIndexed byKey applicationsByKey fixedArraysByKey
+
+        let projectedMustDrop =
+            projectedMustDropIndexed byKey applicationsByKey fixedArraysByKey
 
         let declarationCopyBound = declarationCopyBound conformances
 
@@ -1878,12 +1911,11 @@ module internal ProjectionIndexVerify =
                     parameterType
 
             rows |> List.map fst = takeIndices
-            && rows = (rows |> List.distinct |> List.sort)
+            && ProjectionCodec.isCanonicalTakeFailures rows
             && (rows
                 |> List.forall (fun (index, dispositions) ->
                     List.contains index takeIndices
                     && not dispositions.IsEmpty
-                    && dispositions = (dispositions |> List.distinct |> List.sort)
                     && (dispositions |> List.forall (validDisposition parameters[index].TypeKey))))
 
         let validAuthenticatedTypeShape (declaration: DeclarationContract) (type': TypeDeclarationContract) =
@@ -2310,14 +2342,16 @@ module internal ProjectionIndexVerify =
                 else
                     None
             | FunctionDeclaration function' ->
+                // A `@cleanup` owner is MustDrop, as the binder requires of a source owner
+                // (SEM162): a declared root or a type storing one (TV-12).
                 let cleanupOwner =
                     tryExactProjectedOwner typeOwnerKeys declaration
                     |> Option.bind (fun owner ->
                         match Map.tryFind owner byKey, Map.tryFind owner applicationsByKey with
-                        | Some { Shape = TypeDeclaration { MustDropRoot = true } }, _ -> Some owner
+                        | Some { Shape = TypeDeclaration _ }, _ when projectedMustDrop owner -> Some owner
                         | _, Some application ->
                             match Map.tryFind application.TemplateKey byKey with
-                            | Some { Shape = TypeDeclaration { MustDropRoot = true } } -> Some owner
+                            | Some { Shape = TypeDeclaration _ } when projectedMustDrop owner -> Some owner
                             | _ when
                                 match
                                     BuiltinTypeIdentity.tryParseStableKey (StableKey.value application.TemplateKey)

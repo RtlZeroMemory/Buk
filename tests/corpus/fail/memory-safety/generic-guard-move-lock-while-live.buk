@@ -1,7 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel, Std.Sync
 // expect-error: SEM202
-// expect-error: SEM202
 // A write guard still borrows its lock exclusively: moving the lock while the guard is
 // used later conflicts.
 module Main;

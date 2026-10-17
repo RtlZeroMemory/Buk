@@ -52,6 +52,7 @@ module Execution =
             Some
                 { Id = "CAN021"
                   Range = TextRange.create range.Start "await".Length
+                  Applicability = MachineApplicable
                   Replacement = ""
                   Message = "await selects a Direct operation that cannot suspend"
                   Facts = [ "proof", "selected-execution-direct" ] }
@@ -78,6 +79,11 @@ module Execution =
         | Inferred -> actual
         | AdmitsSelectable -> Selectable
         | RequiresSuspending -> Suspending
+
+    // A first-class callable type fixes its value's published execution: a Selectable
+    // (`suspends`) contract admits any body, a Direct or Suspending one only the same kind.
+    let satisfiesCallable required actual =
+        required = Selectable || required = actual
 
     let awaitViability execution =
         match execution with

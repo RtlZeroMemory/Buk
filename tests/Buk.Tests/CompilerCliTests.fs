@@ -65,6 +65,7 @@ type CompilerCliTests() =
           Range = range
           Message = "unknown value 'missing'"
           Related = related
+          Fixes = []
           Notes = notes }
 
     let kernelApplication (source: string) =
@@ -1431,7 +1432,7 @@ type CompilerCliTests() =
                 "module Main; export trusted func Boundary(value: i32): i32 { return value; } export func Main(): i32 { return Boundary(42); }"
 
         match Service.emitHir (Path.Combine(trusted, "buk.toml")) with
-        | Error(UserDiagnostics [ diagnostic ]) ->
+        | Error(Helpers.Diagnosed [ diagnostic ]) ->
             Assert.Equal("PRJ032", diagnostic.Id)
             Assert.Contains("test needs trusted primitives authority", diagnostic.Notes)
         | result -> failwithf "expected PRJ032 for an ungranted trusted declaration, got %A" result
@@ -1455,11 +1456,12 @@ type CompilerCliTests() =
         let package = Helpers.tempSourcePackage text
 
         match Service.emitHir (Path.Combine(package, "buk.toml")) with
-        | Error(UserDiagnostics diagnostics) ->
-            // Binding never ran, so nothing was replaced: the syntax error keeps its location
-            // and PRJ032 still names the grant the package will need.
+        | Error(Helpers.Diagnosed diagnostics) ->
+            // The broken `Main` is dropped and the clean `trusted` declaration still binds
+            // (DIAG-003 item 1); its authority cascade is what PRJ032 explains (item 6).
             let syntax, rest =
-                diagnostics |> List.partition (fun diagnostic -> diagnostic.Category = Syntax)
+                diagnostics
+                |> List.partition (fun diagnostic -> diagnostic.Category = DiagnosticCategory.Syntax)
 
             Assert.NotEmpty syntax
 
@@ -1477,11 +1479,6 @@ type CompilerCliTests() =
             | [ grant ] ->
                 Assert.Equal("PRJ032", grant.Id)
                 Assert.Contains("test needs trusted primitives authority", grant.Notes)
-
-                Assert.DoesNotContain(
-                    grant.Notes,
-                    fun note -> note.StartsWith("binding test without it", StringComparison.Ordinal)
-                )
             | other -> failwithf "expected PRJ032 beside the syntax diagnostics, got %A" other
         | result -> failwithf "expected syntax diagnostics plus PRJ032, got %A" result
 
@@ -1587,7 +1584,8 @@ type CompilerCliTests() =
                     { Key = "ParsePackage"
                       Limit = "syntax-characters"
                       Maximum = 4
-                      Observed = 5L })
+                      Observed = 5L
+                      Location = None })
             |> parse
         )
 
@@ -1595,6 +1593,81 @@ type CompilerCliTests() =
             [ schema; "failure", "usage"; "message", "'build' requires '--out'" ],
             Program.usageJson "'build' requires '--out'" |> parse
         )
+
+    // BORROW-CORE-001 T2.6 (C08): a function past the relation solve's admission budget is the
+    // request's capacity outcome (exit 4), located at that function, on the one-shot build, the
+    // explain route and the session API; never an infrastructure or internal failure. Both
+    // refusal kinds are pinned: the retained-fact admission limit, and the work budget crossed
+    // during the solve (review F1).
+    [<Theory; InlineData("relation-retained-facts"); InlineData("relation-work"); Trait("Category", "BorrowCore")>]
+    member _.``a function past the relation budget is a located capacity outcome on build explain and session``
+        (limit: string)
+        =
+        let program, maximum =
+            match limit with
+            | "relation-work" -> RelationSolve.liveSpansProgram RelationSolve.workBudgetSpans, 8388608
+            | _ -> RelationSolve.overBudgetProgram RelationSolve.overBudgetStatements, 2097152
+
+        Helpers.withArtifactRoot ("relation-budget-routes-" + limit) (fun root ->
+            Directory.CreateDirectory(Path.Combine(root, "src")) |> ignore
+
+            File.WriteAllText(
+                Path.Combine(root, "buk.toml"),
+                "[package]
+name = \"relation-budget\"
+kind = \"executable\"
+root = \"src\"
+entry = \"src/main.buk\"
+"
+            )
+
+            File.WriteAllText(Path.Combine(root, "src", "main.buk"), program)
+
+            let located (text: string) =
+                Assert.Contains($"{limit} limit {maximum} exceeded at borrow-relations in function ", text)
+
+                Assert.Contains("/function/Main (source offset ", text)
+
+            let exitCode, _, error = runCompilerIn root [ "build"; "buk.toml"; "--out"; "out" ]
+            Assert.Equal(4, exitCode)
+            located error
+            Assert.DoesNotContain("BND001", error)
+
+            let jsonExit, _, jsonError =
+                runCompilerIn root [ "--diagnostics"; "json"; "build"; "buk.toml"; "--out"; "out" ]
+
+            Assert.Equal(4, jsonExit)
+
+            do
+                use document = JsonDocument.Parse jsonError
+                let payload = document.RootElement
+                Assert.Equal("capacity", payload.GetProperty("failure").GetString())
+                Assert.Equal(limit, payload.GetProperty("limit").GetString())
+                Assert.EndsWith("/function/Main", payload.GetProperty("function").GetString())
+                Assert.True(payload.GetProperty("sourceOffset").GetInt32() >= 0)
+
+            let explainExit, _, explainError =
+                runCompilerIn root [ "explain"; "borrow"; "buk.toml" ]
+
+            Assert.Equal(4, explainExit)
+            located explainError
+
+            let executionExit, _, executionError =
+                runCompilerIn root [ "explain"; "execution"; "buk.toml" ]
+
+            Assert.Equal(4, executionExit)
+            located executionError
+
+            let session, _ =
+                PackageCompilation.createSession (Path.Combine(root, "buk.toml")) |> Helpers.get
+
+            // The session's diagnostics run the verified MIR spine, where the borrow solve runs.
+            match session.Diagnostics() with
+            | Error(CompilationCapacity capacity) ->
+                Assert.Equal(limit, capacity.Limit)
+                Assert.True(capacity.Location.IsSome)
+                located ("capacity: " + QueryCapacity.describe capacity)
+            | other -> failwithf "expected the relation capacity outcome, got %A" (other |> Result.map List.length))
 
     [<Fact; Trait("Category", "NativeSpine")>]
     member _.``the CLI writes usage and infrastructure failures as one JSON object``() =

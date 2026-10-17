@@ -841,6 +841,47 @@ type SummaryProductionTests() =
         )
 
     [<Fact; Trait("Category", "BorrowCore")>]
+    member _.``an exhausted read-only component with Look and Change sources stays Unavailable``() =
+        // FN3 stage 2 obligation 6 (BP-R114, R2-4): bodyBound never emits the mixed-authority
+        // pair on a read-only path. The exhausted ceiling would split the shared reading into a
+        // shared borrow of the Look input and an exclusive borrow of the Change input; it stays
+        // Unavailable as before class B, and the ordinary budget still verifies the shared
+        // reading.
+        let builtins, hir =
+            verified
+                "module Main; func Pick(left: [u8; 4], change right: [u8; 4], n: i32): Span[u8] { if n <= 0 { return left.AsSpan(); } return Other(left, change right, n - 1); } func Other(left: [u8; 4], change right: [u8; 4], n: i32): Span[u8] { if n <= 0 { return right.AsSpan(); } return Pick(left, change right, n - 1); } export func Main(): i32 { return 42; }"
+
+        let pick = functionId hir "Pick"
+
+        let exhausted =
+            MirLowering.lower builtins hir
+            |> MirSummaryScheduler.produceWithBudgetAndWork (MirWork.unmetered ignore ignore) (fun _ -> 0) builtins
+
+        Assert.Equal(Unavailable, exhausted.States[pick].RelationState)
+
+        let ordinary =
+            MirSummaryScheduler.produceWithWork ignore builtins (MirLowering.lower builtins hir)
+
+        Assert.Equal(Verified, ordinary.States[pick].RelationState)
+
+        let contract =
+            ordinary.Body.Functions
+            |> List.find (fun function' -> function'.FunctionId = pick)
+
+        Assert.Contains(
+            SharedBorrow(result, [ parameter 0; parameter 1 ]),
+            RelationDescriptor.relations contract.Relations
+        )
+
+        Assert.DoesNotContain(
+            RelationDescriptor.relations contract.Relations,
+            fun relation ->
+                match relation with
+                | ExclusiveBorrow _ -> true
+                | _ -> false
+        )
+
+    [<Fact; Trait("Category", "BorrowCore")>]
     member _.``re-verification rejects a Verified contract that differs from its body``() =
         let builtins, hir = verified pickOther
         let pick = functionId hir "Pick"

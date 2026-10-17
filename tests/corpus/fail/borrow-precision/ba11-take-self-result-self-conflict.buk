@@ -1,0 +1,16 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 14:5
+// BA11 (T4.1) twin: the transferred holder keeps the loan of `a` through the generic call.
+module Main;
+interface Rewrap { func Again(take self): Self; }
+struct Holder { S: Span[u8]; }
+conform Holder to Rewrap { func Again(take self): Holder { return self; } }
+func Go[H](take h: H): H requires H: Rewrap { return h.Again(); }
+export func Main(): i32
+{
+    var a: [u8; 2] = [42; 2];
+    let h = Go(take Holder { S: a.AsSpan() });
+    a[0] = 1;
+    return i32.From(h.S[0]);
+}

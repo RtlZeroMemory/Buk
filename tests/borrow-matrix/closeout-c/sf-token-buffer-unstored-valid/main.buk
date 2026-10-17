@@ -1,0 +1,24 @@
+// expect-verdict: accept 42
+// CLOSEOUT-C r3b (census residual/token-referent-buffer-backing), source-free: the span's buffer lives
+// in scratch, its contents outside; Peek2 never writes a.
+// deps: Std.Kernel
+module Main;
+import Lib.{Resource, ResourcePolicy, State, Peek2};
+func Run(using policy: ResourcePolicy, in storage: Allocator): i32 fails AllocError
+{
+    use s = try Shared[State].Create(State { Value: 40 });
+    use ys = try List[Resource].Create(1, discharge: policy);
+    ys.AddReserved(Resource { State: s.Retain() });
+    var n = 0;
+    scratch 256 as temp
+    {
+        use local = try Shared[State].Create(State { Value: 2 });
+        use xs = try List[Resource].Create(1, discharge: policy, in: temp);
+        xs.AddReserved(Resource { State: local.Retain() });
+        let xspan = xs.AsMutableSpan();
+        let yspan = ys.AsMutableSpan();
+        match yspan.GetMutChecked(0) { .None => {}, .Some(a) => { n = Peek2(a, xspan) + 1; }, };
+    }
+    return s.Get().Value + n;
+}
+export func Main(in storage: Allocator): i32 { let policy = ResourcePolicy.Active; return Run(policy: policy) catch { _ => 0, }; }

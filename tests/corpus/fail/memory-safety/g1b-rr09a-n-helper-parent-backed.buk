@@ -1,6 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel, Std.Thread
-// expect-error: SEM351 @ 16:1
+// expect-error: SEM351 @ 18:11
 // Mirror of tests/borrow-matrix/g1b/rr09a-n-helper-parent-backed.buk (G1b).
 // RR-09 respelling: the helper's child Change-captures the helper's Change parameter. The
 // caller's loan of `seen` ends when the helper returns while the child still writes it

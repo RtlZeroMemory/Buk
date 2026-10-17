@@ -10,7 +10,7 @@
 | Unblocks | [BORROW-WITNESS-001](BORROW-WITNESS-001.md) |
 | Decisions | FN1, FN4 (ratified) |
 | Profile | stdlib-core |
-| Status | queued (sprint of the accepted [Final Borrow Checker plan](../borrow-final-plan.md)) |
+| Status | landed at `6560eba58` (origin/main, 17 October 2026; sprint 2 of the accepted [Final Borrow Checker plan](../borrow-final-plan.md); record [integration-record.md](../assessments/borrow-core-001/integration-record.md)) |
 | Absorbs | [RELATION-BUDGET-CAPACITY-001](RELATION-BUDGET-CAPACITY-001.md); the borrow targets of [FUZZ-001](FUZZ-001.md) |
 
 Line numbers are those of `2d5e2a3b`; re-anchor by function name.

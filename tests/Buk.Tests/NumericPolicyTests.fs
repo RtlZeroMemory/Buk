@@ -292,7 +292,7 @@ type NumericPolicyTests() =
         | Ok _ -> failwith "malformed native value disappeared from inventory"
 
         match Service.numericPolicy root true with
-        | Error(UserDiagnostics problems) -> Assert.Contains(problems, fun problem -> problem.Id = "PRJ003")
+        | Error(Helpers.Diagnosed problems) -> Assert.Contains(problems, fun problem -> problem.Id = "PRJ003")
         | result -> failwithf "malformed native value reached qualification: %A" result
 
     [<Fact>]

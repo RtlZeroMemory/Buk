@@ -1,0 +1,13 @@
+// corpus: fail
+// expect-error: SEM149 @ 11:5
+// MDI-7 negative twin: a generic call taking an owned List whose result is an expression statement is
+// the located SEM149 (it cannot drop owned storage), as at ffe430cce, never an internal error.
+module Main;
+func MakeL(in storage: Allocator): List[u8] { var l = List[u8].Create(1) catch { _ => panic, }; l.AddReserved(7); return l; }
+func Pass[T](take v: T): T { return v; }
+export func Main(in storage: Allocator): i32
+{
+    let l = MakeL();
+    Pass(take l);
+    return 42;
+}

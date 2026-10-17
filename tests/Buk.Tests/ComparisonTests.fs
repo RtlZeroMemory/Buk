@@ -245,7 +245,8 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }
                 + $"export func Main(): i32 {{ let first = Key {{ Value: 1, Ignored: 0 }}; if first {operation} first {{ return 42; }} return 0; }}"
             )
         with
-        | Error(UserDiagnostics diagnostics) -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM105")
+        | Error(Helpers.Diagnosed diagnostics) ->
+            Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM105")
         | result -> failwithf "expected missing nominal comparison evidence, got %A" result
 
     [<Theory; Trait("Category", "Native")>]
@@ -271,7 +272,8 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }
     [<InlineData("interface A requires Self: B { } interface B requires Self: A { } func Same[T](left: T, right: T): bool requires T: A { return left == right; }")>]
     member _.``comparison rejects unproven opaque and cyclic prerequisite evidence``(extra: string) =
         match build (declarations + extra + "export func Main(): i32 { return 42; }") with
-        | Error(UserDiagnostics diagnostics) -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM105")
+        | Error(Helpers.Diagnosed diagnostics) ->
+            Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM105")
         | result -> failwithf "unproven comparison evidence escaped rejection: %A" result
 
     [<Fact; Trait("Category", "SemanticCore")>]
@@ -282,7 +284,8 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }
                 + "export func Main(): i32 { return 42; }"
             )
         with
-        | Error(UserDiagnostics diagnostics) -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM187")
+        | Error(Helpers.Diagnosed diagnostics) ->
+            Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM187")
         | result -> failwithf "Ord omitted its nominal Eq prerequisite: %A" result
 
     [<Theory; Trait("Category", "SemanticCore")>]

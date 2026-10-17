@@ -1,0 +1,32 @@
+{
+  "schemaVersion": "buk.fuzz-record.v1",
+  "command": "pwsh ./tools/buk.ps1 fuzz -Target borrow-program -Seed 1 -Cases 500 -Seconds 5400",
+  "head": "1fe561df4aa5209caa50c9dc81bc081f7957e8e3",
+  "tree": "fefca87af25fcaa002c303746c173dedc7704a0f",
+  "trackedContentDigest": "3995dc4ee0011e3f342de3438f63a43193f8023c5d3cf891de3c4eacb0931754",
+  "startedUtc": "2026-10-16T18:28:53.0945023Z",
+  "budgets": {
+    "seed": 1,
+    "cases": 500,
+    "seconds": 5400
+  },
+  "target": "borrow-program",
+  "run": {
+    "schemaVersion": "buk.fuzz-run.v1",
+    "target": "borrow-program",
+    "seed": 1,
+    "casesBudget": 500,
+    "secondsBudget": 5400,
+    "control": "",
+    "completed": 1257,
+    "findings": [],
+    "firstFinding": null,
+    "observations": {},
+    "coverage": {
+      "families": 250,
+      "modelRows": 1007
+    }
+  },
+  "verdict": "clean",
+  "finishedUtc": "2026-10-16T19:03:31.0106802Z"
+}

@@ -1291,7 +1291,7 @@ module internal FunctionSummaries =
                             "SEM174"
                             inputs.Tree
                             parameter.Origin
-                            $"fallible Take owner '{parameter.Name}' has no verified Returned, Transferred, Discharged, or Committed disposition"
+                            $"fallible Take owner '{parameter.Name}' has no verified Returned, Transferred, Discharged, Committed, or Reclaimed disposition"
                     )
 
                 index, values |> Set.toList)
@@ -1544,6 +1544,8 @@ module internal FunctionSummaries =
           HandsBack: FunctionId -> bool
           // Whether a value of a type is disposition-Copy, so it cannot hold an owner.
           Copy: TypeId -> bool
+          // Whether a value of a type can carry write authority into storage it does not own.
+          WriteAuthority: TypeId -> bool
           InterfaceTarget: TypeId -> InterfaceId -> TypeId list -> FunctionId -> FunctionId option }
 
     // One walk of one Take parameter (analyzeTake, FALLIBLE-JOIN-DISPOSITION-001): each move of the
@@ -1625,6 +1627,21 @@ module internal FunctionSummaries =
             if handsBack then
                 place walk StoredSite
 
+    // Whether a call's arguments include one the caller does not reach through a parameter
+    // where the callee may keep a taken argument (BA8 retention, BP-R58): a `change` argument
+    // that is not disposition-Copy, or an argument of any mode that carries write authority (not
+    // a thunk capturing the owner itself, which is how the owner reaches the callee) (a
+    // MutView, MutableSpan or an aggregate holding one, BP-R61). HirCallContracts and
+    // MirCallContracts read the same rule.
+    let private retainsLocally (walk: OwnerWalk) values =
+        values
+        |> List.exists (fun (argument: BoundExpression) ->
+            match ownerStep argument with
+            | Changed nested -> not (walk.Sites.Copy argument.Type) && not (reachesParameter walk nested)
+            | TakenThunk(_, _, captures)
+            | Closure(_, captures) when List.exists (moved walk) captures -> false
+            | _ -> walk.Sites.WriteAuthority argument.Type && not (reachesParameter walk argument))
+
     let rec private ownerExpression (walk: OwnerWalk) site (value: BoundExpression) =
         let expression = ownerExpression walk
         let kept = ownerExpression walk StoredSite
@@ -1695,12 +1712,7 @@ module internal FunctionSummaries =
     // arguments it survives the caller's failure edges as a parameter-reached insertion does, and the
     // callee's disposition stands.
     and private ownerArguments (walk: OwnerWalk) site target values =
-        let retainedLocally =
-            values
-            |> List.exists (fun argument ->
-                match ownerStep argument with
-                | Changed nested -> not (walk.Sites.Copy argument.Type) && not (reachesParameter walk nested)
-                | _ -> false)
+        let retainedLocally = retainsLocally walk values
 
         for argument in values do
             match ownerStep argument with
@@ -1759,6 +1771,12 @@ module internal FunctionSummaries =
         | BoundWhile(condition, body, _) ->
             kept condition
             statements body
+        // The explicit discard `_ = owner;` (its hidden local, declared alone in the discard's block
+        // with the statement's own range, BodyBinding's DiscardStatement) of the whole owner: the
+        // compiler reclaims it where the statement ends, so no later failure edge holds it
+        // (Reclaimed, BB1). A move into any other local keeps the owner alive (FR1 C2).
+        | BoundBlock([ BoundLocalDeclaration(_, false, ({ Kind = BoundTransfer(true, _, _) } as value), declared) ],
+                     range) when declared = range && moved walk value -> dispose walk (Reclaimed walk.OwnerType)
         | BoundLoop(body, _)
         | BoundAwaitFor(body, _)
         | BoundBlock(body, _) -> statements body
@@ -1786,6 +1804,27 @@ module internal FunctionSummaries =
             match target with
             | StaticCleanupTarget cleanup -> dispose walk (Discharged cleanup)
             | CallableEnvironmentCleanupTarget typeId -> dispose walk (EnvironmentDischarged typeId)
+        // `use x = Keep(take owner)` or `use x = T.Create(take owner)` (BB1 priority shape, BP-R87):
+        // an infallible callee that may hand the owner back either consumed it or returns it inside
+        // the value `use` registers, whose cleanup then discharges it on every later edge. Beside a
+        // caller-local `change` argument the callee may keep it elsewhere, so the path stays
+        // incomplete there (ownerArguments).
+        | Called(callee, values) when
+            (match target with
+             | StaticCleanupTarget _ -> true
+             | CallableEnvironmentCleanupTarget _ -> false)
+            && walk.Sites.HandsBack callee
+            && (walk.Sites.Direct callee).IsSome
+            && List.exists (moved walk) values
+            && not (retainsLocally walk values)
+            ->
+            match target with
+            | StaticCleanupTarget cleanup -> dispose walk (Discharged cleanup)
+            | CallableEnvironmentCleanupTarget _ -> ()
+
+            values
+            |> List.filter (moved walk >> not)
+            |> List.iter (ownerExpression walk StoredSite)
         | _ -> ownerExpression walk StoredSite value
 
     let private walkOwner sites (function': BoundFunction) index =
@@ -1927,6 +1966,10 @@ module internal FunctionSummaries =
             { Direct = directDisposition
               HandsBack = handsBack
               Copy = resultCopy
+              WriteAuthority =
+                OwnershipObligations.carriesWriteAuthority
+                    (OwnershipObligations.isCopyScalar declarationState.Builtins)
+                    (TypeDefinitions.writeAuthorityShape definitionsById fixedArrays)
               InterfaceTarget = interfaceTarget }
 
         let analyzeParameter (function': BoundFunction) (parameter: BoundParameter) =
@@ -2031,6 +2074,7 @@ module internal FunctionSummaries =
                             | Discharged _
                             | EnvironmentDischarged _
                             | Committed _
+                            | Reclaimed _
                             | Invoked _ -> false
                             | Returned
                             | Transferred _ -> true))

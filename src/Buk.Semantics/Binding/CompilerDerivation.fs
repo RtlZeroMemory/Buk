@@ -437,6 +437,7 @@ module internal CompilerDerivation =
                         fixes.Add
                             { Id = "CAN014"
                               Range = TextRange.create start (TextRange.finish attribute.Range - start)
+                              Applicability = MachineApplicable
                               Replacement =
                                 if remaining.IsEmpty then
                                     ""

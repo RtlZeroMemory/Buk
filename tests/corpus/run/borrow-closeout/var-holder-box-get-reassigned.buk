@@ -1,0 +1,19 @@
+// CLOSEOUT-A (census row internal/var-holder-field-box-get-view-MIR070): the holder is reassigned between two
+// var-holder Box reads; each binding's loan ends before the write.
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+module Main;
+struct Bag { Item: Option[Box[i32]]; }
+export func Main(in storage: Allocator): i32
+{
+    let bx = Box[i32].Create(40, in: storage) catch { _ => trap, };
+    var b = Bag { Item: .Some(take bx) };
+    var n = 0;
+    if b.Item is .Some(x) { n = x.Get(); }
+    b.Item = .None;
+    let by = Box[i32].Create(2, in: storage) catch { _ => trap, };
+    b.Item = .Some(take by);
+    let m = match b.Item { .Some(y) => y.Get() + 0, .None => 0, };
+    return n + m;
+}

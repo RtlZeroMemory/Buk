@@ -1,0 +1,20 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// BP-R179 valid twin of fail/borrow-core/bp-r179-w04-tuple-destructure-inline: the list and its element live in `storage`.
+module Main;
+export func Main(in storage: Allocator): i32
+{
+    var keep = List[Box[i32]].Create(1, in: storage) catch { _ => trap, };
+    scratch 256 as temp
+    {
+        var xs = List[Box[i32]].Create(1, in: storage) catch { _ => trap, };
+        xs.AddReserved(Box[i32].Create(1, in: storage) catch { _ => trap, });
+        let e = Box[i32].Create(40, in: storage) catch { _ => trap, };
+        let (sp, n) = (xs.AsMutableSpan(), 1);
+        var s2 = sp;
+        match s2.GetMutChecked(0) { .Some(x) => { keep.AddReserved(x.Replace(take e)); }, .None => trap, };
+    }
+    let s = keep.AsSpan();
+    return s[0].Get() + 41;
+}

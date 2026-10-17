@@ -1,0 +1,87 @@
+// deps: Std.Kernel, Std.Memory, Std.Sync
+// expect-verdict: accept 41
+// Mirror of tests/corpus/run/memory-safety/g3c-default-collect-fail-path-closes.buk (CRS1).
+// Derivation of 41: Resources starts with Remaining 1, so the first Next yields one Resource and
+// the second fails StepError.Broken; Collect propagates it, Run fails RunError.Failed and Main's
+// catch gives r = 40. On that failure path the one collected Resource is discharged once: its Close
+// adds 1 to Hit (the iterator's own Close only releases). Exit = 40 + Hit = 41; a double or missed
+// discharge would give 42 or 40.
+// Decision CRS1: a Change input is a retention source for its allocation backing only, so the
+// claim the item keeps of a Change input's Shared may be retained in another Change input; the
+// caller's container then carries that input's backing. Unsafe twins (scratch-backed claim) stay
+// SEM351: scratch-claim-container-collect (c1), -loop (c3), -change-shared-helper.
+module Main;
+import Std.Kernel.{Discharge, From, Iterator};
+import Std.Sync.{LoadOrder, RmwOrder};
+
+struct State { Hit: Atomic[i32]; }
+enum StepError { Broken }
+enum RunError { Failed }
+
+@must_drop struct Resource
+{
+    State: Shared[State];
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap]
+    {
+        let s = self.State.Get();
+        let before = s.Hit.FetchAdd(1, RmwOrder.AcqRel);
+        self.State.Release();
+        return;
+    }
+}
+
+enum ResourcePolicy { Active }
+conform ResourcePolicy to Discharge[Resource]
+{
+    func Discharge(take value: Resource) [noalloc, no_panic, no_trap]
+    {
+        value.Close();
+        return;
+    }
+}
+
+struct Resources
+{
+    Remaining: i32;
+    State: Shared[State];
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap]
+    {
+        self.State.Release();
+        return;
+    }
+
+    func Create(take state: Shared[State]): Resources { return Resources { Remaining: 1, State: take state }; }
+    func Next(change self): Option[Resource] fails StepError
+    {
+        if self.Remaining <= 0 { fail StepError.Broken; }
+        self.Remaining = self.Remaining - 1;
+        return .Some(Resource { State: self.State.Retain() });
+    }
+}
+conform Resources to Iterator;
+
+conform RunError to From[StepError]
+{
+    func From(take value: StepError): RunError [pure, noalloc] { return RunError.Failed; }
+}
+conform RunError to From[AllocError]
+{
+    func From(take value: AllocError): RunError [pure, noalloc] { return RunError.Failed; }
+}
+
+func Run(using policy: ResourcePolicy, in storage: Allocator, state: Shared[State]): i32 fails RunError
+{
+    use source = Resources.Create(take state.Retain());
+    use items = try source.Collect[ResourcePolicy](in: storage);
+    return 0;
+}
+
+export func Main(in storage: Allocator): i32
+{
+    let policy = ResourcePolicy.Active;
+    use state = Shared[State].Create(State { Hit: Atomic[i32].Create(0) }) catch { _ => panic, };
+    let r = Run(policy: policy, state: state) catch { _ => 40, };
+    return r + state.Get().Hit.Load(LoadOrder.Acquire);
+}
+
+

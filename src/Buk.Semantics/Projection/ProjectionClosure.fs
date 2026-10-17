@@ -1244,7 +1244,8 @@ module internal ProjectionClosure =
                                                        | DischargedContract key
                                                        | EnvironmentDischargedContract key
                                                        | CommittedContract key
-                                                       | InvokedContract key -> Some key)))
+                                                       | InvokedContract key
+                                                       | ReclaimedContract key -> Some key)))
                                         | InterfaceDeclaration shape ->
                                             shape.SelfTypeKey :: (shape.GenericParameters |> List.map snd)
                                             @ (shape.Constraints
@@ -1593,7 +1594,8 @@ module internal ProjectionClosure =
                                                         | DischargedContract key
                                                         | EnvironmentDischargedContract key
                                                         | CommittedContract key
-                                                        | InvokedContract key -> Some key))
+                                                        | InvokedContract key
+                                                        | ReclaimedContract key -> Some key))
                                                 |> List.iter addReference
 
                                                 definition.Constraints
@@ -1645,7 +1647,8 @@ module internal ProjectionClosure =
                                                     | DischargedContract key
                                                     | EnvironmentDischargedContract key
                                                     | CommittedContract key
-                                                    | InvokedContract key -> Some key))
+                                                    | InvokedContract key
+                                                    | ReclaimedContract key -> Some key))
                                             |> List.iter addReference
 
                                             for constraint' in definition.Constraints do

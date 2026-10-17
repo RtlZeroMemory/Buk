@@ -508,6 +508,16 @@ module internal MirAuthority =
                       method'.FunctionId, (method'.AccessSummary, method'.TakeFailureDispositions)) ]
             |> Map.ofList
 
+        let parameterRoles =
+            [ yield!
+                  body.Functions
+                  |> List.map (fun function' -> function'.FunctionId, function'.Parameters |> List.map _.Role)
+              yield!
+                  body.FunctionTemplates
+                  |> List.map (fun template ->
+                      template.Function.FunctionId, template.Function.Parameters |> List.map _.Role) ]
+            |> Map.ofList
+
         let directUnsafeTargets =
             body.UnsafeCalls
             |> List.groupBy fst
@@ -656,6 +666,7 @@ module internal MirAuthority =
           AuthenticatedProtocols = body.AuthenticatedProtocols
           FfiImports = body.ImportedFunctions |> List.choose ffiAuthority |> Map.ofList
           FunctionMetadata = directMetadata
+          ParameterRoles = parameterRoles
           InterfaceDefaults =
             body.Interfaces
             |> List.collect _.Methods
@@ -796,6 +807,11 @@ module internal MirAuthority =
             | Some metadata -> metadata = (function'.AccessSummary, function'.TakeFailureDispositions)
             | None -> false
 
+        // A parameter's role (an allocator destination or an ordinary value) is sealed as
+        // lowering copied it from verified HIR; a relabelled role is forged input.
+        let validParameterRoles (function': MirFunction) =
+            Map.tryFind function'.FunctionId authority.ParameterRoles = Some(function'.Parameters |> List.map _.Role)
+
         let cExports = body.CExports |> Map.ofList
 
         let validPrimitiveShape isTemplate (function': MirFunction) =
@@ -894,6 +910,7 @@ module internal MirAuthority =
                 && validRuntimeLink function'
                 && validRuntimeHostRoles function'
                 && validMetadata function'
+                && validParameterRoles function'
                 && validPrimitiveShape false function')
 
         let validTemplates =
@@ -905,6 +922,7 @@ module internal MirAuthority =
                 && validRuntimeLink template.Function
                 && validRuntimeHostRoles template.Function
                 && validMetadata template.Function
+                && validParameterRoles template.Function
                 && validPrimitiveShape true template.Function)
 
         let validImportedFunctions =
@@ -1335,6 +1353,12 @@ module internal MirAuthority =
                             (function'.AccessSummary, function'.TakeFailureDispositions)
                             metadata)
                     authority.FunctionMetadata
+            ParameterRoles =
+                instantiated.Functions
+                |> List.fold
+                    (fun roles function' ->
+                        Map.add function'.FunctionId (function'.Parameters |> List.map _.Role) roles)
+                    authority.ParameterRoles
             RuntimeHostRoles =
                 instantiated.Functions
                 |> List.fold

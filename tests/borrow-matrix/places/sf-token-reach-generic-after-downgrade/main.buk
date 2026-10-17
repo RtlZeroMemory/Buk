@@ -1,0 +1,8 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM202
+// expect-stage: producer
+// BORROW-PRECISION-SURVIVORS-001 survivor 1 negative, source-free: the capsule writes through the downgraded
+// definition.
+module Main;
+import Lib.{Holder, F};
+export func Main(): i32 { var a: [u8; 4] = [42; 4]; var b: [u8; 4] = [42; 4]; let h = Holder { Span: a.AsMutableSpan() }; let r = F[i32](1, h, change b); return i32.From(r) - 42 + i32.From(b[0]); }

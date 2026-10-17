@@ -1,0 +1,42 @@
+// corpus: fail
+// expect-error: SEM353 @ 34:5
+// T4.5: a stated contract is an upper bound and is never widened by inference; Work states a
+// result invalidation but not the reset of 'cell' its Reset call causes (DG2).
+module Main;
+
+view struct TestView
+{
+    Value: i32;
+}
+
+struct Cell
+{
+    Value: i32;
+}
+
+func Borrow(source: Cell): TestView [invalidated_by(result, reset(source))]
+{
+    return TestView { Value: source.Value };
+}
+
+func Reset(change source: Cell) [invalidated_by(source, reset(source))]
+{
+    source.Value = 42;
+}
+
+func Peek(source: Cell): TestView [invalidated_by(result, reset(source))]
+{
+    return TestView { Value: source.Value };
+}
+
+func Work(change cell: Cell): TestView [invalidated_by(result, reset(cell))]
+{
+    Reset(change cell);
+    return Peek(cell);
+}
+
+export func Main(): i32
+{
+    var cell = Cell { Value: 0 };
+    return Work(change cell).Value;
+}

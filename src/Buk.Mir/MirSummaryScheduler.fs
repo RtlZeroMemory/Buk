@@ -75,6 +75,10 @@ module internal MirSummaryScheduler =
           // The templates: one whose result depends on its type arguments leaves it
           // undescribed, and each application completes it (P3c).
           Templates: Set<FunctionId>
+          // Whether a type is a template's open value type (MirFacts.openTemplateType): a
+          // template whose result is one is inferred, so a Replace result of it can state
+          // its token's backing (BP-R175, BP-R191).
+          OpenType: TypeId -> bool
           // One inference's boundary facts: every body probe, found or absent, passes
           // `observe` with what it read (the row's contract or its whole body), and the
           // call-reading memo is that inference's own, so no reading computed for another
@@ -109,6 +113,19 @@ module internal MirSummaryScheduler =
 
     // A reading outside a component's fixed point records nothing.
     let private ignoreRead (_: RowRead) (_: FunctionId) (_: MirFunction option) = ()
+
+    // A template's symbolic types (an associated item `I.Item` and the applications over it,
+    // `Option[I.Item]`) hold whatever their substitution holds, as its type parameters do: a
+    // stored item may keep an input's backing (CRS1's Collect over claim-retaining iterators).
+    // They have no definition to read.
+    let private symbolicTypes (body: UncheckedMir) typeDefinitions =
+        body.TypeApplications
+        |> List.filter (fun application -> not application.Concrete)
+        |> List.collect (fun application ->
+            application.TypeId
+            :: (application.Arguments
+                |> List.filter (fun argument -> not (Map.containsKey argument typeDefinitions))))
+        |> Set.ofList
 
     let private relationProgram builtins (body: UncheckedMir) =
         let constantFailures = ResizeArray<Diagnostic>()
@@ -154,6 +171,9 @@ module internal MirSummaryScheduler =
         let callableRelations =
             MirFacts.callableCallRelationsFor builtins parameters.Contains typeDefinitions fixedArrays
 
+        let slotRelations =
+            MirFacts.slotCallRelationsFor builtins parameters.Contains typeDefinitions fixedArrays
+
         let catalog =
             MirRelationCatalog.catalogWithWork ignore builtins typeDefinitions fixedArrays
 
@@ -194,6 +214,7 @@ module internal MirSummaryScheduler =
                   InterfaceMethods = interfaceMethods
                   Definitions = typeDefinitions
                   CallableRelations = callableRelations
+                  SlotRelations = slotRelations
                   AllocationBacked = catalog.AllocationBackedTypes.Contains
                   CarriesBacking =
                     fun typeId ->
@@ -228,7 +249,9 @@ module internal MirSummaryScheduler =
           FixedArrays = fixedArrays
           Catalog = catalog
           RetentionHolders =
-            MirFacts.retentionHolderTypes ignore typeDefinitions fixedArrays parameters
+            symbolicTypes body typeDefinitions
+            |> Set.union parameters
+            |> MirFacts.retentionHolderTypes ignore typeDefinitions fixedArrays
             |> Set.union catalog.RelationTypes
             |> Set.union catalog.AllocationBackedTypes
             |> Set.add builtins.StringView
@@ -238,6 +261,13 @@ module internal MirSummaryScheduler =
           SubstitutionConstantRequests = fun () -> substitution.ConstantNormalizationRequests
           SubstitutionRequests = fun () -> substitution.SubstitutionRequests
           Templates = body.FunctionTemplates |> List.map _.Function.FunctionId |> Set.ofList
+          OpenType =
+            MirFacts.openTemplateType
+                parameters
+                (body.TypeApplications
+                 |> List.map (fun application -> application.TypeId, application)
+                 |> Map.ofList)
+                typeDefinitions
           Boundary = boundary
           ScopeCaptures = scopeCaptures
           Recovery = recoveryWith copy
@@ -347,7 +377,8 @@ module internal MirSummaryScheduler =
     // the type arguments) states no result fact, where a described independent result is
     // an owned one: each application completes it by the EL1 reading of its substituted
     // signature (P3c, compiler/borrow-solver.md "Generic templates"). None when inference
-    // cannot describe any other body's result. Every callee row it reads passes `observe`;
+    // cannot describe any other body's result. Its contract also states the parameter
+    // invalidation events its calls cause. Every callee row it reads passes `observe`;
     // it reads no relation of `function'` itself except through that row, which keeps a
     // recorded read the only way an iterate reaches it (ContractReads).
     let private inferContract
@@ -363,8 +394,20 @@ module internal MirSummaryScheduler =
         let resolve = callReading boundary function'
         let ownerBacking = ownerBackingReading boundary function'
 
+        // A template's type-parameter result is inferred too, but only when every return is
+        // a Replace exchange (BP-R175): inference describes only such a result and leaves
+        // any other undescribed for its applications (P3c). The structural check runs first
+        // and charges nothing, so any other open-result template (`Identity[T]`) runs no
+        // charged inference (BP-R201).
+        let typeParameterResult =
+            program.Templates.Contains function'.FunctionId
+            && program.OpenType function'.ResultType
+            && MirRelationInference.everyReturnReaches
+                (MirRelationInference.replaceExchangeToken >> Option.isSome)
+                function'
+
         let result =
-            if describesResult program function' then
+            if describesResult program function' || typeParameterResult then
                 match
                     MirRelationInference.inferWithCatalogAndOwnerBacking
                         checkWork
@@ -395,9 +438,18 @@ module internal MirSummaryScheduler =
                 resolve
                 function'
 
+        // The parameter invalidation events its calls cause (DG2, DIAG-003 item 12), read
+        // as the export check reads them, which authenticates each one.
+        let events =
+            BorrowExports.inferredEvents
+                program.Catalog
+                (callOrigins boundary function')
+                (mutableLocals function').Contains
+                function'
+
         result
         |> Option.bind (fun atoms ->
-            adoptSlot program slots function' atoms @ retained
+            adoptSlot program slots function' atoms @ retained @ events
             |> RelationDescriptor.create
             |> Result.toOption)
 
@@ -529,10 +581,13 @@ module internal MirSummaryScheduler =
         match BorrowClassifier.conservativeReading classifier sources stated resultType with
         | [] -> Ok None
         | added ->
-            stated @ BodylessReading.bodyBound (sources |> Option.defaultValue []) added
-            |> RelationDescriptor.create
-            |> Result.map Some
-            |> Result.mapError (fun _ -> "reading is not canonical")
+            match BodylessReading.bodyBound (sources |> Option.defaultValue []) added with
+            | None -> Error "reading is not canonical"
+            | Some bound ->
+                stated @ bound
+                |> RelationDescriptor.create
+                |> Result.map Some
+                |> Result.mapError (fun _ -> "reading is not canonical")
 
     // P3c, the forwarded dependency of a Copy value of parameter type: a Change input
     // whose template type is a `requires T: Copy` parameter and whose substituted type is
@@ -790,36 +845,45 @@ module internal MirSummaryScheduler =
                 |> Option.bind (RelationDescriptor.create >> Result.toOption)
 
     /// Whether a conformance member's relations refine its slot's `expected` contract in
-    /// the member's coordinates (RelationDescriptor.refinesConformance, decision CONFREF1):
-    /// allocation backing is compared, and only a transfer from an input that holds no view
-    /// is not. A generic parameter's type is not known to `classifier`, so its transfer is
-    /// compared.
-    /// An empty slot reading (a generic Self result) cannot name the Owned fact a
-    /// specialized body infers for a result that can carry a borrow (`bottom`): that fact
-    /// only adds the guarantee that the result holds none, so it refines the empty reading,
-    /// as the verifier's slot check admits it (MirContracts.invalidConformanceTarget).
-    /// A stated slot reading stays exact.
-    let private refinesContract (classifier: BorrowClassifier) (function': MirFunction) expected =
-        let actual =
-            if
-                not (RelationDescriptor.isUnspecified expected)
-                && (RelationDescriptor.relations expected).IsEmpty
-                && not (RelationDescriptor.isUnspecified function'.Relations)
-            then
-                RelationDescriptor.relations function'.Relations
-                |> List.filter (function
-                    | Owned _ -> false
-                    | _ -> true)
-                |> RelationDescriptor.create
-                |> Result.defaultValue function'.Relations
-            else
-                function'.Relations
-
-        RelationDescriptor.refinesConformance
+    /// the member's coordinates: CONFREF1's one member rule
+    /// (RelationDescriptor.refinesConformanceSlot), with the MIR verifier's classification
+    /// (MirParameterPassing.holdsNoViewType). A generic parameter's type is not known to
+    /// `classifier`, so its transfer is compared. `completed` is the slot's BA11 completion
+    /// (memberSlotContract); the published reading alone is `refinesContract`.
+    let private refinesCompleted (classifier: BorrowClassifier) (function': MirFunction) expected completed =
+        RelationDescriptor.refinesConformanceSlot
             (MirFacts.functionSignature function')
-            (BorrowClassifier.holdsNoView classifier function'.HasReceiver (function'.Parameters |> List.map _.Type))
+            function'.HasReceiver
+            (function'.Parameters |> List.map _.Type)
+            classifier.HoldsNoView
+            (BodylessReading.writableResultPlace classifier.BorrowShape function'.ResultType)
             expected
-            actual
+            completed
+            function'.Relations
+
+    let private refinesContract (classifier: BorrowClassifier) (function': MirFunction) expected =
+        refinesCompleted classifier function' expected expected
+
+    /// A member's slot contract completed at the conformance (BA11, T4.1): a slot whose
+    /// published descriptor describes no result path takes BA11's transfer reading over the
+    /// member's concrete types, in the slot's coordinates, as every caller through the slot
+    /// reads it (BorrowClassifier.instantiatedSlotReading). Refinement is exact
+    /// (RelationDescriptor.refinesConformance), so a member refines its slot when it
+    /// refines either the published or the completed contract: both are within what a
+    /// caller through the undescribed slot assumes.
+    let private memberSlotContract
+        (classifier: BorrowClassifier)
+        (method': MirInterfaceMethod)
+        (member': MirFunction)
+        published
+        =
+        BorrowClassifier.instantiatedSlotReading
+            classifier
+            method'.HasReceiver
+            method'.ParameterModes
+            (member'.Parameters |> List.map _.Type)
+            member'.ResultType
+            published
 
     // An application's function: its template's body under the application's identity and
     // relation contract (P3b's members, the verifier's and P6's binding targets read it).
@@ -2517,10 +2581,99 @@ module internal MirSummaryScheduler =
     let internal verifyRederivationWithWork checkWork builtins states body =
         checkContractsWithWork true checkWork builtins states body
 
+    /// The FN7 capsule cross-check (BP-R170) at SemanticGeneric, in every policy: an imported
+    /// capsule template's published relation contract must cover the result facts the consumer
+    /// re-derives from the shipped body (BorrowExports.statedCovers, RE1 upper bounds) under the
+    /// template's own reading or its conformance slot reading. Some names the first template
+    /// whose published contract omits a fact its body produces: an invalid imported fact (BKI253,
+    /// owner decision 9), refused before the borrow verifier, which would report it as the
+    /// consumer's own SEM358. A reading inference cannot describe leaves the template to the
+    /// verifier, which still fails closed.
+    let internal capsuleContractProblem
+        checkWork
+        builtins
+        (states: Map<FunctionId, MirContractStates>)
+        (body: UncheckedMir)
+        =
+        let imported =
+            body.FunctionTemplates
+            |> List.map _.Function
+            |> List.filter (fun function' ->
+                body.ImportedFunctionTemplateIds.Contains function'.FunctionId
+                && Map.tryFind function'.FunctionId states
+                   |> Option.exists (fun state -> state.RelationState = Explicit))
+
+        if imported.IsEmpty then
+            None
+        else
+            let program = relationProgram builtins body
+
+            let functions =
+                let templates =
+                    body.FunctionTemplates
+                    |> List.map (fun template -> template.Function.FunctionId, template.Function)
+                    |> Map.ofList
+
+                body.FunctionApplications
+                |> List.fold
+                    (fun functions application ->
+                        match Map.tryFind application.TemplateFunctionId templates with
+                        | Some template ->
+                            Map.add
+                                application.FunctionId
+                                (applicationMember template application application.Relations)
+                                functions
+                        | None -> functions)
+                    (body.Functions @ (body.FunctionTemplates |> List.map _.Function)
+                     |> List.map (fun function' -> function'.FunctionId, function')
+                     |> Map.ofList)
+
+            let slots =
+                slotContracts
+                    (body.Interfaces
+                     |> List.map (fun interface' -> interface'.InterfaceId, interface')
+                     |> Map.ofList)
+                    (body.FunctionApplications
+                     |> List.map (fun application -> application.FunctionId, application.TemplateFunctionId)
+                     |> Map.ofList)
+                    body.Conformances
+
+            let results descriptor =
+                RelationDescriptor.relations descriptor
+                |> List.filter (RelationDescriptor.isRetention >> not)
+
+            imported
+            |> List.tryPick (fun function' ->
+                let declared = results function'.Relations
+
+                let readings =
+                    [ slots; Map.empty ]
+                    |> List.map (fun slots ->
+                        inferContract ignoreRead checkWork program slots functions body.Conformances function')
+
+                let covered =
+                    function
+                    | Some inferred ->
+                        BorrowExports.statedCovers program.TypeDefinitions function' declared (results inferred)
+                    | None -> true
+
+                if readings |> List.exists covered then
+                    None
+                else
+                    let inferred =
+                        readings
+                        |> List.choose id
+                        |> List.tryHead
+                        |> Option.map results
+                        |> Option.defaultValue []
+
+                    Some
+                        $"BKI253 published relation contract of capsule template {StableKey.value function'.StableKey.Declaration} omits a fact its body produces: inferred={inferred}; declared={declared}")
+
     // Presentation reads the same canonical refinement predicate as admission.
     // Removing retention atoms isolates the result contract; it does not change
     // the admitted contract or replace any verifier policy.
-    let private contractMismatch signature holdsNoView expected actual =
+    let private contractMismatch refine signature holdsNoView writable expected actual =
         let resultOnly descriptor =
             if RelationDescriptor.isUnspecified descriptor then
                 descriptor
@@ -2535,8 +2688,18 @@ module internal MirSummaryScheduler =
             |> List.collect RelationDescriptor.places
             |> List.distinct
 
-        if not (RelationDescriptor.satisfies signature holdsNoView (resultOnly expected) (resultOnly actual)) then
-            ResultRelationMismatch(List.distinct (places actual @ places expected))
+        if
+            not (
+                RelationDescriptor.satisfiesBy
+                    refine
+                    signature
+                    holdsNoView
+                    writable
+                    (resultOnly expected)
+                    (resultOnly actual)
+            )
+        then
+            ResultRelationMismatch(places actual, places expected)
         else
             RetentionMismatch(
                 RelationDescriptor.relations actual
@@ -2555,9 +2718,12 @@ module internal MirSummaryScheduler =
         let holdsNoView =
             BorrowClassifier.holdsNoView classifier false contract.ParameterTypes
 
+        let writable =
+            BodylessReading.writableResultPlace classifier.BorrowShape contract.ResultType
+
         let mismatch =
             if not (CallableContract.admits classifier contract relations) then
-                if RelationDescriptor.satisfies signature holdsNoView expected relations then
+                if RelationDescriptor.satisfies signature holdsNoView writable expected relations then
                     UninhabitableCallable(
                         RelationDescriptor.relations contract.Relations
                         |> List.choose (function
@@ -2565,7 +2731,7 @@ module internal MirSummaryScheduler =
                             | _ -> None)
                     )
                 else
-                    contractMismatch signature holdsNoView expected relations
+                    contractMismatch RelationDescriptor.refines signature holdsNoView writable expected relations
             else
                 let access = AccessSummary.closureParametersAsEnvironment captureCount access
 
@@ -2583,6 +2749,9 @@ module internal MirSummaryScheduler =
 
         let holdsNoView =
             BorrowClassifier.holdsNoView classifier member'.HasReceiver (member'.Parameters |> List.map _.Type)
+
+        let writable =
+            BodylessReading.writableResultPlace classifier.BorrowShape member'.ResultType
 
         let covers (broader: BoundaryPlace) (narrower: BoundaryPlace) =
             broader.Root = narrower.Root
@@ -2611,9 +2780,16 @@ module internal MirSummaryScheduler =
                     | unstated -> Some(BackingMismatch(target, unstated))
                 | _ -> None)
 
+        // A member is admitted by conformance refinement (CONFREF1), so its presentation reads
+        // that mode, with allocation backing set apart, never the callable-type mode.
+        let shape = RelationDescriptor.refinesExact
+
         match unstatedBacking () with
-        | Some mismatch when RelationDescriptor.satisfies signature holdsNoView expected member'.Relations -> mismatch
-        | _ -> contractMismatch signature holdsNoView expected member'.Relations
+        | Some mismatch when
+            RelationDescriptor.satisfiesBy shape signature holdsNoView writable expected member'.Relations
+            ->
+            mismatch
+        | _ -> contractMismatch shape signature holdsNoView writable expected member'.Relations
 
     let private witness target captures contract mismatch =
         { Mismatch = mismatch
@@ -2637,9 +2813,16 @@ module internal MirSummaryScheduler =
                 |> List.tryFind (fun imported -> imported.FunctionId = target)
                 |> Option.map (fun imported -> imported.Relations, imported.AccessSummary))
 
-        // Use precisely the verifier's callable classifier and existing admission predicates.
+        // The verifier's callable classifier and admission predicates, with the body's type
+        // parameters marked: a result shape that holds one is unknown before substitution,
+        // so FN3 class A's upper bound is not applied to it and the coercion keeps the
+        // fact-count refinement here, located, instead of an instance's verifier failure.
         let classifier =
-            MirParameterPassing.borrowClassifier builtins.StringView (fun _ -> false) typeDefinitions fixedArrays
+            MirParameterPassing.borrowClassifier
+                builtins.StringView
+                (MirFacts.typeParameters body).Contains
+                typeDefinitions
+                fixedArrays
 
         let accessesRefined (contract: CallableContract) captureCount access =
             (AccessSummary.accesses contract.AccessSummary).IsEmpty
@@ -2724,14 +2907,22 @@ module internal MirSummaryScheduler =
                         interfaceId = conformance.InterfaceId
                         && method'.DefaultImplementation <> Some located
                         ->
-                        MirContracts.effectiveMethodRelations conformance.AssociatedRelations method'
-                        |> Option.bind (fun expected ->
+                        let inMemberForm expected =
                             if method'.HasReceiver && not member'.HasReceiver then
                                 RelationDescriptor.receiverAsFirstParameter expected |> Result.toOption
                             else
-                                Some expected)
-                        |> Option.filter (fun expected -> not (refinesContract program.Classifier member' expected))
-                        |> Option.map (memberMismatch program.Classifier member')
+                                Some expected
+
+                        MirContracts.effectiveMethodRelations conformance.AssociatedRelations method'
+                        |> Option.bind (fun published ->
+                            Option.map2
+                                (fun expected completed -> expected, completed)
+                                (inMemberForm published)
+                                (inMemberForm (memberSlotContract program.Classifier method' member' published)))
+                        |> Option.filter (fun (expected, completed) ->
+                            not (refinesContract program.Classifier member' expected)
+                            && not (refinesCompleted program.Classifier member' expected completed))
+                        |> Option.map (fst >> memberMismatch program.Classifier member')
                         |> Option.orElseWith (fun () ->
                             if
                                 not (AccessSummary.accesses method'.AccessSummary).IsEmpty

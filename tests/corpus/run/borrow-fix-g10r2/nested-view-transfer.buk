@@ -1,0 +1,9 @@
+// corpus: run
+// expect-exit: 42
+// BA11 (BORROW-PRECISION-001 T4.1): the default implementation's Take input reads as a transfer, so it refines the slot (was SEM356). Twins: fail/borrow-precision/ba11-g10r2-*.
+// deps: Std.Kernel, Std.Memory
+module Main;
+interface Wrap { func Make(self, take value: Box[List[Span[u8]]]): Box[List[Span[u8]]] { return value; } }
+struct P { Tag: u8; }
+conform P to Wrap {}
+export func Main(): i32 { return 42; }

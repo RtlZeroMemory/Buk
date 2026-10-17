@@ -1,6 +1,6 @@
 // deps: Std.Kernel
-// expect-verdict: reject SEM351
-// Mirror of the corpus case tests/corpus/fail/control/fallible-take-mutable-alias-aggregate-token.buk.
+// expect-verdict: reject SEM174
+// Mirror of the corpus case tests/corpus/fail/control/fallible-take-mutable-alias-aggregate-token.buk. Since the BP-R61 closeout (OWNERSHIP) the retention rule rejects it first (SEM174).
 // Soundness integration (BP-R85): the Keep3 shape of run/control/fallible-take-mutable-alias-open-row
 // (FALLIBLE-JOIN-DISPOSITION-001's BP-R61 open row), split out because SCRATCH-CLAIM-CONTAINER-ESCAPE-001
 // rejects it fail-closed: a write token inside a taken aggregate (VH) is not visible to the callee,

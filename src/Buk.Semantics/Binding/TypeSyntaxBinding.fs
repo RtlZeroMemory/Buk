@@ -786,11 +786,7 @@ module internal TypeSyntaxBinding =
             let lendsWrite root =
                 parameterType root |> Option.exists mayLendWrite
 
-            let sourceLends (place: BoundaryPlace) =
-                not place.Path.IsEmpty
-                || (match place.Root with
-                    | ParameterRoot index -> parameterTypes |> List.tryItem index |> Option.forall (isCopyScalar >> not)
-                    | _ -> true)
+            let sourceLends = SignatureBinding.sourceLends isCopyScalar parameterTypes
 
             SignatureBinding.bindFunctionRelations
                 None

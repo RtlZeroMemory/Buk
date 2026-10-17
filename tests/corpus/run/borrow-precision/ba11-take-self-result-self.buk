@@ -1,0 +1,16 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// BA11 (T4.1): a `take self` slot whose result is Self is read only at the conformance;
+// the member returning self refines BA11's transfer (was SEM356).
+module Main;
+interface Rewrap { func Again(take self): Self; }
+struct Holder { S: Span[u8]; }
+conform Holder to Rewrap { func Again(take self): Holder { return self; } }
+func Go[H](take h: H): H requires H: Rewrap { return h.Again(); }
+export func Main(): i32
+{
+    let a: [u8; 2] = [42; 2];
+    let h = Go(take Holder { S: a.AsSpan() });
+    return i32.From(h.S[0]);
+}

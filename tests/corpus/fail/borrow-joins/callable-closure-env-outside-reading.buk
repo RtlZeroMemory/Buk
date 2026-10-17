@@ -1,0 +1,11 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM359 @ 11:89
+// BORROW-PRECISION-001 T4.3 boundary-join gate (FN3 stage 1; record
+// roadmap/assessments/borrow-precision-001/joins-gate.md): class A twin (rev-a a01): a closure
+// returning a captured view against a stated .SharedFrom(values) callable type. The environment is
+// outside the ceiling, so it stays SEM359 under A.
+module Main;
+type Echo = func(values: Span[i32]): Span[i32] [relation result = .SharedFrom(values)];
+func First(s: Span[i32]): i32 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+export func Main(): i32 { var x = [42]; let sp = x.AsSpan(); let y = [1]; let f: Echo = |v| sp; let r = f(y.AsSpan()); x[0] = 7; return First(r); }

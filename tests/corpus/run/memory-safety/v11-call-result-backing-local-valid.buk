@@ -1,0 +1,46 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// v11 local form (census precision/v11-call-result-backing-loan; BP-R22 owned-method-result-return): a call result
+// that holds no view, backed by a local that is no parameter (`source.One()`), lives in the
+// source's allocations, not in its storage, so returning it past the local is sound: the claim's
+// Shared lives in the caller's storage. Before: SEM351 "outlives 'source'". Unsafe twin:
+// fail/memory-safety/v11-call-result-backing-local-scratch (the Shared in a scratch region).
+module Main;
+import Std.Kernel.{Discharge};
+struct State { Value: i32; }
+@must_drop struct Resource
+{
+    State: Shared[State];
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap] { self.State.Release(); return; }
+}
+enum ResourcePolicy { Active }
+conform ResourcePolicy to Discharge[Resource]
+{
+    func Discharge(take value: Resource) [noalloc, no_panic, no_trap] { value.Close(); return; }
+}
+struct Resources
+{
+    Remaining: i32;
+    State: Shared[State];
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap] { self.State.Release(); return; }
+    func Create(take state: Shared[State]): Resources { return Resources { Remaining: 2, State: take state }; }
+    func Next(change self): Option[Resource]
+    {
+        if self.Remaining <= 0 { return .None; }
+        self.Remaining = self.Remaining - 1;
+        return .Some(Resource { State: self.State.Retain() });
+    }
+    func One(change self): Resource { return Resource { State: self.State.Retain() }; }
+}
+func First(in storage: Allocator): Resource fails AllocError
+{
+    use state = try Shared[State].Create(State { Value: 40 });
+    use source = Resources.Create(take state.Retain());
+    return source.One();
+}
+export func Main(in storage: Allocator): i32
+{
+    use item = First() catch { _ => trap, };
+    return item.State.Get().Value + 2;
+}

@@ -1,0 +1,44 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// Mirror of the corpus case tests/corpus/run/memory-safety/scratch-claim-container-token-buffer-unstored-valid.buk.
+// C33 round 4, r3b: census row residual/token-referent-buffer-backing (BP-R82). Sound: the span's list
+// buffer is in `temp`, its elements' Shared values live in outer storage, and Peek2 never writes a,
+// so a keeps nothing (CLOSEOUT-C callee write fact); a callee that does move contents into a still
+// retains the whole referent backing (a loan names the region, not the allocation, BP-R82). Native 42
+// and oracle-build 42; the unsafe twin is fail/memory-safety/scratch-claim-container-token-two-token-swap.
+module Main;
+import Std.Kernel.{Discharge};
+struct State { Value: i32; }
+@must_drop struct Resource
+{
+    State: Shared[State];
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap] { self.State.Release(); return; }
+}
+enum ResourcePolicy { Active }
+conform ResourcePolicy to Discharge[Resource]
+{
+    func Discharge(take value: Resource) [noalloc, no_panic, no_trap] { value.Close(); return; }
+}
+func Peek2(a: MutView[Resource], b: MutableSpan[Resource]): i32 { return i32.Truncate(b.Count()); }
+func Run(using policy: ResourcePolicy, in storage: Allocator): i32 fails AllocError
+{
+    use s = try Shared[State].Create(State { Value: 40 });
+    use ys = try List[Resource].Create(1, discharge: policy);
+    ys.AddReserved(Resource { State: s.Retain() });
+    var n = 0;
+    scratch 256 as temp
+    {
+        use local = try Shared[State].Create(State { Value: 2 });
+        use xs = try List[Resource].Create(1, discharge: policy, in: temp);
+        xs.AddReserved(Resource { State: local.Retain() });
+        let xspan = xs.AsMutableSpan();
+        let yspan = ys.AsMutableSpan();
+        match yspan.GetMutChecked(0)
+        {
+            .None => {},
+            .Some(a) => { n = Peek2(a, xspan) + 1; },
+        };
+    }
+    return s.Get().Value + n;
+}
+export func Main(in storage: Allocator): i32 { let policy = ResourcePolicy.Active; return Run(policy: policy) catch { _ => 0, }; }

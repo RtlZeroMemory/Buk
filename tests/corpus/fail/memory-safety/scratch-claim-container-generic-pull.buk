@@ -1,6 +1,7 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM351 @ 40:26
+// expect-error: SEM351 @ 57:9
+// Decision CRS1: the callee may retain the Change input's allocation backing, so the escape is caught where the scratch-backed value leaves its region in the caller (PastScratchRegion).
 // C33 neighbour: a user generic helper (CollectStep's shape) specialized to the claim iterator moves
 // Next's item into its other Change input: rejected at the instantiated store (BA8).
 module Main;

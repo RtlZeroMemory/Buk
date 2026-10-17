@@ -1,0 +1,12 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// FN3 stage 2 implemented (BORROW-PRECISION-001 T4.4, BP-R114): accepted; runs 42 natively and under the oracle.
+module Main;
+func Byte(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Head8(s: Span[u8]): i32 { return i32.From(Byte(s)); }
+view struct Pair { A: Span[u8]; B: MutableSpan[u8]; }
+opaque P: Pair;
+struct Impl { Arr: [u8; 2]; }
+func Make(change s: Impl, a: Span[u8]): P { return P { Value: Pair { A: a, B: s.Arr.AsMutableSpan() } }; }
+export func Main(): i32 { var x: [u8; 2] = [42; 2]; var i = Impl { Arr: [1; 2] }; let p = Make(change i, x.AsSpan()); return Head8(p.Value.A); }

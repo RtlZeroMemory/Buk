@@ -1,0 +1,19 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// BP-R202 valid twin of g10b/sf-nongeneric-replace-leak-escape: the list and its element live in `storage`,
+// so the moved-out owner outlives the scratch region.
+module Main;
+import Lib.{Leak};
+export func Main(in storage: Allocator): i32
+{
+    var keep = List[Box[i32]].Create(1, in: storage) catch { _ => trap, };
+    scratch 256 as temp
+    {
+        var xs = List[Box[i32]].Create(1, in: storage) catch { _ => trap, };
+        xs.AddReserved(Box[i32].Create(1, in: storage) catch { _ => trap, });
+        let e = Box[i32].Create(40, in: storage) catch { _ => trap, };
+        var h = xs.AsMutableSpan(); let a = match h.GetMutChecked(0) { .Some(x) => x, .None => trap, }; keep.AddReserved(Leak(a, take e));
+    }
+    let s = keep.AsSpan();
+    return s[0].Get() + 41;
+}

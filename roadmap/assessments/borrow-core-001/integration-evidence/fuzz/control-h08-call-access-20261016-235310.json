@@ -1,0 +1,33 @@
+{
+  "schemaVersion": "buk.fuzz-record.v1",
+  "command": "pwsh ./tools/buk.ps1 fuzz -Control h08-call-access -Seed 1 -Cases 1 -Seconds 600",
+  "head": "cd0eea0a5c2cb311198482b7fe56d3d83f367f78",
+  "tree": "4601ba2083ff600628f8428d02c6f70b6a25e2e5",
+  "trackedContentDigest": "785ee5108bb593d00397cb5ab4c342151982e01d4412bbdc31cf77a8a609aede",
+  "startedUtc": "2026-10-16T23:53:20.3978622Z",
+  "budgets": {
+    "seed": 1,
+    "cases": 1,
+    "seconds": 600
+  },
+  "control": {
+    "name": "h08-call-access",
+    "kind": "test",
+    "removes": "the callable call's summary/mode application (BorrowAccesses.addCallableAccesses), the H-08 runtime-oracle control (i)",
+    "image": {
+      "patch": "tests/fuzz/controls/h08-call-access.patch",
+      "patchSha256": "aff806b4eccac877ab3228106c76ebcc37a18e6c850178e92881297a990461d6",
+      "sourceTree": "4601ba2083ff600628f8428d02c6f70b6a25e2e5",
+      "directory": "F:\\Buk-worktrees\\borrow-core-integration-001\\.buk\\fuzz\\images\\h08-call-access-205c30bf45c4aee8",
+      "compiler": "F:\\Buk-worktrees\\borrow-core-integration-001\\.buk\\fuzz\\images\\h08-call-access-205c30bf45c4aee8\\src\\Buk.Compiler\\bin\\Release\\net10.0\\win-x64\\bukc-host.exe",
+      "compilerSha256": "f4e92359320c6901c8529bb6a8ab50dc6b7923ab6ce4e54dedfa02b1a10b3f4d",
+      "testAssemblySha256": "7438ceb5d5cb93ad3c3c34a0dfdf30c9c8197b74e9624628d6022a10eed93f71"
+    }
+  },
+  "production": {
+    "filter": "FullyQualifiedName~RuntimeOracleTests.H08 production sibling rejects and isolated control image exposes stale resize",
+    "passed": true
+  },
+  "verdict": "detected",
+  "finishedUtc": "2026-10-17T00:00:47.9261534Z"
+}

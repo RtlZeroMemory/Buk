@@ -1,0 +1,11 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM358 @ 9:5
+// FN2 twin: after a first Replace the token's referent no longer holds its entry payload,
+// so a second Replace cannot claim prior_backed_by(result, slot).
+module Main;
+func Swap(change slot: MutView[Span[u8]], next: Span[u8], empty: Span[u8]): Span[u8] [prior_backed_by(result, slot), backed_by(slot, next, empty)] {
+    let ignored = slot.Replace(next);
+    return slot.Replace(empty);
+}
+export func Main(): i32 { return 42; }
