@@ -219,31 +219,22 @@ export func Main(in storage: Allocator): i32 {
         | Error failure -> failwithf "unexpected artifact-only Box failure: %A" failure
         | Ok _ -> failwith "artifact-only Box payload lost its backing lifetime"
 
-    // BORROW-PRECISION-REPAIRS-001 R1 (RR-15): a generic Pull published by a library and
-    // instantiated by the consumer at its StableShared Cursor. The item is a shared borrow of
-    // the iterator, read through the conformance's associated relation, in the source build and
-    // in the source-free consumer compile; a write of the array the item views before the read
-    // stays SEM202 there.
+    // BORROW-PRECISION-REPAIRS-001 R1 (RR-15): a library publishes a Cursor whose Iterator
+    // conformance states `.StableShared`; the consumer's generic Pull instantiated at it reads
+    // that associated relation from the interface, so the item is a shared borrow of the
+    // iterator, in the source build and in the source-free consumer compile; a write of the array
+    // the item views before the read stays SEM202 there. (A generic Pull published by the library
+    // and instantiated at a consumer type fails before this repair, as BP-R28's
+    // consumer-generic-step ABI002 row records.)
     [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Native"); Trait("Category", "Projection")>]
-    member _.``artifact-only generic Pull reads the conformance's associated relation and rejects a live write``() =
+    member _.``artifact-only conformance associated relation reaches a generic Pull and rejects a live write``() =
         let consumer =
             """module Main;
 import Std.Kernel.{Iterator};
-import Iters.Api.{Pull};
-struct Cursor
+import Iters.Api.{Cursor};
+func Pull[I](change it: I): Option[I.Item] fails I.Error requires I: Iterator
 {
-    Items: Span[u8];
-    Left: i32;
-    func Next(change self): Option[Span[u8]]
-    {
-        if self.Left <= 0 { return .None; }
-        self.Left = self.Left - 1;
-        return .Some(self.Items);
-    }
-}
-conform Cursor to Iterator
-{
-    relation ItemRelation = .StableShared;
+    return try await I.Next(change it);
 }
 func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
 export func Main(): i32
@@ -262,7 +253,24 @@ export func Main(): i32
 
         File.WriteAllText(
             Path.Combine(library, "src", "api.buk"),
-            "module Iters.Api; import Std.Kernel.{Iterator}; export func Pull[I](change it: I): Option[I.Item] fails I.Error requires I: Iterator { return try await I.Next(change it); }"
+            """module Iters.Api;
+import Std.Kernel.{Iterator};
+export struct Cursor
+{
+    Items: Span[u8];
+    Left: i32;
+    export func Next(change self): Option[Span[u8]]
+    {
+        if self.Left <= 0 { return .None; }
+        self.Left = self.Left - 1;
+        return .Some(self.Items);
+    }
+}
+conform Cursor to Iterator
+{
+    relation ItemRelation = .StableShared;
+}
+"""
         )
 
         File.WriteAllText(
@@ -328,6 +336,7 @@ export func Main(): i32
         let consumer =
             """module Main;
 import Chain.Api.{Cell, See, A0M0, A1M0, Wrap, Total};
+import Std.Memory.{BoundsError};
 func Run(x: Span[u32], in storage: Allocator): u32 {
     var l = List[u32].Create(4) catch { _ => panic, };
     l.AddReserved(1);

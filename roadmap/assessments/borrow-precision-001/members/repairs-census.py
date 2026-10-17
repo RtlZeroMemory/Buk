@@ -105,8 +105,9 @@ def adjudicate(key, verdict, reason, refs=None, twins=None, impact='none'):
         if ref not in row['caseRefs']:
             row['caseRefs'].append(ref)
     for twin in twins or []:
-        if all(existing['caseId'] != twin['caseId'] for existing in row['unsafeTwinRefs']):
-            row['unsafeTwinRefs'].append(twin)
+        twin = dict(twin, mechanism=TRIGGER)
+        row['unsafeTwinRefs'] = [existing for existing in row['unsafeTwinRefs'] if existing['caseId'] != twin['caseId']]
+        row['unsafeTwinRefs'].append(twin)
     report.append('adjudicated ' + key)
 
 
@@ -205,6 +206,34 @@ if RES_KEY not in rows:
                           'reviewEvidence': None},
         'historicalObservations': []})
     report.append('added ' + RES_KEY)
+
+# New case pins (every caseRef and unsafe twin of the rows above must be a census case).
+known = {case['id'] for case in census['cases']}
+wanted = sorted({ref for row in census['rows'] if row['owner'] == TRIGGER for ref in row['caseRefs']}
+                | {twin['caseId'] for row in census['rows'] if row['owner'] == TRIGGER for twin in row['unsafeTwinRefs']})
+new_paths = [path for path in wanted if path not in known and os.path.exists(path)]
+if new_paths:
+    with open('.buk/repairs-census/new-paths.json', 'w', encoding='utf-8') as handle:
+        json.dump(new_paths, handle)
+    subprocess.run(['pwsh', '-NoProfile', '-Command',
+                    'pwsh ./tools/borrow-matrix.ps1 census -Path ' + new_paths[0]
+                    + ' -CensusPaths .buk/repairs-census/new-paths.json'
+                    + ' -Output .buk/repairs-census/new-projection.json'],
+                   check=True, capture_output=True)
+    with open('.buk/repairs-census/new-projection.json', encoding='utf-8-sig') as handle:
+        fresh_cases = {case['id']: case for case in json.load(handle)['cases']}
+    for path in new_paths:
+        fresh = fresh_cases[path]
+        if fresh['kind'] == 'file' and path.startswith('tests/corpus/'):
+            command = ('pwsh ./tools/buk.ps1 test -Filter "Category=Corpus&DisplayName~'
+                       + os.path.basename(path)[:-4][:30] + '"')
+        else:
+            command = 'pwsh ./tools/borrow-matrix.ps1 snapshot -Path ' + path + ' -Output .buk/repairs-census/replay'
+        census['cases'].append({
+            'id': path, 'kind': fresh['kind'], 'path': path, 'variant': 'retained',
+            'inputSha256': fresh['inputSha256'], 'sourceSha256': fresh['sourceSha256'], 'header': fresh['header'],
+            'reproductionCommand': command, 'route': 'source', 'execution': None})
+        report.append('new case ' + path)
 
 accounting = census['provisionalAccounting']
 accounting['sourceRows'] = len(census['rows'])

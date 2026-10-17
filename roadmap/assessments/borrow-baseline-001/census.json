@@ -167,7 +167,7 @@
     },
     {
       "path": "tests/Buk.Tests/BorrowRelationNativeTests.fs",
-      "sha256": "aaee1d3ea080a343d13923358b65b4ef3a8ef29ce099784a4c1e7f86907b636e"
+      "sha256": "8c3f3b2b3e07adaf25f6f6eb85e091203b7a6f11b8764881d9c868e49eff40f4"
     },
     {
       "path": "tests/Buk.Tests/GeneratedNameTests.fs",
@@ -3182,8 +3182,8 @@
       "kind": "test-method",
       "path": "tests/Buk.Tests/BorrowRelationNativeTests.fs",
       "variant": "concrete view exchange returns old backing separately from incoming retention (mutateOld=false)",
-      "inputSha256": "aaee1d3ea080a343d13923358b65b4ef3a8ef29ce099784a4c1e7f86907b636e",
-      "sourceSha256": "aaee1d3ea080a343d13923358b65b4ef3a8ef29ce099784a4c1e7f86907b636e",
+      "inputSha256": "8c3f3b2b3e07adaf25f6f6eb85e091203b7a6f11b8764881d9c868e49eff40f4",
+      "sourceSha256": "8c3f3b2b3e07adaf25f6f6eb85e091203b7a6f11b8764881d9c868e49eff40f4",
       "header": null,
       "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~BorrowRelationNativeTests.concrete view exchange returns old backing separately from incoming retention\"",
       "route": "native",
@@ -10370,6 +10370,316 @@
         "problems": []
       },
       "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~t212b-slot-described-scratch-l\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "roadmap/assessments/borrow-precision-001/members/repairs-probes/r4-wrap-outer-list-valid.buk",
+      "kind": "file",
+      "path": "roadmap/assessments/borrow-precision-001/members/repairs-probes/r4-wrap-outer-list-valid.buk",
+      "variant": "retained",
+      "inputSha256": "b0947ae043904955a8337cc456b9be6fa029fe49d11147b414046c7ab76c014c",
+      "sourceSha256": "019d6846443fb1c4ceb3dd926ed9c8ee3df1bee4790f809f0aa553d04a288ba7",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Memory"
+        ],
+        "verdict": {
+          "kind": "verdict",
+          "reject": null,
+          "accept": 42,
+          "reason": null
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path roadmap/assessments/borrow-precision-001/members/repairs-probes/r4-wrap-outer-list-valid.buk -Output .buk/repairs-census/replay",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-fix-g10b2/g10b2-overwritten-in-loop-escapes.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-fix-g10b2/g10b2-overwritten-in-loop-escapes.buk",
+      "variant": "retained",
+      "inputSha256": "92b937a71c4244475ddd43013dec29c624b7c1bff2452ac23e4a6090d0c66943",
+      "sourceSha256": "623f6e86d9e28e1159e63429106ce130ca50c4f807ae0d52e3cb7ec355945c53",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~g10b2-overwritten-in-loop-esca\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-fix-g10b2/g10b2-overwritten-one-branch-escapes.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-fix-g10b2/g10b2-overwritten-one-branch-escapes.buk",
+      "variant": "retained",
+      "inputSha256": "520b73cf4d3b30e81271ea9f42c535dafe7be134a977a8be3268e637c8e90780",
+      "sourceSha256": "bcb0ceaa4bc89937a7a27c0eb9a11bf8e169a58f67c41e272797c143b25d0589",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~g10b2-overwritten-one-branch-e\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-fix-g2b2/rr15b-change-cursor-while-item.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-fix-g2b2/rr15b-change-cursor-while-item.buk",
+      "variant": "retained",
+      "inputSha256": "18c1257b814b1dec3d4e89f3b7b5d03b33bcb557fced78251ee78b5c1f711b28",
+      "sourceSha256": "65ba6e441b500f49ad87d04040fe6e9e20e3480b5b9b958b5c8d1f65bc6b795f",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~rr15b-change-cursor-while-item\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-fix-g2b2/rr15d-write-before-read.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-fix-g2b2/rr15d-write-before-read.buk",
+      "variant": "retained",
+      "inputSha256": "279feb8935219f461aa2c22be89dc29237ce21f8269e47db50f0c8e8834a70cc",
+      "sourceSha256": "e002e298da1a287fd9b7631425a4eb4e0c7b92c0ea039d526acd12fadcf7b0ec",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~rr15d-write-before-read\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-precision/r3-plus-chain-view-returned-past-source.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-precision/r3-plus-chain-view-returned-past-source.buk",
+      "variant": "retained",
+      "inputSha256": "947ab4b0ecd72205b5b121be13807120714ea26c1eac69111612fea3e44b805e",
+      "sourceSha256": "0ad3bf09650bd6405afdce5348cf0f1d3899af03dc9f7a18d78aef697b689feb",
+      "header": {
+        "stage": null,
+        "deps": [],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~r3-plus-chain-view-returned-pa\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-precision/r3-plus-chain-view-stored-past-source.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-precision/r3-plus-chain-view-stored-past-source.buk",
+      "variant": "retained",
+      "inputSha256": "d85b1d12565eaffa7d6597ea63fc72efdf952d47757fb4579f009d22100f9b07",
+      "sourceSha256": "87ed400671378c67899e875f6dc472a292ddccaf27e2dea69aa1d4b3bba5d212",
+      "header": {
+        "stage": null,
+        "deps": [],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~r3-plus-chain-view-stored-past\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-fix-g10b2/g10b2-overwritten-in-block-nopanic-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-fix-g10b2/g10b2-overwritten-in-block-nopanic-valid.buk",
+      "variant": "retained",
+      "inputSha256": "523bba9cb78482b9572155ea587ad4554f463680a1f53db8378103085c2efac5",
+      "sourceSha256": "42d6ac8faaabae4e161a4ef01939528d4377c25fab5d8af68ed27348a2daab11",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~g10b2-overwritten-in-block-nop\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-fix-g10b2/g10b2-overwritten-read-before-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-fix-g10b2/g10b2-overwritten-read-before-valid.buk",
+      "variant": "retained",
+      "inputSha256": "b032b1f95ba12fe29a71d3ec0b3227b075c1114ecf261e8c0e5e874db077fce9",
+      "sourceSha256": "a57c0346161509ceaf095b3f0200440f99b064c65bc45301172a3d0e3bd44ac8",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~g10b2-overwritten-read-before-\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-fix-g2b2/rr15b-generic-iterator-pull.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-fix-g2b2/rr15b-generic-iterator-pull.buk",
+      "variant": "retained",
+      "inputSha256": "aa429de69a8be76b2bd73ec3142cfaaf40ccd0664bb8de455c34e1f71c9915db",
+      "sourceSha256": "aed478660eed3246a87e08decfdadd230077d2e5f7175fee91f9bcc7b545e9cd",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~rr15b-generic-iterator-pull\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-fix-g2b2/rr15d-generic-iterator-first-item.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-fix-g2b2/rr15d-generic-iterator-first-item.buk",
+      "variant": "retained",
+      "inputSha256": "e0e59257e58a2f9b3ac021169a5ec84c6d5ca03139a2fbeb95674e8a1f08980f",
+      "sourceSha256": "f9fef3aebf9557a0dfe06246d2305e011c2e5256499be51c687a16677374060b",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~rr15d-generic-iterator-first-i\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-precision/r3-plus-chain-three-terms.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-precision/r3-plus-chain-three-terms.buk",
+      "variant": "retained",
+      "inputSha256": "e88e1f4c9befd8fbef8f3a60b661ef58cb6637c8f874eb034d558a209bb3a4d6",
+      "sourceSha256": "c46d4d42d79d7a8c56ccfb49b4d74739cf54be1d6dce48f7f87154feb9b08425",
+      "header": {
+        "stage": null,
+        "deps": [],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~r3-plus-chain-three-terms\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-precision/r3-plus-chain-view-recursion.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-precision/r3-plus-chain-view-recursion.buk",
+      "variant": "retained",
+      "inputSha256": "63027f928fc9450c6fe5d352002fc958dd8c7e1210b9ce9449c6e2dcb16ba4af",
+      "sourceSha256": "d1a0c07a8def91d904a9472eedbd0a696f7aa8a93f71cd5ab9e95611e6b941f5",
+      "header": {
+        "stage": null,
+        "deps": [],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~r3-plus-chain-view-recursion\"",
       "route": "source",
       "execution": null
     }
@@ -25598,13 +25908,13 @@
       "unsafeTwinRefs": [
         {
           "caseId": "tests/corpus/fail/borrow-fix-g10b2/g10b2-overwritten-one-branch-escapes.buk",
-          "mechanism": "R2",
+          "mechanism": "BORROW-PRECISION-001 REPAIRS (BORROW-PRECISION-REPAIRS-001)",
           "distinction": "overwrite on one branch only (SEM351)",
           "reviewed": false
         },
         {
           "caseId": "tests/corpus/fail/borrow-fix-g10b2/g10b2-overwritten-in-loop-escapes.buk",
-          "mechanism": "R2",
+          "mechanism": "BORROW-PRECISION-001 REPAIRS (BORROW-PRECISION-REPAIRS-001)",
           "distinction": "overwrite in a possibly-skipped loop (SEM351)",
           "reviewed": false
         }
@@ -25784,13 +26094,13 @@
       "unsafeTwinRefs": [
         {
           "caseId": "tests/corpus/fail/borrow-fix-g2b2/rr15b-change-cursor-while-item.buk",
-          "mechanism": "R1",
+          "mechanism": "BORROW-PRECISION-001 REPAIRS (BORROW-PRECISION-REPAIRS-001)",
           "distinction": "the cursor changed while the shared item is live (SEM202)",
           "reviewed": false
         },
         {
           "caseId": "tests/corpus/fail/borrow-fix-g2b2/rr15d-write-before-read.buk",
-          "mechanism": "R1",
+          "mechanism": "BORROW-PRECISION-001 REPAIRS (BORROW-PRECISION-REPAIRS-001)",
           "distinction": "the array the item views written before the read (SEM202)",
           "reviewed": false
         }
@@ -25854,13 +26164,13 @@
       "unsafeTwinRefs": [
         {
           "caseId": "tests/corpus/fail/borrow-fix-g2b2/rr15b-change-cursor-while-item.buk",
-          "mechanism": "R1",
+          "mechanism": "BORROW-PRECISION-001 REPAIRS (BORROW-PRECISION-REPAIRS-001)",
           "distinction": "the cursor changed while the shared item is live (SEM202)",
           "reviewed": false
         },
         {
           "caseId": "tests/corpus/fail/borrow-fix-g2b2/rr15d-write-before-read.buk",
-          "mechanism": "R1",
+          "mechanism": "BORROW-PRECISION-001 REPAIRS (BORROW-PRECISION-REPAIRS-001)",
           "distinction": "the array the item views written before the read (SEM202)",
           "reviewed": false
         }
@@ -39307,13 +39617,13 @@
       "unsafeTwinRefs": [
         {
           "caseId": "tests/corpus/fail/borrow-fix-g10b2/g10b2-overwritten-one-branch-escapes.buk",
-          "mechanism": "R2",
+          "mechanism": "BORROW-PRECISION-001 REPAIRS (BORROW-PRECISION-REPAIRS-001)",
           "distinction": "overwrite on one branch only (SEM351)",
           "reviewed": false
         },
         {
           "caseId": "tests/corpus/fail/borrow-fix-g10b2/g10b2-overwritten-in-loop-escapes.buk",
-          "mechanism": "R2",
+          "mechanism": "BORROW-PRECISION-001 REPAIRS (BORROW-PRECISION-REPAIRS-001)",
           "distinction": "overwrite in a possibly-skipped loop (SEM351)",
           "reviewed": false
         }
@@ -39830,13 +40140,13 @@
       "unsafeTwinRefs": [
         {
           "caseId": "tests/corpus/fail/borrow-fix-g2b2/rr15b-change-cursor-while-item.buk",
-          "mechanism": "R1",
+          "mechanism": "BORROW-PRECISION-001 REPAIRS (BORROW-PRECISION-REPAIRS-001)",
           "distinction": "the cursor changed while the shared item is live (SEM202)",
           "reviewed": false
         },
         {
           "caseId": "tests/corpus/fail/borrow-fix-g2b2/rr15d-write-before-read.buk",
-          "mechanism": "R1",
+          "mechanism": "BORROW-PRECISION-001 REPAIRS (BORROW-PRECISION-REPAIRS-001)",
           "distinction": "the array the item views written before the read (SEM202)",
           "reviewed": false
         }
@@ -39913,13 +40223,13 @@
       "unsafeTwinRefs": [
         {
           "caseId": "tests/corpus/fail/borrow-fix-g2b2/rr15b-change-cursor-while-item.buk",
-          "mechanism": "R1",
+          "mechanism": "BORROW-PRECISION-001 REPAIRS (BORROW-PRECISION-REPAIRS-001)",
           "distinction": "the cursor changed while the shared item is live (SEM202)",
           "reviewed": false
         },
         {
           "caseId": "tests/corpus/fail/borrow-fix-g2b2/rr15d-write-before-read.buk",
-          "mechanism": "R1",
+          "mechanism": "BORROW-PRECISION-001 REPAIRS (BORROW-PRECISION-REPAIRS-001)",
           "distinction": "the array the item views written before the read (SEM202)",
           "reviewed": false
         }
@@ -45704,13 +46014,13 @@
       "unsafeTwinRefs": [
         {
           "caseId": "tests/corpus/fail/borrow-precision/r3-plus-chain-view-stored-past-source.buk",
-          "mechanism": "R3",
+          "mechanism": "BORROW-PRECISION-001 REPAIRS (BORROW-PRECISION-REPAIRS-001)",
           "distinction": "a view temporary of the chain stored into a Change parameter (SEM351)",
           "reviewed": false
         },
         {
           "caseId": "tests/corpus/fail/borrow-precision/r3-plus-chain-view-returned-past-source.buk",
-          "mechanism": "R3",
+          "mechanism": "BORROW-PRECISION-001 REPAIRS (BORROW-PRECISION-REPAIRS-001)",
           "distinction": "a view of the local cells returned (SEM351)",
           "reviewed": false
         }
@@ -48822,7 +49132,7 @@
   "provisionalAccounting": {
     "meaning": "Post-performance census counters, recomputed by the ledger test on every run (the block keeps its schema name). Counts are source rows, canonical cases and open links; they are not executed diagnoses. Every row stays open unless adjudicated, and open links may later converge through reviewed canonical reconciliation.",
     "sourceRows": 584,
-    "canonicalCases": 377,
+    "canonicalCases": 390,
     "applicableOpenSourceRows": 420,
     "linkedOpenObligationIds": 420,
     "nonCensusSourceRows": 164,
