@@ -123,3 +123,33 @@ DenseParity) in Production and under `BUK_VERIFY=shadow-assert`, `Slice=architec
   activations (keeping hostile inputs in the mutation share), and add a coverage cell for verdicts
   the disjoint-sibling rule decides. The required controls are still detected well inside budget
   (cases 456 and 744 of 10,000).
+
+## Sprint 2 final review (core-solver-evidence r1): FUZZ dispositions (FUZZ-W4)
+
+- **P1-1 (fixed).** Since `a5153a3fc` the bki-relation soak entry ran the genuine twin under a
+  control too. The control image removes the BKI201 admission on purpose, so the twin's strict
+  oracle failed the selection (`variant-5-drop-source`, `variant-28-drop-source` admitted
+  invalid) and `fuzz -Control bki-relation-boundary-admission` wrote no verdict. The twin now runs
+  only in a soak (`FuzzSoakTests.RunsGenuineTwin`: no control), so the soak oracle stays strict and
+  a control's detection is the descriptor stream's own finding. Regression: the Fuzz fact "a
+  bki-relation control run skips the genuine twin so its verdict is recorded"; the end-to-end
+  evidence is the control run CTL_BKI_4.
+- **P3-6 (fixed).** A control image's `compilerSha256` hashed the `bukc-host` apphost, which every
+  patch leaves identical. The image record now carries `outputsSha256`: the identity of every
+  `Buk.*.dll` and `bukc*` file (relative path and SHA-256) under the compiler's and the test
+  project's output directories, and `Invoke-FuzzTests` refuses a run after which it changed.
+  The image cache key gained `image = outputs-v2`, so older markers without the field are rebuilt.
+  `Test-FuzzCommand` checks that a differently patched assembly beside an identical apphost
+  changes the identity and an unrelated file does not.
+- **P3-7 (fixed).** Borrow-program findings and `completed` count generated programs (a twin
+  belongs to the program named by its `twinOf`); each finding keeps its matrix `record` index.
+  The run record carries `records` and `runSeconds` (wall time of the 4- and 1-worker runs). The
+  selection is drawn and built whole, so a detection is evidenced within the first run's wall
+  time. In program units, ctl-bp-3's detection (record 150) is program 112 of 200.
+- **P3-5 (recorded, not fixed).** (a) The borrow-program target never enforces `secondsBudget`:
+  `borrow-matrix.ps1 run` takes no time budget, so a run longer than its budget is visible only in
+  `runSeconds` (follow-up: refuse the verdict when the first run exceeds the budget; owner FUZZ /
+  lane H). (b) `matrixExits` is recorded but not used in the verdict: the matrix exits nonzero
+  whenever a case is in a failing class, which the findings already classify; a nonzero exit with
+  no finding is not yet a verdict (same follow-up). (c) `completed` counted matrix records
+  including twins, so the `incomplete` check was trivially met; it now counts programs (P3-7).
