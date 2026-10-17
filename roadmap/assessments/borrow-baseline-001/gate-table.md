@@ -89,7 +89,9 @@ tracked patch (`tests/fuzz/controls/`).
 | runtime-oracle control (i) | none | `fuzz -Control h08-call-access -Cases 1` (removes the callable call's summary and mode application) | `RuntimeOracleTests` H08: the image exits 42 without the oracle and is caught with it; the production sibling rejects | none | detected |
 
 The landing soak and control records are in `roadmap/assessments/borrow-core-001/integration-evidence/fuzz/final/`
-(head `77cfc6e42`, tree `dff48441`, the final Sprint 2 candidate; borrow-program in program units, FUZZ `db81e19b7`).
+(head `77cfc6e42`, tree `dff48441`, the Sprint 2 soak candidate; borrow-program in program units, FUZZ `db81e19b7`).
+Sprint 2 landed at `6560eba58` after BP-R201, BP-R199/BP-R203 and documents; these records carry over (the reasons are in
+`roadmap/assessments/borrow-core-001/integration-record.md`, "Final candidate evidence").
 The earlier control records in `integration-evidence/fuzz/` are from head `cd0eea0a5`, tree `4601ba20`. FUZZ's L1-L3 coverage rows (`PriorBackedBy`,
 `Reclaimed of TypeId`, the CRS1 Change-source `backed_by`) move to the Sprint 3/4 integration
 (BP-R136). F7d stays "inapplicable pending T1.8's C05 production-reachability verdict" (BP-R72).
@@ -160,6 +162,14 @@ T1.6 is complete. T2.6's time-to-failure half may start from these numbers.
 | chained-generic-2000 | ok x5 | 4388 | 4196-4525 | 351.8 / 358.8 | 6800 | 449 | BP-R10 |
 | chained-generic-4000 | crash x5 | 6760 | 6333-7179 | 540.6 / 544.3 | 10800 | 681 | BP-R10(a): time-to-failure ceiling; the C11 failure is a T2.6 exceedance |
 | chained-generic-8000 | crash x5 | 22843 | 21996-22910 | 1258.1 / 1274.7 | 34400 | 1594 | BP-R10(a): time-to-failure ceiling; the C11 failure is a T2.6 exceedance |
+
+Follow-up 2026-10-17 (BP-R204, BORROW-CORE-001 T2.6d and T2.7e): the same command on the landed `6560eba58`
+(tree `2a4e09d1`), quiet window, N 5, no processor cap, against the ceilings above. All 13 fixtures are within their time
+and memory ceilings on every run (T2.7e met). chained-generic-4000 and -8000 now end in the located `relation-points`
+capacity refusal (exit 4, T2.6b) in 6904 ms (6690-6983, peak 550.1 MiB) and 22807 ms (22754-23324, peak 1304.4 MiB),
+within 10800 and 34400 ms (T2.6d met). The ok fixtures stay within about 4% of the medians above. Results:
+`roadmap/assessments/borrow-core-001/integration-evidence/pathology/results-6560eba58.json`, with its per-fixture table in
+`pathology-timing.md` beside it.
 
 ### bsum and Rift, client one-shot route (and bsum candidate-direct)
 

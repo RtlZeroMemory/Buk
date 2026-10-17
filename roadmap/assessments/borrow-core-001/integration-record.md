@@ -283,7 +283,8 @@ source-path and published-artifact library modes, on `cd0eea0a5`:
 `numeric-policy -Strict` on `cd0eea0a5` (heavy wrapper): production mirWork **5,466,510** =
 origin/main 5,344,379 + SOLVER's ruled delta +122,131 (BP-R109) exactly; no other member merged by
 then moved it. The later soundness fixes do (solver-evidence review F3): see "Final candidate
-evidence" below (final 5,481,468).
+evidence" below. The final value, measured at `e8e4661a2` and landed unchanged at `6560eba58`, is
+5,466,796: BP-R201 removed the +14,672 the final candidate `77cfc6e42` measured (5,481,468).
 
 ### Interaction check against origin/main (BP-R38)
 
@@ -542,7 +543,8 @@ Production and `BUK_VERIFY=shadow-assert`:
     closeout-b/sf-iterator-generic-step-scratch-escape and closeout-b/sf-default-backing-token-escape
     SEM351. tv19-sf-generic-change-receiver-unused-binding left the matrix for a probe
     (`internal/var-holder-field-box-get-view-MIR070`). 0 text-only moves; no undocumented move.
-- **mirWork** (`numeric-policy -Strict`, `.buk/int2/numeric-policy-final.json`): **5,481,468**, compliant.
+- **mirWork** (`numeric-policy -Strict`, `.buk/int2/numeric-policy-final.json`): **5,481,468** on this candidate,
+  compliant. Superseded: the landed value is 5,466,796 (`e8e4661a2`, `6560eba58`; see BP-R201 below).
   Attribution: 5,466,510 (main + SOLVER, BP-R109) + 286 (EXITS BP-R160a, measured at `68af6a411`
   and again at `27057c5bb`, so BP-R160b adds 0) + 14,672 for the soundness fixes merged after
   `27057c5bb` together (CLOSEOUT-C BP-R176, EXITS BP-R179 and BP-R193, TEMPLATE BP-R187), not measured
@@ -555,6 +557,15 @@ Production and `BUK_VERIFY=shadow-assert`:
   relation-authority-liveness case 744, bki-relation-boundary-admission case 0, h08-call-access, and
   borrow-program-exclusive-write program 112 of 200 (wrong-code, within the 36 min cap), each with a
   clean production replay.
+- **Why these soaks carry over to the landed tree** (post-landing note, 2026-10-17). They ran on `77cfc6e42`.
+  The code after it changed the borrow checker in two ways only. BP-R201 runs the open-result template
+  inference only for templates whose every return is a Replace, which moves no verdict (the g10b,
+  closeout-b and total-verify matrix directories equal the final snapshot). BP-R199/BP-R203 add retentions
+  for calls inside a terminator operand, which only adds rejections. The full borrow-matrix snapshot on
+  the BP-R199 merge shows 0 moves of any kind against the final snapshot. `6560eba58` changed documents
+  and a census pin only. No fuzz target's admitted set grows, so the clean soak outcomes and the
+  detected controls still hold for the landed tree. The core-solver-evidence r3 review checked this
+  carry-over.
 
 ### BP-R201: the open-result inference only for Replace templates (integration fix)
 
@@ -596,3 +607,14 @@ Production and `BUK_VERIFY=shadow-assert`:
   stored base, the same 11 documented verdict moves, the put-valid header-only move and the same new
   TEMPLATE cells as the final-candidate compare above; against that final snapshot, 0 moves of any kind.
   The bp-r199 programs are corpus pins, not matrix cells, so their rejections show in the focused runs.
+
+### Post-landing follow-ups (recorded on BORROW-FINAL-INTEGRATION-001, 2026-10-17)
+
+- BP-R202 (core-soundness r3 P2-1, a main miscompile identical on main): a direct non-generic call returning
+  `MutView.Replace` let a temp-backed old element escape (n05, n05b, n06). EXITS-W6 fixed it after the landing in
+  `e2b644f70` (`MirRelationInference`: the access a view-free owner's recovery reaches reads as backing). The fix carries its
+  census row `soundness/view-parameter-replace-result-backing` (`members/exits-census.py`), pins `bp-r202-*` and the
+  source-free matrix pair `g10b/sf-nongeneric-replace-leak-{escape,valid}`. It reaches main with the Sprint 3-5 integration
+  (merge `c5f3c478e` there), not through this sprint's tree.
+- BP-R204: the T2.6d/T2.7e pathology timing on the landed `6560eba58` met both gates
+  (`integration-evidence/pathology/`, `members/solver.md`, gate table "Chained generics and large functions").

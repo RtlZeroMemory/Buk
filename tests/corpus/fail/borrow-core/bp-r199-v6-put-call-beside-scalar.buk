@@ -1,8 +1,8 @@
 // corpus: fail
 // deps: Std.Kernel, Std.Memory
 // expect-error: SEM351 @ 23:17
-// BP-R199 main miscompile pin (rev-repairs-1 v6-put-call-beside-scalar): a call sequenced inside a terminator operand (Put as the left operand)
-// retains its argument into a Change argument; the retention now holds whatever terminator consumes the result.
+// BP-R199 main miscompile pin (rev-repairs-1): `Put(change h, A0M0(b, a, 0)) + A0M0(a, b, 1).Value`: Put, the left operand of an addition, retains a view of c or d in h.
+// The view stored into h does not outlive h, so the call is SEM351 (main dropped the retention and read a dead view).
 module Main;
 view struct W { Value: i32; }
 struct Cell { Value: i32; }

@@ -2,8 +2,8 @@
 // deps: Std.Kernel, Std.Memory
 // expect-error: SEM202 @ 19:5
 // expect-error: SEM202 @ 19:5
-// BP-R199 main miscompile pin (rev-repairs-1 v4-const-beside-put-call): a call sequenced inside a terminator operand (a constant left operand)
-// retains its argument into a Change argument; the retention now holds whatever terminator consumes the result.
+// BP-R199 main miscompile pin (rev-repairs-1): `1 + Put(change h, A0M0(b, a, 0))`: Put, sequenced beside a constant, retains a view of c or d in h.
+// h still holds the view when the inner block ends: SEM202 is reported twice at the block, and both reports are pinned.
 module Main;
 view struct W { Value: i32; }
 struct Cell { Value: i32; }

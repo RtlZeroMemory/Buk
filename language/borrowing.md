@@ -252,10 +252,11 @@ such a contract is backed by every argument that can hold allocation backing
 (an allocation-backed value or a callable, the callable's environment included),
 whether the contract describes the result or not. A described result fact
 (`.SharedFrom(a)`, an owned result) never makes that backing exact. A
-declaration's stated contract that states a result fact is read as exact by its
-direct callers, so it must state every Take transfer and backing of an
-allocation-backed result (SEM358). A contract that states no result fact leaves
-the result to the caller default, like a missing one.
+declaration's stated contract that states a result fact other than an owned
+result is read as exact by its direct callers, so it must state every Take
+transfer and backing of an allocation-backed result (SEM358). A contract that
+states no such result fact leaves the result to the caller default, like a
+missing one.
 
 A callable type's contract is an upper bound (FN3 stage 2, class A): a value
 coerced to a callable type may borrow on fewer result paths, or on narrower

@@ -5,8 +5,29 @@
 // expect-exit: 42
 module Main;
 import Std.Kernel.{Discharge};
+
 struct State { Value: i32; }
-@must_drop struct Resource { State: Shared[State]; @cleanup func Close(take self) [noalloc, no_panic, no_trap] { self.State.Release(); return; } }
+
+@must_drop struct Resource
+{
+    State: Shared[State];
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap] { self.State.Release(); return; }
+}
+
 enum Policy { Active }
-conform Policy to Discharge[Resource] { func Discharge(take value: Resource) [noalloc, no_panic, no_trap] { value.Close(); return; } }
-export func Main(in storage: Allocator): i32 { let policy = Policy.Active; use state = Shared[State].Create(State { Value: 42 }) catch { _ => trap, }; use items = List[Resource].Create(1, discharge: policy) catch { _ => trap, }; items.AddReserved(Resource { State: state.Retain() }); use again = items.AsSpan()[0].State.Retain(); use weak = items.AsSpan()[0].State.Downgrade(); return again.Get().Value; }
+
+conform Policy to Discharge[Resource]
+{
+    func Discharge(take value: Resource) [noalloc, no_panic, no_trap] { value.Close(); return; }
+}
+
+export func Main(in storage: Allocator): i32
+{
+    let policy = Policy.Active;
+    use state = Shared[State].Create(State { Value: 42 }) catch { _ => trap, };
+    use items = List[Resource].Create(1, discharge: policy) catch { _ => trap, };
+    items.AddReserved(Resource { State: state.Retain() });
+    use again = items.AsSpan()[0].State.Retain();
+    use weak = items.AsSpan()[0].State.Downgrade();
+    return again.Get().Value;
+}

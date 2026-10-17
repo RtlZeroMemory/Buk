@@ -183,7 +183,7 @@
     },
     {
       "path": "language/borrowing.md",
-      "sha256": "ca16024c8c011940cdf49e3aee7b20298b6f7bf406c7cc0bb1128c3855153866"
+      "sha256": "299ff26c4a01337f7ac74e993dd76a501ee9312749d29d958c8f12df4236b642"
     },
     {
       "path": "language/ownership.md",
@@ -26800,8 +26800,8 @@
       "kind": "file",
       "path": "tests/corpus/fail/borrow-core/bp-r199-v10-heap-uaf-plus-put.buk",
       "variant": "retained",
-      "inputSha256": "b5e4413f614b356b24212e23562ddf65c1a950faed15472bab9f5fd348a2c595",
-      "sourceSha256": "b592565ef9c694ffe039ccd4c846f8be36140caf3d9c5d8d63e4b5d48bb17eee",
+      "inputSha256": "666bca271c58e68988f0b4c87d7db6588a4a3ca685bcbc5a787c8cec1d946f42",
+      "sourceSha256": "fb34bb520570baaf2e48ddf83fb9c9da66f015e7d420af1c238bada9ed3c6a81",
       "header": {
         "stage": null,
         "deps": [
@@ -26825,8 +26825,8 @@
       "kind": "file",
       "path": "tests/corpus/fail/borrow-core/bp-r199-v3-scalar-beside-put-direct-view.buk",
       "variant": "retained",
-      "inputSha256": "f6f24c2813987399ba8b4e0198b26c153bd216900cfc2c2e154945fe1c86d8b1",
-      "sourceSha256": "d520d02c46fe7bc28963deee1e1e68938d00b9e57946c082170cf77fae6eaf12",
+      "inputSha256": "797deed711106ba43616f1ad10644aa5412b71b12554e26e15deb0a949297f62",
+      "sourceSha256": "6690ea705bb2deeeb9bb82abe8736e77e4483bc40bf718432f68219efbeae64b",
       "header": {
         "stage": null,
         "deps": [
@@ -26850,8 +26850,8 @@
       "kind": "file",
       "path": "tests/corpus/fail/borrow-core/bp-r199-v4-const-beside-put-call.buk",
       "variant": "retained",
-      "inputSha256": "a7d8370fb348cc4db7f54f662cb14aaeaab783d26093c2aee5c372478228a510",
-      "sourceSha256": "45c4b4fcdaae99ad96b9971fda7f6d8ce036320f46addff3189cc9e846c12e66",
+      "inputSha256": "24a84063bf7d117940cb6bacae23ca9b5e51241aeb7725cacbc5f20d6a8a888d",
+      "sourceSha256": "5e2fd0a2f54eb5fb43476020af0d2ec4ec80a65a87c51c93aca9fb16343dd66c",
       "header": {
         "stage": null,
         "deps": [
@@ -26875,8 +26875,8 @@
       "kind": "file",
       "path": "tests/corpus/fail/borrow-core/bp-r199-v6-put-call-beside-scalar.buk",
       "variant": "retained",
-      "inputSha256": "b53270bee05cdebabf23db9ddcd70ece139001bad2298b32930bc40384bfbf2e",
-      "sourceSha256": "58f71c2c00da00cc0d7f2f97c64a4a28903063a4f311212020fac868b7c294e7",
+      "inputSha256": "c8959ffe6d53be187b4106c65bbc284cf9e5b034e3c44fc4f021da2ad95104a1",
+      "sourceSha256": "467f5a43db1b43616a0368daee1f4831fe4d1a78cfa2a3d9180af0166afc90a9",
       "header": {
         "stage": null,
         "deps": [
@@ -26900,8 +26900,8 @@
       "kind": "file",
       "path": "tests/corpus/fail/borrow-core/bp-r199-x1-less-put.buk",
       "variant": "retained",
-      "inputSha256": "6d43a37f6199a9cc4e380778dd3c744aa52fec48d291c129c84059268ce40764",
-      "sourceSha256": "6bc8c5ddc19756ee1442d3eeaede454bb2a66160300386761e1fa9d3ed044d47",
+      "inputSha256": "db012cc0dd1c846952d1b689080528d645d54860cfa2753190273c9c0fdd2d44",
+      "sourceSha256": "69c367b54de8d0e8bba9b8ea00bf34358c725d83e7606e54da4c468d24d3ff16",
       "header": {
         "stage": null,
         "deps": [
@@ -26925,8 +26925,8 @@
       "kind": "file",
       "path": "tests/corpus/fail/borrow-core/bp-r199-x2-if-eq-put.buk",
       "variant": "retained",
-      "inputSha256": "b6e912321eb42859fed6f08c29b2a366ca6192209696fa473ead293844359e0f",
-      "sourceSha256": "426808f2895c552b025ebd17bcb3ce4e414cbe633bf444f2dfb60c9bafcad7a2",
+      "inputSha256": "1eefc169f9cc70f1bf937f80ab700051b472839a7ac384ca7726d9e8b2ea83db",
+      "sourceSha256": "2e56de6ef4b5a37c0fa33461f25905a811947eb7abaa87b4ed36449fcf595e24",
       "header": {
         "stage": null,
         "deps": [
@@ -26950,8 +26950,8 @@
       "kind": "file",
       "path": "tests/corpus/fail/borrow-core/bp-r199-x3-and-put.buk",
       "variant": "retained",
-      "inputSha256": "ad082fdf3a91ea18b455370c01261a7cb7cdefc53b0a86a6dcc9cd5cd828dc37",
-      "sourceSha256": "9cb17c3e972bafcfe7938fc4631b9796ccb65c3f049c80b03444bc81076b053f",
+      "inputSha256": "a792ad51b1b0ba8ab073ee04e59e68d39df5161181020f5290c4f4c724d19bfa",
+      "sourceSha256": "bfef029dd8f29f622481fd10037d559ab17b41f44653aa99178a800397228076",
       "header": {
         "stage": null,
         "deps": [
@@ -26975,8 +26975,8 @@
       "kind": "file",
       "path": "tests/corpus/fail/borrow-core/bp-r199-x4-nested-arith.buk",
       "variant": "retained",
-      "inputSha256": "af96a85507aae88d49970c64c8e914bbb9cf1f89a793475e41922429035ed6e4",
-      "sourceSha256": "b6dd8948df4d6626d99c53c9d71eece3f370c03bf2455d929d6e1849e4a5805e",
+      "inputSha256": "d82f551da6da36488351ff4743a0061a87892ad915db9b12913cdc833c8ffcfe",
+      "sourceSha256": "f1de4fd8ddf315590f6ab61fee37d2ad09fb0a2b3ba589942c59d1e73eaeaee2",
       "header": {
         "stage": null,
         "deps": [
@@ -27025,8 +27025,8 @@
       "kind": "file",
       "path": "tests/corpus/run/borrow-core/bp-r199-v3-scalar-beside-put-direct-view-twin.buk",
       "variant": "retained",
-      "inputSha256": "d937bc42069b66b404a95f9c3d2a069447cba68a20d0414bb8baf5e9766f5666",
-      "sourceSha256": "4f5906622af4444718fea9304921847094116b199bb97653d103695645a2210f",
+      "inputSha256": "3a711355f9810831670c18957ff742399d8ef72741cb99cfd0cc3625714ea136",
+      "sourceSha256": "80b546454fe9860fb3a38f5b68620cef041bb24d8680183c9a2bf981a4732b6f",
       "header": {
         "stage": null,
         "deps": [
@@ -27050,8 +27050,8 @@
       "kind": "file",
       "path": "tests/corpus/run/borrow-core/bp-r199-v4-const-beside-put-call-twin.buk",
       "variant": "retained",
-      "inputSha256": "c4195bb09ff6aa9ac33b55ff091fcf4ff028b42a6498160947ffb06ba331fe65",
-      "sourceSha256": "93646442f47a440074ef2f3542448518a15cc2ae1db9121a1b82907db469e0b7",
+      "inputSha256": "66737728dfe377d74d2bb5a2e05a0df8fa34cce005ca10fd165ff567d7a019c2",
+      "sourceSha256": "771d336c9042d23389ddd2d4c63764cd82263e687c1b10f81bcc9ad49aee1153",
       "header": {
         "stage": null,
         "deps": [
@@ -27075,8 +27075,8 @@
       "kind": "file",
       "path": "tests/corpus/run/borrow-core/bp-r199-x1-less-put-twin.buk",
       "variant": "retained",
-      "inputSha256": "84be018deb53118960cd59650df4af6191dcc242ad4d117652c1627b36419bfc",
-      "sourceSha256": "d213e92d32597b985cd98582ca77cb9f42b25991f3e781eef13eebecd20beaae",
+      "inputSha256": "dd39919791592de40fc19f9d18b2a9c72a12fd013484bc2da7bea1066143b6e1",
+      "sourceSha256": "3fea754b4b20cdc2a68d57099d5704d15ca73563f0ecdd510bfaab17f2b22e53",
       "header": {
         "stage": null,
         "deps": [
@@ -27100,8 +27100,8 @@
       "kind": "file",
       "path": "tests/corpus/run/borrow-core/bp-r199-x2-if-eq-put-twin.buk",
       "variant": "retained",
-      "inputSha256": "b920c6365e266bb37b15cc970492f1d66c8889c7f48aad16095a634d7ae9f2e5",
-      "sourceSha256": "2c52c2d43c236025c54ba048cda550f13928f53986807e5cf7758e7adbd1a9a4",
+      "inputSha256": "9b3ed4a478d4663ed141a8425f812e49b9f83a23ca1e442ccd4cc8ad1558825d",
+      "sourceSha256": "3f6e18791b8535e9d59d7ee4f4f86fc93cc49259ae75d01246dea55d585f6a5f",
       "header": {
         "stage": null,
         "deps": [
@@ -27125,8 +27125,8 @@
       "kind": "file",
       "path": "tests/corpus/run/borrow-core/bp-r199-x3-and-put-twin.buk",
       "variant": "retained",
-      "inputSha256": "2a96a62b3ee31268d4757f70fdae75247bcc1a33e936a2b335033d6fa04a764e",
-      "sourceSha256": "d0b9fbf535fd35b67b8bd19a6529f78d2a88f3a8b56dd77a31ba48ac974ed667",
+      "inputSha256": "740268716ae1ff5b717fc7db212f513d3299d9b4d181554c7c99b5b55b58c96c",
+      "sourceSha256": "148900e4609e4066ef6fa0a6abd64cf028a0bac96d00808884e25cd160fb979c",
       "header": {
         "stage": null,
         "deps": [
@@ -27150,8 +27150,8 @@
       "kind": "file",
       "path": "tests/corpus/run/borrow-core/bp-r199-x4-nested-arith-twin.buk",
       "variant": "retained",
-      "inputSha256": "cf17ffd4c4c6adf96331be5c0c6eeefb69a537ea6848b61186854b26e8bf52d7",
-      "sourceSha256": "7ac8b0da6675602eaed8e17111655f5d2720d01747aa0fef63d3a07b601aa217",
+      "inputSha256": "50bd719e5a21d300adc229fc705fd25590b3a8c92d1d11eefeceb4b6cce65b6f",
+      "sourceSha256": "6a54ec548f35065f73937ece0cc26ea88280f7d8de03c1c3ebb1e2aacfc4dbb2",
       "header": {
         "stage": null,
         "deps": [
