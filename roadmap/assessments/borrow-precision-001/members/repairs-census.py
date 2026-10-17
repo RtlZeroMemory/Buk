@@ -7,7 +7,8 @@ Run from the worktree root:
    borrow-matrix census projection (`tools/borrow-matrix.ps1 census`), never by hand. A drifted file must
    be in `git diff --name-only <base>`; an observation of an old input moves to historicalObservations.
 2. Adjudicates the rows this member owns (R1 rr15b/rr15d, R2 g10b2 in-block, R3 BP-R22 plus-chain,
-   R4 generic-slot-return disagreement) and adds the carried residual of R4's neighbour.
+   R4 generic-slot-return disagreement) and R4's neighbour `repairs-residual/r4-wrap-outer-list-valid-SEM351`
+   (repaired after rev-repairs-r1 P2: BP-R167 bans carried REPAIR rows; its probe moved into the corpus).
 Rows stay `open` until the member review (gap `member-review-pending`). Idempotent.
 """
 import hashlib
@@ -35,6 +36,12 @@ changed = set(git('diff', '--name-only', base).split())
 with open(CENSUS, encoding='utf-8') as handle:
     census = json.load(handle)
 report = []
+RES_PROBE = 'roadmap/assessments/borrow-precision-001/members/repairs-probes/r4-wrap-outer-list-valid.buk'
+if not os.path.exists(RES_PROBE):
+    kept = [case for case in census['cases'] if case['id'] != RES_PROBE]
+    if len(kept) != len(census['cases']):
+        census['cases'] = kept
+        report.append('removed case ' + RES_PROBE + ' (now tests/corpus/run/borrow-precision/r4-wrap-outer-list-valid.buk)')
 
 # 1. Re-pin.
 for source in census['sourceFiles']:
@@ -163,7 +170,13 @@ adjudicate(R3_KEY, 'REPAIR', R3, refs=[RP + 'r3-plus-chain-view-recursion.buk', 
                    'distinction': 'a view temporary of the chain stored into a Change parameter (SEM351)',
                    'reviewed': False},
                   {'caseId': FP + 'r3-plus-chain-view-returned-past-source.buk', 'mechanism': 'R3',
-                   'distinction': 'a view of the local cells returned (SEM351)', 'reviewed': False}])
+                   'distinction': 'a view of the local cells returned (SEM351)', 'reviewed': False},
+                  {'caseId': FP + 'r3-plus-chain-change-source-view-live.buk', 'mechanism': 'R3',
+                   'distinction': 'the chain changes the source of a view read later in it (SEM202, rev-repairs-r1 r3u1)',
+                   'reviewed': False},
+                  {'caseId': FP + 'r3-nonscalar-projection-stored.buk', 'mechanism': 'R3',
+                   'distinction': 'a non-scalar projection of the result escapes (SEM351, rev-repairs-r1 r3u2)',
+                   'reviewed': False}])
 
 R4 = ('R4 (BP-R137, REPAIR inside today\'s contract): BorrowExports.scanLocalBacking read a BackedBy source whose '
       'argument lends nothing (an owner moved into the call, `P(take l, a)`) as callee-local storage; that backing '
@@ -178,9 +191,9 @@ if R4_KEY in rows:
 else:
     report.append('absent on this branch: ' + R4_KEY + ' (RELATIONS adds it; R4 evidence is in ' + RECORD + ')')
 
-# The R4 neighbour carried by the coordinator (BP-R141): a sound imprecision, REPAIR, owner REPAIRS.
+# The R4 neighbour, first carried by the coordinator (BP-R141), repaired after rev-repairs-r1 P2 (BP-R167).
 RES_KEY = 'repairs-residual/r4-wrap-outer-list-valid-SEM351'
-RES_PROBE = 'roadmap/assessments/borrow-precision-001/members/repairs-probes/r4-wrap-outer-list-valid.buk'
+RES_CASE = RP + 'r4-wrap-outer-list-valid.buk'
 if RES_KEY not in rows:
     census['rows'].append({
         'id': RES_KEY, 'sourceKey': RES_KEY,
@@ -189,7 +202,7 @@ if RES_KEY not in rows:
                                                   'storage and returns P(take l, a); SEM351 (outlives storage) on '
                                                   'ffe430cce and on this branch.',
                          'historicalTree': None, 'historicalDiagnosticIds': ['SEM351']},
-        'censusKind': 'false-rejection', 'rowKind': 'production', 'caseRefs': [RES_PROBE], 'historicalPins': [],
+        'censusKind': 'false-rejection', 'rowKind': 'production', 'caseRefs': [RES_CASE], 'historicalPins': [],
         'contractArgument': None, 'unsafeTwinRefs': [], 'partition': 'programme-owned', 'owner': TRIGGER,
         'mechanism': {'verdict': 'REPAIR',
                       'reason': 'Carried (BP-R141): a sound imprecision inside the current contract; the returned '
@@ -206,6 +219,38 @@ if RES_KEY not in rows:
                           'reviewEvidence': None},
         'historicalObservations': []})
     report.append('added ' + RES_KEY)
+    rows[RES_KEY] = census['rows'][-1]
+
+R4N = ("R4 neighbour (rev-repairs-r1 P2, REPAIR inside today's contract; BorrowExports and BorrowForwarding, not "
+       "relation inference: Wrap's inferred relation already states BackedBy(result.L, storage)). Two readings lost "
+       "the moved List's backing on its result path. (1) BorrowExports.authenticatesReturnedLoan matched a "
+       "relation's result path only against an aggregate's places, so a returned call `P(take l, a)` that carries "
+       "the backing as a whole value matched no path; returnedCallPaths now routes the loan through the call's "
+       "result relations to every path whose source argument holds it, and each such path must be authenticated "
+       "(fail closed when none is found). (2) BorrowForwarding.scalarBorrowedSource read the Take-moved List (a "
+       'type that carries no borrow but holds the backing loan) as an inexact scalar source; an argument the '
+       "call's relations transfer into its result (resultTransfers) is no longer one, since (1) checks that "
+       'backing. r4-wrap-outer-list-valid runs 42 natively and in an oracle build in both modes; the scratch twins '
+       'and the scratch caller stay rejected, located.')
+adjudicate(RES_KEY, 'REPAIR', R4N, refs=[RES_CASE],
+           twins=[{'caseId': FP + 'r4-wrap-outer-list-scratch-caller.buk', 'mechanism': 'R4 neighbour',
+                   'distinction': "Wrap's result built in a scratch region kept past it (SEM329)", 'reviewed': False},
+                  {'caseId': FP + 'r4-scratch-list-stored-outer.buk', 'mechanism': 'R4 neighbour',
+                   'distinction': 'a scratch-backed List moved through Wrap stored into an outer local (SEM329, r4u1)',
+                   'reviewed': False},
+                  {'caseId': FP + 'r4-scratch-list-local-then-return.buk', 'mechanism': 'R4 neighbour',
+                   'distinction': 'a scratch-backed List moved through Wrap returned from its region (SEM351, r4u2)',
+                   'reviewed': False},
+                  {'caseId': FP + 'r4-scratch-list-into-change-param.buk', 'mechanism': 'R4 neighbour',
+                   'distinction': 'a scratch-backed List moved through Wrap stored into a Change parameter (SEM351, r4u3)',
+                   'reviewed': False},
+                  {'caseId': FP + 'r4-direct-wrap-scratch-list-escapes.buk', 'mechanism': 'R4 neighbour',
+                   'distinction': 'Wrap allocates the List in its own scratch region and returns it (SEM351)',
+                   'reviewed': False}],
+           impact='constructors returning a view beside an owner allocated in the caller storage are accepted')
+residual = rows[RES_KEY]
+residual['caseRefs'] = [ref for ref in residual['caseRefs'] if ref != RES_PROBE]
+residual['applicability']['reason'] = 'Repaired by REPAIRS after rev-repairs-r1 P2 (BP-R167); open until the member recheck.'
 
 # New case pins (every caseRef and unsafe twin of the rows above must be a census case).
 known = {case['id'] for case in census['cases']}
