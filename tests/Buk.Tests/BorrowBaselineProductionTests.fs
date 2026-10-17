@@ -245,6 +245,9 @@ type BorrowBaselineProductionTests() =
         let readyFunctions =
             match ready with
             | Ok readyBody -> functions readyBody
+            // A source rejection carries its package's sources (DIAG-003 item 3); the experiment
+            // already records the source, so the row prints the diagnostics.
+            | Error(Helpers.DiagnosedIn(_, diagnostics)) -> "Rejected=" + printed "CodegenReady rejection" diagnostics
             | Error rejection -> "Rejected=" + printed "CodegenReady rejection" rejection
 
         let text =
