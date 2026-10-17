@@ -73,6 +73,25 @@ closed by `closeout-c-census.py` in this directory (re-runnable, idempotent).
   flow-sensitive alias-write fact for view-holding storage, a new mechanism; the callee keeps the
   BP-R92 fail-closed rule and the unsafe twins stay pinned.
 
+## Row-3 hardening and the sibling-part miscompile (BP-R196)
+
+- Self-review probe c1 found that the first row-3 commit `6ce3f4b7b` admitted a closure moved from
+  one held token's referent to a sibling held token (the base rejected it). The cause also hid a
+  main miscompile: the callee skipped every source rooted at the target parameter, so a sibling
+  part of a Take aggregate (a span of a scratch list, a span of a block-local, a callable) stored
+  through the token it holds was never checked (main `6383be76b`: oracle build exit 0xDDDDDDDE).
+- Fix: `BorrowForwarding.ownStoreRoot`: for a store through a token a Take aggregate holds, only
+  that token's own referent is the store's own root; the holder's other parts are inputs like any
+  other (backing retained by the caller, views and callables SEM351 at the callee). The caller keeps
+  the holder parts' backing only for non-token parts (`nonTokenParts`), and a token input's referent
+  backing (ReferentBacking) forwards no closure capture loans (`closureSources`), so a holder of
+  only tokens keeps no loan of its own token in its referent.
+- Pins: `fail/.../scratch-claim-container-token-held-sibling-{span,span-local,closure}` (SEM351 at the
+  callee) with valid twins `run/.../-held-sibling-span-read-valid`, `-held-sibling-closure-valid`,
+  `-held-scalar-field-valid` (42, oracle-clean); census row `soundness/held-token-sibling-part-store`.
+- Limit: a view or callable moved from a sibling part through the held token is SEM351 even when
+  it would outlive the referent, as for a top-level token (no contract names a token's referent).
+
 ## Evidence (rows 1, 2 and BP-R176)
 
 | Run | Result |

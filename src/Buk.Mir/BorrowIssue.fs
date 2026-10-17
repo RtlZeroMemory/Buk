@@ -685,6 +685,23 @@ module internal BorrowIssue =
         | Some _
         | None -> None
 
+    // The types of an aggregate's parts beside the write tokens it holds: the leaves of its
+    // struct, view struct and tuple fields, a token field left out (keptDependencies). A token
+    // retains no loan of its own into a referent (OD2b), so an aggregate holding only tokens
+    // keeps no allocation backing of its own.
+    let private nonTokenParts (definitions: Map<TypeId, MirTypeDefinition>) typeId =
+        let rec walk visited typeId =
+            if Set.contains typeId visited || MirParameterPassing.writeToken definitions typeId then
+                []
+            else
+                match Map.tryFind typeId definitions with
+                | Some({ Kind = MirStruct | MirViewStruct | MirTuple _ } as definition) ->
+                    definition.Fields
+                    |> List.collect (fun field -> walk (Set.add typeId visited) field.Type)
+                | _ -> [ typeId ]
+
+        walk Set.empty typeId
+
     // What a token's referent keeps of a source value (writeTokenRetentions), by what the
     // referent can hold (`views`, `backing`) and `capacity` (tokenCapacity).
     let private keptDependencies
@@ -709,7 +726,11 @@ module internal BorrowIssue =
             // also keeps those parts' allocation backing: the callee may move them into
             // the referent (ruling BP-R176). A literal names no place for the referent
             // backing to be forwarded from, so the backing is kept from its value.
-            let partsBacking = backing && (capacity value).IsNone && allocationBacked value
+            let partsBacking =
+                backing
+                && (capacity value).IsNone
+                && nonTokenParts origins.Boundary.Calls.Definitions value.Type
+                   |> List.exists (fun typeId -> allocationBacked { value with Type = typeId })
 
             [ if backing && sourceBacking then
                   RetainedDependencies.ReferentBacking

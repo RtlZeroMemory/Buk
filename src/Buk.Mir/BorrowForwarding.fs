@@ -270,7 +270,9 @@ module internal BorrowForwarding =
     // A stored value that holds closures carries the loans its captured places and
     // its copied closure-holding places carry (BA2), wherever it holds them. A
     // copy's capture loans themselves were issued again for it (collectLoans).
-    // A retention's target keeps them too (CARRIED-LOAN-CONTAINERS-001).
+    // A retention's target keeps them too (CARRIED-LOAN-CONTAINERS-001), except a token
+    // input's referent backing (ReferentBacking), which keeps no loan of the input's own
+    // (OD2b): a callable it leads to is the callee's escape (incomingDependencies).
     let private closureSources (context: ForwardingContext) =
         (context.Entries
          |> List.choose (fun (point, _, instruction, _) ->
@@ -280,6 +282,7 @@ module internal BorrowForwarding =
                  Some(point, { Root = target; Projections = [] }, value)
              | _ -> None))
         @ (context.Retentions
+           |> List.filter (fun retention -> retention.Keeps <> RetainedDependencies.ReferentBacking)
            |> List.map (fun retention -> retention.Point, retention.Target, retention.Value))
         |> List.choose (fun (point, target, value) ->
             match captureDependenciesAt context.Recovery context.Origins (Some point) value with
@@ -1260,6 +1263,21 @@ module internal BorrowForwarding =
                 && not (rebound prefix)
             | _ -> false)
 
+    // Whether a source lies in the storage a store through a token lands in, so no retention
+    // is needed for it: the target parameter's own place, except for a store through a token
+    // a Take aggregate holds (retainedHeldToken), where only that token's own referent
+    // qualifies; the holder's other parts are inputs like any other (their backing the caller
+    // retains, BP-R176; their views and callables escape).
+    let private ownStoreRoot (context: ForwardingContext) holders target (destination: Place) (source: Place) =
+        source.Root = target
+        && (destination.Root <> target
+            || not (retainedHeldToken context holders destination)
+            || (match tokenPrefixes context destination with
+                | [ length, _ ] ->
+                    source.Projections.Length >= length
+                    && List.take length source.Projections = List.take length destination.Projections
+                | _ -> false))
+
     // How a store through a write token lands (rulings BP-R46 B, BP-R89 to BP-R92). The
     // caller retains its other arguments into a top-level token parameter's referent
     // (BorrowIssue.writeTokenRetentions), so a store whose only token is that parameter, whose
@@ -1479,7 +1497,7 @@ module internal BorrowForwarding =
         let tokenInput callable origin (nested: MirValue) =
             inputRead origin nested
             |> Option.filter (fun (parameter: MirParameter, source) ->
-                parameter.LocalId <> target
+                not (ownStoreRoot context holders target destination source)
                 && holdsWriteToken context.Origins parameter.Type
                 && (callable
                     || uncoveredSource source
@@ -1531,7 +1549,7 @@ module internal BorrowForwarding =
                         else
                             parameter |> Option.map (fun parameter -> parameter, callable)
                     elif
-                        source.Root <> target
+                        not (ownStoreRoot context holders target destination source)
                         && (tokenCallable || not (capturedTogether source))
                         && not (retainedSource check target source)
                     then
@@ -1638,10 +1656,12 @@ module internal BorrowForwarding =
             closureCapturesOfThis.Contains target
             && closureCapturesOfThis.Contains source.Root
 
+        let holders = lazy (tokenHolders context)
+
         let storesIncomingBorrow =
             storedPlaces true @ storedPlaces false
             |> List.exists (fun source ->
-                source.Root <> target
+                not (ownStoreRoot context holders target destination source)
                 && not (capturedTogether source)
                 && viewPlace source
                 && not (retainedSource target source))
@@ -1810,7 +1830,9 @@ module internal BorrowForwarding =
                 if canCarryBorrow context.Recovery Set.empty argument.Type then
                     unretained check visited target throughToken destination pointId argument
                 else
-                    place [] argument |> Option.exists (fun source -> source.Root <> target))
+                    place [] argument
+                    |> Option.exists (fun source ->
+                        not (ownStoreRoot context (lazy (tokenHolders context)) target destination source)))
         | None -> false
 
     let private rejectUnretainedStore

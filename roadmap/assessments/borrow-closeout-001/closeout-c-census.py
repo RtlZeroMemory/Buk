@@ -81,6 +81,35 @@ ROWS = {
 
 with open(CENSUS, encoding='utf-8') as handle:
     census = json.load(handle)
+
+# The main miscompile CLOSEOUT-C found and fixed (BP-R196): a sibling part of a Take aggregate stored
+# through the token the aggregate holds. Its row is added once, from the template of a soundness row.
+HOLDER_ROW = 'soundness/held-token-sibling-part-store'
+HOLDER_CASES = [FAIL + 'scratch-claim-container-token-held-sibling-span.buk',
+                FAIL + 'scratch-claim-container-token-held-sibling-span-local.buk',
+                FAIL + 'scratch-claim-container-token-held-sibling-closure.buk',
+                RUN + 'scratch-claim-container-token-held-sibling-span-read-valid.buk',
+                RUN + 'scratch-claim-container-token-held-sibling-closure-valid.buk',
+                RUN + 'scratch-claim-container-token-held-scalar-field-valid.buk']
+if not any(row['id'] == HOLDER_ROW for row in census['rows']):
+    template = next(row for row in census['rows'] if row['id'] == 'soundness/slot-described-result-undescribed-take-path')
+    row = json.loads(json.dumps(template))
+    row.update({'id': HOLDER_ROW, 'sourceKey': HOLDER_ROW, 'caseRefs': HOLDER_CASES, 'unsafeTwinRefs': [],
+                'contractArgument': None, 'owner': 'BORROW-CLOSEOUT-001 CLOSEOUT-C', 'observations': [],
+                'historicalPins': [], 'status': 'open', 'openGaps': ['current-execution-in-ledger']})
+    row['sourceRecord'] = {'sourceKey': HOLDER_ROW,
+                           'sourcePath': 'roadmap/assessments/borrow-closeout-001/closeout-c-record.md',
+                           'historicalDescription': 'CLOSEOUT-C: accepted wrong code on main 6383be76b (BP-R196).',
+                           'historicalTree': None, 'historicalDiagnosticIds': []}
+    row['mechanism'] = {'verdict': 'REPAIR', 'trigger': TRIGGER, 'stdImpact': 'none',
+                        'reason': 'A view or callable in a sibling part of a Take aggregate, stored through the write '
+                                  'token the aggregate holds, was never checked (the callee skipped every source rooted '
+                                  'at the target parameter): main 6383be76b accepts a span of a scratch list stored into '
+                                  'the outer array (oracle build: exit 0xDDDDDDDE) and a span of a block-local array. '
+                                  'BorrowForwarding.ownStoreRoot makes the other parts of the holder ordinary inputs: '
+                                  'SEM351 at the callee; valid twins run 42 natively and in an oracle build.'}
+    row['sourceInspection'] = dict(row['sourceInspection'], baseCommit='a8c896787')
+    census['rows'].append(row)
 rows = {row['id']: row for row in census['rows']}
 report = []
 
@@ -94,7 +123,7 @@ case_ids = {case['id'] for case in census['cases']}
 BASE = 'a8c896787'
 edited = subprocess.run(['git', 'diff', '--name-only', BASE, '--', 'tests'], check=True, capture_output=True,
                         text=True).stdout.split()
-wanted = sorted(set(MOVED.values()) | {path for row in ROWS.values() for path, _ in row['twins']}
+wanted = sorted(set(MOVED.values()) | set(HOLDER_CASES) | {path for row in ROWS.values() for path, _ in row['twins']}
                 | {path for path in edited if path in case_ids and os.path.isfile(path)})
 for path in wanted:
     assert os.path.isfile(path), path
@@ -146,6 +175,13 @@ accounting['canonicalCases'] = len(census['cases'])
 open_rows = [row for row in census['rows'] if row['applicability']['state'] != 'non-census' and row['status'] == 'open']
 accounting['applicableOpenSourceRows'] = len(open_rows)
 accounting['linkedOpenObligationIds'] = len({link for row in open_rows for link in row['applicability']['censusRefs']})
+accounting['nonCensusSourceRows'] = sum(1 for row in census['rows'] if row['applicability']['state'] == 'non-census')
+kinds = {}
+for row in census['rows']:
+    kinds[row['censusKind']] = kinds.get(row['censusKind'], 0) + 1
+accounting['candidateSourceRowsByKind'] = {kind: kinds.get(kind, 0) for kind in accounting['candidateSourceRowsByKind']}
+for partition in accounting['partitionCounts']:
+    accounting['partitionCounts'][partition] = sum(1 for row in census['rows'] if row['partition'] == partition)
 
 with open(CENSUS, 'w', encoding='utf-8', newline='\n') as handle:
     json.dump(census, handle, indent=2, ensure_ascii=False)
