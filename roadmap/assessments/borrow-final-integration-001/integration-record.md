@@ -396,3 +396,13 @@ instance inferred `backed_by`. The skip now applies only to a concrete type: a t
 with no layout here (an associated projection such as I.Item) counts as possibly borrow-carrying (local
 `openTemplateType`). When the landed CORE-INT (Sprint 2, TEMPLATE) is re-merged, R4's condition calls
 `MirFacts.openTemplateType` and the local test is deleted, so one definition remains.
+
+### Verification after merges 27-32 and the BP-R195 fix (`d5c99fef8`, light, both modes)
+
+- Wave2 focused on `7709eeb70`: 2906/2918 in both modes (`.buk/test-results/6b00d136.../`); the 12 failures are the 7
+  BP-R191 Collect cases plus 4 re-pins and the BP-R195 internal error, all fixed except BP-R191.
+- r178b: a1 and a1-change MIR061 in all 8 cells (fail closed, BP-R185 row); the three TV-20 programs run 42 natively and
+  in oracle builds in both modes. r179: q01/q02/q03/q06 still accepted wrong code (EXITS-W5 via CORE-INT pending).
+- Ledger, Contract, gate, Trust, WitnessDiagnostic, ThreadBoundary and the BA11, R4, rr15, joins, field-store,
+  borrow-precision, g10b2 and g10r corpus: 592/592 Production (`.buk/test-results/ba8568f4548844e29e8d6d599d9749cb/`),
+  592/592 shadow-assert (`.buk/test-results/b716f4aa4843421fa0e195f66589d621/`).
