@@ -11765,8 +11765,8 @@
       "kind": "source-path",
       "path": "tests/borrow-matrix/g10b/sf-generic-replace-result-escape",
       "variant": "retained",
-      "inputSha256": "b98502dd719879b4a5dcc0653169bad08b9090a6771810c77164eaa036c3d553",
-      "sourceSha256": "a95e6420dc4422979735d96ce5cfe386253e2c7fa5f56b659fc6d9502a7acd6e",
+      "inputSha256": "b999817aadefa9c48a073f54d562a215fc1dd2a7f5d08bd1b1ab9337c07602c7",
+      "sourceSha256": "c49279332c9b03bbe71aa5f52d2155ad9229c4c6146cf9874633e82c531e9d2b",
       "header": {
         "stage": null,
         "deps": [
@@ -11775,7 +11775,7 @@
         "verdict": {
           "kind": "verdict",
           "reject": [
-            "SEM358"
+            "SEM351"
           ],
           "accept": null,
           "reason": null
