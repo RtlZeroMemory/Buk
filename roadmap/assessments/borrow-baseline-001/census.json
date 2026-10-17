@@ -9712,54 +9712,6 @@
       "execution": null
     },
     {
-      "id": "tests/corpus/fail/borrow-core/list-span-token-call-result-reserve.buk",
-      "kind": "file",
-      "path": "tests/corpus/fail/borrow-core/list-span-token-call-result-reserve.buk",
-      "variant": "retained",
-      "inputSha256": "7bf8c6520c9daff1aa09a7a7386bf4ff00d5a08e3bb88f5be633fa1b10935361",
-      "sourceSha256": "01b7d5b7ad0fac6986bdbc268f4ef6fe99a9f0b8910665ac59e5131e9a39e4b8",
-      "header": {
-        "stage": null,
-        "deps": [
-          "Std.Kernel"
-        ],
-        "verdict": null,
-        "holes": [],
-        "knownFailure": null,
-        "matrix": null,
-        "twinOf": null,
-        "rewrite": null,
-        "problems": []
-      },
-      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"DisplayName~fail/borrow-core/list-span-token-call-result-reserve\"",
-      "route": "source",
-      "execution": null
-    },
-    {
-      "id": "tests/corpus/fail/borrow-core/list-span-token-call-scratch-escape.buk",
-      "kind": "file",
-      "path": "tests/corpus/fail/borrow-core/list-span-token-call-scratch-escape.buk",
-      "variant": "retained",
-      "inputSha256": "5cb48610a7e0664226e936aaa77fa6f3995255d8cdf509b28ff97ac36ab2e6bf",
-      "sourceSha256": "e4a57a732504445b39251ee5c9e371445ce8738fe037873bbfba203b54d720d9",
-      "header": {
-        "stage": null,
-        "deps": [
-          "Std.Kernel"
-        ],
-        "verdict": null,
-        "holes": [],
-        "knownFailure": null,
-        "matrix": null,
-        "twinOf": null,
-        "rewrite": null,
-        "problems": []
-      },
-      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"DisplayName~fail/borrow-core/list-span-token-call-scratch-escape\"",
-      "route": "source",
-      "execution": null
-    },
-    {
       "id": "tests/corpus/fail/borrow-core/match-arm-move-or-close-escape.buk",
       "kind": "file",
       "path": "tests/corpus/fail/borrow-core/match-arm-move-or-close-escape.buk",
@@ -10274,54 +10226,6 @@
         "problems": []
       },
       "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"DisplayName~run/borrow-core/list-span-split-write-then-read\"",
-      "route": "source",
-      "execution": null
-    },
-    {
-      "id": "tests/corpus/run/borrow-core/list-span-token-call-result-reborrow.buk",
-      "kind": "file",
-      "path": "tests/corpus/run/borrow-core/list-span-token-call-result-reborrow.buk",
-      "variant": "retained",
-      "inputSha256": "9e1280a207ca0eb41c0a176f342905a507a4e42f2e66fc966d9658e377e10a81",
-      "sourceSha256": "51bfef5b4019b2e0c6aa05df89ef32c9c8ebceae3e4769c648d09fac4488d599",
-      "header": {
-        "stage": null,
-        "deps": [
-          "Std.Kernel"
-        ],
-        "verdict": null,
-        "holes": [],
-        "knownFailure": null,
-        "matrix": null,
-        "twinOf": null,
-        "rewrite": null,
-        "problems": []
-      },
-      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"DisplayName~run/borrow-core/list-span-token-call-result-reborrow\"",
-      "route": "source",
-      "execution": null
-    },
-    {
-      "id": "tests/corpus/run/borrow-core/list-span-token-exchange-bound.buk",
-      "kind": "file",
-      "path": "tests/corpus/run/borrow-core/list-span-token-exchange-bound.buk",
-      "variant": "retained",
-      "inputSha256": "6a5a00cd63ab202a75c3ca55238e1fae9b35673d405e89438532576ee85a3d9d",
-      "sourceSha256": "b1a5b50ae279cdec773fa96e3c50fda8d2f34da94678d0b0bfb2a18de1a4027e",
-      "header": {
-        "stage": null,
-        "deps": [
-          "Std.Kernel"
-        ],
-        "verdict": null,
-        "holes": [],
-        "knownFailure": null,
-        "matrix": null,
-        "twinOf": null,
-        "rewrite": null,
-        "problems": []
-      },
-      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"DisplayName~run/borrow-core/list-span-token-exchange-bound\"",
       "route": "source",
       "execution": null
     },
@@ -12327,8 +12231,8 @@
       "kind": "file",
       "path": "tests/corpus/fail/borrow-core/view-replace-result-returned-scratch-escape.buk",
       "variant": "retained",
-      "inputSha256": "b82130b4dd757cea9fbf6a2f083a2e7b2d5d7f5afc8b3eb2b68e0bb866349c19",
-      "sourceSha256": "6491babe26250c350921c4e89854b1ee8130349a2118206abb33d7e2b2447c2c",
+      "inputSha256": "a7a5d0cae9052cfdaaa68a585bd93408c7baab5779515e0d3e478a7524c8cd3a",
+      "sourceSha256": "81ffe30a52f2a7a07f2428a80de008b0f99fc32f2765e1bea5de74b6fc54d3ee",
       "header": {
         "stage": null,
         "deps": [
@@ -14201,6 +14105,174 @@
         "problems": []
       },
       "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path roadmap/assessments/borrow-precision-001/members/probes/box-get-noncopy-payload-MIR061.buk -Output .buk/borrow-baseline-001/replay",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "roadmap/assessments/borrow-core-001/probes/replace-return-explicit-contract-mir062.buk",
+      "kind": "file",
+      "path": "roadmap/assessments/borrow-core-001/probes/replace-return-explicit-contract-mir062.buk",
+      "variant": "retained",
+      "inputSha256": "e4e49093fdb749d3bc099b59c319f6c7465ef6d7135dde85bed368c77ef280eb",
+      "sourceSha256": "cda3eae9331d1d13711238f07d43ced176a39311115163e8edfd63e07060b674",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": {
+          "kind": "unsupported",
+          "reject": null,
+          "accept": null,
+          "reason": "current internal error MIR062 (invalid inferred relation summary: inference failed) with TM-34, pinned by BP-R152"
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "bukc build of the probe as a Std.Kernel package on a tree with TM-34 (ddfaf4acd): roadmap/assessments/borrow-core-001/probes/replace-return-explicit-contract-mir062.buk",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/borrow-matrix/g10b/sf-generic-replace-result-escape",
+      "kind": "source-path",
+      "path": "tests/borrow-matrix/g10b/sf-generic-replace-result-escape",
+      "variant": "retained",
+      "inputSha256": "b98502dd719879b4a5dcc0653169bad08b9090a6771810c77164eaa036c3d553",
+      "sourceSha256": "a95e6420dc4422979735d96ce5cfe386253e2c7fa5f56b659fc6d9502a7acd6e",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": {
+          "kind": "verdict",
+          "reject": [
+            "SEM358"
+          ],
+          "accept": null,
+          "reason": null
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 run -Path tests/borrow-matrix/g10b/sf-generic-replace-result-escape",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/borrow-matrix/g10b/sf-scratch-claim-token-put-valid",
+      "kind": "source-path",
+      "path": "tests/borrow-matrix/g10b/sf-scratch-claim-token-put-valid",
+      "variant": "retained",
+      "inputSha256": "cde059aa67b8460e4b3645b517004a6bd30eeb67a09b8cd4b82eb6ed83e0dc2c",
+      "sourceSha256": "644d2e4baba5db90908c8b03520e2210ab13d296e551d819d24678e99269b695",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": {
+          "kind": "verdict",
+          "reject": [
+            "SEM358"
+          ],
+          "accept": null,
+          "reason": null
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 run -Path tests/borrow-matrix/g10b/sf-scratch-claim-token-put-valid",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-core/view-replace-result-inline-local-store.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-core/view-replace-result-inline-local-store.buk",
+      "variant": "retained",
+      "inputSha256": "39cb15b1f9904eb7180d302ca01b4edb9bf3295ad884a05f6e3b4deb5eee897b",
+      "sourceSha256": "afa7fd0ee899116512760205d44c7e549522d387900bc7d77bffdc78807b0509",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~view-replace-result-inline-loc\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-core/view-replace-result-inline-local-close.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-core/view-replace-result-inline-local-close.buk",
+      "variant": "retained",
+      "inputSha256": "70973c823294922387b7a0b7bcd65b9b51359b93716ccf600f871e9b00d218bb",
+      "sourceSha256": "f83731ed86171ef42863543916266daed99b8ccf4e5e0aec9790d8190fd0e93d",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~view-replace-result-inline-loc\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "roadmap/assessments/borrow-core-001/probes/var-holder-field-box-get-view-MIR070.buk",
+      "kind": "file",
+      "path": "roadmap/assessments/borrow-core-001/probes/var-holder-field-box-get-view-MIR070.buk",
+      "variant": "retained",
+      "inputSha256": "da9c6b1f79d393b82de963932a480e3ef0090248ad5e6225fed9bd1ffc6a571d",
+      "sourceSha256": "8540920691142937d9a2dc975855736ed409411fb46431b1c5f57e7c052abc23",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": {
+          "kind": "verdict",
+          "reject": null,
+          "accept": 42,
+          "reason": null
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "BUK_VERIFY=shadow-assert pwsh ./tools/borrow-matrix.ps1 snapshot -Path roadmap/assessments/borrow-core-001/probes/var-holder-field-box-get-view-MIR070.buk",
       "route": "source",
       "execution": null
     }
@@ -52785,12 +52857,7 @@
       },
       "censusKind": "internal-error",
       "rowKind": "internal-error",
-      "caseRefs": [
-        "tests/corpus/run/borrow-core/list-span-token-call-result-reborrow.buk",
-        "tests/corpus/run/borrow-core/list-span-token-exchange-bound.buk",
-        "tests/corpus/fail/borrow-core/list-span-token-call-scratch-escape.buk",
-        "tests/corpus/fail/borrow-core/list-span-token-call-result-reserve.buk"
-      ],
+      "caseRefs": [],
       "historicalPins": [],
       "contractArgument": null,
       "unsafeTwinRefs": [],
@@ -52798,13 +52865,14 @@
       "owner": "BORROW-CORE-001 TOTAL-MIR",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "BorrowRecovery.forwardedSources: an upstream backing loan is covered by an inherited lending loan of an overlapping place, so a List span token passed to a call whose result reborrows it weakens nothing (the TOTAL-VERIFY bound probe and the single-call form are accepted and run 42). BP-R73: the scratch Box stored through the helper is SEM329 like the direct Replace, and reserving the List while the result lives is SEM202; both were masked by MIR061 on ffe430cce. A backing loan of another place still fails closed.",
+        "reason": "Open (REPAIR). A List span MutView[Box] token passed to a call whose result reborrows it is MIR061 (fail closed, as on ffe430cce). Dropping the upstream backing loan when an overlapping lending loan is inherited (ddea82ea2) accepted a scratch use-after-free (REV-TOTAL-MIR P1-1: the old scratch Box returned through the helper into an outer List, native 42 / oracle 127), and forwarding the covered backing loan through the inherited sources did not close it, so the relaxation is reverted. A sound acceptance needs the call result to carry the backing of the token referent (the Replace-result backing rule of EXITS T2.12c at the call boundary). Probes: roadmap/assessments/borrow-core-001/members/probes/.",
         "trigger": "BORROW-CORE-001 TOTAL-MIR",
         "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "current-execution-in-ledger"
+        "current-execution-in-ledger",
+        "variant:executed-regression"
       ],
       "observations": [],
       "shrinkage": null,
@@ -52822,21 +52890,16 @@
         "censusRefs": [
           "internal/list-span-box-token-call-MIR061"
         ],
-        "reason": "Member observation (BP-R117 (b) (TOTAL-VERIFY probes)); fixed on the TOTAL-MIR branch, execution recorded in the ledger by the Sprint 2 integration.",
+        "reason": "Member observation (BP-R117 (b)); the relaxation was reverted fail-closed.",
         "reviewEvidence": null
       },
       "historicalObservations": [],
       "requiredVariants": [
         {
           "id": "executed-regression",
-          "caseRefs": [
-            "tests/corpus/run/borrow-core/list-span-token-call-result-reborrow.buk",
-            "tests/corpus/run/borrow-core/list-span-token-exchange-bound.buk",
-            "tests/corpus/fail/borrow-core/list-span-token-call-scratch-escape.buk",
-            "tests/corpus/fail/borrow-core/list-span-token-call-result-reserve.buk"
-          ],
+          "caseRefs": [],
           "status": "open",
-          "reason": "Executed by the cited corpus cases (TOTAL-MIR)."
+          "reason": "No sound acceptance yet; the shapes are MIR061 (probes in the member folder)."
         }
       ],
       "presentSourceAssertions": []
@@ -53741,6 +53804,240 @@
         "reviewEvidence": null
       },
       "historicalObservations": []
+    },
+    {
+      "id": "internal-error/replace-return-explicit-contract-MIR062",
+      "sourceKey": "internal-error/replace-return-explicit-contract-MIR062",
+      "sourceRecord": {
+        "sourceKey": "internal-error/replace-return-explicit-contract-MIR062",
+        "sourcePath": "roadmap/assessments/borrow-core-001/members/exits.md",
+        "historicalDescription": "BORROW-CORE-001 EXITS T2.12c returned-result twin (BP-R146, BP-R152); observed with TM-34 in a temporary tree, with and without the T2.12c arms.",
+        "historicalTree": null,
+        "historicalDiagnosticIds": [
+          "MIR062"
+        ]
+      },
+      "censusKind": "internal-error",
+      "rowKind": "internal-error",
+      "caseRefs": [
+        "roadmap/assessments/borrow-core-001/probes/replace-return-explicit-contract-mir062.buk"
+      ],
+      "historicalPins": [],
+      "contractArgument": null,
+      "unsafeTwinRefs": [],
+      "partition": "programme-owned",
+      "owner": "BORROW-CORE-001 REPAIRS",
+      "mechanism": {
+        "verdict": "REPAIR",
+        "reason": "internal: MIR062 invalid inferred relation summary (inference failed). BorrowExports.verifyResultContract compares a stated contract of an allocation-backed result (T2.12b, BP-R111); MirRelationInference resolves no facts for a returned `.Some(slot.Replace(take spare))`, so the comparison has no inference. Fails closed.",
+        "trigger": "BORROW-CORE-001 EXITS T2.12c (BP-R152)",
+        "stdImpact": "none"
+      },
+      "status": "open",
+      "openGaps": [
+        "current-execution-in-ledger",
+        "owning-mechanism-repair"
+      ],
+      "observations": [],
+      "shrinkage": null,
+      "sourceInspection": {
+        "tree": null,
+        "kind": "source-inspection",
+        "actualExecution": null,
+        "baseCommit": "ffe430cce",
+        "sourceChanges": true,
+        "baseTree": "a320b5da2407798f4da5297887837e041e3af476"
+      },
+      "applicability": {
+        "state": "pending",
+        "candidateKind": "internal-error",
+        "censusRefs": [
+          "internal-error/replace-return-explicit-contract-MIR062"
+        ],
+        "reason": "Member record row (BP-R152), carried open to REPAIRS.",
+        "reviewEvidence": null
+      },
+      "historicalObservations": []
+    },
+    {
+      "id": "residual/generic-replace-template-empty-contract",
+      "sourceKey": "residual/generic-replace-template-empty-contract",
+      "sourceRecord": {
+        "sourceKey": "residual/generic-replace-template-empty-contract",
+        "sourcePath": "roadmap/assessments/borrow-core-001/members/exits.md",
+        "historicalDescription": "BORROW-CORE-001 EXITS BP-R158: the T2.12b x TOTAL-VERIFY interaction on sf-scratch-claim-token-put-valid exposed an empty generic Replace template contract; the escape twin is accepted wrong code on ffe430cce.",
+        "historicalTree": null,
+        "historicalDiagnosticIds": [
+          "SEM358",
+          "MIR062"
+        ]
+      },
+      "censusKind": "soundness",
+      "rowKind": "production",
+      "caseRefs": [
+        "tests/borrow-matrix/g10b/sf-generic-replace-result-escape",
+        "tests/borrow-matrix/g10b/sf-scratch-claim-token-put-valid"
+      ],
+      "historicalPins": [],
+      "contractArgument": {
+        "path": "language/borrowing.md",
+        "section": "Boundary relations",
+        "text": "A MutView.Replace result is the owner moved out of the token's referent, so it keeps that referent's allocation backing; a generic template returning it must state or infer backed_by(result, token), never an empty result relation (BP-R158, BP-R159)."
+      },
+      "unsafeTwinRefs": [],
+      "partition": "programme-owned",
+      "owner": "BORROW-CORE-001 EXITS",
+      "mechanism": {
+        "verdict": "REPAIR",
+        "reason": "Template inference reads a generic Replace result (`slot.Replace(take r)` with T unknown) as carrying nothing, so SwapG projects an empty result contract. Main accepted the escape (native 42, oracle 125) and the valid twin through it. BorrowExports compares an application of an Explicit allocation-backed result (T2.12b) and fails closed with SEM358 on both. Repair: template inference reads a generic Replace result as BackedBy(result, token), and the application drops the replacing value.",
+        "trigger": "BORROW-CORE-001 EXITS (BP-R158, BP-R159)",
+        "stdImpact": "none"
+      },
+      "status": "open",
+      "openGaps": [
+        "owning-mechanism-adjudication",
+        "integration-executed-observation"
+      ],
+      "observations": [],
+      "shrinkage": null,
+      "sourceInspection": {
+        "tree": null,
+        "kind": "source-inspection",
+        "actualExecution": null,
+        "baseCommit": "ffe430cce",
+        "sourceChanges": true,
+        "baseTree": "a320b5da2407798f4da5297887837e041e3af476"
+      },
+      "applicability": {
+        "state": "pending",
+        "candidateKind": "soundness",
+        "censusRefs": [
+          "residual/generic-replace-template-empty-contract"
+        ],
+        "reason": "Member record row (BP-R159), open until the template repair lands.",
+        "reviewEvidence": null
+      },
+      "historicalObservations": []
+    },
+    {
+      "id": "soundness/replace-result-retained-referent-backing",
+      "sourceKey": "soundness/replace-result-retained-referent-backing",
+      "sourceRecord": {
+        "sourceKey": "soundness/replace-result-retained-referent-backing",
+        "sourcePath": "roadmap/assessments/borrow-core-001/members/exits.md",
+        "historicalDescription": "BP-R160 (a): an inline `use r = slot.Replace(...)` stored into a list that outlives a scratch region was accepted on the integrated tree (native 42, oracle build 125 VIOLATION).",
+        "historicalTree": null,
+        "historicalDiagnosticIds": []
+      },
+      "censusKind": "soundness",
+      "rowKind": "production",
+      "caseRefs": [
+        "tests/corpus/fail/borrow-core/view-replace-result-inline-local-store.buk",
+        "tests/corpus/run/borrow-core/view-replace-result-inline-local-close.buk"
+      ],
+      "historicalPins": [],
+      "contractArgument": {
+        "path": "language/borrowing.md",
+        "section": "Boundary relations",
+        "text": "A MutView.Replace result is the owner moved out of the token's referent, so it keeps the allocation backing the referent holds, including what a call retained into the referent's container (BP-R160)."
+      },
+      "unsafeTwinRefs": [],
+      "partition": "programme-owned",
+      "owner": "BORROW-CORE-001 EXITS",
+      "mechanism": {
+        "verdict": "REPAIR",
+        "reason": "The allocation-backing recovery reached the Replace referent (the list `inner`) but did not follow the own-body retention (`inner.AddReserved(...)`) that put the scratch-backed claim there; that retention was visible only as a carrier loan on `inner`. Repair (BorrowRecovery.recoverLoadedLocal / recoverCallRetentions): the backing recovery follows own-body retentions into a loaded local, and an element retention keeps the retained value whole.",
+        "trigger": "BORROW-CORE-001 EXITS (BP-R160)",
+        "stdImpact": "none"
+      },
+      "status": "open",
+      "openGaps": [
+        "integration-executed-observation"
+      ],
+      "observations": [],
+      "shrinkage": null,
+      "sourceInspection": {
+        "tree": null,
+        "kind": "source-inspection",
+        "actualExecution": null,
+        "baseCommit": "ffe430cce",
+        "sourceChanges": true,
+        "baseTree": "a320b5da2407798f4da5297887837e041e3af476"
+      },
+      "applicability": {
+        "state": "pending",
+        "candidateKind": "soundness",
+        "censusRefs": [
+          "soundness/replace-result-retained-referent-backing"
+        ],
+        "reason": "Member record row (BP-R160), open until the integration observes it.",
+        "reviewEvidence": null
+      },
+      "historicalObservations": []
+    },
+    {
+      "id": "internal/var-holder-field-box-get-view-MIR070",
+      "sourceKey": "internal/var-holder-field-box-get-view-MIR070",
+      "sourceRecord": {
+        "sourceKey": "internal/var-holder-field-box-get-view-MIR070",
+        "sourcePath": "roadmap/assessments/borrow-core-001/integration-record.md",
+        "historicalDescription": "Sprint 2 integration gate observation routed to BORROW-CORE-001 TOTAL-VERIFY follow-up.",
+        "historicalTree": null,
+        "historicalDiagnosticIds": [
+          "MIR070"
+        ]
+      },
+      "censusKind": "internal-error",
+      "rowKind": "internal-error",
+      "caseRefs": [
+        "roadmap/assessments/borrow-core-001/probes/var-holder-field-box-get-view-MIR070.buk"
+      ],
+      "historicalPins": [],
+      "contractArgument": null,
+      "unsafeTwinRefs": [],
+      "partition": "programme-owned",
+      "owner": "BORROW-CORE-001 TOTAL-VERIFY follow-up",
+      "mechanism": {
+        "verdict": "REPAIR",
+        "reason": "rev-total-verify P3-5 (h1): `var b = Bag { Item: .Some(take bx) }; match b.Item { .Some(x) => x.Get() ... }` fails closed with the internal error MIR070 \"invalid Copy read through View\" in Production and shadow-assert, pre-existing on origin/main (the generic Bag[T] form a2-tv19-box-unused too). The program is valid; a REPAIR of the MIR read of a matched payload through the holder field, carried open as a follow-up of TOTAL-VERIFY.",
+        "trigger": "BORROW-CORE-001 TOTAL-VERIFY follow-up",
+        "stdImpact": "none"
+      },
+      "status": "open",
+      "openGaps": [
+        "owning-mechanism-adjudication"
+      ],
+      "observations": [],
+      "shrinkage": null,
+      "sourceInspection": {
+        "tree": null,
+        "kind": "source-inspection",
+        "actualExecution": null,
+        "baseCommit": "f542889c50698bcf42873b74bb2dd5ba39918eeb",
+        "sourceChanges": true,
+        "baseTree": "c01502c169d941a9742deec307f39015dfa36c8f"
+      },
+      "applicability": {
+        "state": "pending",
+        "candidateKind": "internal-error",
+        "censusRefs": [
+          "internal/var-holder-field-box-get-view-MIR070"
+        ],
+        "reason": "Integration gate observation; open until its owner repairs it.",
+        "reviewEvidence": null
+      },
+      "historicalObservations": [],
+      "requiredVariants": [
+        {
+          "id": "executed-regression",
+          "caseRefs": [
+            "roadmap/assessments/borrow-core-001/probes/var-holder-field-box-get-view-MIR070.buk"
+          ],
+          "status": "open",
+          "reason": "The probe is the regression once the owner repairs it."
+        }
+      ],
+      "presentSourceAssertions": []
     }
   ],
   "evidenceAnchors": [
@@ -54443,10 +54740,10 @@
   "baselineCommit": "687f1f3037a2a1b83632aedea38258c6294467be",
   "provisionalAccounting": {
     "meaning": "Post-performance census counters, recomputed by the ledger test on every run (the block keeps its schema name). Counts are source rows, canonical cases and open links; they are not executed diagnoses. Every row stays open unless adjudicated, and open links may later converge through reviewed canonical reconciliation.",
-    "sourceRows": 598,
-    "canonicalCases": 539,
-    "applicableOpenSourceRows": 434,
-    "linkedOpenObligationIds": 434,
+    "sourceRows": 602,
+    "canonicalCases": 541,
+    "applicableOpenSourceRows": 438,
+    "linkedOpenObligationIds": 438,
     "nonCensusSourceRows": 164,
     "candidateSourceRowsByKind": {
       "control": 28,
@@ -54454,12 +54751,12 @@
       "experiment": 1,
       "false-rejection": 126,
       "historical": 164,
-      "internal-error": 78,
-      "soundness": 49,
+      "internal-error": 80,
+      "soundness": 51,
       "unclassified": 109
     },
     "partitionCounts": {
-      "programme-owned": 155,
+      "programme-owned": 159,
       "residual": 8,
       "shrinkage": 0,
       "unassigned": 435

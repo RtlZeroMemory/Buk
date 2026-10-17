@@ -84,6 +84,10 @@ module internal BorrowExports =
         { Catalog: RelationInferenceCatalog
           ContractState: ContractState option
           Template: bool
+          // A body reached only as a closure (MirFacts.closureCaptureParameters): every caller
+          // reads its callable type's contract through the caller default (BP-R105), never as
+          // exact, so the BP-R111 comparison of a stated allocation-backed result skips it.
+          ClosureOnly: bool
           Origins: BorrowOriginFacts
           Recovery: BorrowRecoveryFacts
           State: BorrowCollectedLoans
@@ -416,6 +420,7 @@ module internal BorrowExports =
             (canCarryBorrow Set.empty function'.ResultType
              || recovery.CallableTypes.Contains function'.ResultType
              || (contractState = Some Explicit
+                 && not context.ClosureOnly
                  && recovery.AllocationBackedTypes.Contains function'.ResultType))
             && not returned.IsEmpty
         then
@@ -425,7 +430,7 @@ module internal BorrowExports =
             // of an allocation-backed result that holds no view is compared too (BP-R111): a
             // direct caller reads it as exact, so one that omits a Take transfer or a backing
             // would hide that backing from it (SEM358). An inferred contract is the inference
-            // this check repeats.
+            // this check repeats. A closure body has no direct caller (BP-R158).
             let declared =
                 RelationDescriptor.relations function'.Relations
                 |> List.filter (RelationDescriptor.isRetention >> not)
@@ -1081,6 +1086,7 @@ module internal BorrowExports =
         (catalog: RelationInferenceCatalog)
         (contractState: ContractState option)
         (template: bool)
+        (closureOnly: bool)
         (origins: BorrowOriginFacts)
         (recovery: BorrowRecoveryFacts)
         (state: BorrowCollectedLoans)
@@ -1094,6 +1100,7 @@ module internal BorrowExports =
             { Catalog = catalog
               ContractState = contractState
               Template = template
+              ClosureOnly = closureOnly
               Origins = origins
               Recovery = recovery
               State = state

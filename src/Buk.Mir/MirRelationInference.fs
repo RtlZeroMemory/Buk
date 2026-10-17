@@ -951,6 +951,22 @@ module internal MirRelationInference =
                 | MirBinary(_, MirViewReplace, _) -> true
                 | _ -> false)
 
+        // A Replace result that holds no view is the owner moved out of the token's referent:
+        // it is backed by what backs that referent, read as the token's sources at the Replace
+        // (T2.12c, BP-R158). Those include the replacing value, an upper bound. Recovery reads
+        // such a payload only for allocation backing, so inference names it here. FN2's proven
+        // prior-payload lineage (priorPayloadToken) takes precedence in factsAt; this upper
+        // bound is the fallback for a Replace whose lineage is unproven (BP-R174).
+        let replacedBacking (value: MirValue) =
+            match value.Kind with
+            | MirBinary(token, MirViewReplace, _) when
+                catalog.AllocationBackedTypes.Contains value.Type
+                && not (relationTypes.Contains value.Type)
+                && not (catalog.CallableTypes.Contains value.Type)
+                ->
+                Some token
+            | _ -> None
+
         // A type that carries relations only through a callable it can hold: an input's
         // value of it carries no facts (only a closure literal carries its captures,
         // factsCore), and a result of it that carries none states no fact, as before
@@ -2198,6 +2214,13 @@ module internal MirRelationInference =
             match place [] value with
             | _ when mayCarryRelation Set.empty value.Type && (priorPayloadToken value).IsSome ->
                 Some [ target, ((priorPayloadToken value).Value, PriorPayloadOrigin) ]
+            | _ when (replacedBacking value).IsSome ->
+                factsAt at target (replacedBacking value).Value
+                |> Option.map (
+                    List.map (fun (target, (source, _)) -> target, (source, BackingOrigin))
+                    >> List.distinct
+                    >> List.sort
+                )
             | _ when at.IsSome && payloadObservation value ->
                 pointRead (readEntry true) factsAt at.Value target value |> deriveOrigins value
             | Some source when at.IsSome && BorrowPlaces.isStoredPlace value ->

@@ -1,6 +1,5 @@
-// corpus: run
+// Probe, not a corpus case (REV-TOTAL-MIR P1-1, BP-R117 (b) reverted fail-closed). Outcomes in README.md.
 // deps: Std.Kernel
-// expect-exit: 42
 // BP-R117 (b): TOTAL-VERIFY probe tv16-list-span-box-token-MIR061-bound, two List span tokens and a
 // bound exchange in a called helper (was MIR061 on ffe430cce); the result is the first List's old Box.
 module Main;

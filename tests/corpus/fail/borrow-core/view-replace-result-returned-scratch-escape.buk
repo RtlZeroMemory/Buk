@@ -1,8 +1,10 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM351
+// expect-error: SEM358 @ 58:5
 // T2.12c (BP-R123) unsafe twin: the returned Replace result keeps the scratch backing of `from`'s old
-// element, so storing it into `items`, which leaves the scratch region, escapes the region.
+// element, so storing it into `items`, which leaves the scratch region, escapes the region. Since EXITS
+// BP-R159 step 1 (72793eafb: the no-view Replace-result BackedBy upper bound) the rejection comes first at
+// Swap's stated result relation (SEM358), before the caller's store (was SEM351).
 module Main;
 import Std.Kernel.{Discharge};
 

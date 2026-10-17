@@ -245,29 +245,13 @@ module internal BorrowRecovery =
                 else
                     None)
 
-        // An upstream backing loan is kept without a backing sibling when the reborrow
-        // inherits a lending loan (shared or exclusive) of an overlapping place: that loan
-        // conflicts with every invalidation of the place the backing loan guards (a List
-        // span's token passed to a call whose result reborrows it, BP-R117). A backing loan
-        // of another place (an allocator's region) is not covered and still fails closed.
-        let coveredBacking (issue: LoanIssue) =
-            issue.Kind = BackingLoan
-            && current.Kind <> BackingLoan
-            && upstream
-               |> List.exists (fun (other: LoanIssue, _) ->
-                   other.Kind <> BackingLoan
-                   && preserves other.Kind current.Kind
-                   && (carries other.Place issue.Place || carries issue.Place other.Place))
-
         // A capture loan inherited by a shared read (BP-CAPTURE-INHERIT) has no sibling
         // kinds: the backing of what it captured stays with the closure, whose carrier
         // liveness keeps it, so only the upstream loans it preserves are forwarded.
         if
             not (isCaptureGuard expansion current)
             && upstream
-               |> List.exists (fun (issue: LoanIssue, _) ->
-                   not (siblingKinds |> List.exists (preserves issue.Kind))
-                   && not (coveredBacking issue))
+               |> List.exists (fun (issue: LoanIssue, _) -> siblingKinds |> List.exists (preserves issue.Kind) |> not)
         then
             state.Problem <- Some "MIR061 forwarded relation cannot weaken its source loan"
 
@@ -2608,8 +2592,16 @@ module internal BorrowRecovery =
             for mutationPoint, completed, _ in mutations do
                 recoverCallbackStores recovery local (prefix, selection, at, fallback, visiting) mutationPoint completed
 
-                if recovery.Graph.FunctionBody.FunctionId <> context.Function.FunctionId then
-                    recoverCallRetentions recovery local (prefix, selection, at, fallback, visiting) mutationPoint
+                if
+                    recovery.Graph.FunctionBody.FunctionId <> context.Function.FunctionId
+                    || recovery.AllocationBackingOnly
+                then
+                    recoverCallRetentions
+                        recovery
+                        local
+                        value.Type
+                        (prefix, selection, at, fallback, visiting)
+                        mutationPoint
         // A revisit of the same load along a definition cycle (a loop that narrows the
         // local) adds no origin: the first visit already follows every reaching
         // definition (FR-14).
@@ -2692,6 +2684,7 @@ module internal BorrowRecovery =
     and private recoverCallRetentions
         (recovery: BorrowValueRecovery)
         local
+        localType
         (prefix, selection, at: PointId, fallback, visiting)
         mutationPoint
         =
@@ -2713,9 +2706,21 @@ module internal BorrowRecovery =
                     match storedSelection prefix selection destination.Projections with
                     | Some(storePrefix, storeSelection) ->
                         // A retention between parts of the arguments keeps the source's
-                        // whole value in the selected carrier.
+                        // whole value in the selected carrier, and so does one that adds the
+                        // value as a part of the destination (an element a container keeps,
+                        // BP-R160): the selection names the destination's shape, not the
+                        // retained value's.
+                        let destinationType =
+                            typeAtPlace
+                                context.Boundary.Calls.Definitions
+                                context.Boundary.FixedArrays
+                                localType
+                                destination.Projections
+
+                        let wholeValue = destinationType = Some value.Type
+
                         let storeSelection =
-                            if target.Path.IsEmpty && source.Path.IsEmpty then
+                            if target.Path.IsEmpty && source.Path.IsEmpty && wholeValue then
                                 storeSelection
                             else
                                 []

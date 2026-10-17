@@ -323,3 +323,58 @@ PATH (infrastructure; rerun with `C:\Windows\System32` first). The rows are appl
 The combined focused run and `check` on `c12689b11` failed with "There is not enough space on
 the disk" (F: 1.3 GB free, machine-wide). Not a code result; rerun after the coordinator's
 prune (BP-R161).
+
+### EXITS `72793eafb` (BP-R158/BP-R159 step 1)
+
+- Merge commit `24bf6b081`. `BorrowCalls.readsContract`: kept the integration form (one terminator
+  partition through `BorrowForms.terminatorCall`, BP-R165) over EXITS's exhaustive terminator
+  match. `census.json`: JSON merge.
+- The two g10b regressions are now documented moves: `g10b-sf-closure-owner` runs 42 again (the
+  closure-only export skip) and `sf-scratch-claim-token-put-valid` is EXITS's SEM358 REPAIR re-pin.
+  EXITS's new two-package fail pin `g10b/sf-generic-replace-result-escape` (SEM358) is wrong code
+  on origin/main; census row `residual/generic-replace-template-empty-contract`.
+- `fail/borrow-core/view-replace-result-returned-scratch-escape` (EXITS's hand-over case, not on
+  EXITS's branch) moves from the caller's SEM351 to Swap's stated relation SEM358 @ 58:5: still
+  rejected. A rebuild without P3-1 gives the same, so it is EXITS's step 1; re-pinned with a note.
+- `members/tv20-entryprojection-experiment.diff` (TOTAL-VERIFY's record) had whitespace-only
+  lines that fail `git diff --check`; those lines are now empty.
+
+### rev-total-verify P3s (`448c4fa9d`)
+
+- P3-1: TV-16's exchange special case in the HirViewSet/Replace arm of `MirLowering` is deleted;
+  the nested exchange's old payload is a fresh result owner (TM-34), so `transferredArgument`
+  moves its carrier. tv16-nested-exchange-{generic,uncalled} run 42 natively and in an oracle
+  build; the scratch twins stay rejected; `run/borrow-core/view-replace-result-sink-take`
+  (`Sink(b.Replace(take e))`) runs 42 in Production, shadow-assert and an oracle build.
+- P3-3: comment references TV-19 and `patternProjectionType`.
+- P3-5: census row `internal/var-holder-field-box-get-view-MIR070` (REPAIR, open, owner
+  BORROW-CORE-001 TOTAL-VERIFY follow-up) with its probe `probes/var-holder-field-box-get-view-MIR070.buk`
+  (MIR070 in both modes, as is the generic form a2-tv19-box-unused) and its ledger required variant.
+- Census counters: the JSON merges summed deltas; the adjudication script now re-derives the kind
+  histogram (`507217f8c`) and every row counter by the ledger's definitions (`36fd136ab`).
+
+### TOTAL-MIR `c185f48d8` (FIXED P1-1) and EXITS `635aed6ac` (BP-R160a)
+
+- `a93da09fa`: BP-R117(b) reverted fail-closed (no `coveredBacking`); the four list-span-token run
+  cases became member probes (MIR061, census row reopened). `272f134ae`: EXITS's
+  `recoverLoadedLocal`/`recoverCallRetentions` fix with the pins
+  `fail/borrow-core/view-replace-result-inline-local-store` (SEM329) and
+  `run/borrow-core/view-replace-result-inline-local-close` (42), census row
+  `soundness/replace-result-retained-referent-backing`.
+
+### Candidate verification (`272f134ae`, census counters `36fd136ab`)
+
+Production and `BUK_VERIFY=shadow-assert`:
+- t3 (REV-TOTAL-MIR `t3-inline-replace-local-then-store`): SEM329. a1
+  (`a1-scratch-old-into-outer`): the internal error MIR061 (fail-closed, never accepted), as are
+  TOTAL-MIR's member probes.
+- BP-R73 gate, both library modes: unchanged (n1, n1b, wt-look, wt9, v6, v6b SEM351; valid twins
+  42 with the oracle; n1b-valid the CRS1 residual; p17 the open REPAIRS row).
+- REV-TOTAL-MIR b2 (`b2-closure-capture`) is accepted with a poison exit (wrong code): the general
+  closure-capture hole that exists on origin/main, routed by the coordinator to FINAL-INT (EXITS).
+- Corpus `DisplayName~borrow-core|tv16-|c33-x1|view-replace` passes in both modes; the run cases
+  pass in an oracle build (71/71, `.buk/test-results/1a064d158c99456296f782c492c0eaf3/k3nig_NULLPTRXDE_2026-10-17_08_47_55_net10.0.trx`).
+- BorrowBaselineLedger 93/93 Production (`.buk/test-results/ffdaa73554bf4ed39f2d10158bad4d88/k3nig_NULLPTRXDE_2026-10-17_09_45_54_net10.0.trx`)
+  and 93/93 shadow-assert (`.buk/test-results/9e825888794f402b9f86f8a43683f177/k3nig_NULLPTRXDE_2026-10-17_09_50_08_net10.0.trx`).
+- Still to run (CORE-INT-3): the full borrow-matrix compare against `.buk/int2/snap-base`, `check`,
+  then the pre-check after PRECHECK GO.
