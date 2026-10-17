@@ -35,6 +35,7 @@ Owned(place)
 SharedBorrow(place, finite sources)
 ExclusiveBorrow(place, finite sources)
 BackedBy(place, finite sources)
+PriorBackedBy(place, Change input)
 InvalidatedBy(place, boundary event)
 RetainedUntil(place, owner or operation)
 GenerationBound(place, binder or owner)
@@ -52,6 +53,14 @@ sources; a return outside the set of a pinned body is SEM358 at that return.
 Body inference produces an exclusive list when return paths borrow different
 Change sources. `Disjoint` between exclusive lists pairs every loan of one
 target with every loan of the other.
+
+`PriorBackedBy(result, slot)` (FN2) is inferred by
+`MirRelationInference.payloadObservation` only for a `MirViewReplace` payload
+with proven entry lineage (`PriorPayloadOrigin`); any mix or derivation reads
+as the token's exclusive borrow. A caller applies only the prior payload's
+loans (`RelationDescriptor.priorPayloads`, BorrowCalls) and issues no loan of
+the token place; the `.bki` carries it as its own atom kind (cohort
+relation-3) and the importer verifies its signature like every atom.
 
 Bodyless boundaries without stated facts use one reading owner,
 `BodylessReading` (decision EL1), through `BorrowClassifier`: the binder, HIR

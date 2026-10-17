@@ -1,0 +1,7 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM355 @ 6:23
+// BA11 guard 3 (T4.1): two writable transfers are two exclusive-capable sources.
+module Main;
+interface Pass { func Hand(take m: MutableSpan[u8], take n: MutableSpan[u8]): MutableSpan[u8]; }
+export func Main(): i32 { return 42; }

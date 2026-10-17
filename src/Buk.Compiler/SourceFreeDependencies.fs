@@ -1329,46 +1329,16 @@ module internal SourceFreeDependencies =
                                 | Ok() -> None
                                 | Error problem -> Some problem)
 
-                    // A directly held write token lends exclusive referent authority by Look.
-                    let writeToken key =
-                        Projection.typeApplications dependency.Bundle
-                        |> List.tryFind (fun application -> application.TypeKey = key)
-                        |> Option.bind (fun application ->
-                            BuiltinTypeIdentity.tryParseStableKey (StableKey.value application.TemplateKey))
-                        |> Option.exists (function
-                            | MutView
-                            | MutableSpan -> true
-                            | _ -> false)
-
                     let invalidCallable =
-                        contracts
-                        |> List.choose (fun contract ->
-                            match contract.Shape with
-                            | FunctionDeclaration callable -> Some(contract, callable)
-                            | _ -> None)
-                        |> List.exists (fun (contract, callable) ->
-                            let atoms =
-                                contract.Relations
-                                |> List.collect (fun hash ->
-                                    Map.tryFind hash descriptors
-                                    |> Option.map RelationDescriptor.relations
-                                    |> Option.defaultValue [])
-
-                            match RelationDescriptor.create atoms with
-                            | Error _ -> true
-                            | Ok descriptor ->
-                                RelationDescriptor.validateSignature
-                                    callable.HasReceiver
-                                    (callable.Parameters |> List.map _.Mode)
-                                    (callable.Parameters |> List.map (_.TypeKey >> writeToken))
-                                    descriptor
-                                |> List.isEmpty
-                                |> not)
+                        Projection.relationSignatureMismatch
+                            (fun hash -> Map.tryFind hash descriptors)
+                            (Projection.typeApplications dependency.Bundle)
+                            contracts
 
                     match invalidConformance with
                     | Some problem -> Error problem
                     | None when invalidCallable ->
-                        Error(VerificationFailed "BKI223 imported callable relation/signature mismatch")
+                        Error(VerificationFailed "BKI223 imported relation/signature mismatch")
                     | None ->
                         loadedGenerics.Value
                         |> Result.bind (fun (genericAuthorities, generics) ->

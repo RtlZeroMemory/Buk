@@ -43,6 +43,7 @@ module internal SignatureBinding =
               "invalidated_by"
               "retained_until"
               "generation_bound"
+              "prior_backed_by"
               "disjoint"
               "no_suspend_while_live"
               "crossing_requirement" ]
@@ -154,6 +155,18 @@ module internal SignatureBinding =
                 split nextDepth (token :: current) arguments rest
 
         split 0 [] [] tokens
+
+    /// The one source-lending predicate of relation presentations (RELATION-ANY-SOURCE-002,
+    /// CS-12): a source lends unless it is a whole input whose type is a Copy scalar, which
+    /// holds nothing a result could borrow or be backed by, whatever its passing mode. The
+    /// function, interface-method and callable-type binders all read it here. It reads the
+    /// builtin scalar table, not the EL1 classifier, because user types are not yet complete
+    /// when a header is bound.
+    let sourceLends (isCopyScalar: TypeId -> bool) (parameterTypes: TypeId list) (place: BoundaryPlace) =
+        not place.Path.IsEmpty
+        || (match place.Root with
+            | ParameterRoot index -> parameterTypes |> List.tryItem index |> Option.forall (isCopyScalar >> not)
+            | _ -> true)
 
     let bindFunctionRelations
         (receiverMode: PassingMode option)
@@ -321,6 +334,12 @@ module internal SignatureBinding =
                         exact 2
                         |> Result.bind (fun () ->
                             map2 (fun target source -> GenerationBound(target, source)) (place 0) (place 1))
+                    // FN2: `prior_backed_by(result, slot)`, the payload a Change token's referent
+                    // held at entry; its admission is the signature check's and the body's.
+                    | "prior_backed_by" ->
+                        exact 2
+                        |> Result.bind (fun () ->
+                            map2 (fun target source -> PriorBackedBy(target, source)) (place 0) (place 1))
                     | "disjoint" ->
                         exact 2
                         |> Result.bind (fun () -> map2 (fun left right -> Disjoint(left, right)) (place 0) (place 1))
@@ -390,7 +409,7 @@ module internal SignatureBinding =
                                 | _ when name = "RetainedBy" -> Ok()
                                 | _ ->
                                     Error
-                                        "relation presentation sources must be able to lend: a Copy scalar passed by value cannot"
+                                        "relation presentation sources must be able to lend: a Copy scalar input holds nothing a result can borrow"
 
                             let shared () =
                                 if

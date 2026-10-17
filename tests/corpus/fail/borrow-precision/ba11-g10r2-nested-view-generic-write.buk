@@ -1,0 +1,22 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM202 @ 18:5
+// BA11 (T4.1) twin: writing the array a nested view borrows while the transferred Box lives.
+module Main;
+interface Wrap { func Make(self, take value: Box[List[Span[u8]]]): Box[List[Span[u8]]] { return value; } }
+struct P { Tag: u8; }
+conform P to Wrap {}
+func Read(s: Span[u8]): u8 { return match s.GetChecked(0) { .Some(v) => v, .None => 0, }; }
+func Go[W](w: W, take b: Box[List[Span[u8]]]): Box[List[Span[u8]]] requires W: Wrap { return w.Make(take b); }
+export func Main(in storage: Allocator): i32 {
+    var a: [u8; 2] = [42; 2];
+    let p = P { Tag: 0 };
+    var l = List[Span[u8]].Create(1) catch { _ => trap, };
+    l.AddReserved(a.AsSpan());
+    let b = Box[List[Span[u8]]].Create(take l) catch { _ => trap, };
+    let r = Go(p, take b);
+    a[0] = 7;
+    let inner = r.IntoInner();
+    let s = match inner.AsSpan().GetChecked(0) { .Some(v) => v, .None => trap, };
+    return i32.From(Read(s));
+}

@@ -427,7 +427,7 @@ module internal MirSourceDiagnostics =
                 $"it {operation} {place access.Target} beyond the contract's access ceiling",
                 "remove that access or permit it in the contract's access summary"
             | UninhabitableCallable places ->
-                $"the callable type is uninhabitable: it requires a shared borrow of writable {names places}",
+                $"the required callable type is uninhabitable: it states a shared borrow of {names places}, a writable result path, which no implementation can supply",
                 "state exclusive authority for the writable result path, or use a read-only result"
             | UndeterminedAssociatedRelation ->
                 "its associated relation cannot be derived from the interface members",
@@ -612,10 +612,14 @@ module internal MirSourceDiagnostics =
                     "SEM202",
                     $"this use needs write authority, but {functionName} reaches the write token only through shared access: {through}",
                     "pass the write token itself, or the container by `change`"
-                | ReturnOutsideStatedRelation ->
+                | ReturnOutsideStatedRelation false ->
                     "SEM358",
                     $"this return in {functionName} borrows from a source outside the function's stated result relation",
                     "return from a listed source or list this one"
+                | ReturnOutsideStatedRelation true ->
+                    "SEM358",
+                    $"this return in {functionName} depends on the allocation backing of a listed source, which the function's stated result relation does not state",
+                    "add `backed_by(result, <source>)` beside `borrows`, or state `.SharedFrom(<source>)` or `.ExclusiveFrom(<source>)`, which include it"
                 | IrreducibleResultRelation(MixedBorrowAuthorities target) ->
                     let path =
                         "result"

@@ -562,6 +562,97 @@ type ProjectionHostileTests() =
             if File.Exists path then
                 File.Delete path
 
+    // BA11 (BORROW-PRECISION-001 T4.1): a Take input is a transfer source, so a slot reads
+    // `backed_by(result, m)` for a lone writable transfer and loans nothing. A forged member
+    // that keeps the slot's transfer reading but takes its write token by Look claims a
+    // transfer for a Look input: callers would loan nothing of a token whose referent the
+    // result still writes. The importer's conformance verification refuses it (BKI202).
+    [<Fact; Trait("Category", "Projection"); Trait("Category", "BorrowCore")>]
+    member _.``a forged slot transfer from a Look input is refused``() =
+        let context = SemanticContext.create ()
+
+        let bound =
+            "module Transfer.Model; export interface Pass { func Hand(take m: MutableSpan[u8]): MutableSpan[u8]; } export struct Impl { N: u8; } conform Impl to Pass { func Hand(take m: MutableSpan[u8]): MutableSpan[u8] { return m; } }"
+            |> Helpers.parse
+            |> Binding.bindPackageModule "model" None None (Helpers.canonicalStdAuthority "model") context
+            |> ProjectionFixture.get
+
+        let projected =
+            Service.projectPackageInterface
+                ProjectionFixture.package
+                ProjectionFixture.cohort
+                (SemanticContext.builtins context)
+                bound
+                []
+                None
+                None
+            |> ProjectionFixture.get
+
+        let hand =
+            projected.Declarations
+            |> List.pick (fun declaration ->
+                match declaration.Shape with
+                | InterfaceDeclaration interface' when declaration.Name = "Pass" ->
+                    Some(List.exactlyOne interface'.Methods)
+                | _ -> None)
+
+        let transfer =
+            projected.Relations
+            |> List.find (fun relation -> hand.Relations |> List.contains relation.Hash)
+
+        Assert.Equal<BoundaryRelation list>(
+            [ BackedBy({ Root = ResultRoot; Path = [] }, [ { Root = ParameterRoot 0; Path = [] } ]) ],
+            RelationDescriptor.relations transfer.Descriptor
+        )
+
+        let verify (bundle: ProjectionInput) =
+            let byKey =
+                bundle.Declarations
+                |> List.map (fun declaration -> declaration.DeclarationKey, declaration)
+                |> Map.ofList
+
+            let verification =
+                Projection.conformanceVerificationContext
+                    (fun hash ->
+                        bundle.Relations
+                        |> List.tryFind (fun relation -> relation.Hash = hash)
+                        |> Option.map _.Descriptor)
+                    byKey
+                    bundle.TypeApplications
+                    bundle.FixedArrays
+                    Map.empty
+                    []
+                    bundle.Conformances
+
+            bundle.Conformances
+            |> List.map (Projection.verifyConformanceInContext verification)
+
+        Assert.All(verify projected, fun result -> Assert.Equal(Ok(), result))
+
+        let lookMember =
+            { projected with
+                Declarations =
+                    projected.Declarations
+                    |> List.map (fun declaration ->
+                        match declaration.Shape with
+                        | FunctionDeclaration callable when declaration.Name = "Hand" ->
+                            { declaration with
+                                Shape =
+                                    FunctionDeclaration
+                                        { callable with
+                                            Parameters =
+                                                callable.Parameters
+                                                |> List.map (fun parameter -> { parameter with Mode = Look }) } }
+                        | _ -> declaration) }
+
+        Assert.Contains(
+            verify lookMember,
+            fun result ->
+                match result with
+                | Error(VerificationFailed message) -> message.StartsWith("BKI202", StringComparison.Ordinal)
+                | _ -> false
+        )
+
     [<Fact; Trait("Category", "Projection")>]
     member _.``borrowed sealed case pattern does not claim payload Take``() =
         let context = SemanticContext.create ()
@@ -3643,23 +3734,44 @@ type ProjectionHostileTests() =
             |> ProjectionFixture.get
             |> ignore
 
-            for name, forged in
-                [ "narrowed-same-identity", sameIdentity narrowed
-                  "widened-same-identity", sameIdentity widened
-                  "narrowed-outside-body", rehashed ] do
-                let path = Path.Combine(root, name + ".bki")
+            // Each forgery is refused by its own check (RELATION-ANY-SOURCE-002): a row whose
+            // descriptor no longer matches its identity at emission, and a rehashed narrowing
+            // by the shipped body's verification when the capsule is loaded.
+            let refusals =
+                [ "narrowed-same-identity",
+                  sameIdentity narrowed,
+                  "BKI206 companion identity does not match canonical content"
+                  "widened-same-identity",
+                  sameIdentity widened,
+                  "BKI206 companion identity does not match canonical content"
+                  "narrowed-outside-body",
+                  rehashed,
+                  "BKI229 generic public contract disagrees with its executable definition" ]
+                |> List.map (fun (name, forged, expected) ->
+                    let path = Path.Combine(root, name + ".bki")
 
-                match Projection.emit ProjectionFixture.trust path forged with
-                | Error _ -> ()
-                | Ok _ ->
-                    // Bundle verification admits declarations lazily; the shipped generic
-                    // body is checked against its declaration when it is loaded.
-                    match
-                        verifyBundle path
-                        |> Result.bind (Projection.loadGeneric pick.GenericCapsule.Value ProjectionFixture.cohort)
-                    with
-                    | Error _ -> ()
-                    | Ok _ -> failwithf "forged any-source relation set %s was admitted" name
+                    let refusal =
+                        match Projection.emit ProjectionFixture.trust path forged with
+                        | Error error -> sprintf "emit: %A" error
+                        | Ok _ ->
+                            // Bundle verification admits declarations lazily; the shipped generic
+                            // body is checked against its declaration when it is loaded.
+                            match
+                                verifyBundle path
+                                |> Result.bind (
+                                    Projection.loadGeneric pick.GenericCapsule.Value ProjectionFixture.cohort
+                                )
+                            with
+                            | Error error -> sprintf "load: %A" error
+                            | Ok _ -> failwithf "forged any-source relation set %s was admitted" name
+
+                    name, expected, refusal)
+
+            for name, expected, refusal in refusals do
+                Assert.True(
+                    refusal.Contains(expected: string),
+                    sprintf "%s was refused by an unexpected check: %s" name refusal
+                )
         finally
             Directory.Delete(root, true)
 
@@ -3697,3 +3809,141 @@ type ProjectionHostileTests() =
         refusedWith "BKI117" [ "backed|o|p1,p0"; "exclusive|o|p0,p1" ]
         refusedWith "BKI201" [ "exclusive|o|p0"; "exclusive|o|p1" ]
         refusedWith "BKI201" [ "exclusive|o|" ]
+
+    // FN2 and RELATION-ANY-SOURCE-002: the prior-payload atom has one wire row, `prior|<target>|<token>`,
+    // and a malformed row is refused at decode; a source list that names a place and a part
+    // of it is not canonical (`.SharedFrom(other, other.Bytes)` is `.SharedFrom(other)`).
+    [<Fact; Trait("Category", "Projection"); Trait("Category", "BorrowCore")>]
+    member _.``prior payload and subsumed source rows decode canonically or are refused``() =
+        let decode (rows: string list) =
+            (rows |> String.concat "\n") + "\n"
+            |> Encoding.UTF8.GetBytes
+            |> ProjectionCodec.decodeRelation
+
+        let result = { Root = ResultRoot; Path = [] }
+
+        let parameter index =
+            { Root = ParameterRoot index
+              Path = [] }
+
+        match decode [ "prior|o|p0" ] with
+        | Ok descriptor ->
+            Assert.Equal<BoundaryRelation list>(
+                [ PriorBackedBy(result, parameter 0) ],
+                RelationDescriptor.relations descriptor
+            )
+        | Error problem -> failwithf "the canonical prior-payload row was refused: %A" problem
+
+        for rows in [ [ "prior|o|" ]; [ "prior|o|p0,p1" ]; [ "prior|o" ]; [ "prior|o|p0|p1" ] ] do
+            match decode rows with
+            | Error(Malformed message)
+            | Error(VerificationFailed message) -> Assert.StartsWith("BKI", message)
+            | Error other -> failwithf "rows %A were refused for another reason: %A" rows other
+            | Ok _ -> failwithf "malformed prior-payload rows %A were admitted" rows
+
+        let whole =
+            RelationDescriptor.create [ SharedBorrow(result, [ parameter 0 ]); BackedBy(result, [ parameter 0 ]) ]
+            |> ProjectionFixture.get
+
+        let overlapping =
+            RelationDescriptor.create
+                [ SharedBorrow(
+                      result,
+                      [ parameter 0
+                        { Root = ParameterRoot 0
+                          Path = [ "Bytes" ] } ]
+                  )
+                  BackedBy(
+                      result,
+                      [ parameter 0
+                        { Root = ParameterRoot 0
+                          Path = [ "Bytes" ] } ]
+                  ) ]
+            |> ProjectionFixture.get
+
+        Assert.Equal(whole, overlapping)
+        Assert.Equal((Projection.relationSummary whole).Hash, (Projection.relationSummary overlapping).Hash)
+
+        let part =
+            RelationAtom.ofPlace
+                { Root = ParameterRoot 0
+                  Path = [ "Bytes" ] }
+
+        match decode [ $"backed|o|p0,{part}"; $"shared|o|p0,{part}" ] with
+        | Error(Malformed message)
+        | Error(VerificationFailed message) -> Assert.StartsWith("BKI117", message)
+        | result -> failwithf "a subsumed source row was admitted: %A" result
+
+    // FN2: a published `prior_backed_by` names one whole Change write token. A forged
+    // descriptor that names the Look span instead claims a prior payload of a value that has
+    // no referent; the importer refuses it (BKI223).
+    [<Fact; Trait("Category", "Projection"); Trait("Category", "BorrowCore")>]
+    member _.``a forged prior payload of a Look input is refused``() =
+        let context = SemanticContext.create ()
+
+        let bound =
+            "module Exchange.Model; export func Stated(change slot: MutView[Span[u8]], next: Span[u8]): Span[u8] [prior_backed_by(result, slot), backed_by(slot, next)] { return slot.Replace(next); }"
+            |> Helpers.parse
+            |> Binding.bindPackageModule "model" None None (Helpers.canonicalStdAuthority "model") context
+            |> ProjectionFixture.get
+
+        let projected =
+            Service.projectPackageInterface
+                ProjectionFixture.package
+                ProjectionFixture.cohort
+                (SemanticContext.builtins context)
+                bound
+                []
+                None
+                None
+            |> ProjectionFixture.get
+
+        let stated =
+            projected.Declarations
+            |> List.find (fun declaration -> declaration.Name = "Stated")
+
+        let published =
+            projected.Relations
+            |> List.find (fun relation -> stated.Relations |> List.contains relation.Hash)
+
+        let result = { Root = ResultRoot; Path = [] }
+
+        let slot = { Root = ParameterRoot 0; Path = [] }
+
+        let next = { Root = ParameterRoot 1; Path = [] }
+
+        Assert.Contains(PriorBackedBy(result, slot), RelationDescriptor.relations published.Descriptor)
+
+        let forged =
+            RelationDescriptor.create [ PriorBackedBy(result, next); BackedBy(slot, [ next ]) ]
+            |> ProjectionFixture.get
+
+        // Rehashed, so only the relation's authority can refuse it.
+        let forgedSummary = Projection.relationSummary forged
+
+        let rehashed =
+            { projected with
+                Relations = forgedSummary :: projected.Relations
+                Declarations =
+                    projected.Declarations
+                    |> List.map (fun declaration ->
+                        if declaration.DeclarationKey = stated.DeclarationKey then
+                            { declaration with
+                                Relations =
+                                    declaration.Relations
+                                    |> List.map (fun hash ->
+                                        if hash = published.Hash then forgedSummary.Hash else hash) }
+                        else
+                            declaration) }
+
+        let mismatch (bundle: ProjectionInput) =
+            Projection.relationSignatureMismatch
+                (fun hash ->
+                    bundle.Relations
+                    |> List.tryFind (fun relation -> relation.Hash = hash)
+                    |> Option.map _.Descriptor)
+                bundle.TypeApplications
+                bundle.Declarations
+
+        Assert.False(mismatch projected)
+        Assert.True(mismatch rehashed)

@@ -68,15 +68,36 @@ module internal BorrowCalls =
                     else
                         None)
 
-            let resultType =
+            // The member's concrete parameter and result types, receiver first.
+            let memberTypes =
                 exact
                 |> Option.bind (fun conformance -> conformance.MethodBindings |> List.tryFind (_.Slot >> (=) slot))
                 |> Option.bind (fun binding ->
                     context.Calls.FunctionAt binding.Target
-                    |> Option.map _.ResultType
+                    |> Option.map (fun member' -> member'.Parameters |> List.map _.Type, member'.ResultType)
                     |> Option.orElseWith (fun () ->
-                        Map.tryFind binding.Target context.Calls.Imports |> Option.map _.ResultType))
-                |> Option.defaultValue method'.ResultType
+                        Map.tryFind binding.Target context.Calls.Imports
+                        |> Option.map (fun imported -> imported.ParameterTypes, imported.ResultType)))
+
+            let resultType =
+                memberTypes |> Option.map snd |> Option.defaultValue method'.ResultType
+
+            // BA11 (T4.1): an undescribed slot reads at the conformance as its admission
+            // reads it (BorrowClassifier.instantiatedSlotReading).
+            let relations =
+                match relations, memberTypes with
+                | Some relations, Some(parameterTypes, memberResult) when
+                    parameterTypes.Length = method'.ParameterModes.Length
+                    ->
+                    Some(
+                        context.Calls.SlotRelations
+                            method'.HasReceiver
+                            method'.ParameterModes
+                            parameterTypes
+                            memberResult
+                            relations
+                    )
+                | relations, _ -> relations
 
             relations
             |> Option.map (fun relations ->
@@ -202,8 +223,19 @@ module internal BorrowCalls =
                 | BackedBy({ Root = ResultRoot }, _)
                 | InvalidatedBy({ Root = ResultRoot }, _)
                 | RetainedUntil({ Root = ResultRoot }, _)
-                | GenerationBound({ Root = ResultRoot }, _) -> true
-                | _ -> false)
+                | GenerationBound({ Root = ResultRoot }, _)
+                | PriorBackedBy({ Root = ResultRoot }, _) -> true
+                | Owned _
+                | SharedBorrow _
+                | ExclusiveBorrow _
+                | BackedBy _
+                | InvalidatedBy _
+                | RetainedUntil _
+                | GenerationBound _
+                | PriorBackedBy _
+                | Disjoint _
+                | NoSuspendWhileLive _
+                | CrossingRequirement _ -> false)
 
         let sources =
             arguments
@@ -563,6 +595,15 @@ module internal BorrowCalls =
                 boundaryArgument signature arguments source
                 |> Option.map (fun argument -> target, source, argument)
             | _ -> None)
+
+    /// FN2: the token arguments whose referent's payload at the call a call's result is,
+    /// each with the result path and the token's parameter place. No loan of the token
+    /// is involved: consumers follow the payload the referent held before the call.
+    let internal resultPriorPayloads ((signature: BoundarySignature), _, relations, _, arguments: MirValue list) =
+        RelationDescriptor.priorPayloads relations
+        |> List.choose (fun (target, source) ->
+            boundaryArgument signature arguments source
+            |> Option.map (fun argument -> target, source, argument))
 
     /// C33: the arguments in whose allocations a call's result lives without
     /// transferring them: the non-transfer `BackedBy` sources of its result paths
@@ -1039,7 +1080,10 @@ module internal BorrowCalls =
     /// Whether a call's facts describe its result: owned, lending or transferring (BA1).
     /// A described result carries no argument's loans beyond what the facts name.
     let describesResult call =
-        ownsResult call || borrowsResult call || not (resultTransfers call).IsEmpty
+        ownsResult call
+        || borrowsResult call
+        || not (resultTransfers call).IsEmpty
+        || not (resultPriorPayloads call).IsEmpty
 
 
     /// The calls one program point makes and the (target, source) retention pairs each
@@ -1152,7 +1196,8 @@ module internal BorrowCalls =
             | BackedBy({ Root = ResultRoot }, _)
             | InvalidatedBy({ Root = ResultRoot }, _)
             | RetainedUntil({ Root = ResultRoot }, _)
-            | GenerationBound({ Root = ResultRoot }, _) -> false
+            | GenerationBound({ Root = ResultRoot }, _)
+            | PriorBackedBy({ Root = ResultRoot }, _) -> false
             | InvalidatedBy(target, event) when target = eventPlace event -> false
             // Retention into a Change input: callRetentions reads it.
             | BackedBy _ as relation when RelationDescriptor.isRetention relation -> false
@@ -1161,5 +1206,6 @@ module internal BorrowCalls =
             | BackedBy _
             | InvalidatedBy _
             | RetainedUntil _
-            | GenerationBound _ -> true
+            | GenerationBound _
+            | PriorBackedBy _ -> true
             | _ -> false)

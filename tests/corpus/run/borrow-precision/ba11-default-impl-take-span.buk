@@ -1,0 +1,21 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// BA11 census neighbour (T4.1): an interface default body that stores its Take span in a
+// concrete result refines the completed slot (a read-only path: shared from self, backed
+// by self and the transfer); accepted on the base too, pinned here with its twin.
+module Main;
+struct Held { S: Span[u8]; }
+interface Wrapper { func Wrap(self, take s: Span[u8]): Held { return Held { S: s }; } }
+struct Plain { Tag: u8; }
+conform Plain to Wrapper { }
+func Through[W](wrapper: W, take s: Span[u8]): Held requires W: Wrapper { return wrapper.Wrap(take s); }
+export func Main(): i32
+{
+    var a: [u8; 2] = [42; 2];
+    let p = Plain { Tag: 1 };
+    let r = Through(p, take a.AsSpan());
+    let v = i32.From(r.S[0]);
+    a[0] = 7;
+    return v;
+}

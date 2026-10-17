@@ -1,0 +1,11 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM358 @ 10:57
+// RELATION-ANY-SOURCE-002 (review O2): a stated `borrows(result, other)` without
+// `backed_by(result, other)` lists the source but not the allocation backing the return
+// also depends on; SEM358 names the missing backing, not an outside source.
+// Twin: run/relations/ras2-borrows-with-backing.
+module Main;
+struct O { Bytes: [u8; 4]; }
+func Get(other: O): Span[u8] [borrows(result, other)] { return other.Bytes.AsSpan(); }
+export func Main(): i32 { let o = O { Bytes: [42; 4] }; return match Get(o).GetChecked(0) { .None => 0, .Some(_) => 42, }; }

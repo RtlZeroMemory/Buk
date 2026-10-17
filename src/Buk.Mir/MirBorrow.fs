@@ -236,6 +236,7 @@ module internal MirBorrow =
               InterfaceMethods = program.InterfaceMethods
               Definitions = program.TypeDefinitions
               CallableRelations = program.CallableRelations
+              SlotRelations = program.SlotRelations
               AllocationBacked = program.RelationCatalog.AllocationBackedTypes.Contains
               CarriesBacking =
                 fun typeId ->

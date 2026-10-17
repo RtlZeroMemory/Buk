@@ -161,7 +161,7 @@ module MirDiagnosticOrder =
         | FrameEnvironmentEscape -> 10
         | ScratchRegionExitHolder -> 11
         | FallibleTakeOwnerEscape -> 12
-        | ReturnOutsideStatedRelation -> 13
+        | ReturnOutsideStatedRelation _ -> 13
         | IrreducibleResultRelation _ -> 14
         | ConformanceRelationNotRefined _ -> 15
         | CallableRelationNotRefined _ -> 16

@@ -1,0 +1,26 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 23:5
+// RELATION-ANY-SOURCE-002: twin of run/relations/ras2-any-source-panic-edge. The
+// result of a callee with a panic edge may borrow either source, so changing the one it
+// did not return while the result lives is rejected.
+module Main;
+
+struct Buffer { Bytes: [u8; 4]; }
+
+func Pick(change left: Buffer, change right: Buffer, index: usize): MutableSpan[u8]
+    [relation result = .ExclusiveFrom(left, right)]
+{
+    if left.Bytes[index] > 9 { return right.Bytes.AsMutableSpan(); }
+    return left.Bytes.AsMutableSpan();
+}
+
+export func Main(): i32
+{
+    var left = Buffer { Bytes: [1; 4] };
+    var right = Buffer { Bytes: [2; 4] };
+    let picked = Pick(change left, change right, 3);
+    right.Bytes[0] = 2;
+    picked[0] = 40;
+    return i32.From(left.Bytes[0]) + i32.From(right.Bytes[0]);
+}

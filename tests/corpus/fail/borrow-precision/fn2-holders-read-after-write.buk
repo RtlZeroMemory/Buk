@@ -1,0 +1,15 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 13:5
+// FN2 twin: the retained `second` stays in the holders, which are read after the write.
+module Main;
+func Swap(change slot: MutView[Span[u8]], next: Span[u8]): Span[u8] { return slot.Replace(next); }
+export func Main(): i32 {
+    var first: [u8; 1] = [42];
+    var second: [u8; 1] = [7];
+    var holders: [Span[u8]; 1] = [first.AsSpan()];
+    var slot = match holders.GetMutChecked(0) { .Some(value) => value, .None => panic, };
+    let old = Swap(change slot, second.AsSpan());
+    second[0] = 1;
+    return i32.From(old[0]) + i32.From(holders[0][0]);
+}

@@ -1,6 +1,9 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM356
+// expect-error: SEM202 @ 25:5
+// BA11 (BORROW-PRECISION-001 T4.1): the Take input now reads as a transfer, so the member
+// refines its slot and the result keeps the views' loans: the write of `a` while the
+// result is live is rejected at the write (was SEM356 at the member).
 // Neighbour of the holdsNoView rule: an OwnedArray of views taken into the result of an
 // interface member holds a view, so the transfer is compared (review G10R-a F1: MIR061).
 module Main;

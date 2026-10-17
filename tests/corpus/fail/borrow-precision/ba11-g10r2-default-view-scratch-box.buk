@@ -1,0 +1,21 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM329 @ 15:5
+// BA11 (T4.1) twin: the transferred Box allocated in a scratch region escapes it.
+module Main;
+interface Wrap { func Make(self, take value: Box[Span[u8]]): Box[Span[u8]] { return value; } }
+struct P { Tag: u8; }
+conform P to Wrap {}
+func Read(s: Span[u8]): u8 { return match s.GetChecked(0) { .Some(v) => v, .None => 0, }; }
+func Go[W](w: W, take b: Box[Span[u8]]): Box[Span[u8]] requires W: Wrap { return w.Make(take b); }
+export func Main(in storage: Allocator): i32 {
+    var a: [u8; 2] = [42; 2];
+    let p = P { Tag: 0 };
+    var out = Box[Span[u8]].Create(a.AsSpan()) catch { _ => trap, };
+    scratch 256 as temp
+    {
+        let b = Box[Span[u8]].Create(a.AsSpan(), in: temp) catch { _ => trap, };
+        out = Go(p, take b);
+    }
+    return i32.From(Read(out.Get()));
+}
