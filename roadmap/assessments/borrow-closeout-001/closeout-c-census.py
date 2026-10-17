@@ -68,7 +68,13 @@ ROWS = {
                     'the referent backing of every held token), and the callee admits such a store, or a source read '
                     'through such a token, as through a top-level token when the body never rebinds the path '
                     '(BorrowForwarding.retainedHeldToken). Every unsafe twin stays rejected (SEM329 or SEM351 at '
-                    'the caller). Open: z1, z2 and z4, a token inside the referent of another token (BP-R92).',
+                    'the caller). Open (NEW, dated 2026-10-17, BP-R194): z1, z2 and z4, a token inside the referent '
+                    'of another token (BP-R92). All three reach the outer token through a span over a fixed-array '
+                    'element; a sound caller retention must name the tokens that element holds at the call, which '
+                    'depends on every write into that storage through any of its aliases (span element writes, '
+                    'Set or Replace through other tokens, Change passes), and the view-origin facts name only local '
+                    'initializers and field stores. That flow-sensitive alias-write fact is a new mechanism, so the '
+                    'callee keeps the BP-R92 fail-closed rule; unsafe twins z1, z2 and z4 stay pinned.',
         'gaps': ['nested-token-referent-retention'],
     },
 }

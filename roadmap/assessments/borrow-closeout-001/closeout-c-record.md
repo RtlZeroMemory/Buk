@@ -62,8 +62,16 @@ closed by `closeout-c-census.py` in this directory (re-runnable, idempotent).
   local (b16), a nested holder (b17), a tuple literal (b18), forwarding (b19), two holders (b20),
   a call-result holder (a3), a callable value (a10), a closure body (a6), a cleanup body (a7), and
   their valid twins.
-- Open: z1, z2 and z4, a token inside another token's referent (gap
-  `nested-token-referent-retention`).
+- Open, NEW (dated 2026-10-17, attempted under BP-R194): z1, z2 and z4, a token inside another
+  token's referent (gap `nested-token-referent-retention`). All three reach the outer token through a
+  span over a fixed-array element (`vws[0]`), the only way to lend a local struct by token. A sound
+  caller retention must name the tokens that element holds at the call, which depends on every write
+  into that storage through any alias before the call (span element writes, Set or Replace through
+  other tokens, Change passes of the array, span or token); the view-origin facts
+  (`BorrowIssue.viewedSteps`) name only local initializers and field stores. Admitting the store on
+  the initializer alone would misdirect the retention after such a write, so it needs a
+  flow-sensitive alias-write fact for view-holding storage, a new mechanism; the callee keeps the
+  BP-R92 fail-closed rule and the unsafe twins stay pinned.
 
 ## Evidence (rows 1, 2 and BP-R176)
 
