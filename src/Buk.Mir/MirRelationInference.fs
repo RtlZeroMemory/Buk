@@ -511,14 +511,14 @@ module internal MirRelationInference =
                         yield! payloadFlows (MirInstruction.values instruction)
 
                         if not backingOnlyCalls then
-                          yield!
-                            deferredCaptures instruction
-                            |> List.map (fun (local, mode, typeId, _) ->
-                                Some local,
-                                mode,
-                                { Kind = MirLoadLocal local
-                                  Type = typeId })
-                            |> captureFlows canHold (fun _ _ -> true)
+                            yield!
+                                deferredCaptures instruction
+                                |> List.map (fun (local, mode, typeId, _) ->
+                                    Some local,
+                                    mode,
+                                    { Kind = MirLoadLocal local
+                                      Type = typeId })
+                                |> captureFlows canHold (fun _ _ -> true)
 
                         for value in MirInstruction.values instruction |> List.collect callValues do
                             if
@@ -853,7 +853,14 @@ module internal MirRelationInference =
                  @ partialRetentionFlows graph builtins typeDefinitions canHold resolveCall function')
 
         let partial =
-            partialRetentionFlowsAt RetentionFlowSelection.All graph builtins typeDefinitions canHold resolveCall function'
+            partialRetentionFlowsAt
+                RetentionFlowSelection.All
+                graph
+                builtins
+                typeDefinitions
+                canHold
+                resolveCall
+                function'
 
         let changedAt =
             retentionChangedAt graph (partial |> List.map (fun (point, local, _) -> point, local) |> Set.ofList)

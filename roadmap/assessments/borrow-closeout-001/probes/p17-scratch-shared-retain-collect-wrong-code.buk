@@ -1,10 +1,8 @@
-// expect-verdict: reject (scratch-backed Shared retained into a Collect result that leaves the region)
-// CLOSEOUT-A p17 family: Production accepts, native 42, oracle build BUK_RUNTIME_ORACLE_VIOLATION_V1 (exit 125) on 9d4f8c57f and on CLOSEOUT-A; shadow-assert rejects at Instantiated (SEM351 in Std.Kernel.CollectStep).
 // deps: Std.Kernel
-// expect-verdict: accept 42
-// c33-precision p17 (OWNERSHIP w3; Sprint 2 integration gate): Production accepts and runs 42 natively and in an oracle build;
-// shadow-assert fails at Instantiated (rule:BorrowedResultEscape, SEM351). Census row
-// internal/p17-map-collect-captured-claim-shadow-instantiated (REPAIRS, REPAIR, open, fail-closed).
+// expect-verdict: reject SEM351
+// CLOSEOUT-A p17 family (BP-R196): a scratch-backed Shared retained into Map items whose Collect(in: storage)
+// result leaves the region. Production accepted it on 9d4f8c57f (native 42, oracle build 125); it is SEM351 in
+// both verification modes on FINAL-INT 6765b2112 and CLOSEOUT-B (census row soundness/template-open-item-backing-production).
 module Main;
 import Std.Kernel.{Discharge, Iterator, MapIterator};
 struct State { Value: i32; }

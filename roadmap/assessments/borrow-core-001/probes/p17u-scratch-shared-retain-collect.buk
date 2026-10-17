@@ -3,7 +3,8 @@
 // internal error; Sprint 2 removes that error, so Production accepts it as wrong code (native 42, oracle
 // build 125), the same hole as p17w. shadow-assert fails closed at Instantiated (the shadow-assert internal error).
 // Census row soundness/template-open-item-backing-production (CLOSEOUT-B, BP-R196(b)).
-// expect-verdict: unsupported current Production wrong code (BP-R196); the repaired verdict is a located rejection
+// expect-verdict: reject SEM351
+// Repaired (CLOSEOUT-B, BP-R196): SEM351 at the return in both verification modes.
 // deps: Std.Kernel
 module Main;
 import Std.Kernel.{Discharge, Iterator, MapIterator};
