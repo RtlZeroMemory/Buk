@@ -9,7 +9,8 @@ their position after their predecessor in the member's file); other values take 
 changed. When both sides changed one value differently, a content-hash pin takes HEAD's value
 (every pin is re-derived afterwards by integration-census-repin.py, BP-R77), and a
 provisional-accounting count takes both deltas (the ledger test re-derives it); any other
-disagreement stops the script with its JSON path and writes nothing. Members' rows and
+disagreement stops the script (a member's deletion of an entry HEAD changed only in its pins
+is taken) with its JSON path and writes nothing. Members' rows and
 adjudications are therefore kept exactly.
 """
 import json
@@ -30,6 +31,15 @@ def show(revision):
 base_commit = subprocess.run(['git', 'merge-base', 'HEAD', member], capture_output=True, check=True,
                              encoding='utf-8').stdout.split()[0]
 conflicts = []
+
+
+def unpinned(value):
+    """A value without its content-hash pins (a pin-only change never blocks a deletion)."""
+    if isinstance(value, dict):
+        return {k: unpinned(v) for k, v in value.items() if k not in HASH_KEYS}
+    if isinstance(value, list):
+        return [unpinned(v) for v in value]
+    return value
 
 
 def identity(item):
@@ -74,7 +84,7 @@ def merge(path, base, ours, theirs):
             if key in their_items:
                 result.append(merge(path + '[' + key + ']', base_items.get(key), item, their_items[key]))
             elif key in base_items:
-                if item != base_items[key]:
+                if unpinned(item) != unpinned(base_items[key]):
                     conflicts.append(path + '[' + key + '] (deleted by member, changed by HEAD)')
             else:
                 result.append(item)
