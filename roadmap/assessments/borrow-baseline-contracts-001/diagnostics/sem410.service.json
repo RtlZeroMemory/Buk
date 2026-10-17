@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "operation": "check",
-  "sourceFingerprint": "24b4519dcc06b6b27ea93e13446a6bb84dbed6390c8c1a1bd166b9efd18c4bbd",
+  "sourceFingerprint": "5e64454a814a88eadd36034643cb334a09f54875c3227953e3dee45a68394d84",
   "diagnostics": [
     {
       "id": "SEM410",
@@ -10,19 +10,19 @@
       "category": "Unsupported",
       "stage": "borrow",
       "range": {
-        "start": 406,
-        "length": 60
+        "start": 882,
+        "length": 65
       },
-      "message": "\u0027Make\u0027 cannot infer a reducible public relation for result: shared and exclusive borrows occupy the same public path",
+      "message": "\u0027Make\u0027 cannot infer a reducible public relation for result: shared and exclusive borrows occupy the same public path, and a shared source contains an exclusive one",
       "related": [
         {
-          "start": 324,
-          "length": 144,
-          "label": "\u0027Make\u0027 is declared here"
+          "start": 850,
+          "length": 99,
+          "label": "'Make' is declared here"
         }
       ],
       "notes": [
-        "return a field-visible result with separate shared and exclusive paths, return ownership, or use an authenticated unsafe/trusted boundary; a relation annotation cannot represent this mix"
+        "borrow the containing source exclusively, return a field-visible result with separate shared and exclusive paths, return ownership, or use an authenticated unsafe/trusted boundary; a relation annotation cannot represent a shared source that contains an exclusive one"
       ]
     }
   ],

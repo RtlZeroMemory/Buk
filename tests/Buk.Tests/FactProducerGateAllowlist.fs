@@ -222,7 +222,7 @@ module internal FactProducerGateAllowlist =
               "mayChangeLocal", 2, selects
               "elementRootOf/elementRoots", 2, absent
               "storageView", 1, absent
-              "inferFrom/originMode/derived", 2, fallsBack
+              "inferFrom/derivedMode", 2, fallsBack
               "inferRetentions/wholeStores", 1, selects
               "flowInsensitiveRetentionInputs/inputs", 1, delegates
               "inferFrom/copiedRawDescriptor/projected", 1, absent

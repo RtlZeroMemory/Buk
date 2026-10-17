@@ -550,6 +550,12 @@ $evidence = if ($Mode -eq 'passing') { Read-TestEvidence @($Trx) '' $Assembly } 
           "p17-map-collect-captured-claim-shadow-instantiated", [ "executed-regression" ]
           // rev-total-verify P3-5: the var-holder field Box Get MIR070 (TOTAL-VERIFY follow-up).
           "var-holder-field-box-get-view-MIR070", [ "executed-regression" ]
+          // BP-R129: internal errors FN3 class B unmasks (JOINS T4.4); programs in
+          // roadmap/assessments/borrow-precision-001/probes, no pin until the owner's fix.
+          "generic-take-identity-view-struct-MIR061", [ "executed-regression" ]
+          "look-holder-write-token-forward-MIR027", [ "executed-regression" ]
+          // rev-a g02: the generic closure instance MIR079 that FN3 class A does not fix.
+          "generic-closure-instance-whole-result-MIR079", [ "executed-regression" ]
           "DIAG-003/item13",
           [ "historical-MIR061-imported-place"
             "present-source-SEM354"

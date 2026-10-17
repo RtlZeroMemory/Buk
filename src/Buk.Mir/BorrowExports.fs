@@ -1136,8 +1136,17 @@ module internal BorrowExports =
 
         let graph = graphFor recovery.Boundary recovery.Graphs function'
 
+        // An irreducible result (verifyResultContract) leaves the component Unavailable with
+        // a placeholder contract that describes nothing; returns are not authenticated
+        // against it, so the irreducible rule is the one reported (FN3 stage 2, O3).
+        let irreducible =
+            match recovery.Problem.Rule with
+            | Some { Rule = IrreducibleResultRelation _ } -> true
+            | _ -> false
+
         for block in function'.Blocks do
             match block.Terminator with
+            | Some(MirReturn _) when irreducible -> ()
             | Some(MirReturn value) -> authenticateReturn context graph block value
             | Some(MirFail value) when canCarryBorrow Set.empty value.Type ->
                 authenticateFailure context graph block value

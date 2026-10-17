@@ -1,0 +1,14 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+// BORROW-PRECISION-001 T4.3 boundary-join gate (FN3 stage 1; record
+// roadmap/assessments/borrow-precision-001/joins-gate.md): class C neighbour, accepted today: the
+// EL1 slot reading of a Box-recursive result.
+module Main;
+func Byte(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+struct Node { V: Span[u8]; Next: Option[Box[Node]]; }
+interface Maker { func Mk(self, a: Span[u8]): Node; }
+struct M { K: i32; }
+conform M to Maker { func Mk(self, a: Span[u8]): Node { return Node { V: a, Next: Option[Box[Node]].None }; } }
+func Use[T](m: T): i32 requires T: Maker { var x: [u8; 2] = [42; 2]; let n = m.Mk(x.AsSpan()); return i32.From(Byte(n.V)); }
+export func Main(): i32 { return Use[M](M { K: 1 }); }

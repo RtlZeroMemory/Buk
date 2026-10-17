@@ -1227,6 +1227,13 @@ module internal MirContracts =
                 |> Option.map (fun (imported: MirImportedFunction) ->
                     imported.HasReceiver, imported.ParameterTypes, imported.ResultType)
 
+        // Writability of a target's result place, for kind-for-kind refinement (FN3 stage 2):
+        // an owned body's or an imported member's result type, as targetShape reads it.
+        let targetWritable target =
+            match targetShape target with
+            | Some(_, _, resultType) -> BodylessReading.writableResultPlace classifier.BorrowShape resultType
+            | None -> fun _ -> false
+
         let invalidSpecializedTarget target =
             (Map.tryFind target functionRoles <> Some method'.ParameterRoles
              || Map.tryFind target functionDispositions
@@ -1292,6 +1299,7 @@ module internal MirContracts =
                                 (shape |> Option.exists (fun (targetHasReceiver, _, _) -> targetHasReceiver))
                                 (shape |> Option.map (fun (_, types, _) -> types) |> Option.defaultValue [])
                                 classifier.HoldsNoView
+                                (targetWritable target)
                                 expected
                                 completed
                         )

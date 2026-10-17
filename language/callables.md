@@ -475,7 +475,10 @@ reassignment of a value of another contract is a type mismatch, not a coercion
 A shared relation never describes a result path that can write: callers of a
 shared contract keep reading its sources. A callable type that states one
 admits no value by coercion, and an interface slot that states one is rejected
-(SEM355) (decision RE5).
+(SEM355) (decision RE5). The one exception is the shared half of a
+mixed-authority pair: a shared and an exclusive borrow of the same exact place,
+with non-overlapping sources (decision FN3 stage 2, class B). Refinement then
+matches the pair kind for kind.
 
 A callable type's identity is its completed reading (decision RE3, amended, and
 [CALLABLE-IDENTITY-EL1-001](../roadmap/slices/CALLABLE-IDENTITY-EL1-001.md)): an

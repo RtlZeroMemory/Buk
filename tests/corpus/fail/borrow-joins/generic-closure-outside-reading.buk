@@ -1,0 +1,12 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM359 @ 11:117
+// BORROW-PRECISION-001 T4.3 boundary-join gate (FN3 stage 1; record
+// roadmap/assessments/borrow-precision-001/joins-gate.md): class A generic twin (rev-a F3): a
+// closure in a generic body returns a captured view against a stated callable type. It is refused
+// at source level (SEM359), never only by the instance check MIR079.
+module Main;
+type Echo = func(a: Span[u8]): Span[u8] [relation result = .SharedFrom(a)];
+func Byte(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Use[T](marker: T): i32 { var y: [u8; 2] = [42; 2]; let sp = y.AsSpan(); let x: [u8; 2] = [1; 2]; let f: Echo = |a| sp; let t = f(x.AsSpan()); y[0] = 7; return i32.From(Byte(t)); }
+export func Main(): i32 { return Use[Span[u8]]("*".AsBytes()); }

@@ -167,7 +167,7 @@
     },
     {
       "path": "tests/Buk.Tests/BorrowRelationNativeTests.fs",
-      "sha256": "16e5f65309fcfa34de628a0006d5e21976a6124bb42c3051923fb0b8f1d270b8"
+      "sha256": "aed0075be49c8a2967b5ae18feb27f4b7a874000b40ed91499dcd7aa1ca50c2a"
     },
     {
       "path": "tests/Buk.Tests/GeneratedNameTests.fs",
@@ -183,7 +183,7 @@
     },
     {
       "path": "language/borrowing.md",
-      "sha256": "2e6a2fe70bd04ddf685b0dc4f838bd02821c2fdac6427c6c910220498d47db41"
+      "sha256": "18b2733cf0a9f737927512fba0aaef199605a3c79693ad07c3b4e54111928ce0"
     },
     {
       "path": "language/ownership.md",
@@ -211,7 +211,7 @@
     },
     {
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
-      "sha256": "00c64cd1ad4b7112a143505b58c57633a8f03f7a77712224e2c90577668e4ef3"
+      "sha256": "5ddc1b3ef41fcff86c7ca011d41986ac85a170ad914253efce8cf7593d9d78ea"
     },
     {
       "path": "tests/Buk.Tests/DenseParityTests.fs",
@@ -3182,8 +3182,8 @@
       "kind": "test-method",
       "path": "tests/Buk.Tests/BorrowRelationNativeTests.fs",
       "variant": "concrete view exchange returns old backing separately from incoming retention (mutateOld=false)",
-      "inputSha256": "16e5f65309fcfa34de628a0006d5e21976a6124bb42c3051923fb0b8f1d270b8",
-      "sourceSha256": "16e5f65309fcfa34de628a0006d5e21976a6124bb42c3051923fb0b8f1d270b8",
+      "inputSha256": "aed0075be49c8a2967b5ae18feb27f4b7a874000b40ed91499dcd7aa1ca50c2a",
+      "sourceSha256": "aed0075be49c8a2967b5ae18feb27f4b7a874000b40ed91499dcd7aa1ca50c2a",
       "header": null,
       "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~BorrowRelationNativeTests.concrete view exchange returns old backing separately from incoming retention\"",
       "route": "native",
@@ -6491,8 +6491,8 @@
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
       "method": "Buk.Tests.BorrowRelationTests.C04 raw duplicate loan with access is DuplicateLoan and never throws",
       "variant": "reservation=False/access=Read",
-      "inputSha256": "00c64cd1ad4b7112a143505b58c57633a8f03f7a77712224e2c90577668e4ef3",
-      "sourceSha256": "00c64cd1ad4b7112a143505b58c57633a8f03f7a77712224e2c90577668e4ef3",
+      "inputSha256": "5ddc1b3ef41fcff86c7ca011d41986ac85a170ad914253efce8cf7593d9d78ea",
+      "sourceSha256": "5ddc1b3ef41fcff86c7ca011d41986ac85a170ad914253efce8cf7593d9d78ea",
       "header": {
         "method": "Buk.Tests.BorrowRelationTests.C04 raw duplicate loan with access is DuplicateLoan and never throws",
         "variant": "reservation=False/access=Read",
@@ -6506,8 +6506,8 @@
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
       "method": "Buk.Tests.BorrowRelationTests.C04 raw duplicate loan with access is DuplicateLoan and never throws",
       "variant": "reservation=True/access=Read",
-      "inputSha256": "00c64cd1ad4b7112a143505b58c57633a8f03f7a77712224e2c90577668e4ef3",
-      "sourceSha256": "00c64cd1ad4b7112a143505b58c57633a8f03f7a77712224e2c90577668e4ef3",
+      "inputSha256": "5ddc1b3ef41fcff86c7ca011d41986ac85a170ad914253efce8cf7593d9d78ea",
+      "sourceSha256": "5ddc1b3ef41fcff86c7ca011d41986ac85a170ad914253efce8cf7593d9d78ea",
       "header": {
         "method": "Buk.Tests.BorrowRelationTests.C04 raw duplicate loan with access is DuplicateLoan and never throws",
         "variant": "reservation=True/access=Read",
@@ -6521,8 +6521,8 @@
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
       "method": "Buk.Tests.BorrowRelationTests.C04 raw duplicate loan with access is DuplicateLoan and never throws",
       "variant": "reservation=False/access=empty",
-      "inputSha256": "00c64cd1ad4b7112a143505b58c57633a8f03f7a77712224e2c90577668e4ef3",
-      "sourceSha256": "00c64cd1ad4b7112a143505b58c57633a8f03f7a77712224e2c90577668e4ef3",
+      "inputSha256": "5ddc1b3ef41fcff86c7ca011d41986ac85a170ad914253efce8cf7593d9d78ea",
+      "sourceSha256": "5ddc1b3ef41fcff86c7ca011d41986ac85a170ad914253efce8cf7593d9d78ea",
       "header": {
         "method": "Buk.Tests.BorrowRelationTests.C04 raw duplicate loan with access is DuplicateLoan and never throws",
         "variant": "reservation=False/access=empty",
@@ -6536,8 +6536,8 @@
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
       "method": "Buk.Tests.BorrowRelationTests.C05 raw dead alias authorizes no write through",
       "variant": "killAtWrite=False",
-      "inputSha256": "00c64cd1ad4b7112a143505b58c57633a8f03f7a77712224e2c90577668e4ef3",
-      "sourceSha256": "00c64cd1ad4b7112a143505b58c57633a8f03f7a77712224e2c90577668e4ef3",
+      "inputSha256": "5ddc1b3ef41fcff86c7ca011d41986ac85a170ad914253efce8cf7593d9d78ea",
+      "sourceSha256": "5ddc1b3ef41fcff86c7ca011d41986ac85a170ad914253efce8cf7593d9d78ea",
       "header": {
         "method": "Buk.Tests.BorrowRelationTests.C05 raw dead alias authorizes no write through",
         "variant": "killAtWrite=False",
@@ -6551,8 +6551,8 @@
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
       "method": "Buk.Tests.BorrowRelationTests.C05 raw dead alias authorizes no write through",
       "variant": "killAtWrite=True",
-      "inputSha256": "00c64cd1ad4b7112a143505b58c57633a8f03f7a77712224e2c90577668e4ef3",
-      "sourceSha256": "00c64cd1ad4b7112a143505b58c57633a8f03f7a77712224e2c90577668e4ef3",
+      "inputSha256": "5ddc1b3ef41fcff86c7ca011d41986ac85a170ad914253efce8cf7593d9d78ea",
+      "sourceSha256": "5ddc1b3ef41fcff86c7ca011d41986ac85a170ad914253efce8cf7593d9d78ea",
       "header": {
         "method": "Buk.Tests.BorrowRelationTests.C05 raw dead alias authorizes no write through",
         "variant": "killAtWrite=True",
@@ -6566,8 +6566,8 @@
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
       "method": "Buk.Tests.BorrowRelationTests.C05 raw dead alias authorizes no write through",
       "variant": "killAtWrite=False/control=liveSelf",
-      "inputSha256": "00c64cd1ad4b7112a143505b58c57633a8f03f7a77712224e2c90577668e4ef3",
-      "sourceSha256": "00c64cd1ad4b7112a143505b58c57633a8f03f7a77712224e2c90577668e4ef3",
+      "inputSha256": "5ddc1b3ef41fcff86c7ca011d41986ac85a170ad914253efce8cf7593d9d78ea",
+      "sourceSha256": "5ddc1b3ef41fcff86c7ca011d41986ac85a170ad914253efce8cf7593d9d78ea",
       "header": {
         "method": "Buk.Tests.BorrowRelationTests.C05 raw dead alias authorizes no write through",
         "variant": "killAtWrite=False/control=liveSelf",
@@ -6581,8 +6581,8 @@
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
       "method": "Buk.Tests.BorrowRelationTests.C06 raw use before kill at one instruction differs from use after kill",
       "variant": "use=kill=write=p1",
-      "inputSha256": "00c64cd1ad4b7112a143505b58c57633a8f03f7a77712224e2c90577668e4ef3",
-      "sourceSha256": "00c64cd1ad4b7112a143505b58c57633a8f03f7a77712224e2c90577668e4ef3",
+      "inputSha256": "5ddc1b3ef41fcff86c7ca011d41986ac85a170ad914253efce8cf7593d9d78ea",
+      "sourceSha256": "5ddc1b3ef41fcff86c7ca011d41986ac85a170ad914253efce8cf7593d9d78ea",
       "header": {
         "method": "Buk.Tests.BorrowRelationTests.C06 raw use before kill at one instruction differs from use after kill",
         "variant": "use=kill=write=p1",
@@ -6596,8 +6596,8 @@
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
       "method": "Buk.Tests.BorrowRelationTests.C06 raw use before kill at one instruction differs from use after kill",
       "variant": "kill=p1/use=p2",
-      "inputSha256": "00c64cd1ad4b7112a143505b58c57633a8f03f7a77712224e2c90577668e4ef3",
-      "sourceSha256": "00c64cd1ad4b7112a143505b58c57633a8f03f7a77712224e2c90577668e4ef3",
+      "inputSha256": "5ddc1b3ef41fcff86c7ca011d41986ac85a170ad914253efce8cf7593d9d78ea",
+      "sourceSha256": "5ddc1b3ef41fcff86c7ca011d41986ac85a170ad914253efce8cf7593d9d78ea",
       "header": {
         "method": "Buk.Tests.BorrowRelationTests.C06 raw use before kill at one instruction differs from use after kill",
         "variant": "kill=p1/use=p2",
@@ -6611,8 +6611,8 @@
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
       "method": "Buk.Tests.BorrowRelationTests.C07 raw reservation own use before activation differs from use at kill",
       "variant": "reserved/use=p0/activate=p1",
-      "inputSha256": "00c64cd1ad4b7112a143505b58c57633a8f03f7a77712224e2c90577668e4ef3",
-      "sourceSha256": "00c64cd1ad4b7112a143505b58c57633a8f03f7a77712224e2c90577668e4ef3",
+      "inputSha256": "5ddc1b3ef41fcff86c7ca011d41986ac85a170ad914253efce8cf7593d9d78ea",
+      "sourceSha256": "5ddc1b3ef41fcff86c7ca011d41986ac85a170ad914253efce8cf7593d9d78ea",
       "header": {
         "method": "Buk.Tests.BorrowRelationTests.C07 raw reservation own use before activation differs from use at kill",
         "variant": "reserved/use=p0/activate=p1",
@@ -6626,8 +6626,8 @@
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
       "method": "Buk.Tests.BorrowRelationTests.C07 raw reservation own use before activation differs from use at kill",
       "variant": "activate=kill=use=p1",
-      "inputSha256": "00c64cd1ad4b7112a143505b58c57633a8f03f7a77712224e2c90577668e4ef3",
-      "sourceSha256": "00c64cd1ad4b7112a143505b58c57633a8f03f7a77712224e2c90577668e4ef3",
+      "inputSha256": "5ddc1b3ef41fcff86c7ca011d41986ac85a170ad914253efce8cf7593d9d78ea",
+      "sourceSha256": "5ddc1b3ef41fcff86c7ca011d41986ac85a170ad914253efce8cf7593d9d78ea",
       "header": {
         "method": "Buk.Tests.BorrowRelationTests.C07 raw reservation own use before activation differs from use at kill",
         "variant": "activate=kill=use=p1",
@@ -6641,8 +6641,8 @@
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
       "method": "Buk.Tests.BorrowRelationTests.C09 raw maximal point loan product pins work and shape without a time gate",
       "variant": "P=32768/L=64",
-      "inputSha256": "00c64cd1ad4b7112a143505b58c57633a8f03f7a77712224e2c90577668e4ef3",
-      "sourceSha256": "00c64cd1ad4b7112a143505b58c57633a8f03f7a77712224e2c90577668e4ef3",
+      "inputSha256": "5ddc1b3ef41fcff86c7ca011d41986ac85a170ad914253efce8cf7593d9d78ea",
+      "sourceSha256": "5ddc1b3ef41fcff86c7ca011d41986ac85a170ad914253efce8cf7593d9d78ea",
       "header": {
         "method": "Buk.Tests.BorrowRelationTests.C09 raw maximal point loan product pins work and shape without a time gate",
         "variant": "P=32768/L=64",
@@ -6656,8 +6656,8 @@
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
       "method": "Buk.Tests.BorrowRelationTests.C09 raw maximal point loan product pins work and shape without a time gate",
       "variant": "P=32768/L=65",
-      "inputSha256": "00c64cd1ad4b7112a143505b58c57633a8f03f7a77712224e2c90577668e4ef3",
-      "sourceSha256": "00c64cd1ad4b7112a143505b58c57633a8f03f7a77712224e2c90577668e4ef3",
+      "inputSha256": "5ddc1b3ef41fcff86c7ca011d41986ac85a170ad914253efce8cf7593d9d78ea",
+      "sourceSha256": "5ddc1b3ef41fcff86c7ca011d41986ac85a170ad914253efce8cf7593d9d78ea",
       "header": {
         "method": "Buk.Tests.BorrowRelationTests.C09 raw maximal point loan product pins work and shape without a time gate",
         "variant": "P=32768/L=65",
@@ -7275,8 +7275,8 @@
       "kind": "file",
       "path": "tests/corpus/fail/opaque-admission/mixed-explicit-producer.buk",
       "variant": "combined-member-input",
-      "inputSha256": "caffdb697aac4c943e455767b28ee2502e57358fd4fc2b11c0b5eadad1eac49d",
-      "sourceSha256": "24b4519dcc06b6b27ea93e13446a6bb84dbed6390c8c1a1bd166b9efd18c4bbd",
+      "inputSha256": "70319890cff5fe8fd7227c56c0280c614b891b6bcc3488b9f6ed370351162550",
+      "sourceSha256": "471e58886b1cf38a3d420fccc3584b717f911d91e91482b29380e92417ffef51",
       "header": {
         "stage": null,
         "deps": [
@@ -10690,8 +10690,8 @@
       "kind": "file",
       "path": "tests/corpus/fail/borrow-core-exits/t212b-closure-described-list-only.buk",
       "variant": "retained",
-      "inputSha256": "3f585e69b6541207a3fd1b2833cf0003985bb3499f753027404060dcd5a95c0a",
-      "sourceSha256": "8d2e7c6c102e93d596ea9bc981c294703fee44c1073f6ffc5a3d8469380919d8",
+      "inputSha256": "8c558fc83d6d565b86602f190efa41aed788f5917d8dc62c4f721b79bc44e82b",
+      "sourceSha256": "9f160852bc4b97deed091261e248e234b1fe0c74b5f72bb6b5d98c42dd9dc118",
       "header": {
         "stage": null,
         "deps": [
@@ -64641,6 +64641,192 @@
         "reviewEvidence": null
       },
       "historicalObservations": []
+    },
+    {
+      "id": "internal/generic-take-identity-view-struct-MIR061",
+      "sourceKey": "internal/generic-take-identity-view-struct-MIR061",
+      "sourceRecord": {
+        "sourceKey": "internal/generic-take-identity-view-struct-MIR061",
+        "sourcePath": "roadmap/assessments/borrow-precision-001/joins-gate.md",
+        "historicalDescription": "JOINS T4.4 observation (BP-R129): BorrowExports.weakensSource fails closed (MIR061) on a generic Take identity Id[T](take v: T) applied to a view struct: the application's per-field returns BackedBy(result.A, [p0.A]) and BackedBy(result.B, [p0.B]) are compared with its own whole-input contract BackedBy(result, [p0]), and p0 is a precise view-struct source. The base reproduction is a VALID program with no Look/Change mix (should run 42), so this is a precision row: MIR061 on main 6383be76b and on the JOINS branch. Class B unmasks it on the former gate pin generic-transfer-mixed (SEM410 before T4.4 masked it), which is also valid under class B. Related observation: O4 (joins-gate section 7). Probes: roadmap/assessments/borrow-precision-001/probes/generic-take-identity-view-struct-shared.buk, roadmap/assessments/borrow-precision-001/probes/generic-transfer-mixed.buk.",
+        "historicalTree": null,
+        "historicalDiagnosticIds": [
+          "MIR061"
+        ]
+      },
+      "censusKind": "internal-error",
+      "rowKind": "internal-error",
+      "caseRefs": [],
+      "historicalPins": [],
+      "contractArgument": null,
+      "unsafeTwinRefs": [],
+      "partition": "programme-owned",
+      "owner": "BORROW-PRECISION-001 PLACES S2 family (BORROW-PRECISION-SURVIVORS-001; S2 killed as NEW-scale under BP-R110, so the row stays programme-owned and open)",
+      "mechanism": {
+        "verdict": "REPAIR",
+        "reason": "BorrowExports.weakensSource fails closed (MIR061) on a generic Take identity Id[T](take v: T) applied to a view struct: the application's per-field returns BackedBy(result.A, [p0.A]) and BackedBy(result.B, [p0.B]) are compared with its own whole-input contract BackedBy(result, [p0]), and p0 is a precise view-struct source. The base reproduction is a VALID program with no Look/Change mix (should run 42), so this is a precision row: MIR061 on main 6383be76b and on the JOINS branch. Class B unmasks it on the former gate pin generic-transfer-mixed (SEM410 before T4.4 masked it), which is also valid under class B. Related observation: O4 (joins-gate section 7).",
+        "trigger": "BP-R129",
+        "stdImpact": "none"
+      },
+      "status": "open",
+      "openGaps": [
+        "missing-executable-pin",
+        "current-execution-in-ledger",
+        "variant:executed-regression"
+      ],
+      "observations": [],
+      "shrinkage": null,
+      "sourceInspection": {
+        "tree": null,
+        "kind": "source-inspection",
+        "actualExecution": null,
+        "baseCommit": "f542889c50698bcf42873b74bb2dd5ba39918eeb",
+        "sourceChanges": true,
+        "baseTree": "c01502c169d941a9742deec307f39015dfa36c8f"
+      },
+      "applicability": {
+        "state": "pending",
+        "candidateKind": "internal-error",
+        "censusRefs": [
+          "internal/generic-take-identity-view-struct-MIR061"
+        ],
+        "reason": "JOINS T4.4 observation (BP-R129); fails closed; owner named in the row.",
+        "reviewEvidence": null
+      },
+      "requiredVariants": [
+        {
+          "id": "executed-regression",
+          "caseRefs": [],
+          "status": "open",
+          "reason": "An internal compiler error cannot be a pin; the owner adds the regression with the fix. Probes: roadmap/assessments/borrow-precision-001/probes/generic-take-identity-view-struct-shared.buk, roadmap/assessments/borrow-precision-001/probes/generic-transfer-mixed.buk."
+        }
+      ],
+      "presentSourceAssertions": [],
+      "historicalObservations": []
+    },
+    {
+      "id": "internal/look-holder-write-token-forward-MIR027",
+      "sourceKey": "internal/look-holder-write-token-forward-MIR027",
+      "sourceRecord": {
+        "sourceKey": "internal/look-holder-write-token-forward-MIR027",
+        "sourcePath": "roadmap/assessments/borrow-precision-001/joins-gate.md",
+        "historicalDescription": "JOINS T4.4 observation (BP-R129): A write token held in a Look holder (h: Holder { M: MutableSpan[u8] }) forwarded as the exclusive source of a result fails closed at the relation signature check: MIR027 BoundaryAuthorityMismatch { ParameterRoot 0, Path [M] }. The base reproductions (exclusive only, and the field-visible pair) are INVALID programs: a token downgraded through a Look holder is never an exclusive source, so they need a located user diagnostic, not an internal error. MIR027 on main 6383be76b and on the JOINS branch. Class B unmasks it on the former gate pin opaque-mixed-holder-forward (SEM410 before T4.4 masked it). Probes: roadmap/assessments/borrow-precision-001/probes/look-holder-write-token-forward-exclusive.buk, roadmap/assessments/borrow-precision-001/probes/look-holder-write-token-forward-visible.buk, roadmap/assessments/borrow-precision-001/probes/opaque-mixed-holder-forward.buk.",
+        "historicalTree": null,
+        "historicalDiagnosticIds": [
+          "MIR027"
+        ]
+      },
+      "censusKind": "internal-error",
+      "rowKind": "internal-error",
+      "caseRefs": [],
+      "historicalPins": [],
+      "contractArgument": null,
+      "unsafeTwinRefs": [],
+      "partition": "programme-owned",
+      "owner": "BORROW-PRECISION-001 RELATIONS (sibling of P3-2, the MIR027 on the b15m holder-downgrade wrapper)",
+      "mechanism": {
+        "verdict": "REPAIR",
+        "reason": "A write token held in a Look holder (h: Holder { M: MutableSpan[u8] }) forwarded as the exclusive source of a result fails closed at the relation signature check: MIR027 BoundaryAuthorityMismatch { ParameterRoot 0, Path [M] }. The base reproductions (exclusive only, and the field-visible pair) are INVALID programs: a token downgraded through a Look holder is never an exclusive source, so they need a located user diagnostic, not an internal error. MIR027 on main 6383be76b and on the JOINS branch. Class B unmasks it on the former gate pin opaque-mixed-holder-forward (SEM410 before T4.4 masked it).",
+        "trigger": "BP-R129",
+        "stdImpact": "none"
+      },
+      "status": "open",
+      "openGaps": [
+        "missing-executable-pin",
+        "current-execution-in-ledger",
+        "variant:executed-regression"
+      ],
+      "observations": [],
+      "shrinkage": null,
+      "sourceInspection": {
+        "tree": null,
+        "kind": "source-inspection",
+        "actualExecution": null,
+        "baseCommit": "f542889c50698bcf42873b74bb2dd5ba39918eeb",
+        "sourceChanges": true,
+        "baseTree": "c01502c169d941a9742deec307f39015dfa36c8f"
+      },
+      "applicability": {
+        "state": "pending",
+        "candidateKind": "internal-error",
+        "censusRefs": [
+          "internal/look-holder-write-token-forward-MIR027"
+        ],
+        "reason": "JOINS T4.4 observation (BP-R129); fails closed; owner named in the row.",
+        "reviewEvidence": null
+      },
+      "requiredVariants": [
+        {
+          "id": "executed-regression",
+          "caseRefs": [],
+          "status": "open",
+          "reason": "An internal compiler error cannot be a pin; the owner adds the regression with the fix. Probes: roadmap/assessments/borrow-precision-001/probes/look-holder-write-token-forward-exclusive.buk, roadmap/assessments/borrow-precision-001/probes/look-holder-write-token-forward-visible.buk, roadmap/assessments/borrow-precision-001/probes/opaque-mixed-holder-forward.buk."
+        }
+      ],
+      "presentSourceAssertions": [],
+      "historicalObservations": []
+    },
+    {
+      "id": "internal/generic-closure-instance-whole-result-MIR079",
+      "sourceKey": "internal/generic-closure-instance-whole-result-MIR079",
+      "sourceRecord": {
+        "sourceKey": "internal/generic-closure-instance-whole-result-MIR079",
+        "sourcePath": "roadmap/assessments/borrow-precision-001/joins-gate.md",
+        "historicalDescription": "JOINS T4.4 observation (BP-R129): rev-a g02: a closure coerced to func(Span[u8]): Two[T] inside a generic body fails closed (MIR079 invalid callable closure) at the Use[Span[u8]] instance. The relations of the closure there carry a whole-result SharedBorrow(result, [a]) beside result.A, which no atom of the instance reading (result.A, result.B.Some) covers, so CallableContract.admits refuses it. A valid program: the T = i32 form and the concrete Two[Span[u8]] closure run 42. The gate record expected FN3 class A to fix it; class A (implemented in T4.4) does not, because rule 2 admits only an Owned path and the whole-result atom is a borrow. Probes: roadmap/assessments/borrow-precision-001/probes/generic-closure-instance-whole-result-MIR079.buk.",
+        "historicalTree": null,
+        "historicalDiagnosticIds": [
+          "MIR079"
+        ]
+      },
+      "censusKind": "internal-error",
+      "rowKind": "internal-error",
+      "caseRefs": [],
+      "historicalPins": [],
+      "contractArgument": null,
+      "unsafeTwinRefs": [],
+      "partition": "programme-owned",
+      "owner": "BORROW-PRECISION-001 PLACES S2 family (generic instance precision; BORROW-PRECISION-SURVIVORS-001, programme-owned and open, BP-R110)",
+      "mechanism": {
+        "verdict": "REPAIR",
+        "reason": "rev-a g02: a closure coerced to func(Span[u8]): Two[T] inside a generic body fails closed (MIR079 invalid callable closure) at the Use[Span[u8]] instance. The relations of the closure there carry a whole-result SharedBorrow(result, [a]) beside result.A, which no atom of the instance reading (result.A, result.B.Some) covers, so CallableContract.admits refuses it. A valid program: the T = i32 form and the concrete Two[Span[u8]] closure run 42. The gate record expected FN3 class A to fix it; class A (implemented in T4.4) does not, because rule 2 admits only an Owned path and the whole-result atom is a borrow.",
+        "trigger": "BP-R129",
+        "stdImpact": "none"
+      },
+      "status": "open",
+      "openGaps": [
+        "missing-executable-pin",
+        "current-execution-in-ledger",
+        "variant:executed-regression"
+      ],
+      "observations": [],
+      "shrinkage": null,
+      "sourceInspection": {
+        "tree": null,
+        "kind": "source-inspection",
+        "actualExecution": null,
+        "baseCommit": "f542889c50698bcf42873b74bb2dd5ba39918eeb",
+        "sourceChanges": true,
+        "baseTree": "c01502c169d941a9742deec307f39015dfa36c8f"
+      },
+      "applicability": {
+        "state": "pending",
+        "candidateKind": "internal-error",
+        "censusRefs": [
+          "internal/generic-closure-instance-whole-result-MIR079"
+        ],
+        "reason": "JOINS T4.4 observation (BP-R129); fails closed; owner named in the row.",
+        "reviewEvidence": null
+      },
+      "requiredVariants": [
+        {
+          "id": "executed-regression",
+          "caseRefs": [],
+          "status": "open",
+          "reason": "An internal compiler error cannot be a pin; the owner adds the regression with the fix. Probes: roadmap/assessments/borrow-precision-001/probes/generic-closure-instance-whole-result-MIR079.buk."
+        }
+      ],
+      "presentSourceAssertions": [],
+      "historicalObservations": []
     }
   ],
   "evidenceAnchors": [
@@ -65343,10 +65529,10 @@
   "baselineCommit": "687f1f3037a2a1b83632aedea38258c6294467be",
   "provisionalAccounting": {
     "meaning": "Post-performance census counters, recomputed by the ledger test on every run (the block keeps its schema name). Counts are source rows, canonical cases and open links; they are not executed diagnoses. Every row stays open unless adjudicated, and open links may later converge through reviewed canonical reconciliation.",
-    "sourceRows": 604,
+    "sourceRows": 607,
     "canonicalCases": 949,
-    "applicableOpenSourceRows": 440,
-    "linkedOpenObligationIds": 440,
+    "applicableOpenSourceRows": 443,
+    "linkedOpenObligationIds": 443,
     "nonCensusSourceRows": 164,
     "candidateSourceRowsByKind": {
       "control": 28,
@@ -65354,12 +65540,12 @@
       "experiment": 1,
       "false-rejection": 127,
       "historical": 164,
-      "internal-error": 81,
+      "internal-error": 84,
       "soundness": 51,
       "unclassified": 109
     },
     "partitionCounts": {
-      "programme-owned": 166,
+      "programme-owned": 169,
       "residual": 10,
       "shrinkage": 0,
       "unassigned": 428

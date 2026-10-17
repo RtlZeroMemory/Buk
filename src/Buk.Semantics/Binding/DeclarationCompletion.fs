@@ -2781,29 +2781,6 @@ module internal DeclarationCompletion =
                                                 else
                                                     semantic.Lends typeId |> Option.orElse (Some false) }
 
-                                // RE5: a shared borrow of a writable result path is uninhabitable. One
-                                // validator (BodylessReading.sharedOnWritable) for this slot rule and
-                                // the callable admission (CallableContract.admits); a path whose type
-                                // is not known yet is not writable here, as before.
-                                let statedFactValid
-                                    (target: BoundaryPlace, sources: BoundaryPlace list, exclusive: bool)
-                                    =
-                                    not (List.isEmpty sources)
-                                    && List.forall sourceValid sources
-                                    && (exclusive
-                                        || BodylessReading.sharedOnWritable
-                                            classifier.BorrowShape
-                                            [ SharedBorrow(target, sources) ]
-                                            resultType
-                                           |> Option.forall List.isEmpty)
-                                    && (resultFacts
-                                        |> List.exists (function
-                                            | BackedBy(backingTarget, backing) ->
-                                                covers backingTarget target
-                                                && List.forall sourceValid backing
-                                                && List.forall (fun source -> List.contains source backing) sources
-                                            | _ -> false))
-
                                 let sources =
                                     [ match syntax.Receiver with
                                       | Some Look ->
@@ -2835,6 +2812,28 @@ module internal DeclarationCompletion =
                                                         Authority = authority }
                                               | _ -> ()
                                           | None -> () ]
+
+                                // RE5 through its one classifier (BodylessReading.sharedOnWritable): a
+                                // stated shared borrow never names a writable result path, except as
+                                // the shared half of a mixed-authority pair (FN3 stage 2). A result
+                                // whose borrows are not known yet (a generic Self) names none.
+                                let sharedOnWritable =
+                                    BodylessReading.sharedOnWritable classifier.BorrowShape resultFacts resultType
+                                    |> Option.defaultValue []
+
+                                let statedFactValid
+                                    (target: BoundaryPlace, sources: BoundaryPlace list, exclusive: bool)
+                                    =
+                                    not (List.isEmpty sources)
+                                    && List.forall sourceValid sources
+                                    && (exclusive || not (List.contains target sharedOnWritable))
+                                    && (resultFacts
+                                        |> List.exists (function
+                                            | BackedBy(backingTarget, backing) ->
+                                                covers backingTarget target
+                                                && List.forall sourceValid backing
+                                                && List.forall (fun source -> List.contains source backing) sources
+                                            | _ -> false))
 
                                 if applied then
                                     relationResult

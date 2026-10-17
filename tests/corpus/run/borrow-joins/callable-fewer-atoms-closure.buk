@@ -1,0 +1,11 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+// BORROW-PRECISION-001 T4.3 boundary-join gate (FN3 stage 1; record
+// roadmap/assessments/borrow-precision-001/joins-gate.md): class A specimen, closure form. SEM359
+// today; under class A it runs 42.
+// FN3 stage 2 implemented (BORROW-PRECISION-001 T4.4, BP-R114, class A): accepted; runs 42 natively and in an oracle build.
+module Main;
+func Byte(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+view struct Two { A: Span[u8]; B: Option[Span[u8]]; }
+export func Main(): i32 { let x: [u8; 2] = [42; 2]; let f: func(Span[u8]): Two = |a| Two { A: a, B: Option[Span[u8]].None }; let t = f(x.AsSpan()); return i32.From(Byte(t.A)); }

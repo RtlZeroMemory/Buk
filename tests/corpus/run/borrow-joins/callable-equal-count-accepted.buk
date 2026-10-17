@@ -1,0 +1,11 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+// BORROW-PRECISION-001 T4.3 boundary-join gate (FN3 stage 1; record
+// roadmap/assessments/borrow-precision-001/joins-gate.md): class A neighbour, accepted today:
+// equal atom count, each actual source set within the reading's.
+module Main;
+func Byte(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+view struct Two { A: Span[u8]; B: Span[u8]; }
+func Make(a: Span[u8], b: Span[u8]): Two { return Two { A: a, B: b }; }
+export func Main(): i32 { let x: [u8; 2] = [40; 2]; let y: [u8; 2] = [2; 2]; let f: func(Span[u8], Span[u8]): Two = Make; let t = f(x.AsSpan(), y.AsSpan()); return i32.From(Byte(t.A)) + i32.From(Byte(t.B)); }

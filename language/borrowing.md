@@ -136,12 +136,21 @@ meant this; `ExclusiveBorrow` takes the same kind of set, so "exclusive from
 place stay a conjunctive claim and conflict; only one set states alternatives.
 
 Body-bearing declarations infer a reducible public summary unless source pins
-it. Fully resolved shared and exclusive origins on one public path that cannot
-reduce to that algebra currently produce located Unsupported SEM410 at the
-producer's return. This is source admission, not support for a richer public
-mixed-authority summary. Separate public paths, owned results and authenticated
-trusted boundaries remain distinct contracts. Missing or malformed summaries
-still fail independent verification.
+it. Shared and exclusive origins on one public path reduce to the
+mixed-authority pair (decision FN3 stage 2, classes B and B0): one
+`SharedBorrow(p, S)` and one `ExclusiveBorrow(p, X)` on the same place, with
+`S` and `X` non-empty and no place of `S` on, above or under a place of `X`.
+Callers loan `S` shared and `X` exclusive for the value's life; the two atoms
+are a conjunctive claim about distinct sources, not alternatives. A shared
+source place on or under an exclusive source place is subsumed by the exclusive
+borrow and dropped (B0); with no shared source left, the summary is the single
+`ExclusiveBorrow`. A shared source place above an exclusive source place is not
+subsumed (an exclusive loan of `s.Y` does not cover a shared read of `s.X`), so
+that mix stays irreducible: located Unsupported SEM410 at the producer's
+return. The pair may be stated (`[borrows(result, a), borrows(result, s)]`) and
+projects through `.bki` with the existing atoms. Separate public paths, owned
+results and authenticated trusted boundaries remain distinct contracts. Missing
+or malformed summaries still fail independent verification.
 Interface methods and callable types read their missing facts by one default
 reading (decision EL1), applied to each borrowed path of the result (the result,
 each field, each sum payload). An interface method with a default body is a slot
@@ -241,6 +250,20 @@ declaration's stated contract is read as exact by its direct callers, so it
 must state every Take transfer and backing of an allocation-backed result
 (SEM358).
 
+A callable type's contract is an upper bound (FN3 stage 2, class A): a value
+coerced to a callable type may borrow on fewer result paths, or on narrower
+paths from fewer sources, than the type's reading, because callers through the
+type loan by the type's contract, never by the value's. Every relation the value
+has must lie within one of the type's: a borrow or backing within a covering
+borrow or backing, an owned result path within any borrow or backing of a
+covering path (a shared requirement of a writable path only through its
+exclusive partner), and a `NoSuspendWhileLive` on or under a required one. The
+type's guarantees, every `Disjoint`, every owned path and every prior payload (`prior_backed_by`) it states, must be met
+exactly, and a supplied `Disjoint` the type does not state, or an owned path no relation of the type
+covers, is refused. A direct call stays
+path-precise. Conformance refinement is unchanged: a member keeps its slot's
+fact count (CONFREF1).
+
 In particular, `Disjoint(A.Inner, B.Inner)` does not imply `Disjoint(A, B)`.
 Disjoint whole regions do imply disjoint contained regions when containment is
 established under the same region interpretation. Endpoint order is immaterial.
@@ -253,6 +276,10 @@ all relevant incoming paths. An unconditional guarantee must hold on every
 relevant path; unknown information cannot create a Disjoint guarantee. Alternative
 exclusive sources require an admitted finite normal form: two conjunctive
 `ExclusiveBorrow` facts must not be silently interpreted as alternatives.
+Refinement matches a mixed-authority pair kind for kind: a required shared
+borrow of a writable place (the pair's shared half, and every place on or under
+it) is never met by a supplied exclusive borrow, since its callers would keep
+reading a source the value writes (FN3 stage 2).
 `Owned` does not erase a value's external backing, generation or invalidator
 dependencies. The [boundary reconciliation](../roadmap/history/bki-contract-reconciliation-2026-09-23.md)
 records current implementation gaps and their qualification gates.

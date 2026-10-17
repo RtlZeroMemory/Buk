@@ -555,10 +555,13 @@ module internal MirSummaryScheduler =
         match BorrowClassifier.conservativeReading classifier sources stated resultType with
         | [] -> Ok None
         | added ->
-            stated @ BodylessReading.bodyBound (sources |> Option.defaultValue []) added
-            |> RelationDescriptor.create
-            |> Result.map Some
-            |> Result.mapError (fun _ -> "reading is not canonical")
+            match BodylessReading.bodyBound (sources |> Option.defaultValue []) added with
+            | None -> Error "reading is not canonical"
+            | Some bound ->
+                stated @ bound
+                |> RelationDescriptor.create
+                |> Result.map Some
+                |> Result.mapError (fun _ -> "reading is not canonical")
 
     // P3c, the forwarded dependency of a Copy value of parameter type: a Change input
     // whose template type is a `requires T: Copy` parameter and whose substituted type is
@@ -827,6 +830,7 @@ module internal MirSummaryScheduler =
             function'.HasReceiver
             (function'.Parameters |> List.map _.Type)
             classifier.HoldsNoView
+            (BodylessReading.writableResultPlace classifier.BorrowShape function'.ResultType)
             expected
             completed
             function'.Relations
@@ -2554,7 +2558,7 @@ module internal MirSummaryScheduler =
     // Presentation reads the same canonical refinement predicate as admission.
     // Removing retention atoms isolates the result contract; it does not change
     // the admitted contract or replace any verifier policy.
-    let private contractMismatch signature holdsNoView expected actual =
+    let private contractMismatch refine signature holdsNoView writable expected actual =
         let resultOnly descriptor =
             if RelationDescriptor.isUnspecified descriptor then
                 descriptor
@@ -2569,7 +2573,17 @@ module internal MirSummaryScheduler =
             |> List.collect RelationDescriptor.places
             |> List.distinct
 
-        if not (RelationDescriptor.satisfies signature holdsNoView (resultOnly expected) (resultOnly actual)) then
+        if
+            not (
+                RelationDescriptor.satisfiesBy
+                    refine
+                    signature
+                    holdsNoView
+                    writable
+                    (resultOnly expected)
+                    (resultOnly actual)
+            )
+        then
             ResultRelationMismatch(places actual, places expected)
         else
             RetentionMismatch(
@@ -2589,9 +2603,12 @@ module internal MirSummaryScheduler =
         let holdsNoView =
             BorrowClassifier.holdsNoView classifier false contract.ParameterTypes
 
+        let writable =
+            BodylessReading.writableResultPlace classifier.BorrowShape contract.ResultType
+
         let mismatch =
             if not (CallableContract.admits classifier contract relations) then
-                if RelationDescriptor.satisfies signature holdsNoView expected relations then
+                if RelationDescriptor.satisfies signature holdsNoView writable expected relations then
                     UninhabitableCallable(
                         RelationDescriptor.relations contract.Relations
                         |> List.choose (function
@@ -2599,7 +2616,7 @@ module internal MirSummaryScheduler =
                             | _ -> None)
                     )
                 else
-                    contractMismatch signature holdsNoView expected relations
+                    contractMismatch RelationDescriptor.refines signature holdsNoView writable expected relations
             else
                 let access = AccessSummary.closureParametersAsEnvironment captureCount access
 
@@ -2617,6 +2634,9 @@ module internal MirSummaryScheduler =
 
         let holdsNoView =
             BorrowClassifier.holdsNoView classifier member'.HasReceiver (member'.Parameters |> List.map _.Type)
+
+        let writable =
+            BodylessReading.writableResultPlace classifier.BorrowShape member'.ResultType
 
         let covers (broader: BoundaryPlace) (narrower: BoundaryPlace) =
             broader.Root = narrower.Root
@@ -2645,9 +2665,16 @@ module internal MirSummaryScheduler =
                     | unstated -> Some(BackingMismatch(target, unstated))
                 | _ -> None)
 
+        // A member is admitted by conformance refinement (CONFREF1), so its presentation reads
+        // that mode, with allocation backing set apart, never the callable-type mode.
+        let shape = RelationDescriptor.refinesExact
+
         match unstatedBacking () with
-        | Some mismatch when RelationDescriptor.satisfies signature holdsNoView expected member'.Relations -> mismatch
-        | _ -> contractMismatch signature holdsNoView expected member'.Relations
+        | Some mismatch when
+            RelationDescriptor.satisfiesBy shape signature holdsNoView writable expected member'.Relations
+            ->
+            mismatch
+        | _ -> contractMismatch shape signature holdsNoView writable expected member'.Relations
 
     let private witness target captures contract mismatch =
         { Mismatch = mismatch
@@ -2671,9 +2698,16 @@ module internal MirSummaryScheduler =
                 |> List.tryFind (fun imported -> imported.FunctionId = target)
                 |> Option.map (fun imported -> imported.Relations, imported.AccessSummary))
 
-        // Use precisely the verifier's callable classifier and existing admission predicates.
+        // The verifier's callable classifier and admission predicates, with the body's type
+        // parameters marked: a result shape that holds one is unknown before substitution,
+        // so FN3 class A's upper bound is not applied to it and the coercion keeps the
+        // fact-count refinement here, located, instead of an instance's verifier failure.
         let classifier =
-            MirParameterPassing.borrowClassifier builtins.StringView (fun _ -> false) typeDefinitions fixedArrays
+            MirParameterPassing.borrowClassifier
+                builtins.StringView
+                (MirFacts.typeParameters body).Contains
+                typeDefinitions
+                fixedArrays
 
         let accessesRefined (contract: CallableContract) captureCount access =
             (AccessSummary.accesses contract.AccessSummary).IsEmpty

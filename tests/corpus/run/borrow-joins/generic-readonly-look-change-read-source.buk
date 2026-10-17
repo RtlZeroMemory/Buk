@@ -1,0 +1,13 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+// BORROW-PRECISION-001 T4.3 boundary-join gate (FN3 stage 1; record
+// roadmap/assessments/borrow-precision-001/joins-gate.md): class B ceiling specimen (rev-b P2-2):
+// a generic read-only result from a Look or a Change input; reading the Change input while it
+// lives runs 42 today. bodyBound builds the pair here; T4.4 must keep this accepted
+// (accepted-program regressions = 0).
+module Main;
+func Byte(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+struct Holder[T] { Arr: [u8; 2]; Tag: T; }
+func Pick[T](a: Span[u8], change s: Holder[T], c: bool): Span[u8] { if c { return a; } return s.Arr.AsSpan(); }
+export func Main(): i32 { let x: [u8; 2] = [40; 2]; var h = Holder[i32] { Arr: [2; 2], Tag: 0 }; let r = Pick[i32](x.AsSpan(), change h, true); let k = i32.From(h.Arr[0]); return i32.From(Byte(r)) + k; }
