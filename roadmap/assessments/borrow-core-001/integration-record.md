@@ -241,3 +241,85 @@ wording belongs to WITNESS's diagnostics, not to this pin.
 `plan-disposition/RELATION-BUDGET-CAPACITY-001`), each REPAIR, status open with the one gap
 `current-execution-in-ledger`. The re-pin script reports no change afterwards. Ledger
 93/93 under shadow-assert (`.buk/int2/ledger.log`); the Production rerun follows below.
+
+### Re-merges of READY and FIXED heads
+
+- SOLVER `c74685e69` (FIXED, CLEARED by rev-solver r2) -> `bb16811c8`: census pins only
+  (JSON merge).
+- TOTAL-MIR `e4208f41d` (READY) -> `4f504efee`, clean: it adds `7b760e985` (exhaustive matches
+  replace catch-alls in `BorrowIssue.staticViewOperand` and `BorrowModel.elementStores`) and
+  matrix records.
+- FUZZ `b5a8d26a9` (FIXED) -> `ee31328be`, clean: re-sealed bki route, GenuineTwin counts, fuzz
+  verdict fixes, the FuzzSoak category.
+- TOTAL-VERIFY `540070a28` (READY) -> `c12689b11`. `BoundFlow.PatternProjections`: TOTAL-VERIFY's
+  side (the pattern projections moved into the exhaustive site match; HEAD differed only by the
+  Fantomas pass). `census.json`: JSON merge; TOTAL-VERIFY's deletion of the GeneratedNameTests
+  known-defect case wins over HEAD's pin-only change of it (the merge script takes a member's
+  deletion when HEAD changed only pins). The adjudication script and the re-pin were rerun.
+- `BorrowCalls.readsContract` (EXITS T2.12b) matched invoke terminators with a catch-all, which
+  `FactProducerGateTests` (core borrow producers keep only allowlisted catch-alls) refuses on the
+  merged tree. Rewritten on `BorrowForms.terminatorCall`: a call through a callable value or an
+  interface slot reads its contract, and an invoked result asks the same of its predecessor's
+  terminator call (the same five terminators as before).
+
+### Sprint 2 integration gate (BP-R73) and the OWNERSHIP probe classes
+
+Borrow-matrix snapshots of the probe set (`.buk/int2/r73/`; TOTAL-VERIFY's probes, the matrix
+valid twins, OWNERSHIP's w3 probes) in Production and `BUK_VERIFY=shadow-assert`, each in
+source-path and published-artifact library modes, on `cd0eea0a5`:
+- n1, n1b (two-package), wt-look, wt9, v6 and v6b: SEM351 in all four configurations.
+- Valid twins wt-look, wt9 and v6b: accepted, exit 42 in an oracle build (the matrix engine
+  captures the `poison-quarantine-v1` completion). n1b-valid is SEM351: the documented CRS1/CB1
+  false rejection, RESIDUALS's row (TOTAL-VERIFY's matrix note; FINAL-INT rechecks it with CRS1).
+- OWNERSHIP c33-sound-sf n1/n1b (MIR019 on ffe430cce and on OWNERSHIP's branch): SEM351 in all
+  four configurations here; no internal error.
+- OWNERSHIP c33-precision p17-map-collect-captured-claim: Production accepts, 42 oracle-clean;
+  shadow-assert fails closed at Instantiated (`rule:BorrowedResultEscape`, SEM351). Census row
+  `internal/p17-map-collect-captured-claim-shadow-instantiated` (REPAIR, open, owner
+  BORROW-PRECISION-001 REPAIRS) with the probe at `probes/p17-map-collect-captured-claim.buk`.
+
+### Numeric policy
+
+`numeric-policy -Strict` on `cd0eea0a5` (heavy wrapper): production mirWork **5,466,510** =
+origin/main 5,344,379 + SOLVER's ruled delta +122,131 (BP-R109) exactly; no other member moves
+it.
+
+### Interaction check against origin/main (BP-R38)
+
+`tools/borrow-matrix.ps1 snapshot -Path tests/borrow-matrix` under `BUK_VERIFY=shadow-assert`,
+3,193 cases on both compilers: origin/main through the base worktree's `bukc-host`
+(`F:/Buk-worktrees/core-int2-base-6383be76b`, left for the owner's cleanup) and the candidate
+in-process (`cd0eea0a5`). 13 verdict moves, no text-only change:
+- 9 in TOTAL-VERIFY's new `total-verify/` cells: internal errors on origin/main that the member
+  fixed (c33-wt-look-valid and c33-wt9-valid 42; tv11-sf-iterator-generic-count, tv12-sf-cleanup-
+  owner-holds-shared 42, tv12b-sf-returned-committed-take 41; tv11-n1b-sf-generic-step-export
+  SEM351; tv4-sf-default-live-after-write SEM202; tv4-sf-default-stated-violated SEM358;
+  tv11-sf-iterator-generic-step SEM358, TOTAL-VERIFY's documented source-free false rejection).
+- 2 base tool-errors that run 42 on the candidate (`g1b/fx02-n-parent-local-change`,
+  `g1b/runtime-v-body-look-write-after-spawn`): the base's command-line route, not a verdict.
+- **2 undocumented regressions** on main cases (both fail closed, no wrong code):
+  `g10b/g10b-sf-closure-owner` accepted 42 -> SEM358, and
+  `g10b/sf-scratch-claim-token-put-valid` accepted 42 -> MIR062 "invalid inferred relation
+  summary ... inference failed". Bisect (each point built in the base worktree, both cases
+  snapshotted through its `bukc-host`, shadow-assert): accepted at `d9c767272` (SOLVER, FUZZ,
+  EXITS T2.12b), at `651e5b2f9` (+ TOTAL-MIR) and at TOTAL-VERIFY's head alone; regressed at the
+  TOTAL-VERIFY merge `21750b2cb`, also with EXITS's side of `MirContracts`. So it is the
+  interaction of EXITS T2.12b with TOTAL-VERIFY, not the MIR027 resolution and not P3-6. Routed to
+  EXITS (BP-R157/BP-R158).
+
+### Fuzz controls on the integrated tree (gate rows, BP-R72)
+
+On `cd0eea0a5` (tree `4601ba20`), heavy wrapper, records in `integration-evidence/fuzz/`:
+relation-exclusive-write case 456 and authority-liveness case 744 (of 10,000, verdict),
+bki-relation-boundary-admission case 0 (of 2,000, admitted-invalid), h08-call-access detected,
+borrow-program-exclusive-write case 150 (of 200, wrong-code; the production replay of all 502
+cases is clean). The first attempt failed before running: Git's `tar` was first in the shell's
+PATH (infrastructure; rerun with `C:\Windows\System32` first). The rows are applied to
+`borrow-baseline-001/gate-table.md` ("Fuzz target rows"), citing FUZZ's soak records, including
+`soak-bki-4.json` (131 of 100 source-deleted consumer runs).
+
+### Disk (infrastructure)
+
+The combined focused run and `check` on `c12689b11` failed with "There is not enough space on
+the disk" (F: 1.3 GB free, machine-wide). Not a code result; rerun after the coordinator's
+prune (BP-R161).
