@@ -12119,8 +12119,8 @@
       "kind": "file",
       "path": "roadmap/assessments/borrow-precision-001/members/probes/box-get-noncopy-payload-MIR061.buk",
       "variant": "retained",
-      "inputSha256": "f210680b0cd5611874938ef21cd3772ad993b393a5574b097e21a770a7775d85",
-      "sourceSha256": "d9602224e6508c1fcdb8262268667af4c36cdda47367afb26124098b81e47e43",
+      "inputSha256": "a39a69d62bb91462e70cf85ce9fe0b2e0f9f521f57c3c945058bb07d7fd22910",
+      "sourceSha256": "bb1132f45a00247cfc7a3bfe50e028add94d4757a5cee669aa5820527106a0ea",
       "header": {
         "stage": null,
         "deps": [
@@ -12131,7 +12131,7 @@
           "kind": "unsupported",
           "reject": null,
           "accept": null,
-          "reason": "current internal error MIR061 (invalid compiler-known view source), census row internal/box-get-noncopy-payload-MIR061"
+          "reason": "current internal error MIR061 (invalid compiler-known view source), census row internal-error/box-get-noncopy-payload-MIR061"
         },
         "holes": [],
         "knownFailure": null,
@@ -49773,10 +49773,10 @@
       "historicalObservations": []
     },
     {
-      "id": "internal/box-get-noncopy-payload-MIR061",
-      "sourceKey": "internal/box-get-noncopy-payload-MIR061",
+      "id": "internal-error/box-get-noncopy-payload-MIR061",
+      "sourceKey": "internal-error/box-get-noncopy-payload-MIR061",
       "sourceRecord": {
-        "sourceKey": "internal/box-get-noncopy-payload-MIR061",
+        "sourceKey": "internal-error/box-get-noncopy-payload-MIR061",
         "sourcePath": "roadmap/assessments/borrow-precision-001/members/relations.md",
         "historicalDescription": "BORROW-PRECISION-001 RELATIONS finding (internal error, carried).",
         "historicalTree": null,
@@ -49823,7 +49823,7 @@
         "state": "pending",
         "candidateKind": "internal-error",
         "censusRefs": [
-          "internal/box-get-noncopy-payload-MIR061"
+          "internal-error/box-get-noncopy-payload-MIR061"
         ],
         "reason": "Member record row for the census join, added by RELATIONS.",
         "reviewEvidence": null

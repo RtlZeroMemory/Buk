@@ -276,7 +276,7 @@ OPTIONAL = {
 # Rows RELATIONS adds (coordinator order, 2026-10-17): carried internal errors found by this member.
 PROBE = 'roadmap/assessments/borrow-precision-001/members/probes/box-get-noncopy-payload-MIR061.buk'
 NEW_ROWS = [
-    ('internal/box-get-noncopy-payload-MIR061', 'internal-error',
+    ('internal-error/box-get-noncopy-payload-MIR061', 'internal-error',
      'Get() on a Box whose payload is not Copy (Box[List[Span[u8]]]) fails closed with the internal MIR061 '
      '"invalid compiler-known view source" instead of a located user diagnostic (Get exists only for a Copy T, '
      'language/borrowing.md). Pre-existing on ffe430cce (same MIR061 there); found by RELATIONS while probing the '
