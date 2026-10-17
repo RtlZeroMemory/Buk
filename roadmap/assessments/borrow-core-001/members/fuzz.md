@@ -133,7 +133,10 @@ DenseParity) in Production and under `BUK_VERIFY=shadow-assert`, `Slice=architec
   only in a soak (`FuzzSoakTests.RunsGenuineTwin`: no control), so the soak oracle stays strict and
   a control's detection is the descriptor stream's own finding. Regression: the Fuzz fact "a
   bki-relation control run skips the genuine twin so its verdict is recorded"; the end-to-end
-  evidence is the control run CTL_BKI_4.
+  evidence is `fuzz -Control bki-relation-boundary-admission -Seed 1 -Cases 2000 -Seconds 300`
+  at head `3582d60ec` (tree `6367d7a6533b`, heavy slot, 3.2 min): verdict `detected` at case 0
+  (`admitted-invalid`, an exclusive fact beside an overlapping shared fact), production replay 1 of
+  1 clean, image `outputsSha256` `6aba28c4` ([fuzz-runs/ctl-bki-5.json](fuzz-runs/ctl-bki-5.json)).
 - **P3-6 (fixed).** A control image's `compilerSha256` hashed the `bukc-host` apphost, which every
   patch leaves identical. The image record now carries `outputsSha256`: the identity of every
   `Buk.*.dll` and `bukc*` file (relative path and SHA-256) under the compiler's and the test
