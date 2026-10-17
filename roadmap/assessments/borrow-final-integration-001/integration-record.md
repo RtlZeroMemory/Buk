@@ -238,3 +238,36 @@ and wait for the coordinator.
 | Production (first run, before the TV-19 flips) | `.buk/test-results/27a05a897c384f389a6beeaa1608b990/*.trx` | 707/708; the one failure is the TV-19 ledger pin, fixed in `daf7d60c3` |
 | Production | `.buk/test-results/ce9eb24769ba44138bf2ce48df4e393a/k3nig_NULLPTRXDE_2026-10-17_02_06_16_net10.0.trx` | 708/708 passed |
 | shadow-assert | `.buk/test-results/9ea1e3cff313421e8bcdf063a2da25db/k3nig_NULLPTRXDE_2026-10-17_02_15_31_net10.0.trx` | 708/708 passed |
+
+## 5. Interaction check: full borrow-matrix snapshot (BP-R157)
+
+The full `tests/borrow-matrix` snapshot ran at `db6b59bb5`, under `BUK_VERIFY=shadow-assert` with
+`BUK_RUNTIME_ORACLE=poison-quarantine-v1`, in-process with 8 workers (16.4 min, heavy). That tree's
+compiler and matrix equal `e22894ef2`'s; only PLACES' records came in between. The baseline is
+CORE-INT's main snapshot `borrow-core-integration-001/.buk/int2/snap-base` (6383be76b, 3193
+cases). The diff comes from CORE-INT's `snapdiff.py` (copy in `.buk/snap/`). The output is
+`.buk/snap/diff.txt`, and the harness compare report is `.buk/snap/cand/comparison.json`. The
+four new PLACES cases have no baseline, so the harness compare fails on them by design.
+
+**Verdict moves: 22, all attributed and documented.**
+- **Sprint 2 (13):** the same 13 as CORE-INT's own diff. EXITS is fixing two of them as known
+  regressions: `g10b/g10b-sf-closure-owner` (accepted 42 → SEM358) and
+  `g10b/sf-scratch-claim-token-put-valid` (accepted 42 → internal MIR062). The other 11 are
+  `g1b/{fx02,runtime-v}` (tool-error → 42) and nine `total-verify/*` (internal → accept or a
+  user rejection).
+- **PLACES, FIELD-STORE-LOAN-001 (9), each named in `places.md`:**
+  - SEM351 → SEM202: `audit/b5/lp03-view-carried-in-struct-across-backedge`,
+    `box-take/assign-field-write`, `g4b/s7-product-holder-overwritten-live` and
+    `g4b2b3|g4b2b4/field-store-product-holder-live`.
+  - SEM351 (known-failure or unsupported) → accepted 42: `box-take/assign-field-valid`,
+    `evidence/direct-local-field-store` and `g4b2b4/field-store-{product,token}-valid`.
+
+**Diagnostic-only changes: 901 cases, verdicts unchanged.**
+- 897 are text: messages, notes and related labels name the borrowed place path
+  (`'h.Span'` instead of `'h'`), and notes add the `help:` line. This is WITNESS's T3.2/T3.3
+  rendering, plus PLACES' place precision.
+- 4 are positions or report counts, from WITNESS T3.1's per-holder reports:
+  `audit/b7/ms01b`, `audit/b8/ms04`, `audit/b8/ms05` and `g9/rr02b`. The same programs' corpus
+  twins were re-pinned by WITNESS.
+- WITNESS's matrix-move table (its row WE-3) is still open. These text changes are documented
+  once it records them.
