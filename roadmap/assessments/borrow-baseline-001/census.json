@@ -43549,13 +43549,13 @@
       "unsafeTwinRefs": [
         {
           "caseId": "tests/corpus/fail/borrow-closeout/token-field-of-look-container-getmut.buk",
-          "mechanism": "BORROW-CLOSEOUT-001 CLOSEOUT-A",
+          "mechanism": "BORROW-BASELINE-001 T1.1 / INT historical reconciliation",
           "distinction": "the unsafe twin of the row repair; stays rejected",
           "reviewed": false
         },
         {
           "caseId": "tests/corpus/fail/borrow-closeout/token-field-of-look-self-getmut.buk",
-          "mechanism": "BORROW-CLOSEOUT-001 CLOSEOUT-A",
+          "mechanism": "BORROW-BASELINE-001 T1.1 / INT historical reconciliation",
           "distinction": "the unsafe twin of the row repair; stays rejected",
           "reviewed": false
         }
@@ -47640,13 +47640,13 @@
       "unsafeTwinRefs": [
         {
           "caseId": "tests/corpus/fail/borrow-closeout/selectable-callable-field-pointer-contained.buk",
-          "mechanism": "BORROW-CLOSEOUT-001 CLOSEOUT-A",
+          "mechanism": "BORROW-CORE-001 TOTAL-MIR / ASYNC-GENERIC-CLOSURE-FRAME-001",
           "distinction": "the unsafe twin of the row repair; stays rejected",
           "reviewed": false
         },
         {
           "caseId": "tests/borrow-matrix/closeout/selectable-callable-field-boundary",
-          "mechanism": "BORROW-CLOSEOUT-001 CLOSEOUT-A",
+          "mechanism": "BORROW-CORE-001 TOTAL-MIR / ASYNC-GENERIC-CLOSURE-FRAME-001",
           "distinction": "the unsafe twin of the row repair; stays rejected",
           "reviewed": false
         }
@@ -54124,7 +54124,7 @@
       "unsafeTwinRefs": [
         {
           "caseId": "tests/corpus/fail/borrow-closeout/two-token-nested-exchange-scratch.buk",
-          "mechanism": "BORROW-CLOSEOUT-001 CLOSEOUT-A",
+          "mechanism": "BORROW-PRECISION-001 RELATIONS (FN2)",
           "distinction": "the unsafe twin of the row repair; stays rejected",
           "reviewed": false
         }
@@ -54196,7 +54196,7 @@
       "unsafeTwinRefs": [
         {
           "caseId": "tests/borrow-matrix/total-verify/tv19b-sf-imported-generic-binding-write-while-bound",
-          "mechanism": "BORROW-CLOSEOUT-001 CLOSEOUT-A",
+          "mechanism": "BORROW-CORE-001 TOTAL-VERIFY (carried, BP-R141)",
           "distinction": "the unsafe twin of the row repair; stays rejected",
           "reviewed": false
         }
@@ -54384,13 +54384,13 @@
       "unsafeTwinRefs": [
         {
           "caseId": "tests/corpus/fail/borrow-closeout/box-get-noncopy-payload-move-while-viewed.buk",
-          "mechanism": "BORROW-CLOSEOUT-001 CLOSEOUT-A",
+          "mechanism": "BORROW-PRECISION-001 RELATIONS",
           "distinction": "the unsafe twin of the row repair; stays rejected",
           "reviewed": false
         },
         {
           "caseId": "tests/corpus/fail/borrow-closeout/box-get-noncopy-payload-returned-span-move.buk",
-          "mechanism": "BORROW-CLOSEOUT-001 CLOSEOUT-A",
+          "mechanism": "BORROW-PRECISION-001 RELATIONS",
           "distinction": "the unsafe twin of the row repair; stays rejected",
           "reviewed": false
         }
@@ -54479,7 +54479,7 @@
         "actualExecution": null,
         "baseCommit": "9d4f8c57f",
         "sourceChanges": true,
-        "baseTree": null
+        "baseTree": "a7763b7dc4d8acfb6ae102af1319f46a0ca2617a"
       },
       "applicability": {
         "state": "pending",
@@ -54490,6 +54490,19 @@
         "reason": "Closeout observation (CLOSEOUT-A).",
         "reviewEvidence": null
       },
+      "requiredVariants": [
+        {
+          "id": "acceptance-runs",
+          "caseRefs": [
+            "tests/corpus/run/borrow-closeout/var-holder-box-get-match.buk",
+            "tests/corpus/run/borrow-closeout/var-holder-box-get-is.buk",
+            "tests/corpus/run/borrow-closeout/var-holder-box-get-generic.buk",
+            "tests/corpus/run/borrow-closeout/var-holder-box-get-reassigned.buk"
+          ],
+          "status": "covered",
+          "reason": "The valid forms are accepted and run natively and in an oracle build; the unsafe twins stay rejected."
+        }
+      ],
       "historicalObservations": [],
       "presentSourceAssertions": []
     },
@@ -54540,7 +54553,7 @@
         "actualExecution": null,
         "baseCommit": "9d4f8c57f",
         "sourceChanges": true,
-        "baseTree": null
+        "baseTree": "a7763b7dc4d8acfb6ae102af1319f46a0ca2617a"
       },
       "applicability": {
         "state": "pending",
@@ -54551,6 +54564,16 @@
         "reason": "Closeout observation (CLOSEOUT-A).",
         "reviewEvidence": null
       },
+      "requiredVariants": [
+        {
+          "id": "acceptance-runs",
+          "caseRefs": [
+            "tests/corpus/run/borrow-closeout/closure-look-token-replace.buk"
+          ],
+          "status": "covered",
+          "reason": "The valid forms are accepted and run natively and in an oracle build; the unsafe twins stay rejected."
+        }
+      ],
       "historicalObservations": [],
       "presentSourceAssertions": []
     }

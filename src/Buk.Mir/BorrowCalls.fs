@@ -589,16 +589,54 @@ module internal BorrowCalls =
             else
                 directPlace [] value
                 |> Option.orElseWith (fun () ->
-                    match compilerKnownLoan definitions value, value.Kind with
-                    | Some(operand, _, _), _ ->
+                    match compilerKnownLoan definitions value with
+                    | Some(operand, _, _) ->
                         source (depth + 1) operand
                         |> Option.map (compilerKnownLoanSource affineValue value)
-                    | None, MirUnary(operation, nested) when
-                        (MirOperation.unaryClassification operation).PreservesPlace
-                        ->
-                        source (depth + 1) nested
-                    | None, (MirPass(_, _, _, _, nested) | MirTransfer(_, _, nested)) -> source (depth + 1) nested
-                    | None, _ -> None)
+                    | None ->
+                        match value.Kind with
+                        | MirUnary(operation, nested) ->
+                            if (MirOperation.unaryClassification operation).PreservesPlace then
+                                source (depth + 1) nested
+                            else
+                                None
+                        | MirPass(_, _, _, _, nested)
+                        | MirTransfer(_, _, nested) -> source (depth + 1) nested
+                        // Any other form is no place-preserving wrapper: unnameable here.
+                        | MirConstantParameter _
+                        | MirScalarConstantRecipe _
+                        | MirInt32Constant _
+                        | MirFloatConstant _
+                        | MirInt64Constant _
+                        | MirUnsignedConstant _
+                        | MirStringConstant _
+                        | MirBooleanConstant _
+                        | MirUnitConstant
+                        | MirLoadLocal _
+                        | MirFunctionAddress _
+                        | MirInterfaceMethodAddress _
+                        | MirCall _
+                        | MirCallableCall _
+                        | MirClosedThunk _
+                        | MirInterfaceCall _
+                        | MirOpaquePack _
+                        | MirErasedPack _
+                        | MirBinary _
+                        | MirAtomicOperation _
+                        | MirIntegerNamed _
+                        | MirFloatOperation _
+                        | MirStructuredCallbackScope _
+                        | MirProduct _
+                        | MirFixedArrayValue _
+                        | MirFixedArrayRepeat _
+                        | MirField _
+                        | MirSumCase _
+                        | MirCaseTest _
+                        | MirCasePayload _
+                        | MirInvokeSuccess _
+                        | MirInvokeFailure _
+                        | MirAwait _
+                        | MirScratchAllocator _ -> None)
 
         source 0 value
 

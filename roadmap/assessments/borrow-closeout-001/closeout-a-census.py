@@ -165,7 +165,10 @@ if wanted:
         report.append('case ' + path)
 
 
-def new_row(key, description, diagnostics):
+BASE_TREE = subprocess.run(['git', 'rev-parse', base + '^{tree}'], capture_output=True, text=True, check=True).stdout.strip()
+
+
+def new_row(key, description, diagnostics, cases):
     return {
         'id': key, 'sourceKey': key,
         'sourceRecord': {'sourceKey': key, 'sourcePath': EVIDENCE, 'historicalDescription': description,
@@ -175,16 +178,20 @@ def new_row(key, description, diagnostics):
         'mechanism': {'verdict': 'REPAIR', 'reason': '', 'trigger': TRIGGER, 'stdImpact': 'none'},
         'status': 'open', 'openGaps': [], 'observations': [], 'shrinkage': None,
         'sourceInspection': {'tree': None, 'kind': 'source-inspection', 'actualExecution': None,
-                             'baseCommit': base, 'sourceChanges': True, 'baseTree': None},
+                             'baseCommit': base, 'sourceChanges': True, 'baseTree': BASE_TREE},
         'applicability': {'state': 'pending', 'candidateKind': 'internal-error', 'censusRefs': [key],
                           'reason': 'Closeout observation (CLOSEOUT-A).', 'reviewEvidence': None},
+        # An internal/ row keeps its required variants (BorrowBaselineLedgerTests requiredVariants).
+        'requiredVariants': [{'id': 'acceptance-runs', 'caseRefs': [], 'status': 'open',
+                              'reason': 'The valid forms are accepted and run natively and in an oracle build; '
+                                        'the unsafe twins stay rejected.'}],
         'historicalObservations': [], 'presentSourceAssertions': []}
 
 
 for key, (cases, twins, observed, description, diagnostics) in CLOSED.items():
     if key not in rows:
         assert description is not None, key
-        row = new_row(key, description, diagnostics)
+        row = new_row(key, description, diagnostics, cases)
         census['rows'].append(row)
         rows[key] = row
         report.append('new row ' + key)
@@ -195,9 +202,12 @@ for key, (cases, twins, observed, description, diagnostics) in CLOSED.items():
         if path in case_ids and path not in row['caseRefs']:
             row['caseRefs'].append(path)
     known = {twin['caseId'] for twin in row['unsafeTwinRefs']}
+    for twin in row['unsafeTwinRefs']:
+        if twin['caseId'] in twins:
+            twin['mechanism'] = row['owner']  # the ledger binds a twin to its row's owner
     for path in twins:
         if path in case_ids and path not in known:
-            row['unsafeTwinRefs'].append({'caseId': path, 'mechanism': TRIGGER,
+            row['unsafeTwinRefs'].append({'caseId': path, 'mechanism': row['owner'],
                                           'distinction': 'the unsafe twin of the row repair; stays rejected',
                                           'reviewed': False})
     for variant in row.get('requiredVariants', []):
