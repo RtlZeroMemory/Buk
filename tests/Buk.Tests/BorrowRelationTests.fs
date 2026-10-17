@@ -5150,8 +5150,12 @@ export func Main(): i32 {{
             |> Pipeline.lower builtins
             |> Pipeline.tryAdmitSemanticGenericUnchecked id
 
+        // Decision FR1: the member's failure payload now infers its borrow of the offered bytes
+        // (a FailureRelation), which the Writer.Write slot (an owned failure payload) does not
+        // state, so the conformance is refused as a contract that does not refine its slot
+        // (MIR062; before FR1 the failure escape itself, MIR061).
         match result with
-        | Error problem -> Assert.Contains("MIR061", problem)
+        | Error problem -> Assert.Contains("MIR062", problem)
         | Ok _ -> failwith "Writer error envelope retained call-only offered backing"
 
     // Boundary-loan catalogs are derived once per body (WARM-BUILD-001). Verifying each

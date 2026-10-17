@@ -55,6 +55,14 @@ type BoundaryRelation =
     | Disjoint of BoundaryPlace * BoundaryPlace
     | NoSuspendWhileLive of BoundaryPlace
     | CrossingRequirement of BoundaryPlace * CrossingFact
+    // Decision FR1: a fact of the typed failure payload, the function's second exit value.
+    // The inner relation is result-shaped (its target is rooted at ResultRoot and means the
+    // failure payload's path) and is one of Owned, SharedBorrow, ExclusiveBorrow and
+    // BackedBy; RelationDescriptor.create refuses any other inner kind and a nested
+    // failure. A function with no failure fact has an owned failure payload. Result readers
+    // never see these facts: callers read them only for an invoke's failure value
+    // (RelationDescriptor.failure).
+    | FailureRelation of BoundaryRelation
 
 type RelationDescriptor =
     private
@@ -159,6 +167,7 @@ type RelationDescriptorError =
     | EmptyBoundarySources of BoundaryPlace
     | ConflictingBoundaryBorrow of BoundaryPlace
     | ContradictoryBoundaryDisjoint of BoundaryPlace * BoundaryPlace
+    | InvalidFailureRelation of BoundaryRelation
 
 [<RequireQualifiedAccess>]
 module RelationDescriptorError =
@@ -290,8 +299,9 @@ module BoundarySignature =
 // re-enters construction because substitutions can introduce conflicts.
 [<RequireQualifiedAccess>]
 module RelationDescriptor =
-    let places relation =
+    let rec places relation =
         match relation with
+        | FailureRelation inner -> places inner
         | Owned place
         | NoSuspendWhileLive place
         | CrossingRequirement(place, _) -> [ place ]
@@ -312,7 +322,31 @@ module RelationDescriptor =
 
             [ place; eventPlace ]
 
-    let create relations =
+    /// One relation with every place (target, sources and event places) mapped by
+    /// `place`, inside a failure fact too (FR1).
+    let rec mapPlaces (place: BoundaryPlace -> BoundaryPlace) relation =
+        let event =
+            function
+            | NextChange value -> NextChange(place value)
+            | Reset value -> Reset(place value)
+            | Rewind value -> Rewind(place value)
+            | Release value -> Release(place value)
+
+        match relation with
+        | FailureRelation inner -> FailureRelation(mapPlaces place inner)
+        | Owned value -> Owned(place value)
+        | SharedBorrow(value, sources) -> SharedBorrow(place value, sources |> List.map place)
+        | ExclusiveBorrow(value, sources) -> ExclusiveBorrow(place value, sources |> List.map place)
+        | BackedBy(value, sources) -> BackedBy(place value, sources |> List.map place)
+        | InvalidatedBy(value, invalidator) -> InvalidatedBy(place value, event invalidator)
+        | RetainedUntil(value, invalidator) -> RetainedUntil(place value, event invalidator)
+        | GenerationBound(value, source) -> GenerationBound(place value, place source)
+        | PriorBackedBy(value, source) -> PriorBackedBy(place value, place source)
+        | Disjoint(left, right) -> Disjoint(place left, place right)
+        | NoSuspendWhileLive value -> NoSuspendWhileLive(place value)
+        | CrossingRequirement(value, fact) -> CrossingRequirement(place value, fact)
+
+    let private createPlain relations =
         let rec prefix left right =
             match left, right with
             | [], _ -> true
@@ -425,6 +459,40 @@ module RelationDescriptor =
         else
             Error errors
 
+    // Decision FR1: the failure facts are canonicalized among themselves, exactly as the
+    // result facts are, and kept wrapped; an inner kind other than Owned, SharedBorrow,
+    // ExclusiveBorrow and BackedBy over a ResultRoot target, or a nested failure, is refused.
+    let create relations =
+        let failures, ordinary =
+            relations
+            |> List.partition (function
+                | FailureRelation _ -> true
+                | _ -> false)
+
+        let admitted relation =
+            match relation with
+            | FailureRelation(Owned target as inner)
+            | FailureRelation(SharedBorrow(target, _) as inner)
+            | FailureRelation(ExclusiveBorrow(target, _) as inner)
+            | FailureRelation(BackedBy(target, _) as inner) when target.Root = ResultRoot -> Some inner
+            | _ -> None
+
+        let refused =
+            failures
+            |> List.filter (admitted >> Option.isNone)
+            |> List.map InvalidFailureRelation
+
+        match createPlain ordinary, createPlain (failures |> List.choose admitted) with
+        | Ok(RelationDescriptor ordinary), Ok(RelationDescriptor inner) when refused.IsEmpty ->
+            Ok(RelationDescriptor(ordinary @ (inner |> List.map FailureRelation)))
+        | ordinary, inner ->
+            let errors =
+                function
+                | Error errors -> errors
+                | Ok _ -> []
+
+            Error(errors ordinary @ errors inner @ refused |> List.distinct |> List.sort)
+
     let relations descriptor =
         match descriptor with
         | RelationDescriptor relations -> relations
@@ -448,6 +516,33 @@ module RelationDescriptor =
             | GenerationBound(({ Root = ResultRoot } as target), source) -> [ relation, target, source ]
             | _ -> [])
 
+    /// Decision FR1: the failure payload's facts, unwrapped (result-shaped, rooted at
+    /// ResultRoot), as a descriptor a caller reads for an invoke's failure value. A
+    /// descriptor with no failure fact reads as independent (an owned payload).
+    let failure descriptor =
+        relations descriptor
+        |> List.choose (function
+            | FailureRelation inner -> Some inner
+            | _ -> None)
+        |> RelationDescriptor
+
+    /// The descriptor without its failure facts: the result and input facts only.
+    let withoutFailure descriptor =
+        match descriptor with
+        | UnspecifiedRelationDescriptor -> descriptor
+        | RelationDescriptor relations ->
+            relations
+            |> List.filter (function
+                | FailureRelation _ -> false
+                | _ -> true)
+            |> RelationDescriptor
+
+    /// The descriptor with `failure`'s facts (result-shaped) as its failure facts, replacing
+    /// any it had.
+    let withFailure (failure: BoundaryRelation list) descriptor =
+        (relations (withoutFailure descriptor)) @ (failure |> List.map FailureRelation)
+        |> create
+
     // Empty facts can mean either a proven independent boundary or an omitted
     // bodyless contract. Keep that distinction at the canonical descriptor owner.
     /// The descriptor with every place (targets, sources and event places) mapped by
@@ -467,8 +562,9 @@ module RelationDescriptor =
                 (Some [])
             |> Option.map List.rev
 
-        let relation =
+        let rec relation =
             function
+            | FailureRelation inner -> relation inner |> Option.map FailureRelation
             | Owned value -> place value |> Option.map Owned
             | SharedBorrow(value, sources) ->
                 Option.map2 (fun value sources -> SharedBorrow(value, sources)) (place value) (places sources)
@@ -524,7 +620,7 @@ module RelationDescriptor =
     // `upperBound` is the callable-type mode (FN3 stage 2, class A): required upper-bound
     // atoms need no supplied match, so a supplied contract may name fewer atoms; otherwise
     // the canonical fact count is kept and coverage is required in both directions.
-    let private refinesWith
+    let rec private refinesWith
         comparesBacking
         upperBound
         signature
@@ -533,10 +629,38 @@ module RelationDescriptor =
         expected
         actual
         =
+        let failureFacts =
+            List.choose (function
+                | FailureRelation inner -> Some inner
+                | _ -> None)
+
+        let resultFacts =
+            List.filter (function
+                | FailureRelation _ -> false
+                | _ -> true)
+
         match expected, actual with
         | UnspecifiedRelationDescriptor, _
         | _, UnspecifiedRelationDescriptor -> false
+        // FR1: the failure facts refine their own counterparts by the same rule, separately.
+        | RelationDescriptor expected, RelationDescriptor actual when
+            not (
+                (failureFacts expected).IsEmpty && (failureFacts actual).IsEmpty
+                || refinesWith
+                    comparesBacking
+                    upperBound
+                    signature
+                    holdsNoView
+                    writable
+                    (RelationDescriptor(failureFacts expected))
+                    (RelationDescriptor(failureFacts actual))
+            )
+            ->
+            false
         | RelationDescriptor expected, RelationDescriptor actual ->
+            let expected = resultFacts expected
+            let actual = resultFacts actual
+
             let covers broader narrower =
                 broader.Root = narrower.Root
                 && broader.Path.Length <= narrower.Path.Length
@@ -810,11 +934,18 @@ module RelationDescriptor =
     /// An omitted requirement reads no retention, since callers of an interface slot or
     /// callable type keep no loans on a Change input unless its contract states them
     /// (CARRIED-LOAN-CONTAINERS-001): a supplied contract that retains does not meet it.
+    /// It reads no failure fact either (decision FR1): callers through it assume an owned
+    /// failure payload, so a supplied contract whose failure payload borrows does not meet it.
     /// `refine` is the refinement mode: `refines` for a callable type (`satisfies`),
     /// `refinesExact` for an unknown result shape and a member's mismatch presentation.
     let satisfiesBy refine signature holdsNoView writable required actual =
         if isUnspecified required then
-            relations actual |> List.forall (isRetention >> not)
+            relations actual
+            |> List.forall (fun relation ->
+                not (isRetention relation)
+                && (match relation with
+                    | FailureRelation _ -> false
+                    | _ -> true))
         else
             not (isUnspecified actual)
             && refine signature holdsNoView writable required actual
@@ -865,7 +996,15 @@ module RelationDescriptor =
             | Rewind place
             | Release place -> place
 
-        [ for relation in relations do
+        // FR1: a failure fact's inner relation obeys the result rules (its target is the
+        // failure payload, rooted at ResultRoot, so it is never a retention).
+        let unwrapped =
+            relations
+            |> List.map (function
+                | FailureRelation inner -> inner
+                | relation -> relation)
+
+        [ for relation in unwrapped do
               for place in places relation do
                   yield! rootErrors place
 
@@ -1125,8 +1264,14 @@ module RelationDescriptor =
             Error []
         elif
             relations descriptor
-            |> List.exists (places >> List.exists (fun place -> place.Root = EnvironmentRoot))
+            |> List.exists (fun relation ->
+                (match relation with
+                 | FailureRelation _ -> true
+                 | _ -> false)
+                || places relation |> List.exists (fun place -> place.Root = EnvironmentRoot))
         then
+            // An associated relation states no failure fact (FR1): its ResultRoot is the
+            // slot's target, so a failure fact would be read as the target's.
             // EnvironmentRoot belongs to a concrete callable environment. An
             // associated relation has only target/source coordinates, so
             // accepting it here would silently alias the environment to the
@@ -1146,27 +1291,7 @@ module RelationDescriptor =
                 | EnvironmentRoot -> invalidOp "validated relation unexpectedly contains EnvironmentRoot"
                 | ParameterRoot _ -> value
 
-            let event =
-                function
-                | NextChange value -> NextChange(place value)
-                | Reset value -> Reset(place value)
-                | Rewind value -> Rewind(place value)
-                | Release value -> Release(place value)
-
-            relations
-            |> List.map (function
-                | Owned value -> Owned(place value)
-                | SharedBorrow(value, sources) -> SharedBorrow(place value, sources |> List.map place)
-                | ExclusiveBorrow(value, sources) -> ExclusiveBorrow(place value, sources |> List.map place)
-                | BackedBy(value, sources) -> BackedBy(place value, sources |> List.map place)
-                | InvalidatedBy(value, invalidator) -> InvalidatedBy(place value, event invalidator)
-                | RetainedUntil(value, invalidator) -> RetainedUntil(place value, event invalidator)
-                | GenerationBound(value, source) -> GenerationBound(place value, place source)
-                | PriorBackedBy(value, source) -> PriorBackedBy(place value, place source)
-                | Disjoint(left, right) -> Disjoint(place left, place right)
-                | NoSuspendWhileLive value -> NoSuspendWhileLive(place value)
-                | CrossingRequirement(value, fact) -> CrossingRequirement(place value, fact))
-            |> create
+            relations |> List.map (mapPlaces place) |> create
 
     // Inversion requires each place to lie under exactly one of target and source.
     // Overlapping prefixes are ambiguous even when either could supply a suffix;
@@ -1217,6 +1342,7 @@ module RelationDescriptor =
                     state
                     |> Result.bind (fun values ->
                         match relation with
+                        | FailureRelation _ as failure -> Error(InvalidFailureRelation failure)
                         | Owned value -> place value |> Result.map Owned
                         | SharedBorrow(value, sources) ->
                             mapSources (fun value sources -> SharedBorrow(value, sources)) value sources
@@ -1288,27 +1414,7 @@ module RelationDescriptor =
                         Root = ParameterRoot(index + 1) }
                 | ResultRoot -> value
 
-            let event =
-                function
-                | NextChange value -> NextChange(place value)
-                | Reset value -> Reset(place value)
-                | Rewind value -> Rewind(place value)
-                | Release value -> Release(place value)
-
-            relations
-            |> List.map (function
-                | Owned value -> Owned(place value)
-                | SharedBorrow(value, sources) -> SharedBorrow(place value, sources |> List.map place)
-                | ExclusiveBorrow(value, sources) -> ExclusiveBorrow(place value, sources |> List.map place)
-                | BackedBy(value, sources) -> BackedBy(place value, sources |> List.map place)
-                | InvalidatedBy(value, invalidator) -> InvalidatedBy(place value, event invalidator)
-                | RetainedUntil(value, invalidator) -> RetainedUntil(place value, event invalidator)
-                | GenerationBound(value, source) -> GenerationBound(place value, place source)
-                | PriorBackedBy(value, source) -> PriorBackedBy(place value, place source)
-                | Disjoint(left, right) -> Disjoint(place left, place right)
-                | NoSuspendWhileLive value -> NoSuspendWhileLive(place value)
-                | CrossingRequirement(value, fact) -> CrossingRequirement(place value, fact))
-            |> create
+            relations |> List.map (mapPlaces place) |> create
 
     let firstParameterAsReceiver descriptor =
         if isUnspecified descriptor then
@@ -1325,27 +1431,7 @@ module RelationDescriptor =
                 | EnvironmentRoot -> value
                 | _ -> value
 
-            let event =
-                function
-                | NextChange value -> NextChange(place value)
-                | Reset value -> Reset(place value)
-                | Rewind value -> Rewind(place value)
-                | Release value -> Release(place value)
-
-            relations
-            |> List.map (function
-                | Owned value -> Owned(place value)
-                | SharedBorrow(value, sources) -> SharedBorrow(place value, sources |> List.map place)
-                | ExclusiveBorrow(value, sources) -> ExclusiveBorrow(place value, sources |> List.map place)
-                | BackedBy(value, sources) -> BackedBy(place value, sources |> List.map place)
-                | InvalidatedBy(value, invalidator) -> InvalidatedBy(place value, event invalidator)
-                | RetainedUntil(value, invalidator) -> RetainedUntil(place value, event invalidator)
-                | GenerationBound(value, source) -> GenerationBound(place value, place source)
-                | PriorBackedBy(value, source) -> PriorBackedBy(place value, place source)
-                | Disjoint(left, right) -> Disjoint(place left, place right)
-                | NoSuspendWhileLive value -> NoSuspendWhileLive(place value)
-                | CrossingRequirement(value, fact) -> CrossingRequirement(place value, fact))
-            |> create
+            relations |> List.map (mapPlaces place) |> create
 
     let environmentAsFirstParameter descriptor =
         if isUnspecified descriptor then
@@ -1361,27 +1447,7 @@ module RelationDescriptor =
                         Root = ParameterRoot(index + 1) }
                 | _ -> value
 
-            let event =
-                function
-                | NextChange value -> NextChange(place value)
-                | Reset value -> Reset(place value)
-                | Rewind value -> Rewind(place value)
-                | Release value -> Release(place value)
-
-            relations
-            |> List.map (function
-                | Owned value -> Owned(place value)
-                | SharedBorrow(value, sources) -> SharedBorrow(place value, sources |> List.map place)
-                | ExclusiveBorrow(value, sources) -> ExclusiveBorrow(place value, sources |> List.map place)
-                | BackedBy(value, sources) -> BackedBy(place value, sources |> List.map place)
-                | InvalidatedBy(value, invalidator) -> InvalidatedBy(place value, event invalidator)
-                | RetainedUntil(value, invalidator) -> RetainedUntil(place value, event invalidator)
-                | GenerationBound(value, source) -> GenerationBound(place value, place source)
-                | PriorBackedBy(value, source) -> PriorBackedBy(place value, place source)
-                | Disjoint(left, right) -> Disjoint(place left, place right)
-                | NoSuspendWhileLive value -> NoSuspendWhileLive(place value)
-                | CrossingRequirement(value, fact) -> CrossingRequirement(place value, fact))
-            |> create
+            relations |> List.map (mapPlaces place) |> create
 
     // Closure thunks flatten captured environment fields before callable
     // parameters. Rebase that physical parameter prefix to the callable's
@@ -1412,6 +1478,7 @@ module RelationDescriptor =
 
             relations
             |> List.choose (function
+                | FailureRelation _ as failure -> Some(mapPlaces place failure)
                 | Owned value -> Some(Owned(place value))
                 | SharedBorrow(value, sources) -> Some(SharedBorrow(place value, sources |> List.map place))
                 | ExclusiveBorrow(value, sources) -> Some(ExclusiveBorrow(place value, sources |> List.map place))
@@ -1476,8 +1543,10 @@ module RelationAtom =
         | Rewind place -> "w:" + ofPlace place
         | Release place -> "l:" + ofPlace place
 
-    let render (relation: BoundaryRelation) =
+    let rec render (relation: BoundaryRelation) =
         match relation with
+        // Decision FR1: one prefix before the result-shaped inner atom.
+        | FailureRelation inner -> "failure:" + render inner
         | Owned place -> "owned|" + ofPlace place
         | SharedBorrow(place, sources) ->
             "shared|"

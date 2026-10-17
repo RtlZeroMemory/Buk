@@ -973,6 +973,11 @@ module internal MirRelationInference =
 
         not returned.IsEmpty && returned |> List.forall (reaches Set.empty)
 
+    // The exit value one inference reads (decision FR1).
+    type private InferenceExit =
+        | ResultExit
+        | FailureExit
+
     let private inferFrom
         (checkWork: unit -> unit)
         (catalog: RelationInferenceCatalog)
@@ -983,9 +988,18 @@ module internal MirRelationInference =
         resolveOwnerBacking
         (recovery: BorrowModel.BorrowRecoveryFacts option)
         allowPartial
+        (exit: InferenceExit)
         (function': MirFunction)
         (blocks: Map<BlockId, MirBlock>)
         =
+        // The exit value whose facts are inferred: the result at each return, or (decision
+        // FR1) the typed failure payload at each fail exit, described as a result-shaped
+        // value of the failure type.
+        let exitType =
+            match exit with
+            | ResultExit -> function'.ResultType
+            | FailureExit -> function'.FailureType |> Option.defaultValue function'.ResultType
+
         let relationTypes = catalog.RelationTypes
         let viewTypes = catalog.ViewTypes
 
@@ -1328,7 +1342,7 @@ module internal MirRelationInference =
 
         let opaqueResultTarget target =
             target.Root = ResultRoot
-            && (boundaryType function'.ResultType target.Path
+            && (boundaryType exitType target.Path
                 |> Option.bind (fun typeId -> Map.tryFind typeId typeDefinitions)
                 |> Option.exists (fun definition ->
                     match definition.Kind with
@@ -2927,8 +2941,9 @@ module internal MirRelationInference =
         let returned =
             function'.Blocks
             |> List.choose (fun block ->
-                match block.Terminator with
-                | Some(MirReturn value) -> Some(block, value)
+                match block.Terminator, exit with
+                | Some(MirReturn value), ResultExit
+                | Some(MirFail value), FailureExit -> Some(block, value)
                 | _ -> None)
 
         // BP-R175: a template whose every return is a Replace result of its type-parameter
@@ -2940,7 +2955,7 @@ module internal MirRelationInference =
 
         if
             inferenceDiverged
-            || not (mayCarryRelation Set.empty function'.ResultType || typeParameterReplaceResult)
+            || not (mayCarryRelation Set.empty exitType || exit = ResultExit && typeParameterReplaceResult)
             || returned.IsEmpty
         then
             Ok None
@@ -2978,7 +2993,7 @@ module internal MirRelationInference =
                     |> List.map (fun (target, origin) ->
                         (if target.Root = ResultRoot then
                              { target with
-                                 Path = publicPath function'.ResultType target.Path }
+                                 Path = publicPath exitType target.Path }
                          else
                              target),
                         origin)
@@ -3029,8 +3044,7 @@ module internal MirRelationInference =
 
                 let targetIsAddressBacked target =
                     target.Root = ResultRoot
-                    && (boundaryType function'.ResultType target.Path
-                        |> Option.exists (addressBacked Set.empty))
+                    && (boundaryType exitType target.Path |> Option.exists (addressBacked Set.empty))
 
                 // B0-above (BP-R167): whether an exclusive borrow of an input place is
                 // authorised by this signature (the same validation every exclusive atom meets).
@@ -3051,9 +3065,7 @@ module internal MirRelationInference =
                     InferredBorrowOrigin.inferredRelations
                         exclusiveCapable
                         targetIsAddressBacked
-                        (fun target ->
-                            boundaryType function'.ResultType target.Path
-                            |> Option.exists (mayCarryRelation Set.empty))
+                        (fun target -> boundaryType exitType target.Path |> Option.exists (mayCarryRelation Set.empty))
                         result
                         inferredFacts
 
@@ -3077,7 +3089,7 @@ module internal MirRelationInference =
                             | _ -> true)
                     | Error _ -> true
 
-                if inferredFacts.IsEmpty && callableOnly function'.ResultType then
+                if inferredFacts.IsEmpty && callableOnly exitType then
                     Ok(Some [])
                 else
                     inferred |> Result.map (Option.filter authorized)
@@ -3109,6 +3121,7 @@ module internal MirRelationInference =
             (fun _ -> None)
             None
             allowPartial
+            ResultExit
             function'
             blocks
         |> Result.toOption
@@ -3141,8 +3154,78 @@ module internal MirRelationInference =
             resolveOwnerBacking
             recovery
             allowPartial
+            ResultExit
             function'
             blocks
+
+    /// Decision FR1: the failure facts of one body, read at its fail exits as a
+    /// result-shaped value of its failure type and wrapped as FailureRelation. An owned
+    /// payload states no fact (the default), so an empty list. None when the failure type
+    /// cannot carry a relation's fact either; also None when inference cannot describe the
+    /// payload: then the body states no failure fact and the export check rejects any
+    /// borrowed failure value it returns (fail closed).
+    let internal inferFailureWithCatalogAndOwnerBacking
+        (checkWork: unit -> unit)
+        (catalog: RelationInferenceCatalog)
+        builtins
+        typeDefinitions
+        fixedArrays
+        resolveCall
+        resolveOwnerBacking
+        recovery
+        (function': MirFunction)
+        =
+        match function'.FailureType with
+        | Some failureType ->
+            let blocks =
+                function'.Blocks |> mapWithWork checkWork (fun block -> block.Id, block)
+
+            match
+                inferFrom
+                    checkWork
+                    catalog
+                    builtins
+                    typeDefinitions
+                    fixedArrays
+                    resolveCall
+                    resolveOwnerBacking
+                    recovery
+                    false
+                    FailureExit
+                    function'
+                    blocks
+            with
+            | Ok(Some facts) ->
+                // Only the borrow facts: a payload path that holds a view (a borrow, an exclusive
+                // borrow, or the transfer of a view). A payload that holds no view keeps today's
+                // reading (its allocation backing is checked at the exit, G10B), and any other
+                // fact is dropped, so the export check rejects a payload whose dependencies it
+                // would have described (fail closed).
+                let holdsView (target: BoundaryPlace) =
+                    MirRelationCatalog.boundaryTypeAt checkWork typeDefinitions failureType target.Path
+                    |> Option.exists catalog.ViewTypes.Contains
+
+                facts
+                |> List.filter (function
+                    | SharedBorrow({ Root = ResultRoot } as target, _)
+                    | ExclusiveBorrow({ Root = ResultRoot } as target, _)
+                    | BackedBy({ Root = ResultRoot } as target, _) -> holdsView target
+                    | Owned _
+                    | SharedBorrow _
+                    | ExclusiveBorrow _
+                    | BackedBy _
+                    | InvalidatedBy _
+                    | RetainedUntil _
+                    | GenerationBound _
+                    | PriorBackedBy _
+                    | Disjoint _
+                    | NoSuspendWhileLive _
+                    | CrossingRequirement _
+                    | FailureRelation _ -> false)
+                |> List.map FailureRelation
+            | Ok None
+            | Error _ -> []
+        | None -> []
 
     let infer builtins typeDefinitions fixedArrays resolveCall allowPartial function' =
         inferWithWork ignore builtins typeDefinitions fixedArrays resolveCall allowPartial function'

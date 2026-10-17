@@ -1,0 +1,17 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// FR1 source-free valid twin: the imported failure facts (an inferred transfer and a stated borrow)
+// keep the caught values' sources loaned until their last reads, then the arrays are written.
+module Main;
+import Lib.{Fail, Look, First};
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let m = Fail(take a.AsMutableSpan()) catch { s => s, };
+    let v = i32.From(First(m.AsSpan()));
+    a[0] = 1;
+    var b: [u8; 4] = [40; 4];
+    let w = Look(b.AsSpan()) catch { s => i32.From(First(s)), };
+    b[0] = 2;
+    return v + w - 40;
+}

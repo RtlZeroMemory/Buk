@@ -1,0 +1,19 @@
+module Lib;
+
+// Decision FR1: Fail's inferred contract states its failure payload (the Take span) as a
+// transfer of `s`; the interface projects it as a failure fact for source-free callers.
+export func Fail(take s: MutableSpan[u8]): MutableSpan[u8] fails MutableSpan[u8]
+{
+    fail s;
+}
+
+// A stated failure borrow of a Look input.
+export func Look(s: Span[u8]): i32 fails Span[u8] [borrows(failure, s)]
+{
+    fail s;
+}
+
+export func First(s: Span[u8]): u8
+{
+    return match s.GetChecked(0) { .None => 9, .Some(v) => v, };
+}

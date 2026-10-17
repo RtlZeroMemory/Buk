@@ -18,7 +18,7 @@ cache, native and `poison-quarantine-v1` runs when accepted). Base is the soundn
 | --- | --- | --- | --- | --- |
 | R1 | `g2b2/rr15b-generic-iterator-pull`, `rr15d-generic-iterator-first-item` | SEM202 / SEM202 | REPAIR (associated-relation forwarding inside today's contract) | repair in progress: BORROW-PRECISION-REPAIRS-001 (BP-R133) |
 | R2 | `g10b2/g10b2-overwritten-in-block-valid` | SEM351 / SEM351 | REPAIR (flow-sensitive `storesLocalAllocation`, body-local) | repair in progress: BORROW-PRECISION-REPAIRS-001 |
-| R3 | `g2b3/fr03-failure-payload-take`, `fr03-c04-p51-stringmap-failure-payload` | SEM351 / SEM351 | NEW: no failure relation atom; owner FN3 stage 2 (design-gated decision row); Std impact: failure payloads holding an argument view | verdict |
+| R3 | `g2b3/fr03-failure-payload-take`, `fr03-c04-p51-stringmap-failure-payload` | SEM351 / 42 | NEW, implemented under BP-R167 as decision FR1 (see the FR1 section) | done |
 | R4 | `g1c/ie40-scope-fail-span-read-after` (BP-R115: the escape cell is RESIDUALS') | SEM351 / SEM351 | NEW, as R3 | verdict |
 | R5a | f09/FR08 | 42 / 42 (native and oracle) | REPAIR already landed before this sprint; reconciled header stale | done |
 | R5b | i13/FR25 | 42 / 42 (`run/relations/g2a-bl-i13-field-of-elem-asspan`) | REPAIR already landed (closeout group 4) | done |
@@ -65,6 +65,23 @@ cache, native and `poison-quarantine-v1` runs when accepted). Base is the soundn
 | a13 / `v11-forged-stated` after T2.12b | SEM358 (forged-transfer-stated-backing too) | done |
 | Source-free pair | `tests/borrow-matrix/g10b/sf-v11-call-result-backing{,-valid}`: SEM351 / 42 in source-path and published-artifact | done |
 | BKI201 found by the source-free probe (BP-R147) | census row `internal-error/cleanup-export-without-must-drop-BKI201` (REPAIR, open, owner BKI-CLEANUP-CONTRACT-001); probe `probes/bki201-cleanup-export-without-must-drop` (exit 2 on 6383be76b and this branch; never a pin, BP-R129) | carried |
+
+## FR1 failure relation atom (BP-R167, BP-R184; successor RESIDUALS-W4, 2026-10-17)
+
+| Item | Evidence | State |
+| --- | --- | --- |
+| Atom, `.bki` row, importer, stated `failure` target, inference at fail exits, export check, caller reading | `BoundaryRelations` `FailureRelation`; `MirRelationInference` `FailureExit`; `BorrowExports` fail exits; `BorrowCalls.resolvedCall` and `BorrowRecovery.resultCall` read an invoke failure value; decision row FR1; `language/borrowing.md` | done |
+| FR-03 cells | `g2b3/fr03-failure-payload-take`, `fr03-c04-p51-stringmap-failure-payload`: SEM351 / 42 natively and in a `poison-quarantine-v1` build | done |
+| Generic applications (W4, 2026-10-18) | `MirSummaryScheduler.applicationRelations` completes an application's failure facts by the EL1 reading of the substituted failure type (P3c), as for results; the WIP's inference stays limited to view-holding payload paths of non-closure bodies. fr03-c04 (`StringMap[Span[u8]].Add`) runs 42; `carried-loan-std-stringmap-add-failure-payload` moves fail to run (42, formerly SEM351 fail-closed); twins `fr1-generic-failure-payload-kept-{write,scope}` SEM202, valid `fr1-generic-failure-payload-kept-valid` 42 (native and oracle build) | done |
+| Source-free pair | `g2b3/sf-fr1-failure-transfer{,-valid}` in both library modes; forged failure atoms refused (ProjectionHostileTests) | done |
+| Pins | `run/relations/fr1-*-valid`, `fail/relations/fr1-*` | done |
+| IE-40 | stays SEM351: the Scope part was dropped by the KILL clause (callable failure facts are a NEW mechanism, census argument) | verdict |
+| BP-R205 | `g4b2d-guard-consumer-failure-token-reject` (SEM351, the pre-FR1 rule "no loan follows a failure") is the FR-03 class: moved to `run/memory-safety/g4b2d-guard-consumer-failure-token-lent` (9 natively and in an oracle build; its result twin is accepted on `ffe430cce`) and `g4b2d-guards/consumer-failure-token-lent` (accept 9). The guard-consumer rule now applies to the caught value; located twins `fail/memory-safety/fr1-g4b2d-guard-consumer-failure-{token-live, forwarded-live, stored-live}` (SEM202) and `-{frame-escape, return-escape}` (SEM351), with matrix mirrors `g4b2d-guards/consumer-failure-fr1-*`; the carrier sibling `consumer-failure-lent` stays SEM207 | done |
+| b3 diagnostic move | `fail/memory-safety/b3-user-rejected-failure-value-escapes`: SEM351 at the callee's fail becomes SEM202 @ 18:5 at the caller (the payload carries h's Take transfer, so keeping it past `a`'s block is the located rejection); valid twin `run/memory-safety/fr1-b3-user-rejected-failure-value-valid` 42 natively and in an oracle build | done |
+| Writer failure test move | BorrowRelationTests "Writer failure payload cannot retain call only offered bytes" x3: MIR061 becomes MIR062 (the member's inferred failure fact does not refine the `Writer.Write` slot, which states an owned failure payload); still rejected | done |
+| BP-R28 MIR032 probe | accepted through CRS1 (sound by decision; Main never calls Move), FINAL-INT's wording; 42 natively and in an oracle build; neighbours `view-replace-result-scratch-escape-{c2,q1}` SEM351; census by script | done |
+| Collect SEM358 (5 corpus cases, NativeConcurrency) | inherited BP-R191 (T2.12b x CRS1 on FINAL-INT): identical SEM358 with the FINAL-INT compiler (99a6829f9); FR1 infers no failure fact in these programs (instrumented build) | inherited, owner BP-R196 |
+| FactProducerGate | `inferFrom/returned` restructured to one catch-all; `inferFrom/replacedBacking` is inherited from FINAL-INT (CORE-INT has the fix) | done / inherited |
 
 ## Evidence (member level)
 

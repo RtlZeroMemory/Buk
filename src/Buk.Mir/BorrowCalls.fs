@@ -267,7 +267,9 @@ module internal BorrowCalls =
                 | PriorBackedBy _
                 | Disjoint _
                 | NoSuspendWhileLive _
-                | CrossingRequirement _ -> false)
+                | CrossingRequirement _
+                // FR1: a failure fact describes the failure payload, never the result.
+                | FailureRelation _ -> false)
 
         let sources =
             arguments
@@ -918,8 +920,21 @@ module internal BorrowCalls =
         let callable = callable context.Boundary.Calls
         let directCall = directCall context.Boundary
 
-        match BorrowForms.call value with
-        | ValueCall.InvokedCall predecessor ->
+        match BorrowForms.call value, BorrowForms.invokeFailure value with
+        // Decision FR1: an invoke's failure payload is the call's second exit value. A callee
+        // that states failure facts reads, for this value, as a call whose result facts are
+        // those facts (result-shaped); one that states none keeps the payload unresolved
+        // (an owned payload, as before FR1).
+        | ValueCall.NotACall, Some predecessor ->
+            invokedCall predecessor
+            |> Option.bind (fun (signature, _, relations, access, arguments) ->
+                let failure = RelationDescriptor.failure relations
+
+                if (RelationDescriptor.relations failure).IsEmpty then
+                    None
+                else
+                    Some(signature, value.Type, failure, access, arguments))
+        | ValueCall.InvokedCall predecessor, _ ->
             invokedCall predecessor
             |> Option.orElseWith (fun () ->
                 Map.tryFind predecessor blocks
@@ -928,11 +943,11 @@ module internal BorrowCalls =
                     callable target captures
                     |> Option.map (fun (receiver, _, relations, access, arguments) ->
                         receiver, arrayType, relations, access, arguments)))
-        | ValueCall.DirectCall _
-        | ValueCall.ScopeCall _
-        | ValueCall.InterfaceCall _
-        | ValueCall.CallableCall _
-        | ValueCall.NotACall -> directCall value
+        | ValueCall.DirectCall _, _
+        | ValueCall.ScopeCall _, _
+        | ValueCall.InterfaceCall _, _
+        | ValueCall.CallableCall _, _
+        | ValueCall.NotACall, None -> directCall value
 
     // A call's failure disposition is authenticated with its callee contract. Keep
     // this lookup beside resolvedCall so borrowing consumers share the same call forms.

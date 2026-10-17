@@ -1256,7 +1256,26 @@ module internal BorrowExports =
             | Some(MirReturn _) when irreducible -> ()
             | Some(MirReturn value) -> authenticateReturn context graph block value
             | Some(MirFail value) when canCarryBorrow Set.empty value.Type ->
-                authenticateFailure context graph block value
+                // Decision FR1: a body that states failure facts authenticates each fail exit
+                // against them exactly as a return against its result facts, the failure
+                // payload standing for the result; one that states none keeps every borrowed
+                // failure value fail-closed.
+                let failure = RelationDescriptor.failure function'.Relations
+
+                if (RelationDescriptor.relations failure).IsEmpty then
+                    authenticateFailure context graph block value
+                else
+                    let failureContext =
+                        { context with
+                            Recovery =
+                                { recovery with
+                                    Function =
+                                        { function' with
+                                            Relations = failure
+                                            ResultType = value.Type } } }
+
+                    authenticateReturn failureContext graph block value
+
                 rejectFailedFrameEnvironment context block value
             | Some(MirFail value) when canCarryLoan recovery Set.empty value.Type ->
                 authenticateFailureBacking context block value
