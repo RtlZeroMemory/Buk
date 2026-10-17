@@ -463,3 +463,14 @@ Production and `BUK_VERIFY=shadow-assert`:
   row `internal/list-span-box-token-call-MIR061`); the core-soundness reviewer's q01-q03, q04, q06,
   q09, q10, a04, c02 and w04 are SEM329, w05 SEM351, w03 SEM202, and the controls q05 SEM130, q07
   SEM152, q08 SYN013 and w06 SEM164, in all four cells. Nothing is accepted.
+
+### TEMPLATE `8412dc3ce` (BP-R187, BP-R175, BP-R191)
+
+- `--no-ff` merge, no conflict. `MirFacts.openTemplateType` (a type parameter, or an application with
+  no layout such as `I.Item`) lets a Replace-returning template infer ExclusiveBorrow plus
+  BackedBy(result, token): FfiTests SwapSlot[T] and g10b/sf-scratch-claim-token-put-valid run 42 again,
+  total-verify/tv11-sf-iterator-generic-step runs 42 (CLOSEOUT-B's TV-11 port), and
+  g10b/sf-generic-replace-result-escape is SEM351 at the caller. New pairs g10b/sf-assoc-item-replace-{valid,escape}
+  and closeout-b/sf-iterator-generic-step-scratch-escape. The census row
+  `residual/generic-replace-template-empty-contract` is now TEMPLATE's repair in this sprint
+  (adjudication script), no longer re-owned to CLOSEOUT-B.

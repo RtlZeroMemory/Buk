@@ -9,8 +9,8 @@ Run from the integration worktree root, after the merges and before the integrat
    and shadow-assert (BorrowBaselineLedgerTests); c2, q1 and into-list are pinned SEM351 corpus cases,
    and returned-scratch-escape is the caller-side SEM351 @ 86:9 once Swap states its Replace-result
    upper bound (core-integration review P3-1, P3-2).
-3. Integration re-owning and rows (core-integration review P2-2, P3-2, P3-4; BP-R188): the open
-   REPAIR rows go to members named in BORROW-PRECISION-001's spec; the closure-capture row names
+3. Integration re-owning and rows (core-integration review P2-2, P3-2, P3-4; BP-R187, BP-R188): the
+   template row is TEMPLATE's repair; the other open REPAIR rows go to members named in BORROW-PRECISION-001's spec; the closure-capture row names
    capturedStoreRetentions and its unsafe twins; BP-R176 and the Replace-result two-atom imprecision
    get rows.
 2. SOLVER's member-record adjudications (members/solver.md, "Census adjudications"): claim/C05/T2b,
@@ -184,7 +184,6 @@ for key, owner, ids, reason, refs, trigger in NEW_ROWS:
 # Integration re-owning (core-integration review P2-2): open REPAIR rows go to members named in
 # roadmap/slices/BORROW-PRECISION-001.md, which land with the Sprints 3-5 integration.
 REOWN = {
-    'residual/generic-replace-template-empty-contract': ('BORROW-PRECISION-001 CLOSEOUT-B', 'BP-R175, BP-R187'),
     'internal/var-holder-field-box-get-view-MIR070': ('BORROW-PRECISION-001 CLOSEOUT-A', 'already repaired there'),
     'internal/p17-map-collect-captured-claim-shadow-instantiated': ('BORROW-PRECISION-001 CLOSEOUT-A', 'BP-R177'),
     'internal-error/replace-return-explicit-contract-MIR062': ('BORROW-PRECISION-001 CLOSEOUT-A',
@@ -195,6 +194,25 @@ for key, (owner, basis) in REOWN.items():
     row['owner'] = owner
     row['mechanism']['trigger'] = owner + ' (' + basis + '; re-owned by the BORROW-CORE-001 integration)'
     print('re-owned ' + key)
+
+
+# BP-R187: TEMPLATE (the CLOSEOUT-B writer, slice/borrow-core-template-001, merged into Sprint 2)
+# repaired the template rule, so the row is this sprint's, observed at S3 by the ledger.
+TEMPLATE_ROW = rows['residual/generic-replace-template-empty-contract']
+TEMPLATE_ROW['owner'] = 'BORROW-CORE-001 TEMPLATE'
+TEMPLATE_ROW['mechanism'] = {
+    'verdict': 'REPAIR',
+    'reason': 'Template inference read a generic Replace result (`slot.Replace(take r)` with T unknown) as carrying '
+              'nothing, so SwapG projected an empty result contract: main accepted the escape (native 42, oracle '
+              '125), and after T2.12b the application comparison failed closed with SEM358 on the escape and on '
+              'valid programs (FfiTests SwapSlot[T], sf-scratch-claim-token-put-valid, tv11-sf-iterator-generic-step). '
+              'Repair (TEMPLATE 8412dc3ce, BP-R175, BP-R187, BP-R191): MirFacts.openTemplateType (a type parameter, '
+              'or an application with no layout such as I.Item) lets a Replace-returning template infer '
+              'ExclusiveBorrow plus BackedBy(result, token). SwapSlot, put-valid and tv11-step run 42; '
+              'sf-generic-replace-result-escape is SEM351 at the caller.',
+    'trigger': 'BORROW-CORE-001 TEMPLATE (BP-R175, BP-R187, BP-R191)',
+    'stdImpact': 'none'}
+TEMPLATE_ROW['openGaps'] = ['integration-executed-observation']
 
 
 def ensure_cases(paths, reproduction):

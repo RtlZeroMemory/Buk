@@ -35,7 +35,7 @@ ratifies at FN3 stage 2.
 | JOINS | T4.3, the owner checkpoint, then T4.4. This member is ejectable without blocking the sprint |
 | REPAIRS | T4.2 REPAIR rows routed out of RESIDUALS (coordinator ruling BP-R133): associated-relation forwarding, flow-sensitive `storesLocalAllocation`, temporary liveness, and the Instantiated generic-slot disagreements |
 | CLOSEOUT-A | MIR internal errors on valid programs (BP-R169, BP-R173, BP-R177): MIR051/MIR061/MIR062/MIR070 rows, the TV-14 Selectable-closures precision row and the Sprint 2 carries `internal/var-holder-field-box-get-view-MIR070`, `internal/p17-map-collect-captured-claim-shadow-instantiated` and `internal-error/replace-return-explicit-contract-MIR062` |
-| CLOSEOUT-B | Relation and backing facts (BP-R169, BP-R173, BP-R175): FR-04 to FR-06 and the generic Replace template rule (`residual/generic-replace-template-empty-contract`) |
+| CLOSEOUT-B | Relation and backing facts (BP-R169, BP-R173, BP-R175): FR-04 to FR-06. Its writer also delivered the generic Replace template rule into BORROW-CORE-001 as TEMPLATE (BP-R187) |
 | CLOSEOUT-C | Token residuals (BP-R173, BP-R176): allocator and Look claims retained through a token, referent-buffer backing, and tokens inside aggregates |
 | CLOSEOUT-TRUST | Bounded `.bki` trust hardening and the trusted-signer structural rows (BP-R162, BP-R170) |
 

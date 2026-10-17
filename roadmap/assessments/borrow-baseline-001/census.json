@@ -50881,16 +50881,15 @@
       },
       "unsafeTwinRefs": [],
       "partition": "programme-owned",
-      "owner": "BORROW-PRECISION-001 CLOSEOUT-B",
+      "owner": "BORROW-CORE-001 TEMPLATE",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "Template inference reads a generic Replace result (`slot.Replace(take r)` with T unknown) as carrying nothing, so SwapG projects an empty result contract. Main accepted the escape (native 42, oracle 125) and the valid twin through it. BorrowExports compares an application of an Explicit allocation-backed result (T2.12b) and fails closed with SEM358 on both. Repair: template inference reads a generic Replace result as BackedBy(result, token), and the application drops the replacing value.",
-        "trigger": "BORROW-PRECISION-001 CLOSEOUT-B (BP-R175, BP-R187; re-owned by the BORROW-CORE-001 integration)",
+        "reason": "Template inference read a generic Replace result (`slot.Replace(take r)` with T unknown) as carrying nothing, so SwapG projected an empty result contract: main accepted the escape (native 42, oracle 125), and after T2.12b the application comparison failed closed with SEM358 on the escape and on valid programs (FfiTests SwapSlot[T], sf-scratch-claim-token-put-valid, tv11-sf-iterator-generic-step). Repair (TEMPLATE 8412dc3ce, BP-R175, BP-R187, BP-R191): MirFacts.openTemplateType (a type parameter, or an application with no layout such as I.Item) lets a Replace-returning template infer ExclusiveBorrow plus BackedBy(result, token). SwapSlot, put-valid and tv11-step run 42; sf-generic-replace-result-escape is SEM351 at the caller.",
+        "trigger": "BORROW-CORE-001 TEMPLATE (BP-R175, BP-R187, BP-R191)",
         "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "owning-mechanism-adjudication",
         "integration-executed-observation"
       ],
       "observations": [],
