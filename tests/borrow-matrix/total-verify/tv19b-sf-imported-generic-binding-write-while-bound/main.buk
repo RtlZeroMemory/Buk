@@ -1,0 +1,7 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM202
+// expect-stage: producer
+// TV-19b (CLOSEOUT-A) unsafe twin: the library generic lends self.Item by Change while its `is` binding still lives.
+module Main;
+import Lib.{Bag};
+export func Main(): i32 { var b = Bag[i32] { Item: .None }; return b.F(1) + 41; }

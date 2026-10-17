@@ -581,6 +581,9 @@ type internal CompilerSession
                                                 | ClosureEnvironmentRequirement ->
                                                     "closure-environment",
                                                     "The live value holds a closure environment whose site runs again while it is held."
+                                                | ErasedSelectableDispatchRequirement ->
+                                                    "erased-selectable",
+                                                    "The invoked callable type stays Selectable after specialization (runtime-erased dispatch)."
                                                 | ContextRequirement fact ->
                                                     string fact,
                                                     "The suspension resume policy does not preserve the live value's required context."

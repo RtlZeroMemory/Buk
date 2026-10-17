@@ -1,0 +1,60 @@
+// expect-verdict: reject (scratch-backed Shared retained into a Collect result that leaves the region)
+// CLOSEOUT-A p17 family: Production accepts, native 42, oracle build BUK_RUNTIME_ORACLE_VIOLATION_V1 (exit 125) on 9d4f8c57f and on CLOSEOUT-A; shadow-assert rejects at Instantiated (SEM351 in Std.Kernel.CollectStep).
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// c33-precision p17 (OWNERSHIP w3; Sprint 2 integration gate): Production accepts and runs 42 natively and in an oracle build;
+// shadow-assert fails at Instantiated (rule:BorrowedResultEscape, SEM351). Census row
+// internal/p17-map-collect-captured-claim-shadow-instantiated (REPAIRS, REPAIR, open, fail-closed).
+module Main;
+import Std.Kernel.{Discharge, Iterator, MapIterator};
+struct State { Value: i32; }
+@must_drop struct Resource
+{
+    State: Shared[State];
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap] { self.State.Release(); return; }
+}
+enum ResourcePolicy { Active }
+conform ResourcePolicy to Discharge[Resource]
+{
+    func Discharge(take value: Resource) [noalloc, no_panic, no_trap] { value.Close(); return; }
+}
+struct Resources
+{
+    Remaining: i32;
+    State: Shared[State];
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap] { self.State.Release(); return; }
+    func Create(take state: Shared[State]): Resources { return Resources { Remaining: 2, State: take state }; }
+    func One(change self): Resource { return Resource { State: self.State.Retain() }; }
+    func Peek(self): Resource { return Resource { State: self.State.Retain() }; }
+}
+struct Counter
+{
+    Remaining: i32;
+    func Next(change self): Option[i32]
+    {
+        if self.Remaining <= 0 { return .None; }
+        self.Remaining = self.Remaining - 1;
+        return .Some(self.Remaining);
+    }
+}
+conform Counter to Iterator;
+func Make(using policy: ResourcePolicy, in storage: Allocator): List[Resource] fails AllocError
+{
+    scratch 256 as temp
+    {
+        use state = try Shared[State].Create(State { Value: 40 }, in: temp);
+        var counter = Counter { Remaining: 2 };
+        var mapped = counter.Map(|v| Resource { State: state.Retain() });
+        return try mapped.Collect(in: storage);
+    }
+}
+func Run(using policy: ResourcePolicy, in storage: Allocator): i32 fails AllocError
+{
+    use items = try await Make(policy: policy);
+    return match items.AsSpan().GetChecked(0) { .None => 0, .Some(e) => e.State.Get().Value + 2, };
+}
+export func Main(in storage: Allocator): i32
+{
+    let policy = ResourcePolicy.Active;
+    return await Run(policy: policy) catch { _ => 0, };
+}

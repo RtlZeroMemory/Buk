@@ -1126,8 +1126,10 @@ module internal MirValueVerification =
                     | _ -> Error "MIR070 invalid StringView.AsBytes"
                 | MirUnary(MirBoxGet, operand) ->
                     match Map.tryFind operand.Type typeDefinitions, Map.tryFind value.Type typeDefinitions with
+                    // A Box behind a MutView (a borrowing pattern's binding over a mutable
+                    // holder, BA10) is observed in place, as HIR verifies it.
                     | Some { Kind = MirBox payload }, Some { Kind = MirView viewed } when payload = viewed ->
-                        verify operand
+                        verifyObserved operand
                     | _ -> Error "MIR070 invalid Box.Get address construction"
                 | MirUnary(MirBoxGetMut, operand) ->
                     match Map.tryFind operand.Type typeDefinitions, Map.tryFind value.Type typeDefinitions with

@@ -579,6 +579,9 @@ module internal BorrowCalls =
 
     /// The physical referent of an evaluated view operand. Nested views retain
     /// their authenticated projections; unresolved operands remain unnameable.
+    /// A place-preserving wrapper (a read through the view, a pass) over a nested
+    /// compiler-known view (`r.Get().AsSpan()` reads the List through Box.Get's view)
+    /// names that view's referent, as the place algebra does for a stored view.
     let internal compilerKnownOperandPlace definitions directPlace affineValue value =
         let rec source depth (value: MirValue) =
             if depth >= QueryLimits.defaults.MaxDepth then
@@ -586,10 +589,54 @@ module internal BorrowCalls =
             else
                 directPlace [] value
                 |> Option.orElseWith (fun () ->
-                    compilerKnownLoan definitions value
-                    |> Option.bind (fun (operand, _, _) ->
+                    match compilerKnownLoan definitions value with
+                    | Some(operand, _, _) ->
                         source (depth + 1) operand
-                        |> Option.map (compilerKnownLoanSource affineValue value)))
+                        |> Option.map (compilerKnownLoanSource affineValue value)
+                    | None ->
+                        match value.Kind with
+                        | MirUnary(operation, nested) ->
+                            if (MirOperation.unaryClassification operation).PreservesPlace then
+                                source (depth + 1) nested
+                            else
+                                None
+                        | MirPass(_, _, _, _, nested)
+                        | MirTransfer(_, _, nested) -> source (depth + 1) nested
+                        // Any other form is no place-preserving wrapper: unnameable here.
+                        | MirConstantParameter _
+                        | MirScalarConstantRecipe _
+                        | MirInt32Constant _
+                        | MirFloatConstant _
+                        | MirInt64Constant _
+                        | MirUnsignedConstant _
+                        | MirStringConstant _
+                        | MirBooleanConstant _
+                        | MirUnitConstant
+                        | MirLoadLocal _
+                        | MirFunctionAddress _
+                        | MirInterfaceMethodAddress _
+                        | MirCall _
+                        | MirCallableCall _
+                        | MirClosedThunk _
+                        | MirInterfaceCall _
+                        | MirOpaquePack _
+                        | MirErasedPack _
+                        | MirBinary _
+                        | MirAtomicOperation _
+                        | MirIntegerNamed _
+                        | MirFloatOperation _
+                        | MirStructuredCallbackScope _
+                        | MirProduct _
+                        | MirFixedArrayValue _
+                        | MirFixedArrayRepeat _
+                        | MirField _
+                        | MirSumCase _
+                        | MirCaseTest _
+                        | MirCasePayload _
+                        | MirInvokeSuccess _
+                        | MirInvokeFailure _
+                        | MirAwait _
+                        | MirScratchAllocator _ -> None)
 
         source 0 value
 

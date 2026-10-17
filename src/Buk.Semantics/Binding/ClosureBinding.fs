@@ -552,6 +552,20 @@ module internal ClosureBinding =
         let captureWrite witness place =
             captureRoot (if tokenRootedWrite place then Look else Change) None witness place
 
+        // Set and Replace write the referent of their token: a directly held token (the
+        // receiver is the local itself) is captured by Look, which lends that authority
+        // (language/callables.md, OD2b), as a field write through it is; a token reached
+        // through a field follows captureWrite.
+        let captureReferentWrite witness (receiver: BoundExpression) =
+            let direct =
+                BoundFlow.placeRoot receiver
+                |> Option.filter (fun local -> receiver.Kind = BoundLocal local)
+
+            if direct.IsSome then
+                capture direct.Value Look None witness
+            else
+                captureWrite witness receiver
+
         let rec visit (expression: BoundExpression) =
             let origin = expression.Origin
 
@@ -567,9 +581,6 @@ module internal ClosureBinding =
                 nestedDemand <- true
                 children ()
                 nestedDemand <- previous
-
-            BoundFlow.changedReceiver exclusiveView expression
-            |> Option.iter (captureRoot Change None origin)
 
             match expression.Kind with
             | BoundLocal local -> capture local Look None origin
@@ -598,7 +609,15 @@ module internal ClosureBinding =
                 children ()
             | BoundCall(target, _, _, _) when nestedTargets.Contains target -> nested ()
             | BoundClosedThunk _ -> nested ()
-            | _ -> children ()
+            | BoundBinary(receiver, (BoundViewSet | BoundViewReplace), _) ->
+                captureReferentWrite origin receiver
+                children ()
+            // No other form above changes a receiver (BoundFlow.changedReceiver).
+            | _ ->
+                BoundFlow.changedReceiver exclusiveView expression
+                |> Option.iter (captureRoot Change None origin)
+
+                children ()
 
         and visitStatement statement =
             match statement with
