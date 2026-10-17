@@ -1629,7 +1629,8 @@ module internal FunctionSummaries =
 
     // Whether a call's arguments include one the caller does not reach through a parameter
     // where the callee may keep a taken argument (BA8 retention, BP-R58): a `change` argument
-    // that is not disposition-Copy, or an argument of any mode that carries write authority (a
+    // that is not disposition-Copy, or an argument of any mode that carries write authority (not
+    // a thunk capturing the owner itself, which is how the owner reaches the callee) (a
     // MutView, MutableSpan or an aggregate holding one, BP-R61). HirCallContracts and
     // MirCallContracts read the same rule.
     let private retainsLocally (walk: OwnerWalk) values =
@@ -1637,6 +1638,8 @@ module internal FunctionSummaries =
         |> List.exists (fun (argument: BoundExpression) ->
             match ownerStep argument with
             | Changed nested -> not (walk.Sites.Copy argument.Type) && not (reachesParameter walk nested)
+            | TakenThunk(_, _, captures)
+            | Closure(_, captures) when List.exists (moved walk) captures -> false
             | _ -> walk.Sites.WriteAuthority argument.Type && not (reachesParameter walk argument))
 
     let rec private ownerExpression (walk: OwnerWalk) site (value: BoundExpression) =

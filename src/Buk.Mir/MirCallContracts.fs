@@ -293,6 +293,51 @@ module internal MirCallContracts =
             //
             // An argument of any mode that carries write authority (a MutView, MutableSpan or an
             // aggregate holding one) and is not rooted at a parameter may also keep it (BP-R61).
+            // A taken thunk capturing the owner is how the owner reaches the callee, never a place
+            // the callee keeps it in (FunctionSummaries.retainsLocally).
+            let carriesParameter (value: MirValue) =
+                match value.Kind with
+                | MirPass(_, Take, _, _, { Kind = MirClosedThunk(_, captures, _, _, _) }) ->
+                    captures
+                    |> List.exists (snd >> dispositionTakenLocal >> Option.exists (snd >> (=) parameterLocal))
+                | MirPass _
+                | MirLoadLocal _
+                | MirErasedPack _
+                | MirOpaquePack _
+                | MirField _
+                | MirCasePayload _
+                | MirConstantParameter _
+                | MirScalarConstantRecipe _
+                | MirFloatConstant _
+                | MirInt32Constant _
+                | MirInt64Constant _
+                | MirUnsignedConstant _
+                | MirStringConstant _
+                | MirBooleanConstant _
+                | MirUnitConstant
+                | MirFunctionAddress _
+                | MirInterfaceMethodAddress _
+                | MirTransfer _
+                | MirCall _
+                | MirCallableCall _
+                | MirClosedThunk _
+                | MirInterfaceCall _
+                | MirUnary _
+                | MirBinary _
+                | MirAtomicOperation _
+                | MirFloatOperation _
+                | MirIntegerNamed _
+                | MirStructuredCallbackScope _
+                | MirProduct _
+                | MirFixedArrayValue _
+                | MirFixedArrayRepeat _
+                | MirSumCase _
+                | MirCaseTest _
+                | MirInvokeSuccess _
+                | MirInvokeFailure _
+                | MirAwait _
+                | MirScratchAllocator _ -> false
+
             let retainedLocally (values: MirValue list) =
                 values
                 |> List.exists (fun value ->
@@ -302,6 +347,7 @@ module internal MirCallContracts =
                         && not (root |> Option.exists parameterLocals.Contains)
                     | None ->
                         writeAuthority value.Type
+                        && not (carriesParameter value)
                         && not (passedRoot value |> Option.exists parameterLocals.Contains))
 
             // The owner passed as a direct `take` argument at `index`: the callee's disposition, or its

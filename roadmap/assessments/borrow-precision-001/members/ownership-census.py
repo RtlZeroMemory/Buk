@@ -54,6 +54,8 @@ MOVED.update({
     for name in ['discard-take-parameter-before-failure', 'discard-take-parameter-mixed-paths',
                  'fallible-take-use-constructor-result-owner', 'fallible-take-use-handed-back-owner',
                  'fallible-take-use-handed-back-owner-mutex']})
+# The BP-R61 open row moves from run/ to fail/ (SEM174 at each Save*).
+MOVED['tests/corpus/run/control/fallible-take-mutable-alias-open-row.buk'] =     'tests/corpus/fail/control/fallible-take-mutable-alias-open-row.buk'
 
 
 def rename(value):
@@ -216,12 +218,21 @@ NOTE = (' OWNERSHIP (Sprint 4): BB1 as ratified covers Reclaimed and the hand-ba
 if NOTE not in SOUND['mechanism']['reason']:
     SOUND['mechanism']['reason'] += NOTE
     report.append('noted ' + SOUND['id'])
-R61 = rows['integration-observation/BP-R61/mutable-alias-retention']
-NOTE61 = (' OWNERSHIP (Sprint 4): BB1 adds no Committed precision; the Keep, Keep2 and StashSp shapes keep the existing '
-          'call-site retention rule and stay open for the owner-location analysis.')
-if NOTE61 not in R61['mechanism']['reason']:
-    R61['mechanism']['reason'] += NOTE61
-    report.append('noted ' + R61['id'])
+adjudicate('integration-observation/BP-R61/mutable-alias-retention', 'REPAIR',
+           'BP-R61 retention (CENSUS-TRIAGE P1 on FINAL-INT): an argument of any mode that carries write authority '
+           '(OwnershipObligations.carriesWriteAuthority: a MutView, MutableSpan, Out slot, mutable pointer, callable or '
+           'an aggregate holding one), is not rooted at a parameter and does not carry the owner itself may keep the '
+           'taken owner, so the call is not its disposition, in FunctionSummaries/HirCallContracts retainsLocally and '
+           'MirCallContracts retainedLocally. The probe and its mutview, mutviewtake, mutviewstruct and spanalias '
+           'siblings are SEM174; the parameter-view twin runs 42. On ffe430cce the failure path of the probe ran 42 '
+           'natively and in an oracle build with no violation (a false fact, the owner reclaimed once with the local '
+           'array).',
+           ['tests/corpus/fail/control/fallible-take-retention-' + name + '.buk'
+            for name in ['mutview', 'mutviewtake', 'mutviewstruct', 'spanalias']]
+           + ['tests/corpus/fail/control/fallible-take-mutable-alias-open-row.buk',
+              'tests/corpus/fail/control/fallible-take-mutable-alias-aggregate-token.buk']
+           + ['tests/corpus/run/control/fallible-take-retention-parameter-view.buk'],
+           ['contract-repair-review-pending'])
 
 GP = 'tests/corpus/fail/generics/generic-panic-edge-'
 adjudicate('internal/GENERIC-PANIC-EDGE-001', 'REPAIR',
