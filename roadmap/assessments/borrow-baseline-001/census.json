@@ -179,7 +179,7 @@
     },
     {
       "path": "tests/Buk.Tests/ProjectionExecutionTests.fs",
-      "sha256": "85e6dbcd99f202e753cb8fefbb5235370c11daf3033c2441599a45f2b2a3ffa6"
+      "sha256": "aeffcd892b5998c02c5e0d4ff6d39e23fc1b26b7a976d82eeb1c2f08e8ec10c4"
     },
     {
       "path": "language/borrowing.md",
@@ -3194,8 +3194,8 @@
       "kind": "test-method",
       "path": "tests/Buk.Tests/ProjectionExecutionTests.fs",
       "variant": "real bound package projects and compiles source-free through stable contracts",
-      "inputSha256": "85e6dbcd99f202e753cb8fefbb5235370c11daf3033c2441599a45f2b2a3ffa6",
-      "sourceSha256": "85e6dbcd99f202e753cb8fefbb5235370c11daf3033c2441599a45f2b2a3ffa6",
+      "inputSha256": "aeffcd892b5998c02c5e0d4ff6d39e23fc1b26b7a976d82eeb1c2f08e8ec10c4",
+      "sourceSha256": "aeffcd892b5998c02c5e0d4ff6d39e23fc1b26b7a976d82eeb1c2f08e8ec10c4",
       "header": null,
       "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~ProjectionExecutionTests.real bound package projects and compiles source-free through stable contracts\"",
       "route": "source-free",
