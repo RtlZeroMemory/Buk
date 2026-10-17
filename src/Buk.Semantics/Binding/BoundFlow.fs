@@ -750,6 +750,41 @@ module internal BoundFlow =
         | BoundCasePattern _
         | BoundAlternativePattern _ -> false
 
+    // The facts without those of a root.
+    let private invalidateEmptyCases local (facts: Set<(LocalId * FieldId list) * CaseId>) =
+        facts |> Set.filter (fun ((root, _), _) -> root <> local)
+
+    // Whether the facts prove that a place holds a fieldless case of its union type.
+    let private provesEmptyCase
+        (caseShapes: TypeId -> (CaseId * bool) list)
+        (facts: Set<(LocalId * FieldId list) * CaseId>)
+        destination
+        typeId
+        =
+        destination
+        |> Option.exists (fun destination ->
+            caseShapes typeId
+            |> List.exists (fun (caseId, fieldless) -> fieldless && facts.Contains(destination, caseId)))
+
+    // Whether a statement registers an action its scope runs at every exit: a `defer`, or the
+    // cleanup of a `use` (OwnershipObligations.EmptyCaseLoopFrames; HirOwnershipVerification twin).
+    let private registersExitAction statement =
+        match statement with
+        | BoundDefer _
+        | BoundUse _ -> true
+        | BoundLocalDeclaration _
+        | BoundAssignment _
+        | BoundFieldAssignment _
+        | BoundExpressionStatement _
+        | BoundReturn _
+        | BoundIf _
+        | BoundWhile _
+        | BoundLoop _
+        | BoundBreak _
+        | BoundContinue _
+        | BoundAwaitFor _
+        | BoundBlock _ -> false
+
     /// The field updates whose old value needs current empty-case evidence that the body
     /// does not give (a non-Copy union field replacement, language/ownership.md and
     /// compiler/hir.md), with their ranges. A fact names a place's known case: an `is` test
@@ -779,27 +814,16 @@ module internal BoundFlow =
             OwnershipObligations.EmptyCaseLoopFrames<(LocalId * FieldId list) * CaseId>()
 
         let join = OwnershipObligations.emptyCaseJoin
-
-        let invalidate local facts =
-            facts |> Set.filter (fun ((root, _), _) -> root <> local)
-
-        // Whether the facts prove that a place holds a fieldless case of its union type.
-        let provesEmpty (facts: Set<(LocalId * FieldId list) * CaseId>) destination typeId =
-            destination
-            |> Option.exists (fun destination ->
-                caseShapes typeId
-                |> List.exists (fun (caseId, fieldless) -> fieldless && facts.Contains(destination, caseId)))
+        let invalidate = invalidateEmptyCases
+        let provesEmpty = provesEmptyCase caseShapes
 
         let rec effects facts (value: BoundExpression) =
             match value.Kind with
             | BoundBlockValue(statements, tail) ->
-                loops.Scope(
-                    (fun () ->
-                        match sequence facts statements with
-                        | Some after -> effects after tail
-                        | None -> Set.empty),
-                    fun _ -> Set.empty
-                )
+                loops.ScopeValue(fun () ->
+                    match sequence facts statements with
+                    | Some after -> effects after tail
+                    | None -> Set.empty)
             | BoundCallableCall(callable, _, _, _) when changesEnvironment callable.Type -> Set.empty
             | BoundPass(_, Take, _, _, nested) when changesEnvironment nested.Type -> Set.empty
             | BoundCatch(value, _, handler, _) ->
@@ -867,6 +891,9 @@ module internal BoundFlow =
             match statements with
             | [] -> Some facts
             | statement :: rest ->
+                if registersExitAction statement then
+                    loops.RegisterExitAction()
+
                 let next =
                     match statement with
                     | BoundFieldAssignment(target, value, range) ->
@@ -896,17 +923,10 @@ module internal BoundFlow =
                         loops.Pass (fun start -> sequence start body) Set.empty |> ignore
                         Some Set.empty
                     | BoundLocalDeclaration(local, _, value, _)
-                    | BoundAssignment(local, value, _) ->
-                        let after = effects facts value |> invalidate local
-                        if expressionDiverges value then None else Some after
+                    | BoundAssignment(local, value, _)
                     | BoundUse(_, local, _, value, _) ->
                         let after = effects facts value |> invalidate local
-
-                        if expressionDiverges value then
-                            None
-                        else
-                            loops.RegisterExitAction()
-                            Some after
+                        if expressionDiverges value then None else Some after
                     | BoundExpressionStatement(value, _) ->
                         let after = effects facts value
                         if expressionDiverges value then None else Some after
@@ -919,15 +939,12 @@ module internal BoundFlow =
                     | BoundContinue _ ->
                         loops.Continue facts
                         None
-                    | BoundDefer _ ->
-                        loops.RegisterExitAction()
-                        Some facts
+                    | BoundDefer _ -> Some facts
 
                 next |> Option.bind (fun facts -> sequence facts rest)
 
-        // A nested scope: its exit actions run when it ends (EmptyCaseLoopFrames.Scope).
         and scope facts statements =
-            loops.Scope((fun () -> sequence facts statements), Option.map (fun _ -> Set.empty))
+            loops.ScopeFacts(fun () -> sequence facts statements)
 
         sequence Set.empty statements |> ignore
         List.ofSeq problems

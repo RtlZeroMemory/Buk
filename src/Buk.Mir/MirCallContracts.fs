@@ -589,8 +589,34 @@ module internal MirCallContracts =
                 | ValueCall.InvokedCall predecessor ->
                     match Map.tryFind predecessor terminatorsByBlock with
                     | Some(Some(MirInvokePanic(target, values, _, _)))
-                    | Some(Some(MirInvokeNoPanic(target, values, _))) when handsBackOwner target values -> registered
-                    | _ -> None
+                    | Some(Some(MirInvokeNoPanic(target, values, _))) ->
+                        if handsBackOwner target values then registered else None
+                    | Some(Some(MirReturn _))
+                    | Some(Some(MirFail _))
+                    | Some(Some(MirInvoke _))
+                    | Some(Some(MirInvokeFailurePanic _))
+                    | Some(Some(MirCallableInvoke _))
+                    | Some(Some(MirInterfaceInvokeNoPanic _))
+                    | Some(Some(MirInterfaceInvoke _))
+                    | Some(Some(MirInterfaceInvokePanic _))
+                    | Some(Some(MirInterfaceInvokeFailurePanic _))
+                    | Some(Some(MirBoxCreate _))
+                    | Some(Some(MirSystemBoxAllocate _))
+                    | Some(Some(MirListReserve _))
+                    | Some(Some(MirSystemListReserve _))
+                    | Some(Some(MirSmallListAdd _))
+                    | Some(Some(MirSmallListSet _))
+                    | Some(Some(MirCheckedBinary _))
+                    | Some(Some(MirCheckedBinaryFailure _))
+                    | Some(Some(MirCheckedRefCount _))
+                    | Some(Some(MirTryResult _))
+                    | Some(Some(MirPanic))
+                    | Some(Some(MirTrap))
+                    | Some(Some(MirGoto _))
+                    | Some(Some(MirBranch _))
+                    | Some(Some(MirUnreachable))
+                    | Some None
+                    | None -> None
                 | ValueCall.DirectCall _
                 | ValueCall.InterfaceCall _
                 | ValueCall.CallableCall _

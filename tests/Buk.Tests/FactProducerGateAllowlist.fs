@@ -441,7 +441,6 @@ module internal FactProducerGateAllowlist =
               "verifyEmptyCaseUpdatesWithFacts/effects", 1, delegates
               "verifyEmptyCaseUpdatesWithFacts/refine", 1, delegates
               "emptyCaseFieldUpdate/storedType", 1, fallsBack
-              "verifyEmptyCaseUpdatesWithFacts/sequence/next", 1, accepts
               "constructedCase", 1, failSafe
               "hasCapturedExit", 1, absent
               "ownershipExpressionWithFacts/propagates", 1, absent

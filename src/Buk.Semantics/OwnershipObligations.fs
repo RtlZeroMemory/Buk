@@ -454,13 +454,24 @@ module OwnershipObligations =
             exitActions <- mark
             if registered then emptied ended else ended
 
+        /// A statement scope (Scope): no facts after it when it registered an exit action.
+        member this.ScopeFacts(run: unit -> Set<'fact> option) =
+            this.Scope(run, Option.map (fun _ -> Set.empty))
+
+        /// A value block (Scope): no facts after it when it registered an exit action.
+        member this.ScopeValue(run: unit -> Set<'fact>) = this.Scope(run, fun _ -> Set.empty)
+
+        /// A statement scope whose walk can fail (Scope).
+        member this.ScopeOutcome(run: unit -> Result<Set<'fact> option, 'error>) =
+            this.Scope(run, Result.map (Option.map (fun _ -> Set.empty)))
+
         /// One pass of a loop body from `start`, the body being one scope: its back-edge facts
         /// (the end and each `continue`) and its `break` facts.
         member this.Pass (run: Set<'fact> -> Set<'fact> option) start =
             let breaks = ResizeArray()
             let continues = ResizeArray()
             frames.Push((breaks, continues, exitActions))
-            let ended = this.Scope((fun () -> run start), Option.map (fun _ -> Set.empty))
+            let ended = this.ScopeFacts(fun () -> run start)
             frames.Pop() |> ignore
             Option.toList ended @ List.ofSeq continues, List.ofSeq breaks
 
