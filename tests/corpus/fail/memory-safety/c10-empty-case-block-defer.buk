@@ -1,0 +1,25 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM203 @ 19:9
+// EMPTY-CASE-EVIDENCE-001 unsafe twin (member review F1): the inner block's deferred `Fill(change b)` runs at
+// the block's end and refills the slot, so the block keeps no fact and the later store would overwrite a MustDrop
+// payload that never reaches Close.
+module Main;
+@must_drop struct Res { V: i32; @cleanup func Close(take self) { return; } }
+union Slot { Empty, Full(Res) }
+@must_drop struct Bag { Item: Slot; @cleanup func Close(take self) { DropSlot(take self.Item); return; } }
+func Noop() { return; }
+func DropSlot(take s: Slot) { return match s { .Empty => Noop(), .Full(r) => r.Close(), }; }
+func Fill(change b: Bag) { if b.Item is .Empty { b.Item = .Full(Res { V: 7 }); } }
+func Add(change b: Bag, take r: Res): i32
+{
+    if b.Item is .Empty
+    {
+        { defer { Fill(change b); } }
+        b.Item = .Full(take r);
+        return 1;
+    }
+    r.Close();
+    return 0;
+}
+export func Main(): i32 { use b = Bag { Item: .Empty }; return Add(change b, Res { V: 1 }) + 41; }

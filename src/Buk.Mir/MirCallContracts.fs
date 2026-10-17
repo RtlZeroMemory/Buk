@@ -151,6 +151,25 @@ module internal MirCallContracts =
 
         let dispositionCopy = MirFacts.summaryDispositionCopy input
 
+        // Whether a value of a type can carry write authority into storage it does not own
+        // (OwnershipObligations.carriesWriteAuthority, the binder's FunctionSummaries twin).
+        let writeAuthority =
+            OwnershipObligations.carriesWriteAuthority (OwnershipObligations.isCopyScalar builtins) (fun typeId ->
+                match Map.tryFind typeId typeDefinitions with
+                | Some definition -> Some(MirFacts.writeAuthorityShape definition)
+                | None ->
+                    Map.tryFind typeId fixedArrays
+                    |> Option.map (fun array -> OwnershipObligations.WriteAuthorityMembers [ array.ElementTypeId ]))
+
+        // The local an argument is rooted at: its place, or the local it moves out.
+        let rec passedRoot (value: MirValue) =
+            MirValue.argumentWindowRoot value
+            |> Option.orElseWith (fun () -> BorrowForms.movedLocal value)
+            |> Option.orElseWith (fun () ->
+                match BorrowForms.passing value with
+                | ValuePassing.PassedArgument(_, _, _, _, nested) -> passedRoot nested
+                | ValuePassing.NoPassingForm -> None)
+
         let importedCleanup = MirFacts.importedCleanup builtins importedFunctionsById
 
         let functionRelations =
@@ -271,6 +290,54 @@ module internal MirCallContracts =
             // a taken owner in that local storage (BA8 retention, read from the call site; BP-R58):
             // the call is not the owner's disposition, as FunctionSummaries.ownerArguments reads it. A
             // disposition-Copy Change argument cannot hold the owner (BP-R61).
+            //
+            // An argument of any mode that carries write authority (a MutView, MutableSpan or an
+            // aggregate holding one) and is not rooted at a parameter may also keep it (BP-R61).
+            // A taken thunk capturing the owner is how the owner reaches the callee, never a place
+            // the callee keeps it in (FunctionSummaries.retainsLocally).
+            let carriesParameter (value: MirValue) =
+                match value.Kind with
+                | MirPass(_, Take, _, _, { Kind = MirClosedThunk(_, captures, _, _, _) }) ->
+                    captures
+                    |> List.exists (snd >> dispositionTakenLocal >> Option.exists (snd >> (=) parameterLocal))
+                | MirPass _
+                | MirLoadLocal _
+                | MirErasedPack _
+                | MirOpaquePack _
+                | MirField _
+                | MirCasePayload _
+                | MirConstantParameter _
+                | MirScalarConstantRecipe _
+                | MirFloatConstant _
+                | MirInt32Constant _
+                | MirInt64Constant _
+                | MirUnsignedConstant _
+                | MirStringConstant _
+                | MirBooleanConstant _
+                | MirUnitConstant
+                | MirFunctionAddress _
+                | MirInterfaceMethodAddress _
+                | MirTransfer _
+                | MirCall _
+                | MirCallableCall _
+                | MirClosedThunk _
+                | MirInterfaceCall _
+                | MirUnary _
+                | MirBinary _
+                | MirAtomicOperation _
+                | MirFloatOperation _
+                | MirIntegerNamed _
+                | MirStructuredCallbackScope _
+                | MirProduct _
+                | MirFixedArrayValue _
+                | MirFixedArrayRepeat _
+                | MirSumCase _
+                | MirCaseTest _
+                | MirInvokeSuccess _
+                | MirInvokeFailure _
+                | MirAwait _
+                | MirScratchAllocator _ -> false
+
             let retainedLocally (values: MirValue list) =
                 values
                 |> List.exists (fun value ->
@@ -278,7 +345,10 @@ module internal MirCallContracts =
                     | Some root ->
                         not (dispositionCopy value.Type)
                         && not (root |> Option.exists parameterLocals.Contains)
-                    | None -> false)
+                    | None ->
+                        writeAuthority value.Type
+                        && not (carriesParameter value)
+                        && not (passedRoot value |> Option.exists parameterLocals.Contains))
 
             // The owner passed as a direct `take` argument at `index`: the callee's disposition, or its
             // published failure dispositions, unless it may hand the owner back or keep it locally.
@@ -557,6 +627,11 @@ module internal MirCallContracts =
             // `use x = Keep(take owner)` (BB1 priority shape, BP-R87): an infallible callee that may
             // hand the owner back, whose result the `use` cleanup discharges on every later edge, as
             // FunctionSummaries.ownerUse reads it.
+            let terminatorsByBlock =
+                function'.Blocks
+                |> List.map (fun block -> block.Id, block.Terminator)
+                |> Map.ofList
+
             let handBackDischarge local (value: MirValue) =
                 let registered =
                     Map.tryFind local cleanupDispositionsByLocal
@@ -569,20 +644,53 @@ module internal MirCallContracts =
                         | Invoked _
                         | Reclaimed _ -> false)
 
-                match BorrowForms.call value with
-                | ValueCall.DirectCall(target, values) when
+                let handsBackOwner target values =
                     takeHandsBack target
                     && (directTakeDisposition target).IsSome
                     && (values
                         |> List.exists (dispositionTakenLocal >> Option.exists (snd >> (=) parameterLocal)))
                     && not (retainedLocally values)
-                    ->
-                    registered
+
+                match BorrowForms.call value with
+                | ValueCall.DirectCall(target, values) when handsBackOwner target values -> registered
+                // A callee that may panic is a terminator whose success value the `use` registers
+                // (MirLowering: MirInvokePanic, then MirInvokeSuccess); the binder reads the same call
+                // (member review F2).
+                | ValueCall.InvokedCall predecessor ->
+                    match Map.tryFind predecessor terminatorsByBlock with
+                    | Some(Some(MirInvokePanic(target, values, _, _)))
+                    | Some(Some(MirInvokeNoPanic(target, values, _))) ->
+                        if handsBackOwner target values then registered else None
+                    | Some(Some(MirReturn _))
+                    | Some(Some(MirFail _))
+                    | Some(Some(MirInvoke _))
+                    | Some(Some(MirInvokeFailurePanic _))
+                    | Some(Some(MirCallableInvoke _))
+                    | Some(Some(MirInterfaceInvokeNoPanic _))
+                    | Some(Some(MirInterfaceInvoke _))
+                    | Some(Some(MirInterfaceInvokePanic _))
+                    | Some(Some(MirInterfaceInvokeFailurePanic _))
+                    | Some(Some(MirBoxCreate _))
+                    | Some(Some(MirSystemBoxAllocate _))
+                    | Some(Some(MirListReserve _))
+                    | Some(Some(MirSystemListReserve _))
+                    | Some(Some(MirSmallListAdd _))
+                    | Some(Some(MirSmallListSet _))
+                    | Some(Some(MirCheckedBinary _))
+                    | Some(Some(MirCheckedBinaryFailure _))
+                    | Some(Some(MirCheckedRefCount _))
+                    | Some(Some(MirTryResult _))
+                    | Some(Some(MirPanic))
+                    | Some(Some(MirTrap))
+                    | Some(Some(MirGoto _))
+                    | Some(Some(MirBranch _))
+                    | Some(Some(MirUnreachable))
+                    | Some None
+                    | None -> None
                 | ValueCall.DirectCall _
                 | ValueCall.InterfaceCall _
                 | ValueCall.CallableCall _
                 | ValueCall.ScopeCall _
-                | ValueCall.InvokedCall _
                 | ValueCall.NotACall -> None
 
             let instruction failurePayloadLocal endsHere =

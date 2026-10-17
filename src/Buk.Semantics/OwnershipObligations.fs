@@ -195,6 +195,73 @@ module OwnershipObligations =
         BuiltinTypeIdentity.tryParseStableKey key
         |> Option.exists (fun identity -> builtinOwnership identity = BuiltinOwnership.CopyScalar)
 
+    /// Whether a value of one type can carry write authority into storage it does not own
+    /// (carriesWriteAuthority): it is such a root, or it may hold one through these members.
+    type WriteAuthorityShape<'typeId> =
+        | WriteAuthorityRoot
+        | WriteAuthorityMembers of 'typeId list
+
+    // The builtins that write into storage they do not own.
+    let private writeAuthorityIdentities =
+        set
+            [ BuiltinTypeIdentity.MutView
+              BuiltinTypeIdentity.MutableSpan
+              BuiltinTypeIdentity.Out
+              BuiltinTypeIdentity.OutPtr
+              BuiltinTypeIdentity.MutPtr
+              BuiltinTypeIdentity.NullableMutPtr ]
+
+    /// The write-authority shape of a representation (BP-R61 retention): a mutable view, span,
+    /// out slot or mutable pointer is a root; a callable (whose environment may capture one) and
+    /// an erased value are assumed to be; an allocator, a scalar and a read-only view hold none;
+    /// any other value may hold one through its members or payloads.
+    let writeAuthorityShape callable (storedMembers: 'typeId list) representation =
+        if callable then
+            WriteAuthorityRoot
+        else
+            match representation with
+            | BuiltinRepresentation(identity, payload) ->
+                if writeAuthorityIdentities.Contains identity then
+                    WriteAuthorityRoot
+                elif identity = BuiltinTypeIdentity.Allocator then
+                    WriteAuthorityMembers []
+                else
+                    match builtinOwnership identity with
+                    | BuiltinOwnership.CopyScalar
+                    | BuiltinOwnership.CopyView -> WriteAuthorityMembers []
+                    | BuiltinOwnership.ErasedInterface -> WriteAuthorityRoot
+                    | BuiltinOwnership.WriteToken
+                    | BuiltinOwnership.MoveOnlyValue
+                    | BuiltinOwnership.StorageOwner
+                    | BuiltinOwnership.SharedClaim
+                    | BuiltinOwnership.InlineCollection
+                    | BuiltinOwnership.InlineIterator -> WriteAuthorityMembers payload
+            | ErasedRepresentation -> WriteAuthorityRoot
+            | OpaqueRepresentation representation -> WriteAuthorityMembers [ representation ]
+            | DeclaredRepresentation -> WriteAuthorityMembers storedMembers
+
+    /// Whether a value of `root` can carry write authority into storage it does not own, so a
+    /// callee receiving it beside a taken owner may store the owner there (BP-R61: a MutView,
+    /// MutableSpan or an aggregate holding one, passed by Look or Take). A type without a shape
+    /// (a generic parameter, an unknown type) is assumed to carry one. The binder, HIR and MIR
+    /// retention rules read this one walk (FunctionSummaries, HirCallContracts, MirCallContracts).
+    let carriesWriteAuthority isCopyScalar (tryShape: 'typeId -> WriteAuthorityShape<'typeId> option) (root: 'typeId) =
+        let visited = HashSet<'typeId>()
+        let pending = Stack<'typeId>()
+        pending.Push root
+        let mutable found = false
+
+        while not found && pending.Count > 0 do
+            let typeId = pending.Pop()
+
+            if visited.Add typeId && not (isCopyScalar typeId) then
+                match tryShape typeId with
+                | Some(WriteAuthorityMembers members) -> members |> List.iter pending.Push
+                | Some WriteAuthorityRoot
+                | None -> found <- true
+
+        found
+
     /// The Copy shape of a representation. Declared types use their root flags and
     /// stored members; builtins use the table, whatever flags their definition carries.
     let copyShape moveOnlyRoot mustDropRoot (storedMembers: 'typeId list) representation =
@@ -329,6 +396,11 @@ module OwnershipObligations =
         semanticRepresentation definition.Kind definition.InlineOpaque
         |> copyShape definition.MoveOnlyRoot definition.MustDropRoot (semanticStoredMembers definition)
 
+    /// The write-authority shape of a binder definition (carriesWriteAuthority).
+    let semanticWriteAuthorityShape (definition: SemanticTypeDefinition) =
+        semanticRepresentation definition.Kind definition.InlineOpaque
+        |> writeAuthorityShape definition.Kind.IsCallableType (semanticStoredMembers definition)
+
     /// The cleanup shape of a binder definition.
     let semanticCleanupShape (definition: SemanticTypeDefinition) =
         semanticRepresentation definition.Kind definition.InlineOpaque
@@ -416,25 +488,62 @@ module OwnershipObligations =
         |> emptyCaseJoin
         |> Option.defaultValue Set.empty
 
-    /// The `break` and `continue` facts of the loops enclosing a point, innermost first.
+    /// The `break` and `continue` facts of the loops enclosing a point, innermost first, and
+    /// the scope exit actions registered so far. A `defer` or a `use` registers an action that
+    /// runs when its scope ends: at the scope's end, and at a `break` or `continue` that leaves
+    /// it. Such an action can store into, move or change any root it reaches (a deferred
+    /// `Fill(change b)`), so no fact survives an exit that runs one (EMPTY-CASE-EVIDENCE-001,
+    /// review F1): a scope that registered an action ends with no facts, and a `break` or
+    /// `continue` past an action registered inside its loop carries none.
     type EmptyCaseLoopFrames<'fact when 'fact: comparison>() =
-        let frames = Stack<ResizeArray<Set<'fact>> * ResizeArray<Set<'fact>>>()
+        let frames = Stack<ResizeArray<Set<'fact>> * ResizeArray<Set<'fact>> * int>()
+        let mutable exitActions = 0
+
+        // The facts a jump carries: none when it leaves an action registered inside the loop.
+        let jumped facts =
+            let _, _, entered = frames.Peek()
+            if exitActions > entered then Set.empty else facts
 
         member _.Break facts =
             if frames.Count > 0 then
-                (fst (frames.Peek())).Add facts
+                let breaks, _, _ = frames.Peek()
+                breaks.Add(jumped facts)
 
         member _.Continue facts =
             if frames.Count > 0 then
-                (snd (frames.Peek())).Add facts
+                let _, continues, _ = frames.Peek()
+                continues.Add(jumped facts)
 
-        /// One pass of a loop body from `start`: its back-edge facts (the end and each
-        /// `continue`) and its `break` facts.
-        member _.Pass (run: Set<'fact> -> Set<'fact> option) start =
+        /// A `defer` or `use` registers an action that runs at its scope's exits.
+        member _.RegisterExitAction() = exitActions <- exitActions + 1
+
+        /// Runs one scope (a block, a branch, a value block or a loop body). When the scope
+        /// registered an exit action, `emptied` clears the facts it ends with.
+        member _.Scope(run: unit -> 'result, emptied: 'result -> 'result) =
+            let mark = exitActions
+            let ended = run ()
+            let registered = exitActions > mark
+            exitActions <- mark
+            if registered then emptied ended else ended
+
+        /// A statement scope (Scope): no facts after it when it registered an exit action.
+        member this.ScopeFacts(run: unit -> Set<'fact> option) =
+            this.Scope(run, Option.map (fun _ -> Set.empty))
+
+        /// A value block (Scope): no facts after it when it registered an exit action.
+        member this.ScopeValue(run: unit -> Set<'fact>) = this.Scope(run, fun _ -> Set.empty)
+
+        /// A statement scope whose walk can fail (Scope).
+        member this.ScopeOutcome(run: unit -> Result<Set<'fact> option, 'error>) =
+            this.Scope(run, Result.map (Option.map (fun _ -> Set.empty)))
+
+        /// One pass of a loop body from `start`, the body being one scope: its back-edge facts
+        /// (the end and each `continue`) and its `break` facts.
+        member this.Pass (run: Set<'fact> -> Set<'fact> option) start =
             let breaks = ResizeArray()
             let continues = ResizeArray()
-            frames.Push((breaks, continues))
-            let ended = run start
+            frames.Push((breaks, continues, exitActions))
+            let ended = this.ScopeFacts(fun () -> run start)
             frames.Pop() |> ignore
             Option.toList ended @ List.ofSeq continues, List.ofSeq breaks
 

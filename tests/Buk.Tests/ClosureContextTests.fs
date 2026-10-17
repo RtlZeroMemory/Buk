@@ -203,15 +203,22 @@ type ClosureContextTests() =
     // and trusts nothing the binder proved. A loop between the `is` test and the replacement
     // keeps the fact, and the false edge of `is .Ready(_)` on a two-case union proves `.Empty`;
     // both verify. With the evidence removed from the lowered HIR (the guarding `if` flattened,
-    // or the early-return test deleted) the replacement discards an unproven old value (HIR044).
+    // or the early-return test deleted, or a block registering a deferred refill moved before the
+    // replacement) the replacement discards an unproven old value (HIR044).
     [<Theory; Trait("Category", "Callable"); Trait("Category", "HirVerifier")>]
     [<InlineData("loop")>]
     [<InlineData("complement")>]
+    [<InlineData("defer")>]
     member _.``empty case evidence through a loop and a complement is re-derived in HIR verification``(form: string) =
         let update =
-            if form = "loop" then
+            match form with
+            | "loop" ->
                 "func Update(change holder: Holder, n: i32) { var i = 0; if holder.State is .Empty { while i < n { i = i + 1; } holder.State = State.Ready(Resource { Value: 2 }); } return; }"
-            else
+            | "defer" ->
+                // The block registering the deferred refill follows the update in the source; the
+                // forged HIR moves it before the update, where its exit refills the slot (review F1).
+                "func Fill(change holder: Holder) { if holder.State is .Empty { holder.State = State.Ready(Resource { Value: 7 }); } return; } func Update(change holder: Holder) { if holder.State is .Empty { holder.State = State.Ready(Resource { Value: 2 }); { defer { Fill(change holder); } } } return; }"
+            | _ ->
                 "func Update(change holder: Holder) { if holder.State is .Ready(_) { return; } holder.State = State.Ready(Resource { Value: 2 }); return; }"
 
         let source =
@@ -239,6 +246,9 @@ type ClosureContextTests() =
                 | HirIf(_, _, [], _) when form = "complement" ->
                     forged <- forged + 1
                     []
+                | HirIf(condition, [ update; deferred ], [], range) when form = "defer" ->
+                    forged <- forged + 1
+                    [ HirIf(condition, [ deferred; update ], [], range) ]
                 | statement -> [ statement ])
 
         let bodies =

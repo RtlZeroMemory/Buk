@@ -8748,8 +8748,8 @@
       "kind": "file",
       "path": "tests/corpus/fail/control/fallible-take-mutable-alias-aggregate-token.buk",
       "variant": "retained",
-      "inputSha256": "075033ccfd3576e9071221e0884e431ede9824345d042acd0806bbf7dc9ccbac",
-      "sourceSha256": "359b0400bf67705ba798da4dd413b02934275cbf7b560de46792375ec7b4e78a",
+      "inputSha256": "63572522f6a9a5cd20b5e7e7c005892e16f165bbe52849b2292f6624da685ee2",
+      "sourceSha256": "f253dea8daf759149b4907ed1c18559a8511f681817d4c3035b15a67f8adf7d1",
       "header": {
         "stage": null,
         "deps": [
@@ -24834,6 +24834,30 @@
         "problems": []
       },
       "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path roadmap/assessments/borrow-closeout-001/probes/shared-retain-receiver-backing-sem351.buk -Output .buk/borrow-baseline-001/replay",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/recursive-storage/is-take-field-storage-sibling.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/recursive-storage/is-take-field-storage-sibling.buk",
+      "variant": "retained",
+      "inputSha256": "d759e50a240e8d924bcdf7cf0557cd0f27dba1f18a3c1718f5463f7f3864ae9f",
+      "sourceSha256": "9d86fd63b7c4946481cbf5d15d5dac116d4ff12c05fa88fd6195fa57495ec9a9",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~is-take-field-storage-sibling\"",
       "route": "source",
       "execution": null
     }
@@ -62352,16 +62376,17 @@
       "partition": "programme-owned",
       "owner": "FALLIBLE-TAKE-RECLAIM-001 / BB1 (Sprint 4)",
       "mechanism": {
-        "verdict": "unresolved",
-        "reason": "Join(a) family, mutable-alias retention: a MutView or MutableSpan to a caller-local place, passed by look, by take or inside a taken aggregate, lets the callee keep the Take owner in caller-local storage while Save publishes Committed(<callee>) (\"parameter[1]=Committed(Eat)|Committed(Keep)\"). Accepted, exit 42; the owner is reclaimed once, so the published fact is false but the code is not wrong. Soundness integration (BP-R85): the Keep3 shape (a MutView inside a taken aggregate) is now rejected by SCRATCH-CLAIM-CONTAINER-ESCAPE-001 (SEM351, fail-closed) and pinned in fail/control/fallible-take-mutable-alias-aggregate-token with census row residual/token-inside-aggregate-callee-store; this row keeps the Keep, Keep2 and StashSp shapes. OWNERSHIP (Sprint 4): BB1 adds no Committed precision; the Keep, Keep2 and StashSp shapes keep the existing call-site retention rule and stay open for the owner-location analysis.",
-        "trigger": "FALLIBLE-TAKE-RECLAIM-001 with the BB1 owner decision (Sprint 4).",
-        "stdImpact": "not yet adjudicated"
+        "verdict": "REPAIR",
+        "reason": "BP-R61 retention (CENSUS-TRIAGE P1 on FINAL-INT): an argument of any mode that carries write authority (OwnershipObligations.carriesWriteAuthority: a MutView, MutableSpan, Out slot, mutable pointer, callable or an aggregate holding one), is not rooted at a parameter and does not carry the owner itself may keep the taken owner, so the call is not its disposition, in FunctionSummaries/HirCallContracts retainsLocally and MirCallContracts retainedLocally. The probe and its mutview, mutviewtake, mutviewstruct and spanalias siblings are SEM174; the parameter-view twin runs 42. On ffe430cce the failure path of the probe ran 42 natively and in an oracle build with no violation (a false fact, the owner reclaimed once with the local array). Flipped pins: tests/corpus/fail/control/fallible-take-retention-mutview.buk, tests/corpus/fail/control/fallible-take-retention-mutviewtake.buk, tests/corpus/fail/control/fallible-take-retention-mutviewstruct.buk, tests/corpus/fail/control/fallible-take-retention-spanalias.buk, tests/corpus/fail/control/fallible-take-mutable-alias-open-row.buk, tests/corpus/fail/control/fallible-take-mutable-alias-aggregate-token.buk, tests/corpus/run/control/fallible-take-retention-parameter-view.buk. Record: roadmap/assessments/borrow-precision-001/members/ownership.md. Earlier reason: Join(a) family, mutable-alias retention: a MutView or MutableSpan to a caller-local place, passed by look, by take or inside a taken aggregate, lets the callee keep the Take owner in caller-local storage while Save publishes Committed(<callee>) (\"parameter[1]=Committed(Eat)|Committed(Keep)\"). Accepted, exit 42; the owner is reclaimed once, so the published fact is false but the code is not wrong. Soundness integration (BP-R85): the Keep3 shape (a MutView inside a taken aggregate) is now rejected by SCRATCH-CLAIM-CONTAINER-ESCAPE-001 (SEM351, fail-closed) and pinned in fail/control/fallible-take-mutable-alias-aggregate-token with census row residual/token-inside-aggregate-callee-store; this row keeps the Keep, Keep2 and StashSp shapes. OWNERSHIP (Sprint 4): BB1 adds no Committed precision; the Keep, Keep2 and StashSp shapes keep the existing call-site retention rule and stay open for the owner-location analysis.",
+        "trigger": "BORROW-PRECISION-001 OWNERSHIP (Sprint 4)",
+        "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
         "contract-unsound-in-sprint-1",
         "owning-repair-FALLIBLE-TAKE-RECLAIM-001",
-        "sibling-probes-mutviewtake-mutviewstruct-spanalias-unpinned"
+        "sibling-probes-mutviewtake-mutviewstruct-spanalias-unpinned",
+        "contract-repair-review-pending"
       ],
       "observations": [],
       "shrinkage": null,
@@ -65037,6 +65062,57 @@
         "reviewEvidence": null
       },
       "historicalObservations": []
+    },
+    {
+      "id": "false-rejection/BB2/partial-move-reclaim",
+      "sourceKey": "false-rejection/BB2/partial-move-reclaim",
+      "sourceRecord": {
+        "sourceKey": "false-rejection/BB2/partial-move-reclaim",
+        "sourcePath": "roadmap/assessments/borrow-precision-001/members/ownership.md",
+        "historicalDescription": "OWNERSHIP member carry (BP-R141, review F3).",
+        "historicalTree": null,
+        "historicalDiagnosticIds": []
+      },
+      "censusKind": "false-rejection",
+      "rowKind": "production",
+      "caseRefs": [
+        "tests/corpus/fail/recursive-storage/is-take-field-storage-sibling.buk"
+      ],
+      "historicalPins": [],
+      "contractArgument": null,
+      "unsafeTwinRefs": [],
+      "partition": "programme-owned",
+      "owner": "BORROW-PRECISION-001 (successor PARTIAL-MOVE-RECLAIM-001)",
+      "mechanism": {
+        "verdict": "NEW",
+        "reason": "PARTIAL-MOVE-RECLAIM-001 under BB2 (ratified BP-R94): moving one storage field out of a taken owner whose other fields own storage (`node.Next is .Some(take b)` beside an owning `Data`) is rejected today (the FR1 S3 limitation, SEM207 at the pin). Not wrong code. It needs a NEW mechanism: a path-sensitive partially-moved state in the binder and HIR, the per-field hidden-local split in lowering (BP-R103 design, accepted with conditions) and exact field-wise reclaim in MIR. Carried from the OWNERSHIP member under BP-R103/BP-R141; not started on its branch.",
+        "trigger": "BORROW-PRECISION-001 OWNERSHIP (Sprint 4)",
+        "stdImpact": "none"
+      },
+      "status": "open",
+      "openGaps": [
+        "owning-repair-PARTIAL-MOVE-RECLAIM-001"
+      ],
+      "observations": [],
+      "shrinkage": null,
+      "sourceInspection": {
+        "tree": null,
+        "kind": "source-inspection",
+        "actualExecution": null,
+        "baseCommit": "ffe430cce",
+        "sourceChanges": true,
+        "baseTree": "a320b5da2407798f4da5297887837e041e3af476"
+      },
+      "applicability": {
+        "state": "pending",
+        "candidateKind": "false-rejection",
+        "censusRefs": [
+          "false-rejection/BB2/partial-move-reclaim"
+        ],
+        "reason": "Carried OWNERSHIP task (BP-R103, BP-R141; member review F3): the row is applicable and open.",
+        "reviewEvidence": null
+      },
+      "historicalObservations": []
     }
   ],
   "evidenceAnchors": [
@@ -65739,23 +65815,23 @@
   "baselineCommit": "687f1f3037a2a1b83632aedea38258c6294467be",
   "provisionalAccounting": {
     "meaning": "Post-performance census counters, recomputed by the ledger test on every run (the block keeps its schema name). Counts are source rows, canonical cases and open links; they are not executed diagnoses. Every row stays open unless adjudicated, and open links may later converge through reviewed canonical reconciliation.",
-    "sourceRows": 608,
-    "canonicalCases": 954,
-    "applicableOpenSourceRows": 444,
-    "linkedOpenObligationIds": 444,
+    "sourceRows": 609,
+    "canonicalCases": 955,
+    "applicableOpenSourceRows": 445,
+    "linkedOpenObligationIds": 445,
     "nonCensusSourceRows": 164,
     "candidateSourceRowsByKind": {
       "control": 28,
       "diagnostic-stage": 43,
       "experiment": 1,
-      "false-rejection": 128,
+      "false-rejection": 129,
       "historical": 164,
       "internal-error": 84,
       "soundness": 51,
       "unclassified": 109
     },
     "partitionCounts": {
-      "programme-owned": 170,
+      "programme-owned": 171,
       "residual": 10,
       "shrinkage": 0,
       "unassigned": 428

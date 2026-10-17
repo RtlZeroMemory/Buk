@@ -1141,6 +1141,11 @@ module internal MirFacts =
         ownershipRepresentation definition.Kind definition.InlineOpaque
         |> OwnershipObligations.copyShape definition.MoveOnlyRoot definition.MustDropRoot (storedMembers definition)
 
+    /// The write-authority shape of a MIR definition (OwnershipObligations.carriesWriteAuthority).
+    let writeAuthorityShape (definition: MirTypeDefinition) =
+        ownershipRepresentation definition.Kind definition.InlineOpaque
+        |> OwnershipObligations.writeAuthorityShape definition.Kind.IsMirCallable (storedMembers definition)
+
     /// The cleanup (MustDrop) shape of a MIR definition.
     let cleanupShape (definition: MirTypeDefinition) =
         ownershipRepresentation definition.Kind definition.InlineOpaque

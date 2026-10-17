@@ -1,0 +1,29 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+// EMPTY-CASE-EVIDENCE-001 with an obligation- and storage-bearing payload (member review F4): a block without a store, move, change or exit action keeps the fact.
+module Main;
+@must_drop struct Res { L: List[i32]; @cleanup func Close(take self) { return; } }
+union Slot { Empty, Full(Res) }
+@must_drop struct Bag { Item: Slot; @cleanup func Close(take self) { DropSlot(take self.Item); return; } }
+func Noop() { return; }
+func DropSlot(take s: Slot) { return match s { .Empty => Noop(), .Full(r) => r.Close(), }; }
+func Make(v: i32, in storage: Allocator): Res { var xs = List[i32].Create(2) catch { _ => trap, }; xs.AddReserved(v); return Res { L: take xs }; }
+func Peek(b: Bag): i32 { return match b.Item { .Empty => 0, .Full(_) => 1, }; }
+func Add(change b: Bag, take r: Res): i32
+{
+    if b.Item is .Empty
+    {
+        { let k = 1; }
+        b.Item = .Full(take r);
+        return 1;
+    }
+    r.Close();
+    return 0;
+}
+export func Main(in storage: Allocator): i32
+{
+    use b = Bag { Item: .Empty };
+    let n = Add(change b, Make(5));
+    return n + Peek(b) + 40;
+}
