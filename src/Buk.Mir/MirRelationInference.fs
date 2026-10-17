@@ -967,13 +967,15 @@ module internal MirRelationInference =
                     typeDefinitions
                     typeId)
 
+        // An allocation-backed owner that holds no view and no callable: its only
+        // dependencies are the allocations it lives in.
+        let viewFreeOwner typeId =
+            catalog.AllocationBackedTypes.Contains typeId
+            && not (relationTypes.Contains typeId)
+            && not (catalog.CallableTypes.Contains typeId)
+
         let replacedBacking (value: MirValue) =
-            if
-                typeParameter value.Type
-                || catalog.AllocationBackedTypes.Contains value.Type
-                   && not (relationTypes.Contains value.Type)
-                   && not (catalog.CallableTypes.Contains value.Type)
-            then
+            if typeParameter value.Type || viewFreeOwner value.Type then
                 // The value's own exchange is its last payload write (MirOperation owns
                 // the exhaustive reading of every value form).
                 MirOperation.payloadWrites value
@@ -2197,7 +2199,22 @@ module internal MirRelationInference =
             | Some source when at.IsSome && BorrowPlaces.isStoredPlace value ->
                 // Store recovery follows whole and field stores and invoked closures; what
                 // retention calls, mutators and deferred captures wrote stays an upper bound.
-                let current = pointRead (readEntry true) factsAt at.Value target value
+                // The recovery of a view-free owner follows a view it reaches into that view's
+                // backing (a Replace result moved out through a token parameter, T2.12c): such
+                // an owner borrows nothing, so an access it reaches is backing, as the direct
+                // Replace reading above states it (BP-R202).
+                let current =
+                    pointRead (readEntry true) factsAt at.Value target value
+                    |> Option.map (fun facts ->
+                        if viewFreeOwner value.Type then
+                            facts
+                            |> List.map (function
+                                | target, (source, AccessOrigin(Look | Change)) -> target, (source, BackingOrigin)
+                                | fact -> fact)
+                            |> List.distinct
+                            |> List.sort
+                        else
+                            facts)
 
                 match localRead target value source Map.empty retainedHiddenFacts with
                 | Some(Some retained) ->

@@ -379,6 +379,29 @@ BP_R160_ROWS = [
      'BorrowCalls.retainingCalls read only the own call of a terminator for a terminator point; a direct call sequenced '
      'inside a terminator operand (a checked binary, a comparison, a branch condition) issued no retention. Repair: a '
      'terminator point also yields the direct calls of its operand roots, as an instruction point does.'),
+    ('soundness/view-parameter-replace-result-backing',
+     ['tests/corpus/fail/borrow-core/bp-r202-n05-nongeneric-replace-leak.buk',
+      'tests/corpus/fail/borrow-core/bp-r202-n05b-let-bound-replace-leak.buk',
+      'tests/corpus/fail/borrow-core/bp-r202-n05x-no-noalloc-replace-leak.buk',
+      'tests/corpus/fail/borrow-core/bp-r202-n05y-let-call-result-leak.buk',
+      'tests/corpus/fail/borrow-core/bp-r202-n05t-tuple-replace-leak.buk',
+      'tests/corpus/run/borrow-core/bp-r202-n05-nongeneric-replace-storage-valid.buk',
+      'tests/corpus/run/borrow-core/bp-r202-n05b-let-bound-replace-storage-valid.buk',
+      'tests/borrow-matrix/g10b/sf-nongeneric-replace-leak-escape',
+      'tests/borrow-matrix/g10b/sf-nongeneric-replace-leak-valid'],
+     'BP-R202 (core-soundness r2 P2-1): a non-generic function returning `a.Replace(take e)` through a MutView '
+     'parameter, called as `keep.AddReserved(Leak(a, take e))` with `a` from a temp list, was accepted on main '
+     '6383be76b and ffe430cce in both modes and both library modes (oracle reads 0xDDDDDDDA); n05t (a returned '
+     'tuple) was MIR061 internal on main.',
+     "A Replace result through a view parameter is backed by that view's referent backing (T2.12c): the "
+     "inferred contract states backed_by(result, view parameter), and the caller follows the view argument "
+     "into its referent's allocation backing (BP-R179, BP-R202).",
+     'MirRelationInference read a Replace result held in a local through the canonical point recovery, which '
+     "follows the token into its parameter entry; the entry was read with the token's access, so the contract "
+     'stated ExclusiveBorrow(result, a), which the caller backing recovery does not follow for a view-free '
+     'owner. Repair (MirRelationInference.factsAt, stored-place reading): the recovery of a view-free owner '
+     'reads every access it reaches as backing, as the direct Replace reading (replacedBacking) does, so the '
+     'contract states backed_by(result, a).'),
 ]
 for row_id, refs, history, contract, reason in BP_R160_ROWS:
     if row_id in existing:
