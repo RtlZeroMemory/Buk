@@ -91,8 +91,7 @@ module internal ImportFactsParity =
                 WorkMeasure.Unmeasured
         with
         | Ok _ -> NativeOutputParity.fileHashes case output
-        | Error(UserDiagnostics diagnostics, _) ->
-            let sources = Service.rootDiagnosticSource manifest
+        | Error(Helpers.DiagnosedIn(sources, diagnostics), _) ->
             [| $"{case}/diagnostics", sha256 (Corpus.describe root sources diagnostics) |]
         | Error(failure, _) -> [| $"{case}/failure", sha256 $"%A{failure}" |]
 

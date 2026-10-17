@@ -1,0 +1,29 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM203 @ 21:25
+// EMPTY-CASE-EVIDENCE-001 unsafe twin (member review F1): the deferred `Fill(change b)` runs on every
+// `continue` and at the body's end, so the loop head keeps no fact and the store in the next pass needs evidence.
+module Main;
+@must_drop struct Res { V: i32; @cleanup func Close(take self) { return; } }
+union Slot { Empty, Full(Res) }
+@must_drop struct Bag { Item: Slot; @cleanup func Close(take self) { DropSlot(take self.Item); return; } }
+func Noop() { return; }
+func DropSlot(take s: Slot) { return match s { .Empty => Noop(), .Full(r) => r.Close(), }; }
+func Fill(change b: Bag) { if b.Item is .Empty { b.Item = .Full(Res { V: 7 }); } }
+func Add(change b: Bag, take r: Res): i32
+{
+    r.Close();
+    if b.Item is .Empty
+    {
+        var second = false;
+        loop
+        {
+            if second { b.Item = .Full(Res { V: 3 }); return 1; }
+            second = true;
+            defer { Fill(change b); }
+            continue;
+        }
+    }
+    return 0;
+}
+export func Main(): i32 { use b = Bag { Item: .Empty }; return Add(change b, Res { V: 1 }) + 41; }

@@ -1,0 +1,19 @@
+// deps: Std.Kernel, Std.Memory
+// corpus: fail
+// expect-error: SEM351 @ 16:9
+// R4 unsafe twin (rev-repairs-r1 r4u3): a scratch-backed List moved through Wrap is stored into a Change parameter.
+module Main;
+struct Pair[T] { A: Span[T]; L: List[T]; }
+func Head(s: Span[u32]): u32 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func P(take l: List[u32], a: Span[u32]): Pair[u32] { return Pair[u32] { A: a, L: take l }; }
+func Wrap(take l: List[u32], a: Span[u32]): Pair[u32] { return P(take l, a); }
+func Fill(change out: Pair[u32], x: Span[u32])
+{
+    scratch 128 as temp
+    {
+        var l = List[u32].Create(4, in: temp) catch { _ => panic, };
+        l.AddReserved(41);
+        out = Wrap(take l, x);
+    }
+}
+export func Main(in storage: Allocator): i32 { let x: [u32; 1] = [1]; var k = List[u32].Create(1) catch { _ => panic, }; var p = Wrap(take k, x.AsSpan()); Fill(change p, x.AsSpan()); return i32.Truncate(Head(p.L.AsSpan()) + Head(p.A)); }

@@ -1,0 +1,11 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// CENSUS-TRIAGE probe for backlog/IE-34: a field of a field of an element read by value (was HIR027).
+module Main;
+struct Q { X: u8; }
+struct P { Y: Q; }
+export func Main(): i32
+{
+    var a: [P; 2] = [P { Y: Q { X: 42 } }; 2];
+    return i32.From(a[0].Y.X);
+}

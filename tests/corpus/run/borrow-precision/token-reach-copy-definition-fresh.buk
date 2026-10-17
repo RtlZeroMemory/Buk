@@ -1,0 +1,19 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 7
+// BORROW-PRECISION-SURVIVORS-001 survivor 1: a Copy array's reaching definition is a fresh copy of a Look parameter, not a token the parameter lends; the per-definition reading keeps the local's own reach.
+module Main;
+func Inc(change x: u8) { x = 7; }
+func F(a: [u8; 1], c: [u8; 1]): i32 {
+    var b = c;
+    b = a;
+    Inc(change b[0]);
+    return i32.From(b[0]);
+}
+export func Main(): i32 {
+    var a: [u8; 1] = [42];
+    var c: [u8; 1] = [1];
+    let result = F(a, c);
+    if a[0] != 42 { return 1; }
+    return result;
+}

@@ -1,0 +1,12 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM095 @ 12:35
+// GENERIC-PANIC-EDGE-001 (BB3, ratified BP-R94), probe gp01: an unbounded `T` admits no
+// obligation-bearing argument (BF-G3), so `Pass(false, Cell { ... })` with a @must_drop Cell is the
+// signature-level SEM095 at the instantiating call, whatever the body does (here it may panic while
+// holding `value`), never the internal MIR055 at instantiation. The permitted spelling is
+// `requires T: MustDrop` (run/generics/generic-panic-edge-permitted-transfer).
+module Main;
+@must_drop struct Cell { Value: i32; @cleanup func Close(take self) { return; } }
+func Pass[T](flag: bool, take value: T): T { if flag { panic; } return value; }
+export func Main(): i32 { use c = Pass(false, Cell { Value: 42 }); return c.Value; }

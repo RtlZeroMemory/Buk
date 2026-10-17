@@ -1,7 +1,6 @@
 // deps: Std.Kernel
 // corpus: fail
-// expect-error: SEM202 @ 13:5
-// expect-error: SEM202 @ 14:5
+// expect-error: SEM202 @ 12:5
 module Main;
 struct Holder { S: MutableSpan[i32]; }
 func W(s: MutableSpan[i32]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(42); } }

@@ -1,0 +1,14 @@
+// deps: Std.Kernel
+// corpus: fail
+// expect-error: SEM125 @ 13:5
+// DQ-13: the exclusive borrow of 'a' transferred through Pass meets View(a) in the same call.
+module Main;
+func Ex(change a: [u8; 4]): MutableSpan[u8] { return a.AsMutableSpan(); }
+func Pass(take s: MutableSpan[u8]): MutableSpan[u8] { return s; }
+func Two(m: MutableSpan[u8], v: Span[u8]): i32 { return 42; }
+func View(a: [u8; 4]): Span[u8] { return a.AsSpan(); }
+export func Main(): i32
+{
+    var a: [u8; 4] = [1; 4];
+    return Two(Pass(take Ex(change a)), View(a));
+}

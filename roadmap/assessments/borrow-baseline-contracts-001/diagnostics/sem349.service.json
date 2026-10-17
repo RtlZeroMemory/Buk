@@ -16,12 +16,18 @@
       "message": "\u0027s\u0027 is borrowed across this await without a backing that stays valid while the function is suspended",
       "related": [
         {
+          "start": 607,
+          "length": 31,
+          "label": "\u0027s\u0027 is used here, after the await, so it is live across it"
+        },
+        {
           "start": 565,
-          "length": 10
+          "length": 10,
+          "label": "\u0027s\u0027 is declared here"
         }
       ],
       "notes": [
-        "end the borrow before the await, or borrow from a place that outlives the suspension"
+        "help: end the borrow before the await (move its later use before it), or borrow from a place that outlives the suspension"
       ]
     }
   ],

@@ -3818,6 +3818,7 @@ module Parser =
                                 || token.Text = "invalidated_by"
                                 || token.Text = "retained_until"
                                 || token.Text = "generation_bound"
+                                || token.Text = "prior_backed_by"
                                 || token.Text = "no_suspend_while_live"
                                 || token.Text = "crossing_requirement"
                                 || token.Text = "disjoint"

@@ -2,8 +2,8 @@
 // expect-verdict: accept 41
 // Collect whose iterator fails after yielding one Resource: the collected item is discharged on the
 // failure path exactly once (Close counts its calls; exit = 40 + closes, a double discharge exits 42).
-// Valid variant of g3c/default-collect-claim-change-helper (items keep no backing of the iterator;
-// SCRATCH-CLAIM-CONTAINER-ESCAPE-001, ruling BP-R24). CB1 would restore the original.
+// Valid variant of g3c/default-collect-fail-path-closes (items keep no backing of the iterator;
+// SCRATCH-CLAIM-CONTAINER-ESCAPE-001, ruling BP-R24). Decision CRS1 restored the original (g3c/default-collect-fail-path-closes).
 module Main;
 import Std.Kernel.{Discharge, From, Iterator};
 

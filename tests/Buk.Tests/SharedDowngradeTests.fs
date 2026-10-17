@@ -2,7 +2,8 @@
 // Tests of the OD2b shared downgrade as one place fact (TokenReach, BORROW-OWNERS-003).
 // What it does:
 // Checks that HIR086 (imported executable-capsule HIR) and MIR's SEM202 agree on which
-// bodies write through a token reached by shared access, that a hostile capsule body
+// bodies write through a token reached by shared access, that HIR leaves each leaf that reads a
+// reassigned local to MIR, which decides it at the consumer too (TOKEN-REACH-DEFER1), that a hostile capsule body
 // writing through such a token fails closed in HIR verification (VIEW-TOKEN-EDGE-001),
 // and that source downgrades or invalid borrowed transfers report located source diagnostics.
 // Why and how:
@@ -33,11 +34,34 @@ type SharedDowngradeTests() =
 
     static let changeHolder = main "var h = Holder { Span: a.AsMutableSpan() }; F(change h);"
 
+    static let readS =
+        "func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; } "
+
+    static let reassignedArms =
+        main
+            "var b: [u8; 4] = [42; 4]; var e: [u8; 4] = [42; 4]; let h = Holder { Span: a.AsMutableSpan() }; var hc = Holder { Span: b.AsMutableSpan() }; var hd = Holder { Span: e.AsMutableSpan() }; F(h, change hc, change hd, false);"
+
+    static let reassignedMain =
+        main
+            "var b: [u8; 4] = [42; 4]; let h = Holder { Span: a.AsMutableSpan() }; if F(h, change b) != 42 { return 1; }"
+
     // Each body is (declarations, admitted): a downgrade and its positive neighbour.
     static member Bodies: obj array list =
         [ [| "func F(h: Holder) { W(h.Span); } " + lookHolder; false |]
           [| "func F(change h: Holder) { W(h.Span); } " + changeHolder; true |]
           [| "func F(h: Holder) { let t = h.Span; W(t); } " + lookHolder; false |]
+          // TOKEN-REACH-DEFER1: only the reassigned leaf is deferred; a downgraded sibling arm is decided.
+          [| "func F(h: Holder, change hc: Holder, change hd: Holder, c: bool) { var cur = hc.Span; W(cur); cur = hd.Span; W(match c { true => cur, false => h.Span, }); } "
+             + reassignedArms
+             false |]
+          [| "func F(h: Holder, change hc: Holder, change hd: Holder, c: bool) { var cur = hc.Span; W(cur); cur = hd.Span; W(match c { true => cur, false => hc.Span, }); } "
+             + reassignedArms
+             true |]
+          // TOKEN-REACH-DEFER1: a copy of a reassigned local into another local is not deferred.
+          [| readS
+             + "func F(h: Holder, change own: [u8; 4]): u8 { var cur = own.AsMutableSpan(); W(cur); cur = h.Span; let t = cur; W(t); return ReadS(t.AsSpan()); } "
+             + reassignedMain
+             false |]
           [| "func F(change h: Holder) { let t = h.Span; W(t); } " + changeHolder; true |]
           [| "struct Cell { X: u8; } struct CellHolder { Span: MutableSpan[Cell]; }  func Mutate(item: MutView[Cell]) { item.X = 7; } func F(h: CellHolder) { var s = h.Span; let maybe: Option[MutView[Cell]] = s.GetMutChecked(0); match maybe { .None => {}, .Some(item) => Mutate(item), }; } export func Main(): i32 { var cells: [Cell; 1] = [Cell { X: 42 }; 1]; let h = CellHolder { Span: cells.AsMutableSpan() }; F(h); return i32.From(cells[0].X); } "
              false |]
@@ -296,7 +320,7 @@ type SharedDowngradeTests() =
         let mirAdmitted =
             match Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out")) with
             | Ok _ -> true
-            | Error(UserDiagnostics diagnostics) ->
+            | Error(Helpers.Diagnosed diagnostics) ->
                 if admitted then
                     failwithf "legal downgrade neighbor rejected: %s; %A" source diagnostics
 
@@ -308,6 +332,92 @@ type SharedDowngradeTests() =
 
         Assert.Equal(admitted, hirAdmitted)
         Assert.Equal(admitted, mirAdmitted)
+
+    // TOKEN-REACH-DEFER1 (BP-R163): a write through a local stored whole more than once is read
+    // through the definitions that reach it, which only MIR has. HIR086 defers it by name (the
+    // capsule is admitted by HIR either way); MIR decides it: SEM202 when the downgraded definition
+    // reaches the write, admitted when only the direct one does (BORROW-PRECISION-SURVIVORS-001).
+    static member ReassignedBodies: obj array list =
+        [ [| readS
+             + "func F(h: Holder, change own: [u8; 4]): u8 { var cur = own.AsMutableSpan(); W(cur); cur = h.Span; W(cur); return ReadS(cur.AsSpan()); } "
+             + reassignedMain
+             false |]
+          [| readS
+             + "func F(h: Holder, change own: [u8; 4]): u8 { var cur = own.AsMutableSpan(); W(cur); cur = h.Span; return ReadS(cur.AsSpan()); } "
+             + reassignedMain
+             true |] ]
+
+    [<Theory; Trait("Category", "HIR"); Trait("Category", "MIR"); Trait("Category", "BorrowCore")>]
+    [<MemberData(nameof SharedDowngradeTests.ReassignedBodies)>]
+    member _.``HIR086 defers reassigned-local writes and MIR decides them``(declarations: string, admitted: bool) =
+        let source =
+            "module Main; union Option[T] { None, Some(T) } " + writer + declarations
+
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let program =
+            source |> Helpers.bindKernelFixture context |> Helpers.get |> Hir.lower
+
+        let asCapsule =
+            { program with
+                ImportedFunctionTemplateBodyIds = program.Bodies |> List.map _.FunctionId |> Set.ofList }
+
+        // HIR defers the write (it has no reaching definitions), never deciding it Direct or Shared.
+        match Hir.verify builtins asCapsule with
+        | Ok _ -> ()
+        | Error problem -> failwith $"HIR decided a deferred reassigned-local write: {problem}"
+
+        let root = Helpers.tempKernelSourcePackage source
+
+        match Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out")), admitted with
+        | Ok _, true -> ()
+        | Error(Helpers.Diagnosed diagnostics), false ->
+            Assert.Equal<string list>([ "SEM202" ], diagnostics |> List.map _.Id |> List.distinct)
+            Assert.All(diagnostics, fun diagnostic -> Assert.Equal("borrow", diagnostic.Stage))
+        | result, _ -> failwithf "MIR did not decide the reassigned-local write as expected (%b): %A" admitted result
+
+    // TOKEN-REACH-DEFER1 at the consumer: an imported capsule template whose reassigned local writes
+    // through the downgraded definition passes HIR086 (deferred) and is rejected by the consumer's MIR,
+    // which checks the template body it lowers from the capsule.
+    [<Fact; Trait("Category", "HIR"); Trait("Category", "MIR"); Trait("Category", "BorrowCore")>]
+    member _.``consumer MIR rejects a capsule writing through a downgraded reassigned local``() =
+        let source =
+            "module Main; union Option[T] { None, Some(T) } "
+            + writer
+            + readS
+            + "func F[T](take keep: T, h: Holder, change own: [u8; 4]): u8 { var cur = own.AsMutableSpan(); W(cur); cur = h.Span; W(cur); return ReadS(cur.AsSpan()); } "
+            + main
+                "var b: [u8; 4] = [42; 4]; let h = Holder { Span: a.AsMutableSpan() }; if F[i32](1, h, change b) != 42 { return 1; }"
+
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let program =
+            source |> Helpers.bindKernelFixture context |> Helpers.get |> Hir.lower
+
+        let capsule =
+            { program with
+                ImportedFunctionTemplateBodyIds =
+                    program.FunctionTemplates
+                    |> List.filter (fun template -> template.Body.Name = "F")
+                    |> List.map _.Body.FunctionId
+                    |> Set.ofList }
+
+        Assert.Single capsule.ImportedFunctionTemplateBodyIds |> ignore
+
+        let verified =
+            match Hir.verify builtins capsule with
+            | Ok verified -> verified
+            | Error problem -> failwith $"HIR decided a deferred reassigned-local write: {problem}"
+
+        // The consumer's MIR admission (SemanticGeneric, the template and its materialized
+        // instance) reports the write as the OD2b rule, the user's SEM202.
+        match verified |> Pipeline.lower builtins |> Pipeline.instantiate with
+        | Error(SourceViolation violation) ->
+            Assert.Contains(violation.Rules, fun rule -> (sprintf "%A" rule.Rule).Contains "SharedTokenWrite")
+        | Error other -> failwithf "consumer MIR failed outside the downgrade rule: %A" other
+        | Ok _ -> failwith "a capsule writing through a downgraded reassigned local crossed consumer MIR admission"
 
     [<Theory; Trait("Category", "BorrowCore"); Trait("Category", "Native")>]
     [<InlineData("Invoke(|| W(s));")>]
@@ -339,7 +449,7 @@ type SharedDowngradeTests() =
         let root = Helpers.tempKernelSourcePackage source
 
         match Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out")) with
-        | Error(UserDiagnostics diagnostics) ->
+        | Error(Helpers.Diagnosed diagnostics) ->
             Assert.True(
                 diagnostics
                 |> List.exists (fun diagnostic -> diagnostic.Id = "SEM125" || diagnostic.Id = "SEM202"),

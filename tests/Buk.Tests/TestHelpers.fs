@@ -37,6 +37,14 @@ type PrimitiveEvidenceAttribute(familyId: string, dimension: string, testId: str
     member _.TestId = testId
     member _.Identity = identity
 
+/// Per-identity evidence: a theory whose MemberData rows (a static `Identities` property of the
+/// declaring type) are primitive stable keys, each row one identity of the dimension.
+[<AttributeUsage(AttributeTargets.Method, AllowMultiple = true)>]
+type PrimitiveIdentityEvidenceAttribute(dimension: string, testId: string) =
+    inherit Attribute()
+    member _.Dimension = dimension
+    member _.TestId = testId
+
 [<AttributeUsage(AttributeTargets.Method, AllowMultiple = true)>]
 type PrimitiveFamilyEvidenceAttribute(familyId: string, dimension: string, testId: string) =
     inherit Attribute()
@@ -106,10 +114,46 @@ module internal RelationSolve =
         $"module Main;\nfunc Head(values: Span[i32]): i32 {{ return values[0]; }}\nexport func Main(): i32 {{\n    let a: [i32; 4] = [1; 4];\n{borrows}    var t: i32 = 0;\n{reads}    return t - {count} + 42;\n}}\n"
 
 module internal Helpers =
+    /// The diagnostics of a compiler failure in the shape DIAG-003 item 3 fixes (BP-R100): a
+    /// diagnostic that names a file arrives in PackageDiagnostics with its package's sources, and
+    /// UserDiagnostics are file-less. The old shape (a located diagnostic in UserDiagnostics,
+    /// re-read from the manifest) matches nothing. Test match sites go through this helper.
+    let userDiagnostics failure =
+        match failure with
+        | Buk.Compiler.PackageDiagnostics(sources, diagnostics) -> Some(sources, diagnostics)
+        | Buk.Compiler.UserDiagnostics diagnostics when
+            diagnostics
+            |> List.forall (fun (diagnostic: Buk.Semantics.Diagnostic) -> diagnostic.FileId.IsNone)
+            ->
+            Some([], diagnostics)
+        | _ -> None
+
+    /// A failure's sources and diagnostics, in the shape `userDiagnostics` accepts.
+    let (|DiagnosedIn|_|) failure = userDiagnostics failure
+
+    /// A failure's diagnostics, in the shape `userDiagnostics` accepts.
+    let (|Diagnosed|_|) failure =
+        userDiagnostics failure |> Option.map snd
+
     let get =
         function
         | Ok value -> value
         | Error problem -> failwithf "expected success, got %A" problem
+
+    /// `Pipeline.tryAdmitUnchecked` always ends in MIR064, even for a body the unchecked
+    /// verifier accepts, so `Result.isError` on it proves nothing. A forged body is refused
+    /// only when the verifier rejects it before that terminal authority refusal.
+    let rejectedBeforeAuthority (result: Result<unit, string>) =
+        match result with
+        | Error problem -> not (problem.StartsWith "MIR064")
+        | Ok() -> false
+
+    /// A rejection with exactly this known text (a known code where the generic
+    /// `rejectedBeforeAuthority` would be too weak or too strong).
+    let refusedWith (expected: string) (result: Result<unit, string>) =
+        match result with
+        | Error problem -> problem.StartsWith expected
+        | Ok() -> false
 
     /// One request's compilation work (the request's verification policy must be valid).
     let compilationWorkMeasured request limits measure =

@@ -1,0 +1,397 @@
+"""RESIDUALS member census update (BORROW-PRECISION-001; rulings BP-R77, BP-R94, BP-R101, BP-R117).
+
+Run from the worktree root:
+    python roadmap/assessments/borrow-precision-001/members/residuals-census.py ffe430cce
+
+1. Renames the CB1 census keys to CRS1 in one place (decision CRS1, BP-R101): row ids, source keys,
+   census references, owners, gaps and texts (historical source records keep their wording under the
+   renamed key).
+2. Moves the case pins of the cells CRS1 flips from fail/ to run/ (observations on the old input move
+   to historicalObservations through the re-pin below).
+3. Re-pins every census sourceFiles hash and every case pin whose file changed since the base, via
+   the borrow-matrix census projection (`tools/borrow-matrix.ps1 census`), never by hand. A drifted
+   file must be in `git diff --name-only <base>`.
+4. Adjudicates the rows this member's tasks own (CRS1 rows, v11). contractRepair (with the member
+   review evidence) is added after the member review.
+5. Recomputes the accounting counters.
+Idempotent: a second run changes nothing.
+"""
+import hashlib
+import json
+import os
+import subprocess
+import sys
+
+CENSUS = 'roadmap/assessments/borrow-baseline-001/census.json'
+RECORD = 'roadmap/assessments/borrow-precision-001/members/residuals.md'
+TRIGGER = 'BORROW-PRECISION-001 RESIDUALS (Sprint 4), decision CRS1'
+base = sys.argv[1]
+
+
+def sha(path):
+    with open(path, 'rb') as handle:
+        return hashlib.sha256(handle.read()).hexdigest()
+
+
+def git(*args):
+    return subprocess.run(['git', *args], capture_output=True, text=True, check=True, encoding='utf-8').stdout
+
+
+changed = set(git('diff', '--name-only', base).split())
+with open(CENSUS, encoding='utf-8') as handle:
+    census = json.load(handle)
+report = []
+
+
+# 1. CB1 -> CRS1, everywhere but the historical source records.
+def rename_text(value):
+    if isinstance(value, str):
+        return value.replace('owner-decision-CB1', 'decision-CRS1').replace('CB1', 'CRS1')
+    if isinstance(value, list):
+        return [rename_text(item) for item in value]
+    if isinstance(value, dict):
+        return {key: (item if key == 'sourceRecord' else rename_text(item)) for key, item in value.items()}
+    return value
+
+
+for index, row in enumerate(census['rows']):
+    renamed = rename_text(row)
+    if renamed != row:
+        census['rows'][index] = renamed
+        report.append('renamed ' + row['id'] + (' -> ' + renamed['id'] if renamed['id'] != row['id'] else ''))
+rows = {row['id']: row for row in census['rows']}
+cases = {case['id']: case for case in census['cases']}
+
+# 2. Moved pins.
+MS = 'tests/corpus/fail/memory-safety/'
+RS = 'tests/corpus/run/memory-safety/'
+MOVED = {
+    MS + 'g10b-collect-shared-claim-change-helper.buk': RS + 'g10b-collect-shared-claim-valid.buk',
+    MS + 'g10b-loop-shared-claim-change-helper.buk': RS + 'g10b-loop-shared-claim-valid.buk',
+    MS + 'g3c-default-collect-claim-change-helper.buk': RS + 'g3c-default-collect-fail-path-closes.buk',
+    MS + 'claim-change-to-change-store.buk': RS + 'claim-change-to-change-store-valid.buk',
+    MS + 'collect-claim-retaining-resources-discharge.buk': RS + 'collect-claim-retaining-resources-discharge.buk',
+    'tests/corpus/fail/relations/confref-collect-forwarded-item-field-change-helper.buk':
+        'tests/corpus/run/relations/confref-collect-forwarded-item-field.buk'}
+
+
+def rename(value):
+    return MOVED.get(value, value)
+
+
+for old, new in MOVED.items():
+    case = cases.get(old)
+    if case is None:
+        continue
+    case['id'] = case['path'] = new
+    case['reproductionCommand'] = case['reproductionCommand'].replace(
+        old.rsplit('/', 1)[1][:-4], new.rsplit('/', 1)[1][:-4])
+    cases[new] = cases.pop(old)
+    report.append('moved case ' + old + ' -> ' + new)
+for row in census['rows']:
+    row['caseRefs'] = [rename(ref) for ref in row['caseRefs']]
+    for twin in row['unsafeTwinRefs']:
+        twin['caseId'] = rename(twin['caseId'])
+    for variant in row.get('requiredVariants', []):
+        variant['caseRefs'] = [rename(ref) for ref in variant['caseRefs']]
+    for observation in row['observations'] + row.get('historicalObservations', []):
+        observation['caseId'] = rename(observation['caseId'])
+
+# 3a. Source files.
+for source in census['sourceFiles']:
+    current = sha(source['path'])
+    if source['sha256'] != current:
+        assert source['path'] in changed, 'unexplained drift ' + source['path']
+        source['sha256'] = current
+        report.append('source ' + source['path'])
+
+# 3b. Test-method cases keep their method identity; a changed file is re-pinned.
+for case in census['cases']:
+    if case['kind'] == 'test-method' and case['path'] in changed:
+        current = sha(case['path'])
+        if case['sourceSha256'] != current or case['inputSha256'] != current:
+            case['sourceSha256'] = case['inputSha256'] = current
+            report.append('method ' + case['id'])
+
+# 3c. File and package cases through the borrow-matrix census projection.
+# A library change (CRS1's Std.Kernel Collect contract) drifts every file and package case: each
+# case input hashes the library input (borrow-matrix.ps1 Get-LibraryInputHash), so then every such
+# case is re-projected and the census library identity re-pinned (BP-R149).
+renamed_new = set(MOVED.values())
+library_changed = any(path.startswith('lib/') for path in changed)
+projected_paths = sorted({case['path'] for case in census['cases']
+                          if case['kind'] != 'test-method' and (library_changed or case['path'] in changed
+                                                                or case['path'] in renamed_new
+                                                                or any(path.startswith(case['path'].rstrip('/') + '/')
+                                                                       for path in changed))})
+os.makedirs('.buk/residuals-census', exist_ok=True)
+with open('.buk/residuals-census/census-paths.json', 'w', encoding='utf-8') as handle:
+    json.dump(projected_paths, handle)
+if projected_paths:
+    subprocess.run(['pwsh', '-NoProfile', '-Command',
+                    'pwsh ./tools/borrow-matrix.ps1 census -Path ' + projected_paths[0]
+                    + ' -CensusPaths .buk/residuals-census/census-paths.json'
+                    + ' -Output .buk/residuals-census/census-projection.json'],
+                   check=True, capture_output=True)
+    with open('.buk/residuals-census/census-projection.json', encoding='utf-8-sig') as handle:
+        projection = json.load(handle)
+    projected = {case['id']: case for case in projection['cases']}
+    if census['libraryInputSha256'] != projection['libraryInputSha256']:
+        assert library_changed, 'unexplained library identity drift'
+        census['libraryInputSha256'] = projection['libraryInputSha256']
+        report.append('library identity')
+else:
+    projected = {}
+for case in census['cases']:
+    if case['id'] in projected and case['kind'] != 'test-method':
+        fresh = projected[case['id']]
+        if any(case[field] != fresh[field] for field in ['inputSha256', 'sourceSha256', 'header']):
+            old_input = case['inputSha256']
+            for field in ['inputSha256', 'sourceSha256', 'header']:
+                case[field] = fresh[field]
+            report.append('case ' + case['id'])
+            for row in census['rows']:
+                moved = [obs for obs in row['observations'] if obs['caseId'] == case['id'] and obs['inputSha256'] == old_input]
+                if moved:
+                    row['observations'] = [obs for obs in row['observations'] if obs not in moved]
+                    row.setdefault('historicalObservations', []).extend(moved)
+                    report.append('  observations to history ' + row['id'] + ' (' + str(len(moved)) + ')')
+
+
+# 4. Adjudications.
+def adjudicate(key, verdict, reason, flipped, gaps, owner=None, partition=None, refs=None, twins=None, impact='none'):
+    row = rows[key]
+    text = reason + ' Flipped pins: ' + (', '.join(flipped) if flipped else 'none') + '. Record: ' + RECORD + '.'
+    earlier = row['mechanism']['reason'].split(' Earlier reason: ')[-1]
+    row['mechanism'] = {'verdict': verdict, 'reason': text + ' Earlier reason: ' + earlier,
+                        'trigger': TRIGGER, 'stdImpact': impact}
+    row['openGaps'] = gaps
+    if owner is not None:
+        row['owner'] = owner
+    if partition is not None:
+        row['partition'] = partition
+    for ref in refs or []:
+        if ref not in row['caseRefs']:
+            row['caseRefs'].append(ref)
+    for twin in twins or []:
+        if all(existing['caseId'] != twin['caseId'] for existing in row['unsafeTwinRefs']):
+            row['unsafeTwinRefs'].append(twin)
+    report.append('adjudicated ' + key)
+
+
+FM = 'tests/corpus/fail/memory-safety/'
+CRS1_REASON = (
+    'Decision CRS1 (ratified, BP-R101; NEW at the contract level, REPAIR-sized in code): a Change input that is '
+    'not a write token is a retention source for its allocation backing only (BoundarySignature.isRetentionSource, '
+    'RetainedDependencies.AllocationBacking at the caller, BorrowForwarding.retainedBacking in the callee, '
+    'MirRelationInference inferring it), and Std.Kernel Iterator.Collect states [backed_by(result, storage, self)]. '
+    'The flipped pins run 42 (g3c 41: one item discharged on the failure path) natively and under '
+    'poison-quarantine-v1, in both verification modes; the unsafe twins (c1, c3, the change-shared, closure, '
+    'callable, generic, Box, interface and async-carrier variants) stay SEM351 where the scratch-backed value '
+    'leaves its region in the caller; the importer refuses a Change-source backed_by naming a write token, the '
+    'target or a path (BKI223, ProjectionHostileTests).')
+for key in ['residual/CRS1/g10b-collect-shared-claim-change-helper', 'residual/CRS1/g10b-loop-shared-claim-change-helper',
+            'residual/CRS1/g3c-default-collect-claim-change-helper',
+            'residual/CRS1/confref-collect-forwarded-item-field-change-helper',
+            'residual/CRS1/claim-change-to-change-store']:
+    adjudicate(key, 'NEW', CRS1_REASON, [ref for ref in rows[key]['caseRefs'] if '/run/' in ref],
+               ['contract-repair-review-pending'], owner=TRIGGER, partition='programme-owned',
+               twins=[{'caseId': FM + 'crs1-collect-async-carrier-scratch.buk', 'mechanism': 'decision CRS1',
+                       'distinction': 'async carrier: the iterator held across an await, the Shared in a scratch '
+                                      'region, the collected List returned out of it (SEM351 at the region exit)',
+                       'reviewed': False}],
+               refs=[RS + 'crs1-collect-async-carrier-valid.buk'],
+               impact='Collect over claim-retaining iterators is accepted again')
+
+adjudicate('precision/v11-call-result-backing-loan', 'REPAIR',
+           "v11 (CRS1's required narrowing, inside today's contract): the caller-side backing loan of a non-transfer "
+           'BackedBy result source that holds no view is the backing the source carries (each carrier loan, and a '
+           'backing loan of each parameter its allocation backing recovers to), not a loan of the source place '
+           '(BorrowIssue, sourceBacking), including a local allocation-backed owner (and a claim retained from one), '
+           'whose carried backing the result keeps. Landed after EXITS T2.12b (MERGE-BASE 728524c42; BP-R111 a13 is '
+           'SEM358).',
+           [RS + 'v11-call-result-backing-valid.buk', RS + 'v11-call-result-backing-local-valid.buk'],
+           ['contract-repair-review-pending'],
+           refs=[RS + 'v11-call-result-backing-valid.buk', RS + 'v11-call-result-backing-local-valid.buk'],
+           twins=[{'caseId': FM + 'v11-call-result-backing-scratch.buk', 'mechanism': 'v11',
+                   'distinction': "the caller's outer List keeps a result backed by a scratch-backed Shared past "
+                                  'the region (SEM329)', 'reviewed': False}])
+
+# T4.2 verdicts (BP-R133): every row reproduced on ffe430cce and on this branch with
+# .buk/res/probe-run.sh (summarized in RECORD).
+def rows_for(tail):
+    return [key for key in rows if key.endswith(tail) and (key.startswith('live-matrix-mark/')
+                                                          or key.startswith('qualification-residual/')
+                                                          or key.startswith('qualification-historical/'))]
+
+
+REPAIRS = 'BORROW-PRECISION-001 REPAIRS (BORROW-PRECISION-REPAIRS-001)'
+for tail, why in [
+        ('g2b2/rr15b-generic-iterator-pull.buk', 'RR-15b'), ('g2b2/rr15d-generic-iterator-first-item.buk', 'RR-15d')]:
+    for key in rows_for(tail):
+        adjudicate(key, 'REPAIR',
+                   why + ": SEM202 on base and branch. Inside the existing associated-relation contract: the "
+                   "specialization's materialized relation reads the Change iterator's field as an exclusive item "
+                   'source instead of the stated or forwarded ItemRelation. Repair in progress: '
+                   'BORROW-PRECISION-REPAIRS-001 (BP-R133).', [], ['repair-in-progress-BORROW-PRECISION-REPAIRS-001'],
+                   owner=REPAIRS, partition='programme-owned',
+                   impact='generic iterator adapters over borrowed items; high for the Std rewrite')
+for key in rows_for('g10b2/g10b2-overwritten-in-block-valid.buk'):
+    adjudicate(key, 'REPAIR',
+               'SEM351 on base and branch: storesLocalAllocation is flow-insensitive; the overwrite inside the scratch '
+               'block kills the scratch-backed store (body-local, no contract change). Unsafe twin '
+               'g10b2-overwritten-after-block-escapes. Repair in progress: BORROW-PRECISION-REPAIRS-001 (BP-R133).',
+               [], ['repair-in-progress-BORROW-PRECISION-REPAIRS-001'], owner=REPAIRS, partition='programme-owned',
+               impact='scratch reuse in loops')
+FAILURE = 'FN3 stage 2: a caller-side failure relation atom (design-gated decision row)'
+for tail in ['g2b3/fr03-failure-payload-take.buk', 'g2b3/fr03-c04-p51-stringmap-failure-payload.buk',
+             'g1c/ie40-scope-fail-span-read-after.buk']:
+    for key in rows_for(tail):
+        adjudicate(key, 'NEW',
+                   'SEM351 on base and branch: a failure value carrying a borrow of an argument has no relation slot '
+                   '(BorrowExports.authenticateFailure rejects every borrowed failure payload); admitting it needs a '
+                   'new public relation atom in the boundary algebra and the .bki (plan section 5 default NEW; the ie40 '
+                   "escape cell is RESIDUALS' under BP-R115).", [], ['new-mechanism-failure-relation'],
+                   owner=FAILURE, partition='residual',
+                   impact='failure payloads that carry a borrow of an argument, for example a parse error holding an '
+                          'input view')
+QUEUE = 'plan-disposition/Precision queue: '
+SF_V11 = 'tests/borrow-matrix/g10b/sf-v11-call-result-backing'
+adjudicate(QUEUE + 'scalar nested-argument over-retention (f09/FR08)', 'REPAIR',
+           'Already repaired before this sprint: the f09 probe (roadmap/assessments/borrow-qualification-001/reconciled/'
+           'f09-carried-loan-consumed-by-nested-call.buk) builds and runs 42 natively and under poison-quarantine-v1 '
+           'on ffe430cce and on this branch; its reconciled reject header is stale.', [], ['closure-at-integration'])
+adjudicate(QUEUE + 'indexed element/token alias (i13/FR25)', 'REPAIR',
+           'Already repaired (BORROW-PRECISION-CLOSEOUT-001 group 4): run/relations/g2a-bl-i13-field-of-elem-asspan '
+           'and the reconciled i13 probe run 42 natively and under the oracle.',
+           ['tests/corpus/run/relations/g2a-bl-i13-field-of-elem-asspan.buk'], ['closure-at-integration'])
+adjudicate(QUEUE + 'overwritten-carrier/reassignment survivors (rr23/PP-04)', 'NEW',
+           'rr23 (reconciled/rr23-token-var-reassigned-old-reborrow.buk) is SEM202 on base and branch: BA16 keeps the '
+           'conservative token-move rule; precision needs a ratified change with full dependency transfer.', [],
+           ['new-mechanism-BA16-follow-up'], owner='BA16 follow-up decision row (design-gated)', partition='residual')
+adjudicate('integration-observation/BP-R22/plus-chain-view-recursion-SEM351', 'REPAIR',
+           'SEM351 on base and branch while the split form runs 42: temporary liveness inside one expression. Repair in '
+           'progress: BORROW-PRECISION-REPAIRS-001 (BP-R133).', [], ['repair-in-progress-BORROW-PRECISION-REPAIRS-001'],
+           owner=REPAIRS)
+adjudicate('integration-observation/BP-R22/owned-method-result-return-SEM351', 'REPAIR',
+           'v11 local form: the backing-only result of source.One() keeps the backing the local owners carry (and of '
+           'a claim retained from one), not a loan of the local place; the probe runs 42 natively and under '
+           'poison-quarantine-v1; the scratch twin stays SEM351.',
+           [RS + 'v11-call-result-backing-local-valid.buk'], ['contract-repair-review-pending'],
+           refs=[RS + 'v11-call-result-backing-local-valid.buk', SF_V11 + '-valid'],
+           twins=[{'caseId': FM + 'v11-call-result-backing-local-scratch.buk', 'mechanism': 'v11',
+                   'distinction': 'the local Shared lives in a scratch region; the result leaves it (SEM351)',
+                   'reviewed': False},
+                  {'caseId': SF_V11, 'mechanism': 'v11',
+                   'distinction': 'source-free: the imported One result leaves the scratch region of its Shared '
+                                  '(SEM351, both library modes)', 'reviewed': False}])
+adjudicate('integration-observation/BP-R53/x-field-loop-view-SEM351', 'REPAIR',
+           'Same class as the BP-R115 x-field cell (rejectEscapingStores before the solve); re-owned to PLACES '
+           '(FIELD-STORE-LOAN-001) by BP-R133.', [], ['owning-repair-PLACES'],
+           owner='BORROW-PRECISION-001 PLACES (FIELD-STORE-LOAN-001)')
+TOKEN_OWNER = 'OD2b follow-up decision row (design-gated NEW mechanism)'
+for key, extra in [('residual/token-inside-aggregate-callee-store',
+                    ' BP-R117: the n1 valid twin is this HeldToken precision limit.'),
+                   ('residual/token-referent-buffer-backing', ''),
+                   ('residual/token-allocator-or-look-claim-retained', '')]:
+    row = rows[key]
+    if extra and extra not in row['mechanism']['reason']:
+        row['mechanism']['reason'] += extra
+    if row['owner'] != TOKEN_OWNER:
+        row['owner'] = TOKEN_OWNER
+        report.append('owner ' + key)
+
+# BP-R147: the fail-closed BKI201 internal error a source-free v11 probe found (base and branch).
+BKI201 = 'internal-error/cleanup-export-without-must-drop-BKI201'
+BKI201_PROBE = 'roadmap/assessments/borrow-precision-001/members/probes/bki201-cleanup-export-without-must-drop'
+BKI201_OWNER = 'BKI-CLEANUP-CONTRACT-001 (follow-up slice)'
+if BKI201 not in rows:
+    row = {
+        'id': BKI201, 'sourceKey': BKI201,
+        'sourceRecord': {'sourceKey': BKI201, 'sourcePath': RECORD,
+                         'historicalDescription': 'A library exporting the @cleanup method of a struct without '
+                                                  '@must_drop: the source-free main build fails with bukc exit 2, '
+                                                  'infrastructure VerificationFailed "BKI201 invalid callable '
+                                                  'contract", in both library modes, on 6383be76b and on this branch.',
+                         'historicalTree': None, 'historicalDiagnosticIds': ['BKI201']},
+        'censusKind': 'internal-error', 'rowKind': 'internal-error',
+        'caseRefs': [BKI201_PROBE], 'historicalPins': [], 'contractArgument': None, 'unsafeTwinRefs': [],
+        'partition': 'programme-owned', 'owner': BKI201_OWNER,
+        'mechanism': {'verdict': 'REPAIR',
+                      'reason': 'Fails closed (no wrong code): the interface verifier refuses the projected cleanup '
+                                'contract of an exported cleanup method of a non-must_drop struct; the repair is in '
+                                "the cleanup contract projection, inside today's contract (BP-R147, BP-R141). Not "
+                                'pinned as a fail case (BP-R129). Record: ' + RECORD + '.',
+                      'trigger': 'BP-R147', 'stdImpact': 'exported cleanup methods of non-must_drop library types'},
+        'status': 'open', 'openGaps': ['repair-owner-BKI-CLEANUP-CONTRACT-001'], 'observations': [],
+        'shrinkage': None,
+        'sourceInspection': {'tree': None, 'kind': 'source-inspection', 'actualExecution': None,
+                             'baseCommit': git('rev-parse', base).strip(), 'sourceChanges': True,
+                             'baseTree': git('rev-parse', base + '^{tree}').strip()},
+        'applicability': {'state': 'pending', 'candidateKind': 'internal-error', 'censusRefs': [BKI201],
+                          'reason': 'Fail-closed internal error carried to its follow-up slice (BP-R147).',
+                          'reviewEvidence': None},
+        'historicalObservations': []}
+    census['rows'].append(row)
+    rows[BKI201] = row
+    report.append('added row ' + BKI201)
+
+# A twin's mechanism names its row's owner (the ledger's twin rule); the owners above changed.
+# A renamed row's source record keeps its historical description under the new key (source identity).
+for row in census['rows']:
+    if row['sourceRecord']['sourceKey'] != row['id'] and row['id'].startswith('residual/CRS1/'):
+        row['sourceRecord']['sourceKey'] = row['id']
+        report.append('source key ' + row['id'])
+for row in census['rows']:
+    for twin in row['unsafeTwinRefs']:
+        if twin['mechanism'] != row['owner']:
+            twin['mechanism'] = row['owner']
+            report.append('twin mechanism ' + row['id'])
+
+# New cases (this member's pins, twins and probes), through the borrow-matrix census projection.
+known = {case['id'] for case in census['cases']}
+wanted = sorted({ref for row in census['rows'] for ref in row['caseRefs']}
+                | {twin['caseId'] for row in census['rows'] for twin in row['unsafeTwinRefs']})
+new_paths = [path for path in wanted if path not in known and os.path.exists(path)
+             and (path.startswith('tests/') or path.startswith('roadmap/'))]
+if new_paths:
+    with open('.buk/residuals-census/new-paths.json', 'w', encoding='utf-8') as handle:
+        json.dump(new_paths, handle)
+    subprocess.run(['pwsh', '-NoProfile', '-Command',
+                    'pwsh ./tools/borrow-matrix.ps1 census -Path ' + new_paths[0]
+                    + ' -CensusPaths .buk/residuals-census/new-paths.json'
+                    + ' -Output .buk/residuals-census/new-projection.json'],
+                   check=True, capture_output=True)
+    with open('.buk/residuals-census/new-projection.json', encoding='utf-8-sig') as handle:
+        fresh_cases = {case['id']: case for case in json.load(handle)['cases']}
+    for path in new_paths:
+        fresh = fresh_cases[path]
+        if fresh['kind'] == 'file' and path.startswith('tests/corpus/'):
+            command = ('pwsh ./tools/buk.ps1 test -Filter "Category=Corpus&DisplayName~'
+                       + os.path.basename(path)[:-4][:30] + '"')
+        else:
+            command = 'pwsh ./tools/borrow-matrix.ps1 snapshot -Path ' + path + ' -Output .buk/residuals-census/replay'
+        census['cases'].append({
+            'id': path, 'kind': fresh['kind'], 'path': path, 'variant': 'retained',
+            'inputSha256': fresh['inputSha256'], 'sourceSha256': fresh['sourceSha256'], 'header': fresh['header'],
+            'reproductionCommand': command, 'route': 'source', 'execution': None})
+        report.append('new case ' + path)
+
+# 5. Accounting.
+accounting = census['provisionalAccounting']
+accounting['sourceRows'] = len(census['rows'])
+accounting['canonicalCases'] = len(census['cases'])
+open_rows = [row for row in census['rows'] if row['applicability']['state'] != 'non-census' and row['status'] == 'open']
+accounting['applicableOpenSourceRows'] = len(open_rows)
+accounting['linkedOpenObligationIds'] = len({link for row in open_rows for link in row['applicability']['censusRefs']})
+accounting['nonCensusSourceRows'] = sum(1 for row in census['rows'] if row['applicability']['state'] == 'non-census')
+kinds = {}
+for row in census['rows']:
+    kinds[row['censusKind']] = kinds.get(row['censusKind'], 0) + 1
+accounting['candidateSourceRowsByKind'] = {kind: kinds.get(kind, 0) for kind in accounting['candidateSourceRowsByKind']}
+for partition in accounting['partitionCounts']:
+    accounting['partitionCounts'][partition] = sum(1 for row in census['rows'] if row['partition'] == partition)
+
+with open(CENSUS, 'w', encoding='utf-8', newline='\n') as handle:
+    json.dump(census, handle, indent=2, ensure_ascii=False)
+print('\n'.join(report))

@@ -10,9 +10,9 @@ export func Main(in storage: Allocator): i32
 {
     let keep: [u32; 1] = [1];
     var h = Holder { Slot: keep.AsSpan() };
-        var l = List[u32].Create(4) catch { _ => panic, };
-        l.AddReserved(42);
-        let y = 1 < Put(change h, l.AsSpan());
+    var l = List[u32].Create(4) catch { _ => panic, };
+    l.AddReserved(42);
+    let y = 1 < Put(change h, l.AsSpan());
     var m = List[u32].Create(4) catch { _ => panic, };
     m.AddReserved(7);
     return i32.Truncate(Head(h.Slot));

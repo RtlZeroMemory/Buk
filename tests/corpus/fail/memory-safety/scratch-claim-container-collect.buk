@@ -1,6 +1,7 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM351 @ 63:25
+// expect-error: SEM351 @ 65:9
+// Decision CRS1: the callee may retain the Change input's allocation backing, so the escape is caught where the scratch-backed value leaves its region in the caller (PastScratchRegion).
 // C33 probe c1 (SCRATCH-CLAIM-CONTAINER-ESCAPE-001): Iterator.Collect over an iterator whose Next
 // retains the claim of a scratch-backed Shared; the collected List is returned out of the scratch
 // block. Std.Kernel's CollectStep, specialized here, moves a value carrying its Change iterator's

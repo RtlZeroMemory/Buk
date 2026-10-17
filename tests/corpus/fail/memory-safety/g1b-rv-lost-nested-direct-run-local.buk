@@ -1,6 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel, Std.Thread
-// expect-error: SEM351 @ 22:36
+// expect-error: SEM351 @ 23:19
 // Mirror of tests/borrow-matrix/g1b/rv-lost-nested-direct-run-local.buk (G1b).
 // Lost acceptance (fail-closed, review (c) F1): an inner body spawns on the OUTER scope a child that borrows only Run's locals; the inner body's captures are not held by the outer scope, so SEM351. Safe; precision follow-up.
 module Main;

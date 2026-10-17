@@ -281,8 +281,10 @@ source-path and published-artifact library modes, on `cd0eea0a5`:
 ### Numeric policy
 
 `numeric-policy -Strict` on `cd0eea0a5` (heavy wrapper): production mirWork **5,466,510** =
-origin/main 5,344,379 + SOLVER's ruled delta +122,131 (BP-R109) exactly; no other member moves
-it.
+origin/main 5,344,379 + SOLVER's ruled delta +122,131 (BP-R109) exactly; no other member merged by
+then moved it. The later soundness fixes do (solver-evidence review F3): see "Final candidate
+evidence" below. The final value, measured at `e8e4661a2` and landed unchanged at `6560eba58`, is
+5,466,796: BP-R201 removed the +14,672 the final candidate `77cfc6e42` measured (5,481,468).
 
 ### Interaction check against origin/main (BP-R38)
 
@@ -496,18 +498,23 @@ Production and `BUK_VERIFY=shadow-assert`:
   142/142 under shadow-assert (`.buk/test-results/4e06ff9f63184ff99a8adabcd3a645a4/k3nig_NULLPTRXDE_2026-10-17_18_51_25_net10.0.trx`):
   FfiTests SwapSlot[T] and the ThreadCapture "joining ThreadHandle" test pass again.
 
-### Known main holes not introduced by Sprint 2
+### Known main holes; one newly reachable instance (p17u)
 
 - **BP-R196, `soundness/template-open-item-backing-production`** (open, owner BORROW-PRECISION-001
-  CLOSEOUT-B, lands on FINAL-INT before the programme's final landing). A scratch-backed Shared retained
-  into Map items whose `Collect(in: storage)` result leaves the region: the CollectIntoList/CollectStep
-  templates see `I.Item` as opaque at SemanticGeneric, so their published backing omits the item's
-  captured backing. Probes `probes/p17w-scratch-shared-retain-collect-count.buk` (main and Sprint 2 alike
-  accept it as wrong code) and `probes/p17u-scratch-shared-retain-collect.buk` (main fails closed with an
-  unrelated earlier HIR054 internal error; Sprint 2 removes that error, so it is accepted through the same
-  hole). On this candidate both are accepted in Production with exit 125 (oracle violation) and fail closed
-  under shadow-assert at Instantiated (`.buk/int3-probes2/snap-*`). Sprint 2 does not wait (coordinator
-  ruling, the r3-pair-sibling-list policy). S3 runs under shadow-assert, which rejects both.
+  CLOSEOUT-B; a landing blocker of FINAL-INT, the programme's final landing). A scratch-backed Shared
+  retained into Map items whose `Collect(in: storage)` result leaves the region: the
+  CollectIntoList/CollectStep templates see `I.Item` as opaque at SemanticGeneric, so their published
+  backing omits the item's captured backing.
+  - `probes/p17w-scratch-shared-retain-collect-count.buk` is wrong code on main too: Production
+    accepts it on main and on Sprint 2 alike.
+  - `probes/p17u-scratch-shared-retain-collect.buk` was main's fail-closed HIR054, an unrelated earlier
+    internal error. Sprint 2 removes that error, so p17u is now Production wrong code through the same
+    hole: the one instance this sprint makes newly reachable.
+  - On this candidate both are accepted in Production with exit 125 (oracle violation) and fail closed
+    with an internal error under shadow-assert at Instantiated (`.buk/int3-probes2/snap-*`).
+  - Sprint 2 lands without it (coordinator ruling, the r3-pair-sibling-list policy): main stays exposed
+    to the same class through p17w either way, while Sprint 2 closes many main miscompiles (T2.12b/c,
+    BP-R160a/b, BP-R176, BP-R179). The fix generalizes TEMPLATE's open-type rule (BP-R196(b)) on FINAL-INT.
 
 ### DenseParity t3-7 (solver-evidence review F2)
 
@@ -517,3 +524,97 @@ Production and `BUK_VERIFY=shadow-assert`:
   EXITS's adjudication over all 100 rows: no admission or conflict set changed; g10b2b keeps SEM329 and
   differs only in one LoanId number (26 to 30) and in work. DenseParity then passes
   (`.buk/int2/int3-parity3.log`).
+
+### Final candidate evidence (`77cfc6e42`, tree `dff48441`)
+
+- **Full borrow-matrix compare (BP-R157)**, `BUK_VERIFY=shadow-assert`, 3,197 cases against the stored
+  `.buk/int2/snap-base` (origin/main `6383be76b`; never a re-run of the moved base worktree),
+  `.buk/int2/snapdiff-final.txt`. 11 verdict moves, all documented:
+  - nine TOTAL-VERIFY cells, from internal-error: c33-wt-look-valid, c33-wt9-valid,
+    tv12-sf-cleanup-owner-holds-shared, tv11-sf-iterator-generic-count and (with TEMPLATE's TV-11
+    port, BP-R191) tv11-sf-iterator-generic-step accept 42; tv12b-sf-returned-committed-take accepts
+    41 (its expectation); tv11-n1b-sf-generic-step-export SEM351; tv4-sf-default-live-after-write
+    SEM202; tv4-sf-default-stated-violated SEM358 (census rows of TOTAL-VERIFY's TV-4/TV-11/TV-12 and
+    C33's wt rows);
+  - g1b fx02-n-parent-local-change and runtime-v-body-look-write-after-spawn, base tool-errors, accept 42.
+  - g10b/sf-scratch-claim-token-put-valid keeps accept 42; only its header moved (TEMPLATE re-pin).
+  - New cells (TEMPLATE, `residual/generic-replace-template-empty-contract`): g10b/sf-generic-replace-result-escape
+    SEM351 (main accepted it, wrong code), g10b/sf-assoc-item-replace-escape SEM351 and -valid 42,
+    closeout-b/sf-iterator-generic-step-scratch-escape and closeout-b/sf-default-backing-token-escape
+    SEM351. tv19-sf-generic-change-receiver-unused-binding left the matrix for a probe
+    (`internal/var-holder-field-box-get-view-MIR070`). 0 text-only moves; no undocumented move.
+- **mirWork** (`numeric-policy -Strict`, `.buk/int2/numeric-policy-final.json`): **5,481,468** on this candidate,
+  compliant. Superseded: the landed value is 5,466,796 (`e8e4661a2`, `6560eba58`; see BP-R201 below).
+  Attribution: 5,466,510 (main + SOLVER, BP-R109) + 286 (EXITS BP-R160a, measured at `68af6a411`
+  and again at `27057c5bb`, so BP-R160b adds 0) + 14,672 for the soundness fixes merged after
+  `27057c5bb` together (CLOSEOUT-C BP-R176, EXITS BP-R179 and BP-R193, TEMPLATE BP-R187), not measured
+  one by one. Each is a soundness or false-rejection repair charge, not a performance change.
+- **Landing soaks and controls** (records copied to `integration-evidence/fuzz/final/`, run
+  sequentially on the heavy slots; the gate table cites them): relation 100,000 of 100,000 clean;
+  bki-relation 20,000 of 20,000 clean with the genuine twin (131 re-sealed variants admitted, 131
+  native and 131 oracle runs, 0 problems); borrow-program 500 of 500 programs (1,257 records) clean,
+  matrix exits 0. Controls all `detected`: relation-exclusive-write case 456,
+  relation-authority-liveness case 744, bki-relation-boundary-admission case 0, h08-call-access, and
+  borrow-program-exclusive-write program 112 of 200 (wrong-code, within the 36 min cap), each with a
+  clean production replay.
+- **Why these soaks carry over to the landed tree** (post-landing note, 2026-10-17). They ran on `77cfc6e42`.
+  The code after it changed the borrow checker in two ways only. BP-R201 runs the open-result template
+  inference only for templates whose every return is a Replace, which moves no verdict (the g10b,
+  closeout-b and total-verify matrix directories equal the final snapshot). BP-R199/BP-R203 add retentions
+  for calls inside a terminator operand, which only adds rejections. The full borrow-matrix snapshot on
+  the BP-R199 merge shows 0 moves of any kind against the final snapshot. `6560eba58` changed documents
+  and a census pin only. No fuzz target's admitted set grows, so the clean soak outcomes and the
+  detected controls still hold for the landed tree. The core-solver-evidence r3 review checked this
+  carry-over.
+
+### BP-R201: the open-result inference only for Replace templates (integration fix)
+
+- The final pre-check on `c3776807f` (`test -FullSuite` under shadow-assert, 12,294 of 12,295,
+  `.buk/test-results/5baebc1e1e27482585680e2db520ba85/k3nig_NULLPTRXDE_2026-10-17_20_04_29_net10.0.trx`)
+  failed only QueryTests "MIR materialization capacity interrupts the existing codegen request": the
+  plain `Identity[T]` package stopped at `MirGeneric:` instead of `BorrowDiagnostics:`. TEMPLATE's
+  scheduler path ran the charged relation inference for every template with an open result type,
+  although inference describes only a template whose every return is a Replace of it.
+- Fix (coordinator ruling BP-R201; TEMPLATE had rotated): `MirRelationInference.everyReturnReaches`
+  is the structural, uncharged every-return reading (through transfers, passes and locals stored once),
+  and `replaceExchangeToken` the Replace-exchange reading. `MirSummaryScheduler.inferContract` asks
+  `everyReturnReaches replaceExchangeToken` before it runs any inference of an open-result template;
+  `inferFrom.typeParameterReplaceResult` and `replacedBacking` use the same two functions, so the
+  reading has one owner. The FactProducerGate selectors move with it (allowlist: `everyReturnReaches/*`).
+- Evidence: `check` PASS; focused selection (QueryTests, FfiTests generic Replace, ThreadCapture,
+  BorrowBaselineLedger, DenseParity, FactProducerGate, the bp-r193/bp-r179/closure-take-capture/
+  view-replace-result/token-pair/iterator-generic pins) 286/286 in Production
+  (`.buk/test-results/d3e95fd61713431fb4109da06acb6cad/`) and 286/286 under shadow-assert
+  (`.buk/test-results/339ababfa0464d2b8766f42fe43d2e4e/`); the matrix directories g10b, closeout-b and
+  total-verify (176 cases) in both modes equal the final snapshot (sf-assoc-item pair, put-valid 42,
+  sf-generic-replace-result-escape SEM351, tv11-step 42). mirWork **5,466,796**: the whole +14,672 of
+  the final candidate was this over-broad inference; CLOSEOUT-C, BP-R179, BP-R193 and TEMPLATE's
+  Replace rule charge nothing measurable.
+
+### EXITS `d5e3b37cf` (BP-R199, BP-R203)
+
+- `0873d6562`: `--no-ff` merge, no conflict (git merge and a rebuild here; no binary copied).
+  `BorrowCalls.retainingCalls` yields the direct calls in a terminator's operands (checked binary,
+  comparisons, branch conditions, nested arithmetic), fixing the main miscompile
+  `1 + Put(change h, l.AsSpan())` (UAF). Pins `bp-r199-*` (fail v3, v4, v6, v10, x1-x4; run twins),
+  census row `soundness/terminator-operand-call-retention`; census scripts: no change.
+- Evidence on the merged tree: `check` PASS; focused selection (the BP-R201 selection plus
+  Category=PerfParity, BorrowRelationTests and the bp-r199 pins) 906/906 in Production
+  (`.buk/test-results/e27f242d037542cd80fc26c4a08f285b/`) and 906/906 under shadow-assert
+  (`.buk/test-results/0dcd2122509a411d809b0197f958bf28/`); DenseParity unchanged. mirWork **5,466,796**
+  (`.buk/int2/numeric-policy-r203.json`), compliant.
+- Full borrow-matrix snapshot under shadow-assert (3,197 cases, `.buk/int2/snap-r203`): against the
+  stored base, the same 11 documented verdict moves, the put-valid header-only move and the same new
+  TEMPLATE cells as the final-candidate compare above; against that final snapshot, 0 moves of any kind.
+  The bp-r199 programs are corpus pins, not matrix cells, so their rejections show in the focused runs.
+
+### Post-landing follow-ups (recorded on BORROW-FINAL-INTEGRATION-001, 2026-10-17)
+
+- BP-R202 (core-soundness r3 P2-1, a main miscompile identical on main): a direct non-generic call returning
+  `MutView.Replace` let a temp-backed old element escape (n05, n05b, n06). EXITS-W6 fixed it after the landing in
+  `e2b644f70` (`MirRelationInference`: the access a view-free owner's recovery reaches reads as backing). The fix carries its
+  census row `soundness/view-parameter-replace-result-backing` (`members/exits-census.py`), pins `bp-r202-*` and the
+  source-free matrix pair `g10b/sf-nongeneric-replace-leak-{escape,valid}`. It reaches main with the Sprint 3-5 integration
+  (merge `c5f3c478e` there), not through this sprint's tree.
+- BP-R204: the T2.6d/T2.7e pathology timing on the landed `6560eba58` met both gates
+  (`integration-evidence/pathology/`, `members/solver.md`, gate table "Chained generics and large functions").

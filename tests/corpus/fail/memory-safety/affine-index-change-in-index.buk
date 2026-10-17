@@ -1,7 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202 @ 23:5
-// expect-error: SEM202 @ 24:5
+// expect-error: SEM202 @ 22:5
 // A change argument inside the index expression changes i: no affine proof (a guard:
 // this was already rejected before the affine change).
 module Main;

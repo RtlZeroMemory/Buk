@@ -1,6 +1,6 @@
 // deps: Std.Kernel
-// expect-verdict: reject SEM410
-// Historical expectation: reject SEM202; mixed public authority is not supported by the current algebra.
+// expect-verdict: reject SEM202
+// Historical expectation: reject SEM202; FN3 stage 2 (BORROW-PRECISION-001 T4.4, BP-R114) admits the mixed-authority pair (was reject SEM410).
 module Main;
 func Byte(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
 func Head8(s: Span[u8]): i32 { return i32.From(Byte(s)); }

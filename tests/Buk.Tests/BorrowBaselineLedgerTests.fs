@@ -550,6 +550,14 @@ $evidence = if ($Mode -eq 'passing') { Read-TestEvidence @($Trx) '' $Assembly } 
           "p17-map-collect-captured-claim-shadow-instantiated", [ "executed-regression" ]
           // rev-total-verify P3-5: the var-holder field Box Get MIR070 (TOTAL-VERIFY follow-up).
           "var-holder-field-box-get-view-MIR070", [ "executed-regression" ]
+          // CLOSEOUT-A h3: a closure writing through a directly held token captures it by Look.
+          "closure-look-token-capture-HIR079", [ "acceptance-runs" ]
+          // BP-R129: internal errors FN3 class B unmasks (JOINS T4.4); programs in
+          // roadmap/assessments/borrow-precision-001/probes, no pin until the owner's fix.
+          "generic-take-identity-view-struct-MIR061", [ "executed-regression" ]
+          "look-holder-write-token-forward-MIR027", [ "executed-regression" ]
+          // rev-a g02: the generic closure instance MIR079 that FN3 class A does not fix.
+          "generic-closure-instance-whole-result-MIR079", [ "executed-regression" ]
           "DIAG-003/item13",
           [ "historical-MIR061-imported-place"
             "present-source-SEM354"
@@ -1667,12 +1675,15 @@ type BorrowBaselineLedgerTests() =
             app
 
         // T2.12c (BP-R123, BP-R146): the Replace result keeps its referent's allocation backing, so the
-        // MIR032 probe's Move (a Change-to-Change backing store, the CRS1 residual) is the located C33
-        // rejection SEM351 before MIR032 is reached. TM-34 (CORE-INT) keeps it SEM351.
+        // MIR032 probe's Move is a Change-to-Change backing store. CRS1 (BORROW-PRECISION-001 RESIDUALS)
+        // admits a Change input as a retention source for allocation backing, so it is accepted and runs 42
+        // (it was the located C33 rejection SEM351 while CRS1 was a residual); MIR032 is not reached.
         match build (single "bp-r28-move-replace-slot-mir032") with
-        | Error(Buk.Compiler.UserDiagnostics diagnostics) ->
-            Assert.Equal<string list>([ "SEM351" ], diagnostics |> List.map _.Id |> List.distinct)
-        | other -> Assert.Fail($"bp-r28-move-replace-slot-mir032: expected the C33 rejection SEM351, got %A{other}")
+        | Ok artifact -> Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+        | other ->
+            Assert.Fail(
+                $"bp-r28-move-replace-slot-mir032: expected the CRS1 admission (accepted, exit 42), got %A{other}"
+            )
 
         for name in
             [ "bp-r28-export-cleanup-without-mustdrop-bki201"
@@ -1707,7 +1718,7 @@ type BorrowBaselineLedgerTests() =
         // returned out of the region) is the located rejection the language requires since
         // SCRATCH-CLAIM-CONTAINER-ESCAPE-001 (soundness integration; BP-R66): SEM351, never acceptance.
         match build "bp-r22-holder-from-scratch-mir062" with
-        | Error(Buk.Compiler.UserDiagnostics diagnostics) ->
+        | Error(Helpers.Diagnosed diagnostics) ->
             Assert.Equal<string list>([ "SEM351" ], diagnostics |> List.map _.Id |> List.distinct)
         | other -> Assert.Fail($"the BP-R22 MIR062 probe: expected the C33 rejection SEM351, got %A{other}")
 
@@ -1715,7 +1726,7 @@ type BorrowBaselineLedgerTests() =
         // cursor views it. Since TOTAL-MIR TM-35 and BP-R117 (b) (BorrowRecovery.forwardedSources) the
         // forwarding no longer fails closed, and the reallocation is the located SEM202, never acceptance.
         match build "bp-r44-m1-splitatmut-mir061" with
-        | Error(Buk.Compiler.UserDiagnostics diagnostics) ->
+        | Error(Helpers.Diagnosed diagnostics) ->
             Assert.Equal<string list>([ "SEM202" ], diagnostics |> List.map _.Id |> List.distinct)
         | other -> Assert.Fail($"the BP-R44 SplitAtMut probe: expected the reallocation conflict SEM202, got %A{other}")
 
@@ -1730,30 +1741,44 @@ type BorrowBaselineLedgerTests() =
         // H: the C33 writer's two-token probe wt9 (scratch Shared stored through slot.Replace). TV-1 removed the
         // HIR054 that masked it; with C33 it is the located rejection SEM351, never acceptance (BP-R73/BP-R75).
         match build "h-hir054-two-token-fn" with
-        | Error(Buk.Compiler.UserDiagnostics diagnostics) ->
+        | Error(Helpers.Diagnosed diagnostics) ->
             Assert.Equal<string list>([ "SEM351" ], diagnostics |> List.map _.Id |> List.distinct)
         | other -> Assert.Fail($"the HIR054 two-token probe: expected the C33 rejection SEM351, got %A{other}")
 
-        // BP-R53: the read-first field-store loop (false rejection) and its unsafe twin are both SEM351 today.
-        for name in
-            [ "bp-r22-owned-method-result-return"
-              "bp-r22-plus-chain-view-recursion"
-              "bp-r53-x-field-read-first"
-              "bp-r53-x-field" ] do
-            match build name with
-            | Error(Buk.Compiler.UserDiagnostics diagnostics) ->
-                Assert.Equal<string list>([ "SEM351" ], diagnostics |> List.map _.Id |> List.distinct)
-            | other -> Assert.Fail($"{name}: expected today's SEM351 false rejection, got %A{other}")
-
-        match build "bp-r22-plus-chain-view-recursion-split" with
+        // BP-R53, BP-R115: FIELD-STORE-LOAN-001 (BORROW-PRECISION-001 PLACES) keeps a field store's loans on the
+        // holder's field place. The read-first loop runs (5 + 42 + 42); its unsafe twin is SEM202 at the
+        // reallocating Add, where it was SEM351 at the field store.
+        match build "bp-r53-x-field-read-first" with
         | Ok artifact ->
             let start =
                 Diagnostics.ProcessStartInfo(artifact.ExecutablePath, UseShellExecute = false)
 
             use child = Diagnostics.Process.Start start
             child.WaitForExit()
-            Assert.Equal(42, child.ExitCode)
-        | other -> Assert.Fail($"the split neighbour must be accepted: %A{other}")
+            Assert.Equal(89, child.ExitCode)
+        | other -> Assert.Fail($"the BP-R53 read-first loop must be accepted: %A{other}")
+
+        match build "bp-r53-x-field" with
+        | Error(Helpers.Diagnosed diagnostics) ->
+            Assert.Equal<string list>([ "SEM202" ], diagnostics |> List.map _.Id |> List.distinct)
+        | other -> Assert.Fail($"bp-r53-x-field: expected SEM202 at the reallocating Add, got %A{other}")
+
+        // BP-R22 plus-chain: BORROW-PRECISION-REPAIRS-001 R3 accepts the chain; it and its split neighbour run
+        // 42. The owned method result that v11's local form accepts (BORROW-PRECISION-001 RESIDUALS: the
+        // backing-only result keeps the local owner's carried backing, not a loan of its place) runs 42 too.
+        for name in
+            [ "bp-r22-plus-chain-view-recursion"
+              "bp-r22-plus-chain-view-recursion-split"
+              "bp-r22-owned-method-result-return" ] do
+            match build name with
+            | Ok artifact ->
+                let start =
+                    Diagnostics.ProcessStartInfo(artifact.ExecutablePath, UseShellExecute = false)
+
+                use child = Diagnostics.Process.Start start
+                child.WaitForExit()
+                Assert.Equal(42, child.ExitCode)
+            | other -> Assert.Fail($"{name} must be accepted: %A{other}")
 
     // BP-R28 C33 cohort (closure capture, stated-contract Look input, failure payload): Sprint 1 recorded
     // each probe as accepted with an oracle violation. SCRATCH-CLAIM-CONTAINER-ESCAPE-001 repairs them in
@@ -1786,7 +1811,7 @@ type BorrowBaselineLedgerTests() =
                 (Path.Combine(root, "buk.toml"))
                 (Path.Combine(root, "out"))
         with
-        | Error(Buk.Compiler.UserDiagnostics diagnostics) ->
+        | Error(Helpers.Diagnosed diagnostics) ->
             Assert.Equal<string list>([ "SEM351" ], diagnostics |> List.map _.Id |> List.distinct)
         | other -> Assert.Fail($"{name}: expected the C33 rejection SEM351, got %A{other}")
 
@@ -1815,7 +1840,7 @@ type BorrowBaselineLedgerTests() =
                 (Path.Combine(root, "out"))
 
         match build "roadmap/assessments/era1-integration-001/std-rewrite-regressions/n9-list-token-for-take.buk" with
-        | Error(Buk.Compiler.UserDiagnostics diagnostics) ->
+        | Error(Helpers.Diagnosed diagnostics) ->
             Assert.Equal<string list>([ "SEM202" ], diagnostics |> List.map _.Id |> List.distinct)
         | other -> Assert.Fail($"n9 must be rejected with SEM202: %A{other}")
 
@@ -1823,9 +1848,15 @@ type BorrowBaselineLedgerTests() =
             build
                 "roadmap/assessments/borrow-soundness-integration-001/probes/c06-review-h27-loop-pattern-binding-hir027.buk"
         with
-        | Error(Buk.Compiler.UserDiagnostics diagnostics) ->
+        | Error(Helpers.Diagnosed diagnostics) ->
             Assert.Equal<string list>([ "SEM123" ], diagnostics |> List.map _.Id |> List.distinct)
         | other -> Assert.Fail($"the h27 probe must be rejected with SEM123 (TV-17): %A{other}")
+
+        // BP-R112: an unused generic payload binding through `change self` (OWNERSHIP trace) was the
+        // internal error MIR022; TOTAL-VERIFY's TV-19 types the lent view, so it builds and runs 42.
+        match build "roadmap/assessments/borrow-precision-001/members/probes/mir022-is-binding.buk" with
+        | Ok artifact -> Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+        | other -> Assert.Fail($"the TV-19 probe must build and run 42: %A{other}")
 
     [<Fact>]
     member _.``retained sources live marks stubs and pins reconcile``() =

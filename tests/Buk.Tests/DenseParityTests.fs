@@ -86,7 +86,13 @@ module internal DenseParity =
                 match session.MirGeneric() with
                 | Ok body ->
                     let mutable work = 0L
-                    let conflicts = Pipeline.borrowConflictsWithWork (fun () -> work <- work + 1L) body
+                    // The build's SemanticGeneric rejections (EXPLAIN-BORROW-QUERY-001).
+                    let conflicts =
+                        Pipeline.semanticGenericRejectionsWithWork
+                            Production
+                            (MirWork.unmetered (fun () -> work <- work + 1L) ignore)
+                            body
+
                     sprintf "%A\nwork=%d" conflicts work
                 | Error problems -> sprintf "%A" problems
 
@@ -424,17 +430,16 @@ type DenseParityTests() =
     [<Fact>]
     member _.``pinned borrow cases decide and charge as at the parent commit``() =
         if Environment.GetEnvironmentVariable "BUK_PERF_PARITY_CAPTURE" = "1" then
-            let rows =
-                (DenseParity.cases () |> List.map (fun path -> path, DenseParity.caseHash path))
-                @ [ for seed in 1..100 -> $"{DenseParity.relationPrefix}{seed}", DenseParity.historicalRelationHash seed ]
-                |> List.map (fun (path, hash) -> KeyValuePair(path, hash))
-                |> Dictionary
-
-            File.WriteAllText(
-                DenseParity.goldenPath (),
-                JsonSerializer.Serialize(rows, JsonSerializerOptions(WriteIndented = true, NewLine = "\n"))
-                + "\n"
-            )
+            // A re-capture keeps the pinned case set and order (BP-R128): only the hashes move.
+            PrimitiveParity.golden "t3-7"
+            |> Map.keys
+            |> Seq.map (fun key ->
+                if key.StartsWith(DenseParity.relationPrefix, StringComparison.Ordinal) then
+                    key, DenseParity.historicalRelationHash (int (key.Substring DenseParity.relationPrefix.Length))
+                else
+                    key, DenseParity.caseHash key)
+            |> Seq.toList
+            |> PrimitiveParity.writeGolden "t3-7" true
 
         // `#` keys are the file's notes (the FP1 #decided-delta, R90); the file keeps its key order.
         let golden =

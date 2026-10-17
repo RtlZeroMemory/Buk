@@ -1,0 +1,31 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM174 @ 22:23
+// expect-error: SEM174 @ 23:27
+// expect-error: SEM174 @ 24:23
+// FALLIBLE-JOIN-DISPOSITION-001 BP-R61 row, closed by the OWNERSHIP member (CENSUS-TRIAGE P1): each Save* keeps
+// the owner in caller-local storage through a mutable alias, a MutView passed by `look` (Keep) or by `take` (Keep2)
+// and a MutableSpan passed by `look` (StashSp). The call-site retention rule now reads every argument that carries
+// write authority (OwnershipObligations.carriesWriteAuthority), so no Save* publishes a false Committed and each is
+// SEM174. Before, each ran 42 and the owner was reclaimed once with `arr`/`hs` (a false fact, not wrong code). The
+// Keep3 shape is fail/control/fallible-take-mutable-alias-aggregate-token; the parameter-view twin
+// run/control/fallible-take-retention-parameter-view runs 42.
+module Main;
+enum A { X }
+struct Holder { L: List[i32]; }
+func FA(v: i32): i32 fails A { if v == 1 { fail A.X; } return v; }
+func Make(in storage: Allocator): List[i32] { var xs = List[i32].Create(2) catch { _ => trap, }; xs.AddReserved(1); return xs; }
+func Eat(take l: List[i32]) { return; }
+func Keep(w: MutView[Holder], take l: List[i32]) { w.Set(take Holder { L: take l }); }
+func Keep2(take w: MutView[Holder], take l: List[i32]) { w.Set(take Holder { L: take l }); }
+func StashSp(sp: MutableSpan[Holder], take l: List[i32]) { let w = match sp.GetMutChecked(0) { .Some(x) => x, .None => trap, }; w.Set(take Holder { L: take l }); }
+func SaveView(v: i32, take l: List[i32], in storage: Allocator): i32 fails A { if v == 0 { Eat(take l); return try FA(v); } var arr: [Holder; 1] = [Holder { L: Make() }]; var m = arr.AsMutableSpan(); let w = match m.GetMutChecked(0) { .Some(x) => x, .None => trap, }; Keep(w, take l); return try FA(v); }
+func SaveViewTake(v: i32, take l: List[i32], in storage: Allocator): i32 fails A { if v == 0 { Eat(take l); return try FA(v); } var arr: [Holder; 1] = [Holder { L: Make() }]; var m = arr.AsMutableSpan(); let w = match m.GetMutChecked(0) { .Some(x) => x, .None => trap, }; Keep2(take w, take l); return try FA(v); }
+func SaveSpan(v: i32, take l: List[i32], in storage: Allocator): i32 fails A { if v == 0 { Eat(take l); return try FA(v); } var hs: [Holder; 1] = [Holder { L: Make() }]; var sp = hs.AsMutableSpan(); StashSp(sp, take l); return try FA(v); }
+export func Main(in storage: Allocator): i32
+{
+    let a = SaveView(1, Make()) catch { _ => 10, };
+    let b = SaveViewTake(1, Make()) catch { _ => 10, };
+    let d = SaveSpan(1, Make()) catch { _ => 22, };
+    return a + b + d;
+}

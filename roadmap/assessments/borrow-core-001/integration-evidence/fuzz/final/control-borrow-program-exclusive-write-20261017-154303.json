@@ -1,0 +1,260 @@
+{
+  "schemaVersion": "buk.fuzz-record.v1",
+  "command": "pwsh ./tools/buk.ps1 fuzz -Control borrow-program-exclusive-write -Seed 1 -Cases 200 -Seconds 2160",
+  "head": "77cfc6e42d9707106e7e94abb03d757ebd560f6d",
+  "tree": "dff48441f9266b0232bfbe0ff115661c10d79257",
+  "trackedContentDigest": "8b4bb483ccddc4319bbe9b2a380c6d9bbf07bba2d7bc69fe266eccc783fe0b63",
+  "startedUtc": "2026-10-17T15:43:06.5898779Z",
+  "budgets": {
+    "seed": 1,
+    "cases": 200,
+    "seconds": 2160
+  },
+  "control": {
+    "name": "borrow-program-exclusive-write",
+    "kind": "fuzz",
+    "removes": "the `kind = ExclusiveLoan` disjunct of the WriteAccess arm in Relations.solve, met through generated programs and their native oracle runs",
+    "image": {
+      "patch": "tests/fuzz/controls/relation-exclusive-write.patch",
+      "patchSha256": "637ac3dbe668dc692a971ebec2245eb1c20cd31ca1347af912633785c2a8b3f5",
+      "sourceTree": "dff48441f9266b0232bfbe0ff115661c10d79257",
+      "directory": "F:\\Buk-worktrees\\borrow-core-integration-001\\.buk\\fuzz\\images\\relation-exclusive-write-b9f6f8b43013a60c",
+      "compiler": "F:\\Buk-worktrees\\borrow-core-integration-001\\.buk\\fuzz\\images\\relation-exclusive-write-b9f6f8b43013a60c\\src\\Buk.Compiler\\bin\\Release\\net10.0\\win-x64\\bukc-host.exe",
+      "compilerSha256": "f4e92359320c6901c8529bb6a8ab50dc6b7923ab6ce4e54dedfa02b1a10b3f4d",
+      "testAssemblySha256": "ad1ddf952901ab523c584291fc36614e9126248f261895ea9c89a0528b77a7de",
+      "outputDirectories": [
+        "F:\\Buk-worktrees\\borrow-core-integration-001\\.buk\\fuzz\\images\\relation-exclusive-write-b9f6f8b43013a60c\\src\\Buk.Compiler\\bin\\Release\\net10.0\\win-x64",
+        "F:\\Buk-worktrees\\borrow-core-integration-001\\.buk\\fuzz\\images\\relation-exclusive-write-b9f6f8b43013a60c\\tests\\Buk.Tests\\bin\\Release\\net10.0\\win-x64"
+      ],
+      "outputsSha256": "666df9fae96d774b8f44cfc3dc32934d7bb0319353e72b45ce64b325b96cdbf5"
+    }
+  },
+  "target": "borrow-program",
+  "run": {
+    "schemaVersion": "buk.fuzz-run.v1",
+    "target": "borrow-program",
+    "seed": 1,
+    "casesBudget": 200,
+    "secondsBudget": 2160,
+    "control": "borrow-program-exclusive-write",
+    "completed": 200,
+    "records": 502,
+    "matrixExits": {
+      "jobs4": 0,
+      "jobs1": 0
+    },
+    "runSeconds": {
+      "jobs4": 188.6,
+      "jobs1": 432.0
+    },
+    "findings": [
+      {
+        "case": 112,
+        "record": 150,
+        "kind": "wrong-code",
+        "detail": "generated/m-fnexcl-generic-callable-match-after-library: wrong-code|accepted|7| "
+      },
+      {
+        "case": 112,
+        "record": 151,
+        "kind": "wrong-code",
+        "detail": "generated/m-fnexcl-generic-callable-match-after-library~block: wrong-code|accepted|7| "
+      },
+      {
+        "case": 112,
+        "record": 152,
+        "kind": "wrong-code",
+        "detail": "generated/m-fnexcl-generic-callable-match-after-library~parenthesize: wrong-code|accepted|7| "
+      },
+      {
+        "case": 162,
+        "record": 352,
+        "kind": "wrong-code",
+        "detail": "generated/m-mspan-direct-nested-loop-after-library: wrong-code|accepted|7| "
+      },
+      {
+        "case": 162,
+        "record": 353,
+        "kind": "wrong-code",
+        "detail": "generated/m-mspan-direct-nested-loop-after-library~block: wrong-code|accepted|7| "
+      },
+      {
+        "case": 162,
+        "record": 354,
+        "kind": "wrong-code",
+        "detail": "generated/m-mspan-direct-nested-loop-after-library~generic: wrong-code|accepted|7| "
+      },
+      {
+        "case": 162,
+        "record": 355,
+        "kind": "wrong-code",
+        "detail": "generated/m-mspan-direct-nested-loop-after-library~parenthesize: wrong-code|accepted|7| "
+      },
+      {
+        "case": 164,
+        "record": 360,
+        "kind": "wrong-code",
+        "detail": "generated/m-mspan-idfn-change-while-after-library: wrong-code|accepted|7| "
+      },
+      {
+        "case": 164,
+        "record": 361,
+        "kind": "wrong-code",
+        "detail": "generated/m-mspan-idfn-change-while-after-library~block: wrong-code|accepted|7| "
+      },
+      {
+        "case": 164,
+        "record": 362,
+        "kind": "wrong-code",
+        "detail": "generated/m-mspan-idfn-change-while-after-library~parenthesize: wrong-code|accepted|7| "
+      },
+      {
+        "case": 165,
+        "record": 363,
+        "kind": "wrong-code",
+        "detail": "generated/m-mspan-option-change-match-after-helper.buk: wrong-code|accepted|7| "
+      },
+      {
+        "case": 165,
+        "record": 364,
+        "kind": "wrong-code",
+        "detail": "generated/m-mspan-option-change-match-after-helper~block.buk: wrong-code|accepted|7| "
+      },
+      {
+        "case": 165,
+        "record": 365,
+        "kind": "wrong-code",
+        "detail": "generated/m-mspan-option-change-match-after-helper~generic.buk: wrong-code|accepted|7| "
+      },
+      {
+        "case": 165,
+        "record": 366,
+        "kind": "wrong-code",
+        "detail": "generated/m-mspan-option-change-match-after-helper~library: wrong-code|accepted|7| "
+      },
+      {
+        "case": 165,
+        "record": 367,
+        "kind": "wrong-code",
+        "detail": "generated/m-mspan-option-change-match-after-helper~parenthesize.buk: wrong-code|accepted|7| "
+      },
+      {
+        "case": 187,
+        "record": 447,
+        "kind": "wrong-code",
+        "detail": "generated/m-split-idfn-change-match-after-same.buk: wrong-code|accepted|7| "
+      },
+      {
+        "case": 187,
+        "record": 448,
+        "kind": "wrong-code",
+        "detail": "generated/m-split-idfn-change-match-after-same~block.buk: wrong-code|accepted|7| "
+      },
+      {
+        "case": 187,
+        "record": 449,
+        "kind": "wrong-code",
+        "detail": "generated/m-split-idfn-change-match-after-same~helper.buk: wrong-code|accepted|7| "
+      },
+      {
+        "case": 187,
+        "record": 450,
+        "kind": "wrong-code",
+        "detail": "generated/m-split-idfn-change-match-after-same~parenthesize.buk: wrong-code|accepted|7| "
+      },
+      {
+        "case": 189,
+        "record": 455,
+        "kind": "wrong-code",
+        "detail": "generated/m-split-varalias-change-match-after-helper.buk: wrong-code|accepted|7| "
+      },
+      {
+        "case": 189,
+        "record": 456,
+        "kind": "wrong-code",
+        "detail": "generated/m-split-varalias-change-match-after-helper~block.buk: wrong-code|accepted|7| "
+      },
+      {
+        "case": 189,
+        "record": 457,
+        "kind": "wrong-code",
+        "detail": "generated/m-split-varalias-change-match-after-helper~library: wrong-code|accepted|7| "
+      },
+      {
+        "case": 189,
+        "record": 458,
+        "kind": "wrong-code",
+        "detail": "generated/m-split-varalias-change-match-after-helper~parenthesize.buk: wrong-code|accepted|7| "
+      },
+      {
+        "case": 194,
+        "record": 477,
+        "kind": "wrong-code",
+        "detail": "generated/m-take-field-callable-match-after-helper.buk: wrong-code|accepted|7| "
+      },
+      {
+        "case": 194,
+        "record": 478,
+        "kind": "wrong-code",
+        "detail": "generated/m-take-field-callable-match-after-helper~block.buk: wrong-code|accepted|7| "
+      },
+      {
+        "case": 194,
+        "record": 479,
+        "kind": "wrong-code",
+        "detail": "generated/m-take-field-callable-match-after-helper~generic.buk: wrong-code|accepted|7| "
+      },
+      {
+        "case": 194,
+        "record": 480,
+        "kind": "wrong-code",
+        "detail": "generated/m-take-field-callable-match-after-helper~library: wrong-code|accepted|7| "
+      },
+      {
+        "case": 194,
+        "record": 481,
+        "kind": "wrong-code",
+        "detail": "generated/m-take-field-callable-match-after-helper~parenthesize.buk: wrong-code|accepted|7| "
+      }
+    ],
+    "firstFinding": 112,
+    "observations": {},
+    "coverage": {
+      "families": 100,
+      "modelRows": 402
+    }
+  },
+  "production": {
+    "schemaVersion": "buk.fuzz-run.v1",
+    "target": "borrow-program",
+    "seed": 1,
+    "casesBudget": 200,
+    "secondsBudget": 2160,
+    "control": "",
+    "completed": 200,
+    "records": 502,
+    "matrixExits": {
+      "jobs4": 0,
+      "jobs1": 0
+    },
+    "runSeconds": {
+      "jobs4": 165.3,
+      "jobs1": 386.7
+    },
+    "findings": [],
+    "firstFinding": null,
+    "observations": {},
+    "coverage": {
+      "families": 100,
+      "modelRows": 402
+    }
+  },
+  "detection": {
+    "case": 112,
+    "kind": "wrong-code",
+    "detail": "generated/m-fnexcl-generic-callable-match-after-library: wrong-code|accepted|7| ",
+    "casesBudget": 200
+  },
+  "verdict": "detected",
+  "finishedUtc": "2026-10-17T16:02:42.0232162Z"
+}

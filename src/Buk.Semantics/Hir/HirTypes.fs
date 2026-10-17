@@ -170,6 +170,7 @@ module internal HirTypes =
                   Range = None
                   Message = "associated constant metadata contains an invalid scalar recipe"
                   Related = []
+                  Fixes = []
                   Notes = [] }
 
         let catalog = SemanticTypeCatalog.create [] [] program.TypeConstructors
@@ -361,6 +362,7 @@ module internal HirTypes =
                   Range = None
                   Message = "associated constant requires missing semantic reconstruction facts"
                   Related = []
+                  Fixes = []
                   Notes = [] }
 
             None
@@ -782,6 +784,7 @@ module internal HirTypes =
                   Range = None
                   Message = message
                   Related = []
+                  Fixes = []
                   Notes = [] }
 
         let constantIdentity typeId term =
@@ -1412,6 +1415,26 @@ module internal HirTypes =
 
     // `copyBound` is the body's proven Copy bound (decision GC4); every other type
     // parameter has no shape and is not Copy. A concrete context passes CopyBounds.concrete.
+    /// Whether a value of a type can carry write authority into storage it does not own
+    /// (OwnershipObligations.carriesWriteAuthority, the binder's FunctionSummaries twin).
+    let carriesWriteAuthorityWithFacts
+        (
+            builtins: BuiltinTypes,
+            fixedArrays: Map<TypeId, HirFixedArray>,
+            typeDefinitions: Map<TypeId, HirTypeDefinition>
+        )
+        root
+        =
+        OwnershipObligations.carriesWriteAuthority
+            (OwnershipObligations.isCopyScalar builtins)
+            (fun typeId ->
+                match Map.tryFind typeId typeDefinitions with
+                | Some definition -> Some(HirTypeDefinition.writeAuthorityShape definition)
+                | None ->
+                    Map.tryFind typeId fixedArrays
+                    |> Option.map (fun array -> OwnershipObligations.WriteAuthorityMembers [ array.ElementTypeId ]))
+            root
+
     let dispositionCopyUnderWithFacts
         (
             builtins: BuiltinTypes,
@@ -2646,6 +2669,7 @@ module internal HirTypes =
                           Range = None
                           Message = "dependent extent is not a declared usize constant identity"
                           Related = []
+                          Fixes = []
                           Notes = [] }
 
         let declaredTypeDefinitions =

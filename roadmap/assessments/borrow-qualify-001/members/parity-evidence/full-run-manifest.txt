@@ -1,0 +1,11 @@
+path size sha256
+.buk/parity-full2/parity.json 2204779 14f8d1d48004582a918924d28cc8c87811cafa714aa8980b546f75a2a5c4fb75
+.buk/parity-full2/parity.md 319 4c5cd6852d589698e8c07724200df4bea4f9c440fc6ae564496ff0bd5dd87f5c
+.buk/parity-full2/plan.json 7434453 8e3cf66bbdfbe4c927fea2a609dbfeccc16789abec2f496647d3adc1de5e4275
+.buk/parity-full2/engine.json 131 03c9a004617514ac2544cb9aa2befe42fc8ec896fc944aeb02db8c3125fe5ad9
+.buk/parity-full2/execution-identity.json 1929 bff0a3ecb4546dc47330a981b06778fe723b8bc297d4c468a9799326bbf958e4
+
+Re-judged by parity-rejudge (runner 65cc239ac3ec9ea9..., the FIXED candidate's), from the stored outcomes of .buk/parity-full2:
+path size sha256
+.buk/parity-full2-judged2/parity.json 2865317 7cc1f77730c9bde0a1e1aeb7f7d542668960a1cff933e5ead18304796ee897b7
+.buk/parity-full2-judged2/parity.md 1347 976c250459a079bd2a4e16aa504eec42f9f221ef49161a961991f1246b176a54

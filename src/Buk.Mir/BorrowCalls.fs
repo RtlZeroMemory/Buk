@@ -68,15 +68,36 @@ module internal BorrowCalls =
                     else
                         None)
 
-            let resultType =
+            // The member's concrete parameter and result types, receiver first.
+            let memberTypes =
                 exact
                 |> Option.bind (fun conformance -> conformance.MethodBindings |> List.tryFind (_.Slot >> (=) slot))
                 |> Option.bind (fun binding ->
                     context.Calls.FunctionAt binding.Target
-                    |> Option.map _.ResultType
+                    |> Option.map (fun member' -> member'.Parameters |> List.map _.Type, member'.ResultType)
                     |> Option.orElseWith (fun () ->
-                        Map.tryFind binding.Target context.Calls.Imports |> Option.map _.ResultType))
-                |> Option.defaultValue method'.ResultType
+                        Map.tryFind binding.Target context.Calls.Imports
+                        |> Option.map (fun imported -> imported.ParameterTypes, imported.ResultType)))
+
+            let resultType =
+                memberTypes |> Option.map snd |> Option.defaultValue method'.ResultType
+
+            // BA11 (T4.1): an undescribed slot reads at the conformance as its admission
+            // reads it (BorrowClassifier.instantiatedSlotReading).
+            let relations =
+                match relations, memberTypes with
+                | Some relations, Some(parameterTypes, memberResult) when
+                    parameterTypes.Length = method'.ParameterModes.Length
+                    ->
+                    Some(
+                        context.Calls.SlotRelations
+                            method'.HasReceiver
+                            method'.ParameterModes
+                            parameterTypes
+                            memberResult
+                            relations
+                    )
+                | relations, _ -> relations
 
             relations
             |> Option.map (fun relations ->
@@ -234,8 +255,19 @@ module internal BorrowCalls =
                 | BackedBy({ Root = ResultRoot }, _)
                 | InvalidatedBy({ Root = ResultRoot }, _)
                 | RetainedUntil({ Root = ResultRoot }, _)
-                | GenerationBound({ Root = ResultRoot }, _) -> true
-                | _ -> false)
+                | GenerationBound({ Root = ResultRoot }, _)
+                | PriorBackedBy({ Root = ResultRoot }, _) -> true
+                | Owned _
+                | SharedBorrow _
+                | ExclusiveBorrow _
+                | BackedBy _
+                | InvalidatedBy _
+                | RetainedUntil _
+                | GenerationBound _
+                | PriorBackedBy _
+                | Disjoint _
+                | NoSuspendWhileLive _
+                | CrossingRequirement _ -> false)
 
         let sources =
             arguments
@@ -547,6 +579,9 @@ module internal BorrowCalls =
 
     /// The physical referent of an evaluated view operand. Nested views retain
     /// their authenticated projections; unresolved operands remain unnameable.
+    /// A place-preserving wrapper (a read through the view, a pass) over a nested
+    /// compiler-known view (`r.Get().AsSpan()` reads the List through Box.Get's view)
+    /// names that view's referent, as the place algebra does for a stored view.
     let internal compilerKnownOperandPlace definitions directPlace affineValue value =
         let rec source depth (value: MirValue) =
             if depth >= QueryLimits.defaults.MaxDepth then
@@ -554,10 +589,54 @@ module internal BorrowCalls =
             else
                 directPlace [] value
                 |> Option.orElseWith (fun () ->
-                    compilerKnownLoan definitions value
-                    |> Option.bind (fun (operand, _, _) ->
+                    match compilerKnownLoan definitions value with
+                    | Some(operand, _, _) ->
                         source (depth + 1) operand
-                        |> Option.map (compilerKnownLoanSource affineValue value)))
+                        |> Option.map (compilerKnownLoanSource affineValue value)
+                    | None ->
+                        match value.Kind with
+                        | MirUnary(operation, nested) ->
+                            if (MirOperation.unaryClassification operation).PreservesPlace then
+                                source (depth + 1) nested
+                            else
+                                None
+                        | MirPass(_, _, _, _, nested)
+                        | MirTransfer(_, _, nested) -> source (depth + 1) nested
+                        // Any other form is no place-preserving wrapper: unnameable here.
+                        | MirConstantParameter _
+                        | MirScalarConstantRecipe _
+                        | MirInt32Constant _
+                        | MirFloatConstant _
+                        | MirInt64Constant _
+                        | MirUnsignedConstant _
+                        | MirStringConstant _
+                        | MirBooleanConstant _
+                        | MirUnitConstant
+                        | MirLoadLocal _
+                        | MirFunctionAddress _
+                        | MirInterfaceMethodAddress _
+                        | MirCall _
+                        | MirCallableCall _
+                        | MirClosedThunk _
+                        | MirInterfaceCall _
+                        | MirOpaquePack _
+                        | MirErasedPack _
+                        | MirBinary _
+                        | MirAtomicOperation _
+                        | MirIntegerNamed _
+                        | MirFloatOperation _
+                        | MirStructuredCallbackScope _
+                        | MirProduct _
+                        | MirFixedArrayValue _
+                        | MirFixedArrayRepeat _
+                        | MirField _
+                        | MirSumCase _
+                        | MirCaseTest _
+                        | MirCasePayload _
+                        | MirInvokeSuccess _
+                        | MirInvokeFailure _
+                        | MirAwait _
+                        | MirScratchAllocator _ -> None)
 
         source 0 value
 
@@ -581,6 +660,15 @@ module internal BorrowCalls =
                 boundaryArgument signature arguments source
                 |> Option.map (fun argument -> target, source, argument)
             | _ -> None)
+
+    /// FN2: the token arguments whose referent's payload at the call a call's result is,
+    /// each with the result path and the token's parameter place. No loan of the token
+    /// is involved: consumers follow the payload the referent held before the call.
+    let internal resultPriorPayloads ((signature: BoundarySignature), _, relations, _, arguments: MirValue list) =
+        RelationDescriptor.priorPayloads relations
+        |> List.choose (fun (target, source) ->
+            boundaryArgument signature arguments source
+            |> Option.map (fun argument -> target, source, argument))
 
     /// C33: the arguments in whose allocations a call's result lives without
     /// transferring them: the non-transfer `BackedBy` sources of its result paths
@@ -1057,11 +1145,15 @@ module internal BorrowCalls =
     /// Whether a call's facts describe its result: owned, lending or transferring (BA1).
     /// A described result carries no argument's loans beyond what the facts name.
     let describesResult call =
-        ownsResult call || borrowsResult call || not (resultTransfers call).IsEmpty
+        ownsResult call
+        || borrowsResult call
+        || not (resultTransfers call).IsEmpty
+        || not (resultPriorPayloads call).IsEmpty
 
 
-    /// The calls one program point makes and the (target, source) retention pairs each
-    /// one's contract states (CARRIED-LOAN-CONTAINERS-001): an instruction's direct calls,
+    /// The calls one program point makes, the (target, source) retention pairs each
+    /// one's contract states (CARRIED-LOAN-CONTAINERS-001) and the access summary the call
+    /// applies (appliedAccessSummary; None for a container mutator): an instruction's direct calls,
     /// or a terminator's call or container mutator (MirFacts.mutatorRetention). The pairs
     /// are RelationDescriptor.retentions (stated, inferred, or a mutator's); a foreign or
     /// runtime-link import, which no verification covers, keeps every Take and Look
@@ -1082,20 +1174,23 @@ module internal BorrowCalls =
             | ValueCall.InvokedCall _
             | ValueCall.NotACall -> false
 
-        let retained unverifiedCall (signature: BoundarySignature, relations, arguments: MirValue list) =
+        let retained
+            unverifiedCall
+            (signature: BoundarySignature, relations, summary: AccessSummary option, arguments: MirValue list)
+            =
             let pairs =
                 match RelationDescriptor.retentions signature relations with
                 | [] when unverifiedCall -> BoundarySignature.conservativeRetentions signature
                 | pairs -> pairs
 
-            signature, pairs, arguments
+            signature, pairs, summary, arguments
 
         match instruction with
         | Some _ ->
             [ for value in roots |> List.collect values do
                   match directCall boundary value with
-                  | Some(signature, _, relations, _, arguments) ->
-                      yield retained (unverifiedValue value) (signature, relations, arguments)
+                  | Some(signature, _, relations, summary, arguments) ->
+                      yield retained (unverifiedValue value) (signature, relations, summary, arguments)
                   | None -> () ]
         | None ->
             let unverifiedCall =
@@ -1110,14 +1205,18 @@ module internal BorrowCalls =
             // (`1 + Put(change h, s)` sequences Put inside the checked addition): their
             // retentions hold wherever the result is consumed (BP-R199).
             (terminatorCall boundary terminator
-             |> Option.map (fun (signature, _, relations, _, arguments) -> signature, relations, arguments)
-             |> Option.orElse (MirFacts.mutatorRetention terminator)
+             |> Option.map (fun (signature, _, relations, summary, arguments) ->
+                 signature, relations, summary, arguments)
+             |> Option.orElse (
+                 MirFacts.mutatorRetention terminator
+                 |> Option.map (fun (signature, relations, arguments) -> signature, relations, None, arguments)
+             )
              |> Option.map (retained unverifiedCall)
              |> Option.toList)
             @ [ for value in roots |> List.collect values do
                     match directCall boundary value with
-                    | Some(signature, _, relations, _, arguments) ->
-                        yield retained (unverifiedValue value) (signature, relations, arguments)
+                    | Some(signature, _, relations, summary, arguments) ->
+                        yield retained (unverifiedValue value) (signature, relations, summary, arguments)
                     | None -> () ]
 
     /// The place a retention's Change argument names: its own place (`ownPlace`: the
@@ -1178,7 +1277,8 @@ module internal BorrowCalls =
             | BackedBy({ Root = ResultRoot }, _)
             | InvalidatedBy({ Root = ResultRoot }, _)
             | RetainedUntil({ Root = ResultRoot }, _)
-            | GenerationBound({ Root = ResultRoot }, _) -> false
+            | GenerationBound({ Root = ResultRoot }, _)
+            | PriorBackedBy({ Root = ResultRoot }, _) -> false
             | InvalidatedBy(target, event) when target = eventPlace event -> false
             // Retention into a Change input: callRetentions reads it.
             | BackedBy _ as relation when RelationDescriptor.isRetention relation -> false
@@ -1187,5 +1287,6 @@ module internal BorrowCalls =
             | BackedBy _
             | InvalidatedBy _
             | RetainedUntil _
-            | GenerationBound _ -> true
+            | GenerationBound _
+            | PriorBackedBy _ -> true
             | _ -> false)

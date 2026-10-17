@@ -1,0 +1,15 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM202 @ 15:113
+// BORROW-PRECISION-001 T4.3 boundary-join gate (FN3 stage 1; record
+// roadmap/assessments/borrow-precision-001/joins-gate.md): B0 UNDER twin: under B0 s is loaned
+// exclusively, so reading o.Y while the value lives must be SEM202 (today SEM351).
+// FN3 stage 2 implemented (BORROW-PRECISION-001 T4.4, BP-R114): rejected, SEM202 (was SEM351 @ 13:47).
+module Main;
+func Byte(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+struct Two { X: [u8; 2]; Y: [u8; 2]; }
+func All(change t: Two): MutableSpan[u8] [relation result = .ExclusiveFrom(t)] { return t.Y.AsMutableSpan(); }
+view struct Pair { A: Option[Span[u8]]; B: Option[MutableSpan[u8]]; }
+opaque P: Pair;
+func Make(change s: Two, c: bool): P { if c { return P { Value: Pair { A: Option[Span[u8]].Some(s.X.AsSpan()), B: Option[MutableSpan[u8]].None } }; } return P { Value: Pair { A: Option[Span[u8]].None, B: Option[MutableSpan[u8]].Some(All(change s)) } }; }
+export func Main(): i32 { var o = Two { X: [42; 2], Y: [1; 2] }; let p = Make(change o, true); let k = i32.From(o.Y[0]); return k - 1 + match p.Value.A { .Some(a) => i32.From(Byte(a)), .None => 0, }; }

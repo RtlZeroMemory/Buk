@@ -1,0 +1,20 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM351
+// v11 source-free unsafe twin: the call result keeps the allocation backing of a Shared that lives
+// in a scratch region, and leaves the region.
+module Main;
+import Lib.{State, Resource, Resources};
+func First(in storage: Allocator): Resource fails AllocError
+{
+    scratch 256 as temp
+    {
+        use state = try Shared[State].Create(State { Value: 40 }, in: temp);
+        use source = Resources.Create(take state.Retain());
+        return source.One();
+    }
+}
+export func Main(in storage: Allocator): i32
+{
+    use item = First() catch { _ => trap, };
+    return 42;
+}

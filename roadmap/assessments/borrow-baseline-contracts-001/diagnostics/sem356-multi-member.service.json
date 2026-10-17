@@ -17,7 +17,8 @@
       "related": [
         {
           "start": 205,
-          "length": 59
+          "length": 59,
+          "label": "the supplied implementation\u0027s contract is declared here"
         }
       ],
       "notes": [

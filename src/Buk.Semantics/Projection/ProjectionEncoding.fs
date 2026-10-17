@@ -331,6 +331,10 @@ module internal ProjectionCodec =
                 parsePlace place
                 |> Result.bind (fun place ->
                     parsePlace source |> Result.map (fun source -> GenerationBound(place, source)))
+            | [| "prior"; place; source |] ->
+                parsePlace place
+                |> Result.bind (fun place ->
+                    parsePlace source |> Result.map (fun source -> PriorBackedBy(place, source)))
             | [| "disjoint"; left; right |] ->
                 parsePlace left
                 |> Result.bind (fun left -> parsePlace right |> Result.map (fun right -> Disjoint(left, right)))
@@ -420,6 +424,7 @@ module internal ProjectionCodec =
         | EnvironmentDischargedContract key -> "e:" + StableKey.value key
         | CommittedContract key -> "c:" + StableKey.value key
         | InvokedContract key -> "i:" + StableKey.value key
+        | ReclaimedContract key -> "k:" + StableKey.value key
 
     /// The canonical order of take-failure dispositions (decision ID1b): parameters by index and
     /// each parameter's dispositions by their stable-key spelling, never by a dense semantic ID.
@@ -1323,6 +1328,7 @@ module internal ProjectionCodec =
                                         | 'e' -> Ok(EnvironmentDischargedContract key)
                                         | 'c' -> Ok(CommittedContract key)
                                         | 'i' -> Ok(InvokedContract key)
+                                        | 'k' -> Ok(ReclaimedContract key)
                                         | _ -> invalid ())
                                 | _ -> invalid ())
                             >> collect
@@ -2630,6 +2636,7 @@ module internal ProjectionCodec =
                                         | 'e' -> Ok(EnvironmentDischargedContract key)
                                         | 'c' -> Ok(CommittedContract key)
                                         | 'i' -> Ok(InvokedContract key)
+                                        | 'k' -> Ok(ReclaimedContract key)
                                         | _ -> Error(Malformed "BKI154 invalid take-failure disposition"))
                                 | _ -> Error(Malformed "BKI154 invalid take-failure disposition"))
                             >> collect

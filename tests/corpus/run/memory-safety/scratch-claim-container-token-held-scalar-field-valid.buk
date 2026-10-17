@@ -1,0 +1,22 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// CLOSEOUT-C: a Take aggregate holding a token beside a scalar; the callee stores a capture-free
+// closure through the token: admitted (the sibling scalar carries nothing).
+module Main;
+type Work = func(): i32;
+struct H { W: Work; }
+struct VF { V: MutView[H]; F: i32; }
+func Mv(take vh: VF) { match vh { VF { V: v, F: f } => v.Set(H { W: || 42 }), }; return; }
+export func Main(): i32
+{
+    var arr: [H; 1] = [H { W: || 0 }];
+    {
+        let x = 42;
+        var m = arr.AsMutableSpan();
+        let v = match m.GetMutChecked(0) { .Some(p) => p, .None => trap, };
+        Mv(take VF { V: v, F: x });
+    }
+    let w = arr[0].W;
+    return w();
+}

@@ -1,6 +1,7 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM351 @ 66:24
+// expect-error: SEM351 @ 84:9
+// Decision CRS1: the callee may retain the Change input's allocation backing, so the escape is caught where the scratch-backed value leaves its region in the caller (PastScratchRegion).
 // C33 probe c3: the hand-written collect loop. Step moves the claim Next retained from its Change
 // receiver into its other Change input (BA8 callee escape). Before the fix the program ran and
 // crashed natively (0xC0000005) reading the freed scratch claim.

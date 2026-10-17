@@ -1,0 +1,17 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM202 @ 16:33
+// BORROW-PRECISION-001 T4.3 boundary-join gate (FN3 stage 1; record
+// roadmap/assessments/borrow-precision-001/joins-gate.md): B0 overlap direction ABOVE (rev-method
+// r2-b0-above): a Look source on o.T and a Change source on o.T.Y on one opaque path. SEM351
+// today; it stays rejected under B0 (irreducible, SEM410).
+// FN3 stage 2 implemented (BORROW-PRECISION-001 T4.4, BP-R114): rejected, SEM410 (was SEM351 @ 15:33). B0-above (BP-R167): the reading is now exclusive from o.T, which exposes the producer error the SEM410 masked: G states a borrow of the whole o.T, live while o.T.Y is borrowed mutably (SEM202).
+module Main;
+func Byte(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+view struct Pair { A: Span[u8]; B: MutableSpan[u8]; }
+opaque P: Pair;
+struct Two { X: [u8; 2]; Y: [u8; 2]; }
+struct Outer { T: Two; U: [u8; 2]; }
+func G(t: Two): Span[u8] [borrows(result, t), backed_by(result, t)] { return t.X.AsSpan(); }
+func Make(change o: Outer): P { return P { Value: Pair { A: G(o.T), B: o.T.Y.AsMutableSpan() } }; }
+export func Main(): i32 { var o = Outer { T: Two { X: [42; 2], Y: [1; 2] }, U: [1; 2] }; let p = Make(change o); return i32.From(Byte(p.Value.A)); }

@@ -124,7 +124,7 @@ module internal FactProducerGateAllowlist =
               "returnedPlaces", 1, fallsBack
               "scanLocalBacking", 4, all [ byOther; delegates; typeGuarded ]
               "authenticateExits", 1, absent
-              "callerOrigins", 1, absent ]
+              "callerOriginsOf", 1, absent ]
         @ inFile
             (mir "BorrowForwarding")
             [ "forwardStores/readPoint", 1, fallsBack
@@ -152,6 +152,7 @@ module internal FactProducerGateAllowlist =
               "partitionNext/remainingCarrier", 1, absent
               "issuePartitionLoans", 3, absent
               "issueCompilerKnownLoans", 1, absent
+              "retainedOwner", 1, keeps
               "issueCallResultLoans/initialized", 1, absent
               "issueStoredLoansWith", 3, all [ byOther; absent ]
               "collectLoans", 1, absent
@@ -162,7 +163,8 @@ module internal FactProducerGateAllowlist =
               "isStoredPlace", 1, selects ]
         @ inFile
             (mir "BorrowRecovery")
-            [ "graphEnvironments", 1, absent
+            [ "priorPayloadArguments", 1, selects
+              "graphEnvironments", 1, absent
               "graphEnvironments/capturedEnvironments", 1, delegates
               "changedCapturePlaces", 1, absent
               "containsCallableCall", 1, delegates
@@ -206,7 +208,11 @@ module internal FactProducerGateAllowlist =
               "boundaryFunctions/mutableLocals", 1, selects ]
         @ inFile
             (mir "MirRelationInference")
-            [ "changeWriteFlowsWith/passed", 1, fallsBack
+            [ "inferFrom/tokenLocal", 1, selects
+              "inferFrom/priorPayloadToken", 1, selects
+              "inferFrom/priorPayloadTokens/count", 1, selects
+              "inferFrom/priorPayloadTokens/stored", 1, selects
+              "changeWriteFlowsWith/passed", 1, fallsBack
               "elementRootOf/elementRoots/unwrapped", 1, fallsBack
               "inferFrom/allocationFactsAt", 1, delegates
               "inferFrom/payloadObservation", 1, selects
@@ -216,7 +222,7 @@ module internal FactProducerGateAllowlist =
               "mayChangeLocal", 2, selects
               "elementRootOf/elementRoots", 2, absent
               "storageView", 1, absent
-              "inferFrom/originMode/derived", 2, fallsBack
+              "inferFrom/derivedMode", 2, fallsBack
               "inferRetentions/wholeStores", 1, selects
               "flowInsensitiveRetentionInputs/inputs", 1, delegates
               "inferFrom/copiedRawDescriptor/projected", 1, absent
@@ -234,8 +240,10 @@ module internal FactProducerGateAllowlist =
               "inferFrom/replacingParameter", 1, selects
               "inferFrom/replacingParameter/count", 1, delegates
               "inferFrom/replacingParameter/moved", 1, selects
-              "inferFrom/typeParameterReplaceResult", 1, selects
-              "inferFrom/typeParameterReplaceResult/replaced", 1, fallsBack ]
+              // BP-R201: the structural every-return reading the scheduler and inference share.
+              "everyReturnReaches/returned", 1, selects
+              "everyReturnReaches/definitions", 1, selects
+              "everyReturnReaches/reaches", 1, fallsBack ]
         @ inFile
             (mir "MirSummaryScheduler")
             [ "mutableLocals", 1, selects
@@ -336,40 +344,40 @@ module internal FactProducerGateAllowlist =
               "ownershipArguments/retiringOwner", 1, fallsBack
               "ownershipArguments", 5, all [ byOther; accepts; rejects ]
               "ownership", 3, all [ byOther; accepts ]
-              "verifyFunction/validStorageDischarge/discharge", 1, fallsBack
-              "verifyFunction/validStorageDischarge", 1, delegates
-              "verifyFunction/suspendPoints", 1, selects
-              "verifyFunction/provenanceTypes", 1, selects
-              "verifyFunction/containsLoad", 1, leaves
-              "verifyFunction/validOwnedLocal/stores", 1, selects
-              "verifyFunction/validProvenanceInstruction", 5, all [ rejects; byOther; accepts ]
-              "verifyFunction/validCleanupValue", 1, rejects
-              "verifyFunction/validExpandedCleanupInstruction", 5, rejects
-              "verifyFunction/panicContinuation", 1, delegates
-              "verifyFunction/resolvedByCopyOnlyCase", 1, rejects // the owner stays unresolved and is reported
-              "verifyFunction/hasUnauthenticatedPanicCall", 1, delegates
-              "verifyFunction/hasUncheckedOperation", 1, leaves
-              "verifyFunction/verifyFormWithMode/invalidDispatch", 1, accepts
-              "verifyFunction/verifyInvokeArguments", 2, all [ absent; rejects ]
-              "verifyFunction/usesLocal", 1, leaves
-              "verifyFunction/validInitialization", 3, all [ byOther; rejects ]
-              "verifyFunction/verifyStorageCreate/callback/captureModes", 1, absent
-              "verifyFunction/verifyStorageCreate", 1, rejects
-              "verifyFunction/verifyStorageCreate/verifiedCaptures", 1, rejects
-              "verifyFunction/simulate/claimInvokeOwners/consumesLeft", 1, absent
-              "verifyFunction/simulate/claimInvokeOwners", 1, delegates
-              "verifyFunction/simulate/rootLocal", 1, absent
-              "verifyFunction/simulate/changedRoots", 1, leaves
-              "verifyFunction/simulate/factsAfterChanges/mayChangeEnvironment", 1, delegates
-              "verifyFunction/simulate/dependsOnCasePayload", 1, absent
-              "verifyFunction/simulate/dependsOnOtherCasePayload", 1, absent
-              "verifyFunction/simulate/validAggregateRetirement/authenticatedProjection", 1, rejects
-              "verifyFunction/simulate/checkInstruction", 4, all [ absent; rejects ]
-              "verifyFunction/simulate/checkInstruction/inheritedFacts", 1, absent
+              "verifyWellFormed/validStorageDischarge/discharge", 1, fallsBack
+              "verifyWellFormed/validStorageDischarge", 1, delegates
+              "verifyWellFormed/suspendPoints", 1, selects
+              "verifyWellFormed/provenanceTypes", 1, selects
+              "verifyWellFormed/containsLoad", 1, leaves
+              "verifyWellFormed/validOwnedLocal/stores", 1, selects
+              "verifyWellFormed/validProvenanceInstruction", 5, all [ rejects; byOther; accepts ]
+              "verifyWellFormed/validCleanupValue", 1, rejects
+              "verifyWellFormed/validExpandedCleanupInstruction", 5, rejects
+              "verifyWellFormed/panicContinuation", 1, delegates
+              "verifyWellFormed/resolvedByCopyOnlyCase", 1, rejects // the owner stays unresolved and is reported
+              "verifyWellFormed/hasUnauthenticatedPanicCall", 1, delegates
+              "verifyWellFormed/hasUncheckedOperation", 1, leaves
+              "verifyWellFormed/verifyFormWithMode/invalidDispatch", 1, accepts
+              "verifyWellFormed/verifyInvokeArguments", 2, all [ absent; rejects ]
+              "verifyWellFormed/usesLocal", 1, leaves
+              "verifyWellFormed/validInitialization", 3, all [ byOther; rejects ]
+              "verifyWellFormed/verifyStorageCreate/callback/captureModes", 1, absent
+              "verifyWellFormed/verifyStorageCreate", 1, rejects
+              "verifyWellFormed/verifyStorageCreate/verifiedCaptures", 1, rejects
+              "verifyWellFormed/simulate/claimInvokeOwners/consumesLeft", 1, absent
+              "verifyWellFormed/simulate/claimInvokeOwners", 1, delegates
+              "verifyWellFormed/simulate/rootLocal", 1, absent
+              "verifyWellFormed/simulate/changedRoots", 1, leaves
+              "verifyWellFormed/simulate/factsAfterChanges/mayChangeEnvironment", 1, delegates
+              "verifyWellFormed/simulate/dependsOnCasePayload", 1, absent
+              "verifyWellFormed/simulate/dependsOnOtherCasePayload", 1, absent
+              "verifyWellFormed/simulate/validAggregateRetirement/authenticatedProjection", 1, rejects
+              "verifyWellFormed/simulate/checkInstruction", 4, all [ absent; rejects ]
+              "verifyWellFormed/simulate/checkInstruction/inheritedFacts", 1, absent
               "outgoingOwnership", 1, accepts
-              "verifyFunction/simulate/verifyControlledExit", 1, rejects
-              "verifyFunction/simulate/checkTerminator", 5, all [ absent; fallsBack; rejects ]
-              "verifyFunction/simulate/checkTerminator/passed", 2, fallsBack ]
+              "verifyWellFormed/simulate/verifyControlledExit", 1, rejects
+              "verifyWellFormed/simulate/checkTerminator", 5, all [ absent; fallsBack; rejects ]
+              "verifyWellFormed/simulate/checkTerminator/passed", 2, fallsBack ]
         @ inFile
             (binding "FunctionSummaries")
             [ "summaryCalls", 2, leaves
@@ -390,7 +398,7 @@ module internal FactProducerGateAllowlist =
               "unprovenEmptyCaseUpdates/effects", 1, delegates
               "unprovenEmptyCaseUpdates/refine", 1, delegates
               "freshProjection/root", 1, rejects
-              "placeRoot", 1, absent
+              "placeRootNamed", 1, absent
               "throughIndex", 1, absent
               "expressionCalls/own", 1, selects
               "statementCalls/own", 1, selects
@@ -446,8 +454,7 @@ module internal FactProducerGateAllowlist =
             [ "emptyCasePlace", 1, absent
               "verifyEmptyCaseUpdatesWithFacts/effects", 1, delegates
               "verifyEmptyCaseUpdatesWithFacts/refine", 1, delegates
-              "verifyEmptyCaseUpdatesWithFacts/sequence/next/storedType", 1, fallsBack
-              "verifyEmptyCaseUpdatesWithFacts/sequence/next", 1, accepts
+              "emptyCaseFieldUpdate/storedType", 1, fallsBack
               "constructedCase", 1, failSafe
               "hasCapturedExit", 1, absent
               "ownershipExpressionWithFacts/propagates", 1, absent
@@ -704,21 +711,24 @@ module internal FactProducerGateAllowlist =
         oversizedIn (mir "MirModel") [ "classifyUnary"; "binaryClassification"; "unaryEffect" ]
         @ oversizedIn
             (mir "MirRelationInference")
-            [ "inferFrom"; "inferFrom/factsComposite"; "inferFrom/sourceFactsComposite" ]
+            [ "inferFrom"
+              "inferFrom/factsComposite"
+              "inferFrom/sourceFactsComposite"
+              "inferFrom/priorPayloadTokens" ]
         @ oversizedIn
             (mir "MirSummaryScheduler")
             [ "witnessedAccesses"; "produceWithBudgetAndWork"; "refinementViolations" ]
         @ oversizedIn
             (mir "MirFlowVerification")
-            [ "verifyFunction"
-              "verifyFunction/invokeValues"
-              "verifyFunction/verifyFormWithMode"
-              "verifyFunction/verifyStorageCreate"
-              "verifyFunction/simulate"
-              "verifyFunction/simulate/checkInstruction"
-              "verifyFunction/simulate/checkInstruction/aggregateStoreAuthority"
-              "verifyFunction/simulate/verifyControlledExit"
-              "verifyFunction/simulate/checkTerminator" ]
+            [ "verifyWellFormed"
+              "verifyWellFormed/invokeValues"
+              "verifyWellFormed/verifyFormWithMode"
+              "verifyWellFormed/verifyStorageCreate"
+              "verifyWellFormed/simulate"
+              "verifyWellFormed/simulate/checkInstruction"
+              "verifyWellFormed/simulate/checkInstruction/aggregateStoreAuthority"
+              "verifyWellFormed/simulate/verifyControlledExit"
+              "verifyWellFormed/simulate/checkTerminator" ]
         @ oversizedIn (binding "FunctionSummaries") [ "bodyEffectFactsCore/expressionFacts"; "analyzeTake" ]
         @ oversizedIn
             (binding "BodyBinding")
@@ -759,8 +769,7 @@ module internal FactProducerGateAllowlist =
         @ oversizedIn (hir "HirModel") [ "unaryEffect" ]
         @ oversizedIn
             (hir "HirOwnershipVerification")
-            [ "verifyEmptyCaseUpdatesWithFacts/sequence"
-              "ownershipExpressionCoreWithFacts"
+            [ "ownershipExpressionCoreWithFacts"
               "verifyCleanupExpressionCoreWithFacts"
               "verifyCleanupStatementsWithFacts/next"
               "verifyOwnershipStatementsWithFacts"

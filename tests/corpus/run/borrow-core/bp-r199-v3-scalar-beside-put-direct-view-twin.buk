@@ -14,10 +14,10 @@ export func Main(): i32
 {
     let keep = Cell { Value: 1 };
     var h = Holder { Slot: See(keep) };
-        let c = Cell { Value: 7 };
-        let d = Cell { Value: 35 };
-        let a = See(c);
-        let b = See(d);
-        let y = A0M0(a, b, 1).Value + Put(change h, b);
+    let c = Cell { Value: 7 };
+    let d = Cell { Value: 35 };
+    let a = See(c);
+    let b = See(d);
+    let y = A0M0(a, b, 1).Value + Put(change h, b);
     return h.Slot.Value;
 }

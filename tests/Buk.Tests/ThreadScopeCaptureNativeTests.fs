@@ -44,9 +44,9 @@ type ThreadScopeCaptureNativeTests() =
         // A closure that spawns on a scope it captured (not received as a Scope body) is
         // SEM351 since G1b, fail-closed even when the borrowed place outlives the join
         // (backlog-borrow-fix-g1b; g1b/rv-lost-apply-closure-run-local).
-        | Error(Buk.Compiler.UserDiagnostics diagnostics) when admitted ->
+        | Error(Helpers.Diagnosed diagnostics) when admitted ->
             Assert.Contains(diagnostics, fun value -> value.Id = "SEM351")
-        | Error(Buk.Compiler.UserDiagnostics diagnostics) when not admitted ->
+        | Error(Helpers.Diagnosed diagnostics) when not admitted ->
             Assert.Contains(diagnostics, fun value -> value.Id = "SEM202")
         | result -> failwithf "unexpected scoped receiver capture result: %A" result
 

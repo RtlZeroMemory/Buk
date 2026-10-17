@@ -1,7 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202 @ 12:5
-// expect-error: SEM202 @ 13:24
+// expect-error: SEM202 @ 11:5
 // RR-07 respelling: a closure that holds a Change capture of the reserved place is called by a later argument.
 module Main;
 func Call(change f: scoped func change()): u8 { f(); return 0; }

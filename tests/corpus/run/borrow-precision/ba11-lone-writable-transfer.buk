@@ -1,0 +1,17 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// BA11 (T4.1): a lone writable transfer reads as backed_by(result, m) with m's own
+// exclusive authority carried into the result.
+module Main;
+interface Pass { func Hand(take m: MutableSpan[u8]): MutableSpan[u8]; }
+struct Impl { N: u8; }
+conform Impl to Pass { func Hand(take m: MutableSpan[u8]): MutableSpan[u8] { return m; } }
+func Through[P](take m: MutableSpan[u8]): MutableSpan[u8] requires P: Pass { return P.Hand(take m); }
+export func Main(): i32
+{
+    var a: [u8; 2] = [1; 2];
+    var m = Through[Impl](take a.AsMutableSpan());
+    m[0] = 42;
+    return i32.From(a[0]);
+}

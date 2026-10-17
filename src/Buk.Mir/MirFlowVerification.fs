@@ -550,26 +550,8 @@ module internal MirFlowVerification =
             | MirTransfer(false, None, { Kind = MirLoadLocal local }) -> retireOwnedLocal context nextAvailable local
             | _ -> Ok nextAvailable)
 
-    // A value no producer can build: a missing nested value or a string constant without its
-    // payload (Unchecked.defaultof, forged MIR). Every later pass hashes and compares values
-    // structurally (the borrow recovery's walk memo among them), which would throw on it, so
-    // the body is rejected with the value verifier's MIR006 before any of them runs (ruling
-    // BP-R93).
-    let private malformedValues (function': MirFunction) =
-        let rec malformed (value: MirValue) =
-            obj.ReferenceEquals(value, null)
-            || obj.ReferenceEquals(value.Kind, null)
-            || not (MirValue.payloadPresent value)
-            || (MirValue.children value |> List.exists malformed)
-
-        function'.Blocks
-        |> List.exists (fun block ->
-            (block.Instructions
-             |> List.exists (MirInstruction.values >> List.exists malformed))
-            || (block.Terminator
-                |> Option.exists (MirTerminator.values >> List.exists malformed)))
-
-    let verifyFunction checkWork (context: MirFunctionVerificationFacts) (function': MirFunction) =
+    // The verification of a body whose values are all present (MirValueVerification.malformedFunction).
+    let private verifyWellFormed checkWork (context: MirFunctionVerificationFacts) (function': MirFunction) =
         let typeFacts = context.Types
         let callFacts = context.Calls
         let builtins = typeFacts.Builtins
@@ -962,9 +944,7 @@ module internal MirFlowVerification =
                 (fst (context.StructureFor function').SourceObservations.Value)
                 function'
 
-        if malformedValues function' then
-            Error(InvariantViolation "MIR006 malformed value: a missing value or a string constant without its payload")
-        elif not validAsyncPhase then
+        if not validAsyncPhase then
             Error(InvariantViolation "MIR051 invalid async phase metadata")
         elif rawProvenance |> Result.isError then
             rawProvenance
@@ -1924,13 +1904,24 @@ module internal MirFlowVerification =
                             && not (dependsOnOtherCasePayload receiver caseId factReceiver))
                         |> Set.add (receiver, caseId)
 
+                    // The false edge excludes the tested case; of a two-case union it proves the
+                    // other case (OwnershipObligations.emptyCaseComplement, the rule SEM203 and
+                    // HIR044 apply to the same `is` test, EMPTY-CASE-EVIDENCE-001).
                     let factsWhenCaseFalse facts receiver caseId =
-                        facts
-                        |> Set.filter (fun (factReceiver, factCase) ->
-                            not (
-                                (factReceiver = receiver && factCase = caseId)
-                                || dependsOnCasePayload receiver caseId factReceiver
-                            ))
+                        let excluded =
+                            facts
+                            |> Set.filter (fun (factReceiver, factCase) ->
+                                not (
+                                    (factReceiver = receiver && factCase = caseId)
+                                    || dependsOnCasePayload receiver caseId factReceiver
+                                ))
+
+                        Map.tryFind receiver.Type typeDefinitions
+                        |> Option.filter (fun definition -> definition.Kind = MirUnion)
+                        |> Option.bind (fun definition ->
+                            OwnershipObligations.emptyCaseComplement (definition.Cases |> List.map _.CaseId) caseId)
+                        |> Option.map (factsWhenCaseTrue excluded receiver)
+                        |> Option.defaultValue excluded
 
                     let validAggregateRetirement facts index local ownerType =
                         match aggregateRetirementShape block index local ownerType with
@@ -2594,20 +2585,27 @@ module internal MirFlowVerification =
 
                         // An owner in `available` but outside `excluded` (the block's
                         // protected owners) escapes the exit.
-                        let hasUnresolvedOwner facts failureEdge (available: Set<LocalId>) (excluded: Set<LocalId>) =
-                            validatingExits
-                            && not function'.IsCleanup
-                            && ((function'.Parameters
-                                 |> List.exists (fun parameter ->
-                                     parameter.Mode = Take
-                                     && (isMustDrop parameter.Type
-                                         || (failureEdge
-                                             && function'.FailureType.IsSome
-                                             && not (contextualCopy parameter.Type)))
-                                     && not (resolvedByCopyOnlyCase facts parameter.LocalId)
-                                     && available.Contains parameter.LocalId
-                                     && not (excluded.Contains parameter.LocalId)))
-                                || (firstUnresolvedOwner facts available excluded).IsSome)
+                        // The first owner an exit leaves unresolved: a Take parameter, then a
+                        // local owner. SEM352 names it (DIAG-003 item 11).
+                        let unresolvedOwner facts failureEdge (available: Set<LocalId>) (excluded: Set<LocalId>) =
+                            if validatingExits && not function'.IsCleanup then
+                                function'.Parameters
+                                |> List.tryFind (fun parameter ->
+                                    parameter.Mode = Take
+                                    && (isMustDrop parameter.Type
+                                        || (failureEdge
+                                            && function'.FailureType.IsSome
+                                            && not (contextualCopy parameter.Type)))
+                                    && not (resolvedByCopyOnlyCase facts parameter.LocalId)
+                                    && available.Contains parameter.LocalId
+                                    && not (excluded.Contains parameter.LocalId))
+                                |> Option.map _.LocalId
+                                |> Option.orElseWith (fun () -> firstUnresolvedOwner facts available excluded)
+                            else
+                                None
+
+                        let hasUnresolvedOwner facts failureEdge available excluded =
+                            (unresolvedOwner facts failureEdge available excluded).IsSome
 
                         match block.Terminator with
                         | Some(MirReturn value) when value.Type = function'.ResultType ->
@@ -2641,7 +2639,7 @@ module internal MirFlowVerification =
                                     { Rule = FallibleTakeOwnerEscape
                                       FunctionId = function'.FunctionId
                                       Location = Some(block.Id, block.Instructions.Length)
-                                      SourceLocal = None }
+                                      SourceLocal = unresolvedOwner facts true nextAvailable (protectedOwners block.Id) }
                                     "MIR057 fallible Take owner escapes failure"
                             | Ok(), Ok _ -> ()
                             | Error value, _
@@ -3650,6 +3648,15 @@ module internal MirFlowVerification =
                               Rules = Option.toList flowState.Rule }
                     )
                 | None, None -> Ok()
+
+    /// One body's verification. A body with a malformed value is rejected first, before any
+    /// binding of the verification reads a value's kind (MirValueVerification.malformedFunction,
+    /// ruling BP-R93).
+    let verifyFunction checkWork (context: MirFunctionVerificationFacts) (function': MirFunction) =
+        if MirValueVerification.malformedFunction function' then
+            Error(InvariantViolation MirValueVerification.malformedValueMessage)
+        else
+            verifyWellFormed checkWork context function'
 
     /// The fingerprint of the catalogs every SemanticGeneric function's verification reads besides its
     /// own slice: the body-free FlowEnvironment and the borrow environment. It forces the shared

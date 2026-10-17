@@ -1,0 +1,14 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 13:43
+// Ruling BP-R129 (census internal/look-holder-write-token-forward-MIR027, JOINS probe h3-visible):
+// a write token in a Look holder forwarded as the exclusive source of the result is a
+// shared downgrade, the body's SEM202, never MIR027 on the inferred relation.
+module Main;
+func Byte(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Head8(s: Span[u8]): i32 { return i32.From(Byte(s)); }
+struct Holder { M: MutableSpan[u8]; }
+view struct Pair { A: Span[u8]; B: Option[MutView[u8]]; }
+func Make(t: MutableSpan[u8], a: Span[u8]): Pair { return Pair { A: a, B: t.GetMutChecked(0) }; }
+func Wrap(h: Holder, a: Span[u8]): Pair { return Make(h.M, a); }
+export func Main(): i32 { var x: [u8; 2] = [42; 2]; var y: [u8; 2] = [1; 2]; let h = Holder { M: y.AsMutableSpan() }; let p = Wrap(h, x.AsSpan()); return Head8(p.A); }

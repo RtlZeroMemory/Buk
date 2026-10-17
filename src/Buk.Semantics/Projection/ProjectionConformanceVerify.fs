@@ -96,11 +96,10 @@ module internal ProjectionConformanceVerify =
     /// cannot place (an unbound parameter, a type constructor, an inline opaque, a builtin
     /// other than a scalar, a declaration re-entered under another substitution, or past the
     /// work budget) may hold a view: the transfer is then compared (fail-closed).
-    let private projectedHoldsNoView
+    let private projectedClassifier
         (byKey: Map<StableKey, DeclarationContract>)
         (applications: Map<StableKey, TypeApplicationContract>)
         (fixedArrays: Map<StableKey, FixedArrayContract>)
-        (root: StableKey)
         =
         let mutable work = 0
 
@@ -262,17 +261,17 @@ module internal ProjectionConformanceVerify =
                         declaration substitutions type'
                     | _ -> unknown
 
-        let mayHoldView =
-            BorrowClassifier.mayHoldViewOver
-                (fun (substitutions, key) -> builtin (resolve substitutions key) = Some StringView)
-                (fun _ -> false)
-                (fun (substitutions, key) ->
-                    Map.tryFind (resolve substitutions key) fixedArrays
-                    |> Option.map (fun array ->
-                        (substitutions, array.ElementTypeKey), array.Length = KnownExtentContract 0UL))
-                describe
+        BorrowClassifier.createOver
+            (fun (substitutions, key) -> builtin (resolve substitutions key) = Some StringView)
+            (fun _ -> false)
+            (fun (substitutions, key) ->
+                Map.tryFind (resolve substitutions key) fixedArrays
+                |> Option.map (fun array ->
+                    (substitutions, array.ElementTypeKey), array.Length = KnownExtentContract 0UL))
+            describe
 
-        not (mayHoldView (Map.empty, root))
+    let private projectedHoldsNoView byKey applications fixedArrays (root: StableKey) =
+        (projectedClassifier byKey applications fixedArrays).HoldsNoView(Map.empty, root)
 
     let private verifyConformanceInContextCore (context: ConformanceVerificationContext) conformance =
         let relation = context.Relation
@@ -1218,12 +1217,26 @@ module internal ProjectionConformanceVerify =
                                     descriptor boundRelations
                                     |> Result.bind (fun actual ->
                                         // CONFREF1's one member rule, as P6 and the MIR verifier
-                                        // apply it (RelationDescriptor.refinesConformanceMember):
+                                        // apply it (RelationDescriptor.refinesConformanceSlot):
                                         // a Take input whose projected type holds no view carries
                                         // only allocation backing, so its transfer is not compared
                                         // (ruling B4); every other backing is compared.
+                                        // BA11 (T4.1): a slot that describes no result path is
+                                        // also met by its transfer reading at the conformance,
+                                        // over the member's projected types, as the source side and
+                                        // every caller read it (BorrowClassifier.instantiatedSlotReading).
+                                        let completed =
+                                            BorrowClassifier.instantiatedSlotReading
+                                                (projectedClassifier byKey applications fixedArrays)
+                                                bound.HasReceiver
+                                                (bound.Parameters |> List.map _.Mode)
+                                                (actualParameters
+                                                 |> List.map (fun parameter -> Map.empty, parameter.TypeKey))
+                                                (Map.empty, actualResult)
+                                                expected
+
                                         let relationsMatch =
-                                            RelationDescriptor.refinesConformanceMember
+                                            RelationDescriptor.refinesConformanceSlot
                                                 (BoundarySignature.create
                                                     bound.HasReceiver
                                                     None
@@ -1231,7 +1244,13 @@ module internal ProjectionConformanceVerify =
                                                 bound.HasReceiver
                                                 (actualParameters |> List.map _.TypeKey)
                                                 (projectedHoldsNoView byKey applications fixedArrays)
+                                                // A projected slot satisfies RE5, so its shared
+                                                // borrow of a writable place is always paired:
+                                                // the required exclusive partner witnesses
+                                                // writability for kind-for-kind refinement.
+                                                (fun _ -> false)
                                                 expected
+                                                completed
                                                 actual
                                         // An omitted slot ceiling remains unconstrained; once a
                                         // ceiling is published, the selected implementation may

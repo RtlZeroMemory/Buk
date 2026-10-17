@@ -1,0 +1,32 @@
+module Lib;
+
+export struct State { Value: i32; }
+
+@must_drop export struct Resource
+{
+    State: Shared[State];
+    @cleanup export func Close(take self) [noalloc, no_panic, no_trap]
+    {
+        self.State.Release();
+        return;
+    }
+}
+
+// BKI201 trigger: Resources has no @must_drop, yet its @cleanup method Finish is exported.
+export struct Resources
+{
+    State: Shared[State];
+    @cleanup export func Finish(take self) [noalloc, no_panic, no_trap]
+    {
+        self.State.Release();
+        return;
+    }
+    export func Create(take state: Shared[State]): Resources
+    {
+        return Resources { State: take state };
+    }
+    export func One(change self): Resource
+    {
+        return Resource { State: self.State.Retain() };
+    }
+}

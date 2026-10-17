@@ -1,8 +1,8 @@
 // corpus: fail
 // deps: Std.Kernel, Std.Memory
 // expect-error: SEM202 @ 14:5
-// BP-R199 main miscompile pin (rev-repairs-1 x4-nested-arith): a call sequenced inside a terminator operand (nested checked arithmetic)
-// retains its argument into a Change argument; the retention now holds whatever terminator consumes the result.
+// BP-R199 main miscompile pin (rev-repairs-1): `2 * (1 + Put(change h, l.AsSpan()))`: Put, sequenced inside nested checked arithmetic, retains the list span in h.
+// h still holds the span when the inner block frees l, so the block is SEM202 (main dropped the retention and read freed memory).
 module Main;
 struct Holder { Slot: Span[u32]; }
 func Put(change h: Holder, s: Span[u32]): i32 { h.Slot = s; return 0; }

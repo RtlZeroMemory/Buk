@@ -80,23 +80,27 @@ module internal SemanticOperations =
     open SemanticServices
 
     let semanticExplanationInSession subject (session: CompilerSession) =
+        // The borrow subject explains the build's own verification, whose witnesses name their
+        // member file, so it serves source dependencies and composite packages (ruling BP-R97 Q3).
         if not (SemanticExplanations.subjects.Contains subject) then
             Error(InfrastructureFailure $"SVC006 unknown explanation subject '{subject}'")
-        else if not session.Snapshot.Dependencies.IsEmpty then
+        else if subject <> "borrow" && not session.Snapshot.Dependencies.IsEmpty then
             Error(
                 InfrastructureFailure
                     "SVC007 source dependency explanation is not yet connected; use the authenticated source-free contract service"
             )
-        else if PackageSources.isComposite session.Snapshot.Sources then
+        else if subject <> "borrow" && PackageSources.isComposite session.Snapshot.Sources then
             Error(InfrastructureFailure "SVC017 semantic explanation currently requires a single-module package")
         else
             match session.Explain subject with
-            | Error(UserDiagnostics diagnostics) ->
+            | Error(UserDiagnostics diagnostics)
+            | Error(PackageDiagnostics(_, diagnostics)) ->
                 Ok(
                     SemanticExplanations.rejected
                         subject
                         (ContentHash.value session.Snapshot.Identity)
                         (PackageSources.primary session.Snapshot.Sources).Path
+                        (semanticDiagnosticIn session.Snapshot.Sources)
                         diagnostics
                 )
             | result -> result
@@ -407,6 +411,7 @@ module internal SemanticOperations =
                     + (Map.tryFind functionId functionNames |> Option.defaultValue "commit")
                     + ")"
                 | Invoked typeId -> $"Invoked({typeName typeId})"
+                | Reclaimed typeId -> $"Reclaimed({typeName typeId})"
 
             bound.Functions
             |> List.filter (fun function' ->
@@ -546,9 +551,10 @@ module internal SemanticOperations =
                               Diagnostics = diagnostics |> List.map (semanticDiagnosticIn sources)
                               Facts = []
                               Fixes =
-                                allocatorMigrationFixes fingerprint tree
-                                @ rejectedSourceFixes fingerprint sources tree diagnostics
-                                |> localized
+                                (allocatorMigrationFixes fingerprint tree
+                                 @ rejectedSourceFixes fingerprint sources tree diagnostics
+                                 |> localized)
+                                @ (diagnostics |> List.collect (diagnosticFixesIn sources))
                               Tests =
                                 if operation = "test" then
                                     [ { Name = "compile"
@@ -700,7 +706,10 @@ module internal SemanticOperations =
                                     fun candidate ->
                                         candidate.Hir()
                                         |> Result.bind (fun candidateHir ->
-                                            if Hir.dump originalHir <> Hir.dump candidateHir then
+                                            if
+                                                Hir.rangeInsensitiveFingerprint originalHir
+                                                <> Hir.rangeInsensitiveFingerprint candidateHir
+                                            then
                                                 Error(
                                                     InfrastructureFailure
                                                         "SVC011 repair equivalence is not proven by normalized verified HIR"
@@ -972,24 +981,6 @@ module internal SemanticOperations =
                 $"{function'.Symbol}\t{function'.Convention}\t{dependency}\t{parameters}\treturn:{function'.Return.Layout.CSize}/{function'.Return.Layout.CAlignment}:{passing function'.Return.Passing}")
             |> String.concat Environment.NewLine
             |> fun value -> if value = "" then value else value + Environment.NewLine)
-
-    let explainBorrowRequest manifestPath cancellation limits =
-        createSessionWithPolicy (processRequest cancellation) limits manifestPath
-        |> Result.bind (fun (session, _) ->
-            session.MirGeneric()
-            |> Result.bind (fun body ->
-                session.BorrowDiagnostics body
-                |> Result.map (function
-                    | [] ->
-                        match Pipeline.borrowRelationExplanations body with
-                        | [] -> "borrow: no conflicting live loans\n"
-                        | relations ->
-                            "borrow: normalized associated relations\n"
-                            + (relations |> List.map (fun relation -> $"  {relation}\n") |> String.concat "")
-                    | diagnostics -> diagnostics |> List.map Diagnostics.render |> String.concat Environment.NewLine)))
-
-    let explainBorrow manifestPath =
-        explainBorrowRequest manifestPath System.Threading.CancellationToken.None QueryLimits.defaults
 
     let queryTrace manifestPath =
         createSession manifestPath

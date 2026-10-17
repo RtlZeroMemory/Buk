@@ -1,0 +1,14 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM359 @ 14:53
+// BORROW-PRECISION-001 T4.3 boundary-join gate (FN3 stage 1; record
+// roadmap/assessments/borrow-precision-001/joins-gate.md): class A specimen: an implementation
+// whose result borrows nothing (it infers Owned), coerced to a borrowing reading. SEM359 today;
+// under class A (a supplied Owned refines an upper bound covering it) it runs 42, once the MIR061
+// static-bytes view error (rev-method F9, TOTAL-MIR) is fixed.
+// FN3 stage 2 implemented (T4.4, BP-R114, class A): still SEM359. Mk's own body analysis fails with the MIR061 static-bytes view error (rev-method F9, TOTAL-MIR; the direct-call form is MIR061), so Mk has no admitted contract to refine. Rule 2 itself is pinned by run/borrow-joins/callable-owned-leaf.
+module Main;
+func Byte(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+view struct Two { A: Span[u8]; B: Option[Span[u8]]; }
+func Mk(a: Span[u8]): Two { return Two { A: "*".AsBytes(), B: Option[Span[u8]].None }; }
+export func Main(): i32 { let x: [u8; 2] = [42; 2]; let f: func(Span[u8]): Two = Mk; let t = f(x.AsSpan()); return i32.From(Byte(t.A)); }

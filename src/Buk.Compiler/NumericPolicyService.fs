@@ -138,7 +138,13 @@ module internal NumericPolicyService =
             && text value.Stage
             && text value.Message
             && Option.forall range value.Range
-            && values range value.Related
+            && values
+                (fun (related: SemanticRelatedV1) ->
+                    present related
+                    && related.Start >= 0
+                    && related.Length >= 0
+                    && text related.Label)
+                value.Related
             && values (fun _ -> true) value.Notes
 
         let file (value: NumericPolicyFileV1) =
@@ -371,6 +377,7 @@ module internal NumericPolicyService =
                                       Range = Some problem.Range
                                       Message = problem.Message
                                       Related = []
+                                      Fixes = []
                                       Notes = [] })
 
                             Ok

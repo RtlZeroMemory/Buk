@@ -1,0 +1,14 @@
+// CLOSEOUT-A unsafe twin (census row internal/var-holder-field-box-get-view-MIR070): the holder is replaced while
+// the `is` binding of its Box still lives.
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 12:29
+module Main;
+struct Bag { Item: Option[Box[i32]]; }
+export func Main(in storage: Allocator): i32
+{
+    let bx = Box[i32].Create(41, in: storage) catch { _ => trap, };
+    var b = Bag { Item: .Some(take bx) };
+    if b.Item is .Some(x) { b = Bag { Item: .None }; return x.Get() + 1; }
+    return 0;
+}

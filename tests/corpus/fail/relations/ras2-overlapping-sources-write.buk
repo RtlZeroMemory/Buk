@@ -1,0 +1,16 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 13:5
+// RELATION-ANY-SOURCE-002 (ra06): the folded `.SharedFrom(other)` still loans the whole
+// source; writing a part of it while the result lives is rejected.
+module Main;
+struct O { Bytes: [u8; 4]; }
+func Get(other: O): Span[u8] [relation result = .SharedFrom(other, other.Bytes)] { return other.Bytes.AsSpan(); }
+export func Main(): i32
+{
+    var o = O { Bytes: [42; 4] };
+    let got = Get(o);
+    o.Bytes[0] = 7;
+    let item: u8 = match got.GetChecked(0) { .None => 0, .Some(x) => x, };
+    return i32.From(item);
+}

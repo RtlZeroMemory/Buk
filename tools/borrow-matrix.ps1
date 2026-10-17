@@ -72,7 +72,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Position = 0)]
-    [ValidateSet('run', 'snapshot', 'compare', 'plan', 'classify', 'selftest', 'worker', 'census')]
+    [ValidateSet('run', 'snapshot', 'compare', 'plan', 'classify', 'selftest', 'worker', 'census', 'parity', 'parity-plan', 'parity-classify', 'parity-rejudge')]
     [string] $Action = 'run',
     # plan: the base commit whose seed rotates the sample (default $env:BUK_BORROW_MATRIX_BASE, else the
     # merge base of HEAD and origin/main, else HEAD).
@@ -84,11 +84,13 @@ param(
     [ValidateRange(0, 2147483647)] [int] $Seed = 1,
     # run/snapshot with -Selection: also generate the metamorphic and source-free twins.
     [switch] $Twins,
+    # parity/parity-plan: plan the S3 sampled form of the parity subset instead of all of it.
+    [switch] $Sample,
     # run/snapshot: keep only cases whose relative path, hole or story slice matches (case-insensitive regex).
     [string] $Filter,
     # run/snapshot/plan/classify: the run directory; compare: the candidate snapshot.
     [string] $Output,
-    # compare: the baseline snapshot.
+    # compare: the baseline snapshot; parity-rejudge: the stored parity run whose outcomes are judged.
     [string] $Baseline,
     # run/snapshot/plan: the parallel workers (default half the logical CPUs, at most 8; see Get-DefaultJobs).
     [ValidateRange(1, 64)] [int] $Jobs,
@@ -269,8 +271,11 @@ function Get-LibraryInputHash {
 }
 
 function New-MatrixCase([string] $Kind, [string] $Full) {
+    # A published-artifact case is a pair directory, or one consumer file (a library-shaped corpus
+    # case, BP-R119) whose producer is its dependencies alone; that file hashes as a file case does.
+    $single = $Kind -ceq 'file' -or ($Kind -ceq 'published-artifact' -and (Test-Path -LiteralPath $Full -PathType Leaf))
     $headerFile = switch ($Kind) {
-        'file' { $Full }
+        { $single } { $Full; break }
         { $_ -in @('source-path', 'published-artifact') } { Join-Path $Full 'main.buk' }
         'package' {
             $manifest = [IO.File]::ReadAllText((Join-Path $Full 'buk.toml'))
@@ -280,8 +285,8 @@ function New-MatrixCase([string] $Kind, [string] $Full) {
     }
     $id = Get-RelativeName $Full
     $header = Read-CaseHeader ([IO.File]::ReadAllText($headerFile))
-    $files = if ($Kind -ceq 'file') { @(Get-Item -LiteralPath $Full) } else { @(Get-ChildItem -LiteralPath $Full -File -Recurse | Where-Object { [IO.Path]::GetRelativePath($Full, $_.FullName) -notmatch '(^|[\\/])\.buk([\\/]|$)' }) }
-    $images = @($files | ForEach-Object { $name = if ($Kind -ceq 'file') { 'source.buk' } else { [IO.Path]::GetRelativePath($Full, $_.FullName).Replace('\', '/') }; "$name $((Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant())" } | Sort-Object -CaseSensitive)
+    $files = if ($single) { @(Get-Item -LiteralPath $Full) } else { @(Get-ChildItem -LiteralPath $Full -File -Recurse | Where-Object { [IO.Path]::GetRelativePath($Full, $_.FullName) -notmatch '(^|[\\/])\.buk([\\/]|$)' }) }
+    $images = @($files | ForEach-Object { $name = if ($single) { 'source.buk' } else { [IO.Path]::GetRelativePath($Full, $_.FullName).Replace('\', '/') }; "$name $((Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant())" } | Sort-Object -CaseSensitive)
     $inputHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($utf8.GetBytes(($images -join "`n") + "`nlib $(Get-LibraryInputHash)`n"))).ToLowerInvariant()
     return [pscustomobject]@{ id = $id; kind = $Kind; path = $Full; header = $header; inputSha256 = $inputHash; sourceSha256 = (Get-FileHash -LiteralPath $headerFile -Algorithm SHA256).Hash.ToLowerInvariant() }
 }
@@ -428,6 +433,21 @@ function New-CasePackage($Case, [string] $Directory) {
             if ($lines.Count) { $manifest += "[dependencies]`n" + ($lines -join "`n") + "`n" }
             [IO.File]::WriteAllText((Join-Path $package 'buk.toml'), $manifest, $utf8)
             return Join-Path $package 'buk.toml'
+        }
+        { $_ -ceq 'published-artifact' -and (Test-Path -LiteralPath $Case.path -PathType Leaf) } {
+            # A consumer file without a library (a library-shaped corpus case, BP-R119): the scratch
+            # producer is an empty application with the case's dependencies, so the consumer is
+            # admitted against their published .bki only.
+            $application = Join-Path $Directory 'app'
+            $consumer = Join-Path $Directory 'consumer'
+            New-Item -ItemType Directory -Force -Path (Join-Path $application 'src'), $consumer | Out-Null
+            Copy-Item -LiteralPath $Case.path -Destination (Join-Path $consumer 'main.buk')
+            [IO.File]::WriteAllText((Join-Path $application 'src/main.buk'), 'module Main; export func Main(): i32 { return 0; }', $utf8)
+            $applicationManifest = "[package]`nname = `"probe`"`nkind = `"executable`"`nroot = `"src`"`nentry = `"src/main.buk`"`n"
+            $lines = @(Get-DependencyLines $application $dependencies)
+            if ($lines.Count) { $applicationManifest += "[dependencies]`n" + ($lines -join "`n") + "`n" }
+            [IO.File]::WriteAllText((Join-Path $application 'buk.toml'), $applicationManifest, $utf8)
+            return Join-Path $application 'buk.toml'
         }
         { $_ -in @('source-path', 'published-artifact') } {
             $library = Join-Path $Directory 'lib'
@@ -818,16 +838,21 @@ function Save-ExecutionIdentity([string] $RunDirectory, $Compiler) {
     [IO.File]::WriteAllText((Join-Path $RunDirectory 'execution-identity.json'), ($script:ExecutionIdentity | ConvertTo-Json -Depth 8), $utf8)
 }
 
-function Read-ExecutionIdentity([string] $RunDirectory) {
+# With $Stored (parity-rejudge) the runner may differ, since a later runner judges the stored
+# outcomes and names itself as judgeRevision; every other part of the identity (compiler,
+# engine binary, drivers, Std input, generator, instrumentation) must still be the current one.
+function Read-ExecutionIdentity([string] $RunDirectory, [bool] $Stored = $false) {
     $file = Join-Path $RunDirectory 'execution-identity.json'
     if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { throw "$RunDirectory has no captured execution identity" }
     $captured = Get-Content -LiteralPath $file -Raw | ConvertFrom-Json -Depth 12
     $current = Get-ExecutionIdentity (Get-CompilerIdentity $captured.compiler.engine $captured.compiler.compiler) $captured.engineBinary.path
-    if ($captured.PSObject.Properties.Name -contains 'runtimeInstrumentation' -and $captured.runtimeInstrumentation -cne $current.runtimeInstrumentation) { throw 'execution runtime instrumentation changed after the run' }
+    $rerun = if ($Stored) { '; the stored outcomes are from another compiler or driver: rerun parity' } else { '' }
+    if ($captured.PSObject.Properties.Name -contains 'runtimeInstrumentation' -and $captured.runtimeInstrumentation -cne $current.runtimeInstrumentation) { throw "execution runtime instrumentation changed after the run$rerun" }
     foreach ($name in @('engineBinary', 'libraryInputSha256', 'driverSources', 'runnerRevision', 'generatorRevision')) {
-        if (($captured.$name | ConvertTo-Json -Depth 8 -Compress) -cne ($current[$name] | ConvertTo-Json -Depth 8 -Compress)) { throw "execution identity changed after the run: $name" }
+        if ($Stored -and $name -ceq 'runnerRevision') { continue }
+        if (($captured.$name | ConvertTo-Json -Depth 8 -Compress) -cne ($current[$name] | ConvertTo-Json -Depth 8 -Compress)) { throw "execution identity changed after the run: $name$rerun" }
     }
-    if ($captured.compiler.compilerSha256 -cne $current.compiler.compilerSha256) { throw 'execution compiler identity changed after the run' }
+    if ($captured.compiler.compilerSha256 -cne $current.compiler.compilerSha256) { throw "execution compiler identity changed after the run$rerun" }
     return $captured
 }
 
@@ -901,6 +926,12 @@ function Invoke-InProcessRun($Cases, [string] $RunDirectory, [switch] $Explain) 
     Set-PlanShards $entries @($Cases) 1
     $plan = [ordered]@{ schemaVersion = $PlanSchema; plan = 'run'; caseSeconds = $CaseSeconds; stopAfterTimeouts = $StopAfterTimeouts; jobs = $Jobs; shards = 1; cases = $entries; generatedRoot = $script:GeneratedRoot; failOn = $PlanFailOn; runnerRevision = (Get-FileHash $PSCommandPath -Algorithm SHA256).Hash.ToLowerInvariant(); generatorRevision = (Get-FileHash (Join-Path $PSScriptRoot 'generate-borrow-matrix.ps1') -Algorithm SHA256).Hash.ToLowerInvariant(); base = (& git -C $RepositoryRoot rev-parse HEAD); seed = $Seed; selections = @(); sources = $script:RunSources }
     [IO.File]::WriteAllText((Join-Path $RunDirectory 'plan.json'), ($plan | ConvertTo-Json -Depth 8), $utf8)
+    Invoke-PlannedEngine $RunDirectory
+}
+
+# Runs the test assembly's BorrowMatrixEngineRunTests on the plan already written in
+# $RunDirectory; its output goes to engine.log.
+function Invoke-PlannedEngine([string] $RunDirectory) {
     $log = Join-Path $RunDirectory 'engine.log'
     $arguments = @('test', $script:TestAssembly, '--filter', 'Category=BorrowMatrixEngine', '--results-directory', (Join-Path $RunDirectory 'test-results'), '--logger', 'console;verbosity=normal')
     $saved = $env:BUK_BORROW_MATRIX_RUN
@@ -1303,6 +1334,290 @@ function Invoke-ClassifyAction {
     Write-Host "report: $(Join-Path $result.reportDirectory 'report.md')"
     if ($result.failing.Count) { Write-Host "FAIL borrow-matrix: $(($result.failing | ForEach-Object { "$_ $($result.counts[$_])" }) -join ', ')"; exit 1 }
     Write-Host 'PASS borrow-matrix classify'
+}
+
+# ---- The source-free parity oracle (BORROW-QUALIFY-001 T5.1, exit gate 5) ----
+
+# Each case of the named subset is planned twice, from source and source-free, and the two
+# outcomes must agree. The entry ids carry the side after '@', so both sides share the
+# runner's case directories, engines and classes; no second pipeline exists.
+$ParitySides = [ordered]@{ source = $null; 'source-free' = 'published-artifact' }
+# Family 2: every generated library cell (B=library) of this selection and seed.
+$ParityLibrarySelection = 'triples'
+$ParityLibrarySeed = 1
+# The S3 sampled form (spec T5.1, fixed at assignment): every stored pair, plus draws of
+# these sizes from families 2 and 3 seeded by the base commit, never above the ceiling.
+$ParitySampleLibrary = 16
+$ParitySampleCorpus = 32
+$ParitySampleCeiling = 160
+# A side whose own class is one of these is a finding whatever the other side did.
+$ParityFaultClasses = @('internal-error', 'tool-error', 'wrong-code')
+
+# The named subset: family 1, the stored cross-package matrix pairs; family 2, the generated
+# library cells; family 3, the library-shaped corpus cases (BP-R119: a single-file corpus case
+# with a non-empty deps; multi-module package cases cross no package boundary). With $Paths
+# (fixtures and focused runs) the subset is the pairs and dependency-bearing files under them.
+function Get-ParitySubset([string] $RunDirectory, [string[]] $Paths) {
+    $pairKind = { param($Case) $Case.kind -cin @('source-path', 'published-artifact') }
+    if (@($Paths | Where-Object { $_ }).Count) {
+        $named = @(Get-MatrixCases $Paths | Where-Object { (& $pairKind $_) -or ($_.kind -ceq 'file' -and @($_.header.deps).Count) })
+        return @($named | ForEach-Object { [pscustomobject]@{ family = 'paths'; case = $_ } })
+    }
+    $stored = @(Get-MatrixCases @(Join-Path $RepositoryRoot 'tests/borrow-matrix') | Where-Object { & $pairKind $_ })
+    $programs = Join-Path $RunDirectory 'programs'
+    $null = Invoke-Generator $ParityLibrarySelection $ParityLibrarySeed $false (Join-Path $programs $ParityLibrarySelection)
+    $script:GeneratedRoot = [IO.Path]::GetFullPath($programs)
+    $generated = @(Get-MatrixCases @($programs) | Where-Object { & $pairKind $_ })
+    $corpus = @(Get-MatrixCases @(Join-Path $RepositoryRoot 'tests/corpus') | Where-Object { $_.kind -ceq 'file' -and @($_.header.deps).Count })
+    if (-not $stored.Count -or -not $generated.Count -or -not $corpus.Count) { throw "a parity family is empty: stored $($stored.Count), library $($generated.Count), corpus $($corpus.Count)" }
+    return @(
+        @($stored | ForEach-Object { [pscustomobject]@{ family = 'stored-pair'; case = $_ } })
+        @($generated | ForEach-Object { [pscustomobject]@{ family = 'library-cell'; case = $_ } })
+        @($corpus | ForEach-Object { [pscustomobject]@{ family = 'corpus'; case = $_ } })
+    )
+}
+
+# The first $Count members in the order of SHA256(seed:id): deterministic for one seed,
+# different for another, independent of the runtime's Random.
+function Select-ParityDraw($Members, [int] $DrawSeed, [int] $Count) {
+    $keyed = @($Members | ForEach-Object { [pscustomobject]@{ key = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($utf8.GetBytes("$($DrawSeed):$($_.case.id)"))); member = $_ } })
+    return @($keyed | Sort-Object -Property key -CaseSensitive | Select-Object -First $Count | ForEach-Object { $_.member })
+}
+
+# The S3 sampled form of a subset: every stored pair and the seeded draws.
+function Select-ParitySample($Subset, [int] $DrawSeed) {
+    $sample = @(
+        @($Subset | Where-Object { $_.family -ceq 'stored-pair' })
+        @(Select-ParityDraw @($Subset | Where-Object { $_.family -ceq 'library-cell' }) $DrawSeed $ParitySampleLibrary)
+        @(Select-ParityDraw @($Subset | Where-Object { $_.family -ceq 'corpus' }) $DrawSeed $ParitySampleCorpus)
+    )
+    if ($sample.Count -gt $ParitySampleCeiling) { throw "the parity sample holds $($sample.Count) cases, above its ceiling of $ParitySampleCeiling (spec T5.1)" }
+    return $sample
+}
+
+# The two sides of one subset case: copies with the side in the id and no twin header (the
+# parity pairing replaces the twin comparison for these entries).
+function New-ParitySides($Member) {
+    $case = $Member.case
+    foreach ($side in $ParitySides.Keys) {
+        $kind = if ($ParitySides[$side]) { $ParitySides[$side] } elseif ($case.kind -ceq 'file') { 'file' } else { 'source-path' }
+        $header = $case.header.PSObject.Copy()
+        $header.twinOf = $null
+        $header.rewrite = $null
+        [pscustomobject]@{ id = "$($case.id)@$side"; kind = $kind; path = $case.path; header = $header; inputSha256 = $case.inputSha256; sourceSha256 = $case.sourceSha256; family = $Member.family; baseId = $case.id; side = $side }
+    }
+}
+
+# Writes a parity plan: the subset (or its sample), both sides of every case, one shard.
+function Write-ParityPlan([string] $RunDirectory, [bool] $Sampled, [string[]] $Paths) {
+    if (Test-Path -LiteralPath $RunDirectory) { throw "a parity plan writes a new run directory, and $RunDirectory exists" }
+    New-Item -ItemType Directory -Force -Path $RunDirectory | Out-Null
+    $commit = Resolve-BaseCommit
+    $drawSeed = Get-BaseSeed $commit
+    $subset = @(Get-ParitySubset $RunDirectory $Paths)
+    if (-not $subset.Count) { throw 'the parity subset is empty' }
+    $members = if ($Sampled) { @(Select-ParitySample $subset $drawSeed) } else { $subset }
+    $cases = @($members | ForEach-Object { New-ParitySides $_ })
+    $entries = @(New-PlanEntries $cases $RunDirectory)
+    for ($index = 0; $index -lt $entries.Count; $index++) {
+        $entries[$index].shard = 0
+        $entries[$index].baseId = $cases[$index].baseId
+        $entries[$index].side = $cases[$index].side
+        $entries[$index].family = $cases[$index].family
+    }
+    $families = [ordered]@{}
+    foreach ($name in @('stored-pair', 'library-cell', 'corpus', 'paths')) {
+        $count = @($subset | Where-Object { $_.family -ceq $name }).Count
+        if ($count) { $families[$name] = [ordered]@{ subset = $count; planned = @($members | Where-Object { $_.family -ceq $name }).Count } }
+    }
+    $sources = if (@($Paths | Where-Object { $_ }).Count) { @($Paths | ForEach-Object { Get-RelativeName ([IO.Path]::GetFullPath($_, $RepositoryRoot)) }) } else { @('tests/borrow-matrix (pairs)', "generated/$ParityLibrarySelection seed $ParityLibrarySeed (B=library)", 'tests/corpus (single-file cases with deps)') }
+    $document = [ordered]@{
+        schemaVersion = $PlanSchema; plan = $(if ($Sampled) { 'parity-sample' } else { 'parity' }); base = $commit; seed = $drawSeed
+        librarySelection = "$ParityLibrarySelection seed $ParityLibrarySeed"; sampleCeiling = $ParitySampleCeiling
+        generatorRevision = (Get-FileHash (Join-Path $PSScriptRoot 'generate-borrow-matrix.ps1') -Algorithm SHA256).Hash.ToLowerInvariant()
+        runnerRevision = (Get-FileHash -LiteralPath $PSCommandPath -Algorithm SHA256).Hash.ToLowerInvariant()
+        failOn = $PlanFailOn; caseSeconds = $CaseSeconds; stopAfterTimeouts = $StopAfterTimeouts; jobs = $Jobs; shards = 1; generatedRoot = $script:GeneratedRoot; selections = @()
+        sources = $sources; subsetCases = $subset.Count; plannedCases = $members.Count; families = $families
+        cases = $entries
+    }
+    [IO.File]::WriteAllText((Join-Path $RunDirectory 'plan.json'), ($document | ConvertTo-Json -Depth 8), $utf8)
+    Save-ExecutionIdentity $RunDirectory (Resolve-Engine)
+    Write-Host "borrow-matrix parity plan: $($members.Count) of $($subset.Count) subset case(s) ($(($families.GetEnumerator() | ForEach-Object { "$($_.Key) $($_.Value.planned)/$($_.Value.subset)" }) -join ', ')), $($entries.Count) build(s), $Jobs worker(s), base $commit -> $RunDirectory"
+    return $document
+}
+
+# The ordered diagnostic IDs of an outcome.
+function Get-ParityIds($Outcome) { return @(@($Outcome.diagnostics) | Where-Object { $_ } | ForEach-Object { "$($_.id)" }) }
+
+# The ordered diagnostic positions and messages of an outcome, paths stripped: the two sides
+# lay one program out under different package directories (pkg/src/main.buk against
+# consumer/main.buk), so a path names the layout, not the verdict.
+function Get-ParityPositions($Outcome) {
+    return @(@($Outcome.diagnostics) | Where-Object { $_ } | ForEach-Object {
+            $names = $_.PSObject.Properties.Name
+            $position = if ($names -ccontains 'position' -and $_.position) { "$($_.position.line):$($_.position.column)" } else { '-' }
+            $message = if ($names -ccontains 'message') { "$($_.message)" -replace '[A-Za-z0-9_.\\/:-]*\.buk\b', '<path>' } else { '' }
+            "$($_.id)@$position $message"
+        })
+}
+
+# The stage the source-free route reached, and whether the producer source was removed first.
+function Get-ParityStage($Outcome) {
+    if ($Outcome.PSObject.Properties.Name -cnotcontains 'execution' -or -not $Outcome.execution) { return [pscustomobject]@{ stage = $null; sourceUnavailable = $false } }
+    $unavailable = $Outcome.execution.PSObject.Properties.Name -ccontains 'sourceUnavailable' -and $Outcome.execution.sourceUnavailable -eq $true
+    return [pscustomobject]@{ stage = $Outcome.execution.stage; sourceUnavailable = $unavailable }
+}
+
+# Pairs the two sides of every subset case into one of three categories (spec T5.1 Agreement):
+# - agree: neither side is a fault or a run timeout, the source-free side reached its consumer
+#   with the producer source removed, and both sides have the same verdict signature, the same
+#   ordered diagnostic IDs, the same stdout (accepted) and the same positions and path-stripped
+#   messages;
+# - notCompared (library rejected): both sides rejected the library alike, so the source-free
+#   side stopped at its producer stage and admitted no consumer from a `.bki`; counted, never
+#   an agreement;
+# - a divergence: anything else, including a missing side, a fault, a run timeout and a
+#   source-free side that stopped before its consumer for any other reason.
+# `direction` names an acceptance on one side only (source-free-accepts is an
+# accepted-unsound candidate).
+function Compare-ParitySides($Records) {
+    $groups = [ordered]@{}
+    foreach ($record in $Records) {
+        if ($record.id -cnotmatch '\A(?<base>.+)@(?<side>source|source-free)\z') { throw "the parity record $($record.id) names no side" }
+        if (-not $groups.Contains($Matches.base)) { $groups[$Matches.base] = @{} }
+        $groups[$Matches.base][$Matches.side] = $record
+    }
+    return @(foreach ($base in $groups.Keys) {
+            $source = $groups[$base]['source']
+            $free = $groups[$base]['source-free']
+            $row = [ordered]@{ id = $base; family = $null; agree = $false; notCompared = $false; reason = $null; direction = $null; source = $null; sourceFree = $null }
+            foreach ($pair in @(@('source', $source), @('sourceFree', $free))) {
+                if ($pair[1]) {
+                    $stage = Get-ParityStage $pair[1].outcome
+                    $row[$pair[0]] = [ordered]@{ signature = (Get-VerdictSignature $pair[1].outcome); ids = @(Get-ParityIds $pair[1].outcome); class = $pair[1].class; failure = $pair[1].outcome.failure; stage = $stage.stage; sourceUnavailable = $stage.sourceUnavailable }
+                }
+            }
+            if (-not $source -or -not $free) { $row.reason = "missing the $(if (-not $source) { 'source' } else { 'source-free' }) side" }
+            elseif ($ParityFaultClasses -ccontains $source.class -or $ParityFaultClasses -ccontains $free.class) { $row.reason = "fault: source $($source.class), source-free $($free.class)" }
+            elseif ("$($source.outcome.runExit)" -ceq 'timeout' -or "$($free.outcome.runExit)" -ceq 'timeout') { $row.reason = "timeout: source run $($source.outcome.runExit), source-free run $($free.outcome.runExit)" }
+            elseif ($row.source.signature -cne $row.sourceFree.signature) { $row.reason = "verdict: source $($row.source.signature), source-free $($row.sourceFree.signature)" }
+            elseif (($row.source.ids -join ',') -cne ($row.sourceFree.ids -join ',')) { $row.reason = "diagnostic IDs: source [$($row.source.ids -join ', ')], source-free [$($row.sourceFree.ids -join ', ')]" }
+            elseif ($source.outcome.kind -ceq 'accepted' -and "$($source.outcome.stdout)" -cne "$($free.outcome.stdout)") { $row.reason = 'stdout differs' }
+            elseif ((@(Get-ParityPositions $source.outcome) -join "`n") -cne (@(Get-ParityPositions $free.outcome) -join "`n")) { $row.reason = "diagnostic positions or messages: source [$(@(Get-ParityPositions $source.outcome) -join '; ')], source-free [$(@(Get-ParityPositions $free.outcome) -join '; ')]" }
+            elseif ($row.sourceFree.stage -ceq 'producer' -and $free.outcome.kind -ceq 'rejected') { $row.notCompared = $true; $row.reason = 'not compared (library rejected): the source-free side stopped at its producer stage' }
+            elseif ($row.sourceFree.stage -cne 'consumer' -or -not $row.sourceFree.sourceUnavailable) { $row.reason = "the source-free side never reached its consumer with the producer source removed (stage $($row.sourceFree.stage))" }
+            else { $row.agree = $true }
+            if ($source -and $free) {
+                if ($free.outcome.kind -ceq 'accepted' -and $source.outcome.kind -cne 'accepted') { $row.direction = 'source-free-accepts' }
+                elseif ($source.outcome.kind -ceq 'accepted' -and $free.outcome.kind -cne 'accepted') { $row.direction = 'source-free-rejects' }
+            }
+            [pscustomobject]$row
+        })
+}
+
+# Judges a planned parity run: rebuilds each entry's case from its file (refusing changed input),
+# reads the engine's outcomes, pairs the sides and writes parity.json and parity.md. With
+# $Stored (parity-rejudge) the outcomes are a preserved run's: their captured execution identity
+# must still equal the current compiler, engine binary, drivers and inputs (only the runner may
+# differ), the report goes to $ReportDirectory beside the run, and judgeRevision names the runner
+# that judged them.
+function Invoke-ParityJudge([string] $RunDirectory, [string] $ReportDirectory = $RunDirectory, [bool] $Stored = $false) {
+    $planPath = Join-Path $RunDirectory 'plan.json'
+    if (-not (Test-Path -LiteralPath $planPath -PathType Leaf)) { throw "$RunDirectory holds no plan.json" }
+    $plan = Get-Content -LiteralPath $planPath -Raw | ConvertFrom-Json -Depth 10
+    if ($plan.schemaVersion -cne $PlanSchema -or $plan.plan -cnotin @('parity', 'parity-sample')) { throw "$planPath is not a parity plan" }
+    $enginePath = Join-Path $RunDirectory 'engine.json'
+    if (-not (Test-Path -LiteralPath $enginePath -PathType Leaf)) { throw "$RunDirectory holds no engine.json: no engine built this plan" }
+    $engine = Get-Content -LiteralPath $enginePath -Raw | ConvertFrom-Json -Depth 4
+    $script:ExecutionIdentity = Read-ExecutionIdentity $RunDirectory $Stored
+    if ($engine.engine -cne $script:ExecutionIdentity.compiler.engine -or [IO.Path]::GetFullPath($engine.compiler) -cne [IO.Path]::GetFullPath($script:ExecutionIdentity.compiler.compiler)) { throw 'engine differs from captured execution identity' }
+    if ($plan.runnerRevision -cne $script:ExecutionIdentity.runnerRevision) { throw 'plan differs from captured tool identity' }
+    $script:GeneratedRoot = $plan.generatedRoot
+    $cases = @(foreach ($entry in @($plan.cases)) {
+            $case = New-MatrixCase $entry.kind $entry.path
+            if ("$($case.id)@$($entry.side)" -cne $entry.id) { throw "the plan's case $($entry.id) now reads as $($case.id)" }
+            if ($entry.inputSha256 -cne $case.inputSha256) { throw "the plan's input changed: $($entry.id)" }
+            $header = $case.header.PSObject.Copy()
+            $header.twinOf = $null
+            $header.rewrite = $null
+            [pscustomobject]@{ id = $entry.id; kind = $entry.kind; path = $entry.path; header = $header; inputSha256 = $case.inputSha256; family = $entry.family; baseId = $entry.baseId }
+        })
+    $records = @(Read-MatrixRecords $cases (Join-Path $RunDirectory 'cases'))
+    $families = @{}
+    foreach ($case in $cases) { $families[$case.baseId] = $case.family }
+    $rows = @(Compare-ParitySides $records)
+    foreach ($row in $rows) { $row.family = $families[$row.id] }
+    $divergent = @($rows | Where-Object { -not $_.agree -and -not $_.notCompared })
+    $notCompared = @($rows | Where-Object { $_.notCompared })
+    $document = [ordered]@{
+        schemaVersion = 'buk.borrow-parity-run.v1'; plan = $plan.plan; base = $plan.base; seed = $plan.seed; compiler = $script:ExecutionIdentity.compiler
+        runnerRevision = $plan.runnerRevision; judgeRevision = (Get-FileHash -LiteralPath $PSCommandPath -Algorithm SHA256).Hash.ToLowerInvariant()
+        rejudgedFrom = $(if ($Stored) { [IO.Path]::GetRelativePath($RepositoryRoot, $RunDirectory).Replace([char]92, [char]47) } else { $null }); subsetCases = $plan.subsetCases; plannedCases = $plan.plannedCases; families = $plan.families
+        agreements = @($rows | Where-Object { $_.agree }).Count; notCompared = $notCompared.Count; divergences = $divergent.Count
+        sourceFreeAccepts = @($rows | Where-Object { $_.direction -ceq 'source-free-accepts' }).Count
+        rows = $rows
+    }
+    New-Item -ItemType Directory -Force -Path $ReportDirectory | Out-Null
+    [IO.File]::WriteAllText((Join-Path $ReportDirectory 'parity.json'), ($document | ConvertTo-Json -Depth 12), $utf8)
+    $lines = [Collections.Generic.List[string]]::new()
+    $lines.Add('# Source-free parity run')
+    $lines.Add('')
+    if ($Stored) { $lines.Add("Re-judged from the stored run ``$($document.rejudgedFrom)`` (runner ``$("$($plan.runnerRevision)".Substring(0, 16))``) by runner ``$($document.judgeRevision.Substring(0, 16))``.") }
+    $lines.Add("Plan $($plan.plan), base ``$($plan.base)``, seed $($plan.seed); compiler ($($document.compiler.engine)) ``$("$($document.compiler.compilerSha256)".Substring(0, 16))``.")
+    $lines.Add("Subset $($plan.subsetCases) case(s), planned $($plan.plannedCases); $(($plan.families.PSObject.Properties | ForEach-Object { "$($_.Name) $($_.Value.planned)/$($_.Value.subset)" }) -join ', ').")
+    $lines.Add("Agreements $($document.agreements), not compared (library rejected) $($notCompared.Count), divergences $($divergent.Count) (source-free accepts what source does not: $($document.sourceFreeAccepts)).")
+    if ($divergent.Count) {
+        $lines.Add('')
+        $lines.Add('## Divergences')
+        $lines.Add('')
+        foreach ($row in $divergent) { $lines.Add("- ``$($row.id)`` ($($row.family))$(if ($row.direction) { " **$($row.direction)**" }): $($row.reason)") }
+    }
+    if ($notCompared.Count) {
+        $lines.Add('')
+        $lines.Add('## Not compared (library rejected)')
+        $lines.Add('')
+        foreach ($row in $notCompared) { $lines.Add("- ``$($row.id)`` ($($row.family)): [$($row.source.ids -join ', ')]") }
+    }
+    [IO.File]::WriteAllText((Join-Path $ReportDirectory 'parity.md'), ($lines -join "`n") + "`n", $utf8)
+    return [pscustomobject]@{ rows = $rows; notCompared = $notCompared.Count; divergences = $divergent.Count; sourceFreeAccepts = $document.sourceFreeAccepts; report = (Join-Path $ReportDirectory 'parity.md') }
+}
+
+function Write-ParityVerdict($Judged) {
+    Write-Host "borrow-matrix parity: $(@($Judged.rows).Count) case(s), $($Judged.notCompared) not compared (library rejected), $($Judged.divergences) divergence(s), $($Judged.sourceFreeAccepts) source-free acceptance(s) of a source rejection"
+    Write-Host "report: $($Judged.report)"
+    if ($Judged.divergences) { Write-Host "FAIL borrow-matrix parity: divergence $($Judged.divergences)"; exit 1 }
+    Write-Host 'PASS borrow-matrix parity'
+}
+
+function Get-ParityPaths { return @($Path | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ }) }
+
+# parity: the full oracle on demand (or -Sample, or -Path); the in-process engine builds both sides.
+function Invoke-ParityAction {
+    $runDirectory = Get-RunDirectory
+    $plan = Write-ParityPlan $runDirectory ([bool] $Sample) (Get-ParityPaths)
+    $timer = [Diagnostics.Stopwatch]::StartNew()
+    Invoke-PlannedEngine $runDirectory
+    Write-Host "borrow-matrix parity: built $(@($plan.cases).Count) side(s) in $([Math]::Round($timer.Elapsed.TotalMinutes, 1)) min"
+    Write-ParityVerdict (Invoke-ParityJudge $runDirectory)
+}
+
+function Invoke-ParityPlanAction {
+    if (-not $Output) { throw 'parity-plan needs -Output <new run directory>' }
+    $null = Write-ParityPlan (Get-RunDirectory) ([bool] $Sample) (Get-ParityPaths)
+}
+
+function Invoke-ParityClassifyAction {
+    if (-not $Output) { throw 'parity-classify needs -Output <run directory>' }
+    Write-ParityVerdict (Invoke-ParityJudge (Get-RunDirectory))
+}
+
+# parity-rejudge: judges a preserved run's stored outcomes with this runner's judge, without
+# rebuilding (the full run takes over an hour); the report goes to a new -Output directory.
+function Invoke-ParityRejudgeAction {
+    if (-not $Baseline -or -not $Output) { throw 'parity-rejudge needs -Baseline <stored parity run> and -Output <new report directory>' }
+    $report = Get-RunDirectory
+    if (Test-Path -LiteralPath $report) { throw "parity-rejudge writes a new report directory, and $report exists" }
+    Write-ParityVerdict (Invoke-ParityJudge ([IO.Path]::GetFullPath($Baseline, $RepositoryRoot)) $report $true)
 }
 
 # ---- Snapshots ----
@@ -1852,6 +2167,93 @@ function Test-EngineGuardSelf([scriptblock] $Check) {
 # share a long prefix; and the runner's process launches (<case>/out/probe.exe and the working
 # directory <case>/pkg) stay under MAX_PATH for a 120-character checkout root under the longest
 # known artifact run directories (the sample shard runs and the engine tests' in-process cases).
+# The parity judge on synthetic records (BORROW-QUALIFY-001 T5.1): agreement needs both sides,
+# no fault, no run timeout, a source-free side that reached its consumer with the source
+# removed, an equal verdict signature, equal ordered diagnostic IDs, equal stdout and equal
+# positions and path-stripped messages; a library rejected alike is counted as not compared.
+# The sampled form keeps every stored pair, draws deterministically and refuses a sample above
+# its ceiling.
+function Test-ParitySelf([scriptblock] $Check) {
+    $side = { param([string] $Id, [string] $Kind, $Exit, [string[]] $Ids, [string] $Class = 'ok', [string] $Stage = 'consumer', [string] $Stdout = '42', [int] $Line = 3)
+        $execution = if ($Id -cmatch '@source-free\z') { [pscustomobject]@{ mode = 'published-artifact'; stage = $Stage; sourceUnavailable = ($Stage -ceq 'consumer') } } else { $null }
+        $diagnostics = @($Ids | ForEach-Object { [pscustomobject]@{ id = $_; position = [pscustomobject]@{ path = $(if ($execution) { 'consumer/main.buk' } else { 'pkg/src/main.buk' }); line = $Line; column = 5 }; message = "'b' is changed here (module Main, $(if ($execution) { 'main.buk' } else { 'src/main.buk' }))" } })
+        [pscustomobject]@{ id = $Id; class = $Class; outcome = [pscustomobject]@{ kind = $Kind; runExit = $Exit; failure = $null; stdout = $(if ($Kind -ceq 'accepted') { $Stdout } else { $null }); diagnostics = $diagnostics; execution = $execution } } }
+    $judge = { param($Records) @(Compare-ParitySides @($Records)) }
+    $rows = & $judge @((& $side 'a@source' 'rejected' $null @('SEM202')), (& $side 'a@source-free' 'rejected' $null @('SEM202')))
+    & $Check 'parity: equal rejections with equal IDs agree' ($rows.Count -eq 1 -and $rows[0].agree -and $null -eq $rows[0].direction)
+    $rows = & $judge @((& $side 'a@source' 'accepted' 42 @()), (& $side 'a@source-free' 'accepted' 42 @()))
+    & $Check 'parity: equal acceptances agree' ($rows[0].agree)
+    $rows = & $judge @((& $side 'a@source' 'accepted' 42 @()), (& $side 'a@source-free' 'accepted' 7 @()))
+    & $Check 'parity: a different run exit diverges' (-not $rows[0].agree -and $rows[0].reason -cmatch '\Averdict')
+    $rows = & $judge @((& $side 'a@source' 'rejected' $null @('SEM202')), (& $side 'a@source-free' 'accepted' 42 @()))
+    & $Check 'parity: a source-free acceptance of a source rejection diverges and is named' (-not $rows[0].agree -and $rows[0].direction -ceq 'source-free-accepts')
+    $rows = & $judge @((& $side 'a@source' 'accepted' 42 @()), (& $side 'a@source-free' 'rejected' $null @('SEM202')))
+    & $Check 'parity: a source-free rejection of a source acceptance diverges and is named' (-not $rows[0].agree -and $rows[0].direction -ceq 'source-free-rejects')
+    $rows = & $judge @((& $side 'a@source' 'rejected' $null @('SEM202')), (& $side 'a@source-free' 'rejected' $null @('SEM125')))
+    & $Check 'parity: different diagnostic IDs diverge' (-not $rows[0].agree -and $rows[0].reason -cmatch '\Adiagnostic IDs')
+    $rows = & $judge @((& $side 'a@source' 'rejected' $null @('SEM202', 'SEM125')), (& $side 'a@source-free' 'rejected' $null @('SEM125', 'SEM202')))
+    & $Check 'parity: the same IDs in another order diverge' (-not $rows[0].agree)
+    $rows = & $judge @((& $side 'a@source' 'internal' $null @() 'internal-error'), (& $side 'a@source-free' 'internal' $null @() 'internal-error'))
+    & $Check 'parity: an internal error on both sides is a fault, not an agreement' (-not $rows[0].agree -and $rows[0].reason -cmatch '\Afault')
+    $rows = & $judge @((& $side 'a@source' 'accepted' 42 @() 'wrong-code'), (& $side 'a@source-free' 'accepted' 42 @()))
+    & $Check 'parity: a runtime-oracle violation on one side is a fault' (-not $rows[0].agree)
+    $rows = & $judge @((& $side 'a@source' 'accepted' 'timeout' @()), (& $side 'a@source-free' 'accepted' 'timeout' @()))
+    & $Check 'parity: a run timeout on both sides is a fault, not an agreement' (-not $rows[0].agree -and -not $rows[0].notCompared -and $rows[0].reason -cmatch '\Atimeout')
+    $rows = & $judge @((& $side 'a@source' 'accepted' 42 @()), (& $side 'a@source-free' 'accepted' 'timeout' @()))
+    & $Check 'parity: a run timeout on one side is a fault' (-not $rows[0].agree -and -not $rows[0].notCompared -and $rows[0].reason -cmatch '\Atimeout')
+    $rows = & $judge @((& $side 'a@source' 'rejected' $null @('SEM202')), (& $side 'a@source-free' 'rejected' $null @('SEM202') 'ok' 'producer'))
+    & $Check 'parity: a library rejected alike is not compared, never an agreement' (-not $rows[0].agree -and $rows[0].notCompared -and $rows[0].reason -cmatch 'library rejected')
+    $rows = & $judge @((& $side 'a@source' 'accepted' 42 @()), (& $side 'a@source-free' 'accepted' 42 @() 'ok' 'producer'))
+    & $Check 'parity: a source-free side that never reached its consumer diverges' (-not $rows[0].agree -and -not $rows[0].notCompared -and $rows[0].reason -cmatch 'never reached its consumer')
+    $rows = & $judge @((& $side 'a@source' 'accepted' 42 @()), (& $side 'a@source-free' 'accepted' 42 @() 'ok' 'consumer' '41'))
+    & $Check 'parity: a different stdout diverges' (-not $rows[0].agree -and $rows[0].reason -cmatch '\Astdout')
+    $rows = & $judge @((& $side 'a@source' 'rejected' $null @('SEM202')), (& $side 'a@source-free' 'rejected' $null @('SEM202') 'ok' 'consumer' '' 4))
+    & $Check 'parity: a different diagnostic position diverges' (-not $rows[0].agree -and $rows[0].reason -cmatch '\Adiagnostic positions')
+    $rows = & $judge @((& $side 'a@source' 'rejected' $null @('SEM202')))
+    & $Check 'parity: a missing source-free side diverges' (-not $rows[0].agree -and $rows[0].reason -cmatch 'missing the source-free side')
+    $threw = $false
+    try { $null = & $judge @((& $side 'a' 'rejected' $null @('SEM202'))) } catch { $threw = $true }
+    & $Check 'parity: a record without a side is refused' $threw
+    $member = { param([string] $Family, [string] $Id) [pscustomobject]@{ family = $Family; case = [pscustomobject]@{ id = $Id } } }
+    $subset = @(@(1..3 | ForEach-Object { & $member 'stored-pair' "s$_" }) + @(1..40 | ForEach-Object { & $member 'library-cell' "l$_" }) + @(1..60 | ForEach-Object { & $member 'corpus' "c$_" }))
+    $first = @(Select-ParitySample $subset 7)
+    $again = @(Select-ParitySample $subset 7)
+    $other = @(Select-ParitySample $subset 8)
+    & $Check 'parity sample: every stored pair and the fixed draws' ($first.Count -eq (3 + $ParitySampleLibrary + $ParitySampleCorpus) -and @($first | Where-Object { $_.family -ceq 'stored-pair' }).Count -eq 3)
+    & $Check 'parity sample: one seed reproduces the draw' ((@($first | ForEach-Object { $_.case.id }) -join ',') -ceq (@($again | ForEach-Object { $_.case.id }) -join ','))
+    & $Check 'parity sample: another seed changes the draw' ((@($first | ForEach-Object { $_.case.id }) -join ',') -cne (@($other | ForEach-Object { $_.case.id }) -join ','))
+    $large = @(@(1..($ParitySampleCeiling) | ForEach-Object { & $member 'stored-pair' "s$_" }) + @(1..40 | ForEach-Object { & $member 'library-cell' "l$_" }))
+    $threw = $false
+    try { $null = Select-ParitySample $large 7 } catch { $threw = $true }
+    & $Check 'parity sample: a sample above the ceiling is refused' $threw
+}
+
+# parity-rejudge provenance (review r2 F1): a stored run's captured identity must equal the
+# current compiler and driver; only the runner may differ, and only in stored mode.
+function Test-ParityProvenanceSelf([scriptblock] $Check) {
+    $run = Join-Path ([IO.Path]::GetTempPath()) ('buk-borrow-matrix-provenance-' + [guid]::NewGuid().ToString('N'))
+    try {
+        $compiler = Join-Path $run 'compiler'
+        New-Item -ItemType Directory -Force -Path $compiler | Out-Null
+        foreach ($name in @(Get-CompilerAssemblyNames) + @('engine.dll')) { [IO.File]::WriteAllText((Join-Path $compiler $name), "selftest $name", $utf8) }
+        $identity = Get-ExecutionIdentity (Get-CompilerIdentity 'selftest' $compiler)
+        $write = { param($Mutate) $copy = $identity | ConvertTo-Json -Depth 8 | ConvertFrom-Json -Depth 8; if ($Mutate) { & $Mutate $copy }; [IO.File]::WriteAllText((Join-Path $run 'execution-identity.json'), ($copy | ConvertTo-Json -Depth 8), $utf8) }
+        $refused = { param([bool] $Stored) try { $null = Read-ExecutionIdentity $run $Stored; $null } catch { $_.Exception.Message } }
+        & $write $null
+        & $Check 'provenance: a stored run of the current compiler and driver is judged' ($null -eq (& $refused $true))
+        & $write { param($c) $c.compiler.compilerSha256 = '0' * 64 }
+        & $Check 'provenance: a stored run of another compiler is refused' ("$(& $refused $true)" -cmatch 'compiler identity changed.*rerun parity')
+        & $write { param($c) $c.driverSources.'tests/Buk.Tests/BorrowMatrixArtifact.fs' = '0' * 64 }
+        & $Check 'provenance: a stored run of another source-free driver is refused' ("$(& $refused $true)" -cmatch 'driverSources.*rerun parity')
+        & $write { param($c) $c.engineBinary.sha256 = '0' * 64 }
+        & $Check 'provenance: a stored run of another engine binary is refused' ("$(& $refused $true)" -cmatch 'engineBinary.*rerun parity')
+        & $write { param($c) $c.runnerRevision = '0' * 64 }
+        & $Check 'provenance: a stored run judged by a later runner is judged' ($null -eq (& $refused $true))
+        & $Check 'provenance: an ordinary classify still refuses another runner' ("$(& $refused $false)" -cmatch 'runnerRevision')
+    }
+    finally { if (Test-Path -LiteralPath $run) { Remove-Item -LiteralPath $run -Recurse -Force } }
+}
+
 function Test-SafeNameSelf([scriptblock] $Check) {
     $store = Join-Path $RepositoryRoot 'tests/borrow-matrix'
     $ids = [Collections.Generic.List[string]]::new()
@@ -1991,6 +2393,8 @@ function Invoke-SelfTest {
     Test-CompilerFaultSelf $check
     Test-EngineGuardSelf $check
     Test-SafeNameSelf $check
+    Test-ParitySelf $check
+    Test-ParityProvenanceSelf $check
     if ($failures.Count) { $failures | ForEach-Object { Write-Host "FAIL $_" }; exit 1 }
     Write-Host 'PASS borrow-matrix selftest'
 }
@@ -2004,4 +2408,8 @@ switch ($Action) {
     'selftest' { Invoke-SelfTest }
     'worker' { Invoke-Worker }
     'census' { Invoke-CensusAction }
+    'parity' { Invoke-ParityAction }
+    'parity-plan' { Invoke-ParityPlanAction }
+    'parity-classify' { Invoke-ParityClassifyAction }
+    'parity-rejudge' { Invoke-ParityRejudgeAction }
 }

@@ -132,12 +132,6 @@ type internal CompilerSession
             Workers = request.Workers
             Jobs = jobs }
 
-    // MIR supplies the conflicts and their source ranges; MirSourceDiagnostics names them.
-    // Source names only improve display and never change borrow admission.
-    let borrowDiagnostics checkWork body =
-        Pipeline.borrowConflictsWithWork checkWork body
-        |> MirSourceDiagnostics.borrowDiagnostics (PackageSources.text snapshot.Sources)
-
     let mirFailure generic =
         MirSourceDiagnostics.failure (PackageSources.text snapshot.Sources) generic
         >> CompilerFailure.localize snapshot.Sources
@@ -237,11 +231,20 @@ type internal CompilerSession
               Spans = DriverSpans.session }
         )
 
+    // The package's own driver failures leave the session in the shape DIAG-003 item 3 fixes
+    // (BP-R100): the consumer route reports in package space, so they are localized here, once;
+    // a dependency's attributed failure passes unchanged.
+    let localized result =
+        result
+        |> Result.mapError (function
+            | UserDiagnostics _ as failure -> CompilerFailure.localize snapshot.Sources failure
+            | failure -> failure)
+
     // A driver product whose source rejection the session keeps as an inner result.
     let inner =
         function
         | Ok value -> Ok(Ok value)
-        | Error(UserDiagnostics diagnostics) -> Ok(Error diagnostics)
+        | Error(CompilerFailure.OwnDiagnostics snapshot.Sources diagnostics) -> Ok(Error diagnostics)
         | Error failure -> Error failure
 
     member _.Snapshot = snapshot
@@ -280,12 +283,6 @@ type internal CompilerSession
             finally
                 candidateQueries.Release()
 
-    member _.BorrowDiagnostics(body) =
-        query
-            ("BorrowDiagnostics:" + ContentHash.value (Pipeline.fingerprint body))
-            (fun () -> Ok(borrowDiagnostics checkMirWork body))
-            (List.map Diagnostics.render >> String.concat "\n" >> ContentHash.ofString)
-
     member _.Workspace() =
         query "Manifest:package" (fun () -> Ok snapshot) _.Identity
 
@@ -316,7 +313,8 @@ type internal CompilerSession
                         // that spine; its source errors are already localized at their boundary.
                         match this.Mir() with
                         | Ok _ -> Ok []
-                        | Error(UserDiagnostics diagnostics) -> Ok(Diagnostics.order diagnostics)
+                        | Error(CompilerFailure.OwnDiagnostics snapshot.Sources diagnostics) ->
+                            Ok(Diagnostics.order diagnostics)
                         | Error failure -> Error failure))
             (Diagnostics.order
              >> List.map Diagnostics.render
@@ -329,7 +327,7 @@ type internal CompilerSession
             | Ok program -> Ok program
             | Error _ ->
                 this.Diagnostics()
-                |> Result.bind (fun localized -> Error(UserDiagnostics localized)))
+                |> Result.bind (fun localized -> Error(CompilerFailure.ofPackageDiagnostics snapshot.Sources localized)))
 
     member this.BindModule() =
         this.TypecheckModule()
@@ -339,21 +337,22 @@ type internal CompilerSession
                 diagnostics
                 |> List.map (Diagnostics.localize snapshot.Sources)
                 |> Diagnostics.order
-                |> UserDiagnostics
+                |> CompilerFailure.ofPackageDiagnostics snapshot.Sources
                 |> Error)
 
     member this.HirBody() =
-        this.Bind() |> Result.bind (fun _ -> driver.HirLowered ExecutableShape)
+        this.Bind()
+        |> Result.bind (fun _ -> driver.HirLowered ExecutableShape |> localized)
 
     member this.Hir() =
-        this.Bind() |> Result.bind (fun _ -> driver.Hir ExecutableShape)
+        this.Bind() |> Result.bind (fun _ -> driver.Hir ExecutableShape |> localized)
 
     // Every MIR demand first refuses an invalid verification setting, then reports the
     // session's own source rejections, then the driver's MIR chain.
     member private this.MirChain(demand: DriverShape -> Result<'T, CompilerFailure>) =
         verification
         |> Result.bind (fun _ -> this.Hir())
-        |> Result.bind (fun _ -> demand ExecutableShape)
+        |> Result.bind (fun _ -> demand ExecutableShape |> localized)
 
     member this.MirGeneric() = this.MirChain driver.Generic
 
@@ -366,7 +365,8 @@ type internal CompilerSession
     member this.Mir() = this.MirChain driver.Mir
 
     member this.VerifiedCodegenUnit() =
-        this.Mir() |> Result.bind (fun _ -> driver.CodegenUnit ExecutableShape)
+        this.Mir()
+        |> Result.bind (fun _ -> driver.CodegenUnit ExecutableShape |> localized)
 
     /// Whether LLVM verifies this session's modules after every pass: its policy is Paranoid.
     member _.VerifiesEachLlvmPass() =
@@ -432,7 +432,9 @@ type internal CompilerSession
             |> Result.bind (fun (_, consumer) ->
                 verification
                 |> Result.bind (fun verification ->
-                    driver.Hir LibraryShape |> Result.map (fun hir -> verification, hir))
+                    driver.Hir LibraryShape
+                    |> localized
+                    |> Result.map (fun hir -> verification, hir))
                 |> Result.bind (fun (verification, hir) ->
                     let generic = Pipeline.lowerWithWork mirWork builtins hir
 
@@ -563,6 +565,7 @@ type internal CompilerSession
                                                     range
                                                     |> Option.map (fun range ->
                                                         { Role = role
+                                                          File = None
                                                           Range =
                                                             { Start = range.Start
                                                               Length = range.Length } }))
@@ -578,6 +581,9 @@ type internal CompilerSession
                                                 | ClosureEnvironmentRequirement ->
                                                     "closure-environment",
                                                     "The live value holds a closure environment whose site runs again while it is held."
+                                                | ErasedSelectableDispatchRequirement ->
+                                                    "erased-selectable",
+                                                    "The invoked callable type stays Selectable after specialization (runtime-erased dispatch)."
                                                 | ContextRequirement fact ->
                                                     string fact,
                                                     "The suspension resume policy does not preserve the live value's required context."
@@ -621,74 +627,134 @@ type internal CompilerSession
                             elif subject <> "borrow" || snapshot.Manifest.Kind <> "executable" then
                                 Ok report
                             else
+                                // The build's own SemanticGeneric verification is the one producer
+                                // (ruling BP-R97): its rejections in report order (DS1), located
+                                // against the SemanticGeneric body and rendered exactly as the
+                                // build renders them. An invariant rejection is the build's failure.
                                 this.MirGeneric()
-                                |> Result.map (fun body ->
-                                    let conflicts =
-                                        Pipeline.borrowConflictsWithWork checkMirWork body
-                                        |> List.groupBy (fun value ->
-                                            value.Borrow.FunctionId, value.Borrow.Item, value.Borrow.ConflictAt)
-                                        |> List.map (fun (_, sourced) ->
-                                            let origins = sourced.Head.BorrowOrigins
-                                            let conflicts = sourced |> List.map _.Borrow
+                                |> Result.bind (fun body ->
+                                    verification
+                                    |> Result.bind (fun verification ->
+                                        let rejections =
+                                            Pipeline.semanticGenericRejectionsWithWork
+                                                verification.Policy
+                                                mirWork
+                                                body
 
-                                            let witnesses: SemanticWitnessV1 list =
-                                                [ "activation", origins.ConflictOrigin
-                                                  "borrow-issued", origins.IssuedOrigin
-                                                  "later-use", origins.WitnessUseOrigin
-                                                  "source-place", origins.SourceOrigin
-                                                  "borrowed-item", origins.ItemOrigin ]
-                                                @ (origins.BackingOrigins
-                                                   |> List.map (fun range -> "backing-place", range))
-                                                |> List.choose (fun (role, origin) ->
-                                                    origin
-                                                    |> Option.map (fun range ->
-                                                        { Role = role
-                                                          Range =
-                                                            { Start = range.Start
-                                                              Length = range.Length } }))
+                                        let failures = rejections |> List.map (mirFailure body)
 
-                                            let identity =
-                                                report.SnapshotIdentity
-                                                + ":borrow:"
-                                                + (witnesses
-                                                   |> List.map (fun witness ->
-                                                       $"{witness.Role}:{witness.Range.Start}:{witness.Range.Length}")
-                                                   |> String.concat ",")
+                                        match
+                                            failures
+                                            // A source rejection is the package's own diagnostics
+                                            // (DIAG-003 item 3: they arrive with its sources).
+                                            |> List.tryFind (
+                                                CompilerFailure.ownDiagnostics snapshot.Sources >> Option.isNone
+                                            )
+                                        with
+                                        | Some failure -> Error failure
+                                        | None ->
+                                            let witness role (range: TextRange) : SemanticWitnessV1 =
+                                                match PackageSources.localize range snapshot.Sources with
+                                                | Some(member', local) ->
+                                                    { Role = role
+                                                      File = Some member'.RelativePath
+                                                      Range =
+                                                        { Start = local.Start
+                                                          Length = local.Length } }
+                                                | None ->
+                                                    { Role = role
+                                                      File = None
+                                                      Range =
+                                                        { Start = range.Start
+                                                          Length = range.Length } }
 
-                                            { SubjectIdentity = identity
-                                              Name = "conflicting borrow activation"
-                                              Truth =
-                                                [ { Kind = "borrow-conflict"
-                                                    Subject = identity
-                                                    Properties =
-                                                      [ "relations",
-                                                        conflicts
-                                                        |> List.map (fun value -> string value.LoanKind)
-                                                        |> List.distinct
-                                                        |> String.concat ", "
-                                                        "witness-use",
-                                                        if origins.WitnessUseOrigin.IsSome then
-                                                            "reachable after activation"
-                                                        else
-                                                            "not available" ] } ]
-                                              Cause =
-                                                "Conflicting "
-                                                + (conflicts
-                                                   |> List.map (fun value ->
-                                                       MirSourceDiagnostics.conflictName value.LoanKind)
-                                                   |> List.distinct
-                                                   |> String.concat "/")
-                                                + " while the borrowed item remains live."
-                                              Witnesses = witnesses
-                                              Consequence =
-                                                "The activation is rejected; its live borrow must retain the authenticated backing and invalidation contract."
-                                              UnsupportedReason =
-                                                Some
-                                                    "No semantics-preserving repair has been proven for this conflict." })
+                                            let located =
+                                                rejections
+                                                |> List.collect (function
+                                                    | SourceViolation violation ->
+                                                        (Pipeline.locateSourceViolation body violation)
+                                                            .LocatedBorrows
+                                                    | InvariantViolation _ -> [])
 
-                                    { report with
-                                        Explanations = report.Explanations @ conflicts
-                                        Diagnostics =
-                                            borrowDiagnostics checkMirWork body
-                                            |> List.map SemanticServices.semanticDiagnostic }))))
+                                            // Instances of one template (and several MIR points of one
+                                            // source operation) witness the same source conflict once.
+                                            let explanations =
+                                                located
+                                                |> List.map (fun sourced ->
+                                                    let origins = sourced.BorrowOrigins
+
+                                                    let witnesses =
+                                                        [ "activation", origins.ConflictOrigin
+                                                          "borrow-issued", origins.IssuedOrigin
+                                                          "later-use", origins.WitnessUseOrigin
+                                                          "source-place", origins.SourceOrigin
+                                                          "borrowed-item", origins.ItemOrigin ]
+                                                        @ (origins.BackingOrigins
+                                                           |> List.map (fun range -> "backing-place", range))
+                                                        |> List.choose (fun (role, origin) ->
+                                                            origin |> Option.map (witness role))
+
+                                                    witnesses, sourced)
+                                                |> List.groupBy fst
+                                                |> List.map (fun (witnesses, sourced) ->
+                                                    let conflicts = sourced |> List.map (snd >> _.Borrow)
+
+                                                    let identity =
+                                                        report.SnapshotIdentity
+                                                        + ":borrow:"
+                                                        + (witnesses
+                                                           |> List.map (fun witness ->
+                                                               let file = witness.File |> Option.defaultValue ""
+                                                               $"{witness.Role}:{file}:{witness.Range.Start}:{witness.Range.Length}")
+                                                           |> String.concat ",")
+
+                                                    { SubjectIdentity = identity
+                                                      Name = "conflicting borrow activation"
+                                                      Truth =
+                                                        [ { Kind = "borrow-conflict"
+                                                            Subject = identity
+                                                            Properties =
+                                                              [ "relations",
+                                                                conflicts
+                                                                |> List.map (fun value -> string value.LoanKind)
+                                                                |> List.distinct
+                                                                |> String.concat ", "
+                                                                "witness-use",
+                                                                if
+                                                                    (snd sourced.Head)
+                                                                        .BorrowOrigins.WitnessUseOrigin.IsSome
+                                                                then
+                                                                    "reachable after activation"
+                                                                else
+                                                                    "not available" ] } ]
+                                                      Cause =
+                                                        "Conflicting "
+                                                        + (conflicts
+                                                           |> List.map (fun value ->
+                                                               MirSourceDiagnostics.conflictName value.LoanKind)
+                                                           |> List.distinct
+                                                           |> String.concat "/")
+                                                        + " while the borrowed item remains live."
+                                                      Witnesses = witnesses
+                                                      Consequence =
+                                                        "The activation is rejected; its live borrow must retain the authenticated backing and invalidation contract."
+                                                      UnsupportedReason =
+                                                        Some
+                                                            "No semantics-preserving repair has been proven for this conflict." })
+
+                                            let diagnostics =
+                                                failures
+                                                |> List.collect (
+                                                    CompilerFailure.ownDiagnostics snapshot.Sources
+                                                    >> Option.defaultValue []
+                                                )
+                                                |> List.distinct
+                                                |> List.map (
+                                                    SemanticServices.semanticDiagnosticIn snapshot.Sources
+                                                )
+
+                                            Ok
+                                                { report with
+                                                    Explanations = report.Explanations @ explanations
+                                                    Diagnostics = diagnostics })))))
             (SemanticExplanations.renderJson >> ContentHash.ofString)

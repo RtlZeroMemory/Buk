@@ -1,6 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM095
+// expect-error: SEM095 @ 13:16
 // Hex requires a lossless conversion to u64; i32 has none, so a signed caller must choose
 // the meaning (for example Truncate for the bit pattern) before formatting.
 module Main;

@@ -1,0 +1,13 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// FALLIBLE-TAKE-RECLAIM-001 (BB1): a caller forwarding its Take owner to a callee that publishes
+// Reclaimed inherits it (the disposition dependency normalizes to the caller's own type).
+module Main;
+enum A { X }
+func FA(v: i32): i32 fails A { if v == 1 { fail A.X; } return v; }
+func Make(in storage: Allocator): List[i32] { var xs = List[i32].Create(2) catch { _ => trap, }; xs.AddReserved(1); return xs; }
+func Eat(take l: List[i32]) { return; }
+func Q(v: i32, take l: List[i32]): i32 fails A { _ = l; return try FA(v); }
+func R(v: i32, take l: List[i32]): i32 fails A { return try Q(v, take l); }
+export func Main(in storage: Allocator): i32 { return R(42, Make()) catch { _ => 0, }; }

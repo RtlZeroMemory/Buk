@@ -296,8 +296,10 @@ type TryMarkerTests() =
         Assert.Equal("SEM416", problem.Id)
 
     [<Fact>]
-    member _.``the borrow relation SEM410 is not a try marker and gets no try fix``() =
+    member _.``a borrow relation diagnostic is not a try marker and gets no try fix``() =
         // Decision EI-SEM416: SEM410 keeps its landed borrow meaning; CAN019 keys on SEM416.
+        // SEM410 is a defensive guard no source program reaches since B0-above (BP-R186); this
+        // program, its former witness, is now the stated-relation SEM358.
         let root =
             Helpers.tempSourcePackage
                 "module Main; view struct Pair { A: Span[u8]; B: MutableSpan[u8]; } opaque P: Pair; struct Impl { Arr: [u8; 2]; } func Make(change s: Impl, a: Span[u8]): P [relation result = .ExclusiveFrom(s)] { return P { Value: Pair { A: a, B: s.Arr.AsMutableSpan() } }; } export func Main(): i32 { var x: [u8; 2] = [42; 2]; var i = Impl { Arr: [1; 2] }; let p = Make(change i, x.AsSpan()); return 42; }"
@@ -305,7 +307,7 @@ type TryMarkerTests() =
         let report =
             Service.semanticReport "check" (Path.Combine(root, "buk.toml")) |> Helpers.get
 
-        Assert.Contains(report.Diagnostics, fun diagnostic -> diagnostic.Id = "SEM410")
+        Assert.Contains(report.Diagnostics, fun diagnostic -> diagnostic.Id = "SEM358")
         Assert.DoesNotContain(report.Diagnostics, fun diagnostic -> diagnostic.Id = "SEM416")
         Assert.DoesNotContain(report.Fixes, fun fix -> fix.Id = "CAN019")
 

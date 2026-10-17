@@ -1,0 +1,24 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM203 @ 15:13
+// EMPTY-CASE-EVIDENCE-001 unsafe twin: a `change self` pass inside the loop may change the field, which removes
+// every fact.
+module Main;
+struct Bag[T] {
+    Item: Option[T];
+    func F(change self, take t: T, n: i32): i32
+    {
+        var i = 0;
+        if self.Item is .None
+        {
+            while i < n { Touch[T](change self); i = i + 1; }
+            self.Item = .Some(take t);
+            return 1;
+        }
+        Drop[T](take t);
+        return 0;
+    }
+}
+func Drop[T](take t: T) { return; }
+func Touch[T](change b: Bag[T]) { return; }
+export func Main(): i32 { var b = Bag[i32] { Item: .None }; return b.F(1, 3) + 41; }

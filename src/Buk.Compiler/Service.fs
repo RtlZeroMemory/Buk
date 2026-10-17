@@ -161,8 +161,6 @@ module Service =
     let explainFfi manifestPath =
         SemanticOperations.explainFfi (BuildRequest.ofProcess ()) manifestPath
 
-    let explainBorrowRequest = SemanticOperations.explainBorrowRequest
-    let explainBorrow = SemanticOperations.explainBorrow
     let queryTrace = SemanticOperations.queryTrace
     let queryBaseline = SemanticOperations.queryBaseline
     let measureNative = NativeBuild.measureNative
@@ -215,11 +213,6 @@ module Service =
 
     let applySemanticFixes = CanonicalFixes.applySemanticFixes
     let applySemanticFix = CanonicalFixes.applySemanticFix
-
-    let rootDiagnosticSourceFor = CompilationHost.rootDiagnosticSource
-
-    let rootDiagnosticSource manifestPath =
-        CompilationHost.rootDiagnosticSource (BuildRequest.ofProcess ()) manifestPath
 
     let findLinker () =
         CompilationHost.findLinker (BuildRequest.ofProcess ())

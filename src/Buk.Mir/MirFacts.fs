@@ -1155,6 +1155,11 @@ module internal MirFacts =
         ownershipRepresentation definition.Kind definition.InlineOpaque
         |> OwnershipObligations.copyShape definition.MoveOnlyRoot definition.MustDropRoot (storedMembers definition)
 
+    /// The write-authority shape of a MIR definition (OwnershipObligations.carriesWriteAuthority).
+    let writeAuthorityShape (definition: MirTypeDefinition) =
+        ownershipRepresentation definition.Kind definition.InlineOpaque
+        |> OwnershipObligations.writeAuthorityShape definition.Kind.IsMirCallable (storedMembers definition)
+
     /// The cleanup (MustDrop) shape of a MIR definition.
     let cleanupShape (definition: MirTypeDefinition) =
         ownershipRepresentation definition.Kind definition.InlineOpaque
@@ -1622,6 +1627,19 @@ module internal MirFacts =
         (fixedArrays: Map<TypeId, MirFixedArray>)
         =
         CallableContract.callerRelations (
+            MirParameterPassing.borrowClassifier builtins.StringView isParameter definitions fixedArrays
+        )
+
+    /// A slot's relations at one conformance, read over its member's types (BA11,
+    /// BorrowClassifier.instantiatedSlotReading): conformance admission and every caller
+    /// through the slot read this one function.
+    let slotCallRelationsFor
+        (builtins: BuiltinTypes)
+        (isParameter: TypeId -> bool)
+        (definitions: Map<TypeId, MirTypeDefinition>)
+        (fixedArrays: Map<TypeId, MirFixedArray>)
+        =
+        BorrowClassifier.instantiatedSlotReading (
             MirParameterPassing.borrowClassifier builtins.StringView isParameter definitions fixedArrays
         )
 

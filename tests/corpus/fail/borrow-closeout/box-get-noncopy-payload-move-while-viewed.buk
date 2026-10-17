@@ -1,0 +1,18 @@
+// CLOSEOUT-A unsafe twin (census row internal-error/box-get-noncopy-payload-MIR061): the Box is moved while a span
+// of its List payload, taken through Get(), is still live.
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM202 @ 15:5
+module Main;
+func Id(take value: Box[List[Span[u8]]]): Box[List[Span[u8]]] { return value; }
+export func Main(in storage: Allocator): i32 {
+    var a: [u8; 2] = [42; 2];
+    var l = List[Span[u8]].Create(1) catch { _ => trap, };
+    l.AddReserved(a.AsSpan());
+    let b = Box[List[Span[u8]]].Create(take l) catch { _ => trap, };
+    let r = Id(take b);
+    let sp = r.Get().AsSpan();
+    let r2 = Id(take r);
+    let s = match sp.GetChecked(0) { .Some(v) => v, .None => trap, };
+    return 42;
+}

@@ -1,5 +1,7 @@
 // deps: Std.Kernel
-// expect-verdict: unsupported direct local created-view projection store is excluded from the parameter-mediated store model (SEM351; owner-integrity follow-up)
+// expect-verdict: accept 42
+// A direct local created-view store into a local holder's field: FIELD-STORE-LOAN-001 (BORROW-PRECISION-001 PLACES) keeps its
+// loans on the holder's field place, so it is no longer excluded (it was unsupported, SEM351).
 module Main;
 struct Holder { Item: Span[u8]; }
 func Read(s: Span[u8]): u8 { return match s.GetChecked(0) { .Some(v) => v, .None => 0, }; }

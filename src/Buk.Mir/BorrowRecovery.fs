@@ -1599,6 +1599,20 @@ module internal BorrowRecovery =
 
     let private transferredArguments = callArguments resultTransfers
 
+    // FN2: the token arguments whose referent's payload at the call a call's result is
+    // (RelationDescriptor.priorPayloads). The result is recovered as a payload read of
+    // each token at the call, as an in-body Replace's result is (recoverPayloadRead); no
+    // loan of the token place is followed.
+    let private priorPayloadArguments (recovery: BorrowValueRecovery) (value: MirValue) =
+        match resultCall recovery.Facts.Boundary recovery.Graph value with
+        | Some call ->
+            resultPriorPayloads call
+            |> List.map (fun (_, _, argument) ->
+                match argument.Kind with
+                | MirPass(_, _, _, _, passed) -> passed
+                | _ -> argument)
+        | None -> []
+
     // C33: the backing recovery also follows a result into each argument whose
     // allocations it lives in (a non-transfer `BackedBy` source, resultBackingSources):
     // a Shared claim retained from a Change receiver's field lives in the claim's
@@ -1680,7 +1694,8 @@ module internal BorrowRecovery =
             | BackedBy({ Root = ResultRoot }, _)
             | InvalidatedBy({ Root = ResultRoot }, _)
             | RetainedUntil({ Root = ResultRoot }, _)
-            | GenerationBound({ Root = ResultRoot }, _) -> true
+            | GenerationBound({ Root = ResultRoot }, _)
+            | PriorBackedBy({ Root = ResultRoot }, _) -> true
             | Owned _
             | SharedBorrow _
             | ExclusiveBorrow _
@@ -1688,6 +1703,7 @@ module internal BorrowRecovery =
             | InvalidatedBy _
             | RetainedUntil _
             | GenerationBound _
+            | PriorBackedBy _
             | Disjoint _
             | NoSuspendWhileLive _
             | CrossingRequirement _ -> false)
@@ -2209,6 +2225,8 @@ module internal BorrowRecovery =
             @ undescribedBacking recovery value
             @ failureBacking recovery value
 
+        let priorPayloads = priorPayloadArguments recovery value
+
         let constructedAggregate =
             match value.Kind with
             | MirProduct _
@@ -2294,11 +2312,11 @@ module internal BorrowRecovery =
             if recovery.FollowsViewedBacking then
                 push (operand, prefix, [])
         | _, MirBinary(_, MirMutableSpanSplitAt, _) -> found.Add(value, prefix, selection, recoveredAt fallback at)
-        | _ when not transfers.IsEmpty ->
+        | _ when not transfers.IsEmpty || not priorPayloads.IsEmpty ->
             if reportsCall value then
                 found.Add(value, prefix, selection, recoveredAt fallback at)
 
-            recoverTransfers recovery value transfers (prefix, selection, at, fallback, visiting)
+            recoverCallSources recovery value transfers priorPayloads (prefix, selection, at, fallback, visiting)
         // An allocator source is a physical value too. Recover its reaching
         // parameter/store before reporting a scalar leaf; replaying the same
         // load as a root producer would lose its authentic entry authority.
@@ -2313,6 +2331,28 @@ module internal BorrowRecovery =
         | _ when canCarryBorrow Set.empty value.Type ->
             recoverAggregate recovery value (prefix, selection, at, fallback, visiting)
         | _ -> ()
+
+    // A call's sources: the arguments its result carries (BA1 transfers, backing, the T2.12b
+    // undescribed backing and failure backing) and, under FN2, the payload each Change token's
+    // referent held before the call exchanged it, read where the call read it.
+    and private recoverCallSources
+        (recovery: BorrowValueRecovery)
+        (value: MirValue)
+        transfers
+        priorPayloads
+        (prefix, selection, at, fallback, visiting)
+        =
+        if not (List.isEmpty transfers) then
+            recoverTransfers recovery value transfers (prefix, selection, at, fallback, visiting)
+
+        let producedAt =
+            if Option.isSome at then
+                valueProducerPoint recovery.Graph at value
+            else
+                at
+
+        for operand in priorPayloads do
+            recoverPayloadRead recovery false (prefix, selection, producedAt, fallback, visiting) operand
 
     // The arguments a transferring call's result carries (BA1), each followed at the result
     // part's carrier: through the same path when the source part has the result part's
@@ -2651,7 +2691,7 @@ module internal BorrowRecovery =
                                     recoveryProblem
                                     (BorrowRecoveryFacts.violation
                                         context
-                                        BorrowedResultEscape
+                                        (BorrowedResultEscape BorrowEscapeWitness.unnamed)
                                         (BorrowRecoveryFacts.locationOf context mutationPoint))
                                     "MIR061 callback store origin is not admitted"
                     | None -> ()
@@ -2676,7 +2716,7 @@ module internal BorrowRecovery =
         let argumentPlace =
             retentionTargetPlace graph.BlocksById (place context.Boundary.Calls.Definitions [])
 
-        for signature, pairs, arguments in retainingCalls context.Boundary instruction roots terminator do
+        for signature, pairs, _, arguments in retainingCalls context.Boundary instruction roots terminator do
             for target, source in pairs do
                 let item boundary =
                     BoundarySignature.item signature.HasReceiver boundary arguments

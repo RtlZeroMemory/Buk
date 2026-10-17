@@ -1,0 +1,32 @@
+module Lib;
+import Std.Kernel.{Discharge};
+
+export struct State { Value: i32; }
+
+@must_drop export struct Resource
+{
+    State: Shared[State];
+    @cleanup export func Close(take self) [noalloc, no_panic, no_trap]
+    {
+        self.State.Release();
+        return;
+    }
+}
+
+export enum ResourcePolicy { Active }
+conform ResourcePolicy to Discharge[Resource]
+{
+    func Discharge(take value: Resource) [noalloc, no_panic, no_trap]
+    {
+        value.Close();
+        return;
+    }
+}
+
+// Decision CRS1: Step's inferred contract retains the allocation backing of its Change input `s`
+// in `items` (`backed_by(items, s)`), projected into the interface for source-free callers.
+export func Step(change s: Shared[State], change items: List[Resource]): bool
+{
+    items.AddReserved(Resource { State: s.Retain() });
+    return true;
+}

@@ -1,0 +1,19 @@
+// CLOSEOUT-A (census row internal-error/box-get-noncopy-payload-MIR061, RELATIONS finding): Box.Get() lends a View
+// of any payload (StorageBinding.tryLocalUnary); a compiler-known view read through it (`r.Get().AsSpan()`) was the
+// internal MIR061 "invalid compiler-known view source". The span now borrows the Box's referent place (BorrowCalls.
+// compilerKnownOperandPlace looks through the place-preserving view read) and the program runs.
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+module Main;
+func Byte(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Id(take value: Box[List[Span[u8]]]): Box[List[Span[u8]]] { return value; }
+export func Main(in storage: Allocator): i32 {
+    var a: [u8; 2] = [42; 2];
+    var l = List[Span[u8]].Create(1) catch { _ => trap, };
+    l.AddReserved(a.AsSpan());
+    let b = Box[List[Span[u8]]].Create(take l) catch { _ => trap, };
+    let r = Id(take b);
+    let s = match r.Get().AsSpan().GetChecked(0) { .Some(v) => v, .None => trap, };
+    return i32.From(Byte(s));
+}

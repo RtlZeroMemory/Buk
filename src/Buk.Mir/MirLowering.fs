@@ -342,6 +342,10 @@ module internal MirLowering =
         // recording a point is a lookup rather than a scan of every earlier point (T1.10).
         // Rebuilt whenever sourcePoints is rewritten.
         let sourcePointAt = Dictionary<BlockId * int, int>(HashIdentity.Structural)
+        // The statement being lowered, and the one each block was created under: a block's
+        // instructions before its first source point are located at that statement (below).
+        let mutable loweringStatement: TextRange option = None
+        let blockStatements = Dictionary<BlockId, TextRange>()
 
         // A builtin application lowered without a definition, by its template's identity;
         // its first type argument is its payload (the SmallList capacity is not a member).
@@ -513,6 +517,23 @@ module internal MirLowering =
                     |> Option.bind (fun application ->
                         intrinsicCleanup (Set.add typeId visiting) application.TemplateTypeId)
 
+        let statementOrigin statement =
+            match statement with
+            | HirLocalDeclaration(_, _, _, origin)
+            | HirAssignment(_, _, origin)
+            | HirFieldAssignment(_, _, origin)
+            | HirExpressionStatement(_, origin)
+            | HirReturn(_, _, origin)
+            | HirIf(_, _, _, origin)
+            | HirWhile(_, _, origin)
+            | HirLoop(_, origin)
+            | HirBreak origin
+            | HirContinue origin
+            | HirDefer(_, _, _, origin)
+            | HirUse(_, _, _, _, origin)
+            | HirAwaitFor(_, origin)
+            | HirBlock(_, origin) -> origin
+
         let createBlock () =
             let block =
                 { Id = BlockId.create drafts.Count
@@ -520,6 +541,10 @@ module internal MirLowering =
                   Terminator = None }
 
             drafts.Add block
+
+            loweringStatement
+            |> Option.iter (fun origin -> blockStatements[block.Id] <- origin)
+
             block
 
         // The indexes of drafts not yet seen terminated, in creation order, and the draft
@@ -3603,22 +3628,26 @@ module internal MirLowering =
                 { Kind = MirUnary(MirStringByteCount, operand)
                   Type = expression.Type }
             | HirUnary(HirBorrowPlace, operand) ->
+                // The temporary's own expression locates its store (BP-R108).
+                let operandOrigin = operand.Origin
                 let block, operand = lowerExpression block operand
 
                 let operand =
-                    materializeObservedTemporary true expression.Origin block operand
+                    materializeObservedTemporary true operandOrigin block operand
                     |> Option.defaultValue operand
 
                 block,
                 { Kind = MirUnary(MirBorrowPlace, operand)
                   Type = expression.Type }
             | HirUnary((HirBoxGet | HirBoxGetMut as operation), operand) ->
+                // The temporary's own expression locates its store (BP-R108).
+                let operandOrigin = operand.Origin
                 let block, operand = lowerExpression block operand
                 let operation = if operation = HirBoxGet then MirBoxGet else MirBoxGetMut
                 // Observing a fresh owner uses the ordinary statement-local disposition;
                 // a borrowed element/field stays its original place, never a second owner.
                 let operand =
-                    materializeObservedTemporary false expression.Origin block operand
+                    materializeObservedTemporary false operandOrigin block operand
                     |> Option.defaultValue operand
 
                 block,
@@ -3634,6 +3663,8 @@ module internal MirLowering =
                   Type = expression.Type }
             | HirUnary((HirSharedGet | HirSharedRetain | HirSharedDowngrade | HirSharedRelease | HirWeakUpgrade | HirWeakRelease as operation),
                        operand) ->
+                // The temporary's own expression locates its store (BP-R108).
+                let operandOrigin = operand.Origin
                 let block, operand = lowerExpression block operand
 
                 let operation =
@@ -3653,7 +3684,7 @@ module internal MirLowering =
                     | MirWeakRelease -> operand
                     | _ when carriesView expression.Type -> operand
                     | _ ->
-                        materializeOwnedTemporary false expression.Origin block operand
+                        materializeOwnedTemporary false operandOrigin block operand
                         |> Option.defaultValue operand
 
                 if
@@ -3755,6 +3786,8 @@ module internal MirLowering =
                   Type = expression.Type }
             | HirUnary((HirListCount | HirListCapacity | HirListIsEmpty | HirListAsSpan | HirListAsMutableSpan | HirListIntoIter | HirListNext | HirListDischargeRemaining | HirOwnedArrayFromList | HirSmallListCreate | HirSmallListDischargeRemaining | HirSmallListCount | HirSmallListCapacity | HirSmallListClear | HirSmallListIntoIter | HirSmallListAsSpan | HirSmallListAsMutableSpan as operation),
                        operand) ->
+                // The temporary's own expression locates its store (BP-R108).
+                let operandOrigin = operand.Origin
                 let block, operand = lowerExpression block operand
 
                 let operation =
@@ -3789,7 +3822,7 @@ module internal MirLowering =
                     | MirSmallListCount
                     | MirSmallListCapacity
                     | MirSmallListAsSpan ->
-                        materializeOwnedTemporary false expression.Origin block operand
+                        materializeOwnedTemporary false operandOrigin block operand
                         |> Option.defaultValue operand
                     | _ -> operand
 
@@ -4161,12 +4194,14 @@ module internal MirLowering =
                 { Kind = MirFixedArrayRepeat(value, length)
                   Type = expression.Type }
             | HirField(receiver, field) ->
+                // The temporary's own expression locates its store (BP-R108).
+                let receiverOrigin = receiver.Origin
                 let block, receiver = lowerExpression block receiver
                 // Only a Copy read that holds no view may store the temporary for the scope; a
                 // read that can carry a loan of it keeps the statement's temporary (SEM354).
                 let receiver =
                     if isCopy expression.Type && not (carriesView expression.Type) then
-                        materializeOwnedTemporary false expression.Origin block receiver
+                        materializeOwnedTemporary false receiverOrigin block receiver
                         |> Option.defaultValue receiver
                     else
                         receiver
@@ -4457,8 +4492,14 @@ module internal MirLowering =
 
                     // An observed owner is matched in place: the subject local would be a
                     // second, never-stored owner of its type (MIR025 for a MustDrop owner).
+                    // The subject's store is the subject's own operation: a loan its value
+                    // issues there (an inline call's result) is located at the subject, not
+                    // at an earlier statement or the function's start (DIAG-INLINE-ORIGIN-001 4).
                     if not observesOwner then
-                        block.Instructions.Add(MirDeclareLocal(subjectLocal, false, observedSubject.Type))
+                        addSourceInstruction
+                            subjectExpression.Origin
+                            block
+                            (MirDeclareLocal(subjectLocal, false, observedSubject.Type))
 
                     let observedSubject =
                         match deferredTransfer with
@@ -4737,8 +4778,14 @@ module internal MirLowering =
                         ending <- Some(Some block, runDefers block outer active)
                     | None, _ -> ending <- Some(None, active)
                     | Some block, statement :: rest ->
+                        let outer = loweringStatement
+                        loweringStatement <- Some(statementOrigin statement)
+
                         let next, nextActive =
-                            lowerStatement block breakTarget continueTarget active statement
+                            try
+                                lowerStatement block breakTarget continueTarget active statement
+                            finally
+                                loweringStatement <- outer
 
                         current <- next
                         active <- nextActive
@@ -5179,6 +5226,36 @@ module internal MirLowering =
         let entry = createBlock ()
         lowerStatements (Some entry) None None 0 [] body.Statements |> ignore
         renameGuardCopyCleanups ()
+
+        // A block's instructions before its first real source point (a pattern binding's
+        // store, an arm's planned cleanup or reclaim, a branch on a condition) had no point
+        // at or before them, so their diagnostics fell back to the function's head. They are
+        // located at the statement the block was created for: the scope exit of an `if` or a
+        // `match` arm, the condition's statement (PLANNED-SITE-ORIGIN-001,
+        // DIAG-INLINE-ORIGIN-001 item 4). A block with a real point at its start keeps it.
+        let locatedAt =
+            sourcePoints
+            |> Seq.filter (fun point -> not (Buk.SourceSyntax.SyntheticOrigin.isSynthetic point.Origin))
+            |> Seq.groupBy _.BlockId
+            |> Seq.map (fun (blockId, points) -> blockId, points |> Seq.map _.Index |> Seq.min)
+            |> dict
+
+        for draft in drafts do
+            match blockStatements.TryGetValue draft.Id with
+            | true, origin when
+                (match locatedAt.TryGetValue draft.Id with
+                 | true, first -> first > 0
+                 | false, _ -> true)
+                && not (sourcePointAt.ContainsKey((draft.Id, 0)))
+                ->
+                sourcePointAt[(draft.Id, 0)] <- sourcePoints.Count
+
+                sourcePoints.Add
+                    { FunctionId = body.FunctionId
+                      BlockId = draft.Id
+                      Index = 0
+                      Origin = origin }
+            | _ -> ()
 
         let function' =
             { FunctionId = body.FunctionId

@@ -1,6 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel, Std.Thread
-// expect-error: SEM351 @ 16:1
+// expect-error: SEM351 @ 18:11
 // Mirror of tests/borrow-matrix/g1b/helper-forward-span-of-helper-local.buk (G1b).
 // RR-09 respelling through a second helper: Outer passes a span of its own local array to
 // Inner, whose child captures the span; the scope then carries a loan of Outer's frame

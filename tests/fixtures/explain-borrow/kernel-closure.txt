@@ -1,0 +1,27 @@
+borrow: snapshot <snapshot>
+file: <case>\App\src\main.buk
+locations: zero-based UTF-16 offsets, start:length
+Main (test/Main/function/Main)
+  cause: verified public declaration contract
+  consequence: Consumers must satisfy this normalized public contract.
+  unknown: The public contract does not retain the private operation that introduced an inferred fact.
+conflicting borrow activation (<snapshot>:borrow:activation:src/main.buk:425:5,borrow-issued:src/main.buk:391:29,later-use:src/main.buk:435:8,source-place:src/main.buk:336:50,borrowed-item:src/main.buk:391:29)
+  borrow-conflict.relations: ExclusiveLoan
+  borrow-conflict.witness-use: reachable after activation
+  cause: Conflicting Next/Change while the borrowed item remains live.
+  activation: src/main.buk:425:5
+  borrow-issued: src/main.buk:391:29
+  later-use: src/main.buk:435:8
+  source-place: src/main.buk:336:50
+  borrowed-item: src/main.buk:391:29
+  consequence: The activation is rejected; its live borrow must retain the authenticated backing and invalidation contract.
+  unknown: No semantics-preserving repair has been proven for this conflict.
+SEM202: 's' is changed here while 'writer', which borrows from it, is still live
+  primary: src/main.buk:425:5
+  related: src/main.buk:391:29: 's' is borrowed here
+  related: src/main.buk:435:8: 'writer' is used later here
+  related: src/main.buk:336:50: 's' is declared here
+  note: 'writer' holds an exclusive borrow of 's'
+  note: help: end that use of 'writer' before 's' is changed, or borrow from 's' again after it
+  note: no automatic fix: the two repairs compile and observe different values (the value before the change, or after it)
+unknown: Private operation history is unavailable except for reported borrow and execution witnesses; repairs are limited to authenticated canonical candidates.

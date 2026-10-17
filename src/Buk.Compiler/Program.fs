@@ -8,9 +8,8 @@
 // internal compiler error (5) exit categories and reports usage errors as 64, in the requested format when
 // `--diagnostics json` was read before the error; semantic decisions and artifact
 // construction stay with the invoked owners. Human diagnostics are located as
-// path:line:column with a source excerpt when the diagnostics' source is known: a
-// dependency failure carries its package source, and a request root's source is re-resolved
-// from the command's manifest only when a failure needs it. Measure routes write opt-in
+// path:line:column with a source excerpt from the sources the failure carries: every
+// diagnostic that names a file arrives in PackageDiagnostics with its package's sources. Measure routes write opt-in
 // nested timing JSON without changing ordinary build keys or admission. Every command runs on
 // a thread of CommandStackBytes, the one stack size of a compile, which the borrow-matrix
 // engine also gives its in-process compiles; failureDocument and failureLines render a failure
@@ -118,6 +117,7 @@ module Program =
                 for diagnostic in Diagnostics.order diagnostics do
                     writer.WriteStartObject()
                     writer.WriteString("id", diagnostic.Id)
+                    writer.WriteString("severity", Diagnostics.severity diagnostic)
                     writer.WriteString("category", $"{diagnostic.Category}")
                     writer.WriteString("stage", diagnostic.Stage)
                     writeLocation writer (Diagnostics.tryLocation sources diagnostic) diagnostic.Range
@@ -136,6 +136,22 @@ module Program =
 
                     for note in diagnostic.Notes do
                         writer.WriteStringValue note
+
+                    writer.WriteEndArray()
+                    // The repairs the stage proved (T3.4), in the diagnostic's own file.
+                    writer.WriteStartArray "fixes"
+
+                    for fix in diagnostic.Fixes do
+                        writer.WriteStartObject()
+                        writer.WriteString("id", fix.Id)
+
+                        writer.WriteString("applicability", FixApplicability.text fix.Applicability)
+
+                        writer.WriteNumber("start", fix.Range.Start)
+                        writer.WriteNumber("length", fix.Range.Length)
+                        writer.WriteString("replacement", fix.Replacement)
+                        writer.WriteString("message", fix.Message)
+                        writer.WriteEndObject()
 
                     writer.WriteEndArray()
                     writer.WriteEndObject()
@@ -181,22 +197,20 @@ module Program =
         | CompilationCancelled -> [ "compilation cancelled" ]
         | CompilationCapacity capacity -> [ $"capacity: {QueryCapacity.describe capacity}" ]
 
-    // `rootSource` is consulted only for root UserDiagnostics that name a file, so successful
-    // runs and project-level failures never reload the workspace.
-    let private failureSources (rootSource: unit -> DiagnosticSource list) failure =
+    // A diagnostic that names a file arrives in PackageDiagnostics with that package's
+    // sources; UserDiagnostics are file-less (DIAG-003 item 3, BP-R100).
+    let private failureSources failure =
         match failure with
         | PackageDiagnostics(sources, _) -> lookup sources
-        | UserDiagnostics diagnostics when diagnostics |> List.exists _.FileId.IsSome -> lookup (rootSource ())
         | _ -> lookup []
 
-    /// The stderr document of one compiler failure under `--diagnostics json`; `rootSource`
-    /// gives the command's root package sources.
-    let failureDocument rootSource failure =
-        failureJson (failureSources rootSource failure) failure
+    /// The stderr document of one compiler failure under `--diagnostics json`.
+    let failureDocument failure =
+        failureJson (failureSources failure) failure
 
     /// The human stderr lines of one compiler failure for a command run in `workingDirectory`.
-    let failureLines workingDirectory rootSource failure =
-        let sources = failureSources rootSource failure
+    let failureLines workingDirectory failure =
+        let sources = failureSources failure
 
         let display fileId =
             sources fileId
@@ -206,11 +220,11 @@ module Program =
 
         humanFailure display failure
 
-    let private printFailure (request: BuildRequest) format rootSource failure =
+    let private printFailure (request: BuildRequest) format failure =
         match format with
-        | CommandLine.DiagnosticFormat.Json -> request.Error.WriteLine(failureDocument rootSource failure)
+        | CommandLine.DiagnosticFormat.Json -> request.Error.WriteLine(failureDocument failure)
         | CommandLine.DiagnosticFormat.Human ->
-            failureLines request.WorkingDirectory rootSource failure
+            failureLines request.WorkingDirectory failure
             |> List.iter request.Error.WriteLine
 
         exitCode failure
@@ -275,44 +289,36 @@ module Program =
 
         let usageError = usageError request
 
-        // Failures of a command over one manifest render against that manifest's root source.
-        let failFor (manifest: string option) failure =
-            printFailure
-                request
-                format
-                (fun () ->
-                    manifest
-                    |> Option.map (Service.rootDiagnosticSourceFor request)
-                    |> Option.defaultValue [])
-                failure
+        // A failure carries the sources its diagnostics name (DIAG-003 item 3).
+        let fail failure = printFailure request format failure
 
-        let printLine manifest (result: Result<string, CompilerFailure>) =
+        let printLine (result: Result<string, CompilerFailure>) =
             match result with
             | Ok value ->
                 request.Output.WriteLine value
                 0
-            | Error failure -> failFor manifest failure
+            | Error failure -> fail failure
 
-        let printText manifest (result: Result<string, CompilerFailure>) =
+        let printText (result: Result<string, CompilerFailure>) =
             match result with
             | Ok value ->
                 request.Output.Write value
                 0
-            | Error failure -> failFor manifest failure
+            | Error failure -> fail failure
 
         let profileOr () =
             option CommandLine.Flag.Profile |> Option.defaultValue "baseline"
 
         // Without --build-out, measurement builds into a temporary directory it removes.
-        let measureNative manifest measure =
+        let measureNative measure =
             match option CommandLine.Flag.BuildOut with
-            | Some buildOut -> measure buildOut |> printLine (Some manifest)
+            | Some buildOut -> measure buildOut |> printLine
             | None ->
                 let buildOut =
                     Path.Combine(BuildRequest.temporaryDirectory request, "buk-measure-" + Guid.NewGuid().ToString("N"))
 
                 try
-                    measure buildOut |> printLine (Some manifest)
+                    measure buildOut |> printLine
                 finally
                     if Directory.Exists buildOut then
                         Directory.Delete(buildOut, true)
@@ -341,12 +347,11 @@ module Program =
             match option CommandLine.Flag.NativeLinkEvidence with
             | Some evidence -> Service.withNativeLinkEvidence output evidence build
             | None -> build ()
-            |> printLine (Some manifest)
+            |> printLine
         | [ "measure"; "native" ], [ manifest ] ->
             let output = required CommandLine.Flag.Out
 
-            measureNative manifest (fun buildOut ->
-                Service.measureNativeFor request (profileOr ()) manifest buildOut output)
+            measureNative (fun buildOut -> Service.measureNativeFor request (profileOr ()) manifest buildOut output)
         | [ "measure"; "session" ], [ manifest ] ->
             let requests = CommandLine.hasSwitch CommandLine.Flag.Requests invocation
 
@@ -360,7 +365,7 @@ module Program =
 
                 match measure manifest (required CommandLine.Flag.Out) with
                 | Ok() -> 0
-                | Error failure -> failFor (Some manifest) failure
+                | Error failure -> fail failure
             | Some memberPath, Some replacementPath when requests ->
                 match
                     Service.measureSessionEditRequestsFor
@@ -371,17 +376,17 @@ module Program =
                         (required CommandLine.Flag.Out)
                 with
                 | Ok() -> 0
-                | Error failure -> failFor (Some manifest) failure
+                | Error failure -> fail failure
             | _ -> usageError format "session edits require --requests, --edit-member and --edit-source together"
         | [ "resolve" ], [ manifest ] ->
             if CommandLine.hasSwitch CommandLine.Flag.Locked invocation then
                 Service.verifyLockFor request (profileOr ()) manifest
             else
                 Service.resolvePackagesFor request (profileOr ()) manifest
-            |> printLine (Some manifest)
+            |> printLine
         | [ "package" ], [ manifest ] ->
             Service.packageFor request (profileOr ()) manifest (required CommandLine.Flag.Out)
-            |> printLine (Some manifest)
+            |> printLine
         // Each library graph in turn through this process's one memo; the first failure stops.
         | [ "prepare" ], manifests ->
             manifests
@@ -390,17 +395,15 @@ module Program =
                     if code <> 0 then
                         code
                     else
-                        Service.prepareFor request (profileOr ()) manifest |> printLine (Some manifest))
+                        Service.prepareFor request (profileOr ()) manifest |> printLine)
                 0
-        | [ "emit"; "hir" ], [ manifest ] -> Service.emitHirFor request manifest |> printText (Some manifest)
-        | [ "emit"; "mir" ], [ manifest ] -> Service.emitMirFor request manifest |> printText (Some manifest)
-        | [ "emit"; "c-header" ], [ manifest ] -> Service.emitCHeaderFor request manifest |> printText (Some manifest)
+        | [ "emit"; "hir" ], [ manifest ] -> Service.emitHirFor request manifest |> printText
+        | [ "emit"; "mir" ], [ manifest ] -> Service.emitMirFor request manifest |> printText
+        | [ "emit"; "c-header" ], [ manifest ] -> Service.emitCHeaderFor request manifest |> printText
         | [ "emit"; "llvm" ], [ manifest ] ->
             match option CommandLine.Flag.Profile, CommandLine.hasSwitch CommandLine.Flag.Raw invocation with
-            | Some profile, raw ->
-                Service.emitLlvmWithOptimizationFor request profile raw manifest
-                |> printText (Some manifest)
-            | None, false -> Service.emitLlvmFor request manifest |> printText (Some manifest)
+            | Some profile, raw -> Service.emitLlvmWithOptimizationFor request profile raw manifest |> printText
+            | None, false -> Service.emitLlvmFor request manifest |> printText
             | None, true -> usageError format "'emit llvm --raw' requires '--profile'"
         // A Buk manifest selects its declared native dependency; any other input is a C header.
         | [ "ffi"; "bindgen" ], [ input ] when input.EndsWith(".toml", StringComparison.OrdinalIgnoreCase) ->
@@ -410,7 +413,7 @@ module Program =
                 (required CommandLine.Flag.Link)
                 (required CommandLine.Flag.Module)
                 (required CommandLine.Flag.Out)
-            |> printLine (Some input)
+            |> printLine
         | [ "ffi"; "bindgen" ], [ header ] ->
             match
                 FfiBindgen.generateFor
@@ -423,22 +426,20 @@ module Program =
             | Ok path ->
                 request.Output.WriteLine path
                 0
-            | Error message when format = CommandLine.DiagnosticFormat.Json ->
-                failFor None (InfrastructureFailure message)
+            | Error message when format = CommandLine.DiagnosticFormat.Json -> fail (InfrastructureFailure message)
             | Error message ->
                 request.Error.WriteLine message
                 2
-        | [ "ffi"; "verify" ], [ manifest ] ->
-            Service.verifyFfiTreatiesFor request manifest |> printText (Some manifest)
+        | [ "ffi"; "verify" ], [ manifest ] -> Service.verifyFfiTreatiesFor request manifest |> printText
         | [ "authority"; "grant" ], manifest :: packages ->
             match option CommandLine.Flag.Target with
             | Some target -> Service.grantResolvedAuthorityForTargetFor request target manifest packages
             | None -> Service.grantResolvedAuthorityFor request manifest packages
-            |> printLine (Some manifest)
+            |> printLine
         | [ "numeric-policy" ], [ directory ] ->
             numericPolicy
                 request
-                (failFor None)
+                (fail)
                 directory
                 (required CommandLine.Flag.Out)
                 (CommandLine.hasSwitch CommandLine.Flag.Strict invocation)
@@ -450,34 +451,40 @@ module Program =
             | Ok() ->
                 request.Output.WriteLine "numeric-policy inputs verified"
                 0
-            | Error failure -> failFor None failure
-        | [ "unsafe-map" ], [ manifest ] -> Service.unsafeMapFor request manifest json |> printText (Some manifest)
-        // Either manifest can produce the failure, so root diagnostics stay structural.
+            | Error failure -> fail failure
+        | [ "unsafe-map" ], [ manifest ] -> Service.unsafeMapFor request manifest json |> printText
         | [ "explain" ], [ "api"; before; after ] ->
             Service.semanticApiDifferenceFor request before after
             |> Result.map (Service.renderSemanticExplanation json)
-            |> printText None
-        | [ "explain" ], [ "ffi"; manifest ] when not json ->
-            Service.explainFfiFor request manifest |> printText (Some manifest)
+            |> printText
+        | [ "explain" ], [ "ffi"; manifest ] when not json -> Service.explainFfiFor request manifest |> printText
         | [ "explain" ], [ "concurrency"; manifest ] when not json ->
             Service.semanticReportFor request "concurrency" manifest
             |> Result.map Service.renderSemanticReport
-            |> printText (Some manifest)
+            |> printText
+        // A diagnostic code (`SEM202`) is matched before the subjects, which are lowercase
+        // words and never take a code's shape (DIAG-003 item 2).
+        | [ "explain" ], [ code ] when DiagnosticExplanations.isCode code ->
+            match DiagnosticExplanations.tryFind code with
+            | Some entry ->
+                request.Output.Write(DiagnosticExplanations.render entry)
+                0
+            | None -> usageError format (DiagnosticExplanations.missing code)
         | [ "explain" ], [ subject; manifest ] ->
             Service.semanticExplanationFor request subject manifest
             |> Result.map (Service.renderSemanticExplanation json)
-            |> printText (Some manifest)
+            |> printText
         | [ "explain" ], _ -> usageError format "only 'explain api' compares two manifests"
         | [ "concurrency-map" ], [ manifest ] ->
             Service.semanticReportFor request "concurrency" manifest
             |> Result.map Service.renderSemanticReport
-            |> printText (Some manifest)
+            |> printText
         // The report is printed either way; an error-severity diagnostic in it is a source
         // diagnostic, so the command exits 1.
         | [ "facts" ], [ operation; manifest ] ->
             match Service.semanticReportFor request operation manifest with
             | Ok report ->
-                let status = printText (Some manifest) (Ok(Service.renderSemanticReport report))
+                let status = printText (Ok(Service.renderSemanticReport report))
 
                 if
                     report.Diagnostics
@@ -486,7 +493,7 @@ module Program =
                     1
                 else
                     status
-            | Error failure -> printText (Some manifest) (Error failure)
+            | Error failure -> printText (Error failure)
         | [ "cache"; "clean" ], [] ->
             match
                 Service.cleanLibraryCacheFor request (CommandLine.hasSwitch CommandLine.Flag.RotateKey invocation)
@@ -494,7 +501,7 @@ module Program =
             | Ok summary ->
                 request.Output.WriteLine summary
                 0
-            | Error message -> failFor None (InfrastructureFailure $"CACHE001 {message}")
+            | Error message -> fail (InfrastructureFailure $"CACHE001 {message}")
         | [ "host" ], [] ->
             let setting flag fallback =
                 match option flag with

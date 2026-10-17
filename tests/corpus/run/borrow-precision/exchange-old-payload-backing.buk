@@ -1,0 +1,17 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// FN2 (REPLACE-RESULT-BACKING-001): Swap is inferred as prior_backed_by(result, slot), the payload the token's referent held at entry, so `old` keeps `first`'s loan and no loan of the token; `second`, retained only in the retired holders, may change (was SEM202, the precision regression PR69 accepted for soundness). Twins: fail/borrow-precision/fn2-*.
+module Main;
+func Swap(change slot: MutView[Span[u8]], next: Span[u8]): Span[u8] {
+    return slot.Replace(next);
+}
+export func Main(): i32 {
+    var first: [u8; 1] = [42];
+    var second: [u8; 1] = [7];
+    var holders: [Span[u8]; 1] = [first.AsSpan()];
+    var slot = match holders.GetMutChecked(0) { .Some(value) => value, .None => panic, };
+    let old = Swap(change slot, second.AsSpan());
+    second[0] = 1;
+    return i32.From(old[0]);
+}

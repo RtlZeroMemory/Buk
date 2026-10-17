@@ -1,0 +1,19 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 17:5
+// FIELD-STORE-LOAN-001: a view stored through a local aggregate's token into local array o; o[0] read after the write (SEM202 at the write).
+module Main;
+struct Holder { S: Span[u8]; }
+struct W { V: MutView[Holder]; N: i32; }
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .Some(v) => v, .None => 0, }; }
+export func Main(): i32
+{
+    var a: [u8; 2] = [42; 2];
+    let b: [u8; 1] = [7; 1];
+    var o: [Holder; 1] = [Holder { S: b.AsSpan() }; 1];
+    var sp = o.AsMutableSpan();
+    var w = W { V: match sp.GetMutChecked(0) { .Some(x) => x, .None => trap, }, N: 0 };
+    w.V.S = a.AsSpan();
+    a[0] = 7;
+    return i32.From(Head(o[0].S));
+}

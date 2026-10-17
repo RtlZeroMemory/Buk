@@ -1,8 +1,8 @@
 // corpus: fail
 // deps: Std.Kernel, Std.Memory
 // expect-error: SEM202 @ 18:5
-// BP-R199 main miscompile pin (rev-repairs-1 v3-scalar-beside-put-direct-view): a call sequenced inside a terminator operand (a view call beside a scalar projection)
-// retains its argument into a Change argument; the retention now holds whatever terminator consumes the result.
+// BP-R199 main miscompile pin (rev-repairs-1): `A0M0(a, b, 1).Value + Put(change h, b)`: Put, sequenced beside a scalar projection, retains the view of d in h.
+// h still holds the view when the inner block ends, so the block is SEM202 (main dropped the retention and read a dead view).
 module Main;
 view struct W { Value: i32; }
 struct Cell { Value: i32; }

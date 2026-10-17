@@ -13,6 +13,10 @@ complete those later capabilities. Every production file/module and difficult
 algorithm follows the maintainer documentation required by
 [the F# standard](../development/fsharp-code-standards.md).
 
+The [trusted base](trusted-base.md) inventories the owners and platform that
+safety verdicts rest on without an independent check, and the Production,
+Paranoid and Shadow verification contract.
+
 The authoritative compiler is an F# library/service core. CLI, LSP, formatter,
 docs, debugger, explain, maps, and tests are adapters over the same facts.
 

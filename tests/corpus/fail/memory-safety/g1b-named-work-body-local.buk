@@ -1,6 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel, Std.Thread
-// expect-error: SEM351 @ 17:9
+// expect-error: SEM351 @ 18:15
 // Mirror of tests/borrow-matrix/g1b/named-work-body-local.buk (G1b).
 // WC-08 respelling with an aggregate: the child Change-captures a body-local array (it
 // writes one element), which dies when the body returns. (The file name is that of a
