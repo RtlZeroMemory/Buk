@@ -1,0 +1,15 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// CENSUS-TRIAGE probe for backlog/IE-33 / WC-12: `let x = Outer { B: o.B, ... }` moves a non-Copy field (was MIR056).
+module Main;
+struct B { V: List[u8]; }
+struct Outer { B: B; N: i32; }
+export func Main(in storage: Allocator): i32
+{
+    var l = List[u8].Create(2) catch { _ => trap, };
+    l.AddReserved(40);
+    let o = Outer { B: B { V: l }, N: 1 };
+    let x = Outer { B: o.B, N: 2 };
+    let v: u8 = match x.B.V.AsSpan().GetChecked(0) { .None => 0, .Some(e) => e, };
+    return i32.From(v) + x.N;
+}
