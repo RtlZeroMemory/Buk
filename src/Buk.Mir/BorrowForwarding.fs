@@ -1200,32 +1200,47 @@ module internal BorrowForwarding =
                 |> Option.exists (fun source -> source.Root = place.Root && atOrAbove source.Projections)
 
             let rec rebinds (value: MirValue) =
-                (match value.Kind with
-                 | MirPass(_, Change, _, _, nested) -> holderAbove nested
-                 | MirClosedThunk(_, captures, _, _, _) ->
-                     captures
-                     |> List.exists (fun (_, captured) ->
-                         BorrowPlaces.place typeDefinitions [] captured
-                         |> Option.exists (fun source -> source.Root = place.Root))
-                 | _ -> false)
+                (match BorrowForms.passing value with
+                 | ValuePassing.PassedArgument(_, Change, _, _, nested) -> holderAbove nested
+                 | ValuePassing.PassedArgument _
+                 | ValuePassing.NoPassingForm -> false)
+                || (match BorrowForms.parts value with
+                    | ValueParts.Captures captured ->
+                        captured
+                        |> List.exists (fun captured ->
+                            BorrowPlaces.place typeDefinitions [] captured
+                            |> Option.exists (fun source -> source.Root = place.Root))
+                    | ValueParts.Wrapped _
+                    | ValueParts.Product _
+                    | ValueParts.NoParts -> false)
                 || MirValue.children value |> List.exists rebinds
 
             function'.Blocks
             |> List.exists (fun block ->
                 (block.Instructions
                  |> List.exists (fun instruction ->
-                     match instruction with
-                     | MirInitializeLocal(local, _)
-                     | MirStoreLocal(local, _) when local = place.Root -> true
-                     | MirStoreField(local, path, _) when
-                         local = place.Root && atOrAbove (path |> List.map (snd >> FieldProjection))
-                         ->
-                         true
-                     | MirRegisterCleanup(_, MirDeferredThunk(_, captures)) when
-                         captures |> List.exists (fun (local, _, _, _) -> local = place.Root)
-                         ->
-                         true
-                     | _ -> MirInstruction.values instruction |> List.exists rebinds))
+                     let rebindsHere =
+                         match instruction with
+                         | MirInitializeLocal(local, _)
+                         | MirStoreLocal(local, _) -> local = place.Root
+                         | MirStoreField(local, path, _) ->
+                             local = place.Root && atOrAbove (path |> List.map (snd >> FieldProjection))
+                         | MirRegisterCleanup(_, MirDeferredThunk(_, captures)) ->
+                             captures |> List.exists (fun (local, _, _, _) -> local = place.Root)
+                         | MirRegisterCleanup _
+                         | MirDeclareLocal _
+                         | MirSnapshotLocal _
+                         | MirEvaluate _
+                         | MirRunCleanups _
+                         | MirRetireLocal _
+                         | MirStorageDead _
+                         | MirReserveArgument _
+                         | MirReleaseArgument _
+                         | MirStorageReclaim _
+                         | MirCancellationSnapshot _
+                         | MirSuspendPoint _ -> false
+
+                     rebindsHere || MirInstruction.values instruction |> List.exists rebinds))
                 || MirTerminator.blockValues block.Terminator |> List.exists rebinds)
 
         not function'.IsCleanup

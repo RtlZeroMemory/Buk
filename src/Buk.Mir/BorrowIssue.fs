@@ -649,6 +649,136 @@ module internal BorrowIssue =
 
     let internal viewedAliases origins target = viewedAliasesWith true origins target
 
+    // Whether a call may write through its argument at `index` (writeTokenRetentions): its
+    // applied access summary has a non-Look access of that parameter, or it has none.
+    let private callWrites (signature: BoundarySignature) (summary: AccessSummary option) index =
+        match summary with
+        | None -> true
+        | Some summary ->
+            let root = BoundarySignature.indexRoot signature.HasReceiver index
+
+            AccessSummary.accesses summary
+            |> List.exists (fun access -> access.Target.Root = root && access.AccessKind <> AccessLook)
+
+    // What a write token's referent can hold (view loans, allocation backing), for
+    // writeTokenRetentions; None for a value that is not a token.
+    let private tokenCapacity
+        (recovery: BorrowRecoveryFacts)
+        (definitions: Map<TypeId, MirTypeDefinition>)
+        (unknownHolders: Lazy<Set<TypeId>>)
+        (allocatorHolders: Lazy<Set<TypeId>>)
+        (token: MirValue)
+        =
+        match Map.tryFind token.Type definitions with
+        | Some { Kind = MirMutView payload }
+        | Some { Kind = MirMutableSpan payload } ->
+            let unknown = unknownHolders.Value.Contains payload
+            let callable = recovery.CallableTypes.Contains payload
+
+            Some(
+                unknown || callable || canCarryView recovery payload,
+                unknown
+                || callable
+                || recovery.AllocationBackedTypes.Contains payload
+                || allocatorHolders.Value.Contains payload
+            )
+        | Some _
+        | None -> None
+
+    // What a token's referent keeps of a source value (writeTokenRetentions), by what the
+    // referent can hold (`views`, `backing`) and `capacity` (tokenCapacity).
+    let private keptDependencies
+        (origins: BorrowOriginFacts)
+        (recovery: BorrowRecoveryFacts)
+        (capacity: MirValue -> (bool * bool) option)
+        (views, backing)
+        (value: MirValue)
+        =
+        let allocationBacked (value: MirValue) =
+            recovery.AllocationBackedTypes.Contains value.Type
+            || recovery.CallableTypes.Contains value.Type
+            || value.Type = recovery.Builtins.Allocator
+
+        if holdsWriteToken origins value.Type then
+            // The source token's own referent must be able to hold allocation backing
+            // (ruling BP-R79), by the same capacity test; a holder of a token, whose
+            // referent type this body does not read here, holds everything (fail closed).
+            let sourceBacking = capacity value |> Option.map snd |> Option.defaultValue true
+
+            // An aggregate that holds a token beside other parts (`Pair { T: t, L: l }`)
+            // also keeps those parts' allocation backing: the callee may move them into
+            // the referent (ruling BP-R176). A literal names no place for the referent
+            // backing to be forwarded from, so the backing is kept from its value.
+            let partsBacking = backing && (capacity value).IsNone && allocationBacked value
+
+            [ if backing && sourceBacking then
+                  RetainedDependencies.ReferentBacking
+              if partsBacking then
+                  RetainedDependencies.AllocationBacking ]
+        else
+            let viewLoans =
+                views
+                && (canCarryView recovery value.Type || recovery.CallableTypes.Contains value.Type)
+
+            let allocationBacking = backing && allocationBacked value
+
+            match viewLoans, allocationBacking with
+            | true, true -> [ RetainedDependencies.Everything ]
+            | true, false -> [ RetainedDependencies.ViewLoans ]
+            | false, true -> [ RetainedDependencies.AllocationBacking ]
+            | false, false -> []
+
+    // The write tokens an input holds at plain product paths (struct, view struct and tuple
+    // fields), each as the value passed there: a literal's field operand, or the field of a
+    // named input; a token whose referent can hold a token is left out. Its callee stores
+    // through such a token of a Take input as through a top-level one
+    // (BorrowForwarding.retainedHeldToken, census residual/token-inside-aggregate-callee-store),
+    // so each is a writeTokenRetentions target, and a source token whose referent backing the
+    // callee may move.
+    let private plainHeldTokens (origins: BorrowOriginFacts) (unknownHolders: Lazy<Set<TypeId>>) (input: MirValue) =
+        let definitions = origins.Boundary.Calls.Definitions
+
+        let rec operand (value: MirValue) =
+            match BorrowForms.parts value with
+            | ValueParts.Wrapped nested -> operand nested
+            | ValueParts.Product _
+            | ValueParts.Captures _
+            | ValueParts.NoParts -> value
+
+        let rec walk (value: MirValue) =
+            let value = operand value
+
+            match Map.tryFind value.Type definitions with
+            | Some { Kind = MirMutView payload }
+            | Some { Kind = MirMutableSpan payload } ->
+                if holdsWriteToken origins payload || unknownHolders.Value.Contains payload then
+                    []
+                else
+                    [ value ]
+            | Some({ Kind = MirStruct | MirViewStruct | MirTuple _ } as definition) when
+                holdsWriteToken origins value.Type
+                ->
+                let fields =
+                    match BorrowForms.parts value with
+                    | ValueParts.Product fields -> fields
+                    | ValueParts.Wrapped _
+                    | ValueParts.Captures _
+                    | ValueParts.NoParts -> []
+
+                definition.Fields
+                |> List.collect (fun field ->
+                    walk (
+                        fields
+                        |> List.tryFind (fst >> (=) field.FieldId)
+                        |> Option.map snd
+                        |> Option.defaultValue
+                            { Kind = MirField(value, field.FieldId)
+                              Type = field.Type }
+                    ))
+            | _ -> []
+
+        walk input
+
     // A write token's referent is caller storage no contract can name (OD2b). A call may
     // store any of its other arguments through a write-token argument, and a closure invoked
     // here, or handed to a call that may invoke it, any capture through a captured token
@@ -679,111 +809,34 @@ module internal BorrowIssue =
         (unknownHolders: Lazy<Set<TypeId>>)
         (allocatorHolders: Lazy<Set<TypeId>>)
         argumentPlace
-        (writes: int -> bool)
-        (takeInput: int -> bool)
+        (call: (BoundarySignature * AccessSummary option) option)
         point
         issuePoint
         (inputs: MirValue list)
         =
         let definitions = origins.Boundary.Calls.Definitions
 
-        // What a token's referent can hold: (view loans, allocation backing).
-        let capacity (token: MirValue) =
-            match Map.tryFind token.Type definitions with
-            | Some { Kind = MirMutView payload }
-            | Some { Kind = MirMutableSpan payload } ->
-                let unknown = unknownHolders.Value.Contains payload
-                let callable = recovery.CallableTypes.Contains payload
+        // A call's inputs are its parameters' arguments.
+        let inputs =
+            match call with
+            | Some(signature, _) -> List.truncate signature.ParameterModes.Length inputs
+            | None -> inputs
 
-                Some(
-                    unknown || callable || canCarryView recovery payload,
-                    unknown
-                    || callable
-                    || recovery.AllocationBackedTypes.Contains payload
-                    || allocatorHolders.Value.Contains payload
-                )
-            | Some _
-            | None -> None
+        // A closure's captures (no call) are all written and hold no Take aggregate.
+        let writes index =
+            call
+            |> Option.forall (fun (signature, summary) -> callWrites signature summary index)
 
-        let allocationBacked (value: MirValue) =
-            recovery.AllocationBackedTypes.Contains value.Type
-            || recovery.CallableTypes.Contains value.Type
-            || value.Type = recovery.Builtins.Allocator
+        let takeInput index =
+            call
+            |> Option.exists (fun (signature, _) -> List.tryItem index signature.ParameterModes = Some Take)
 
-        let keeps (views, backing) (value: MirValue) =
-            if holdsWriteToken origins value.Type then
-                // The source token's own referent must be able to hold allocation backing
-                // (ruling BP-R79), by the same capacity test; a holder of a token, whose
-                // referent type this body does not read here, holds everything (fail closed).
-                let sourceBacking = capacity value |> Option.map snd |> Option.defaultValue true
+        let capacity = tokenCapacity recovery definitions unknownHolders allocatorHolders
+        let keeps = keptDependencies origins recovery capacity
 
-                // An aggregate that holds a token beside other parts (`Pair { T: t, L: l }`)
-                // also keeps those parts' allocation backing: the callee may move them into
-                // the referent (ruling BP-R176). A literal names no place for the referent
-                // backing to be forwarded from, so the backing is kept from its value.
-                let partsBacking = backing && (capacity value).IsNone && allocationBacked value
-
-                [ if backing && sourceBacking then
-                      RetainedDependencies.ReferentBacking
-                  if partsBacking then
-                      RetainedDependencies.AllocationBacking ]
-            else
-                let viewLoans =
-                    views
-                    && (canCarryView recovery value.Type || recovery.CallableTypes.Contains value.Type)
-
-                let allocationBacking = backing && allocationBacked value
-
-                match viewLoans, allocationBacking with
-                | true, true -> [ RetainedDependencies.Everything ]
-                | true, false -> [ RetainedDependencies.ViewLoans ]
-                | false, true -> [ RetainedDependencies.AllocationBacking ]
-                | false, false -> []
-
-        // The write tokens a Take input holds at plain product paths (struct, view struct and
-        // tuple fields), each as the value passed there: a literal's field operand, or the
-        // field of a named input; a token whose referent can hold a token is left out. Its
-        // callee stores through such a token as through a top-level one
-        // (BorrowForwarding.retainedHeldToken, census residual/token-inside-aggregate-callee-store),
-        // so each is a target below, and a source token whose referent backing it may move.
         let heldTokens index (input: MirValue) =
-            let rec operand (value: MirValue) =
-                match value.Kind with
-                | MirPass(_, _, _, _, nested)
-                | MirTransfer(_, _, nested) -> operand nested
-                | _ -> value
-
-            let rec walk (value: MirValue) =
-                let value = operand value
-
-                match Map.tryFind value.Type definitions with
-                | Some { Kind = MirMutView payload }
-                | Some { Kind = MirMutableSpan payload } ->
-                    if holdsWriteToken origins payload || unknownHolders.Value.Contains payload then
-                        []
-                    else
-                        [ value ]
-                | Some({ Kind = MirStruct | MirViewStruct | MirTuple _ } as definition) when
-                    holdsWriteToken origins value.Type
-                    ->
-                    definition.Fields
-                    |> List.collect (fun field ->
-                        let passed =
-                            match value.Kind with
-                            | MirProduct(_, fields) ->
-                                fields |> List.tryFind (fst >> (=) field.FieldId) |> Option.map snd
-                            | _ -> None
-
-                        walk (
-                            passed
-                            |> Option.defaultValue
-                                { Kind = MirField(value, field.FieldId)
-                                  Type = field.Type }
-                        ))
-                | _ -> []
-
             if takeInput index && (capacity input).IsNone then
-                walk input
+                plainHeldTokens origins unknownHolders input
             else
                 []
 
@@ -882,30 +935,15 @@ module internal BorrowIssue =
                 (typeHolders (Set.singleton recovery.Builtins.Allocator))
                 argumentPlace
 
-        // Whether the call may write through its argument at `index` (writeTokenRetentions).
-        let callWrites (signature: BoundarySignature) summary index =
-            match summary with
-            | None -> true
-            | Some summary ->
-                let root = BoundarySignature.indexRoot signature.HasReceiver index
-
-                AccessSummary.accesses summary
-                |> List.exists (fun access -> access.Target.Root = root && access.AccessKind <> AccessLook)
-
         let environmentRetained point issuePoint =
             [ for _, captures in DenseMap.tryFind point graph.Environments |> Option.defaultValue [] do
-                  yield! tokenRetained (fun _ -> true) (fun _ -> false) point issuePoint captures ]
+                  yield! tokenRetained None point issuePoint captures ]
 
         // A retention through an exclusive view local (`SetU(change slot, b.AsSpan())` with
         // `slot` a MutView) writes the referent every alias of that view shares, as a
         // payload write does: each alias carries the retained value.
         let retained point issuePoint (signature: BoundarySignature, pairs, summary, arguments: MirValue list) =
-            tokenRetained
-                (callWrites signature summary)
-                (fun index -> List.tryItem index signature.ParameterModes = Some Take)
-                point
-                issuePoint
-                (List.truncate signature.ParameterModes.Length arguments)
+            tokenRetained (Some(signature, summary)) point issuePoint arguments
             @ (pairs
                |> List.collect (fun (target, source) ->
                    match
