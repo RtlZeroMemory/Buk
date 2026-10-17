@@ -647,7 +647,9 @@ type internal CompilerSession
                                             failures
                                             // A source rejection is the package's own diagnostics
                                             // (DIAG-003 item 3: they arrive with its sources).
-                                            |> List.tryFind (CompilerFailure.ownDiagnostics snapshot.Sources >> Option.isNone)
+                                            |> List.tryFind (
+                                                CompilerFailure.ownDiagnostics snapshot.Sources >> Option.isNone
+                                            )
                                         with
                                         | Some failure -> Error failure
                                         | None ->

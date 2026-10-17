@@ -756,7 +756,9 @@ module internal BorrowExports =
         let canCarryBorrow = canCarryBorrow recovery
         // BP-R195, until Sprint 2's MirFacts.openTemplateType replaces it as the one definition.
         let openTemplateType typeId =
-            recovery.TypeParameters.Contains typeId || not (Map.containsKey typeId typeDefinitions)
+            recovery.TypeParameters.Contains typeId
+            || not (Map.containsKey typeId typeDefinitions)
+
         let isLocalSource = isLocalSource function'
         let recoveryProblem = recovery.Problem
         let scan = scanLocalBacking context graph at work elementAddresses

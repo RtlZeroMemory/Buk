@@ -1680,7 +1680,10 @@ type BorrowBaselineLedgerTests() =
         // (it was the located C33 rejection SEM351 while CRS1 was a residual); MIR032 is not reached.
         match build (single "bp-r28-move-replace-slot-mir032") with
         | Ok artifact -> Assert.Equal(42, Helpers.run artifact.ExecutablePath)
-        | other -> Assert.Fail($"bp-r28-move-replace-slot-mir032: expected the CRS1 admission (accepted, exit 42), got %A{other}")
+        | other ->
+            Assert.Fail(
+                $"bp-r28-move-replace-slot-mir032: expected the CRS1 admission (accepted, exit 42), got %A{other}"
+            )
 
         for name in
             [ "bp-r28-export-cleanup-without-mustdrop-bki201"

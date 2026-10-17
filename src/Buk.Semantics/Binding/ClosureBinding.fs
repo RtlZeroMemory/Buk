@@ -489,6 +489,25 @@ module internal ClosureBinding =
             CleanupConflict: bool
         }
 
+    // A later demand of an already captured local: a stronger mode (Look < Change < Take)
+    // raises the demand and takes its witness and nesting; cleanups that differ conflict.
+    let private raiseDemand nested (previous: CaptureDemand) mode cleanup witness =
+        let raised =
+            match previous.Mode, mode with
+            | Look, (Change | Take)
+            | Change, Take -> true
+            | _ -> false
+
+        { Mode = (if raised then mode else previous.Mode)
+          Changed = previous.Changed || mode = Change
+          Witness = (if raised then witness else previous.Witness)
+          NameOrigin = previous.NameOrigin
+          Nested = (if raised then nested else previous.Nested)
+          Cleanup = cleanup |> Option.orElse previous.Cleanup
+          CleanupConflict =
+            previous.CleanupConflict
+            || (cleanup.IsSome && previous.Cleanup.IsSome && cleanup <> previous.Cleanup) }
+
     // The one capture-demand walker for closures and defers (BR-18, BR-93). A read
     // is Look; a write to a local, field or element place, `change` of such a
     // place, a mutating operator or an exclusive borrow (BoundFlow.changedReceiver)
@@ -513,22 +532,7 @@ module internal ClosureBinding =
             if isOuter local then
                 demands[local] <-
                     match demands.TryGetValue local with
-                    | true, previous ->
-                        let raised =
-                            match previous.Mode, mode with
-                            | Look, (Change | Take)
-                            | Change, Take -> true
-                            | _ -> false
-
-                        { Mode = (if raised then mode else previous.Mode)
-                          Changed = previous.Changed || mode = Change
-                          Witness = (if raised then witness else previous.Witness)
-                          NameOrigin = previous.NameOrigin
-                          Nested = (if raised then nestedDemand else previous.Nested)
-                          Cleanup = cleanup |> Option.orElse previous.Cleanup
-                          CleanupConflict =
-                            previous.CleanupConflict
-                            || (cleanup.IsSome && previous.Cleanup.IsSome && cleanup <> previous.Cleanup) }
+                    | true, previous -> raiseDemand nestedDemand previous mode cleanup witness
                     | _ ->
                         { Mode = mode
                           Changed = (mode = Change)

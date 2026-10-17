@@ -25609,30 +25609,6 @@
       "execution": null
     },
     {
-      "id": "tests/corpus/run/borrow-closeout/var-holder-box-get-is.buk",
-      "kind": "file",
-      "path": "tests/corpus/run/borrow-closeout/var-holder-box-get-is.buk",
-      "variant": "retained",
-      "inputSha256": "3cf345565800065611547ba144f1b1fc6b5598e358a9f8ecb8e5e4aabb559c4f",
-      "sourceSha256": "afcc7d18905e0c2449da1248342e634987c32ab368586ea9a96a405adf09ab8d",
-      "header": {
-        "stage": null,
-        "deps": [
-          "Std.Kernel"
-        ],
-        "verdict": null,
-        "holes": [],
-        "knownFailure": null,
-        "matrix": null,
-        "twinOf": null,
-        "rewrite": null,
-        "problems": []
-      },
-      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path tests/corpus/run/borrow-closeout/var-holder-box-get-is.buk -Output .buk/borrow-baseline-001/replay",
-      "route": "source",
-      "execution": null
-    },
-    {
       "id": "tests/corpus/run/borrow-closeout/var-holder-box-get-match.buk",
       "kind": "file",
       "path": "tests/corpus/run/borrow-closeout/var-holder-box-get-match.buk",
@@ -64063,7 +64039,7 @@
       "owner": "BORROW-CORE-001 TOTAL-MIR",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "Open (REPAIR). A List span MutView[Box] token passed to a call whose result reborrows it is MIR061 (fail closed, as on ffe430cce). Dropping the upstream backing loan when an overlapping lending loan is inherited (ddea82ea2) accepted a scratch use-after-free (REV-TOTAL-MIR P1-1: the old scratch Box returned through the helper into an outer List, native 42 / oracle 127), and forwarding the covered backing loan through the inherited sources did not close it, so the relaxation is reverted. A sound acceptance needs the call result to carry the backing of the token referent (the Replace-result backing rule of EXITS T2.12c at the call boundary). Probes: roadmap/assessments/borrow-core-001/members/probes/.",
+        "reason": "Open (REPAIR). A List span MutView[Box] token passed to a call whose result reborrows it is MIR061 (fail closed, as on ffe430cce). Dropping the upstream backing loan when an overlapping lending loan is inherited (ddea82ea2) accepted a scratch use-after-free (REV-TOTAL-MIR P1-1: the old scratch Box returned through the helper into an outer List, native 42 / oracle 127), and forwarding the covered backing loan through the inherited sources did not close it, so the relaxation is reverted. A sound acceptance needs the call result to carry the backing of the token referent (the Replace-result backing rule of EXITS T2.12c at the call boundary). Probes: roadmap/assessments/borrow-core-001/members/probes/. Integrated tree (BORROW-FINAL-INTEGRATION-001, 2026-10-17): the CLOSEOUT-A `is` form of the var-holder Box.Get read is this row (MIR061; it ran only under the reverted BP-R117 (b) relaxation); probe roadmap/assessments/borrow-closeout-001/probes/var-holder-box-get-is-mir061.buk.",
         "trigger": "BORROW-CORE-001 TOTAL-MIR",
         "stdImpact": "none"
       },
@@ -65229,7 +65205,6 @@
       "caseRefs": [
         "roadmap/assessments/borrow-core-001/probes/var-holder-field-box-get-view-MIR070.buk",
         "tests/corpus/run/borrow-closeout/var-holder-box-get-match.buk",
-        "tests/corpus/run/borrow-closeout/var-holder-box-get-is.buk",
         "tests/corpus/run/borrow-closeout/var-holder-box-get-generic.buk",
         "tests/corpus/run/borrow-closeout/var-holder-box-get-reassigned.buk"
       ],
@@ -65247,7 +65222,7 @@
       "owner": "BORROW-CORE-001 TOTAL-VERIFY follow-up",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "Executed by CLOSEOUT-A: a var holder's Option[Box] field read through Get() in match and `is` forms (and the generic Bag[T] a2 form) runs 42 natively and in an oracle build in both verification modes (was MIR070, MIR061 for the `is` form): MirValueVerification verifies Box.Get's MutView-held operand in place (verifyObserved), as HIR does; the holder written while the binding lives stays SEM202. Evidence: roadmap/assessments/borrow-closeout-001/closeout-a-evidence.md. Earlier reason: rev-total-verify P3-5 (h1): `var b = Bag { Item: .Some(take bx) }; match b.Item { .Some(x) => x.Get() ... }` fails closed with the internal error MIR070 \"invalid Copy read through View\" in Production and shadow-assert, pre-existing on origin/main (the generic Bag[T] form a2-tv19-box-unused too). The program is valid; a REPAIR of the MIR read of a matched payload through the holder field, carried open as a follow-up of TOTAL-VERIFY.",
+        "reason": "Executed by CLOSEOUT-A: a var holder's Option[Box] field read through Get() in match and `is` forms (and the generic Bag[T] a2 form) runs 42 natively and in an oracle build in both verification modes (was MIR070, MIR061 for the `is` form): MirValueVerification verifies Box.Get's MutView-held operand in place (verifyObserved), as HIR does; the holder written while the binding lives stays SEM202. Evidence: roadmap/assessments/borrow-closeout-001/closeout-a-evidence.md. Earlier reason: rev-total-verify P3-5 (h1): `var b = Bag { Item: .Some(take bx) }; match b.Item { .Some(x) => x.Get() ... }` fails closed with the internal error MIR070 \"invalid Copy read through View\" in Production and shadow-assert, pre-existing on origin/main (the generic Bag[T] form a2-tv19-box-unused too). The program is valid; a REPAIR of the MIR read of a matched payload through the holder field, carried open as a follow-up of TOTAL-VERIFY. Integrated tree: the `is` form is MIR061 (row internal/list-span-box-token-call-MIR061, probe roadmap/assessments/borrow-closeout-001/probes/var-holder-box-get-is-mir061.buk); the match, generic and reassigned forms run.",
         "trigger": "BORROW-CLOSEOUT-001 CLOSEOUT-A",
         "stdImpact": "none"
       },
@@ -66140,6 +66115,63 @@
       ],
       "historicalObservations": [],
       "presentSourceAssertions": []
+    },
+    {
+      "id": "false-rejection/keep3-aggregate-token-retention-sem174",
+      "sourceKey": "false-rejection/keep3-aggregate-token-retention-sem174",
+      "sourceRecord": {
+        "sourceKey": "false-rejection/keep3-aggregate-token-retention-sem174",
+        "sourcePath": "roadmap/assessments/borrow-final-integration-001/integration-record.md",
+        "historicalDescription": "BP-R200 (2026-10-17): Keep3, a MutView held inside a taken aggregate through which the callee keeps the Take owner in caller-local storage, is SEM174 on the integrated tree: OWNERSHIP's BP-R61 retention rule refuses Committed(Keep3) in the binder before CLOSEOUT-C's held-token store admission is reached. Both members ran it 42 natively and in an oracle build with no violation.",
+        "historicalTree": null,
+        "historicalDiagnosticIds": [
+          "SEM174"
+        ]
+      },
+      "censusKind": "false-rejection",
+      "rowKind": "production",
+      "caseRefs": [
+        "tests/corpus/fail/control/fallible-take-mutable-alias-aggregate-token.buk"
+      ],
+      "historicalPins": [],
+      "contractArgument": {
+        "path": "language/ownership.md",
+        "section": "Buk Ownership and Resources",
+        "text": "Every fallible operation accepting a Take owner has one verified disposition for that owner on every failure edge; a callee that keeps the owner in caller-local storage and leaves it to the caller's reclaim publishes no false Committed when that keeping is tracked as a disposition, so the program is valid."
+      },
+      "unsafeTwinRefs": [],
+      "partition": "programme-owned",
+      "owner": "BORROW-PRECISION-001 OWNERSHIP successor (PARTIAL-MOVE part B)",
+      "mechanism": {
+        "verdict": "NEW",
+        "reason": "Dated 2026-10-17 (BP-R200). The BP-R61 retention rule refuses every Committed disposition through a write token held in a taken aggregate; telling a callee that keeps the owner in caller-local storage apart from one that publishes it needs general disposition tracking (TakeConsumption, PARTIAL-MOVE part B), a new mechanism. Conservative: the program runs 42 with no oracle violation on both member trees. Pinned at SEM174 until part B decides it.",
+        "trigger": "BORROW-FINAL-INTEGRATION-001 BP-R200 (OWNERSHIP 442dde59c x CLOSEOUT-C 9b7dc3e19)",
+        "stdImpact": "none"
+      },
+      "status": "open",
+      "openGaps": [
+        "owning-repair-OWNERSHIP-part-B"
+      ],
+      "observations": [],
+      "shrinkage": null,
+      "sourceInspection": {
+        "tree": null,
+        "kind": "source-inspection",
+        "actualExecution": null,
+        "baseCommit": "ce42fe61f7eb51455285441b7fc5b794e6628301",
+        "sourceChanges": true,
+        "baseTree": "9998df6a02c594b25b63b5ceaaf8f0b1d2b63ddf"
+      },
+      "applicability": {
+        "state": "pending",
+        "candidateKind": "false-rejection",
+        "censusRefs": [
+          "false-rejection/keep3-aggregate-token-retention-sem174"
+        ],
+        "reason": "New integration row (BP-R200).",
+        "reviewEvidence": null
+      },
+      "historicalObservations": []
     }
   ],
   "evidenceAnchors": [
@@ -66842,23 +66874,23 @@
   "baselineCommit": "687f1f3037a2a1b83632aedea38258c6294467be",
   "provisionalAccounting": {
     "meaning": "Post-performance census counters, recomputed by the ledger test on every run (the block keeps its schema name). Counts are source rows, canonical cases and open links; they are not executed diagnoses. Every row stays open unless adjudicated, and open links may later converge through reviewed canonical reconciliation.",
-    "sourceRows": 611,
-    "canonicalCases": 988,
-    "applicableOpenSourceRows": 447,
-    "linkedOpenObligationIds": 446,
+    "sourceRows": 612,
+    "canonicalCases": 987,
+    "applicableOpenSourceRows": 448,
+    "linkedOpenObligationIds": 447,
     "nonCensusSourceRows": 164,
     "candidateSourceRowsByKind": {
       "control": 28,
       "diagnostic-stage": 43,
       "experiment": 1,
-      "false-rejection": 129,
+      "false-rejection": 130,
       "historical": 164,
       "internal-error": 85,
       "soundness": 52,
       "unclassified": 109
     },
     "partitionCounts": {
-      "programme-owned": 173,
+      "programme-owned": 174,
       "residual": 10,
       "shrinkage": 0,
       "unassigned": 428
