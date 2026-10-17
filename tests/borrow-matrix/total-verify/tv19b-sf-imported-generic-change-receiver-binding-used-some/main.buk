@@ -1,0 +1,12 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// TV-19b (CLOSEOUT-A) valid twin: the imported generic's `is` binding matches (Some) in a Box instantiation.
+module Main;
+import Lib.{Bag};
+export func Main(in storage: Allocator): i32
+{
+    let bx = Box[i32].Create(1, in: storage) catch { _ => trap, };
+    var b = Bag[Box[i32]] { Item: .Some(take bx) };
+    let b2 = Box[i32].Create(2, in: storage) catch { _ => trap, };
+    return b.F(take b2) + 42;
+}

@@ -9261,7 +9261,18 @@ module internal BodyBinding =
                                  | _ -> false)
                                 ->
                                 let payload = patternOwnerType receiver.Type
-                                PlaceBinding.readView receiver payload, true
+
+                                // A token reached through a field of its container is shared
+                                // unless that access is mutable (language/ownership.md: a token
+                                // reached through Look access cannot be upgraded); a directly
+                                // held token or an indexed place view keeps exclusive authority.
+                                let exclusive =
+                                    match receiverSyntax with
+                                    | MemberExpression(_, Some _, _) ->
+                                        PlaceBinding.mutableReceiver bodyState tryDefinition receiverSyntax receiver
+                                    | _ -> true
+
+                                PlaceBinding.readView receiver payload, exclusive
                             | None ->
                                 receiver, PlaceBinding.mutableReceiver bodyState tryDefinition receiverSyntax receiver
 

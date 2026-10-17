@@ -1,0 +1,12 @@
+module Lib;
+export struct Bag[T] {
+    Item: Option[T];
+    export func F(change self, take t: T): i32
+    {
+        if self.Item is .Some(x) { self.Item = .Some(take t); Look[T](x); return 0; }
+        Drop[T](take t);
+        return 1;
+    }
+}
+func Look[T](value: T) { return; }
+func Drop[T](take t: T) { return; }
