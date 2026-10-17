@@ -579,3 +579,20 @@ Production and `BUK_VERIFY=shadow-assert`:
   sf-generic-replace-result-escape SEM351, tv11-step 42). mirWork **5,466,796**: the whole +14,672 of
   the final candidate was this over-broad inference; CLOSEOUT-C, BP-R179, BP-R193 and TEMPLATE's
   Replace rule charge nothing measurable.
+
+### EXITS `d5e3b37cf` (BP-R199, BP-R203)
+
+- `0873d6562`: `--no-ff` merge, no conflict (git merge and a rebuild here; no binary copied).
+  `BorrowCalls.retainingCalls` yields the direct calls in a terminator's operands (checked binary,
+  comparisons, branch conditions, nested arithmetic), fixing the main miscompile
+  `1 + Put(change h, l.AsSpan())` (UAF). Pins `bp-r199-*` (fail v3, v4, v6, v10, x1-x4; run twins),
+  census row `soundness/terminator-operand-call-retention`; census scripts: no change.
+- Evidence on the merged tree: `check` PASS; focused selection (the BP-R201 selection plus
+  Category=PerfParity, BorrowRelationTests and the bp-r199 pins) 906/906 in Production
+  (`.buk/test-results/e27f242d037542cd80fc26c4a08f285b/`) and 906/906 under shadow-assert
+  (`.buk/test-results/0dcd2122509a411d809b0197f958bf28/`); DenseParity unchanged. mirWork **5,466,796**
+  (`.buk/int2/numeric-policy-r203.json`), compliant.
+- Full borrow-matrix snapshot under shadow-assert (3,197 cases, `.buk/int2/snap-r203`): against the
+  stored base, the same 11 documented verdict moves, the put-valid header-only move and the same new
+  TEMPLATE cells as the final-candidate compare above; against that final snapshot, 0 moves of any kind.
+  The bp-r199 programs are corpus pins, not matrix cells, so their rejections show in the focused runs.
