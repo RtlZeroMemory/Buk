@@ -11871,6 +11871,438 @@
       "execution": null
     },
     {
+      "id": "tests/corpus/fail/borrow-core/bp-r179-a04-view-struct-temp-replace-inline.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-core/bp-r179-a04-view-struct-temp-replace-inline.buk",
+      "variant": "retained",
+      "inputSha256": "1d012742d0b3d8573755b10702fdc53bb2ad5c0e5d6e76c217f218ba556cd978",
+      "sourceSha256": "41833f0587d4c0e68cabefdfb3686815fd980c6451a9a897dd2612ddd9af79cc",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r179-a04-view-struct-temp-r\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-core/bp-r179-c02-closure-replace-captured-token.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-core/bp-r179-c02-closure-replace-captured-token.buk",
+      "variant": "retained",
+      "inputSha256": "45023d2296eabe9a262805ba0984fa4880f52c68121ee5cf5188441f7f1b8547",
+      "sourceSha256": "446faeb74750cafb272ce3c517ecfee7e251df429c8fc6db787dff45108eb34c",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r179-c02-closure-replace-ca\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-core/bp-r179-q01-view-struct-let-bound.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-core/bp-r179-q01-view-struct-let-bound.buk",
+      "variant": "retained",
+      "inputSha256": "92997a26c1dc3830f06eff5ee4eb716af840049116b2afadf672514f0f61f8af",
+      "sourceSha256": "fc3e6f8aa1916f42b3656d0fa7e38b374f22998935200bc14fd66be5238b4b59",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r179-q01-view-struct-let-bo\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-core/bp-r179-q02-view-struct-field-copy-out.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-core/bp-r179-q02-view-struct-field-copy-out.buk",
+      "variant": "retained",
+      "inputSha256": "b3a96e066d542cba6c1ad23342e2007d6bc49dea93406515ab267cecf4e06298",
+      "sourceSha256": "12c5655f3a54f2b8f9e4b119dcb3c75f433037ebe9e72ac3b5d016ba1c14aee9",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r179-q02-view-struct-field-\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-core/bp-r179-q03-tuple-holding-span.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-core/bp-r179-q03-tuple-holding-span.buk",
+      "variant": "retained",
+      "inputSha256": "51176fd7898e867340f5ed87b965fcfbdf48dbc2ef2aa7c94906bdacdc4de0ac",
+      "sourceSha256": "0707ae038e7d235136a650fff4a312cb915bc494febb299360144540e3c066c2",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r179-q03-tuple-holding-span\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-core/bp-r179-q06-closure-token-replace-let.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-core/bp-r179-q06-closure-token-replace-let.buk",
+      "variant": "retained",
+      "inputSha256": "b7b696391e310182d55e86bcfa1404931c6fab24976c07e7f0f260a4e796b29a",
+      "sourceSha256": "7ae23bf7abd0c020a095aa2597ea23942a679f2853116d36fd01d01f1e66323c",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r179-q06-closure-token-repl\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-core/bp-r179-q09-callable-param-token.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-core/bp-r179-q09-callable-param-token.buk",
+      "variant": "retained",
+      "inputSha256": "cbc2db81c8006a0d1109b2e7095c6676fe7efac8874d2c248b7778278542f78b",
+      "sourceSha256": "30384befb2196260852c6ef8c79fa37f2a7ca117f867272628a0cdbbe0a980b8",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r179-q09-callable-param-tok\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-core/bp-r179-q10-closure-token-param.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-core/bp-r179-q10-closure-token-param.buk",
+      "variant": "retained",
+      "inputSha256": "e3506a5a3bfc09b3e773be011e0c1cf93101c46860bb15a6bd2c2bcaaef8d50a",
+      "sourceSha256": "0ce942ccc10990bb719c6a5a026f48fa52077a1c51ad85809ec4e53758f9d62d",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r179-q10-closure-token-para\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-core/bp-r179-w04-tuple-destructure-inline.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-core/bp-r179-w04-tuple-destructure-inline.buk",
+      "variant": "retained",
+      "inputSha256": "998fed54b61d2402cf9d636cbdde527eac1f6ab4c61d0d2dda2ae95d65b51335",
+      "sourceSha256": "2ce297caad87a516c7a6300e565fb5b725c05443cbe502650c4b5bb6fb45000e",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r179-w04-tuple-destructure-\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-core/bp-r179-a04-view-struct-temp-replace-inline-storage-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-core/bp-r179-a04-view-struct-temp-replace-inline-storage-valid.buk",
+      "variant": "retained",
+      "inputSha256": "62d037997cb08e1d5c0539110fee8a45e9e0d9848aa6ca7cbf80bd93c7ac77a6",
+      "sourceSha256": "2377441fa4964d43a9e305141ee9271f5d8cdcd75187a826b8fa8964476c022d",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r179-a04-view-struct-temp-r\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-core/bp-r179-c02-closure-replace-captured-token-storage-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-core/bp-r179-c02-closure-replace-captured-token-storage-valid.buk",
+      "variant": "retained",
+      "inputSha256": "e78dcf98923602ce2cec5d126d2d6c54240a58df66d32eddda7ca79884795d06",
+      "sourceSha256": "cee2a6c11a8beb2462f024b5885ad541c3cc331ce0e79b9b10be5899838edbe2",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r179-c02-closure-replace-ca\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-core/bp-r179-q01-view-struct-let-bound-storage-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-core/bp-r179-q01-view-struct-let-bound-storage-valid.buk",
+      "variant": "retained",
+      "inputSha256": "75266f91909610168c9c1d9521bdb0d21ec5cfab07e17563b984d00444480f0f",
+      "sourceSha256": "4f12e4a4d1ee22b0b2729af486fd395778bb15232eada8663b2a5048695cab3d",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r179-q01-view-struct-let-bo\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-core/bp-r179-q02-view-struct-field-copy-out-storage-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-core/bp-r179-q02-view-struct-field-copy-out-storage-valid.buk",
+      "variant": "retained",
+      "inputSha256": "e024c4a10430c9278fe4ef03ec3d8ebe65a35941c91edc60a640d95ba8a17168",
+      "sourceSha256": "3aad6f261f358157b9948bfee849d51375f4bb837fc5c1fcbfb5afbb310350c5",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r179-q02-view-struct-field-\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-core/bp-r179-q03-tuple-holding-span-storage-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-core/bp-r179-q03-tuple-holding-span-storage-valid.buk",
+      "variant": "retained",
+      "inputSha256": "cb7a5a677fafbc032ca04b748307a0bcd31fe3b2ceb9289010696d1c2e526c82",
+      "sourceSha256": "49090e86289c0b4ffa0ed7ec7d54b183cba97eab66951d4e91f7b10200bc653e",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r179-q03-tuple-holding-span\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-core/bp-r179-q06-closure-token-replace-let-storage-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-core/bp-r179-q06-closure-token-replace-let-storage-valid.buk",
+      "variant": "retained",
+      "inputSha256": "d4493527841cc168277377cbeb53a5efe13a32ea1673d694921dd2331839b327",
+      "sourceSha256": "2efb0884ccb2d954e2755b2286b93fa08c355b05d0eacee12865679470ba5e15",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r179-q06-closure-token-repl\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-core/bp-r179-q09-callable-param-token-storage-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-core/bp-r179-q09-callable-param-token-storage-valid.buk",
+      "variant": "retained",
+      "inputSha256": "159aaf34f2e6e7053b99b103869da28200ec6d9bd7a99ff71934ac95de3d97bc",
+      "sourceSha256": "48ac6961f81a629ee528105975497b5e0551fe8bed86ddf623d85e50cde1a798",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r179-q09-callable-param-tok\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-core/bp-r179-q10-closure-token-param-storage-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-core/bp-r179-q10-closure-token-param-storage-valid.buk",
+      "variant": "retained",
+      "inputSha256": "ea3f7966ae852cba5b48ae16048155cffd3986c7a44ee413030dbfbbdc036b24",
+      "sourceSha256": "2dede4ed2ae052eae6f1c95147bad384178346d49d91026507be50b59547ea16",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r179-q10-closure-token-para\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-core/bp-r179-w04-tuple-destructure-inline-storage-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-core/bp-r179-w04-tuple-destructure-inline-storage-valid.buk",
+      "variant": "retained",
+      "inputSha256": "2b5af53f2bfbdc59265099e906d8dee7e16242861465b1ea8d2509c848fee39e",
+      "sourceSha256": "75663f41d9f14383ba09af13b7a5f81b54899b4370e8af4d2b79b5f2f3eba24a",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r179-w04-tuple-destructure-\"",
+      "route": "source",
+      "execution": null
+    },
+    {
       "id": "roadmap/assessments/borrow-core-001/probes/var-holder-field-box-get-view-MIR070.buk",
       "kind": "file",
       "path": "roadmap/assessments/borrow-core-001/probes/var-holder-field-box-get-view-MIR070.buk",
@@ -50610,6 +51042,78 @@
       "historicalObservations": []
     },
     {
+      "id": "soundness/replace-result-token-lineage-backing",
+      "sourceKey": "soundness/replace-result-token-lineage-backing",
+      "sourceRecord": {
+        "sourceKey": "soundness/replace-result-token-lineage-backing",
+        "sourcePath": "roadmap/assessments/borrow-core-001/members/exits.md",
+        "historicalDescription": "BP-R179 (core-soundness final review P1-1, P2-1): a Replace result through a token reached by a view-struct field, a tuple, a closure capture or a callable argument was accepted with a temp-backed old element stored past the region (oracle 127); q02, q03, a04 and w04 were MIR032 on main 6383be76b.",
+        "historicalTree": null,
+        "historicalDiagnosticIds": []
+      },
+      "censusKind": "soundness",
+      "rowKind": "production",
+      "caseRefs": [
+        "tests/corpus/fail/borrow-core/bp-r179-q01-view-struct-let-bound.buk",
+        "tests/corpus/run/borrow-core/bp-r179-q01-view-struct-let-bound-storage-valid.buk",
+        "tests/corpus/fail/borrow-core/bp-r179-q02-view-struct-field-copy-out.buk",
+        "tests/corpus/run/borrow-core/bp-r179-q02-view-struct-field-copy-out-storage-valid.buk",
+        "tests/corpus/fail/borrow-core/bp-r179-q03-tuple-holding-span.buk",
+        "tests/corpus/run/borrow-core/bp-r179-q03-tuple-holding-span-storage-valid.buk",
+        "tests/corpus/fail/borrow-core/bp-r179-a04-view-struct-temp-replace-inline.buk",
+        "tests/corpus/run/borrow-core/bp-r179-a04-view-struct-temp-replace-inline-storage-valid.buk",
+        "tests/corpus/fail/borrow-core/bp-r179-w04-tuple-destructure-inline.buk",
+        "tests/corpus/run/borrow-core/bp-r179-w04-tuple-destructure-inline-storage-valid.buk",
+        "tests/corpus/fail/borrow-core/bp-r179-c02-closure-replace-captured-token.buk",
+        "tests/corpus/run/borrow-core/bp-r179-c02-closure-replace-captured-token-storage-valid.buk",
+        "tests/corpus/fail/borrow-core/bp-r179-q06-closure-token-replace-let.buk",
+        "tests/corpus/run/borrow-core/bp-r179-q06-closure-token-replace-let-storage-valid.buk",
+        "tests/corpus/fail/borrow-core/bp-r179-q09-callable-param-token.buk",
+        "tests/corpus/run/borrow-core/bp-r179-q09-callable-param-token-storage-valid.buk",
+        "tests/corpus/fail/borrow-core/bp-r179-q10-closure-token-param.buk",
+        "tests/corpus/run/borrow-core/bp-r179-q10-closure-token-param-storage-valid.buk"
+      ],
+      "historicalPins": [],
+      "contractArgument": {
+        "path": "language/borrowing.md",
+        "section": "Boundary relations",
+        "text": "A MutView.Replace result keeps the allocation backing of the token's referent however the token travelled; when the referent's storage cannot be named, every backing reachable from the token's lineage is an upper bound (BP-R179)."
+      },
+      "unsafeTwinRefs": [],
+      "partition": "programme-owned",
+      "owner": "BORROW-CORE-001 EXITS",
+      "mechanism": {
+        "verdict": "REPAIR",
+        "reason": "elementStorage resolved only direct span/list tokens; a token loaded from an aggregate field, a capture or an argument reached no storage, and the backing recovery stopped at the compiler-known view. Repair (BorrowRecovery.recoverValue): for a root that holds no view, the allocation-backing recovery follows a compiler-known view into its operand, so the viewed storage and its elements back the owner.",
+        "trigger": "BORROW-CORE-001 EXITS (BP-R160)",
+        "stdImpact": "none"
+      },
+      "status": "open",
+      "openGaps": [
+        "integration-executed-observation"
+      ],
+      "observations": [],
+      "shrinkage": null,
+      "sourceInspection": {
+        "tree": null,
+        "kind": "source-inspection",
+        "actualExecution": null,
+        "baseCommit": "ffe430cce",
+        "sourceChanges": true,
+        "baseTree": "a320b5da2407798f4da5297887837e041e3af476"
+      },
+      "applicability": {
+        "state": "pending",
+        "candidateKind": "soundness",
+        "censusRefs": [
+          "soundness/replace-result-token-lineage-backing"
+        ],
+        "reason": "Member record row (BP-R160), open until the integration observes it.",
+        "reviewEvidence": null
+      },
+      "historicalObservations": []
+    },
+    {
       "id": "internal/var-holder-field-box-get-view-MIR070",
       "sourceKey": "internal/var-holder-field-box-get-view-MIR070",
       "sourceRecord": {
@@ -51499,10 +52003,10 @@
   "baselineCommit": "687f1f3037a2a1b83632aedea38258c6294467be",
   "provisionalAccounting": {
     "meaning": "Post-performance census counters, recomputed by the ledger test on every run (the block keeps its schema name). Counts are source rows, canonical cases and open links; they are not executed diagnoses. Every row stays open unless adjudicated, and open links may later converge through reviewed canonical reconciliation.",
-    "sourceRows": 602,
-    "canonicalCases": 445,
-    "applicableOpenSourceRows": 438,
-    "linkedOpenObligationIds": 438,
+    "sourceRows": 603,
+    "canonicalCases": 463,
+    "applicableOpenSourceRows": 439,
+    "linkedOpenObligationIds": 439,
     "nonCensusSourceRows": 164,
     "candidateSourceRowsByKind": {
       "control": 28,
@@ -51511,11 +52015,11 @@
       "false-rejection": 127,
       "historical": 164,
       "internal-error": 77,
-      "soundness": 53,
+      "soundness": 54,
       "unclassified": 109
     },
     "partitionCounts": {
-      "programme-owned": 159,
+      "programme-owned": 160,
       "residual": 8,
       "shrinkage": 0,
       "unassigned": 435
