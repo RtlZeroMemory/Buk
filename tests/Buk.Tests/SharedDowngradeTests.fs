@@ -38,7 +38,8 @@ type SharedDowngradeTests() =
         "func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; } "
 
     static let reassignedArms =
-        main "var b: [u8; 4] = [42; 4]; var e: [u8; 4] = [42; 4]; let h = Holder { Span: a.AsMutableSpan() }; var hc = Holder { Span: b.AsMutableSpan() }; var hd = Holder { Span: e.AsMutableSpan() }; F(h, change hc, change hd, false);"
+        main
+            "var b: [u8; 4] = [42; 4]; var e: [u8; 4] = [42; 4]; let h = Holder { Span: a.AsMutableSpan() }; var hc = Holder { Span: b.AsMutableSpan() }; var hd = Holder { Span: e.AsMutableSpan() }; F(h, change hc, change hd, false);"
 
     static let reassignedMain =
         main
