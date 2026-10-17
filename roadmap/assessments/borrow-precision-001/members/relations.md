@@ -95,3 +95,27 @@ classified from the TRX messages:
 - 0 moved verdicts, diagnostics, admission results or work counts.
 Cause: FN2's cohort advance (`relation-2` -> `relation-3`, ProjectionCohort), which enters every
 library identity. Not re-captured here: FINAL-INT re-captures once after its `.bki` format step (BP-R150).
+
+### RELATIONS-W3 evidence (TRX in this worktree's `.buk/test-results/`)
+
+- Focused selection (BorrowRelation*, ProjectionHostile, DenseAnalysis, BackendTests, corpus borrow-precision/ and
+  relations/): Production 784/784 (`39675ca7ee224075a3bfe090aebbd3ae`), shadow-assert 784/784
+  (`6fe2d650e8c241cc8b517ad2f4862a1e`).
+- BorrowBaselineLedgerTests + FactProducerGateTests 120/120 (`27da391052ea4c4ab1ddd103475d4cc5`).
+- `Slice=architecture` 192/192 (`b472d8c18f2f4165ae675b1755e06cac`); `check` PASS.
+- Heavy, once, shadow-assert (BP-R142): corpus + BorrowMatrix + sample, 5103/5108
+  (`5062f2fddfcc44c3a064a4a3f7d2b5a4`). The 5 failures were T4.1 moves (BP-R38 against ffe430cce), all now
+  documented and rechecked under shadow-assert (corpus 45/45 `e5e972a1f8094c309759cce9d801701b`, matrix run 8/8 ok
+  `.buk/w3-mx-shadow`):
+  - g10r2 default-view and nested-view-transfer: SEM356 -> accepted (42). Sound: the default member returns its
+    Take input, which BA11 reads as a transfer; twins keep rejecting (source write SEM202 direct and generic,
+    nested write SEM202, scratch Box SEM329). Corpus moved to run/ with twins `ba11-g10r2-*`; matrix accept 42.
+  - g10r matrix copies (from-take-ownedarray-of-span, iface-take-list-of-span, iface-take-ownedarray-of-span):
+    SEM356 -> SEM202 at the caller write, as their corpus mirrors already were.
+  - rr15b, rr15d: known false-rejection SEM202 -> accepted, 42 native and oracle builds; rr15b's
+    write-while-held twin stays SEM202. Marks removed; live-matrix-mark rows adjudicated.
+- Run cells: all 26 run cases added on the branch run 42 natively and in oracle builds
+  (`.buk/w3-oracle-cells.txt`; native and oracle executables differ).
+- Carried: `internal-error/box-get-noncopy-payload-MIR061` (REPAIR, owner RELATIONS, open): `Get()` on a non-Copy
+  Box payload is an internal MIR061 instead of a located diagnostic, pre-existing on ffe430cce; probe
+  `members/probes/box-get-noncopy-payload-MIR061.buk`.
