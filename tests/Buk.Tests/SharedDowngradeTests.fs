@@ -2,7 +2,7 @@
 // Tests of the OD2b shared downgrade as one place fact (TokenReach, BORROW-OWNERS-003).
 // What it does:
 // Checks that HIR086 (imported executable-capsule HIR) and MIR's SEM202 agree on which
-// bodies write through a token reached by shared access, that HIR defers a write through a
+// bodies write through a token reached by shared access, that HIR leaves each leaf that reads a
 // reassigned local to MIR, which decides it at the consumer too (TOKEN-REACH-DEFER1), that a hostile capsule body
 // writing through such a token fails closed in HIR verification (VIEW-TOKEN-EDGE-001),
 // and that source downgrades or invalid borrowed transfers report located source diagnostics.
@@ -37,6 +37,9 @@ type SharedDowngradeTests() =
     static let readS =
         "func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; } "
 
+    static let reassignedArms =
+        main "var b: [u8; 4] = [42; 4]; var e: [u8; 4] = [42; 4]; let h = Holder { Span: a.AsMutableSpan() }; var hc = Holder { Span: b.AsMutableSpan() }; var hd = Holder { Span: e.AsMutableSpan() }; F(h, change hc, change hd, false);"
+
     static let reassignedMain =
         main
             "var b: [u8; 4] = [42; 4]; let h = Holder { Span: a.AsMutableSpan() }; if F(h, change b) != 42 { return 1; }"
@@ -46,6 +49,13 @@ type SharedDowngradeTests() =
         [ [| "func F(h: Holder) { W(h.Span); } " + lookHolder; false |]
           [| "func F(change h: Holder) { W(h.Span); } " + changeHolder; true |]
           [| "func F(h: Holder) { let t = h.Span; W(t); } " + lookHolder; false |]
+          // TOKEN-REACH-DEFER1: only the reassigned leaf is deferred; a downgraded sibling arm is decided.
+          [| "func F(h: Holder, change hc: Holder, change hd: Holder, c: bool) { var cur = hc.Span; W(cur); cur = hd.Span; W(match c { true => cur, false => h.Span, }); } "
+             + reassignedArms
+             false |]
+          [| "func F(h: Holder, change hc: Holder, change hd: Holder, c: bool) { var cur = hc.Span; W(cur); cur = hd.Span; W(match c { true => cur, false => hc.Span, }); } "
+             + reassignedArms
+             true |]
           // TOKEN-REACH-DEFER1: a copy of a reassigned local into another local is not deferred.
           [| readS
              + "func F(h: Holder, change own: [u8; 4]): u8 { var cur = own.AsMutableSpan(); W(cur); cur = h.Span; let t = cur; W(t); return ReadS(t.AsSpan()); } "

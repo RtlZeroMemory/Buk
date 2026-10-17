@@ -10,9 +10,10 @@
 // (BorrowTokenReach). HIR re-derives the flow-insensitive fact only on imported
 // executable-capsule bodies, which the consumer's binder never saw: a capsule that writes
 // through a downgraded token is an invalid imported fact (compiler/borrow-solver.md,
-// "Verification firewall"; BORROW-OWNERS-003). A write that reads a local stored whole
-// more than once needs reaching definitions, which HIR lacks: it is deferred to MIR by
-// name (deferredToMir, decision BP-R163), and MIR's per-definition reach decides it.
+// "Verification firewall"; BORROW-OWNERS-003). A leaf of a written value that reads a
+// local stored whole more than once needs reaching definitions, which HIR lacks: that leaf
+// is left to MIR by name (TokenReach.reachOmitting, decision TOKEN-REACH-DEFER1), and the
+// value's other leaves are decided here.
 namespace Buk.Semantics
 
 open Buk.Base
@@ -410,14 +411,14 @@ module HirTokenReach =
         let view = body typeDefinitions isCopy consumesPattern hirBody
         let facts = TokenReach.solve view
 
-        // Deferred to MIR (decision BP-R163): a local stored whole more than once is read
-        // through the definitions that reach each use, and HIR has no flow facts for them.
-        // A write that reads such a local in place is skipped here by name, never decided
-        // Direct: MIR's per-definition reach (BorrowTokenReach over the borrow solve's
-        // reaching definitions) decides it on every checked instance of this body, imported
-        // capsule templates included (BORROW-PRECISION-SURVIVORS-001). Every other write,
-        // a copy of such a local into another local included, keeps the flow-insensitive
-        // reach, which fails closed.
+        // Deferred to MIR (decision TOKEN-REACH-DEFER1, BP-R163): a local stored whole more
+        // than once is read through the definitions that reach each use, and HIR has no flow
+        // facts for them. Each leaf of a written value that reads such a local is left out by
+        // name (TokenReach.reachOmitting), never decided Direct; the value's other leaves, a
+        // sibling arm of a match or a copy of such a local into another local included, keep
+        // the flow-insensitive reach, which fails closed. MIR's per-definition reach
+        // (BorrowTokenReach) decides the omitted leaves on every checked instance of this
+        // body, imported capsule templates included (BORROW-PRECISION-SURVIVORS-001).
         let reassigned =
             view.Stores
             |> List.filter (fun store -> not store.Place)
@@ -426,22 +427,11 @@ module HirTokenReach =
             |> List.map fst
             |> Set.ofList
 
-        let rec deferredToMir (value: HirExpression) =
-            match view.Step value with
-            | ReachStep.Local local -> reassigned.Contains local
-            | ReachStep.Through inner
-            | ReachStep.RetiringTransfer inner -> deferredToMir inner
-            | ReachStep.Join values -> values |> List.exists deferredToMir
-            | ReachStep.SharedViewRead
-            | ReachStep.Fresh -> false
-
         let shared (use': HirExpression) (value: HirExpression) =
-            if deferredToMir value then
-                None
-            else
-                match TokenReach.reach view facts value with
-                | TokenReach.Shared source -> Some(use'.Origin, source)
-                | TokenReach.Direct -> None
+            match TokenReach.reachOmitting reassigned.Contains view facts value with
+            | Some(TokenReach.Shared source) -> Some(use'.Origin, source)
+            | Some TokenReach.Direct
+            | None -> None
 
         let located escape (use': HirExpression) (value: HirExpression) =
             escape view facts value |> Option.map (fun source -> use'.Origin, source)
