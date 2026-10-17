@@ -183,7 +183,7 @@
     },
     {
       "path": "language/borrowing.md",
-      "sha256": "299ff26c4a01337f7ac74e993dd76a501ee9312749d29d958c8f12df4236b642"
+      "sha256": "b813075887670ac9828aa34025f048fe13a014ca2710f2430df4e3fe440bb68d"
     },
     {
       "path": "language/ownership.md",
@@ -211,7 +211,7 @@
     },
     {
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
-      "sha256": "9cee143a01d73d9b2a759d9c80efd606f5ccb83705b053827bba07b373cd68fa"
+      "sha256": "6232170ffc942f5b2702d66a68b0b3efeee0a1df5461d472750e6f45c0688cdb"
     },
     {
       "path": "tests/Buk.Tests/DenseParityTests.fs",
@@ -6483,8 +6483,8 @@
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
       "method": "Buk.Tests.BorrowRelationTests.C04 raw duplicate loan with access is DuplicateLoan and never throws",
       "variant": "reservation=False/access=Read",
-      "inputSha256": "9cee143a01d73d9b2a759d9c80efd606f5ccb83705b053827bba07b373cd68fa",
-      "sourceSha256": "9cee143a01d73d9b2a759d9c80efd606f5ccb83705b053827bba07b373cd68fa",
+      "inputSha256": "6232170ffc942f5b2702d66a68b0b3efeee0a1df5461d472750e6f45c0688cdb",
+      "sourceSha256": "6232170ffc942f5b2702d66a68b0b3efeee0a1df5461d472750e6f45c0688cdb",
       "header": {
         "method": "Buk.Tests.BorrowRelationTests.C04 raw duplicate loan with access is DuplicateLoan and never throws",
         "variant": "reservation=False/access=Read",
@@ -6498,8 +6498,8 @@
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
       "method": "Buk.Tests.BorrowRelationTests.C04 raw duplicate loan with access is DuplicateLoan and never throws",
       "variant": "reservation=True/access=Read",
-      "inputSha256": "9cee143a01d73d9b2a759d9c80efd606f5ccb83705b053827bba07b373cd68fa",
-      "sourceSha256": "9cee143a01d73d9b2a759d9c80efd606f5ccb83705b053827bba07b373cd68fa",
+      "inputSha256": "6232170ffc942f5b2702d66a68b0b3efeee0a1df5461d472750e6f45c0688cdb",
+      "sourceSha256": "6232170ffc942f5b2702d66a68b0b3efeee0a1df5461d472750e6f45c0688cdb",
       "header": {
         "method": "Buk.Tests.BorrowRelationTests.C04 raw duplicate loan with access is DuplicateLoan and never throws",
         "variant": "reservation=True/access=Read",
@@ -6513,8 +6513,8 @@
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
       "method": "Buk.Tests.BorrowRelationTests.C04 raw duplicate loan with access is DuplicateLoan and never throws",
       "variant": "reservation=False/access=empty",
-      "inputSha256": "9cee143a01d73d9b2a759d9c80efd606f5ccb83705b053827bba07b373cd68fa",
-      "sourceSha256": "9cee143a01d73d9b2a759d9c80efd606f5ccb83705b053827bba07b373cd68fa",
+      "inputSha256": "6232170ffc942f5b2702d66a68b0b3efeee0a1df5461d472750e6f45c0688cdb",
+      "sourceSha256": "6232170ffc942f5b2702d66a68b0b3efeee0a1df5461d472750e6f45c0688cdb",
       "header": {
         "method": "Buk.Tests.BorrowRelationTests.C04 raw duplicate loan with access is DuplicateLoan and never throws",
         "variant": "reservation=False/access=empty",
@@ -6528,8 +6528,8 @@
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
       "method": "Buk.Tests.BorrowRelationTests.C05 raw dead alias authorizes no write through",
       "variant": "killAtWrite=False",
-      "inputSha256": "9cee143a01d73d9b2a759d9c80efd606f5ccb83705b053827bba07b373cd68fa",
-      "sourceSha256": "9cee143a01d73d9b2a759d9c80efd606f5ccb83705b053827bba07b373cd68fa",
+      "inputSha256": "6232170ffc942f5b2702d66a68b0b3efeee0a1df5461d472750e6f45c0688cdb",
+      "sourceSha256": "6232170ffc942f5b2702d66a68b0b3efeee0a1df5461d472750e6f45c0688cdb",
       "header": {
         "method": "Buk.Tests.BorrowRelationTests.C05 raw dead alias authorizes no write through",
         "variant": "killAtWrite=False",
@@ -6543,8 +6543,8 @@
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
       "method": "Buk.Tests.BorrowRelationTests.C05 raw dead alias authorizes no write through",
       "variant": "killAtWrite=True",
-      "inputSha256": "9cee143a01d73d9b2a759d9c80efd606f5ccb83705b053827bba07b373cd68fa",
-      "sourceSha256": "9cee143a01d73d9b2a759d9c80efd606f5ccb83705b053827bba07b373cd68fa",
+      "inputSha256": "6232170ffc942f5b2702d66a68b0b3efeee0a1df5461d472750e6f45c0688cdb",
+      "sourceSha256": "6232170ffc942f5b2702d66a68b0b3efeee0a1df5461d472750e6f45c0688cdb",
       "header": {
         "method": "Buk.Tests.BorrowRelationTests.C05 raw dead alias authorizes no write through",
         "variant": "killAtWrite=True",
@@ -6558,8 +6558,8 @@
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
       "method": "Buk.Tests.BorrowRelationTests.C05 raw dead alias authorizes no write through",
       "variant": "killAtWrite=False/control=liveSelf",
-      "inputSha256": "9cee143a01d73d9b2a759d9c80efd606f5ccb83705b053827bba07b373cd68fa",
-      "sourceSha256": "9cee143a01d73d9b2a759d9c80efd606f5ccb83705b053827bba07b373cd68fa",
+      "inputSha256": "6232170ffc942f5b2702d66a68b0b3efeee0a1df5461d472750e6f45c0688cdb",
+      "sourceSha256": "6232170ffc942f5b2702d66a68b0b3efeee0a1df5461d472750e6f45c0688cdb",
       "header": {
         "method": "Buk.Tests.BorrowRelationTests.C05 raw dead alias authorizes no write through",
         "variant": "killAtWrite=False/control=liveSelf",
@@ -6573,8 +6573,8 @@
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
       "method": "Buk.Tests.BorrowRelationTests.C06 raw use before kill at one instruction differs from use after kill",
       "variant": "use=kill=write=p1",
-      "inputSha256": "9cee143a01d73d9b2a759d9c80efd606f5ccb83705b053827bba07b373cd68fa",
-      "sourceSha256": "9cee143a01d73d9b2a759d9c80efd606f5ccb83705b053827bba07b373cd68fa",
+      "inputSha256": "6232170ffc942f5b2702d66a68b0b3efeee0a1df5461d472750e6f45c0688cdb",
+      "sourceSha256": "6232170ffc942f5b2702d66a68b0b3efeee0a1df5461d472750e6f45c0688cdb",
       "header": {
         "method": "Buk.Tests.BorrowRelationTests.C06 raw use before kill at one instruction differs from use after kill",
         "variant": "use=kill=write=p1",
@@ -6588,8 +6588,8 @@
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
       "method": "Buk.Tests.BorrowRelationTests.C06 raw use before kill at one instruction differs from use after kill",
       "variant": "kill=p1/use=p2",
-      "inputSha256": "9cee143a01d73d9b2a759d9c80efd606f5ccb83705b053827bba07b373cd68fa",
-      "sourceSha256": "9cee143a01d73d9b2a759d9c80efd606f5ccb83705b053827bba07b373cd68fa",
+      "inputSha256": "6232170ffc942f5b2702d66a68b0b3efeee0a1df5461d472750e6f45c0688cdb",
+      "sourceSha256": "6232170ffc942f5b2702d66a68b0b3efeee0a1df5461d472750e6f45c0688cdb",
       "header": {
         "method": "Buk.Tests.BorrowRelationTests.C06 raw use before kill at one instruction differs from use after kill",
         "variant": "kill=p1/use=p2",
@@ -6603,8 +6603,8 @@
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
       "method": "Buk.Tests.BorrowRelationTests.C07 raw reservation own use before activation differs from use at kill",
       "variant": "reserved/use=p0/activate=p1",
-      "inputSha256": "9cee143a01d73d9b2a759d9c80efd606f5ccb83705b053827bba07b373cd68fa",
-      "sourceSha256": "9cee143a01d73d9b2a759d9c80efd606f5ccb83705b053827bba07b373cd68fa",
+      "inputSha256": "6232170ffc942f5b2702d66a68b0b3efeee0a1df5461d472750e6f45c0688cdb",
+      "sourceSha256": "6232170ffc942f5b2702d66a68b0b3efeee0a1df5461d472750e6f45c0688cdb",
       "header": {
         "method": "Buk.Tests.BorrowRelationTests.C07 raw reservation own use before activation differs from use at kill",
         "variant": "reserved/use=p0/activate=p1",
@@ -6618,8 +6618,8 @@
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
       "method": "Buk.Tests.BorrowRelationTests.C07 raw reservation own use before activation differs from use at kill",
       "variant": "activate=kill=use=p1",
-      "inputSha256": "9cee143a01d73d9b2a759d9c80efd606f5ccb83705b053827bba07b373cd68fa",
-      "sourceSha256": "9cee143a01d73d9b2a759d9c80efd606f5ccb83705b053827bba07b373cd68fa",
+      "inputSha256": "6232170ffc942f5b2702d66a68b0b3efeee0a1df5461d472750e6f45c0688cdb",
+      "sourceSha256": "6232170ffc942f5b2702d66a68b0b3efeee0a1df5461d472750e6f45c0688cdb",
       "header": {
         "method": "Buk.Tests.BorrowRelationTests.C07 raw reservation own use before activation differs from use at kill",
         "variant": "activate=kill=use=p1",
@@ -6633,8 +6633,8 @@
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
       "method": "Buk.Tests.BorrowRelationTests.C09 raw maximal point loan product pins work and shape without a time gate",
       "variant": "P=32768/L=64",
-      "inputSha256": "9cee143a01d73d9b2a759d9c80efd606f5ccb83705b053827bba07b373cd68fa",
-      "sourceSha256": "9cee143a01d73d9b2a759d9c80efd606f5ccb83705b053827bba07b373cd68fa",
+      "inputSha256": "6232170ffc942f5b2702d66a68b0b3efeee0a1df5461d472750e6f45c0688cdb",
+      "sourceSha256": "6232170ffc942f5b2702d66a68b0b3efeee0a1df5461d472750e6f45c0688cdb",
       "header": {
         "method": "Buk.Tests.BorrowRelationTests.C09 raw maximal point loan product pins work and shape without a time gate",
         "variant": "P=32768/L=64",
@@ -6648,8 +6648,8 @@
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
       "method": "Buk.Tests.BorrowRelationTests.C09 raw maximal point loan product pins work and shape without a time gate",
       "variant": "P=32768/L=65",
-      "inputSha256": "9cee143a01d73d9b2a759d9c80efd606f5ccb83705b053827bba07b373cd68fa",
-      "sourceSha256": "9cee143a01d73d9b2a759d9c80efd606f5ccb83705b053827bba07b373cd68fa",
+      "inputSha256": "6232170ffc942f5b2702d66a68b0b3efeee0a1df5461d472750e6f45c0688cdb",
+      "sourceSha256": "6232170ffc942f5b2702d66a68b0b3efeee0a1df5461d472750e6f45c0688cdb",
       "header": {
         "method": "Buk.Tests.BorrowRelationTests.C09 raw maximal point loan product pins work and shape without a time gate",
         "variant": "P=32768/L=65",
@@ -64568,7 +64568,8 @@
       "censusKind": "internal-error",
       "rowKind": "internal-error",
       "caseRefs": [
-        "roadmap/assessments/borrow-baseline-integration-001/probes/bp-r28-export-cleanup-without-mustdrop-bki201"
+        "roadmap/assessments/borrow-baseline-integration-001/probes/bp-r28-export-cleanup-without-mustdrop-bki201",
+        "roadmap/assessments/borrow-precision-001/members/probes/bki201-cleanup-export-without-must-drop"
       ],
       "historicalPins": [],
       "contractArgument": null,
@@ -64577,8 +64578,8 @@
       "owner": "BORROW-CORE-001 TOTAL-VERIFY",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "Executed on the final integration tree a7763b7dc4d8acfb6ae102af1319f46a0ca2617a (commit 9d4f8c57fd0f7235328b55afe42f81fe37bc3426): Every executed case behaves as its oracle states. Executed: bp-r28-export-cleanup-without-mustdrop-bki201 accepted, oracle-build exit 42, native not-run. Evidence: roadmap/assessments/borrow-closeout-001/evidence/cases.json (oracle-build snapshot, shadow-assert, + native runs). Earlier reason: TV-12 (b8110c29d): the index verifier admits a @cleanup owner that is MustDrop by closure (SEM162); matrix total-verify/tv12-sf-cleanup-owner-holds-shared accept 42; a forged non-MustDrop owner stays BKI201.",
-        "trigger": "BORROW-CLOSEOUT-001 CENSUS-TRIAGE",
+        "reason": "BP-R183 (BORROW-CLOSEOUT-001 CLOSEOUT-TRUST): no longer reproduces on 9d4f8c57f. TV-12 (b8110c29d) made the index verifier read a @cleanup owner as MustDrop by what it stores, as the binder SEM162 does, so the exported cleanup Finish of Resources (no @must_drop, stores a Shared claim) is projected and admitted. Executed: test/tests/Buk.Tests/TrustBoundaryTests.fs#an exported cleanup of a type MustDrop by its fields imports and runs builds the two-package probe roadmap/assessments/borrow-closeout-001/probes/bki201-cleanup-export-without-must-drop and runs 42 natively and in a poison-quarantine-v1 build (TrustBoundaryTests 'an exported cleanup of a type MustDrop by its fields imports and runs' on CLOSEOUT-TRUST 47a684c62 (F:/Buk-worktrees/borrow-closeout-trust-001/.buk/test-results/48fa26e5e5674d029239f5e543f74ff3/ Production, a3579fe02d8946a2bfa02f3bfa683189/ shadow-assert)); the forged non-MustDrop owner stays BKI201 (ProjectionHostileTests TV-12 negative twin). The original probe also returned source.One() past source, a separate SEM351 from source and source-free alike (Shared.Retain read as backed by its receiver), reported to the coordinator apart from this row.",
+        "trigger": "BORROW-CLOSEOUT-001 CLOSEOUT-TRUST",
         "stdImpact": "none"
       },
       "status": "open",
@@ -68117,59 +68118,6 @@
       "historicalObservations": []
     },
     {
-      "id": "internal-error/cleanup-export-without-must-drop-BKI201",
-      "sourceKey": "internal-error/cleanup-export-without-must-drop-BKI201",
-      "sourceRecord": {
-        "sourceKey": "internal-error/cleanup-export-without-must-drop-BKI201",
-        "sourcePath": "roadmap/assessments/borrow-precision-001/members/residuals.md",
-        "historicalDescription": "A library exporting the @cleanup method of a struct without @must_drop: the source-free main build fails with bukc exit 2, infrastructure VerificationFailed \"BKI201 invalid callable contract\", in both library modes, on 6383be76b and on this branch.",
-        "historicalTree": null,
-        "historicalDiagnosticIds": [
-          "BKI201"
-        ]
-      },
-      "censusKind": "internal-error",
-      "rowKind": "internal-error",
-      "caseRefs": [
-        "roadmap/assessments/borrow-precision-001/members/probes/bki201-cleanup-export-without-must-drop"
-      ],
-      "historicalPins": [],
-      "contractArgument": null,
-      "unsafeTwinRefs": [],
-      "partition": "programme-owned",
-      "owner": "BKI-CLEANUP-CONTRACT-001 (follow-up slice)",
-      "mechanism": {
-        "verdict": "REPAIR",
-        "reason": "BP-R183 (BORROW-CLOSEOUT-001 CLOSEOUT-TRUST): no longer reproduces on 9d4f8c57f. TV-12 (b8110c29d) made the index verifier read a @cleanup owner as MustDrop by what it stores, as the binder SEM162 does, so the exported cleanup Finish of Resources (no @must_drop, stores a Shared claim) is projected and admitted. Executed: test/tests/Buk.Tests/TrustBoundaryTests.fs#an exported cleanup of a type MustDrop by its fields imports and runs builds the two-package probe roadmap/assessments/borrow-closeout-001/probes/bki201-cleanup-export-without-must-drop and runs 42 natively and in a poison-quarantine-v1 build (TrustBoundaryTests 'an exported cleanup of a type MustDrop by its fields imports and runs' on CLOSEOUT-TRUST 47a684c62 (F:/Buk-worktrees/borrow-closeout-trust-001/.buk/test-results/48fa26e5e5674d029239f5e543f74ff3/ Production, a3579fe02d8946a2bfa02f3bfa683189/ shadow-assert)); the forged non-MustDrop owner stays BKI201 (ProjectionHostileTests TV-12 negative twin). The original probe also returned source.One() past source, a separate SEM351 from source and source-free alike (Shared.Retain read as backed by its receiver), reported to the coordinator apart from this row.",
-        "trigger": "BORROW-CLOSEOUT-001 CLOSEOUT-TRUST",
-        "stdImpact": "none"
-      },
-      "status": "open",
-      "openGaps": [
-        "current-execution-in-ledger"
-      ],
-      "observations": [],
-      "shrinkage": null,
-      "sourceInspection": {
-        "tree": null,
-        "kind": "source-inspection",
-        "actualExecution": null,
-        "baseCommit": "ffe430cceeb7188512402b296bc410874be19c31",
-        "sourceChanges": true,
-        "baseTree": "a320b5da2407798f4da5297887837e041e3af476"
-      },
-      "applicability": {
-        "state": "pending",
-        "candidateKind": "internal-error",
-        "censusRefs": [
-          "internal-error/cleanup-export-without-must-drop-BKI201"
-        ],
-        "reason": "Fail-closed internal error carried to its follow-up slice (BP-R147).",
-        "reviewEvidence": null
-      },
-      "historicalObservations": []
-    },
-    {
       "id": "internal/generic-take-identity-view-struct-MIR061",
       "sourceKey": "internal/generic-take-identity-view-struct-MIR061",
       "sourceRecord": {
@@ -69803,10 +69751,10 @@
   "baselineCommit": "687f1f3037a2a1b83632aedea38258c6294467be",
   "provisionalAccounting": {
     "meaning": "Post-performance census counters, recomputed by the ledger test on every run (the block keeps its schema name). Counts are source rows, canonical cases and open links; they are not executed diagnoses. Every row stays open unless adjudicated, and open links may later converge through reviewed canonical reconciliation.",
-    "sourceRows": 619,
+    "sourceRows": 618,
     "canonicalCases": 1074,
-    "applicableOpenSourceRows": 455,
-    "linkedOpenObligationIds": 454,
+    "applicableOpenSourceRows": 454,
+    "linkedOpenObligationIds": 453,
     "nonCensusSourceRows": 164,
     "candidateSourceRowsByKind": {
       "control": 28,
@@ -69814,12 +69762,12 @@
       "experiment": 1,
       "false-rejection": 131,
       "historical": 164,
-      "internal-error": 85,
+      "internal-error": 84,
       "soundness": 58,
       "unclassified": 109
     },
     "partitionCounts": {
-      "programme-owned": 186,
+      "programme-owned": 185,
       "residual": 6,
       "shrinkage": 0,
       "unassigned": 427
