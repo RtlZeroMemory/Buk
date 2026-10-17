@@ -382,7 +382,7 @@ Production and `BUK_VERIFY=shadow-assert`:
 ### EXITS `dabe5587b` (BP-R160b, BP-R172) and the gate fix (CORE-INT-3)
 
 - `89a0a5b2a`: `--no-ff` merge of EXITS `dabe5587b`, the general closure-capture rule in
-  `BorrowIssue.callRetentions` (a closure's store of a captured value keeps its allocation
+  `BorrowIssue.capturedStoreRetentions` (since `f8f43f2e2`; first in `callRetentions`) (a closure's store of a captured value keeps its allocation
   backing). It fixes the scratch-escape miscompile on origin/main that REV-TOTAL-MIR's b2 showed:
   b2 and b2x become SEM329; pins `fail/borrow-core/closure-take-capture-{replace-result-escape,scratch-box-escape}`
   and `run/borrow-core/closure-take-capture-{scratch-local-valid,storage-valid}`; census row
@@ -394,3 +394,57 @@ Production and `BUK_VERIFY=shadow-assert`:
   `24bf6b081`) and `BorrowIssue.callRetentions` over the 150-line ceiling after `dabe5587b`. On the
   coordinator's order the owner fixes them: EXITS's behaviour-preserving fix head is merged below.
   (The two integration patches `1e2ec997a` and `8d0bb4c64` are reverted at `f10dc121c`.)
+- `27057c5bb`: `--no-ff` merge of EXITS `f8f43f2e2` (no conflict): `replacedBacking` reads through the
+  exhaustive `MirOperation.payloadWrites`, and the b2 rule is `BorrowIssue.capturedStoreRetentions`.
+  `check` PASS (FactProducerGate 34/34).
+
+### Diagnostic evidence on `27057c5bb` (superseded by the final candidate)
+
+- Full borrow-matrix snapshot (BP-R157), `BUK_VERIFY=shadow-assert`, 3193 cases, against the stored
+  `.buk/int2/snap-base` (origin/main `6383be76b`; the base worktree's bukc-host has since moved to
+  `21750b2cb`, so the stored snapshot is the base, never a re-run). 12 verdict moves, all documented:
+  the nine TOTAL-VERIFY cells (c33-wt-look-valid, c33-wt9-valid and tv12-sf-cleanup-owner-holds-shared
+  42, tv12b-sf-returned-committed-take 41, tv11-sf-iterator-generic-count 42, tv11-n1b-sf-generic-step-export
+  SEM351, tv4-sf-default-live-after-write SEM202, tv4-sf-default-stated-violated SEM358, and
+  tv11-sf-iterator-generic-step SEM358, TOTAL-VERIFY's documented false rejection); g1b fx02 and
+  runtime-v-body-look-write-after-spawn from base tool-error to 42; and g10b/sf-scratch-claim-token-put-valid
+  42 to SEM358 (`residual/generic-replace-template-empty-contract`). New cell
+  g10b/sf-generic-replace-result-escape SEM358 (the same row; main accepted it); tv19-sf-generic-change-receiver-unused-binding
+  left the matrix for a member probe (`internal/var-holder-field-box-get-view-MIR070`). 0 text-only moves.
+  `.buk/int2/snapdiff-int3.txt`.
+- numeric-policy -Strict: mirWork 5,466,796 (5,466,510 + 286: EXITS BP-R160a), compliant.
+- FullSuite under shadow-assert: 12,261 of 12,271
+  (`.buk/test-results/9b696989b0b14fd7af1352f1ec461e0a/k3nig_NULLPTRXDE_2026-10-17_11_08_49_net10.0.trx`).
+  Six load-timing failures pass alone (`.buk/test-results/68661afe6ea14f4d9739263927b40205/`): three
+  CompileHostTests, WorkerEmission jobs 8, RuntimeOracle linearity, the 50-cycle heap plateau. Real:
+  FfiTests SwapSlot[T] SEM358 (BP-R187, TEMPLATE); ThreadCaptureCleanupNativeTests "joining
+  ThreadHandle…" MIR062 in both modes (routed to the coordinator); DenseParity t3-7 (solver-evidence
+  F2); BorrowMatrixSampleShard2 on tv11-sf-iterator-generic-step's unmarked false rejection.
+
+### Core-integration review r1 and BP-R188 (records)
+
+- **CLOSEOUT-C `17b0778a6`** cherry-picked with `-x` (BP-R176, BP-R188; no conflict):
+  `BorrowIssue.writeTokenRetentions.keeps` keeps a token-holding aggregate's other parts' allocation
+  backing. Pins `fail/memory-safety/scratch-claim-container-token-pair-{literal,local}-sibling` (SEM329)
+  and `run/memory-safety/scratch-claim-container-token-pair-literal-sibling-outer-valid` (42), 3/3 in
+  both modes with the returned-scratch-escape pin (`.buk/test-results/eb5df0c8…`, `f7903e5a…`). Census
+  row `soundness/token-aggregate-sibling-allocation-backing`.
+- **P2-2** re-owning, by `integration-census-adjudicate.py`: `residual/generic-replace-template-empty-contract`
+  to BORROW-PRECISION-001 CLOSEOUT-B; `internal/var-holder-field-box-get-view-MIR070`,
+  `internal/p17-map-collect-captured-claim-shadow-instantiated` and
+  `internal-error/replace-return-explicit-contract-MIR062` to BORROW-PRECISION-001 CLOSEOUT-A.
+  `roadmap/slices/BORROW-PRECISION-001.md` § Members now names REPAIRS and CLOSEOUT-A/B/C/TRUST.
+- **P3-1** the BP-R28 reason text names the real pins. **P3-2** returned-scratch-escape's `Swap` states
+  `backed_by(result, from, spare)`, so the pin is the caller-side T2.12c SEM351 @ 86:9 again; the
+  two-atom imprecision is `precision/replace-result-upper-bound-includes-replacing-value`
+  (BORROW-PRECISION-001 RELATIONS, BP-R185). **P3-3** the ledger test is "BP-R28 census probes keep
+  their adjudicated verdicts". **P3-4** the closure-capture row, pin header and this record name
+  `capturedStoreRetentions`; its valid twins are the pins and the two escapes its `unsafeTwinRefs`.
+  **P3-5** decision-log CALLER-DEFAULT1. **P3-6** `integration-census-merge.py` reports an entry HEAD
+  deleted and the member changed as a conflict.
+- **FUZZ review P3 notes (rev-fuzz-2 r2):** P3-A `violationMustBeRefused` classes an exclusive `p1`
+  source on a narrower path as weakened (0 occurrences at seed 1); P3-B `Invoke-BorrowProgramFuzz`
+  kept `matrixExits` out of the verdict and counted records with twins (FUZZ `db81e19b7` moves the
+  gate row to program units and records `runSeconds`); P3-C the new `Test-FuzzCommand` verdict cases
+  run only inside `harness-test`, which stops at its recorded "Access is denied" infrastructure
+  failure; the solver-evidence reviewer ran the verdict block by AST extraction (PASS).

@@ -6,6 +6,23 @@ or development process. It is the single place where a session looks up
 development documents) carry the resulting normative text; this file records the
 decision, its rationale and its implementation slice.
 
+## 2026-10-17: callable and slot calls assume allocation backing; stated contracts are exact (CALLER-DEFAULT1)
+
+Decided by the coordinator under the owner's delegation, BORROW-CORE-001 rulings BP-R105, BP-R111,
+BP-R158 and BP-R159 (EXITS T2.12b), recorded here at the Sprint 2 integration (core-integration
+review P3-5). Normative text: [borrowing](../language/borrowing.md#refinement-and-joins). Every call
+through a callable type or an interface slot applies the caller default: an allocation-backed
+result is backed by every argument that can hold allocation backing (an allocation-backed value or
+a callable, its environment included), whether the contract describes the result or not, and a
+described result fact never makes that backing exact. A declaration's stated contract is read as
+exact by its direct callers, so it must state every Take transfer and backing of an
+allocation-backed result (SEM358). Why: main accepted wrong code when a stated contract omitted a
+Take transfer (BP-R111, `Make(take r, in storage) [backed_by(result, storage)]`: oracle VIOLATION),
+and an implicit-backing callable contract is sound only if every caller assumes the backing. A
+closure-only body skips the exactness comparison, because every caller reads it through the caller
+default (BP-R158). A generic template whose Replace result projects no relation fails closed
+(SEM358) until template inference reads it as backed by the token (BP-R175, BP-R187).
+
 ## 2026-10-14: ordinary builds declare their runtime instrumentation (INSTRUMENTATION-ANCHOR1)
 
 Decided by the coordinator under the owner's delegation, BORROW-BASELINE-001 ruling BP-R8. Every

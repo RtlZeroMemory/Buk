@@ -6,8 +6,13 @@ Run from the integration worktree root, after the merges and before the integrat
 
 1. integration-observation/BP-R28/move-replace-slot-MIR032 (owner TOTAL-MIR): with TM-34 and
    EXITS's T2.12c both on this tree (BP-R123, BP-R146), the reduced probe is SEM351 in Production
-   and shadow-assert (BorrowBaselineLedgerTests), and c2, q1, into-list and returned-scratch-escape
-   are pinned SEM351 corpus cases.
+   and shadow-assert (BorrowBaselineLedgerTests); c2, q1 and into-list are pinned SEM351 corpus cases,
+   and returned-scratch-escape is the caller-side SEM351 @ 86:9 once Swap states its Replace-result
+   upper bound (core-integration review P3-1, P3-2).
+3. Integration re-owning and rows (core-integration review P2-2, P3-2, P3-4; BP-R188): the open
+   REPAIR rows go to members named in BORROW-PRECISION-001's spec; the closure-capture row names
+   capturedStoreRetentions and its unsafe twins; BP-R176 and the Replace-result two-atom imprecision
+   get rows.
 2. SOLVER's member-record adjudications (members/solver.md, "Census adjudications"): claim/C05/T2b,
    the C09 raw rows and plan-disposition/RELATION-BUDGET-CAPACITY-001.
 
@@ -37,8 +42,10 @@ ADJUDICATIONS = {
                   'MIR032 masked. The reduced probe is the located SEM351 (a Change-to-Change backing store, the CRS1 '
                   'residual) in Production and shadow-assert (BorrowBaselineLedgerTests BP-R28 census probes); the '
                   'BP-R28 probes c2 and q1 and the twins into-list (SEM351 @ 62:26, CRS1 residual beside '
-                  'fail/memory-safety/claim-change-to-change-store, owned by RESIDUALS) and returned-scratch-escape are '
-                  'SEM351 corpus pins.',
+                  'fail/memory-safety/claim-change-to-change-store, owned by RESIDUALS) are SEM351 corpus pins. '
+                  'returned-scratch-escape was SEM358 @ 58:5 inside Swap after EXITS BP-R159 step 1; with Swap '
+                  'stating its Replace-result upper bound (backed_by(result, from, spare)) it is the caller-side '
+                  'T2.12c SEM351 @ 86:9 again (core-integration review P3-2).',
         'trigger': 'BORROW-CORE-001 integration (TM-34 with T2.12c)',
         'caseRefs': REPLACE_CASES},
     'claim/C05/T2b': {
@@ -172,6 +179,139 @@ for key, owner, ids, reason, refs, trigger in NEW_ROWS:
         accounting[counter] += 1
     accounting['partitionCounts']['programme-owned'] += 1
     accounting['candidateSourceRowsByKind']['internal-error'] += 1
+    print('row ' + key)
+
+# Integration re-owning (core-integration review P2-2): open REPAIR rows go to members named in
+# roadmap/slices/BORROW-PRECISION-001.md, which land with the Sprints 3-5 integration.
+REOWN = {
+    'residual/generic-replace-template-empty-contract': ('BORROW-PRECISION-001 CLOSEOUT-B', 'BP-R175, BP-R187'),
+    'internal/var-holder-field-box-get-view-MIR070': ('BORROW-PRECISION-001 CLOSEOUT-A', 'already repaired there'),
+    'internal/p17-map-collect-captured-claim-shadow-instantiated': ('BORROW-PRECISION-001 CLOSEOUT-A', 'BP-R177'),
+    'internal-error/replace-return-explicit-contract-MIR062': ('BORROW-PRECISION-001 CLOSEOUT-A',
+                                                               'MIR internal errors'),
+}
+for key, (owner, basis) in REOWN.items():
+    row = rows[key]
+    row['owner'] = owner
+    row['mechanism']['trigger'] = owner + ' (' + basis + '; re-owned by the BORROW-CORE-001 integration)'
+    print('re-owned ' + key)
+
+
+def ensure_cases(paths, reproduction):
+    """Adds missing file case entries from the ledger test's own projection owner."""
+    paths_file3 = '.buk/int2/adjudicate-rows-paths.json'
+    projection_file3 = '.buk/int2/adjudicate-rows-projection.json'
+    with open(paths_file3, 'w', encoding='utf-8') as handle:
+        json.dump(paths, handle)
+    subprocess.run(['pwsh', '-NoProfile', '-File', 'tools/borrow-matrix.ps1', 'census', '-Path', paths[0],
+                    '-CensusPaths', paths_file3, '-Output', projection_file3], check=True, capture_output=True)
+    with open(projection_file3, encoding='utf-8-sig') as handle:
+        projected3 = {case['id']: case for case in json.load(handle)['cases']}
+    known = {case['id']: case for case in census['cases']}
+    for path in paths:
+        entry = projected3[path]
+        assert not entry['header']['problems'], (path, entry['header']['problems'])
+        if path in known:
+            for name in ['inputSha256', 'sourceSha256', 'header']:
+                known[path][name] = entry[name]
+            continue
+        census['cases'].append({'id': path, 'kind': 'file', 'path': path, 'variant': 'retained',
+                                'inputSha256': entry['inputSha256'], 'sourceSha256': entry['sourceSha256'],
+                                'header': entry['header'],
+                                'reproductionCommand': reproduction(path), 'route': 'source', 'execution': None})
+        print('case ' + path)
+
+
+def corpus_command(path):
+    # Corpus display names are truncated to about 50 characters, so the filter takes a prefix.
+    return 'pwsh ./tools/buk.ps1 test -Filter "DisplayName~' + path.split('tests/corpus/', 1)[-1][:45] + '"'
+
+
+def twins(owner, paths, distinction):
+    return [{'caseId': path, 'mechanism': owner, 'distinction': distinction, 'reviewed': False} for path in paths]
+
+
+# P3-4: the closure-capture rule lives in BorrowIssue.capturedStoreRetentions (EXITS f8f43f2e2); the
+# valid twins are the row's pins and the escapes its unsafe twins.
+CLOSURE = 'soundness/closure-take-capture-scratch-backing'
+closure_valid = ['tests/corpus/run/borrow-core/closure-take-capture-storage-valid.buk',
+                 'tests/corpus/run/borrow-core/closure-take-capture-scratch-local-valid.buk']
+closure_unsafe = ['tests/corpus/fail/borrow-core/closure-take-capture-replace-result-escape.buk',
+                  'tests/corpus/fail/borrow-core/closure-take-capture-scratch-box-escape.buk']
+row = rows[CLOSURE]
+row['mechanism']['reason'] = row['mechanism']['reason'].replace('BorrowIssue.callRetentions',
+                                                                'BorrowIssue.capturedStoreRetentions')
+row['caseRefs'] = list(closure_valid)
+row['unsafeTwinRefs'] = twins(row['owner'], closure_unsafe,
+                              'the captured value is scratch-backed and the closure stores it into an outer '
+                              'Change capture that outlives the scratch region (SEM329)')
+
+PAIR_VALID = 'tests/corpus/run/memory-safety/scratch-claim-container-token-pair-literal-sibling-outer-valid.buk'
+PAIR_UNSAFE = ['tests/corpus/fail/memory-safety/scratch-claim-container-token-pair-literal-sibling.buk',
+               'tests/corpus/fail/memory-safety/scratch-claim-container-token-pair-local-sibling.buk']
+RETURNED = 'tests/corpus/fail/borrow-core/view-replace-result-returned-scratch-escape.buk'
+ensure_cases([PAIR_VALID] + PAIR_UNSAFE, corpus_command)
+NEW_PRODUCTION_ROWS = [
+    {'id': 'soundness/token-aggregate-sibling-allocation-backing', 'kind': 'soundness',
+     'owner': 'BORROW-CORE-001 CLOSEOUT-C cherry-pick (BP-R188)',
+     'description': 'BP-R176: a literal aggregate Pair { T: token, L: scratch list } passed by take beside a write '
+                    'token to a callee that stores p.L through the token was accepted on main 6383be76b '
+                    '(oracle 0xDDDDDDDE, a use-after-free).',
+     'ids': [],
+     'contract': "A value passed beside a write token keeps the allocation backing of every part it holds, not only "
+                 "the token's referent backing (C33, BP-R176).",
+     'reason': "BorrowIssue.writeTokenRetentions gave a token-holding argument only ReferentBacking, forwarded from "
+               "its place (a literal has none), and the callee checks only reads through the token, so the sibling "
+               "scratch list could move into the referent. Repair (CLOSEOUT-C 17b0778a6, cherry-picked into Sprint 2): "
+               "writeTokenRetentions.keeps returns every dependency it keeps, so such an aggregate also keeps its "
+               "value's allocation backing. The literal is SEM329; the let-bound twin stays SEM329; the "
+               "outer-allocated valid twin runs 42.",
+     'trigger': 'BORROW-CORE-001 integration (BP-R176, BP-R188)', 'refs': [PAIR_VALID], 'twins': PAIR_UNSAFE,
+     'distinction': "the sibling list is scratch-allocated and outlived by the token's referent (SEM329)",
+     'gaps': ['integration-executed-observation']},
+    {'id': 'precision/replace-result-upper-bound-includes-replacing-value', 'kind': 'false-rejection',
+     'owner': 'BORROW-PRECISION-001 RELATIONS',
+     'description': 'Core-integration review P3-2: Swap(change from, take spare) returning slot.Replace(take spare) '
+                    'and stating backed_by(result, from) is SEM358 inside Swap, because the no-view Replace-result '
+                    'upper bound (EXITS BP-R159 step 1) includes the replacing value spare.',
+     'ids': ['SEM358'],
+     'contract': "A MutView.Replace result is the owner moved out of the token's referent; the replacing value "
+                 "goes into the referent, not into the result (FN2, BP-R185).",
+     'reason': "MirRelationInference reads a no-view Replace result as backed by the token's sources at the "
+               "Replace, an upper bound that includes the replacing value, so an exact two-atom contract "
+               "backed_by(result, from) fails the stated-contract comparison (SEM358). Fail-closed. Repair: "
+               "RELATIONS element-backing facts (BP-R185) back a Replace result by the container's element backing "
+               "only. The returned-scratch-escape pin states the upper bound to keep testing the caller-side T2.12c "
+               "rejection.",
+     'trigger': 'BORROW-PRECISION-001 RELATIONS (BP-R185)', 'refs': [RETURNED], 'twins': [],
+     'distinction': '', 'gaps': ['owning-mechanism-adjudication']},
+]
+for spec in NEW_PRODUCTION_ROWS:
+    key = spec['id']
+    new_row = {
+        'id': key, 'sourceKey': key,
+        'sourceRecord': {'sourceKey': key, 'sourcePath': 'roadmap/assessments/borrow-core-001/integration-record.md',
+                         'historicalDescription': spec['description'], 'historicalTree': None,
+                         'historicalDiagnosticIds': spec['ids']},
+        'censusKind': spec['kind'], 'rowKind': 'production', 'caseRefs': list(spec['refs']), 'historicalPins': [],
+        'contractArgument': {'path': 'language/borrowing.md', 'section': 'Boundary relations',
+                             'text': spec['contract']},
+        'unsafeTwinRefs': twins(spec['owner'], spec['twins'], spec['distinction']),
+        'partition': 'programme-owned', 'owner': spec['owner'],
+        'mechanism': {'verdict': 'REPAIR', 'reason': spec['reason'], 'trigger': spec['trigger'], 'stdImpact': 'none'},
+        'status': 'open', 'openGaps': list(spec['gaps']), 'observations': [], 'shrinkage': None,
+        'sourceInspection': {'tree': None, 'kind': 'source-inspection', 'actualExecution': None,
+                             'baseCommit': '6383be76b', 'sourceChanges': True, 'baseTree': '34de622105d074c09dd9506753bb283cd9a322ec'},
+        'applicability': {'state': 'pending', 'candidateKind': spec['kind'], 'censusRefs': [key],
+                          'reason': 'Integration row, open until the integrated tree observes it.',
+                          'reviewEvidence': None},
+        'historicalObservations': []}
+    if key in rows:
+        rows[key].update({name: new_row[name] for name in ['caseRefs', 'unsafeTwinRefs', 'owner', 'mechanism',
+                                                            'contractArgument']})
+        continue
+    rows[key] = new_row
+    census['rows'].append(new_row)
     print('row ' + key)
 
 # The ledger test re-derives the counters; canonicalCases counts the case entries and the

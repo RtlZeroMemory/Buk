@@ -4,7 +4,7 @@
 // BP-R160 (b) unsafe pin (review rev-total-mir r1 P1-2(b)): the Replace result `o`, an old element of a
 // temp-backed list, is captured by `take` into a closure that stores it into the outer `keep`. Accepted on
 // main ffe430cce (oracle build 127). A closure's store of a captured value into a Change capture is now an
-// allocation-backing retention into the destination (BorrowIssue.callRetentions).
+// allocation-backing retention into the destination (BorrowIssue.capturedStoreRetentions).
 module Main;
 export func Main(in storage: Allocator): i32
 {
