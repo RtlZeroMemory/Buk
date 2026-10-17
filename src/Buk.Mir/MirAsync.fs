@@ -1392,6 +1392,96 @@ module internal MirAsync =
 
             let authenticatedRuntimeDischargeUses = Dictionary<FunctionId, int>()
 
+            // A read out of an aggregate place produces no new callable: the value was stored
+            // by a construction or store that is itself an observed occurrence of the type
+            // (the refinement is per type over the whole instantiated program). Such a slot is
+            // aggregate-only, unless a value of the type can enter inside an aggregate from
+            // outside: an import, interface method or boundary parameter type, or a raw or C
+            // function pointer, that contains it (aggregate-external; the read stays open).
+            let aggregateReads = HashSet<Choice<FunctionId * int, FunctionId * TypeId>>()
+
+            let aggregateExternal =
+                let fixedArrayElements =
+                    fixedArrays
+                    |> List.map (fun array -> array.TypeId, array.ElementTypeId)
+                    |> Map.ofList
+
+                let children typeId =
+                    match Map.tryFind typeId fixedArrayElements with
+                    | Some element -> [ element ]
+                    | None ->
+                        match Map.tryFind typeId declaredTypesById with
+                        | Some definition ->
+                            let members =
+                                (definition.Fields |> List.map _.Type)
+                                @ (definition.Cases |> List.collect (fun case -> case.Fields |> List.map _.Type))
+
+                            match definition.Kind with
+                            | MirTuple elements -> elements @ members
+                            | MirOpaque payload
+                            | MirBox payload
+                            | MirView payload
+                            | MirMutView payload
+                            | MirSpan payload
+                            | MirMutableSpan payload
+                            | MirList payload
+                            | MirSmallListIterator payload
+                            | MirOwnedArray payload
+                            | MirShared payload
+                            | MirWeak payload
+                            | MirAtomic payload
+                            | MirRawPointer(_, payload) -> payload :: members
+                            | MirSmallList(payload, _, _) -> payload :: members
+                            | MirCFunctionPointer(_, parameters, result) -> result :: parameters @ members
+                            | MirStruct
+                            | MirViewStruct
+                            | MirEnum
+                            | MirFlagsEnum
+                            | MirUnion
+                            | MirFailureSet _
+                            | MirErasedInterface _
+                            | MirCallable _ -> members
+                        | None -> []
+
+                // Every type strictly inside one of the roots.
+                let contained (roots: TypeId seq) =
+                    let reached = HashSet<TypeId>()
+                    let pending = Stack<TypeId>()
+
+                    for root in roots do
+                        for child in children root do
+                            pending.Push child
+
+                    while pending.Count > 0 do
+                        let typeId = pending.Pop()
+
+                        if reached.Add typeId then
+                            for child in children typeId do
+                                pending.Push child
+
+                    reached
+
+                let pointerRoots =
+                    types
+                    |> List.choose (fun definition ->
+                        match definition.Kind with
+                        | MirRawPointer _
+                        | MirCFunctionPointer _ -> Some definition.TypeId
+                        | _ -> None)
+
+                let boundaryRoots =
+                    functions
+                    |> List.filter (fun function' -> boundaryFunctions.Contains function'.FunctionId)
+                    |> List.collect (fun function' -> function'.Parameters |> List.map _.Type)
+
+                let importRoots =
+                    (imports |> List.collect (fun function' -> function'.ResultType :: function'.ParameterTypes))
+                    @ (interfaces
+                       |> List.collect _.Methods
+                       |> List.collect (fun method' -> method'.ResultType :: method'.ParameterTypes))
+
+                contained (pointerRoots @ boundaryRoots @ importRoots)
+
             let addObservation slot execution =
                 match observations.TryGetValue slot with
                 | true, executions -> executions.Add execution |> ignore
@@ -1483,6 +1573,11 @@ module internal MirAsync =
                                     addForwarding targetSlot (parameterSlot sourceFunction sourceIndex)
                                 | _ -> openProducers.Add targetSlot |> ignore
                         | MirLoadLocal _ -> ()
+                        | MirField _
+                        | MirCasePayload _
+                        | MirUnary(MirViewRead, _)
+                        | MirBinary(_, MirFixedArrayIndex, _) when not (aggregateExternal.Contains value.Type) ->
+                            aggregateReads.Add targetSlot |> ignore
                         | _ -> openProducers.Add targetSlot |> ignore
 
                 let passIndex (value: MirValue) =
@@ -1691,10 +1786,19 @@ module internal MirAsync =
 
                 let slots = parameterSlots @ occurrenceSlots |> List.distinct
 
+                // An aggregate-only slot without an observation reads values other slots
+                // produce. A closed type whose slots observe no producer at all has no value
+                // at run time: no invocation of it can execute, so Direct is vacuously exact.
+                let producing =
+                    slots
+                    |> List.filter (fun slot -> observations.ContainsKey slot || not (aggregateReads.Contains slot))
+
                 if slots.IsEmpty || slots |> List.exists openProducers.Contains then
                     None
+                elif producing.IsEmpty then
+                    Some(typeId, Direct)
                 else
-                    slots
+                    producing
                     |> List.map (fun slot ->
                         match observations.TryGetValue slot with
                         | true, executions when executions.Count = 1 -> Some(Seq.exactlyOne executions)
@@ -1921,6 +2025,62 @@ module internal MirAsync =
 
         let closureTypes = MirClosureEnvironments.types types fixedArrays
 
+        // Runtime-erased Selectable dispatch, which the language rejects
+        // (language/async-execution.md): an invocation of a callable whose type stays Selectable
+        // after refinement, or a call of an imported function whose execution is Selectable (no
+        // single implementation exists for the call). Each site is a located SEM421 carried with
+        // the planner's conflicts; the program is rejected with them before any later phase.
+        let selectableCallable (callable: MirValue) =
+            match Map.tryFind callable.Type typesById |> Option.map _.Kind with
+            | Some(MirCallable contract) -> contract.Execution = Selectable
+            | _ -> false
+
+        let externalSelectable target =
+            not (Map.containsKey target executions)
+            && (match external.TryGetValue target with
+                | true, execution -> execution = Selectable
+                | _ -> false)
+
+        // Each erased site of a function: its location and the invoked value, if any.
+        let erasedSites (function': MirFunction) =
+            let sites = ResizeArray<(BlockId * int) * MirValue option>()
+
+            let inspect location (value: MirValue) =
+                match value.Kind with
+                | MirCallableCall(callable, _) when selectableCallable callable -> sites.Add(location, Some callable)
+                | MirCall(target, _) when externalSelectable target -> sites.Add(location, None)
+                | _ -> ()
+
+            for block in function'.Blocks do
+                block.Instructions
+                |> List.iteri (fun index instruction ->
+                    MirInstruction.values instruction
+                    |> List.iter (iterValue (inspect (block.Id, index))))
+
+                let terminal = block.Id, block.Instructions.Length
+
+                match block.Terminator with
+                | Some terminator ->
+                    MirTerminator.values terminator |> List.iter (iterValue (inspect terminal))
+
+                    match terminator with
+                    | MirCallableInvoke(callable, _, _, _, _) when selectableCallable callable ->
+                        sites.Add(terminal, Some callable)
+                    | MirInvoke(target, _, _, _)
+                    | MirInvokeNoPanic(target, _, _)
+                    | MirInvokePanic(target, _, _, _)
+                    | MirInvokeFailurePanic(target, _, _, _, _) when externalSelectable target ->
+                        sites.Add(terminal, None)
+                    | _ -> ()
+                | None -> ()
+
+            sites |> Seq.distinct |> Seq.toList
+
+        // With any erased site the program is rejected, so a function Selectable only through
+        // one (a caller of an erased function) is not an invariant failure of its own.
+        let erasedSelectable =
+            functions |> List.exists (fun function' -> not (erasedSites function').IsEmpty)
+
         functions
         |> List.map (fun (function': MirFunction) ->
             let function' =
@@ -1941,7 +2101,38 @@ module internal MirAsync =
                 callableInvocations typesById function'
                 |> List.choose (fun (execution, typeId) -> if execution = Selectable then Some typeId else None)
 
-            if not selectableTargets.IsEmpty || not selectableCallables.IsEmpty then
+            let sites = erasedSites function'
+
+            if not sites.IsEmpty then
+                let rec root (value: MirValue) =
+                    match value.Kind with
+                    | MirLoadLocal local -> Some local
+                    | MirTransfer(_, _, nested)
+                    | MirPass(_, _, _, _, nested)
+                    | MirField(nested, _)
+                    | MirCasePayload(nested, _, _, _)
+                    | MirUnary(MirViewRead, nested) -> root nested
+                    | _ -> None
+
+                // A call names no invoked value; its conflict is located by the call alone
+                // (a root no local has, so no value is labelled).
+                let fallback = LocalId.create -1
+
+                for location, invoked in sites do
+                    suspensionConflicts.Add(
+                        { FunctionId = function'.FunctionId
+                          Place =
+                            { Root = invoked |> Option.bind root |> Option.defaultValue fallback
+                              Projections = [] }
+                          Location = location
+                          Requirement = ErasedSelectableDispatchRequirement },
+                        $"SEM421 runtime-erased Selectable dispatch in function #{FunctionId.value function'.FunctionId}"
+                    )
+
+                Ok { function' with AwaitPlan = [] }
+            elif erasedSelectable && (not selectableTargets.IsEmpty || function'.Execution = Selectable) then
+                Ok { function' with AwaitPlan = [] }
+            elif not selectableTargets.IsEmpty || not selectableCallables.IsEmpty then
                 let targetIds =
                     selectableTargets
                     |> List.map (fun target -> string (FunctionId.value target))

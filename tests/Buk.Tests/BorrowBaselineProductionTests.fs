@@ -495,12 +495,17 @@ type BorrowBaselineProductionTests() =
                 )
 
             if name = "c20-take-callable-field" then
-                // The census MIR051 row: an admitted program reaches a CodegenReady invariant.
-                match ready with
-                | Error(CompilerInvariantFailure message) ->
-                    Assert.StartsWith("MIR051 unresolved Selectable execution", message)
-                | Ok _ -> Assert.Fail "the MIR051 row now compiles; re-adjudicate its census row"
-                | Error other -> Assert.Fail $"expected today's MIR051 invariant, got %A{other}"
+                // The census MIR051 row (CLOSEOUT-A, BP-R177): the field-carried `suspends` callable is
+                // read out of its aggregate only; with no producer in the program its type refines
+                // vacuously Direct, so Run's invocation is a Direct call and the program reaches
+                // CodegenReady (it was the MIR051 invariant).
+                let readyBody = ready |> Helpers.get |> Pipeline.value
+                let run = runId ()
+
+                let runFunction =
+                    readyBody.Functions |> List.find (fun function' -> function'.FunctionId = run)
+
+                Assert.Equal(Direct, runFunction.Execution)
 
             if name = "c20-static-field" then
                 let readyBody = ready |> Helpers.get |> Pipeline.value

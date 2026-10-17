@@ -122,6 +122,9 @@ type SuspensionRequirement =
     // A closure environment held across a suspension whose site runs again while an earlier
     // environment from it is still held: one frame slot cannot hold both (MirClosureEnvironments).
     | ClosureEnvironmentRequirement
+    // A callable invocation still Selectable after specialization: runtime-erased Selectable
+    // dispatch, which the language rejects (MirAsync.prepareSpecialization, SEM421).
+    | ErasedSelectableDispatchRequirement
     | ContextRequirement of CrossingFact
 
 type SuspensionResumePolicy =
@@ -895,7 +898,8 @@ module Relations =
                 | NoSuspendRequirement -> errors.Add(NoSuspendAcrossSuspension(demand.Point, demand.Place))
                 // The async frame planner owns closure environment crossings; no borrow fact
                 // demands one, so a demand of it is invalid input.
-                | ClosureEnvironmentRequirement -> errors.Add(InvalidCrossingPoint demand.Point)
+                | ClosureEnvironmentRequirement
+                | ErasedSelectableDispatchRequirement -> errors.Add(InvalidCrossingPoint demand.Point)
                 | ContextRequirement fact ->
                     let satisfied =
                         match input.SuspensionResumePolicy, fact with

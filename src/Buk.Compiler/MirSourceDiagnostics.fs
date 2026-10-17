@@ -538,11 +538,17 @@ module internal MirSourceDiagnostics =
                 | ClosureEnvironmentRequirement ->
                     $"{value} holds a closure across this await whose environment is created again while an earlier one from the same closure expression is still held, so one frame slot cannot keep both",
                     "help: finish using the earlier closures before the await, or create the closure once outside the loop"
+                | ErasedSelectableDispatchRequirement ->
+                    $"this call's execution stays Selectable after specialization: no single execution is fixed for {value} it invokes, and runtime-erased Selectable dispatch is not supported",
+                    "help: give the callable type the execution its values have (no marker for Direct, 'suspends always' for Suspending), keep the values it carries inside this package, or call a function whose execution is not Selectable"
                 | ContextRequirement fact ->
                     $"{value} {crossingText fact}, which this await does not guarantee",
                     "help: finish using the value before the await"
 
-            { Id = "SEM349"
+            { Id =
+                match sourced.Suspension.Requirement with
+                | ErasedSelectableDispatchRequirement -> "SEM421"
+                | _ -> "SEM349"
               Category = Semantic
               Stage = "borrow"
               // A diagnostic without a source range is package-level (decision MD3).
