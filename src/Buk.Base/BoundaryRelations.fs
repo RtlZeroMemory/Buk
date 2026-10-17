@@ -694,11 +694,6 @@ module RelationDescriptor =
 
         refines published || refines completed
 
-    /// The member rule against the published slot reading alone (refinesConformanceSlot with no
-    /// completion).
-    let refinesConformanceMember signature hasReceiver parameterTypes holdsNoViewType expected actual =
-        refinesConformanceSlot signature hasReceiver parameterTypes holdsNoViewType expected expected actual
-
     // An omitted requirement imposes no boundary constraint; it never becomes an
     // independence fact. A specified requirement may only be met by a completed
     // descriptor, so unresolved bodyless contracts cannot cross that boundary.

@@ -1201,7 +1201,7 @@ module internal MirContracts =
         let functionNonBlocking = functionNonBlocking facts.Types facts.Calls
         let functionExitSafe = functionExitSafe facts.Types facts.Calls
 
-        // CONFREF1's one member rule (RelationDescriptor.refinesConformanceMember) with P6's
+        // CONFREF1's one member rule (RelationDescriptor.refinesConformanceSlot) with P6's
         // classification: a transfer from a target input that holds no view is not compared;
         // an input of an unknown target, or of a template target whose type is a type
         // parameter, is compared.
@@ -1212,15 +1212,20 @@ module internal MirContracts =
                 typeDefinitions
                 facts.Types.FixedArrays
 
-        // A target's receiver and parameter types: an owned body's, or an imported member's
-        // (a source-free conformance's member is an import whose types BKI202 admitted).
+        // A target's receiver, parameter and result types: an owned body's, or an imported
+        // member's (a source-free conformance's member is an import whose types BKI202 admitted).
         let targetShape target =
             match Map.tryFind target functionsById with
             | Some(targetFunction: MirFunction) ->
-                Some(targetFunction.HasReceiver, targetFunction.Parameters |> List.map _.Type)
+                Some(
+                    targetFunction.HasReceiver,
+                    targetFunction.Parameters |> List.map _.Type,
+                    targetFunction.ResultType
+                )
             | None ->
                 Map.tryFind target facts.Types.Imports
-                |> Option.map (fun (imported: MirImportedFunction) -> imported.HasReceiver, imported.ParameterTypes)
+                |> Option.map (fun (imported: MirImportedFunction) ->
+                    imported.HasReceiver, imported.ParameterTypes, imported.ResultType)
 
         let invalidSpecializedTarget target =
             (Map.tryFind target functionRoles <> Some method'.ParameterRoles
@@ -1242,9 +1247,13 @@ module internal MirContracts =
                             RelationDescriptor.receiverAsFirstParameter expected |> Result.toOption
                         | _ -> Some expected)
                     |> Option.forall (fun expected ->
-                        // An empty slot reading admits only the Owned facts the member's body
-                        // infers (Map's default moves take-self into MapIterator.Source, a
-                        // field the generic slot cannot name); every other fact is compared.
+                        // CONFREF1's member rule as P6 and BKI202 apply it
+                        // (RelationDescriptor.refinesConformanceSlot): an empty slot reading
+                        // admits only the Owned facts the member's body infers (Map's default
+                        // moves take-self into MapIterator.Source, a field the generic slot cannot
+                        // name), and a slot that describes no result path is also met by its BA11
+                        // completion (BORROW-PRECISION-001 T4.1), which the verifier re-derives
+                        // here from the target's own types; every other fact is compared.
                         let shape = targetShape target
 
                         let hasReceiver =
@@ -1252,14 +1261,30 @@ module internal MirContracts =
                             && (Map.tryFind target functionsById
                                 |> Option.forall (fun targetFunction -> targetFunction.HasReceiver))
 
+                        let parameterTypes =
+                            shape |> Option.map (fun (_, types, _) -> types) |> Option.defaultValue []
+
+                        let completed =
+                            match shape with
+                            | Some(_, types, resultType) ->
+                                BorrowClassifier.instantiatedSlotReading
+                                    classifier
+                                    hasReceiver
+                                    method'.ParameterModes
+                                    types
+                                    resultType
+                                    expected
+                            | None -> expected
+
                         Map.tryFind target functionRelations
                         |> Option.exists (
-                            RelationDescriptor.refinesConformanceMember
+                            RelationDescriptor.refinesConformanceSlot
                                 (BoundarySignature.create hasReceiver None method'.ParameterModes)
-                                (shape |> Option.exists fst)
-                                (shape |> Option.map snd |> Option.defaultValue [])
+                                (shape |> Option.exists (fun (targetHasReceiver, _, _) -> targetHasReceiver))
+                                parameterTypes
                                 classifier.HoldsNoView
                                 expected
+                                completed
                         )
                         |> not))
              || ((method'.Pure || method'.NoAlloc)

@@ -6952,7 +6952,7 @@ export func Main(): i32 {{
     [<Fact; Trait("Category", "BorrowCore")>]
     member _.``one conformance member rule reads an empty slot with only the Owned carve-out``() =
         // VERIFIER-CONFORMANCE-EMPTY-SLOT-001: P6, the MIR verifier and BKI202 all apply
-        // RelationDescriptor.refinesConformanceMember. Against an empty slot reading (a generic
+        // RelationDescriptor.refinesConformanceSlot. Against an empty slot reading (a generic
         // Self result) a member's Owned fact refines; a backing the slot does not state does not,
         // unless it is a transfer from a Take input whose type holds no view.
         let signature = BoundarySignature.create true None [ Look; Take ]
@@ -6975,13 +6975,30 @@ export func Main(): i32 {{
         let empty = descriptor []
 
         let refines holdsNoView expected actual =
-            RelationDescriptor.refinesConformanceMember signature true parameterTypes holdsNoView expected actual
+            RelationDescriptor.refinesConformanceSlot signature true parameterTypes holdsNoView expected expected actual
 
         Assert.True(refines plainHoldsNoView empty empty)
         Assert.True(refines plainHoldsNoView empty (descriptor [ Owned { Root = ResultRoot; Path = [] } ]))
         Assert.False(refines plainHoldsNoView empty (descriptor [ BackedBy(result, [ receiver ]) ]))
         Assert.True(refines plainHoldsNoView empty (descriptor [ BackedBy(result, [ take ]) ]))
         Assert.False(refines (fun _ -> false) empty (descriptor [ BackedBy(result, [ take ]) ]))
+
+        // BA11 (BORROW-PRECISION-001 T4.1): the slot's completion at the conformance also meets
+        // it; a backing that neither reading states still does not.
+        let completed = descriptor [ BackedBy(result, [ receiver ]) ]
+
+        let refinesSlot actual =
+            RelationDescriptor.refinesConformanceSlot
+                signature
+                true
+                parameterTypes
+                (fun _ -> false)
+                empty
+                completed
+                actual
+
+        Assert.True(refinesSlot (descriptor [ BackedBy(result, [ receiver ]) ]))
+        Assert.False(refinesSlot (descriptor [ BackedBy(result, [ take ]) ]))
 
         Assert.False(
             refines
