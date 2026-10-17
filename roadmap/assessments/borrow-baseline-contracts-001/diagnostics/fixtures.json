@@ -98,18 +98,6 @@
       ]
     },
     {
-      "id": "sem410",
-      "family": "SEM410",
-      "path": "tests/corpus/fail/borrow-joins/b0-look-above-change-field.buk",
-      "sourceSha256": "5e64454a814a88eadd36034643cb334a09f54875c3227953e3dee45a68394d84",
-      "inputs": [
-        {
-          "path": "tests/corpus/fail/borrow-joins/b0-look-above-change-field.buk",
-          "sha256": "5e64454a814a88eadd36034643cb334a09f54875c3227953e3dee45a68394d84"
-        }
-      ]
-    },
-    {
       "id": "sem356-multi-member",
       "family": "SEM356",
       "path": "tests/corpus/fail/borrow-baseline/multi-member-witness",

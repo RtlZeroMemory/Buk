@@ -165,8 +165,9 @@ export func Sum(p: P): i32 { return i32.From(Read(p.Value.A)) + i32.From(Read(p.
         // Producer refusals before publication, which check the producer, not a consumer of an
         // artifact that could never be built: the swapped-authority statement (a Look write
         // token stated shared, a Change input stated exclusive, while the body returns the
-        // token's split exclusively) is SEM358, and a Look source above a Change source (B0
-        // ABOVE) stays the irreducible SEM410.
+        // token's split exclusively) is SEM358. A Look source above a Change source (B0 ABOVE)
+        // widens to the authorised ancestor (BP-R167), which exposes this producer's own error:
+        // G states a borrow of the whole s, live while s.Y is borrowed mutably (SEM202).
         Directory.CreateDirectory(Path.GetDirectoryName librarySource) |> ignore
         File.WriteAllText(Path.Combine(root, "src", "main.buk"), "module Main; export func Main(): i32 { return 42; }")
 
@@ -189,7 +190,7 @@ func G(t: Two): Span[u8] [borrows(result, t), backed_by(result, t)] { return t.X
 export func Make(change s: Two): P { return P { Value: Pair { A: G(s), B: s.Y.AsMutableSpan() } }; }
 """
 
-        for library', expected in [ swapped, "SEM358"; above, "SEM410" ] do
+        for library', expected in [ swapped, "SEM358"; above, "SEM202" ] do
             File.WriteAllText(librarySource, library')
 
             Service.grantResolvedAuthority (Path.Combine(library, "buk.toml")) [ "Buk.Std.Kernel" ]
@@ -201,7 +202,7 @@ export func Make(change s: Two): P { return P { Value: Pair { A: G(s), B: s.Y.As
                 let diagnostic = Assert.Single diagnostics
                 Assert.Equal(expected, diagnostic.Id)
                 Assert.True(diagnostic.Range.IsSome)
-                Assert.Contains("'Make'", diagnostic.Message)
+                Assert.Contains((if expected = "SEM202" then "'s'" else "'Make'"), diagnostic.Message)
             | other -> failwithf "%s producer did not reject before publication: %A" expected other
 
     [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Native"); Trait("Category", "Projection")>]

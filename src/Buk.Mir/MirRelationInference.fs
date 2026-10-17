@@ -2798,8 +2798,24 @@ module internal MirRelationInference =
                     && (boundaryType function'.ResultType target.Path
                         |> Option.exists (addressBacked Set.empty))
 
+                // B0-above (BP-R167): whether an exclusive borrow of an input place is
+                // authorised by this signature (the same validation every exclusive atom meets).
+                let exclusiveCapable (place: BoundaryPlace) =
+                    match RelationDescriptor.create [ ExclusiveBorrow(result, [ place ]) ] with
+                    | Ok descriptor ->
+                        RelationDescriptor.validateSignature
+                            function'.HasReceiver
+                            (function'.Parameters |> List.map _.Mode)
+                            writeTokens
+                            descriptor
+                        |> List.forall (function
+                            | BoundaryAuthorityMismatch _ -> false
+                            | _ -> true)
+                    | Error _ -> false
+
                 let inferred =
                     InferredBorrowOrigin.inferredRelations
+                        exclusiveCapable
                         targetIsAddressBacked
                         (fun target ->
                             boundaryType function'.ResultType target.Path

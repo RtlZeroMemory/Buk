@@ -645,6 +645,13 @@ plus the census caseRefs; rev-method F7):
 >
 > Evidence: `roadmap/assessments/borrow-precision-001/joins-gate.md`.
 
+> **Closeout amendment (BP-R167, BP-R186, 2026-10-17).** B0-above is no longer kept irreducible: a
+> Look place ABOVE a Change place widens the exclusive half to that ancestor when the signature
+> authorises an exclusive borrow of it (callers then loan the ancestor exclusively, an
+> over-approximation of the pair). An unauthorised ancestor stays SEM410, a defensive guard no
+> source program reaches. c4 runs 42; c4t and its siblings are SEM202; r2-b0-above and ds1 are
+> SEM202 producer errors the SEM410 masked. Evidence: the JOINS matrix row C1.
+
 ## 9. Round-2 finding map (BP-R106)
 
 | Finding | Where answered |

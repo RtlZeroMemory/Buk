@@ -5575,9 +5575,14 @@ export func Main(): i32 {{
         let result = { Root = ResultRoot; Path = [] }
         let payload = { Root = ParameterRoot 0; Path = [] }
         let storage = { Root = ParameterRoot 1; Path = [] }
+        let authorised (_: BoundaryPlace) = true
 
         let accessWithBacking =
-            InferredBorrowOrigin.relationsOf true result [ payload, AccessOrigin Look; storage, BackingOrigin ]
+            InferredBorrowOrigin.relationsOf
+                authorised
+                true
+                result
+                [ payload, AccessOrigin Look; storage, BackingOrigin ]
 
         Assert.Equal<BoundaryRelation list option>(
             Some [ SharedBorrow(result, [ payload ]); BackedBy(result, [ payload; storage ]) ],
@@ -5585,7 +5590,7 @@ export func Main(): i32 {{
         )
 
         let transferWithBacking =
-            InferredBorrowOrigin.relationsOf false result [ payload, TransferOrigin; storage, BackingOrigin ]
+            InferredBorrowOrigin.relationsOf authorised false result [ payload, TransferOrigin; storage, BackingOrigin ]
 
         Assert.Equal<BoundaryRelation list option>(
             Some [ BackedBy(result, [ payload; storage ]) ],
@@ -5593,18 +5598,24 @@ export func Main(): i32 {{
         )
 
         let mixedAccess =
-            InferredBorrowOrigin.relationsOf false result [ payload, AccessOrigin Look; storage, AccessOrigin Change ]
+            InferredBorrowOrigin.relationsOf
+                authorised
+                false
+                result
+                [ payload, AccessOrigin Look; storage, AccessOrigin Change ]
 
         // FN3 stage 2 (BP-R114): a Look/Change mix of distinct sources is the mixed-authority pair.
         Assert.Equal(Ok(Some [ SharedBorrow(result, [ payload ]); ExclusiveBorrow(result, [ storage ]) ]), mixedAccess)
 
-        // B0: a Look place on or under a Change place is subsumed by the exclusive borrow; a
-        // Look place above a Change place is not, so that mix stays irreducible.
+        // B0: a Look place on or under a Change place is subsumed by the exclusive borrow. A
+        // Look place above a Change place widens the exclusive half to it when an exclusive
+        // borrow of it is authorised (B0-above, BP-R167), and stays irreducible otherwise.
         let storageField = { storage with Path = [ "Y" ] }
 
         Assert.Equal(
             Ok(Some [ ExclusiveBorrow(result, [ storage ]) ]),
             InferredBorrowOrigin.relationsOf
+                authorised
                 false
                 result
                 [ storage, AccessOrigin Look
@@ -5613,8 +5624,30 @@ export func Main(): i32 {{
         )
 
         Assert.Equal(
+            Ok(Some [ ExclusiveBorrow(result, [ storage ]) ]),
+            InferredBorrowOrigin.relationsOf
+                authorised
+                false
+                result
+                [ storage, AccessOrigin Look; storageField, AccessOrigin Change ]
+        )
+
+        // Beside an independent Look source the widened place is the pair's exclusive half.
+        Assert.Equal(
+            Ok(Some [ SharedBorrow(result, [ payload ]); ExclusiveBorrow(result, [ storage ]) ]),
+            InferredBorrowOrigin.relationsOf
+                authorised
+                false
+                result
+                [ payload, AccessOrigin Look
+                  storage, AccessOrigin Look
+                  storageField, AccessOrigin Change ]
+        )
+
+        Assert.Equal(
             Error(MixedBorrowAuthorities result),
             InferredBorrowOrigin.relationsOf
+                (fun _ -> false)
                 false
                 result
                 [ storage, AccessOrigin Look; storageField, AccessOrigin Change ]
@@ -5624,11 +5657,15 @@ export func Main(): i32 {{
         // shared/exclusive source failure and must not be reclassified as one.
         Assert.Equal(
             Ok None,
-            InferredBorrowOrigin.relationsOf false result [ payload, AccessOrigin Take; storage, AccessOrigin Look ]
+            InferredBorrowOrigin.relationsOf
+                authorised
+                false
+                result
+                [ payload, AccessOrigin Take; storage, AccessOrigin Look ]
         )
 
         let exclusiveChange =
-            InferredBorrowOrigin.relationsOf false result [ payload, AccessOrigin Change ]
+            InferredBorrowOrigin.relationsOf authorised false result [ payload, AccessOrigin Change ]
 
         Assert.Equal<BoundaryRelation list option>(
             Some [ ExclusiveBorrow(result, [ payload ]) ],
