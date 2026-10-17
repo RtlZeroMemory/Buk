@@ -489,6 +489,19 @@ module internal BorrowExports =
                     || BorrowCalls.callsUnselectedAssociatedRelation context.Origins.Boundary function')
                 ->
                 ()
+            // A stated contract that states no result fact for an allocation-backed result
+            // that holds no view, whose body's reading is undetermined (a Std application such
+            // as ThreadHandle[T, E].Join), is compared only for BP-R111. Its callers read it as
+            // undescribed and assume the caller default (G10B, T2.12b: backing by every
+            // allocation-backed argument), so nothing is hidden from them (BP-R193). A
+            // determined reading is still compared above and below.
+            | None when
+                contractState = Some Explicit
+                && declared.IsEmpty
+                && not (canCarryBorrow Set.empty function'.ResultType)
+                && not (recovery.CallableTypes.Contains function'.ResultType)
+                ->
+                ()
             | None ->
                 RecoveryProblem.set recoveryProblem
                 <| Some

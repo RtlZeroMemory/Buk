@@ -4,6 +4,8 @@
 // returns slot.Replace(take r), whose result is the old element of a scratch-backed list, and the caller
 // moves it into a list that outlives the scratch region. BORROW-CORE-TEMPLATE-001 (BP-R175, BP-R187): SwapG
 // projects backed_by(result, slot), so the caller keeps the scratch backing and the escape is SEM351 there.
+// Independently, BP-R193 leaves an Explicit application stating no result fact with an undetermined
+// reading to the caller default, which gives the same SEM351.
 module Main;
 import Lib.{State, Resource, ResourcePolicy, SwapG};
 func Run(using policy: ResourcePolicy, in storage: Allocator): List[Resource] fails AllocError
