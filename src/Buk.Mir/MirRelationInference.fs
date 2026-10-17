@@ -1043,42 +1043,84 @@ module internal MirRelationInference =
             else
                 None
 
-        // BP-R175: the Take parameter a Replace moves in, when it is that parameter's one
-        // use in the body. The Replace result is the value the referent held before it, so
-        // the replacing value is no source of it: a Take input moved in once was never in
-        // the referent before (the instance then matches its template, `SwapSlot[T]`). Any
-        // other replacing value stays in the upper bound.
+        // BP-R175: the Take parameter a Replace moves in, when that Replace is its one use on
+        // any path to the Replace. The Replace result is the value the referent held before
+        // it, so the replacing value is no source of it: a Take input that reaches the Replace
+        // unused was never in the referent before (the instance then matches its template,
+        // `SwapSlot[T]`). A use on a path that cannot reach the Replace (another match arm
+        // that closes it, R5) cannot put it there either. Any other replacing value stays in
+        // the upper bound.
         let replacingParameter =
-            let loads = Dictionary<LocalId, int>()
-
-            let rec count (value: MirValue) =
+            let rec moved (value: MirValue) =
                 match value.Kind with
-                | MirLoadLocal local ->
-                    loads[local] <-
-                        (match loads.TryGetValue local with
-                         | true, seen -> seen + 1
-                         | false, _ -> 1)
+                | MirTransfer(_, _, nested)
+                | MirPass(_, _, _, _, nested) -> moved nested
+                | MirLoadLocal local -> Some local
+                | _ -> None
+
+            let loads = Dictionary<LocalId, ResizeArray<BlockId>>()
+            let replaces = Dictionary<LocalId, ResizeArray<BlockId>>()
+
+            let add (table: Dictionary<LocalId, ResizeArray<BlockId>>) local block =
+                match table.TryGetValue local with
+                | true, blocks -> blocks.Add block
+                | false, _ -> table[local] <- ResizeArray [ block ]
+
+            let rec count block (value: MirValue) =
+                match value.Kind with
+                | MirLoadLocal local -> add loads local block
+                | MirBinary(_, MirViewReplace, incoming) ->
+                    moved incoming |> Option.iter (fun local -> add replaces local block)
                 | _ -> ()
 
-                MirValue.children value |> List.iter count
+                MirValue.children value |> List.iter (count block)
 
             for block in function'.Blocks do
                 (block.Instructions |> List.collect MirInstruction.values)
                 @ (block.Terminator |> Option.map MirTerminator.values |> Option.defaultValue [])
-                |> List.iter count
+                |> List.iter (count block.Id)
+
+            // Whether `target` is reachable from `start` (reflexively).
+            let reaches start target =
+                let seen = HashSet<BlockId>()
+                let pending = Stack<BlockId>([ start ])
+                let mutable found = false
+
+                while not found && pending.Count > 0 do
+                    checkWork ()
+                    let current = pending.Pop()
+
+                    if current = target then
+                        found <- true
+                    elif seen.Add current then
+                        match Map.tryFind current blocks with
+                        | Some block ->
+                            for successor in MirTerminator.blockSuccessors block.Terminator do
+                                pending.Push successor
+                        | None -> ()
+
+                found
 
             let takeParameters =
                 function'.Parameters
                 |> List.indexed
                 |> List.choose (fun (index, parameter) ->
-                    if
-                        parameter.Mode = Take
-                        && (match loads.TryGetValue parameter.LocalId with
-                            | true, 1 -> true
-                            | _ -> false)
-                    then
+                    let local = parameter.LocalId
+
+                    let unusedBefore =
+                        match replaces.TryGetValue local, loads.TryGetValue local with
+                        | (true, replaced), (true, loaded) when replaced.Count = 1 ->
+                            let replaceBlock = replaced[0]
+                            let others = List.ofSeq loaded
+                            // The Replace's own load, once.
+                            let index' = List.findIndex ((=) replaceBlock) others
+                            let others = List.removeAt index' others
+                            others |> List.forall (fun block -> not (reaches block replaceBlock))
+                        | _ -> false
+
+                    if parameter.Mode = Take && unusedBefore then
                         Some(
-                            parameter.LocalId,
+                            local,
                             { Root = BoundarySignature.indexRoot function'.HasReceiver index
                               Path = [] }
                         )
@@ -1087,15 +1129,9 @@ module internal MirRelationInference =
                 |> Map.ofList
 
             fun (value: MirValue) ->
-                let rec moved (value: MirValue) =
-                    match value.Kind with
-                    | MirTransfer(_, _, nested)
-                    | MirPass(_, _, _, _, nested) -> moved nested
-                    | MirLoadLocal local -> Map.tryFind local takeParameters
-                    | _ -> None
-
                 match value.Kind with
-                | MirBinary(_, MirViewReplace, incoming) -> moved incoming
+                | MirBinary(_, MirViewReplace, incoming) ->
+                    moved incoming |> Option.bind (fun local -> Map.tryFind local takeParameters)
                 | _ -> None
 
         // A type that carries relations only through a callable it can hold: an input's
