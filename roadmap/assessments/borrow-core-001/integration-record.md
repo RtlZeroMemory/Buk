@@ -448,3 +448,18 @@ Production and `BUK_VERIFY=shadow-assert`:
   gate row to program units and records `runSeconds`); P3-C the new `Test-FuzzCommand` verdict cases
   run only inside `harness-test`, which stops at its recorded "Access is denied" infrastructure
   failure; the solver-evidence reviewer ran the verdict block by AST extraction (PASS).
+
+### EXITS `1df309950` (BP-R179) and the probe check
+
+- `0aea302a5`: `--no-ff` merge of EXITS `1df309950` (code `6cee43b7f`): `BorrowRecovery.recoverValue`
+  follows a compiler-known view into its operand when the root holds no view (FollowsViewedBacking);
+  pins `bp-r179-*`, census row `soundness/replace-result-token-lineage-backing`. Only the census
+  conflicted (merge, adjudicate and repin scripts; no pin change). EXITS's DenseParity adjudication:
+  across the 100 golden rows no admission or conflict set changed; g10b2b differs only in one LoanId
+  number (26 to 30) and in work, so t3-7 is re-captured on the final tree.
+- Probes on the merged tree, in Production and shadow-assert, native and in an oracle build
+  (`.buk/int3-probes/snap-*`): a1 (`bp-r117b-rev-a1-scratch-old-into-outer`) and RELATIONS's
+  `fn2-a1-change-token` are the internal error MIR061 in all four cells (fail-closed; the open REPAIR
+  row `internal/list-span-box-token-call-MIR061`); the core-soundness reviewer's q01-q03, q04, q06,
+  q09, q10, a04, c02 and w04 are SEM329, w05 SEM351, w03 SEM202, and the controls q05 SEM130, q07
+  SEM152, q08 SYN013 and w06 SEM164, in all four cells. Nothing is accepted.
