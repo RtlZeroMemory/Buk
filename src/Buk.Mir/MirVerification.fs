@@ -189,14 +189,32 @@ module internal MirVerification =
             body.Functions @ (body.FunctionTemplates |> List.map _.Function)
             |> List.exists MirValueVerification.malformedFunction
 
-        // A builtin type identity is minted only by the builtins, never by a type definition
-        // (the MIR mirror of HIR011; BORROW-QUALIFY-001 BP-R130).
+        // A builtin type identity is minted only by the builtins, never by a body: not by a type
+        // definition, a type template, a type application (whose materialized definition takes the
+        // application's TypeId), a type constructor or a fixed array (the MIR mirror of HIR011;
+        // BORROW-QUALIFY-001 BP-R130, review F1).
         let builtinDefinition =
-            body.Types
-            |> List.tryPick (fun definition ->
+            let builtinIds =
                 BuiltinTypeIdentity.all
-                |> List.tryFind (fun (identity, _) -> BuiltinTypes.id builtins identity = definition.TypeId)
-                |> Option.map (fun (identity, _) -> definition, identity))
+                |> List.map (fun (identity, _) -> BuiltinTypes.id builtins identity, identity)
+                |> Map.ofList
+
+            [ yield!
+                  body.Types
+                  |> List.map (fun definition -> $"type definition {definition.Name}", definition.TypeId)
+              yield!
+                  body.TypeTemplates
+                  |> List.map (fun template -> $"type template {template.Definition.Name}", template.Definition.TypeId)
+              yield!
+                  body.TypeApplications
+                  |> List.map (fun application -> "type application", application.TypeId)
+              yield!
+                  body.TypeConstructors
+                  |> List.map (fun constructor -> "type constructor", constructor.TypeId)
+              yield! body.FixedArrays |> List.map (fun array -> "fixed array", array.TypeId) ]
+            |> List.tryPick (fun (minted, typeId) ->
+                Map.tryFind typeId builtinIds
+                |> Option.map (fun identity -> minted, typeId, identity))
 
         let invalidSnapshots =
             not malformed && MirContracts.invalidSnapshots expectedPhase body
@@ -210,11 +228,11 @@ module internal MirVerification =
         elif body.ModuleName = "" then
             Error [ InvariantViolation "MIR008 module has no name" ]
         elif builtinDefinition.IsSome then
-            let definition, identity = builtinDefinition.Value
+            let minted, typeId, identity = builtinDefinition.Value
 
             Error
                 [ InvariantViolation
-                      $"MIR019 type definition {definition.Name} (type#{TypeId.value definition.TypeId}) carries the builtin type identity {BuiltinTypeIdentity.name identity}" ]
+                      $"MIR019 {minted} (type#{TypeId.value typeId}) carries the builtin type identity {BuiltinTypeIdentity.name identity}" ]
         else
             let materialized =
                 if expectedPhase = SemanticGeneric then

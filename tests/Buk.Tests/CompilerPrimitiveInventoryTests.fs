@@ -173,6 +173,20 @@ type CompilerPrimitiveInventoryTests() =
 
         let declaredEvidence = ResizeArray<string * string * string * string>()
 
+        // Per-identity evidence binds to the annotated theory's own rows: the method is a theory
+        // whose only data source is its declaring type's `Identities` (review F4).
+        let identityTheory (method': MethodInfo) =
+            Assert.NotNull(method'.GetCustomAttribute<TheoryAttribute>())
+
+            let sources = method'.GetCustomAttributes<MemberDataAttribute>() |> Seq.toList
+
+            Assert.True(
+                (match sources with
+                 | [ source ] -> source.MemberName = "Identities" && isNull source.MemberType
+                 | _ -> false),
+                $"{method'.DeclaringType.Name}.{method'.Name}: PrimitiveIdentityEvidence needs MemberData(nameof Identities)"
+            )
+
         let familyEvidenceScopes =
             typeof<CompilerPrimitiveInventoryTests>.Assembly.GetTypes()
             |> Array.collect (fun testType ->
@@ -268,6 +282,7 @@ type CompilerPrimitiveInventoryTests() =
                     method'.GetCustomAttributes<PrimitiveIdentityEvidenceAttribute>()
                     |> Seq.collect (fun evidence ->
                         Assert.Contains(evidence.TestId, hostileIds)
+                        identityTheory method'
 
                         let rows =
                             method'.DeclaringType
@@ -304,6 +319,8 @@ type CompilerPrimitiveInventoryTests() =
             |> Array.collect (fun method' ->
                 method'.GetCustomAttributes<PrimitiveIdentityEvidenceAttribute>()
                 |> Seq.map (fun evidence ->
+                    identityTheory method'
+
                     let rows =
                         method'.DeclaringType
                             .GetProperty("Identities", BindingFlags.Static ||| BindingFlags.Public)

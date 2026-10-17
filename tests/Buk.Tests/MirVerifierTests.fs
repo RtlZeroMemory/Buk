@@ -7006,7 +7006,7 @@ export func Main(): i32 { return GetDisjointMut() catch { _ => 0, }; }"""
 
         Assert.True(
             match Pipeline.tryAdmitUnchecked builtins valid with
-            | Error problem -> problem.StartsWith "MIR064"
+            | Error problem -> problem = "MIR064 unchecked CodegenReady admission requires verified authority"
             | Ok() -> false
         )
 
