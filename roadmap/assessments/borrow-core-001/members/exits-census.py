@@ -326,6 +326,20 @@ BP_R160_ROWS = [
      'was visible only as a carrier loan on `inner`. Repair (BorrowRecovery.recoverLoadedLocal / '
      'recoverCallRetentions): the backing recovery follows own-body retentions into a loaded local, and an '
      'element retention keeps the retained value whole.'),
+    ('soundness/closure-take-capture-scratch-backing',
+     ['tests/corpus/fail/borrow-core/closure-take-capture-replace-result-escape.buk',
+      'tests/corpus/fail/borrow-core/closure-take-capture-scratch-box-escape.buk',
+      'tests/corpus/run/borrow-core/closure-take-capture-storage-valid.buk',
+      'tests/corpus/run/borrow-core/closure-take-capture-scratch-local-valid.buk'],
+     'BP-R160 (b): a scratch-backed value captured by `take` into a closure that stores it into an outer '
+     'Change capture was accepted on main ffe430cce (oracle build 127), Replace result or direct Box alike.',
+     'A value a closure stores into one of its Change captures keeps its allocation backing in that '
+     'destination, as a call retention does (C33, BP-R160).',
+     'Forwarding read the stored capture at the invocation, where a `take` capture no longer holds its loans '
+     '(they moved into the closure), and no backing loan was issued for the destination. Repair '
+     '(BorrowIssue.callRetentions): a closure invoked at a point that stores a captured value into a Change '
+     'capture is an AllocationBacking retention of that value into the destination, so the scratch backing is '
+     'recovered from the capture and issued there.'),
 ]
 for row_id, refs, history, contract, reason in BP_R160_ROWS:
     if row_id in existing:

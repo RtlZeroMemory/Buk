@@ -1,0 +1,25 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM329 @ 12:5
+// BP-R160 (b) unsafe pin (review rev-total-mir r1 P1-2(b)): the Replace result `o`, an old element of a
+// temp-backed list, is captured by `take` into a closure that stores it into the outer `keep`. Accepted on
+// main ffe430cce (oracle build 127). A closure's store of a captured value into a Change capture is now an
+// allocation-backing retention into the destination (BorrowIssue.callRetentions).
+module Main;
+export func Main(in storage: Allocator): i32
+{
+    var keep = List[Box[i32]].Create(1, in: storage) catch { _ => trap, };
+    scratch 256 as temp
+    {
+        var xs = List[Box[i32]].Create(1, in: temp) catch { _ => trap, };
+        xs.AddReserved(Box[i32].Create(1, in: temp) catch { _ => trap, });
+        let e = Box[i32].Create(40, in: storage) catch { _ => trap, };
+        var h = xs.AsMutableSpan();
+        let a = match h.GetMutChecked(0) { .Some(x) => x, .None => trap, };
+        let o = a.Replace(take e);
+        var put: scoped func take() = [take o, change keep] || keep.AddReserved(take o);
+        put();
+    }
+    let s = keep.AsSpan();
+    return s[0].Get() + 41;
+}
