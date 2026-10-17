@@ -996,6 +996,34 @@ module internal MirFacts =
             && Map.tryFind typeId typeApplications
                |> Option.exists (fun application -> not application.Concrete))
 
+    // Whether a template's type is an allocation-backed owner of an open type (BP-R196):
+    // a container whose payload is open or holds one through its type arguments
+    // (`List[I.Item]`, `Box[Option[T]]`). An element of it is whatever an application
+    // substitutes, so its value may keep that element's backing. Structural and uncharged.
+    let ownsOpenTemplateType
+        (typeParameters: Set<TypeId>)
+        (typeApplications: Map<TypeId, MirTypeApplication>)
+        (definitions: Map<TypeId, MirTypeDefinition>)
+        typeId
+        =
+        let payload typeId =
+            match Map.tryFind typeId definitions |> Option.map _.Kind with
+            | Some(MirBox payload | MirList payload | MirShared payload | MirWeak payload | MirOwnedArray payload) ->
+                Some payload
+            | Some(MirSmallList(payload, _, _)) -> Some payload
+            | _ -> None
+
+        let rec holds visiting typeId =
+            openTemplateType typeParameters typeApplications definitions typeId
+            || (not (Set.contains typeId visiting)
+                && (let visiting = Set.add typeId visiting
+
+                    (Map.tryFind typeId typeApplications
+                     |> Option.exists (fun application -> application.Arguments |> List.exists (holds visiting)))
+                    || (payload typeId |> Option.exists (holds visiting))))
+
+        payload typeId |> Option.exists (holds (Set.singleton typeId))
+
     let boundaryDefinition (facts: MirBoundaryTypeFacts) typeId =
         Map.tryFind typeId facts.Definitions
         |> Option.orElseWith (fun () ->
