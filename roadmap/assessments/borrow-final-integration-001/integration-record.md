@@ -233,6 +233,13 @@ the ledger tests rerun.
 | MERGE 25 | RESIDUALS `b8cf1bddf` (READY) | `39704c52e` | diagnostics.md SEM353 (RESIDUALS) + SEM354 (WITNESS); decision-log CRS1 + TOKEN-REACH-DEFER1; NativeConcurrency RESIDUALS; ProjectionHostile method union; census (`.buk/residuals-census-resolve.py`) | with merge 27 |
 | MERGE 26 | JOINS `bcc0338d7` (READY; carries RELATIONS) | `8a72bd3bd` | refinesConformanceSlot takes `writable` (P6 member result, verifier target result via targetShape, BKI202 `fun _ -> false`); contractMismatch refine mode with the integrated mismatch shape; sem410 goldens; ledger union | focused 2326/2373 both modes (`4ecbd74a...`, `312f5274...`), 47 failures triaged below |
 | fix | wave interactions | see the commit after `8a72bd3bd` | census re-pin; gate allowlist `inferFrom/replacedBacking`; CompilerSession explanation reads `CompilerFailure.ownDiagnostics` (DIAG item 3 x EXPLAIN); bp-r28-move-replace-slot-mir032 accepted through CRS1 (42); item-23 re-pins (opaque-mixed-exclusive-source-twice, rr15b-exclusive-lend-read-cursor: one SEM202); sem410 service golden regenerated; BP-R192: DIAG's joins-o1/o5/o6 text specimens and CorpusDiagnosticTextTests removed | |
+| MERGES 27-32 | RELATIONS `57d761b9a` (`c73e34a34`), PLACES `cb2731671` (`9f1f5a91a`), WITNESS `15347a984` (`4853ec103`), EXPLAIN `177085ef1` (`f4170af29`), CLOSEOUT-TRUST `96a4deb79` (`7709eeb70`) and its delta `47a684c62` | listed | fix commits `27cd5c66d`, `b78f3d34c` (BP-R190 split), `d5c99fef8` (BP-R195) | see the verification after merges 27-32 below |
+| MERGE 33 | OWNERSHIP `442dde59c` (FIXED: r1 F1-F5, BP-R61 retention through write authority) | `d70e3f07d` | census only (identity merge, re-pin) | integration fix `fbd6547cd`: the census affinity selects `fail/recursive-storage/is-take-field-storage-sibling`, which OWNERSHIP r1 newly pins |
+| MERGE 34 | CLOSEOUT-C `9b7dc3e19` (READY: BP-R176, callee write fact, held tokens of Take aggregates, BP-R198 ownStoreRoot, z1/z2/z4 NEW) | `4c8fcb92f` | Keep3 (`fallible-take-mutable-alias-aggregate-token`): OWNERSHIP moved it to SEM174, and CLOSEOUT-C moved the same program to `run/control/...-valid` (42). The binder's BP-R61 retention rule runs first, so the integrated verdict is SEM174 (BP-R200). The fail pin and the g10b mirror are kept; CLOSEOUT-C's `-valid` copies are not taken. open-row: OWNERSHIP's `fail/` header. Census: `.buk/closeoutc-census-resolve.py` (identity merge, moved pins theirs, Keep3 kept, then `closeout-c-census.py` without the Keep3 move and with the integrated Keep3 sentence) | with merge 36 |
+| MERGE 35 | JOINS `6a0f45616` (READY-delta: B0-above, BP-R186) | `ac64cbcef` | sem410 cli/service goldens (regenerated here by the wave fix) removed with the fixture (BP-R186); census identity merge | with merge 36 |
+| MERGE 36 | CLOSEOUT-A `c2de280ba` (IMPLEMENTED, rotated: BP-R180 SEM421, c20p, h3 HIR079, dg01b, TV-19b, Box.Get) | `9d90febe3` | census: ours, then `closeout-a-census.py 9d4f8c57f` on the integrated census | build FS0025, fixed in `ce42fe61f` |
+| fix | CLOSEOUT-A over the wave | `ce42fe61f` | BorrowSolve: an unlocated `ErasedSelectableDispatchRequirement` joins BP-R144's `UnwitnessedBorrowConflict` arm (fail closed at the function). The 30 "malformed census: The given key was not present" ledger failures were not a row shape: the new row `internal/closure-look-token-capture-HIR079` was missing from the ledger test's `requiredVariants` registry (`requiredVariants.[memberName]`), now registered with `acceptance-runs` like its siblings | ledger 93/93 |
+| fix | wave4 | `54b959aa9` | BP-R200 row `false-rejection/keep3-aggregate-token-retention-sem174` (`bp-r200-census.py`); CLOSEOUT-A's `var-holder-box-get-is` is MIR061 here: it needs the BP-R117 (b) relaxation TOTAL-MIR `c185f48d8` reverted as unsound (re-applying it locally made it run 42; not committed), so it moved to `roadmap/assessments/borrow-closeout-001/probes/var-holder-box-get-is-mir061.buk` under row `internal/list-span-box-token-call-MIR061` (BP-R185); `captureDemands` back under the 150-line ceiling (`raiseDemand` extracted); `b0-look-above-change-twice` one SEM202 (DIAG item 23) | see below |
 
 ### TV-19 probe runs (integrated tree after merge 7, `.buk/tv19/run-probes.ps1`)
 
@@ -406,3 +413,19 @@ with no layout here (an associated projection such as I.Item) counts as possibly
 - Ledger, Contract, gate, Trust, WitnessDiagnostic, ThreadBoundary and the BA11, R4, rr15, joins, field-store,
   borrow-precision, g10b2 and g10r corpus: 592/592 Production (`.buk/test-results/ba8568f4548844e29e8d6d599d9749cb/`),
   592/592 shadow-assert (`.buk/test-results/b716f4aa4843421fa0e195f66589d621/`).
+
+### Verification after merges 33-36 (`54b959aa9`, light, both modes)
+
+- After merge 33 (`d70e3f07d`): ledger, Contract, FactProducerGate, MustDropUse, ClosureContext, OwnershipAgreement,
+  MirVerifier and the corpus `control/`, `memory-safety/c10-*` and `fallible-take*` cases: 781/782 in both modes
+  (`.buk/test-results/aac0e872.../` Production). The one failure was the census affinity, fixed in `fbd6547cd`:
+  ledger 93/93 Production (`53dc6c3c.../`) and 93/93 shadow-assert (`c9520d08.../`). The full `memory-safety/` slice
+  (2,221 cases, heavy) waits for heavy runs.
+- After merges 34-36 and the two fixes: ledger, Contract, BorrowBaselineProduction, FactProducerGate,
+  BorrowDiagnostic, TryMarker, ClosureContext and the corpus `scratch-claim-container`, `fallible-take`,
+  `view-write-landing`, `borrow-closeout/`, `borrow-joins/`, `control/` and `memory-safety/c10-*` cases: 743/743
+  Production (`.buk/test-results/fbdfdd1df7104d0cbeb5a5648e5c40c7/`), 743/743 shadow-assert
+  (`.buk/test-results/cbe141d469de4d199601ed2016bfd210/`). The g10b Keep3 mirror (`reject SEM174`) is `ok` in
+  `borrow-matrix run` in both modes.
+- Census (BP-R200): the census row for Keep3 is precision (a false rejection): both members ran it 42 with no oracle
+  violation. Owner is the OWNERSHIP successor (PARTIAL-MOVE part B); it stays pinned at SEM174 until part B decides it.
