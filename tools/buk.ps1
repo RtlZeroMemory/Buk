@@ -1983,7 +1983,6 @@ $script:ReflectionFormatDebt = [ordered]@{
     'src/Buk.Semantics/FfiTreaty.fs' = 1
     'src/Buk.Semantics/Hir/HirExpressionVerification.fs' = 2
     'src/Buk.Semantics/Imports/ImportedDeclarations.fs' = 1
-    'src/Buk.Semantics/SignatureBinding.fs' = 2
 }
 
 # NR1 reflective text debt (PERF-IDENTITY-001 R69): named uses of `string` on structured values

@@ -509,13 +509,6 @@ module internal ClosureBinding =
         let demands = Dictionary<LocalId, CaptureDemand>()
         let mutable nestedDemand = false
 
-        let rec rootOrigin (place: BoundExpression) =
-            match place.Kind with
-            | BoundLocal _ -> Some place.Origin
-            | BoundField(owner, _) -> rootOrigin owner
-            | BoundBinary(owner, BoundFixedArrayIndex, _) -> rootOrigin owner
-            | _ -> None
-
         let captureNamed nameOrigin local mode cleanup witness =
             if isOuter local then
                 demands[local] <-
@@ -549,8 +542,8 @@ module internal ClosureBinding =
             captureNamed None local mode cleanup witness
 
         let captureRoot mode cleanup witness place =
-            BoundFlow.placeRoot place
-            |> Option.iter (fun local -> captureNamed (rootOrigin place) local mode cleanup witness)
+            BoundFlow.placeRootNamed place
+            |> Option.iter (fun (local, origin) -> captureNamed (Some origin) local mode cleanup witness)
 
         // A write to a field or element place. Through a directly held write token (the
         // place's root local is the token, as a BA10 field alias is) it writes the referent,

@@ -96,6 +96,54 @@ module internal BorrowSolve =
 
         pointKey, solution
 
+    // The structured-child reservations of a solve input, by loan.
+    let private reservationsOf (input: RelationInput) =
+        input.ChangeReservations
+        |> List.map (fun reservation -> reservation.Loan, reservation)
+        |> Map.ofList
+
+    // The witness of a conflicting loan: its issue, its carriers and its activation. A
+    // reservation of a structured child (BorrowAccesses.reserveStructuredChild) is no collected
+    // issue: its witness is the reserved place, its reservation and its activation (BP-R98).
+    // Every other loan is its issue with its carriers.
+    let private conflictWitness
+        (issues: ResizeArray<LoanIssue * ResizeArray<Place>>)
+        (reservations: Map<LoanId, ChangeReservation>)
+        loan
+        =
+        issues
+        |> Seq.tryFind (fun (issue, _) -> issue.Loan = loan)
+        |> Option.map (fun (issue, carriers) ->
+            issue, carriers, Map.tryFind loan reservations |> Option.bind _.ActivatedAt)
+        |> Option.orElseWith (fun () ->
+            Map.tryFind loan reservations
+            |> Option.map (fun reservation ->
+                ({ Loan = loan
+                   Origin = OriginId.create (LoanId.value loan)
+                   Place = reservation.Place
+                   Kind = ExclusiveLoan
+                   Point = reservation.ReservedAt }
+                : LoanIssue),
+                ResizeArray(),
+                reservation.ActivatedAt))
+
+    // The carrier a conflict names: the one that holds the loan at its use, not the first
+    // carrier collected (census diagnostic/scope-end-first-carrier-name).
+    let private witnessItem
+        (useCarriers: Lazy<IReadOnlyDictionary<LoanId * PointId, Place>>)
+        loan
+        (lastUse: PointId option)
+        (carriers: ResizeArray<Place>)
+        (issue: LoanIssue)
+        =
+        lastUse
+        |> Option.bind (fun used ->
+            match useCarriers.Value.TryGetValue((loan, used)) with
+            | true, carrier -> Some carrier
+            | _ -> None)
+        |> Option.orElseWith (fun () -> Seq.tryHead carriers)
+        |> Option.defaultValue issue.Place
+
     // Run the one relation solver and translate its ordered errors/witnesses into MIR
     // diagnostics. Errors and witnesses are taken in the function's point order (decision
     // DS1; the solver's own order breaks ties); loan/carrier order remains the collection
@@ -171,44 +219,12 @@ module internal BorrowSolve =
                           Location = location point
                           Requirement = requirement })
 
-            // A reservation of a structured child (BorrowAccesses.reserveStructuredChild) is no
-            // collected issue: its witness is the reserved place, its reservation and its
-            // activation (BP-R98). Every other loan is its issue with its carriers.
-            let reservations =
-                input.ChangeReservations
-                |> List.map (fun reservation -> reservation.Loan, reservation)
-                |> Map.ofList
-
-            let witnessOf loan =
-                issues
-                |> Seq.tryFind (fun (issue, _) -> issue.Loan = loan)
-                |> Option.map (fun (issue, carriers) ->
-                    issue, carriers, Map.tryFind loan reservations |> Option.bind _.ActivatedAt)
-                |> Option.orElseWith (fun () ->
-                    Map.tryFind loan reservations
-                    |> Option.map (fun reservation ->
-                        ({ Loan = loan
-                           Origin = OriginId.create (LoanId.value loan)
-                           Place = reservation.Place
-                           Kind = ExclusiveLoan
-                           Point = reservation.ReservedAt }
-                        : LoanIssue),
-                        ResizeArray(),
-                        reservation.ActivatedAt))
+            let witnessOf = conflictWitness issues (reservationsOf input)
 
             let addConflict error point loan lastUse =
                 witnessOf loan
                 |> Option.iter (fun (issue, carriers, activatedAt) ->
-                    // The witness names the carrier that holds the loan at its use, not the
-                    // first carrier collected (census diagnostic/scope-end-first-carrier-name).
-                    let item =
-                        lastUse
-                        |> Option.bind (fun used ->
-                            match useCarriers.Value.TryGetValue((loan, used)) with
-                            | true, carrier -> Some carrier
-                            | _ -> None)
-                        |> Option.orElseWith (fun () -> Seq.tryHead carriers)
-                        |> Option.defaultValue issue.Place
+                    let item = witnessItem useCarriers loan lastUse carriers issue
 
                     let backings =
                         issues
