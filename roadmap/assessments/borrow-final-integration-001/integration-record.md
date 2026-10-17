@@ -220,6 +220,9 @@ the ledger tests rerun.
 | MERGE 17 | EXPLAIN `c4a1ae1ec` (READY) | `9c9b5941d` | MirVerification in EXPLAIN's list shape `Error [ ... ]` carrying the BP-R93 and MIR019 checks; test-affinity: both rules; perf-parity t3-7/t4-11d/t4-5 kept from CORE, to be re-captured once (BP-R128/R150) | |
 | MERGE 18 | WITNESS `df516b423` (READY; records only, WE-3) | `7c3e33e38` | none | |
 | MERGE 19 | FORGERY `65824544f` (FIXED P1 F1) | `46b128fb4` | MirVerification: FORGERY's MIR019 over every minted TypeId in the list shape | VC1 line still matches (d) MIR022 and (e) MIR064 |
+| fix | BP-R171: the MIR verifier evaluates CONFREF1's slot rule with the BA11 completion | `58c605da6`, `7588b7f0e` | `MirContracts.invalidConformanceTarget` applies `refinesConformanceSlot`. It re-derives the completion itself through `MirFacts.slotCallRelationsFor`, in the slot's coordinates and then `inMemberForm`, as P6 does. `refinesConformanceMember` is deleted, and the member-rule test covers the completion | see the BP-R171 proof below |
+| intake | ProjectionExecutionTests source-free witness re-pinned to `'state.Config'` | `4fde350ff` | WITNESS T3.2 names the borrowed place, and PLACES's field loan is of `state.Config` (CENSUS-TRIAGE) | |
+| MERGE 20 | PLACES `299f3a160` (FIXED: BP-R163 HIR086 deferral) | `c1e560209` (after the census merge and re-pin) | census only | SharedDowngrade, ledger, BA11 native and ProjectionExecution: 154/154 in both modes |
 | intake | census re-pin | `ac06a883b` | BP-R77 script after merges 2-7 | |
 | intake | TRUST: VC1 line, T5.4-8 row; BKI-CLEANUP-CONTRACT-001 stub and named limit (BP-R147) | `24fa628c7` | | |
 | intake | TV-19 flips (`tv19-flip.py`), ledger pin, re-pin | `daf7d60c3` | the first focused run failed only on `soundness integration census probes retain today's outcome`: it pinned the MIR022 internal error, which TV-19 fixes on this tree | probes: see below |
@@ -316,3 +319,14 @@ and all are golden hashes awaiting the single BP-R150 re-capture:
 - DenseParityTests: 1, with t3-7 rows;
 - PathologyParityTests: 1, with t4-11d rows.
 Each moved row still has to be shown identity-only or explained at the re-capture.
+
+### BP-R171 proof (integrated tree `7588b7f0e`; PLACES FIXED on top for the last row)
+
+| Selection | Production | shadow-assert |
+| --- | --- | --- |
+| 5 BA11 cases (run/from-union-borrowed-case; run/borrow-precision/ba11-generic-from-{transfer,owned-member}; unsafe twins fail/borrow-precision/ba11-generic-from-{source-write (SEM202), take-self-leak (SEM351)}) + BorrowRelation, MirVerifier, ProjectionHostile, FactProducerGate, ledger | 576/576 `.buk/test-results/b4978d151688405499acca464116d379/` | 576/576 `.buk/test-results/dac089d5aec44b0188a10f1a75a891bc/` |
+| unsafe twin fail/memory-safety/g10r-from-take-ownedarray-of-span (SEM202) + from-union | 2/2 `.buk/test-results/0c6863d31cf6425caf373f8bbd46bcfb/` | 2/2 `.buk/test-results/1a8b98b8216a4b6dac500018ceac09908/` |
+| RELATIONS corpus pins (borrow-precision, relations, borrow-core-exits) | (heavy evidence once, BP-R142) | 492/492 `.buk/test-results/3fadbb4d643e4060ae524054f61e008c/` |
+| BorrowRelationNativeTests `source-free consumers read BA11 transfers of slots over Self` (+ SharedDowngrade, ledger, ProjectionExecution) | 154/154 `.buk/test-results/d4c01ab5a95d4f018f27e6af030dc708/` | 154/154 `.buk/test-results/3d812d0beea046709b375c4fc2ec8839/` |
+
+Every unsafe twin is still rejected with its user diagnostic (the corpus headers assert SEM202/SEM351), not MIR027.
