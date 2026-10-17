@@ -1,29 +1,36 @@
 # BORROW-WITNESS-001 WITNESS (BP-R77): re-pin the census hashes of census-pinned files this
-# branch edits. Only tests/Buk.Tests/BorrowBaselineProductionTests.fs is pinned and edited: one
-# `Fixes = []` line in "overlap control refuses unrelated phase and diagnostic neighbors"
-# (BP-R99); the pinned method "baseline production experiments retain actual phase and solve
-# facts" is byte-identical (asserted below). Idempotent; run from the worktree root.
+# branch edits: tests/Buk.Tests/BorrowBaselineProductionTests.fs (one `Fixes = []` line in
+# "overlap control refuses unrelated phase and diagnostic neighbors", BP-R99) and
+# tests/Buk.Tests/BorrowRelationNativeTests.fs (two note-set re-pins). Each file's pinned method
+# is byte-identical (asserted below). Idempotent; run from the worktree root.
 import hashlib, subprocess, re
 BASE = 'ffe430cce'
 PATH = 'tests/Buk.Tests/BorrowBaselineProductionTests.fs'
 CENSUS = 'roadmap/assessments/borrow-baseline-001/census.json'
-old_text = subprocess.check_output(['git', 'show', f'{BASE}:{PATH}'])
-new_text = open(PATH, 'rb').read()
-old, new = hashlib.sha256(old_text).hexdigest(), hashlib.sha256(new_text).hexdigest()
 
 def method(text, name):
     s = text.decode()
     start = s.index(name)
-    end = s.index('    member _.``', start + len(name))
-    return s[start:end]
+    end = s.find('    member _.``', start + len(name))
+    return s[start:] if end < 0 else s[start:end]
 
-pinned = 'baseline production experiments retain actual phase and solve facts``'
-assert method(old_text, pinned) == method(new_text, pinned), 'pinned method body changed'
-census = open(CENSUS, 'rb').read().decode()
-count = census.count(old)
-census = census.replace(old, new)
-open(CENSUS, 'wb').write(census.encode())
-print(f'{PATH}: {old} -> {new} ({count} pins)')
+def repin(path, pinned):
+    old_text = subprocess.check_output(['git', 'show', f'{BASE}:{path}'])
+    new_text = open(path, 'rb').read()
+    old, new = hashlib.sha256(old_text).hexdigest(), hashlib.sha256(new_text).hexdigest()
+    assert method(old_text, pinned) == method(new_text, pinned), f'{path}: pinned method body changed'
+    census = open(CENSUS, 'rb').read().decode()
+    count = census.count(old)
+    census = census.replace(old, new)
+    open(CENSUS, 'wb').write(census.encode())
+    print(f'{path}: {old} -> {new} ({count} pins)')
+
+repin(PATH, 'baseline production experiments retain actual phase and solve facts``')
+# FIX (coordinator, EXPLAIN's merge of b9e0b5958): two tests re-pinned to the T3.2/T3.3 note
+# set; the pinned method "concrete view exchange returns old backing separately from incoming
+# retention" is byte-identical (asserted).
+repin('tests/Buk.Tests/BorrowRelationNativeTests.fs',
+      'concrete view exchange returns old backing separately from incoming retention``')
 
 # Adjudications of the rows this member's fixes close (BP-R77); status stays open until the
 # integrated ledger records current execution.

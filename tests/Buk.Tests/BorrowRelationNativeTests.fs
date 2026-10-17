@@ -728,9 +728,13 @@ export func Main(in storage: Allocator): i32 {
             Assert.Contains("'value' is declared here", labels)
             Assert.Equal(labels.Length, (diagnostic.Related |> List.distinctBy _.Span).Length)
 
-            Assert.Equal(
-                "'first' holds an exclusive borrow of 'value'; end that use of 'first' before 'value' is changed",
-                Assert.Single diagnostic.Notes
+            // The fact, then the advice (BORROW-WITNESS-001 T3.2/T3.3): a change has two repairs
+            // that observe different values, so both are named and no fix is offered (C26).
+            Assert.Equal<string list>(
+                [ "'first' holds an exclusive borrow of 'value'"
+                  "help: end that use of 'first' before 'value' is changed, or borrow from 'value' again after it"
+                  "no automatic fix: the two repairs compile and observe different values (the value before the change, or after it)" ],
+                diagnostic.Notes
             )
 
             Assert.DoesNotContain(diagnostic.Notes, fun note -> note.Contains("related source span"))
@@ -807,9 +811,11 @@ export func Main(in storage: Allocator): i32 {
 
             Assert.Contains("'cell' is declared here", diagnostic.Related |> List.map _.Label)
 
-            Assert.Equal(
-                "'borrowed' borrows from 'cell' until 'cell' is reset; end that use of 'borrowed' before 'cell' is reset",
-                Assert.Single diagnostic.Notes
+            Assert.Equal<string list>(
+                [ "'borrowed' borrows from 'cell' until 'cell' is reset"
+                  "help: end that use of 'borrowed' before 'cell' is reset, or borrow from 'cell' again after it"
+                  "no automatic fix: the two repairs compile and observe different values (the value before the change, or after it)" ],
+                diagnostic.Notes
             )
         | result -> failwithf "expected one SEM202 naming the use binding, got %A" result
 
