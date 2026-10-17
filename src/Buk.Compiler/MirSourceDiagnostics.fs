@@ -996,11 +996,6 @@ module internal MirSourceDiagnostics =
                     instantiatedBody
                     @ [ advice; "bukc does not yet report the exact spans for this rule" ] })
 
-    /// SEM202 per source conflict (conflict point and borrowed place), naming its live view.
-    /// The primary span is the activation; the borrow, the later use and the places are labelled.
-    let borrowDiagnostics (source: SourceText) (conflicts: SourcedBorrowConflict list) =
-        borrowDiagnosticsWith (tokensOf source) source conflicts |> Diagnostics.order
-
     /// The user diagnostics of a located source violation, ordered for presentation. Witnesses
     /// that render to the same diagnostic (instances of one generic template, several MIR
     /// points of one source operation) are reported once.

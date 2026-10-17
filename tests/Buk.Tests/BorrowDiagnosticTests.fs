@@ -347,7 +347,11 @@ type BorrowDiagnosticTests() =
                                     Root = LocalId.create 99999 } } }
 
             let diagnostics =
-                MirSourceDiagnostics.borrowDiagnostics (Helpers.source source) [ unnamed; unnamed; other ]
+                MirSourceDiagnostics.violationDiagnostics
+                    (Helpers.source source)
+                    { LocatedBorrows = [ unnamed; unnamed; other ]
+                      LocatedSuspensions = []
+                      LocatedRules = [] }
 
             Assert.Equal(2, diagnostics.Length)
         | _ -> failwith "the fixture did not reach the borrow conflict"
