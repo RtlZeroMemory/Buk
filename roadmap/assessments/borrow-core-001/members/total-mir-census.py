@@ -125,6 +125,23 @@ REASONS = {
         'located SEM166, Keep(MakeL()) runs, the IE-37 aggregate temporaries run, and the generic discard '
         'Pass(take v) runs 42 (TOTAL-MIR probes md1-md7f on ffe430cce and on this branch).'}
 
+# BP-R117 (b) was reverted fail-closed (REV-TOTAL-MIR P1-1): dropping the covered backing loan accepted a
+# scratch use-after-free, and forwarding it did not close the escape. The shapes are MIR061 again; the
+# probes live in roadmap/assessments/borrow-core-001/members/probes/ (the corpus cannot pin an internal error).
+BP_R117B = 'internal/list-span-box-token-call-MIR061'
+BP_R117B_REASON = (
+    'Open (REPAIR). A List span MutView[Box] token passed to a call whose result reborrows it is MIR061 (fail '
+    'closed, as on ffe430cce). Dropping the upstream backing loan when an overlapping lending loan is inherited '
+    '(ddea82ea2) accepted a scratch use-after-free (REV-TOTAL-MIR P1-1: the old scratch Box returned through '
+    'the helper into an outer List, native 42 / oracle 127), and forwarding the covered backing loan through '
+    'the inherited sources did not close it, so the relaxation is reverted. A sound acceptance needs the call '
+    'result to carry the backing of the token referent (the Replace-result backing rule of EXITS T2.12c at '
+    'the call boundary). Probes: roadmap/assessments/borrow-core-001/members/probes/.')
+BP_R117B_REMOVED = ['tests/corpus/run/borrow-core/list-span-token-call-result-reborrow.buk',
+                    'tests/corpus/run/borrow-core/list-span-token-exchange-bound.buk',
+                    'tests/corpus/fail/borrow-core/list-span-token-call-scratch-escape.buk',
+                    'tests/corpus/fail/borrow-core/list-span-token-call-result-reserve.buk']
+
 NEW_ROWS = [
     ('internal/splitatmut-list-cursor-forwarded-weaken', 'internal-error', ['MIR061'], 'BP-R104 (DIAG)',
      'TM-35 (6cd5e72ea): BorrowRecovery.forwardedSources grants no authority to a backing-only upstream, so the '
@@ -134,13 +151,7 @@ NEW_ROWS = [
       RUN + 'list-span-split-write-then-read.buk', FAIL + 'list-span-split-cursor-loop-add.buk',
       FAIL + 'list-span-split-half-alias-read.buk']),
     ('internal/list-span-box-token-call-MIR061', 'internal-error', ['MIR061'], 'BP-R117 (b) (TOTAL-VERIFY probes)',
-     'BorrowRecovery.forwardedSources: an upstream backing loan is covered by an inherited lending loan of an '
-     'overlapping place, so a List span token passed to a call whose result reborrows it weakens nothing (the '
-     'TOTAL-VERIFY bound probe and the single-call form are accepted and run 42). BP-R73: the scratch Box stored '
-     'through the helper is SEM329 like the direct Replace, and reserving the List while the result lives is SEM202; '
-     'both were masked by MIR061 on ffe430cce. A backing loan of another place still fails closed.',
-     [RUN + 'list-span-token-call-result-reborrow.buk', RUN + 'list-span-token-exchange-bound.buk',
-      FAIL + 'list-span-token-call-scratch-escape.buk', FAIL + 'list-span-token-call-result-reserve.buk']),
+     BP_R117B_REASON, []),
     ('internal/static-bytes-view-struct-MIR061', 'internal-error', ['MIR061'], 'BP-R106',
      'TM-36 (6cd5e72ea): BorrowIssue.issueCompilerKnownLoans issues no loan for a compiler-known static view '
      'operand (static data outlives every local).', [RUN + 'view-struct-static-bytes-field.buk']),
@@ -249,6 +260,20 @@ for key, kind, ids, source, reason, refs in NEW_ROWS:
         accounting[counter] += 1
     accounting['partitionCounts']['programme-owned'] += 1
     report.append('row ' + key)
+
+if BP_R117B in rows:
+    row = rows[BP_R117B]
+    row['caseRefs'] = []
+    row['mechanism']['reason'] = BP_R117B_REASON
+    row['applicability']['reason'] = 'Member observation (BP-R117 (b)); the relaxation was reverted fail-closed.'
+    row['requiredVariants'] = [{'id': 'executed-regression', 'caseRefs': [], 'status': 'open',
+                                'reason': 'No sound acceptance yet; the shapes are MIR061 (probes in the member folder).'}]
+    row['openGaps'] = ['current-execution-in-ledger', 'variant:executed-regression']
+    report.append('reopened ' + BP_R117B)
+before = len(census['cases'])
+census['cases'] = [case for case in census['cases'] if case['id'] not in BP_R117B_REMOVED]
+if len(census['cases']) != before:
+    report.append('removed %d BP-R117 (b) cases' % (before - len(census['cases'])))
 
 kinds = {}
 for row in census['rows']:

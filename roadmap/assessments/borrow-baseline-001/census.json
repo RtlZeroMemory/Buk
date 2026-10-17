@@ -10139,54 +10139,6 @@
       "execution": null
     },
     {
-      "id": "tests/corpus/fail/borrow-core/list-span-token-call-result-reserve.buk",
-      "kind": "file",
-      "path": "tests/corpus/fail/borrow-core/list-span-token-call-result-reserve.buk",
-      "variant": "retained",
-      "inputSha256": "7bf8c6520c9daff1aa09a7a7386bf4ff00d5a08e3bb88f5be633fa1b10935361",
-      "sourceSha256": "01b7d5b7ad0fac6986bdbc268f4ef6fe99a9f0b8910665ac59e5131e9a39e4b8",
-      "header": {
-        "stage": null,
-        "deps": [
-          "Std.Kernel"
-        ],
-        "verdict": null,
-        "holes": [],
-        "knownFailure": null,
-        "matrix": null,
-        "twinOf": null,
-        "rewrite": null,
-        "problems": []
-      },
-      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"DisplayName~fail/borrow-core/list-span-token-call-result-reserve\"",
-      "route": "source",
-      "execution": null
-    },
-    {
-      "id": "tests/corpus/fail/borrow-core/list-span-token-call-scratch-escape.buk",
-      "kind": "file",
-      "path": "tests/corpus/fail/borrow-core/list-span-token-call-scratch-escape.buk",
-      "variant": "retained",
-      "inputSha256": "5cb48610a7e0664226e936aaa77fa6f3995255d8cdf509b28ff97ac36ab2e6bf",
-      "sourceSha256": "e4a57a732504445b39251ee5c9e371445ce8738fe037873bbfba203b54d720d9",
-      "header": {
-        "stage": null,
-        "deps": [
-          "Std.Kernel"
-        ],
-        "verdict": null,
-        "holes": [],
-        "knownFailure": null,
-        "matrix": null,
-        "twinOf": null,
-        "rewrite": null,
-        "problems": []
-      },
-      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"DisplayName~fail/borrow-core/list-span-token-call-scratch-escape\"",
-      "route": "source",
-      "execution": null
-    },
-    {
       "id": "tests/corpus/fail/borrow-core/match-arm-move-or-close-escape.buk",
       "kind": "file",
       "path": "tests/corpus/fail/borrow-core/match-arm-move-or-close-escape.buk",
@@ -10701,54 +10653,6 @@
         "problems": []
       },
       "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"DisplayName~run/borrow-core/list-span-split-write-then-read\"",
-      "route": "source",
-      "execution": null
-    },
-    {
-      "id": "tests/corpus/run/borrow-core/list-span-token-call-result-reborrow.buk",
-      "kind": "file",
-      "path": "tests/corpus/run/borrow-core/list-span-token-call-result-reborrow.buk",
-      "variant": "retained",
-      "inputSha256": "9e1280a207ca0eb41c0a176f342905a507a4e42f2e66fc966d9658e377e10a81",
-      "sourceSha256": "51bfef5b4019b2e0c6aa05df89ef32c9c8ebceae3e4769c648d09fac4488d599",
-      "header": {
-        "stage": null,
-        "deps": [
-          "Std.Kernel"
-        ],
-        "verdict": null,
-        "holes": [],
-        "knownFailure": null,
-        "matrix": null,
-        "twinOf": null,
-        "rewrite": null,
-        "problems": []
-      },
-      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"DisplayName~run/borrow-core/list-span-token-call-result-reborrow\"",
-      "route": "source",
-      "execution": null
-    },
-    {
-      "id": "tests/corpus/run/borrow-core/list-span-token-exchange-bound.buk",
-      "kind": "file",
-      "path": "tests/corpus/run/borrow-core/list-span-token-exchange-bound.buk",
-      "variant": "retained",
-      "inputSha256": "6a5a00cd63ab202a75c3ca55238e1fae9b35673d405e89438532576ee85a3d9d",
-      "sourceSha256": "b1a5b50ae279cdec773fa96e3c50fda8d2f34da94678d0b0bfb2a18de1a4027e",
-      "header": {
-        "stage": null,
-        "deps": [
-          "Std.Kernel"
-        ],
-        "verdict": null,
-        "holes": [],
-        "knownFailure": null,
-        "matrix": null,
-        "twinOf": null,
-        "rewrite": null,
-        "problems": []
-      },
-      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"DisplayName~run/borrow-core/list-span-token-exchange-bound\"",
       "route": "source",
       "execution": null
     },
@@ -49759,12 +49663,7 @@
       },
       "censusKind": "internal-error",
       "rowKind": "internal-error",
-      "caseRefs": [
-        "tests/corpus/run/borrow-core/list-span-token-call-result-reborrow.buk",
-        "tests/corpus/run/borrow-core/list-span-token-exchange-bound.buk",
-        "tests/corpus/fail/borrow-core/list-span-token-call-scratch-escape.buk",
-        "tests/corpus/fail/borrow-core/list-span-token-call-result-reserve.buk"
-      ],
+      "caseRefs": [],
       "historicalPins": [],
       "contractArgument": null,
       "unsafeTwinRefs": [],
@@ -49772,13 +49671,14 @@
       "owner": "BORROW-CORE-001 TOTAL-MIR",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "BorrowRecovery.forwardedSources: an upstream backing loan is covered by an inherited lending loan of an overlapping place, so a List span token passed to a call whose result reborrows it weakens nothing (the TOTAL-VERIFY bound probe and the single-call form are accepted and run 42). BP-R73: the scratch Box stored through the helper is SEM329 like the direct Replace, and reserving the List while the result lives is SEM202; both were masked by MIR061 on ffe430cce. A backing loan of another place still fails closed.",
+        "reason": "Open (REPAIR). A List span MutView[Box] token passed to a call whose result reborrows it is MIR061 (fail closed, as on ffe430cce). Dropping the upstream backing loan when an overlapping lending loan is inherited (ddea82ea2) accepted a scratch use-after-free (REV-TOTAL-MIR P1-1: the old scratch Box returned through the helper into an outer List, native 42 / oracle 127), and forwarding the covered backing loan through the inherited sources did not close it, so the relaxation is reverted. A sound acceptance needs the call result to carry the backing of the token referent (the Replace-result backing rule of EXITS T2.12c at the call boundary). Probes: roadmap/assessments/borrow-core-001/members/probes/.",
         "trigger": "BORROW-CORE-001 TOTAL-MIR",
         "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "current-execution-in-ledger"
+        "current-execution-in-ledger",
+        "variant:executed-regression"
       ],
       "observations": [],
       "shrinkage": null,
@@ -49796,21 +49696,16 @@
         "censusRefs": [
           "internal/list-span-box-token-call-MIR061"
         ],
-        "reason": "Member observation (BP-R117 (b) (TOTAL-VERIFY probes)); fixed on the TOTAL-MIR branch, execution recorded in the ledger by the Sprint 2 integration.",
+        "reason": "Member observation (BP-R117 (b)); the relaxation was reverted fail-closed.",
         "reviewEvidence": null
       },
       "historicalObservations": [],
       "requiredVariants": [
         {
           "id": "executed-regression",
-          "caseRefs": [
-            "tests/corpus/run/borrow-core/list-span-token-call-result-reborrow.buk",
-            "tests/corpus/run/borrow-core/list-span-token-exchange-bound.buk",
-            "tests/corpus/fail/borrow-core/list-span-token-call-scratch-escape.buk",
-            "tests/corpus/fail/borrow-core/list-span-token-call-result-reserve.buk"
-          ],
+          "caseRefs": [],
           "status": "open",
-          "reason": "Executed by the cited corpus cases (TOTAL-MIR)."
+          "reason": "No sound acceptance yet; the shapes are MIR061 (probes in the member folder)."
         }
       ],
       "presentSourceAssertions": []
@@ -51139,7 +51034,7 @@
   "provisionalAccounting": {
     "meaning": "Post-performance census counters, recomputed by the ledger test on every run (the block keeps its schema name). Counts are source rows, canonical cases and open links; they are not executed diagnoses. Every row stays open unless adjudicated, and open links may later converge through reviewed canonical reconciliation.",
     "sourceRows": 598,
-    "canonicalCases": 440,
+    "canonicalCases": 436,
     "applicableOpenSourceRows": 434,
     "linkedOpenObligationIds": 434,
     "nonCensusSourceRows": 164,

@@ -1,6 +1,5 @@
-// corpus: run
+// Probe, not a corpus case (REV-TOTAL-MIR P1-1, BP-R117 (b) reverted fail-closed). Outcomes in README.md.
 // deps: Std.Kernel
-// expect-exit: 42
 // BP-R117 (b), TM-35 sibling: a MutView[Box] token of a List span passed to a function whose result
 // reborrows the token. The forwarded exclusive loan of the span covers its backing loan (same place), so
 // the reborrow weakens nothing (was MIR061 on ffe430cce). BorrowRecovery.forwardedSources.
