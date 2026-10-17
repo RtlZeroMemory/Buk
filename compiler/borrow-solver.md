@@ -1371,7 +1371,10 @@ none through aliases, generics, callables or `.bki`.
 - **Capsules.** `HirOwnershipVerification.verifySharedDowngrade` runs
   `HirTokenReach.firstSharedWrite` on imported executable-capsule bodies
   (`importedGenericBodyWithFacts`, S2's gate): HIR086 fails closed
-  (`SharedDowngradeTests` checks HIR086 and MIR agree on the same bodies).
+  (`SharedDowngradeTests` checks HIR086 and MIR agree on the same bodies). A write
+  through a local stored whole more than once is deferred to MIR by name
+  (`HirTokenReach.deferredToMir`, decision TOKEN-REACH-DEFER1): only MIR has the
+  reaching definitions it is read through, and `SharedDowngradeTests` pins the split.
 
 ## Owner decisions for BA6 and story 2
 
@@ -1708,7 +1711,13 @@ included; the binder no longer decides it. HIR re-derives the same fact
 binder never saw: a capsule body with a write-authority use of a downgraded
 token is HIR086, an invalid imported fact that fails closed (owner decision 9).
 Source HIR is left to MIR, since HIR verification runs first and would turn the
-located SEM202 into an infrastructure failure.
+located SEM202 into an infrastructure failure. One class is deferred to MIR on
+capsules too (decision TOKEN-REACH-DEFER1): a write through a local stored whole
+more than once is read through the definitions that reach it
+(BORROW-PRECISION-SURVIVORS-001), and HIR has no flow facts. HIR skips that write
+by name, never deciding it Direct; MIR checks every materialized instance of the
+capsule template at the consumer and rejects it with SEM202 (`SharedDowngradeTests`,
+the reassigned-local rows and the consumer capsule test).
 
 ## Meta boundary
 

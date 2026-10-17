@@ -7,10 +7,12 @@
 // holds a caller-borrowed token included.
 // Why and how:
 // HIR verification runs before MIR, so on source HIR the user's SEM202 comes from MIR
-// (BorrowTokenReach). HIR re-derives the same fact only on imported executable-capsule
-// bodies, which the consumer's binder never saw: a capsule that writes through a
-// downgraded token is an invalid imported fact (compiler/borrow-solver.md,
-// "Verification firewall"; BORROW-OWNERS-003).
+// (BorrowTokenReach). HIR re-derives the flow-insensitive fact only on imported
+// executable-capsule bodies, which the consumer's binder never saw: a capsule that writes
+// through a downgraded token is an invalid imported fact (compiler/borrow-solver.md,
+// "Verification firewall"; BORROW-OWNERS-003). A write that reads a local stored whole
+// more than once needs reaching definitions, which HIR lacks: it is deferred to MIR by
+// name (deferredToMir, decision BP-R163), and MIR's per-definition reach decides it.
 namespace Buk.Semantics
 
 open Buk.Base
@@ -408,10 +410,14 @@ module HirTokenReach =
         let view = body typeDefinitions isCopy consumesPattern hirBody
         let facts = TokenReach.solve view
 
-        // A local stored whole more than once is read through the definitions that reach
-        // each use, which HIR has no flow facts for: its writes are left to MIR
-        // (BorrowTokenReach, which runs on every checked instance of this body), as MIR's
-        // per-definition reach decides them (BORROW-PRECISION-SURVIVORS-001).
+        // Deferred to MIR (decision BP-R163): a local stored whole more than once is read
+        // through the definitions that reach each use, and HIR has no flow facts for them.
+        // A write that reads such a local in place is skipped here by name, never decided
+        // Direct: MIR's per-definition reach (BorrowTokenReach over the borrow solve's
+        // reaching definitions) decides it on every checked instance of this body, imported
+        // capsule templates included (BORROW-PRECISION-SURVIVORS-001). Every other write,
+        // a copy of such a local into another local included, keeps the flow-insensitive
+        // reach, which fails closed.
         let reassigned =
             view.Stores
             |> List.filter (fun store -> not store.Place)
@@ -420,13 +426,22 @@ module HirTokenReach =
             |> List.map fst
             |> Set.ofList
 
-        let definitions local =
-            if reassigned.Contains local then Some [] else None
+        let rec deferredToMir (value: HirExpression) =
+            match view.Step value with
+            | ReachStep.Local local -> reassigned.Contains local
+            | ReachStep.Through inner
+            | ReachStep.RetiringTransfer inner -> deferredToMir inner
+            | ReachStep.Join values -> values |> List.exists deferredToMir
+            | ReachStep.SharedViewRead
+            | ReachStep.Fresh -> false
 
         let shared (use': HirExpression) (value: HirExpression) =
-            match TokenReach.reachAt view facts definitions value with
-            | TokenReach.Shared source -> Some(use'.Origin, source)
-            | TokenReach.Direct -> None
+            if deferredToMir value then
+                None
+            else
+                match TokenReach.reach view facts value with
+                | TokenReach.Shared source -> Some(use'.Origin, source)
+                | TokenReach.Direct -> None
 
         let located escape (use': HirExpression) (value: HirExpression) =
             escape view facts value |> Option.map (fun source -> use'.Origin, source)
