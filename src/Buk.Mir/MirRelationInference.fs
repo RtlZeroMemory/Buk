@@ -961,7 +961,11 @@ module internal MirRelationInference =
         let typeParameter typeId =
             recovery
             |> Option.exists (fun (recovery: BorrowModel.BorrowRecoveryFacts) ->
-                recovery.TypeParameters.Contains typeId)
+                MirFacts.openTemplateType
+                    recovery.TypeParameters
+                    recovery.Boundary.TypeApplications
+                    typeDefinitions
+                    typeId)
 
         let replacedBacking (value: MirValue) =
             if
@@ -2170,10 +2174,21 @@ module internal MirRelationInference =
             | _ when (replacedBacking value).IsSome ->
                 let replacing = replacingParameter value
 
+                // A type-parameter result is read as every instance may read it: an
+                // allocation-backed owner's backing, and a relation-carrying payload's
+                // exclusive borrow of the token (its pointRead reading), so the template's
+                // contract covers each application's inference (BP-R187).
+                let origins =
+                    if typeParameter value.Type then
+                        [ AccessOrigin Change; BackingOrigin ]
+                    else
+                        [ BackingOrigin ]
+
                 factsAt at target (replacedBacking value).Value
                 |> Option.map (
                     List.filter (fun (_, (source, _)) -> Some source <> replacing)
-                    >> List.map (fun (target, (source, _)) -> target, (source, BackingOrigin))
+                    >> List.collect (fun (target, (source, _)) ->
+                        origins |> List.map (fun origin -> target, (source, origin)))
                     >> List.distinct
                     >> List.sort
                 )

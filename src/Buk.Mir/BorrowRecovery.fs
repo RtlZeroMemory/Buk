@@ -1665,28 +1665,31 @@ module internal BorrowRecovery =
         | Some _
         | None -> []
 
+    // Whether a contract states a result fact other than an owned one. A call whose contract
+    // does not leaves its result to the caller default (undescribedBacking, G10B); the export
+    // check reads a stated contract as exact only when it does (BorrowExports, TV-11).
+    let internal statesResultFact relations =
+        RelationDescriptor.relations relations
+        |> List.exists (function
+            | SharedBorrow({ Root = ResultRoot }, _)
+            | ExclusiveBorrow({ Root = ResultRoot }, _)
+            | BackedBy({ Root = ResultRoot }, _)
+            | InvalidatedBy({ Root = ResultRoot }, _)
+            | RetainedUntil({ Root = ResultRoot }, _)
+            | GenerationBound({ Root = ResultRoot }, _) -> true
+            | Owned _
+            | SharedBorrow _
+            | ExclusiveBorrow _
+            | BackedBy _
+            | InvalidatedBy _
+            | RetainedUntil _
+            | GenerationBound _
+            | Disjoint _
+            | NoSuspendWhileLive _
+            | CrossingRequirement _ -> false)
+
     let private undescribedBacking (recovery: BorrowValueRecovery) (value: MirValue) =
         let facts = recovery.Facts
-
-        let describesResult relations =
-            RelationDescriptor.relations relations
-            |> List.exists (function
-                | SharedBorrow({ Root = ResultRoot }, _)
-                | ExclusiveBorrow({ Root = ResultRoot }, _)
-                | BackedBy({ Root = ResultRoot }, _)
-                | InvalidatedBy({ Root = ResultRoot }, _)
-                | RetainedUntil({ Root = ResultRoot }, _)
-                | GenerationBound({ Root = ResultRoot }, _) -> true
-                | Owned _
-                | SharedBorrow _
-                | ExclusiveBorrow _
-                | BackedBy _
-                | InvalidatedBy _
-                | RetainedUntil _
-                | GenerationBound _
-                | Disjoint _
-                | NoSuspendWhileLive _
-                | CrossingRequirement _ -> false)
 
         // A callable call may also return a value in the allocation its closure captured
         // (G10B2): the invoked callable is followed like an argument.
@@ -1707,7 +1710,7 @@ module internal BorrowRecovery =
             // implementations' allocation backing, described result or not (BP-R105).
             | Some(_, resultType, relations, _, arguments) when
                 facts.AllocationBackedTypes.Contains resultType
-                && (not (describesResult relations)
+                && (not (statesResultFact relations)
                     || readsContract (fun block -> Map.tryFind block recovery.Graph.BlocksById) value)
                 ->
                 arguments @ callee
