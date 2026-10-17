@@ -1,5 +1,6 @@
 // deps: Std.Kernel, Std.Memory
-// expect-verdict: reject SEM356
+// expect-verdict: accept 42
+// BA11 (BORROW-PRECISION-001 T4.1): the default implementation's Take input reads as a transfer, so it refines the slot (was SEM356); corpus mirror run/borrow-fix-g10r2/, twins fail/borrow-precision/ba11-g10r2-*.
 module Main;
 interface Wrap { func Make(self, take value: Box[Span[u8]]): Box[Span[u8]] { return value; } }
 struct P { Tag: u8; }

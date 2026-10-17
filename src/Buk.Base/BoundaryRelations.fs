@@ -46,8 +46,9 @@ type BoundaryRelation =
     | InvalidatedBy of BoundaryPlace * BoundaryEvent
     | RetainedUntil of BoundaryPlace * BoundaryEvent
     | GenerationBound of BoundaryPlace * BoundaryPlace
-    // FN2 (REPLACE-RESULT-BACKING-001): the result carries the dependencies the Change
-    // input's payload had at entry and borrows nothing of the token place. Inferred only
+    // FN2 (REPLACE-RESULT-BACKING-001): the result carries the dependencies the token
+    // input's payload had at entry (a Change input, or a directly held Look write token,
+    // BP-R134) and borrows nothing of the token place. Inferred only
     // for the moved-out payload of a Replace whose token provably still names its entry
     // referent with no write reaching it first; never default-read; refines only itself.
     | PriorBackedBy of BoundaryPlace * BoundaryPlace

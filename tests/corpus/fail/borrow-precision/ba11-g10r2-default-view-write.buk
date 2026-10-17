@@ -1,0 +1,17 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM202 @ 15:5
+// BA11 (T4.1) twin: writing the viewed array while the transferred Box[Span] lives.
+module Main;
+interface Wrap { func Make(self, take value: Box[Span[u8]]): Box[Span[u8]] { return value; } }
+struct P { Tag: u8; }
+conform P to Wrap {}
+func Read(s: Span[u8]): u8 { return match s.GetChecked(0) { .Some(v) => v, .None => 0, }; }
+export func Main(in storage: Allocator): i32 {
+    var a: [u8; 2] = [42; 2];
+    let p = P { Tag: 0 };
+    let b = Box[Span[u8]].Create(a.AsSpan()) catch { _ => trap, };
+    let r = p.Make(take b);
+    a[0] = 7;
+    return i32.From(Read(r.Get()));
+}

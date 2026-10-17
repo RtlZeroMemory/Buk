@@ -1,6 +1,6 @@
 // deps: Std.Kernel
 // expect-verdict: accept 42
-// known-failure: false-rejection SEM202 RR-15d (G4B2B5: the MIR061 internal error is gone; the exclusive slot loan of the shared item now yields a false SEM202): the awaited item is inferred now (was MIR062); the P3c completion of FirstItem[Cursor] reads the Change iterator's field Items as an exclusive source of the shared item; not a Copy value, so not RR-14's copy rule (G2b-2 follow-up, backlog)
+// BORROW-PRECISION-001 RELATIONS (T4.1, BP-R157): accepted and runs 42 natively and in an oracle build; the write-while-held twin stays SEM202 (was a known false-rejection SEM202).
 // Valid neighbour of a4-43: the item is read before a is written.
 // the conformance's forwarded relation (a view of a); writing a while it lives conflicts.
 module Main;

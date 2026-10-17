@@ -1988,9 +1988,15 @@ module internal MirRelationInference =
 
             tokens
 
+        // The proven-lineage token a load of a token parameter names.
+        let loadedPriorToken (value: MirValue) =
+            match value.Kind with
+            | MirLoadLocal local -> Map.tryFind local priorPayloadTokens
+            | _ -> None
+
         let priorPayloadToken (value: MirValue) =
             match value.Kind with
-            | MirBinary({ Kind = MirLoadLocal local }, MirViewReplace, _) -> Map.tryFind local priorPayloadTokens
+            | MirBinary(token, MirViewReplace, _) -> loadedPriorToken token
             | _ -> None
 
         let entryFacts =
@@ -2150,16 +2156,8 @@ module internal MirRelationInference =
                                     // FN2: a proven-lineage token is reached only through its one
                                     // Replace, so its entry value here is that Replace's moved-out
                                     // payload: what the referent held at entry (priorPayloadTokens).
-                                    | BorrowModel.EntryOrigin when
-                                        (match origin.Kind with
-                                         | MirLoadLocal local -> priorPayloadTokens.ContainsKey local
-                                         | _ -> false)
-                                        ->
-                                        (match origin.Kind with
-                                         | MirLoadLocal local ->
-                                             Some [ resultRoot, (priorPayloadTokens[local], PriorPayloadOrigin) ]
-                                         | _ -> None),
-                                        []
+                                    | BorrowModel.EntryOrigin when (loadedPriorToken origin).IsSome ->
+                                        Some [ resultRoot, ((loadedPriorToken origin).Value, PriorPayloadOrigin) ], []
                                     | BorrowModel.EntryOrigin ->
                                         // Recovery has selected each carried entry field.
                                         // Interpret that typed value once: expanding the

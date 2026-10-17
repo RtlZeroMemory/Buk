@@ -205,7 +205,17 @@ module internal BorrowCalls =
                 | RetainedUntil({ Root = ResultRoot }, _)
                 | GenerationBound({ Root = ResultRoot }, _)
                 | PriorBackedBy({ Root = ResultRoot }, _) -> true
-                | _ -> false)
+                | Owned _
+                | SharedBorrow _
+                | ExclusiveBorrow _
+                | BackedBy _
+                | InvalidatedBy _
+                | RetainedUntil _
+                | GenerationBound _
+                | PriorBackedBy _
+                | Disjoint _
+                | NoSuspendWhileLive _
+                | CrossingRequirement _ -> false)
 
         let sources =
             arguments

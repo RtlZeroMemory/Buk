@@ -2691,8 +2691,13 @@ module internal MirValueVerification =
                         ->
                         verify operand
                     | _ -> Error "MIR080 invalid range operation"
-                | _ when not (MirValue.payloadPresent value) -> Error malformedValueMessage
-                | _ -> Error $"MIR006 malformed value %A{value.Kind}"
+                | _ ->
+                    Error(
+                        if MirValue.payloadPresent value then
+                            $"MIR006 malformed value %A{value.Kind}"
+                        else
+                            malformedValueMessage
+                    )
 
         // A storage owner behind the MutView of a BA10 exclusive field alias is observed
         // in place, as one behind a shared View is: its read-only queries and span
