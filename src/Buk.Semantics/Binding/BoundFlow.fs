@@ -253,15 +253,21 @@ module internal BoundFlow =
             |> List.collect statementExpressions
             |> List.collect expressions
 
-        // The execution sites among the visited values: a direct or interface call, or a
-        // callable call (its type). Every other form is no site of its own; `expressions`
-        // already visits its operands (BA3).
+        // The execution sites among the visited values: a direct or interface call, a
+        // callable call (its type), or the pattern projections of an `is` or `match`. Every
+        // other form is no site of its own; `expressions` already visits its operands (BA3).
         let site (value: BoundExpression) =
             match value.Kind with
-            | BoundCall(target, _, _, _) -> Some(ExecutionCall.Ordinary target), None
+            | BoundCall(target, _, _, _) -> Some(ExecutionCall.Ordinary target), None, []
             | BoundInterfaceCall(subject, interfaceId, slot, _, _, _, arguments) ->
-                Some(ExecutionCall.Interface(subject, interfaceId, arguments, slot)), None
-            | BoundCallableCall(callable, _, _, _) -> None, Some callable.Type
+                Some(ExecutionCall.Interface(subject, interfaceId, arguments, slot)), None, []
+            | BoundCallableCall(callable, _, _, _) -> None, Some callable.Type, []
+            | BoundIs(subject, _, pattern, _, _) -> None, None, patternProjectionPaths subject.Type pattern
+            | BoundMatch(subject, _, arms, _) ->
+                None,
+                None,
+                arms
+                |> List.collect (fun arm -> patternProjectionPaths subject.Type arm.Pattern)
             | BoundConstantParameter _
             | BoundAssociatedConstant _
             | BoundInt32Constant _
@@ -295,9 +301,7 @@ module internal BoundFlow =
             | BoundFloatOperation _
             | BoundField _
             | BoundSumCase _
-            | BoundMatch _
             | BoundBlockValue _
-            | BoundIs _
             | BoundFail _
             | BoundCatch _
             | BoundAttempt _
@@ -305,9 +309,10 @@ module internal BoundFlow =
             | BoundAwait _
             | BoundScratchAllocator _
             | BoundPanic
-            | BoundTrap -> None, None
+            | BoundTrap -> None, None, []
 
-        let calls = values |> List.choose (site >> fst)
+        let sites = values |> List.map site
+        let calls = sites |> List.choose (fun (call, _, _) -> call)
 
         let hostEntry = function'.ConcurrencyPrimitive = Some RuntimeHostEntry
 
@@ -324,18 +329,9 @@ module internal BoundFlow =
             if hostEntry then
                 []
             else
-                values |> List.choose (site >> snd) |> List.distinct
+                sites |> List.choose (fun (_, callable, _) -> callable) |> List.distinct
           Types = values |> List.map _.Type |> List.distinct
-          PatternProjections =
-            values
-            |> List.collect (fun value ->
-                match value.Kind with
-                | BoundIs(subject, _, pattern, _, _) -> patternProjectionPaths subject.Type pattern
-                | BoundMatch(subject, _, arms, _) ->
-                    arms
-                    |> List.collect (fun arm -> patternProjectionPaths subject.Type arm.Pattern)
-                | _ -> [])
-            |> List.distinct
+          PatternProjections = sites |> List.collect (fun (_, _, projections) -> projections) |> List.distinct
           Intrinsic =
             if hostEntry then
                 Direct
