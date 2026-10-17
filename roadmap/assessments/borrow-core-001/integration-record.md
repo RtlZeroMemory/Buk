@@ -378,3 +378,23 @@ Production and `BUK_VERIFY=shadow-assert`:
   and 93/93 shadow-assert (`.buk/test-results/9e825888794f402b9f86f8a43683f177/k3nig_NULLPTRXDE_2026-10-17_09_50_08_net10.0.trx`).
 - Still to run (CORE-INT-3): the full borrow-matrix compare against `.buk/int2/snap-base`, `check`,
   then the pre-check after PRECHECK GO.
+
+### EXITS `dabe5587b` (BP-R160b, BP-R172) and the gate fix (CORE-INT-3)
+
+- `89a0a5b2a`: `--no-ff` merge of EXITS `dabe5587b`, the general closure-capture rule in
+  `BorrowIssue.callRetentions` (a closure's store of a captured value keeps its allocation
+  backing). It fixes the scratch-escape miscompile on origin/main that REV-TOTAL-MIR's b2 showed:
+  b2 and b2x become SEM329; pins `fail/borrow-core/closure-take-capture-{replace-result-escape,scratch-box-escape}`
+  and `run/borrow-core/closure-take-capture-{scratch-local-valid,storage-valid}`; census row
+  `soundness/closure-take-capture-scratch-backing`. Only the census conflicted: resolved by
+  `integration-census-merge.py dabe5587b`, `integration-census-adjudicate.py` and
+  `integration-census-repin.py 6383be76b --apply` (no pin change).
+- `check` on `68af6a411` failed one test, `FactProducerGateTests` "the core borrow producers keep
+  only their allowlisted catch-alls": EXITS's BP-R158 `inferFrom/replacedBacking` (in
+  `MirRelationInference`, merged at `24bf6b081`) selects the one `MirBinary(_, MirViewReplace, _)`
+  form and falls to `None` otherwise, exactly as the allowlisted sibling `inferFrom/payloadObservation`.
+  The allowlist gains `"inferFrom/replacedBacking", 1, selects`; the ratchet stays exact.
+- The rerun of `check` then failed "borrow functions stay within the size ceiling": EXITS's
+  `dabe5587b` grew `BorrowIssue.callRetentions` past the 150-line top-level ceiling. Its new
+  closure-capture arm moves unchanged into the module-level `capturedStoreRetained`, called with
+  the body's store graph; no allowlist entry.
