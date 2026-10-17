@@ -270,7 +270,9 @@ module internal BorrowForwarding =
     // A stored value that holds closures carries the loans its captured places and
     // its copied closure-holding places carry (BA2), wherever it holds them. A
     // copy's capture loans themselves were issued again for it (collectLoans).
-    // A retention's target keeps them too (CARRIED-LOAN-CONTAINERS-001).
+    // A retention's target keeps them too (CARRIED-LOAN-CONTAINERS-001), except a token
+    // input's referent backing (ReferentBacking), which keeps no loan of the input's own
+    // (OD2b): a callable it leads to is the callee's escape (incomingDependencies).
     let private closureSources (context: ForwardingContext) =
         (context.Entries
          |> List.choose (fun (point, _, instruction, _) ->
@@ -280,6 +282,7 @@ module internal BorrowForwarding =
                  Some(point, { Root = target; Projections = [] }, value)
              | _ -> None))
         @ (context.Retentions
+           |> List.filter (fun retention -> retention.Keeps <> RetainedDependencies.ReferentBacking)
            |> List.map (fun retention -> retention.Point, retention.Target, retention.Value))
         |> List.choose (fun (point, target, value) ->
             match captureDependenciesAt context.Recovery context.Origins (Some point) value with
@@ -1179,6 +1182,116 @@ module internal BorrowForwarding =
             | Some { Kind = MirMutableSpan payload } -> holders.Value.Contains payload
             | _ -> true)
 
+    // A write token held inside a Take parameter at a plain product path (struct, view
+    // struct or tuple fields only; BORROW-CLOSEOUT-001 CLOSEOUT-C, census
+    // residual/token-inside-aggregate-callee-store): the place's only token prefix, with no
+    // nested token below it, whose path (or any part of it) the body never rebinds (no store
+    // at or above it, no Change pass or closure capture of the holder above it). Its caller
+    // retains its other inputs and the holder's other parts into that referent as it does
+    // for a top-level token (BorrowIssue.writeTokenRetentions, heldTokens), so a store
+    // through it, or a source read through it, is the caller's to check. A closure's
+    // captures and a cleanup's receiver are not passed through a call, so neither qualifies.
+    let private retainedHeldToken (context: ForwardingContext) holders (place: Place) =
+        let typeDefinitions = context.Origins.Boundary.Calls.Definitions
+        let function' = context.Recovery.Function
+
+        let rec plain typeId (projections: PlaceProjection list) =
+            match projections with
+            | [] -> MirParameterPassing.writeToken typeDefinitions typeId
+            | FieldProjection fieldId :: rest ->
+                match Map.tryFind typeId typeDefinitions with
+                | Some({ Kind = MirStruct | MirViewStruct | MirTuple _ } as definition) ->
+                    definition.Fields
+                    |> List.tryFind (fun field -> field.FieldId = fieldId)
+                    |> Option.exists (fun field -> plain field.Type rest)
+                | _ -> false
+            | _ -> false
+
+        let rebound (prefix: PlaceProjection list) =
+            let atOrAbove (projections: PlaceProjection list) =
+                projections.Length <= prefix.Length
+                && List.take projections.Length prefix = projections
+
+            let holderAbove (value: MirValue) =
+                BorrowPlaces.place typeDefinitions [] value
+                |> Option.exists (fun source -> source.Root = place.Root && atOrAbove source.Projections)
+
+            let rec rebinds (value: MirValue) =
+                (match BorrowForms.passing value with
+                 | ValuePassing.PassedArgument(_, Change, _, _, nested) -> holderAbove nested
+                 | ValuePassing.PassedArgument _
+                 | ValuePassing.NoPassingForm -> false)
+                || (match BorrowForms.parts value with
+                    | ValueParts.Captures captured ->
+                        captured
+                        |> List.exists (fun captured ->
+                            BorrowPlaces.place typeDefinitions [] captured
+                            |> Option.exists (fun source -> source.Root = place.Root))
+                    | ValueParts.Wrapped _
+                    | ValueParts.Product _
+                    | ValueParts.NoParts -> false)
+                || MirValue.children value |> List.exists rebinds
+
+            function'.Blocks
+            |> List.exists (fun block ->
+                (block.Instructions
+                 |> List.exists (fun instruction ->
+                     let rebindsHere =
+                         match instruction with
+                         | MirInitializeLocal(local, _)
+                         | MirStoreLocal(local, _) -> local = place.Root
+                         | MirStoreField(local, path, _) ->
+                             local = place.Root && atOrAbove (path |> List.map (snd >> FieldProjection))
+                         | MirRegisterCleanup(_, MirDeferredThunk(_, captures)) ->
+                             captures |> List.exists (fun (local, _, _, _) -> local = place.Root)
+                         | MirRegisterCleanup _
+                         | MirDeclareLocal _
+                         | MirSnapshotLocal _
+                         | MirEvaluate _
+                         | MirRunCleanups _
+                         | MirRetireLocal _
+                         | MirStorageDead _
+                         | MirReserveArgument _
+                         | MirReleaseArgument _
+                         | MirStorageReclaim _
+                         | MirCancellationSnapshot _
+                         | MirSuspendPoint _ -> false
+
+                     rebindsHere || MirInstruction.values instruction |> List.exists rebinds))
+                || MirTerminator.blockValues block.Terminator |> List.exists rebinds)
+
+        not function'.IsCleanup
+        && not (Map.containsKey function'.FunctionId context.ClosureCaptures)
+        && function'.Parameters
+           |> List.exists (fun parameter ->
+               parameter.LocalId = place.Root
+               && parameter.Mode = Take
+               && not (MirParameterPassing.writeToken typeDefinitions parameter.Type))
+        && (match tokenPrefixes context place with
+            | [ length, _ ] when length > 0 ->
+                let prefix = List.take length place.Projections
+
+                Map.tryFind place.Root context.State.LocalTypes
+                |> Option.exists (fun rootType -> plain rootType prefix)
+                && not (throughNestedToken context holders place)
+                && not (rebound prefix)
+            | _ -> false)
+
+    // Whether a source lies in the storage a store through a token lands in, so no retention
+    // is needed for it: the target parameter's own place, except for a store through a token
+    // a Take aggregate holds (retainedHeldToken), where only that token's own referent
+    // qualifies; the holder's other parts are inputs like any other (their backing the caller
+    // retains, BP-R176; their views and callables escape).
+    let private ownStoreRoot (context: ForwardingContext) holders target (destination: Place) (source: Place) =
+        source.Root = target
+        && (destination.Root <> target
+            || not (retainedHeldToken context holders destination)
+            || (match tokenPrefixes context destination with
+                | [ length, _ ] ->
+                    source.Projections.Length >= length
+                    && List.take length source.Projections = List.take length destination.Projections
+                | _ -> false))
+
     // How a store through a write token lands (rulings BP-R46 B, BP-R89 to BP-R92). The
     // caller retains its other arguments into a top-level token parameter's referent
     // (BorrowIssue.writeTokenRetentions), so a store whose only token is that parameter, whose
@@ -1216,6 +1329,8 @@ module internal BorrowForwarding =
             && (tokens |> List.map fst) = [ 0 ]
             && not (throughNestedToken context holders destination)
         then
+            TokenStore.CallerRetained
+        elif destination.Root = target && retainedHeldToken context holders destination then
             TokenStore.CallerRetained
         else
             TokenStore.HeldToken(
@@ -1373,7 +1488,8 @@ module internal BorrowForwarding =
         // A source the caller's retention into a top-level token's referent does not cover:
         // read through a token held inside an aggregate, or through a nested token.
         let uncoveredSource (source: Place) =
-            tokenPrefixes context source |> List.exists (fun (length, _) -> length > 0)
+            (tokenPrefixes context source |> List.exists (fun (length, _) -> length > 0)
+             && not (retainedHeldToken context holders source))
             || throughNestedToken context holders source
 
         let closureCapturesOfThis =
@@ -1395,11 +1511,12 @@ module internal BorrowForwarding =
         let tokenInput callable origin (nested: MirValue) =
             inputRead origin nested
             |> Option.filter (fun (parameter: MirParameter, source) ->
-                parameter.LocalId <> target
+                not (ownStoreRoot context holders target destination source)
                 && holdsWriteToken context.Origins parameter.Type
                 && (callable
-                    || not (MirParameterPassing.writeToken typeDefinitions parameter.Type)
-                    || uncoveredSource source))
+                    || uncoveredSource source
+                    || (not (MirParameterPassing.writeToken typeDefinitions parameter.Type)
+                        && not (retainedHeldToken context holders source))))
             |> Option.map fst
 
         recoverAllocationBacking
@@ -1446,7 +1563,7 @@ module internal BorrowForwarding =
                         else
                             parameter |> Option.map (fun parameter -> parameter, callable)
                     elif
-                        source.Root <> target
+                        not (ownStoreRoot context holders target destination source)
                         && (tokenCallable || not (capturedTogether source))
                         && not (retainedSource check target source)
                         && not (not callable && not tokenReferent && retainedBacking check target source)
@@ -1554,10 +1671,12 @@ module internal BorrowForwarding =
             closureCapturesOfThis.Contains target
             && closureCapturesOfThis.Contains source.Root
 
+        let holders = lazy (tokenHolders context)
+
         let storesIncomingBorrow =
             storedPlaces true @ storedPlaces false
             |> List.exists (fun source ->
-                source.Root <> target
+                not (ownStoreRoot context holders target destination source)
                 && not (capturedTogether source)
                 && viewPlace source
                 && not (retainedSource target source))
@@ -1726,7 +1845,9 @@ module internal BorrowForwarding =
                 if canCarryBorrow context.Recovery Set.empty argument.Type then
                     unretained check visited target throughToken destination pointId argument
                 else
-                    place [] argument |> Option.exists (fun source -> source.Root <> target))
+                    place [] argument
+                    |> Option.exists (fun source ->
+                        not (ownStoreRoot context (lazy (tokenHolders context)) target destination source)))
         | None -> false
 
     let private rejectUnretainedStore

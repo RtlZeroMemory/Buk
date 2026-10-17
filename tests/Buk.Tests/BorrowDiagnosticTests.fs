@@ -638,16 +638,17 @@ func Work(take owner: Cell, change holder: Holder, value: Span[u8]) { return; }
     // reaches names the token's path, the holder's real mode and no `backed_by` advice, since no
     // contract can name a token's referent (OD2b).
     [<Theory;
-      InlineData("tests/corpus/fail/memory-safety/scratch-claim-container-token-aggregate-self-field.buk",
-                 "'Keep4' stores a value that keeps the allocation backing of Take input 'vh' through write token 'vh.V', which Take input 'vh' holds; the caller cannot retain into that token's referent");
+      // A token inside another token's referent stays fail-closed (BP-R92); a token a Take argument
+      // holds at a plain field path is retained into by the caller since CLOSEOUT-C.
+      InlineData("tests/corpus/fail/memory-safety/scratch-claim-container-token-aggregate-nested-token.buk",
+                 "'Mv' stores a value that keeps the allocation backing of Take input 'g' through a write token inside the referent of write token 'g.A', which Take input 'g' holds; the caller cannot retain into that token's referent");
       InlineData("tests/corpus/fail/memory-safety/scratch-claim-container-token-nested-token-referent.buk",
                  "'Mv' stores a value that keeps the allocation backing of Look input 'a' through a write token inside the referent of write token 'a', Look input 'a'; the caller cannot retain into that token's referent");
       // R3-1 (rev-c33-anchors round 3): a top-level token's referent is one the caller retains
-      // into; the cause is the token held inside the source input (BP-R91, n5).
-      InlineData("tests/corpus/fail/memory-safety/scratch-claim-container-token-held-token-claim-source.buk",
-                 "'Move' stores a value that keeps the allocation backing of Take input 'ss' through write token 'slot', Look input 'slot'; that backing comes through a write token held inside the input, whose referent the caller keeps no backing of");
-      InlineData("tests/corpus/fail/memory-safety/scratch-claim-container-token-held-token-claim-source-outer.buk",
-                 "'Move' stores a value that keeps the allocation backing of Take input 'ss' through write token 'slot', Look input 'slot'; that backing comes through a write token held inside the input, whose referent the caller keeps no backing of")>]
+      // into; the cause is the token held inside the source input (BP-R91, n5), here a Change
+      // input (a Take input's held tokens are retained since CLOSEOUT-C).
+      InlineData("tests/corpus/fail/memory-safety/scratch-claim-container-token-held-token-change-source.buk",
+                 "'Move' stores a value that keeps the allocation backing of Change input 'ss' through write token 'slot', Look input 'slot'; that backing comes through a write token held inside the input, whose referent the caller keeps no backing of")>]
     member _.``allocation-backing escapes through a held write token name the token and no contract``
         (path: string, message: string)
         =

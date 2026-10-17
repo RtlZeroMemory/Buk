@@ -1,0 +1,22 @@
+// expect-verdict: accept 42
+// CLOSEOUT-C q4 (census residual/token-allocator-or-look-claim-retained), source-free: Count never writes
+// its token, so its published access summary (no Change of slot) lets the caller keep nothing in
+// the referent; the scratch allocator stays local to the call.
+// deps: Std.Kernel
+module Main;
+import Lib.{Resource, ResourcePolicy, State, Count};
+func Run(using policy: ResourcePolicy, in storage: Allocator): i32 fails AllocError
+{
+    use s = try Shared[State].Create(State { Value: 40 });
+    use xs = try List[Resource].Create(1, discharge: policy);
+    xs.AddReserved(Resource { State: s.Retain() });
+    var n = 0;
+    scratch 256 as temp
+    {
+        let span = xs.AsMutableSpan();
+        match span.GetMutChecked(0) { .None => {}, .Some(slot) => { n = try Count(slot, in: temp); }, };
+    }
+    let v = match xs.AsSpan().GetChecked(0) { .None => 0, .Some(e) => e.State.Get().Value, };
+    return v + n;
+}
+export func Main(in storage: Allocator): i32 { let policy = ResourcePolicy.Active; return Run(policy: policy) catch { _ => 0, }; }
