@@ -2568,8 +2568,16 @@ module internal BorrowRecovery =
             for mutationPoint, completed, _ in mutations do
                 recoverCallbackStores recovery local (prefix, selection, at, fallback, visiting) mutationPoint completed
 
-                if recovery.Graph.FunctionBody.FunctionId <> context.Function.FunctionId then
-                    recoverCallRetentions recovery local (prefix, selection, at, fallback, visiting) mutationPoint
+                if
+                    recovery.Graph.FunctionBody.FunctionId <> context.Function.FunctionId
+                    || recovery.AllocationBackingOnly
+                then
+                    recoverCallRetentions
+                        recovery
+                        local
+                        value.Type
+                        (prefix, selection, at, fallback, visiting)
+                        mutationPoint
         // A revisit of the same load along a definition cycle (a loop that narrows the
         // local) adds no origin: the first visit already follows every reaching
         // definition (FR-14).
@@ -2652,6 +2660,7 @@ module internal BorrowRecovery =
     and private recoverCallRetentions
         (recovery: BorrowValueRecovery)
         local
+        localType
         (prefix, selection, at: PointId, fallback, visiting)
         mutationPoint
         =
@@ -2673,9 +2682,21 @@ module internal BorrowRecovery =
                     match storedSelection prefix selection destination.Projections with
                     | Some(storePrefix, storeSelection) ->
                         // A retention between parts of the arguments keeps the source's
-                        // whole value in the selected carrier.
+                        // whole value in the selected carrier, and so does one that adds the
+                        // value as a part of the destination (an element a container keeps,
+                        // BP-R160): the selection names the destination's shape, not the
+                        // retained value's.
+                        let destinationType =
+                            typeAtPlace
+                                context.Boundary.Calls.Definitions
+                                context.Boundary.FixedArrays
+                                localType
+                                destination.Projections
+
+                        let wholeValue = destinationType = Some value.Type
+
                         let storeSelection =
-                            if target.Path.IsEmpty && source.Path.IsEmpty then
+                            if target.Path.IsEmpty && source.Path.IsEmpty && wholeValue then
                                 storeSelection
                             else
                                 []

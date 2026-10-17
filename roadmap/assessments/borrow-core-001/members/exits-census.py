@@ -311,10 +311,69 @@ if GENERIC_REPLACE_ROW not in existing:
         'historicalObservations': []})
     report.append('added row ' + GENERIC_REPLACE_ROW)
 
+# BP-R160 soundness rows (review rev-total-mir r1 P1-2): accepted wrong code fixed by EXITS, each with its
+# fail pin and valid twin. Open until the integration's executed observation, like the T2.12b rows.
+BP_R160_ROWS = [
+    ('soundness/replace-result-retained-referent-backing',
+     ['tests/corpus/fail/borrow-core/view-replace-result-inline-local-store.buk',
+      'tests/corpus/run/borrow-core/view-replace-result-inline-local-close.buk'],
+     'BP-R160 (a): an inline `use r = slot.Replace(...)` stored into a list that outlives a scratch region '
+     'was accepted on the integrated tree (native 42, oracle build 125 VIOLATION).',
+     "A MutView.Replace result is the owner moved out of the token's referent, so it keeps the allocation "
+     "backing the referent holds, including what a call retained into the referent's container (BP-R160).",
+     'The allocation-backing recovery reached the Replace referent (the list `inner`) but did not follow the '
+     'own-body retention (`inner.AddReserved(...)`) that put the scratch-backed claim there; that retention '
+     'was visible only as a carrier loan on `inner`. Repair (BorrowRecovery.recoverLoadedLocal / '
+     'recoverCallRetentions): the backing recovery follows own-body retentions into a loaded local, and an '
+     'element retention keeps the retained value whole.'),
+]
+for row_id, refs, history, contract, reason in BP_R160_ROWS:
+    if row_id in existing:
+        continue
+    census['rows'].append({
+        'id': row_id,
+        'sourceKey': row_id,
+        'sourceRecord': {
+            'sourceKey': row_id,
+            'sourcePath': 'roadmap/assessments/borrow-core-001/members/exits.md',
+            'historicalDescription': history,
+            'historicalTree': None,
+            'historicalDiagnosticIds': []},
+        'censusKind': 'soundness',
+        'rowKind': 'production',
+        'caseRefs': refs,
+        'historicalPins': [],
+        'contractArgument': {'path': 'language/borrowing.md', 'section': 'Boundary relations', 'text': contract},
+        'unsafeTwinRefs': [],
+        'partition': 'programme-owned',
+        'owner': 'BORROW-CORE-001 EXITS',
+        'mechanism': {'verdict': 'REPAIR', 'reason': reason, 'trigger': 'BORROW-CORE-001 EXITS (BP-R160)',
+                      'stdImpact': 'none'},
+        'status': 'open',
+        'openGaps': ['integration-executed-observation'],
+        'observations': [],
+        'shrinkage': None,
+        'sourceInspection': {
+            'tree': None,
+            'kind': 'source-inspection',
+            'actualExecution': None,
+            'baseCommit': base,
+            'sourceChanges': True,
+            'baseTree': git('rev-parse', base + '^{tree}').strip()},
+        'applicability': {
+            'state': 'pending',
+            'candidateKind': 'soundness',
+            'censusRefs': [row_id],
+            'reason': 'Member record row (BP-R160), open until the integration observes it.',
+            'reviewEvidence': None},
+        'historicalObservations': []})
+    report.append('added row ' + row_id)
+
 # The rows' corpus cases, through the borrow-matrix census projection (never by hand), as the
 # soundness integration's census script does.
 known_cases = {case['id'] for case in census['cases']}
-new_case_paths = sorted(({ref for _, _, refs in T212B_ROWS for ref in refs} | {MIR062_PROBE} | set(GENERIC_REPLACE_CASES)) - known_cases)
+new_case_paths = sorted(({ref for _, _, refs in T212B_ROWS for ref in refs} | {MIR062_PROBE} | set(GENERIC_REPLACE_CASES)
+                         | {ref for _, refs, _, _, _ in BP_R160_ROWS for ref in refs}) - known_cases)
 if new_case_paths:
     import os
     os.makedirs('.buk/exits-census', exist_ok=True)
