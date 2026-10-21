@@ -5,7 +5,7 @@
 | Lane | C |
 | Minimum review tier | C (borrow semantics) |
 | Depends on | [BORROW-QUALIFY-001](BORROW-QUALIFY-001.md) landed |
-| Decisions | BP-R167 (design), BP-R221 (S2 named a repair), the coordinator's carry of 21 October 2026 (no writer started) |
+| Decisions | BP-R167 (design), BP-R221, BP-R222 (S2 is NEW) |
 | Status | queued (follow-up stub; survivor S2 of [BORROW-PRECISION-SURVIVORS-001](BORROW-PRECISION-SURVIVORS-001.md)) |
 
 ## Goal
@@ -31,9 +31,10 @@ parameters is then rejected when one input dies while the part it does not back 
 
 ## Verdict
 
-REPAIR (BP-R221: the relation vocabulary already expresses the narrowed reading). It is carried
-past BORROW-QUALIFY-001 by the coordinator's ruling because no writer was started; its census rows
-stay programme-owned and open, and the qualification record names them.
+NEW mechanism (BP-R222, correcting BP-R221 for S2): a per-part value-flow pass over template
+bodies is new, and EL1's coarse reading of a template result that mentions its type parameters is
+today's contract, under which these SEM202 rejections are by contract. Carried to
+BORROW-CLOSEOUT-002 C3; the census rows are in the `residual` partition.
 
 ## Rows
 

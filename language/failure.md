@@ -36,6 +36,8 @@ binding; explicit `take` still retires that binding. A compiler-owned failure
 value transfers through propagation without additional caller syntax. Moving
 an error preserves its storage/backing and resource obligations; it does not
 clone payloads, extend their backing, or discharge them implicitly.
+A failure payload that borrows states its relation facts on the `failure` place
+like a result does (decision FR1, [borrowing](borrowing.md)).
 
 **Visible propagation.** Ratified change
 ([decision D1](../development/decision-log.md#language-decisions)): every

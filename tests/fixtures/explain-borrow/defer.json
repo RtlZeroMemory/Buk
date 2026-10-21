@@ -19,29 +19,106 @@
       "witnesses": [],
       "consequence": "Consumers must satisfy this normalized public contract.",
       "unsupportedReason": "The public contract does not retain the private operation that introduced an inferred fact."
+    },
+    {
+      "subjectIdentity": "<snapshot>:borrow:activation:src/main.buk:350:28,borrow-issued:src/main.buk:350:28,later-use:src/main.buk:413:22,source-place:src/main.buk:320:29,borrowed-item:src/main.buk:350:28",
+      "name": "conflicting borrow activation",
+      "truth": [
+        {
+          "kind": "borrow-conflict",
+          "subject": "<snapshot>:borrow:activation:src/main.buk:350:28,borrow-issued:src/main.buk:350:28,later-use:src/main.buk:413:22,source-place:src/main.buk:320:29,borrowed-item:src/main.buk:350:28",
+          "properties": [
+            {
+              "item1": "relations",
+              "item2": "ResetInvalidationLoan"
+            },
+            {
+              "item1": "witness-use",
+              "item2": "reachable after activation"
+            }
+          ]
+        }
+      ],
+      "cause": "Conflicting reset while the borrowed item remains live.",
+      "witnesses": [
+        {
+          "role": "activation",
+          "file": "src/main.buk",
+          "range": {
+            "start": 350,
+            "length": 28
+          }
+        },
+        {
+          "role": "borrow-issued",
+          "file": "src/main.buk",
+          "range": {
+            "start": 350,
+            "length": 28
+          }
+        },
+        {
+          "role": "later-use",
+          "file": "src/main.buk",
+          "range": {
+            "start": 413,
+            "length": 22
+          }
+        },
+        {
+          "role": "source-place",
+          "file": "src/main.buk",
+          "range": {
+            "start": 320,
+            "length": 29
+          }
+        },
+        {
+          "role": "borrowed-item",
+          "file": "src/main.buk",
+          "range": {
+            "start": 350,
+            "length": 28
+          }
+        }
+      ],
+      "consequence": "The activation is rejected; its live borrow must retain the authenticated backing and invalidation contract.",
+      "unsupportedReason": "No semantics-preserving repair has been proven for this conflict."
     }
   ],
   "diagnostics": [
     {
-      "id": "SEM353",
+      "id": "SEM202",
       "file": "src/main.buk",
       "severity": "error",
-      "category": "Unsupported",
+      "category": "Semantic",
       "stage": "borrow",
       "range": {
-        "start": 389,
-        "length": 19
+        "start": 350,
+        "length": 28
       },
-      "message": "bukc cannot yet infer that a closure invalidates a borrowed parameter through this call",
+      "message": "\u0027cell\u0027 is reset here while \u0027borrowed\u0027, which borrows from it, is still live",
       "related": [
         {
-          "start": 381,
+          "start": 350,
+          "length": 28,
+          "label": "\u0027cell\u0027 is borrowed here"
+        },
+        {
+          "start": 413,
+          "length": 22,
+          "label": "\u0027borrowed\u0027 is used later here"
+        },
+        {
+          "start": 320,
           "length": 29,
-          "label": "a closure is declared here"
+          "label": "\u0027cell\u0027 is declared here"
         }
       ],
       "notes": [
-        "pin the invalidation with \u0060invalidated_by(...)\u0060 on a closure"
+        "\u0027borrowed\u0027 borrows from \u0027cell\u0027 until \u0027cell\u0027 is reset",
+        "help: end that use of \u0027borrowed\u0027 before \u0027cell\u0027 is reset, or borrow from \u0027cell\u0027 again after it",
+        "no automatic fix: the two repairs compile and observe different values (the value before the change, or after it)"
       ]
     }
   ],
