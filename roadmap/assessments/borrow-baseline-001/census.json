@@ -66536,7 +66536,8 @@
       },
       "status": "open",
       "openGaps": [
-        "integration-executed-observation"
+        "current-execution-in-ledger",
+        "variant:executed-regression"
       ],
       "observations": [],
       "shrinkage": null,

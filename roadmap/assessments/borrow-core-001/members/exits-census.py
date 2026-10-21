@@ -531,7 +531,6 @@ for row in census['rows']:
         row['mechanism']['reason'] = BP_R232_REASON
         row['mechanism']['trigger'] = 'BORROW-CORE-001 EXITS (BP-R232)'
         row['caseRefs'] = [BP_R232_PIN]
-        row['openGaps'] = ['integration-executed-observation']
         report.append('repaired row internal/list-span-box-token-call-MIR061')
 for row_id, refs, history, reason in NEW_ROWS:
     if row_id in existing:
