@@ -1465,7 +1465,10 @@ module internal BorrowRecovery =
           DerivedWrites: HashSet<LocalId>
           // The query's derived-write joins, shared with every nested recovery (BP-R238), so
           // each join's body scan and walk run once per query, not once per nesting level.
-          DerivedJoins: DerivedWriteJoins }
+          DerivedJoins: DerivedWriteJoins
+          // The join origins this recovery already received (recoverDerivedWrites' replay), so
+          // joins that share origins land each once.
+          Replayed: HashSet<MirValue * PlaceProjection list * PlaceProjection list * RecoveredOrigin> }
 
     let private elementType
         (typeDefinitions: Map<TypeId, MirTypeDefinition>)
@@ -2311,6 +2314,26 @@ module internal BorrowRecovery =
                     { Function = FunctionKeys.text facts.Function.StableKey
                       SourceOffset = MirDiagnosticOrder.functionStart facts.Problem.Order } }
 
+    /// The recovery steps one function's derived-write joins may take over all its queries
+    /// (BP-R238d), calibrated on the scaling probes: thirty field stores through one derived
+    /// token take about 12M, eight closures capturing it about 24M (both compile), fifty stores
+    /// cross it and end in the located capacity refusal.
+    [<Literal>]
+    let private DerivedJoinWork = 30000000L
+
+    // Charges the function's derived-write join budget: a join's walk steps, its body scan
+    // and every replay of its origins (BP-R238d).
+    let private chargeJoinWork (facts: BorrowRecoveryFacts) (amount: int) =
+        let problem = facts.Problem
+        problem.JoinWork <- problem.JoinWork + int64 amount
+
+        if problem.JoinWork > DerivedJoinWork then
+            exceedRecovery
+                facts
+                "derived-write-work"
+                (int DerivedJoinWork)
+                (int (min problem.JoinWork (int64 System.Int32.MaxValue)))
+
     let private exceedRecoveryWork facts observed =
         exceedRecovery facts "mir-work" QueryLimits.defaults.MaxMirWork observed
 
@@ -2382,7 +2405,8 @@ module internal BorrowRecovery =
               Flattened = flattened
               Expanded = HashSet(HashIdentity.Structural)
               DerivedWrites = HashSet(HashIdentity.Structural)
-              DerivedJoins = derivedJoins }
+              DerivedJoins = derivedJoins
+              Replayed = HashSet(HashIdentity.Structural) }
 
         recovery.Pending.Push(root, [], [], at, None, visiting)
         runRecovery recovery
@@ -2396,7 +2420,8 @@ module internal BorrowRecovery =
             ElementStorageCache = Dictionary<PointId option * MirValue, (MirValue * PointId option) list option>()
             ElementDepth = 0
             Expanded = HashSet(HashIdentity.Structural)
-            DerivedWrites = HashSet(HashIdentity.Structural) }
+            DerivedWrites = HashSet(HashIdentity.Structural)
+            Replayed = HashSet(HashIdentity.Structural) }
 
     // Takes a recovery's pending steps until none is left or the query's work bound is
     // reached, and returns the origins it found.
@@ -2434,6 +2459,9 @@ module internal BorrowRecovery =
 
             if not acyclic || taken.Add((value, prefix, selection, at, fallback)) then
                 work.Value <- work.Value + 1
+
+                if recovery.DerivedJoins.Computing.Count > 0 then
+                    chargeJoinWork recovery.Facts 1
 
                 if work.Value > QueryLimits.defaults.MaxMirWork then
                     exceedRecoveryWork recovery.Facts work.Value
@@ -3077,8 +3105,11 @@ module internal BorrowRecovery =
             let replay () =
                 match joins.Joined.TryGetValue key with
                 | true, (entries, _, _) ->
+                    chargeJoinWork recovery.Facts (entries.Count + 1)
+
                     for entry in List.ofSeq entries do
-                        recovery.Found.Add entry
+                        if recovery.Replayed.Add entry then
+                            recovery.Found.Add entry
                 | false, _ -> ()
 
             // One computation of the join in the current pass: its origins only grow.
@@ -3140,6 +3171,142 @@ module internal BorrowRecovery =
             let view = MirParameterPassing.borrowView definition
             view = BorrowLeaf true || view = BorrowLeaf false)
 
+    // Whether a write token whose element storage is not resolved may write a local's storage
+    // (`reaches`' fail-closed branch, BP-R238c): unless its in-body provenance is known and
+    // pointer-free and the local's type cannot own the token's element type, it may.
+    and private tokenMayWriteLocal (recovery: BorrowValueRecovery) local point (token: MirValue) =
+        let context = recovery.Facts
+        let graph = recovery.Graph
+        let typeDefinitions = context.Boundary.Calls.Definitions
+
+        // The loaded local of a plain local load.
+        let loadedLocal (value: MirValue) =
+            match place typeDefinitions [] value with
+            | Some loaded when loaded.Projections.IsEmpty && value.Kind = MirLoadLocal loaded.Root -> Some loaded.Root
+            | Some _
+            | None -> None
+
+        // The element type of a mutable view or span token.
+        let tokenElement (token: MirValue) =
+            Map.tryFind token.Type typeDefinitions
+            |> Option.bind (fun definition ->
+                match definition.Kind with
+                | MirMutView element
+                | MirMutableSpan element -> Some element
+                | MirStruct
+                | MirViewStruct
+                | MirEnum
+                | MirFlagsEnum
+                | MirUnion
+                | MirFailureSet _
+                | MirTuple _
+                | MirOpaque _
+                | MirErasedInterface _
+                | MirBox _
+                | MirView _
+                | MirSpan _
+                | MirList _
+                | MirSmallList _
+                | MirSmallListIterator _
+                | MirOwnedArray _
+                | MirShared _
+                | MirWeak _
+                | MirAtomic _
+                | MirRawPointer _
+                | MirCFunctionPointer _
+                | MirCallable _ -> None)
+
+        let opaqueType typeId =
+            typeId = context.Builtins.Allocator || typeId = context.Builtins.StringView
+
+        let unknownReference =
+            mayHoldUnknownReference typeDefinitions context.Boundary.FixedArrays context.TypeParameters opaqueType
+
+        // Whether a token over `element` may have been made in this body from storage of another
+        // type: its provenance involves a value that may hold a raw or C function pointer, a
+        // callable or an opaque value; a foreign, callable, interface or unresolved call; a call
+        // with an argument that cannot reach `element` (a call that may change the element
+        // type, as an unsafe reinterpretation does); or a view whose definition is unknown,
+        // incoming or mutated (BP-R238c). Such a token may view any storage as `element`.
+        let rawOrigin element point (token: MirValue) =
+            let seen = HashSet(HashIdentity.Structural)
+            let storesReaching = storesReaching context
+
+            let reachesElement (argument: MirValue) =
+                let scalar =
+                    not (Map.containsKey argument.Type typeDefinitions)
+                    && not (Map.containsKey argument.Type context.Boundary.FixedArrays)
+                    && not (Set.contains argument.Type context.TypeParameters)
+
+                scalar
+                || mayOwnTypeWith
+                    true
+                    typeDefinitions
+                    context.Boundary.FixedArrays
+                    context.TypeParameters
+                    opaqueType
+                    element
+                    argument.Type
+
+            let rec raw at (value: MirValue) =
+                let value =
+                    checkedPredecessorValue graph.BlocksById value |> Option.defaultValue value
+
+                values value
+                |> List.exists (fun part ->
+                    unknownReference part.Type
+                    || (match BorrowForms.call part with
+                        | ValueCall.DirectCall(target, arguments) ->
+                            Map.tryFind target context.Boundary.Calls.Imports
+                            |> Option.exists (fun callee -> callee.Ffi.IsSome)
+                            || not (List.forall reachesElement arguments)
+                        | ValueCall.ScopeCall(_, arguments) -> not (List.forall reachesElement arguments)
+                        | ValueCall.InvokedCall _
+                        | ValueCall.CallableCall _
+                        | ValueCall.InterfaceCall _ -> true
+                        | ValueCall.NotACall -> false)
+                    || (match loadedLocal part, at with
+                        // A loaded value that can carry no view (an owner, a scalar) contributes
+                        // no view to the token; one that can is followed.
+                        | Some _, _ when
+                            not (canCarryView context part.Type || context.CallableTypes.Contains part.Type)
+                            ->
+                            false
+                        | Some loaded, Some point ->
+                            seen.Add((point, loaded))
+                            && (let definitions, unknown, incoming, mutations, _ =
+                                    storesReaching graph point loaded []
+
+                                unknown
+                                || incoming
+                                || not mutations.IsEmpty
+                                || definitions
+                                   |> List.exists (fun (definitionPoint, initializer, _) ->
+                                       raw (Some definitionPoint) initializer))
+                        | Some _, None -> true
+                        | None, _ -> false))
+
+            raw (Some point) token
+
+        // A direct token of a known, pointer-free provenance whose element type the local's
+        // type cannot own writes no storage of the local (mayOwnType, BP-R238c). It applies only
+        // where the token's element storage is not resolved (`reaches`' fail-closed branch).
+        let ownsElement point (token: MirValue) =
+            match tokenElement token, Map.tryFind local graph.LocalTypes with
+            | Some element, Some localType ->
+                mayOwnType
+                    typeDefinitions
+                    context.Boundary.FixedArrays
+                    context.TypeParameters
+                    opaqueType
+                    element
+                    localType
+                || rawOrigin element point token
+            | Some _, None
+            | None, _ -> true
+
+        ownsElement point token
+
     // One pass of a local's derived-write join (recoverDerivedWrites): each joined input, at
     // its own point, is pushed into a nested recovery of the query, whose origins land on the
     // requesting recovery's whole carrier. The nested walk starts without the requester's
@@ -3166,6 +3333,11 @@ module internal BorrowRecovery =
         match recovery.DerivedJoins.Inputs.TryGetValue key with
         | true, inputs -> inputs
         | false, _ ->
+            chargeJoinWork
+                recovery.Facts
+                (graph.FunctionBody.Blocks
+                 |> List.sumBy (fun block -> block.Instructions.Length + 1))
+
             let inputs = scanDerivedWriteInputs recovery local
             recovery.DerivedJoins.Inputs[key] <- inputs
             inputs
@@ -3184,94 +3356,6 @@ module internal BorrowRecovery =
             // Whether a token may write this local's storage: unless its element storage resolves
             // to another storage-owning local, it may (fail closed). A storage named through a view
             // (`a[0]` through `a: MutView[[T; N]]`) may be this local's, so a view root reaches.
-            let opaqueType typeId =
-                typeId = context.Builtins.Allocator || typeId = context.Builtins.StringView
-
-            let unknownReference =
-                mayHoldUnknownReference typeDefinitions context.Boundary.FixedArrays context.TypeParameters opaqueType
-
-            // Whether a token over `element` may have been made in this body from storage of another
-            // type: its provenance involves a value that may hold a raw or C function pointer, a
-            // callable or an opaque value; a foreign, callable, interface or unresolved call; a call
-            // with an argument that cannot reach `element` (a call that may change the element
-            // type, as an unsafe reinterpretation does); or a view whose definition is unknown,
-            // incoming or mutated (BP-R238c). Such a token may view any storage as `element`.
-            let rawOrigin element point (token: MirValue) =
-                let seen = HashSet(HashIdentity.Structural)
-                let storesReaching = storesReaching context
-
-                let reachesElement (argument: MirValue) =
-                    let scalar =
-                        not (Map.containsKey argument.Type typeDefinitions)
-                        && not (Map.containsKey argument.Type context.Boundary.FixedArrays)
-                        && not (Set.contains argument.Type context.TypeParameters)
-
-                    scalar
-                    || mayOwnTypeWith
-                        true
-                        typeDefinitions
-                        context.Boundary.FixedArrays
-                        context.TypeParameters
-                        opaqueType
-                        element
-                        argument.Type
-
-                let rec raw at (value: MirValue) =
-                    let value =
-                        checkedPredecessorValue graph.BlocksById value |> Option.defaultValue value
-
-                    values value
-                    |> List.exists (fun part ->
-                        unknownReference part.Type
-                        || (match BorrowForms.call part with
-                            | ValueCall.DirectCall(target, arguments) ->
-                                Map.tryFind target context.Boundary.Calls.Imports
-                                |> Option.exists (fun callee -> callee.Ffi.IsSome)
-                                || not (List.forall reachesElement arguments)
-                            | ValueCall.ScopeCall(_, arguments) -> not (List.forall reachesElement arguments)
-                            | ValueCall.InvokedCall _
-                            | ValueCall.CallableCall _
-                            | ValueCall.InterfaceCall _ -> true
-                            | ValueCall.NotACall -> false)
-                        || (match part.Kind, at with
-                            // A loaded value that can carry no view (an owner, a scalar) contributes
-                            // no view to the token; one that can is followed.
-                            | MirLoadLocal _, _ when
-                                not (canCarryView context part.Type || context.CallableTypes.Contains part.Type)
-                                ->
-                                false
-                            | MirLoadLocal loaded, Some point ->
-                                seen.Add((point, loaded))
-                                && (let definitions, unknown, incoming, mutations, _ =
-                                        storesReaching graph point loaded []
-
-                                    unknown
-                                    || incoming
-                                    || not mutations.IsEmpty
-                                    || definitions
-                                       |> List.exists (fun (definitionPoint, initializer, _) ->
-                                           raw (Some definitionPoint) initializer))
-                            | MirLoadLocal _, None -> true
-                            | _ -> false))
-
-                raw (Some point) token
-
-            // A direct token of a known, pointer-free provenance whose element type the local's
-            // type cannot own writes no storage of the local (mayOwnType, BP-R238c). It applies only
-            // where the token's element storage is not resolved (`reaches`' fail-closed branch).
-            let ownsElement point (token: MirValue) =
-                match Map.tryFind token.Type typeDefinitions, Map.tryFind local graph.LocalTypes with
-                | Some { Kind = MirMutView element | MirMutableSpan element }, Some localType ->
-                    mayOwnType
-                        typeDefinitions
-                        context.Boundary.FixedArrays
-                        context.TypeParameters
-                        opaqueType
-                        element
-                        localType
-                    || rawOrigin element point token
-                | _ -> true
-
             let reaches point (token: MirValue) =
                 if not (MirParameterPassing.writeToken typeDefinitions token.Type) then
                     true
@@ -3282,7 +3366,7 @@ module internal BorrowRecovery =
                         |> List.exists (fun (storage, _) ->
                             place typeDefinitions [] storage
                             |> Option.forall (fun stored -> stored.Root = local || viewLocal stored.Root))
-                    | None -> ownsElement point token
+                    | None -> tokenMayWriteLocal recovery local point token
 
             let push point (value: MirValue) = inputs.Add(point, value)
 

@@ -50,8 +50,16 @@ type BorrowRelationNativeTests() =
 
             if clock.Elapsed > bound then
                 exceeded <- Some $"{bound.TotalSeconds} seconds"
-            elif child.PrivateMemorySize64 > memoryBound then
-                exceeded <- Some $"{child.PrivateMemorySize64} bytes"
+            else
+                // The child may exit between the wait and this read.
+                let memory =
+                    try
+                        child.PrivateMemorySize64
+                    with :? InvalidOperationException ->
+                        0L
+
+                if memory > memoryBound then
+                    exceeded <- Some $"{memory} bytes"
 
         match exceeded with
         | Some limit ->
@@ -4608,13 +4616,14 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }
     // transfer starts one, so its body scan and walk repeated at every nesting level: fifteen
     // field stores through one token took over 300 s (main 7.4 s) and ten closures capturing
     // the token over 300 s, at 0.12 GB, below the memory bound. The join is now taken once per
-    // query. Each row is bounded well under a minute; the storage-backed form runs 42 and the
-    // temp-backed form is rejected at the scratch block's end.
+    // query (and the function's joins are bounded by a located capacity refusal, below). Each row
+    // is bounded well under a minute in both verification modes; the storage-backed form runs 42
+    // and the temp-backed form is rejected at the scratch block's end.
     [<Theory; Trait("Category", "BorrowCore"); Trait("Category", "Native"); Trait("Category", "MemorySafety")>]
     [<InlineData("stores", 15, "storage")>]
     [<InlineData("stores", 15, "temp")>]
-    [<InlineData("closures", 10, "storage")>]
-    [<InlineData("closures", 10, "temp")>]
+    [<InlineData("closures", 8, "storage")>]
+    [<InlineData("closures", 8, "temp")>]
     member _.``derived-write joins stay bounded as writes through one token grow``
         (form: string, count: int, written: string)
         =
