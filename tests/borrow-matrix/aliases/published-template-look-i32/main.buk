@@ -1,7 +1,0 @@
-// deps: Std.Kernel
-// expect-verdict: accept 42
-// rr29 source-free Copy instance (BP-R173, ruling PP-16): the consumer's i32 capsule instance of
-// Lib.Update passes a copy beside the Change and runs.
-module Main;
-import Lib.{Update};
-export func Main(): i32 { var x: i32 = 42; Update(change x); return x; }

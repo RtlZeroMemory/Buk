@@ -895,6 +895,10 @@ module internal MirSourceDiagnostics =
                            "; compute the transient access in an earlier statement so it ends before this call"
                        else
                            "")
+                    + (if advice.CopyLookParameter then
+                           "; a Copy bound on the conflicting Look parameter's type lets that argument be read into a copy"
+                       else
+                           "")
                     + (if advice.WholeRootCapture then
                            "; the closure captures the whole root, including the place used by the other argument; capture a separate field value before the call"
                        else

@@ -2066,6 +2066,7 @@ type ContractMismatchWitness =
 
 type ArgumentConflictAdvice =
     { HoistTransient: bool
+      CopyLookParameter: bool
       WholeRootCapture: bool }
 
 /// Where a value that keeps an allocation's backing is stored or taken (AllocationBackingEscape).

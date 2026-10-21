@@ -595,8 +595,7 @@ module internal HirOwnershipVerification =
         // HIR027's argument rule runs only on imported executable-capsule HIR, which this
         // package's binder did not produce: a partial firewall over the lent facts (write
         // tokens by Look exclusive, OD2b; a Copy Look a Copy read, since HIR does not know
-        // whether the callee lends it; a Look of an unbounded type parameter left to MIR,
-        // decision ARG-TPARAM-DEFER1). A conflict is an invalid imported fact and fails
+        // whether the callee lends it). A conflict is an invalid imported fact and fails
         // closed (owner decision 9). Source HIR is left to MIR, whose BorrowArguments
         // reports the same rule, ArgumentAuthority, with every fact as a located SEM125.
         let capsuleBody = bodyFacts.CapsuleBody
@@ -641,10 +640,6 @@ module internal HirOwnershipVerification =
                 |> List.indexed
                 |> List.choose (fun (index, argument) ->
                     match argument.Kind with
-                    // A Look of an unbounded type parameter is deferred to MIR's check of each
-                    // materialized instance at the consumer (BP-R173, ruling PP-16): a Copy
-                    // instance passes a copy, any other is SEM125 there.
-                    | HirPass(_, Look, _, _, passed) when unboundTypeParameter context passed.Type -> None
                     | HirPass(_, mode, retires, _, passed) ->
                         rootPlace passed
                         |> Option.map (fun place ->
