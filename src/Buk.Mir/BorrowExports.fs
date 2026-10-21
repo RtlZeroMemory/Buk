@@ -1003,7 +1003,10 @@ module internal BorrowExports =
     let private backedByLocal (context: ExportContext) graph at (source: MirValue) : LocalId option option =
         let work = ref 0
         let function' = context.Recovery.Function
-        let elementAddresses = elementAddressLocals context.Origins.Blocks function'
+
+        let elementAddresses =
+            elementAddressLocals context.Origins.Boundary.Calls.Definitions context.Origins.Blocks function'
+
         scanLocalBacking context graph at work elementAddresses Set.empty source
 
     // The SEM351 witness of a borrowed value that leaves by `destination`: the root of its first

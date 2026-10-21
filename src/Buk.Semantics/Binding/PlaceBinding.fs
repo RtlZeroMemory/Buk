@@ -113,6 +113,40 @@ module internal PlaceBinding =
           Type = payload
           Origin = value.Origin }
 
+    // A Look operand that reads a Copy element of a fixed array rooted at a local, or a field
+    // chain of one (`arr[i].L`, `arr[i].M[j].L`), as the element's place: each such index
+    // reads through `View[element]`, the form `bindPlace false` gives the in-place
+    // `arr[i].L.A.AsSpan()`. A lent Look argument then borrows the array's storage, as the
+    // non-indexed `b.L` borrows `b` (ownership.md: no hidden copy backs a returned borrow);
+    // an argument that is not lent still reads its value by ordinary Copy sequencing. The
+    // caller reads a whole-element view back to its payload. Every other operand is None.
+    let rec lookElementPlace
+        (isCopy: TypeId -> bool)
+        (isFixedArray: TypeId -> bool)
+        (view: TypeId -> TypeId)
+        (value: BoundExpression)
+        =
+        match value.Kind with
+        | BoundField(receiver, field) when isCopy value.Type ->
+            lookElementPlace isCopy isFixedArray view receiver
+            |> Option.map (fun receiver ->
+                { value with
+                    Kind = BoundField(receiver, field) })
+        | BoundBinary(receiver, BoundFixedArrayIndex, index) when
+            isCopy value.Type
+            && isFixedArray receiver.Type
+            && (BoundFlow.placeRoot receiver).IsSome
+            ->
+            let receiver =
+                lookElementPlace isCopy isFixedArray view receiver
+                |> Option.defaultValue receiver
+
+            Some
+                { value with
+                    Kind = BoundBinary(receiver, BoundFixedArrayIndex, index)
+                    Type = view value.Type }
+        | _ -> None
+
     // The local a place is rooted at through field steps. Every other form names no local.
     let rec fieldPlaceRoot (place: BoundExpression) =
         match place.Kind with

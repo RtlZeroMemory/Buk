@@ -2419,52 +2419,52 @@ module internal MirRelationInference =
         // place as the view's operand, or held in an element-address local for a nested
         // index) and a field of one (`a[1].Z`) live in the array's storage, and an array is
         // one borrowed path (publicPath), so a view of either borrows the array's place.
-        let elementAddressLocals = elementAddressLocals blocks function'
+        let elementAddressLocals = elementAddressLocals typeDefinitions blocks function'
+
+        let rec elementStorage (value: MirValue) =
+            match (checkedPredecessorValue blocks value |> Option.defaultValue value).Kind with
+            | MirBinary(array, MirFixedArrayIndex, _) -> Some(elementStorage array |> Option.defaultValue array)
+            | MirField(receiver, _)
+            | MirUnary(MirViewRead, receiver) -> elementStorage receiver
+            | MirLoadLocal local -> Map.tryFind local elementAddressLocals |> Option.bind elementStorage
+            // Every other form names no element: the view borrows its operand's own place.
+            | MirUnary _
+            | MirBinary _
+            | MirConstantParameter _
+            | MirScalarConstantRecipe _
+            | MirInt32Constant _
+            | MirFloatConstant _
+            | MirInt64Constant _
+            | MirUnsignedConstant _
+            | MirStringConstant _
+            | MirBooleanConstant _
+            | MirUnitConstant
+            | MirFunctionAddress _
+            | MirInterfaceMethodAddress _
+            | MirTransfer _
+            | MirPass _
+            | MirCall _
+            | MirCallableCall _
+            | MirClosedThunk _
+            | MirInterfaceCall _
+            | MirOpaquePack _
+            | MirErasedPack _
+            | MirAtomicOperation _
+            | MirIntegerNamed _
+            | MirFloatOperation _
+            | MirStructuredCallbackScope _
+            | MirProduct _
+            | MirFixedArrayValue _
+            | MirFixedArrayRepeat _
+            | MirSumCase _
+            | MirCaseTest _
+            | MirCasePayload _
+            | MirInvokeSuccess _
+            | MirInvokeFailure _
+            | MirAwait _
+            | MirScratchAllocator _ -> None
 
         let placeLoan (at: PointId option) operation (source: MirValue) viewTarget =
-            let rec elementStorage (value: MirValue) =
-                match (checkedPredecessorValue blocks value |> Option.defaultValue value).Kind with
-                | MirBinary(array, MirFixedArrayIndex, _) -> Some(elementStorage array |> Option.defaultValue array)
-                | MirField(receiver, _)
-                | MirUnary(MirViewRead, receiver) -> elementStorage receiver
-                | MirLoadLocal local -> Map.tryFind local elementAddressLocals |> Option.bind elementStorage
-                // Every other form names no element: the view borrows its operand's own place.
-                | MirUnary _
-                | MirBinary _
-                | MirConstantParameter _
-                | MirScalarConstantRecipe _
-                | MirInt32Constant _
-                | MirFloatConstant _
-                | MirInt64Constant _
-                | MirUnsignedConstant _
-                | MirStringConstant _
-                | MirBooleanConstant _
-                | MirUnitConstant
-                | MirFunctionAddress _
-                | MirInterfaceMethodAddress _
-                | MirTransfer _
-                | MirPass _
-                | MirCall _
-                | MirCallableCall _
-                | MirClosedThunk _
-                | MirInterfaceCall _
-                | MirOpaquePack _
-                | MirErasedPack _
-                | MirAtomicOperation _
-                | MirIntegerNamed _
-                | MirFloatOperation _
-                | MirStructuredCallbackScope _
-                | MirProduct _
-                | MirFixedArrayValue _
-                | MirFixedArrayRepeat _
-                | MirSumCase _
-                | MirCaseTest _
-                | MirCasePayload _
-                | MirInvokeSuccess _
-                | MirInvokeFailure _
-                | MirAwait _
-                | MirScratchAllocator _ -> None
-
             let source = elementStorage source |> Option.defaultValue source
 
             match at, place [] source with
@@ -2830,7 +2830,7 @@ module internal MirRelationInference =
                     | _ -> None)
 
             candidate
-            |> Option.bind (fun argument ->
+            |> Option.bind (fun (argument: MirValue) ->
                 // A Take carries the supplied value's dependencies; a lending
                 // source names the argument itself, including allocator inputs.
                 let read =
@@ -2838,6 +2838,34 @@ module internal MirRelationInference =
                         factsAt at
                     else
                         sourceFactsAt at
+
+                // A lent place read through an element view (`Items(arr[i].L)` lends the indexed
+                // element's view) borrows the array's place, as placeLoan reads the in-place
+                // `arr[i].L.A.AsSpan()`: an array is one borrowed path.
+                let rec viewedElement (value: MirValue) =
+                    match value.Kind with
+                    | MirField(receiver, _)
+                    | MirUnary(MirViewRead, receiver) -> viewedElement receiver
+                    | MirLoadLocal _
+                    | MirInvokeSuccess _
+                    | MirBinary(_, MirFixedArrayIndex, _) when
+                        (match Map.tryFind value.Type typeDefinitions |> Option.map _.Kind with
+                         | Some(MirView _) -> true
+                         | _ -> false)
+                        ->
+                        elementStorage value
+                    | _ -> None
+
+                let argument =
+                    match kind, argument.Kind with
+                    | TransferOrigin, _ -> argument
+                    | _, MirPass(index, mode, retires, disarm, passed) ->
+                        match viewedElement passed with
+                        | Some array ->
+                            { argument with
+                                Kind = MirPass(index, mode, retires, disarm, array) }
+                        | None -> argument
+                    | _ -> argument
 
                 read { Root = ResultRoot; Path = [] } argument
                 |> Option.map (fun values ->

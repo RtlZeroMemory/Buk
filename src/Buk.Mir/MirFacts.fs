@@ -2066,8 +2066,14 @@ module internal MirFacts =
     // The immutable locals that hold an element address: lowering a nested index
     // (`a[1][j]`) initializes one with the inner element's address and indexes through it.
     // A place rooted at one names the viewed array's storage, not the local's own, so the
-    // relation inference and the export scan read through it to its initializer.
-    let elementAddressLocals (blocks: Map<BlockId, MirBlock>) (function': MirFunction) =
+    // relation inference and the export scan read through it to its initializer. Only an
+    // element view (a View or MutView result of the index) is an address: a Copy element
+    // read (`let b = a[i]`) is a copy in the local's own storage, which a view of it borrows.
+    let elementAddressLocals
+        (typeDefinitions: Map<TypeId, MirTypeDefinition>)
+        (blocks: Map<BlockId, MirBlock>)
+        (function': MirFunction)
+        =
         let instructions = function'.Blocks |> List.collect _.Instructions
 
         let immutable =
@@ -2122,11 +2128,17 @@ module internal MirFacts =
             | MirAwait _
             | MirScratchAllocator _ -> false
 
+        let elementView (value: MirValue) =
+            match Map.tryFind value.Type typeDefinitions |> Option.map _.Kind with
+            | Some(MirView _ | MirMutView _) -> true
+            | _ -> false
+
         instructions
         |> List.choose MirInstruction.wholeDefinition
         |> List.filter (fun (local, value) ->
             Map.tryFind local writes = Some 1
             && immutable.Contains local
+            && elementView value
             && elementAddress value)
         |> Map.ofList
 

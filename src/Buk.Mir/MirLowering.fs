@@ -879,6 +879,10 @@ module internal MirLowering =
                 |> Seq.tryFind iterationScopes.Contains
                 |> Option.iter (fun frame -> frame.Add local)
 
+        // The checked element views of fixed-array indexes a Look pass reads through
+        // (`arr[i].L`): a place read through one is the element's place in the array.
+        let elementViews = HashSet<MirValue>()
+
         let endStatement origin (block: BlockDraft option) =
             let frame = popScope ()
             block |> Option.iter (fun block -> endLocals origin block frame)
@@ -2099,6 +2103,9 @@ module internal MirLowering =
             let rec addressable (value: MirValue) =
                 match value.Kind with
                 | MirLoadLocal _ -> true
+                // A read through an indexed element's view is that element's place.
+                | MirUnary(MirViewRead, ({ Kind = MirInvokeSuccess _ | MirBinary _ } as view))
+                | MirField(({ Kind = MirInvokeSuccess _ | MirBinary _ } as view), _) -> elementViews.Contains view
                 | MirField(receiver, _)
                 | MirCasePayload(receiver, _, _, _) -> addressable receiver
                 | _ -> false
@@ -2157,7 +2164,7 @@ module internal MirLowering =
                                         { Kind = MirLoadLocal local
                                           Type = passed.Type }
                                     ) }
-                        | MirPass(index, Look, false, None, passed) when stores ->
+                        | MirPass(index, Look, false, None, passed) when stores && not (addressable passed) ->
                             // An unchanged operand keeps its identity: its source point and the
                             // argument facts are keyed by the value itself.
                             match materializeObservedTemporary false expression.Origin block passed with
@@ -2716,6 +2723,25 @@ module internal MirLowering =
                                       Type = address.Type }
                                 ) }
                     | _ -> passed
+
+                // A Look pass of an indexed element place (`arr[i]`, `arr[i].L`, which the
+                // binder reads through the element view) names the element's place, as
+                // the in-place `arr[i].L.A.AsSpan()` does: its element view is recorded,
+                // so `lowerOperands` lends that place instead of a copy. `place` is the
+                // HIR the value lowered from: only a fixed-array index's view counts.
+                let rec elementPlace (place: HirExpression) (value: MirValue) =
+                    match place.Kind, value.Kind with
+                    | HirField(placeReceiver, _), MirField(receiver, _)
+                    | HirUnary(HirViewRead, placeReceiver), MirUnary(MirViewRead, receiver) ->
+                        elementPlace placeReceiver receiver
+                    | HirBinary(_, HirFixedArrayIndex, _), (MirInvokeSuccess _ | MirBinary(_, MirFixedArrayIndex, _)) when
+                        isBorrowingView value.Type
+                        ->
+                        elementViews.Add value |> ignore
+                    | _ -> ()
+
+                if mode = Look then
+                    elementPlace source passed
 
                 // These HIR expressions move their result into a designated MIR local.
                 // Take must retire that fresh owner, without changing source-local authority.

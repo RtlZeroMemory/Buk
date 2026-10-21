@@ -761,7 +761,42 @@ module internal BorrowCalls =
         let snapshots = context.Snapshots
         let typeDefinitions = context.Boundary.Calls.Definitions
         let immutableInitializers = context.Initializers
-        let place = place typeDefinitions
+        // A lent element of a fixed array (`Items(arr[i].L)`, read through its checked
+        // element view) names its place in the array, as an access to it does. Its index
+        // is not evaluated here (BorrowAffine follows), so it covers the whole array. A
+        // nested index (`arr[i].M[j].L`) reads the outer element view from the immutable
+        // local lowering holds it in, which names that element, not storage of its own.
+        let elementView (value: MirValue) =
+            match (checkedPredecessorValue blocks value |> Option.defaultValue value).Kind with
+            | MirBinary(_, MirFixedArrayIndex, _) ->
+                match Map.tryFind value.Type typeDefinitions with
+                | Some { Kind = MirView _ } -> true
+                | _ -> false
+            | _ -> false
+
+        let rec throughElementLocals (value: MirValue) =
+            match value.Kind with
+            | MirField(receiver, field) ->
+                { value with
+                    Kind = MirField(throughElementLocals receiver, field) }
+            | MirLoadLocal local ->
+                match Map.tryFind local immutableInitializers with
+                | Some initializer when elementView initializer -> initializer
+                | _ -> value
+            | _ -> value
+
+        let rec element projections (value: MirValue) =
+            match (checkedPredecessorValue blocks value |> Option.defaultValue value).Kind with
+            | MirBinary(operand, MirFixedArrayIndex, index) ->
+                placeWith
+                    element
+                    typeDefinitions
+                    (elementProjection (fun _ -> None) index :: projections)
+                    (throughElementLocals operand)
+            | _ -> argumentElementPlace typeDefinitions blocks (fun _ -> None) projections value
+
+        let place projections value =
+            placeWith element typeDefinitions projections (throughElementLocals value)
 
         let appendPath typeId names place' =
             appendProjections typeDefinitions typeId names place'.Projections
