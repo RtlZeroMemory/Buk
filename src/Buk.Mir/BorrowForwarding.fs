@@ -1915,6 +1915,14 @@ module internal BorrowForwarding =
     and private storesBorrowedResult (check: RetentionCheck) visited target throughToken destination pointId value =
         let context = check.Context
 
+        // A call result passed straight on (`l.AddReserved(ItemsB(b))`, a container
+        // mutator's or a call's retained argument) is that result (BP-R256), as the same
+        // result held in a local and passed from there is.
+        let value =
+            match BorrowForms.passing value with
+            | ValuePassing.PassedArgument(value = passed) -> passed
+            | ValuePassing.NoPassingForm -> value
+
         // A backed result is a transfer or an allocation's backing: the recovery follows
         // the first, storesLocalAllocation checks the second.
         match resolvedCall context.Origins value with

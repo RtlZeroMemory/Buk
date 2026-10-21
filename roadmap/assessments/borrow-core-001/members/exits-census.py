@@ -449,6 +449,28 @@ BP_R160_ROWS = [
      'each store of any field path through a local that may hold a token, and the other inputs of each call (read by its '
      'form, resolved or not) or closure given a token; only a direct token whose element storage resolves to another '
      'place is excluded.'),
+    ('soundness/nested-call-argument-retention-escape',
+     ['tests/corpus/fail/borrow-core/bp-r256-nested-call-arg-escape-local.buk',
+      'tests/corpus/fail/borrow-core/bp-r256-nested-call-arg-escape-local-array-index.buk',
+      'tests/corpus/fail/borrow-core/bp-r256-nested-call-arg-escape-look-param-index.buk',
+      'tests/corpus/fail/borrow-core/bp-r256-nested-call-arg-escape-non-indexed.buk',
+      'tests/corpus/fail/borrow-core/bp-r256-nested-call-arg-escape-look-param.buk',
+      'tests/corpus/fail/borrow-core/bp-r256-nested-call-arg-escape-callable.buk',
+      'tests/corpus/run/borrow-core/bp-r256-nested-call-arg-caller-span-valid.buk',
+      'tests/corpus/run/borrow-core/bp-r256-nested-call-arg-own-frame-valid.buk',
+      'tests/corpus/run/borrow-core/bp-r256-nested-call-arg-generic-put-caller-span-valid.buk'],
+     'BP-R256 (rev-places-s3 r2, "Defect outside this surface"): a borrowing call result passed directly as the '
+     "argument of a Change receiver's retaining method (`l.AddReserved(Id(b.AsSpan()))`, `l.AddReserved(ItemsB(b))`, "
+     "`ItemsB(loc[i])`, `ItemsB(arr[i])`, a Look struct parameter, a closure result) escaped the callee's frame: accepted "
+     'on main 6560eba58 in Production and shadow-assert, native and oracle build exit 7 after a stack Clobber; the `let` '
+     'form and the in-place `.AsSpan()` argument were SEM351.',
+     'A value a call retains into a Change input keeps what it borrows past the call; a borrowing call result keeps '
+     'what the call borrows, whether it is held in a local first or passed on directly (G2c3, BP-R256).',
+     'BorrowForwarding.storesBorrowedResult resolved the stored value as a call (BorrowCalls.resolvedCall), but a '
+     "retention's value is the retained argument under its passing form (`MirPass(Take, ItemsB(b))`), which resolves "
+     "to no call, so the result's borrowed sources were never checked; a local-held result is caught by its carried "
+     'loan instead. Repair: storesBorrowedResult reads the stored value through its passing form, so the direct form '
+     'takes the same check as every other stored call result.'),
 ]
 for row_id, refs, history, contract, reason in BP_R160_ROWS:
     if row_id in existing:
