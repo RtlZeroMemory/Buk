@@ -81,7 +81,7 @@ module internal PrimitiveParity =
             sprintf
                 "PackageDiagnostics %A
 %A"
-                [ for source in sources -> source.Content.FileId, source.Content.Hash ]
+                [ for source in sources -> Text.fileId source.Content, Text.hash source.Content ]
                 diagnostics
         | other -> sprintf "%A" other
 
