@@ -791,7 +791,7 @@ module internal BorrowForwarding =
             |> Seq.filter (fun (issue, _) -> carrierGuardIds.Contains issue.Loan)
             |> Seq.toList
 
-        let forwardedNextLoan, forwardingProblem =
+        let forwardedNextLoan, forwardingProblem, backingNotKept =
             expandLoanSources
                 (borrowsSlot context)
                 (placeType context >> Option.isSome)
@@ -808,6 +808,22 @@ module internal BorrowForwarding =
 
         state.NextLoan <- forwardedNextLoan
         RecoveryProblem.set recoveryProblem forwardingProblem
+
+        // BP-R232: a reborrow that cannot keep its referent's backing is rejected at that
+        // reborrow as the escape it may be, instead of an internal error (never an acceptance).
+        match backingNotKept, forwardingProblem with
+        | Some(point, carrier, upstream), Some problem ->
+            RecoveryProblem.setRule
+                recoveryProblem
+                { BorrowRecoveryFacts.violation
+                      context.Recovery
+                      (BorrowedResultEscape
+                          { Value = Some carrier
+                            Destination = EscapesUnnamed })
+                      (BorrowRecoveryFacts.locationOf context.Recovery point) with
+                    SourceLocal = Some upstream }
+                problem
+        | _ -> ()
 
         resourceStableArrays ()
 
