@@ -2,7 +2,7 @@
 
 Run from the worktree root:
 
-    python roadmap/assessments/borrow-closeout-001/closeout-a-census.py <base>
+    python roadmap/assessments/borrow-closeout-001/closeout-a-census.py <base> [<row id>,<row id>...]
 
 <base> is the commit CLOSEOUT-A branched from (or the FINAL-INT head it merged); every census-pinned file this
 branch changed since it is re-pinned. Idempotent: rows that exist are updated, rows another branch has not
@@ -153,6 +153,13 @@ def sha(path):
     with open(path, 'rb') as handle:
         return hashlib.sha256(handle.read()).hexdigest()
 
+
+# An optional second argument names the rows to process (comma-separated): a rerun on a tree that integrated
+# newer adjudications of the other rows leaves those rows as they are.
+if len(sys.argv) > 2:
+    only = set(sys.argv[2].split(','))
+    CLOSED = {key: value for key, value in CLOSED.items() if key in only}
+    ROUTED = {key: value for key, value in ROUTED.items() if key in only}
 
 with open(CENSUS, encoding='utf-8') as handle:
     census = json.load(handle)

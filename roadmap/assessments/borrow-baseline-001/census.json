@@ -34006,13 +34006,13 @@
       "owner": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
       "mechanism": {
         "verdict": "NEW",
-        "reason": "Decision FR1 (ratified, BP-R184): the typed failure payload is the second exit value with its own relation facts (FailureRelation of an Owned, SharedBorrow, ExclusiveBorrow or BackedBy atom). Bodies infer them at their fail exits (MirRelationInference FailureExit), stated contracts spell `failure`, the export check authenticates each fail exit against them (BorrowExports), and a caller reads them for an invoke failure value (BorrowCalls.resolvedCall, BorrowRecovery.resultCall), which then carries the argument loans. The cell runs 42 natively and in an oracle build in both library modes; unsafe twins stay rejected. Flipped pins: none. Record: roadmap/assessments/borrow-precision-001/members/residuals.md. Earlier reason: Historical provenance is not a newly diagnosed case; re-derive applicable contract and owner before census adjudication.",
-        "trigger": "BORROW-PRECISION-001 RESIDUALS (Sprint 4), decision CRS1",
+        "reason": "Delivered inside the programme by decision FR1 (BP-R184, RESIDUALS): the typed failure payload is the function's second exit value with its own relation facts, so a borrowed or transferred failure payload is stated and followed by callers. Closed under BP-R221 item 3 after BP-R209 merged and the BP-R233 recheck (rev-residuals-2 r4, 97be3c294) was CLEAR. Executed on the integrated tree: the g2b3 fr03 matrix cases accepted and ok in both verification modes and both library modes (.buk/rep16/fr03-*, head 3cfb7c21d) and the FR1 corpus pins of rep16 (TRX 69748bec154a43ad91793289e8f0c741 Production, 69d0d1c305f54e30a269307c8404dca8 shadow-assert); acc42 with oracle builds in the BP-R215 snapshot. Earlier reason: Decision FR1 (ratified, BP-R184): the typed failure payload is the second exit value with its own relation facts (FailureRelation of an Owned, SharedBorrow, ExclusiveBorrow or BackedBy atom). Bodies infer them at their fail exits (MirRelationInference FailureExit), stated contracts spell `failure`, the export check authenticates each fail exit against them (BorrowExports), and a caller reads them for an invoke failure value (BorrowCalls.resolvedCall, BorrowRecovery.resultCall), which then carries the argument loans. The cell runs 42 natively and in an oracle build in both library modes; unsafe twins stay rejected. Flipped pins: none. Record: roadmap/assessments/borrow-precision-001/members/residuals.md. Earlier reason: Historical provenance is not a newly diagnosed case; re-derive applicable contract and owner before census adjudication.",
+        "trigger": "BORROW-FINAL-INTEGRATION-001 BP-R221 item 3",
         "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "contract-repair-review-pending"
+        "current-execution-in-ledger"
       ],
       "observations": [],
       "shrinkage": null,
@@ -46846,13 +46846,13 @@
       "owner": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
       "mechanism": {
         "verdict": "NEW",
-        "reason": "Decision FR1 (ratified, BP-R184): the typed failure payload is the second exit value with its own relation facts (FailureRelation of an Owned, SharedBorrow, ExclusiveBorrow or BackedBy atom). Bodies infer them at their fail exits (MirRelationInference FailureExit), stated contracts spell `failure`, the export check authenticates each fail exit against them (BorrowExports), and a caller reads them for an invoke failure value (BorrowCalls.resolvedCall, BorrowRecovery.resultCall), which then carries the argument loans. The cell runs 42 natively and in an oracle build in both library modes; unsafe twins stay rejected. Flipped pins: tests/borrow-matrix/g2b3/fr03-c04-p51-stringmap-failure-payload.buk. Record: roadmap/assessments/borrow-precision-001/members/residuals.md. Earlier reason: Historical provenance is not a newly diagnosed case; re-derive applicable contract and owner before census adjudication.",
-        "trigger": "BORROW-PRECISION-001 RESIDUALS (Sprint 4), decision CRS1",
+        "reason": "Delivered inside the programme by decision FR1 (BP-R184, RESIDUALS): the typed failure payload is the function's second exit value with its own relation facts, so a borrowed or transferred failure payload is stated and followed by callers. Closed under BP-R221 item 3 after BP-R209 merged and the BP-R233 recheck (rev-residuals-2 r4, 97be3c294) was CLEAR. Executed on the integrated tree: the g2b3 fr03 matrix cases accepted and ok in both verification modes and both library modes (.buk/rep16/fr03-*, head 3cfb7c21d) and the FR1 corpus pins of rep16 (TRX 69748bec154a43ad91793289e8f0c741 Production, 69d0d1c305f54e30a269307c8404dca8 shadow-assert); acc42 with oracle builds in the BP-R215 snapshot. Earlier reason: Decision FR1 (ratified, BP-R184): the typed failure payload is the second exit value with its own relation facts (FailureRelation of an Owned, SharedBorrow, ExclusiveBorrow or BackedBy atom). Bodies infer them at their fail exits (MirRelationInference FailureExit), stated contracts spell `failure`, the export check authenticates each fail exit against them (BorrowExports), and a caller reads them for an invoke failure value (BorrowCalls.resolvedCall, BorrowRecovery.resultCall), which then carries the argument loans. The cell runs 42 natively and in an oracle build in both library modes; unsafe twins stay rejected. Flipped pins: tests/borrow-matrix/g2b3/fr03-c04-p51-stringmap-failure-payload.buk. Record: roadmap/assessments/borrow-precision-001/members/residuals.md. Earlier reason: Historical provenance is not a newly diagnosed case; re-derive applicable contract and owner before census adjudication.",
+        "trigger": "BORROW-FINAL-INTEGRATION-001 BP-R221 item 3",
         "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "contract-repair-review-pending"
+        "current-execution-in-ledger"
       ],
       "observations": [],
       "shrinkage": null,
@@ -47103,13 +47103,13 @@
       "owner": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
       "mechanism": {
         "verdict": "NEW",
-        "reason": "Decision FR1 (ratified, BP-R184): the typed failure payload is the second exit value with its own relation facts (FailureRelation of an Owned, SharedBorrow, ExclusiveBorrow or BackedBy atom). Bodies infer them at their fail exits (MirRelationInference FailureExit), stated contracts spell `failure`, the export check authenticates each fail exit against them (BorrowExports), and a caller reads them for an invoke failure value (BorrowCalls.resolvedCall, BorrowRecovery.resultCall), which then carries the argument loans. The cell runs 42 natively and in an oracle build in both library modes; unsafe twins stay rejected. Flipped pins: tests/borrow-matrix/g2b3/fr03-failure-payload-take.buk. Record: roadmap/assessments/borrow-precision-001/members/residuals.md. Earlier reason: Historical provenance is not a newly diagnosed case; re-derive applicable contract and owner before census adjudication.",
-        "trigger": "BORROW-PRECISION-001 RESIDUALS (Sprint 4), decision CRS1",
+        "reason": "Delivered inside the programme by decision FR1 (BP-R184, RESIDUALS): the typed failure payload is the function's second exit value with its own relation facts, so a borrowed or transferred failure payload is stated and followed by callers. Closed under BP-R221 item 3 after BP-R209 merged and the BP-R233 recheck (rev-residuals-2 r4, 97be3c294) was CLEAR. Executed on the integrated tree: the g2b3 fr03 matrix cases accepted and ok in both verification modes and both library modes (.buk/rep16/fr03-*, head 3cfb7c21d) and the FR1 corpus pins of rep16 (TRX 69748bec154a43ad91793289e8f0c741 Production, 69d0d1c305f54e30a269307c8404dca8 shadow-assert); acc42 with oracle builds in the BP-R215 snapshot. Earlier reason: Decision FR1 (ratified, BP-R184): the typed failure payload is the second exit value with its own relation facts (FailureRelation of an Owned, SharedBorrow, ExclusiveBorrow or BackedBy atom). Bodies infer them at their fail exits (MirRelationInference FailureExit), stated contracts spell `failure`, the export check authenticates each fail exit against them (BorrowExports), and a caller reads them for an invoke failure value (BorrowCalls.resolvedCall, BorrowRecovery.resultCall), which then carries the argument loans. The cell runs 42 natively and in an oracle build in both library modes; unsafe twins stay rejected. Flipped pins: tests/borrow-matrix/g2b3/fr03-failure-payload-take.buk. Record: roadmap/assessments/borrow-precision-001/members/residuals.md. Earlier reason: Historical provenance is not a newly diagnosed case; re-derive applicable contract and owner before census adjudication.",
+        "trigger": "BORROW-FINAL-INTEGRATION-001 BP-R221 item 3",
         "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "contract-repair-review-pending"
+        "current-execution-in-ledger"
       ],
       "observations": [],
       "shrinkage": null,
@@ -54438,16 +54438,14 @@
       "partition": "unassigned",
       "owner": "BORROW-BASELINE-001 T1.1 / INT historical reconciliation",
       "mechanism": {
-        "verdict": "unresolved",
-        "reason": "Historical provenance is not a newly diagnosed case; re-derive applicable contract and owner before census adjudication.",
-        "trigger": "post-performance re-anchor and evidence adjudication",
+        "verdict": "NEW",
+        "reason": "Delivered inside the programme by decision FR1 (BP-R184, RESIDUALS): the typed failure payload is the function's second exit value with its own relation facts, so a borrowed or transferred failure payload is stated and followed by callers. Closed under BP-R221 item 3 after BP-R209 merged and the BP-R233 recheck (rev-residuals-2 r4, 97be3c294) was CLEAR. Executed on the integrated tree: the g2b3 fr03 matrix cases accepted and ok in both verification modes and both library modes (.buk/rep16/fr03-*, head 3cfb7c21d) and the FR1 corpus pins of rep16 (TRX 69748bec154a43ad91793289e8f0c741 Production, 69d0d1c305f54e30a269307c8404dca8 shadow-assert); acc42 with oracle builds in the BP-R215 snapshot. Earlier reason: Historical provenance is not a newly diagnosed case; re-derive applicable contract and owner before census adjudication.",
+        "trigger": "BORROW-FINAL-INTEGRATION-001 BP-R221 item 3",
         "stdImpact": "not yet adjudicated"
       },
       "status": "open",
       "openGaps": [
-        "historical-applicability",
-        "current-applicability",
-        "current-execution"
+        "current-execution-in-ledger"
       ],
       "observations": [],
       "shrinkage": null,
@@ -55629,16 +55627,14 @@
       "partition": "unassigned",
       "owner": "BORROW-BASELINE-001 T1.1 / INT historical reconciliation",
       "mechanism": {
-        "verdict": "unresolved",
-        "reason": "Historical provenance is not a newly diagnosed case; re-derive applicable contract and owner before census adjudication.",
-        "trigger": "post-performance re-anchor and evidence adjudication",
+        "verdict": "NEW",
+        "reason": "Delivered inside the programme by decision FR1 (BP-R184, RESIDUALS): the typed failure payload is the function's second exit value with its own relation facts, so a borrowed or transferred failure payload is stated and followed by callers. Closed under BP-R221 item 3 after BP-R209 merged and the BP-R233 recheck (rev-residuals-2 r4, 97be3c294) was CLEAR. Executed on the integrated tree: the g2b3 fr03 matrix cases accepted and ok in both verification modes and both library modes (.buk/rep16/fr03-*, head 3cfb7c21d) and the FR1 corpus pins of rep16 (TRX 69748bec154a43ad91793289e8f0c741 Production, 69d0d1c305f54e30a269307c8404dca8 shadow-assert); acc42 with oracle builds in the BP-R215 snapshot. Earlier reason: Historical provenance is not a newly diagnosed case; re-derive applicable contract and owner before census adjudication.",
+        "trigger": "BORROW-FINAL-INTEGRATION-001 BP-R221 item 3",
         "stdImpact": "not yet adjudicated"
       },
       "status": "open",
       "openGaps": [
-        "historical-applicability",
-        "current-applicability",
-        "current-execution"
+        "current-execution-in-ledger"
       ],
       "observations": [],
       "shrinkage": null,
@@ -62092,13 +62088,13 @@
       "owner": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
       "mechanism": {
         "verdict": "NEW",
-        "reason": "Decision FR1 (ratified, BP-R184): the typed failure payload is the second exit value with its own relation facts (FailureRelation of an Owned, SharedBorrow, ExclusiveBorrow or BackedBy atom). Bodies infer them at their fail exits (MirRelationInference FailureExit), stated contracts spell `failure`, the export check authenticates each fail exit against them (BorrowExports), and a caller reads them for an invoke failure value (BorrowCalls.resolvedCall, BorrowRecovery.resultCall), which then carries the argument loans. The cell runs 42 natively and in an oracle build in both library modes; unsafe twins stay rejected. Flipped pins: tests/borrow-matrix/g2b3/fr03-c04-p51-stringmap-failure-payload.buk. Record: roadmap/assessments/borrow-precision-001/members/residuals.md. Earlier reason: Historical provenance is not a newly diagnosed case; re-derive applicable contract and owner before census adjudication.",
-        "trigger": "BORROW-PRECISION-001 RESIDUALS (Sprint 4), decision CRS1",
+        "reason": "Delivered inside the programme by decision FR1 (BP-R184, RESIDUALS): the typed failure payload is the function's second exit value with its own relation facts, so a borrowed or transferred failure payload is stated and followed by callers. Closed under BP-R221 item 3 after BP-R209 merged and the BP-R233 recheck (rev-residuals-2 r4, 97be3c294) was CLEAR. Executed on the integrated tree: the g2b3 fr03 matrix cases accepted and ok in both verification modes and both library modes (.buk/rep16/fr03-*, head 3cfb7c21d) and the FR1 corpus pins of rep16 (TRX 69748bec154a43ad91793289e8f0c741 Production, 69d0d1c305f54e30a269307c8404dca8 shadow-assert); acc42 with oracle builds in the BP-R215 snapshot. Earlier reason: Decision FR1 (ratified, BP-R184): the typed failure payload is the second exit value with its own relation facts (FailureRelation of an Owned, SharedBorrow, ExclusiveBorrow or BackedBy atom). Bodies infer them at their fail exits (MirRelationInference FailureExit), stated contracts spell `failure`, the export check authenticates each fail exit against them (BorrowExports), and a caller reads them for an invoke failure value (BorrowCalls.resolvedCall, BorrowRecovery.resultCall), which then carries the argument loans. The cell runs 42 natively and in an oracle build in both library modes; unsafe twins stay rejected. Flipped pins: tests/borrow-matrix/g2b3/fr03-c04-p51-stringmap-failure-payload.buk. Record: roadmap/assessments/borrow-precision-001/members/residuals.md. Earlier reason: Historical provenance is not a newly diagnosed case; re-derive applicable contract and owner before census adjudication.",
+        "trigger": "BORROW-FINAL-INTEGRATION-001 BP-R221 item 3",
         "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "contract-repair-review-pending"
+        "current-execution-in-ledger"
       ],
       "observations": [],
       "shrinkage": null,
@@ -62362,13 +62358,13 @@
       "owner": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
       "mechanism": {
         "verdict": "NEW",
-        "reason": "Decision FR1 (ratified, BP-R184): the typed failure payload is the second exit value with its own relation facts (FailureRelation of an Owned, SharedBorrow, ExclusiveBorrow or BackedBy atom). Bodies infer them at their fail exits (MirRelationInference FailureExit), stated contracts spell `failure`, the export check authenticates each fail exit against them (BorrowExports), and a caller reads them for an invoke failure value (BorrowCalls.resolvedCall, BorrowRecovery.resultCall), which then carries the argument loans. The cell runs 42 natively and in an oracle build in both library modes; unsafe twins stay rejected. Flipped pins: tests/borrow-matrix/g2b3/fr03-failure-payload-take.buk. Record: roadmap/assessments/borrow-precision-001/members/residuals.md. Earlier reason: Historical provenance is not a newly diagnosed case; re-derive applicable contract and owner before census adjudication.",
-        "trigger": "BORROW-PRECISION-001 RESIDUALS (Sprint 4), decision CRS1",
+        "reason": "Delivered inside the programme by decision FR1 (BP-R184, RESIDUALS): the typed failure payload is the function's second exit value with its own relation facts, so a borrowed or transferred failure payload is stated and followed by callers. Closed under BP-R221 item 3 after BP-R209 merged and the BP-R233 recheck (rev-residuals-2 r4, 97be3c294) was CLEAR. Executed on the integrated tree: the g2b3 fr03 matrix cases accepted and ok in both verification modes and both library modes (.buk/rep16/fr03-*, head 3cfb7c21d) and the FR1 corpus pins of rep16 (TRX 69748bec154a43ad91793289e8f0c741 Production, 69d0d1c305f54e30a269307c8404dca8 shadow-assert); acc42 with oracle builds in the BP-R215 snapshot. Earlier reason: Decision FR1 (ratified, BP-R184): the typed failure payload is the second exit value with its own relation facts (FailureRelation of an Owned, SharedBorrow, ExclusiveBorrow or BackedBy atom). Bodies infer them at their fail exits (MirRelationInference FailureExit), stated contracts spell `failure`, the export check authenticates each fail exit against them (BorrowExports), and a caller reads them for an invoke failure value (BorrowCalls.resolvedCall, BorrowRecovery.resultCall), which then carries the argument loans. The cell runs 42 natively and in an oracle build in both library modes; unsafe twins stay rejected. Flipped pins: tests/borrow-matrix/g2b3/fr03-failure-payload-take.buk. Record: roadmap/assessments/borrow-precision-001/members/residuals.md. Earlier reason: Historical provenance is not a newly diagnosed case; re-derive applicable contract and owner before census adjudication.",
+        "trigger": "BORROW-FINAL-INTEGRATION-001 BP-R221 item 3",
         "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "contract-repair-review-pending"
+        "current-execution-in-ledger"
       ],
       "observations": [],
       "shrinkage": null,
@@ -70797,8 +70793,8 @@
       "owner": "BORROW-CLOSEOUT-001 CLOSEOUT-B successor (BP-R196)",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "Adjudicated by CLOSEOUT-A: BP-R196: the Instantiated reading is the right phase in kind. A scratch-backed twin (a Shared allocated in a scratch region, Retain()ed by the Map closure into a Collect result that leaves the region) is ACCEPTED by Production on main 6383be76b, the Sprint 2 candidate and FINAL-INT 9d4f8c57f (native 42, oracle build exit 125 BUK_RUNTIME_ORACLE_VIOLATION_V1) and rejected only by shadow-assert at Instantiated (SEM351 in Std.Kernel.CollectStep): probes roadmap/assessments/borrow-closeout-001/probes/p17-scratch-shared-retain-collect-{wrong-code,count-wrong-code}.buk. p17 itself (Shared in storage) is the false rejection of the same reading. Repair (ruling BP-R196 (b)): a template whose result type is open infers BackedBy(result, the sources its returned values flow from) so SemanticGeneric callers see the backing in Production. Earlier reason: Executed by CLOSEOUT-B: storesOnlyBacking (BorrowForwarding.incomingDependencies): a stored value that can hold neither a view nor a callable keeps, of the callable it was computed through, only the environment allocation backing, which the Change input retention covers (CRS1). The Map/Collect program ran in Production but failed closed with SEM351 at the CollectStep[MapIterator] instance under shadow-assert; it now runs 42 natively and in an oracle build under shadow-assert; the scratch-region twin stays SEM351. Ruling BP-R229: a Change callable parameter whose result (no view, no callable) is stored into a Change target is admitted in the callee; the caller carries the captures, so a scratch capture is SEM329 at the caller (stored-only-backing-* pair). Evidence: roadmap/assessments/borrow-closeout-001/closeout-b-evidence.md. Earlier reason: Adjudicated by CLOSEOUT-A: BP-R196: the Instantiated reading is the right phase in kind. A scratch-backed twin (a Shared allocated in a scratch region, Retain()ed by the Map closure into a Collect result that leaves the region) is ACCEPTED by Production on main 6383be76b, the Sprint 2 candidate and FINAL-INT 9d4f8c57f (native 42, oracle build exit 125 BUK_RUNTIME_ORACLE_VIOLATION_V1) and rejected only by shadow-assert at Instantiated (SEM351 in Std.Kernel.CollectStep): probes roadmap/assessments/borrow-closeout-001/probes/p17-scratch-shared-retain-collect-{wrong-code,count-wrong-code}.buk. p17 itself (Shared in storage) is the false rejection of the same reading. Repair (ruling BP-R196 (b)): a template whose result type is open infers BackedBy(result, the sources its returned values flow from) so SemanticGeneric callers see the backing in Production. Earlier reason: c33-precision p17 (OWNERSHIP w3 probes): Production accepts the map-collect captured claim and it runs 42 natively and in an oracle build; BUK_VERIFY=shadow-assert fails closed at the Instantiated phase (rule:BorrowedResultEscape, SEM351), the same on ffe430cce and on the BORROW-CORE-001 integration tree, in source-path and published-artifact modes. A Production/Instantiated disagreement, fail-closed; REPAIR inside the current contract (the BP-R137 family).",
-        "trigger": "BORROW-CLOSEOUT-001 CLOSEOUT-B successor (BP-R196)",
+        "reason": "Executed by CLOSEOUT-B: storesOnlyBacking (BorrowForwarding.incomingDependencies): a stored value that can hold neither a view nor a callable keeps, of the callable it was computed through, only the environment allocation backing, which the Change input retention covers (CRS1). The Map/Collect program ran in Production but failed closed with SEM351 at the CollectStep[MapIterator] instance under shadow-assert; it now runs 42 natively and in an oracle build under shadow-assert; the scratch-region twin stays SEM351. Ruling BP-R229: a Change callable parameter whose result (no view, no callable) is stored into a Change target is admitted in the callee; the caller carries the captures, so a scratch capture is SEM329 at the caller (stored-only-backing-* pair). Evidence: roadmap/assessments/borrow-closeout-001/closeout-b-evidence.md. Earlier reason: Adjudicated by CLOSEOUT-A: BP-R196: the Instantiated reading is the right phase in kind. A scratch-backed twin (a Shared allocated in a scratch region, Retain()ed by the Map closure into a Collect result that leaves the region) is ACCEPTED by Production on main 6383be76b, the Sprint 2 candidate and FINAL-INT 9d4f8c57f (native 42, oracle build exit 125 BUK_RUNTIME_ORACLE_VIOLATION_V1) and rejected only by shadow-assert at Instantiated (SEM351 in Std.Kernel.CollectStep): probes roadmap/assessments/borrow-closeout-001/probes/p17-scratch-shared-retain-collect-{wrong-code,count-wrong-code}.buk. p17 itself (Shared in storage) is the false rejection of the same reading. Repair (ruling BP-R196 (b)): a template whose result type is open infers BackedBy(result, the sources its returned values flow from) so SemanticGeneric callers see the backing in Production. Earlier reason: c33-precision p17 (OWNERSHIP w3 probes): Production accepts the map-collect captured claim and it runs 42 natively and in an oracle build; BUK_VERIFY=shadow-assert fails closed at the Instantiated phase (rule:BorrowedResultEscape, SEM351), the same on ffe430cce and on the BORROW-CORE-001 integration tree, in source-path and published-artifact modes. A Production/Instantiated disagreement, fail-closed; REPAIR inside the current contract (the BP-R137 family).",
+        "trigger": "BORROW-CLOSEOUT-001 CLOSEOUT-B",
         "stdImpact": "none"
       },
       "status": "open",
@@ -73364,7 +73360,10 @@
         "reason": "Integration observation (coordinator, after the BP-R233 merge); carried with BORROW-DIAG-REPORT-SPANS-001.",
         "reviewEvidence": null
       },
-      "historicalObservations": []
+      "historicalObservations": [],
+      "historicalPins": [],
+      "contractArgument": null,
+      "unsafeTwinRefs": []
     }
   ],
   "evidenceAnchors": [
