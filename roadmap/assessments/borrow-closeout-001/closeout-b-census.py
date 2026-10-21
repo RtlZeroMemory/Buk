@@ -96,15 +96,16 @@ PROBES = 'roadmap/assessments/borrow-closeout-001/probes/'
 NEW = {
     'false-rejection/source-free-undescribed-template-own-backing': (
         'false-rejection', [], [],
-        'BORROW-PRECISION-001 CLOSEOUT-B', 'REPAIR',
+        'BORROW-PRECISION-001 CLOSEOUT-B', 'NEW',
         'BP-R227 (2026-10-21): an imported template whose result is left undescribed for its applications '
         '(GatherX: Pair[I.Item] with the item of I.Next) is SEM358 at the consumer instantiation when the instance '
         'also carries a backing of its own (Buf in storage): the consumer compares the instance with the empty '
         'published contract (probe ' + PROBES + 'sf-open-element-pair-valid). The same program in one package runs 42 '
         'natively and in an oracle build.',
-        'Precision cost of the BP-R227 soundness repair (fail closed). Repair: publish the template own facts and '
-        'defer only the open-typed paths that read an unselected associated relation to the EL1 reading (the '
-        'BP-R227 backstop at the application contract assembly).'),
+        'BP-R235: NEW. A precise reading needs a contract form that publishes the template own result facts while '
+        'deferring the open-typed paths read through an unselected associated relation to each application (a mixed '
+        'described/deferred contract), which .bki cannot express today. Follow-up slice '
+        'roadmap/slices/BORROW-TEMPLATE-DEFERRED-PATHS-001.md. Fail closed meanwhile.'),
     'false-rejection/slot-box-option-open-item-sem351': (
         'false-rejection', [], [], 'BORROW-PRECISION-001 CLOSEOUT-B', 'REPAIR',
         'rev-closeout-b-r2 P3-1: a template returning Slot[I.Item] { S: Box[Option[I.Item]] } built from I.Next, its '
@@ -240,6 +241,7 @@ base_commit = subprocess.run(['git', 'rev-parse', base], capture_output=True, te
 base_tree = subprocess.run(['git', 'rev-parse', base + '^{tree}'], capture_output=True, text=True, check=True).stdout.strip()
 for key, (kind, cases, twins, owner, verdict, description, reason) in NEW.items():
     if key in rows:
+        rows[key]['mechanism'].update({'verdict': verdict, 'reason': 'Dated 2026-10-21 (BP-R226). ' + reason})
         continue
     row = {'id': key, 'sourceKey': key,
            'sourceRecord': {'sourceKey': key, 'sourcePath': EVIDENCE, 'historicalDescription': description,

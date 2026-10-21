@@ -69521,8 +69521,8 @@
       "partition": "programme-owned",
       "owner": "BORROW-PRECISION-001 CLOSEOUT-B",
       "mechanism": {
-        "verdict": "REPAIR",
-        "reason": "Dated 2026-10-21 (BP-R226). Precision cost of the BP-R227 soundness repair (fail closed). Repair: publish the template own facts and defer only the open-typed paths that read an unselected associated relation to the EL1 reading (the BP-R227 backstop at the application contract assembly).",
+        "verdict": "NEW",
+        "reason": "Dated 2026-10-21 (BP-R226). BP-R235: NEW. A precise reading needs a contract form that publishes the template own result facts while deferring the open-typed paths read through an unselected associated relation to each application (a mixed described/deferred contract), which .bki cannot express today. Follow-up slice roadmap/slices/BORROW-TEMPLATE-DEFERRED-PATHS-001.md. Fail closed meanwhile.",
         "trigger": "BORROW-CLOSEOUT-001 CLOSEOUT-B",
         "stdImpact": "none"
       },
