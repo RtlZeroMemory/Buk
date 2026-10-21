@@ -122,14 +122,20 @@ module internal MirSummaryScheduler =
     // A template's symbolic types (an associated item `I.Item` and the applications over it,
     // `Option[I.Item]`) hold whatever their substitution holds, as its type parameters do: a
     // stored item may keep an input's backing (CRS1's Collect over claim-retaining iterators).
-    // They have no definition to read.
-    let private symbolicTypes (body: UncheckedMir) typeDefinitions =
+    // They have no definition to read. A builtin Copy scalar or a fixed array argument has
+    // none either, yet is no symbolic type (BP-R254): a scalar is plain data, which no
+    // retention names (`Frontier[u8, P]`'s `u8`), and a fixed array holds what its element
+    // holds (retentionHolderTypes reads it).
+    let private symbolicTypes builtins (body: UncheckedMir) typeDefinitions (fixedArrays: Map<TypeId, MirFixedArray>) =
         body.TypeApplications
         |> List.filter (fun application -> not application.Concrete)
         |> List.collect (fun application ->
             application.TypeId
             :: (application.Arguments
-                |> List.filter (fun argument -> not (Map.containsKey argument typeDefinitions))))
+                |> List.filter (fun argument ->
+                    not (Map.containsKey argument typeDefinitions)
+                    && not (Map.containsKey argument fixedArrays)
+                    && not (BuiltinTypes.isCopyScalar builtins argument))))
         |> Set.ofList
 
     let private relationProgram builtins (body: UncheckedMir) =
@@ -254,7 +260,7 @@ module internal MirSummaryScheduler =
           FixedArrays = fixedArrays
           Catalog = catalog
           RetentionHolders =
-            symbolicTypes body typeDefinitions
+            symbolicTypes builtins body typeDefinitions fixedArrays
             |> Set.union parameters
             |> MirFacts.retentionHolderTypes ignore typeDefinitions fixedArrays
             |> Set.union catalog.RelationTypes

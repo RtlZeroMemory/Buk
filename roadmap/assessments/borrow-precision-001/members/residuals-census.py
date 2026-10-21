@@ -580,6 +580,49 @@ R252_REASON = ('REPAIR (BP-R252): an element read of a parameter\'s storage keep
 adjudicate(R252, 'REPAIR', R252_REASON, [], ['contract-repair-review-pending'], owner=TRIGGER,
            partition='programme-owned', refs=R252_REFS)
 
+# BP-R254 (2026-10-21, Weave dogfood; FINAL-INT bisect to the CRS1 merge 39704c52e): CRS1's RetentionHolders took
+# every argument of a non-concrete type application with no definition as a symbolic type, builtin Copy scalars and
+# fixed arrays included, so a generic member storing a u8 into its Change input inferred a retention of the u8 (SEM356
+# at the conformance). MirSummaryScheduler.symbolicTypes now excludes them (plain data; a fixed array holds what its
+# element holds).
+R254 = 'false-rejection/bp-r254-generic-member-scalar-retention-SEM356'
+R254_REFS = [RM_ + 'bp-r254-generic-member-stores-scalar.buk', RM_ + 'bp-r254-generic-member-stores-span-valid.buk']
+R254_TWINS = [{'caseId': FM_ + 'bp-r254-generic-member-stores-span-scratch.buk', 'mechanism': TRIGGER,
+               'distinction': 'the stored value is a Span of a scratch-backed buffer: the stated retention keeps it '
+                              'past the block (SEM202, SEM329 at the block)', 'reviewed': False}]
+if R254 not in rows:
+    row = {
+        'id': R254, 'sourceKey': R254,
+        'sourceRecord': {'sourceKey': R254, 'sourcePath': RECORD,
+                         'historicalDescription': "Weave dogfood false rejection (FINAL-INT bisect to 39704c52e, the "
+                                                  "CRS1 merge): a generic Frontier[T, P] member Push(change frontier, "
+                                                  "value: u8) storing the u8 into frontier.Items[i].Value was SEM356 "
+                                                  "'retains frontier, value beyond the retention permitted'; main "
+                                                  "and 01150ae4b build it.",
+                         'historicalTree': None, 'historicalDiagnosticIds': ['SEM356']},
+        'censusKind': 'false-rejection', 'rowKind': 'production',
+        'caseRefs': [], 'historicalPins': [], 'contractArgument': None, 'unsafeTwinRefs': [],
+        'partition': 'programme-owned', 'owner': TRIGGER,
+        'mechanism': {'verdict': 'REPAIR', 'reason': 'BP-R254.', 'trigger': 'BP-R254', 'stdImpact': 'none'},
+        'status': 'open', 'openGaps': ['contract-repair-review-pending'], 'observations': [], 'shrinkage': None,
+        'sourceInspection': {'tree': None, 'kind': 'source-inspection', 'actualExecution': None,
+                             'baseCommit': git('rev-parse', base).strip(), 'sourceChanges': True,
+                             'baseTree': git('rev-parse', base + '^{tree}').strip()},
+        'applicability': {'state': 'pending', 'candidateKind': 'false-rejection', 'censusRefs': [R254],
+                          'reason': 'Repaired on this branch (BP-R254); pending member review.',
+                          'reviewEvidence': None},
+        'historicalObservations': []}
+    census['rows'].append(row)
+    rows[R254] = row
+    report.append('added row ' + R254)
+adjudicate(R254, 'REPAIR',
+           'REPAIR (BP-R254): a builtin Copy scalar (or a fixed array) argument of a non-concrete type application is '
+           'no symbolic type, so CRS1/v11 retention inference (RetentionHolders, MirSummaryScheduler.symbolicTypes) '
+           'never names a stored u8; a stored value that can carry a borrow keeps its retention (the Span twin). '
+           'The w1 probe runs 42 natively and in an oracle build; grants -Manifest dogfood/Weave/buk.toml passes.',
+           [RM_ + 'bp-r254-generic-member-stores-scalar.buk'], ['contract-repair-review-pending'], owner=TRIGGER,
+           partition='programme-owned', refs=R254_REFS, twins=R254_TWINS)
+
 # A twin's mechanism names its row's owner (the ledger's twin rule); the owners above changed.
 # A renamed row's source record keeps its historical description under the new key (source identity).
 for row in census['rows']:

@@ -1,0 +1,33 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// BP-R254 (Weave dogfood, FINAL-INT bisect to the CRS1 merge 39704c52e): a generic Frontier[T, P] member stores a u8 into frontier.Items[i].Value.
+// A u8 is plain data: no retention names it, so Push refines its slot (it was SEM356 'retains frontier, value'); 42 natively and in an oracle build.
+module Main;
+const Count: usize = 8;
+struct Slot { Value: u8; }
+enum Grow { Value }
+struct Frontier[T,P] { Policy: P; Items: [Slot; Count]; Length: usize; }
+interface FrontierOps
+{
+    func Push(change frontier: Self[u8], value: u8);
+}
+conform[P] Frontier[_,P] to FrontierOps
+{
+    func Push(change frontier: Frontier[u8,P], value: u8)
+    {
+        frontier.Items[frontier.Length].Value = value;
+        frontier.Length = frontier.Length + 1;
+    }
+}
+func Run[F[_]](change frontier: F[u8])
+    requires F: FrontierOps
+{
+    F.Push(change frontier, 42);
+}
+export func Main(): i32
+{
+    var f = Frontier[u8, Grow] { Policy: .Value, Items: [Slot { Value: 0 }; Count], Length: 0 };
+    Run[Frontier[_, Grow]](change f);
+    return i32.From(f.Items[0].Value);
+}
