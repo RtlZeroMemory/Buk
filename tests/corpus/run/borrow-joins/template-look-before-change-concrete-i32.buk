@@ -1,0 +1,9 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// BORROW-PRECISION-001 JOINS rr29 i32 twin (BA12): the concrete i32 form of rr29's call passes a
+// copy of `state` beside the Change of `state` and runs.
+module Main;
+func Step(old: i32, change next: i32) { }
+func Update(change state: i32) { Step(state, change state); }
+export func Main(): i32 { var x: i32 = 42; Update(change x); return x; }

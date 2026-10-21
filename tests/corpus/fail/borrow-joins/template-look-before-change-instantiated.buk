@@ -1,0 +1,11 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM125 @ 10:35
+// BORROW-PRECISION-001 JOINS rr29 (BA12, owner-ratified 2026-09-28; PP-16 withdrawn): an
+// unbounded template must satisfy the argument rule before any instance exists, so the Look of
+// `state` beside the Change of `state` is rejected at the template, here with an i32 instance.
+// The SEM125 note names the `requires T: Copy` repair.
+module Main;
+func Step[T](old: T, change next: T) { }
+func Update[T](change state: T) { Step(state, change state); }
+export func Main(): i32 { var x: i32 = 42; Update(change x); return x; }
