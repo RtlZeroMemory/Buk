@@ -33,7 +33,9 @@ P = 'roadmap/assessments/borrow-closeout-001/probes/'
 C = 'roadmap/assessments/borrow-core-001/probes/'
 
 # BP-R219 wrapper shapes of the open-element template rule (corpus pairs open-element-<shape>-*).
-WRAPPERS = ['opt-inline', 'opt-call', 'result-inline', 'user-enum-inline', 'struct-inline']
+WRAPPERS = ['opt-inline', 'opt-call', 'result-inline', 'user-enum-inline', 'struct-inline', 'tuple-call']
+# BP-R227 direct open fields beside an allocation (corpus pairs open-element-<shape>-*).
+DIRECT = ['pair-field', 'tuple-box', 'enum-both']
 
 # id -> (cases, unsafe twins, observed outcome)
 CLOSED = {
@@ -58,6 +60,27 @@ CLOSED = {
         'Gather-call), Result, user-union and struct escapes are the located SEM351; their storage twins run 42 '
         'natively and in an oracle build. An open value held directly beside an unrelated container (Pair) is the '
         'open row soundness/template-open-field-beside-allocation.'),
+    'soundness/template-open-field-beside-allocation': (
+        [R + 'open-element-' + shape + '-storage.buk' for shape in DIRECT],
+        [F + 'open-element-' + shape + '-scratch-escape.buk' for shape in DIRECT],
+        'BP-R227: a template whose result holds an open type and that calls an interface slot applying an '
+        'associated relation no conformance selects (I.Next: applies(Self.ItemRelation, result.Some, self)) leaves '
+        'its result undescribed for its applications (MirRelationInference.inferFrom deferredToApplications), as a '
+        'result without facts of its own already was (Wrap). Pair[I.Item] { Item; Buf: List[u8] }, (I.Item, '
+        'List[u8]) and a union case carrying both were accepted wrong code (pre-existing on main 6560eba58: native '
+        '42, oracle build 125) and are the located SEM351 in Production; their storage twins run 42 natively and in '
+        'an oracle build; the source-free pair tests/borrow-matrix/closeout-b/sf-open-element-pair-* passes.'),
+    'internal/p17-map-collect-captured-claim-shadow-instantiated': (
+        [R + 'map-collect-captured-claim.buk', R + 'stored-only-backing-callable-result.buk'],
+        [F + 'map-collect-scratch-claim-escape.buk', F + 'stored-only-backing-scratch-resource.buk',
+         F + 'stored-only-backing-stated-scratch.buk'],
+        'storesOnlyBacking (BorrowForwarding.incomingDependencies): a stored value that can hold neither a view nor '
+        'a callable keeps, of the callable it was computed through, only the environment allocation backing, which '
+        'the Change input retention covers (CRS1). The Map/Collect program ran in Production but failed closed with '
+        'SEM351 at the CollectStep[MapIterator] instance under shadow-assert; it now runs 42 natively and in an oracle '
+        'build under shadow-assert; the scratch-region twin stays SEM351. Ruling BP-R229: a Change callable parameter '
+        'whose result (no view, no callable) is stored into a Change target is admitted in the callee; the caller '
+        'carries the captures, so a scratch capture is SEM329 at the caller (stored-only-backing-* pair).'),
     'false-rejection/shared-retain-read-as-receiver-backed': (
         [R + 'shared-retain-claim-past-receiver.buk', P + 'shared-retain-receiver-backing-sem351.buk'],
         [F + 'shared-retain-claim-scratch-escape.buk'],
@@ -71,18 +94,28 @@ CLOSED = {
 # New rows CLOSEOUT-B records (BP-R226): id -> (census kind, cases, unsafe twins, owner, verdict, description, reason).
 PROBES = 'roadmap/assessments/borrow-closeout-001/probes/'
 NEW = {
-    'soundness/template-open-field-beside-allocation': (
-        'soundness', [R + 'open-element-pair-field-storage.buk'], [F + 'open-element-pair-field-scratch-escape.buk'],
-        'BORROW-PRECISION-001 CLOSEOUT-B',
-        'NEW',
-        'BP-R226 (2026-10-21): a template returning Pair[I.Item] { Item: I.Item; Buf: List[u8] } (also (I.Item, '
-        'List[u8]) and a union case carrying both) stores the iterator item directly beside an unrelated container; '
-        'Make returns it out of the scratch region backing the item: accepted in Production, native 42, oracle build 125.',
-        'Open. Neither the container-path gate (MirFacts.ownsOpenTemplateType) nor an allocation-backed gate covers '
-        'it: the published result contract does not cover the open-typed field. Direction (BP-R226 step 3): a gate '
-        'predicate of its own over bare open types with applications decomposed through their generic definitions, '
-        'enforcing that a published result contract covers every open-typed path or defers to EL1. The fail pin '
-        'fails until repaired.'),
+    'false-rejection/source-free-undescribed-template-own-backing': (
+        'false-rejection', [], [],
+        'BORROW-PRECISION-001 CLOSEOUT-B', 'REPAIR',
+        'BP-R227 (2026-10-21): an imported template whose result is left undescribed for its applications '
+        '(GatherX: Pair[I.Item] with the item of I.Next) is SEM358 at the consumer instantiation when the instance '
+        'also carries a backing of its own (Buf in storage): the consumer compares the instance with the empty '
+        'published contract (probe ' + PROBES + 'sf-open-element-pair-valid). The same program in one package runs 42 '
+        'natively and in an oracle build.',
+        'Precision cost of the BP-R227 soundness repair (fail closed). Repair: publish the template own facts and '
+        'defer only the open-typed paths that read an unselected associated relation to the EL1 reading (the '
+        'BP-R227 backstop at the application contract assembly).'),
+    'false-rejection/slot-box-option-open-item-sem351': (
+        'false-rejection', [], [], 'BORROW-PRECISION-001 CLOSEOUT-B', 'REPAIR',
+        'rev-closeout-b-r2 P3-1: a template returning Slot[I.Item] { S: Box[Option[I.Item]] } built from I.Next, its '
+        'storage twin, is SEM351 at the instance (Box[Option[I.Item]].Create in the template body); still SEM351 after '
+        'BP-R227. Probe ' + PROBES + 'slot-box-option-item-storage-sem351.buk; the scratch twin is rejected.',
+        'Precision: the Box payload of an open item read from I.Next at the instance.'),
+    'internal-error/struct-tuple-generic-list-MIR018': (
+        'internal-error', [], [], 'BORROW-CLOSEOUT-001 CLOSEOUT-A (routed, BP-R229 message)', 'REPAIR',
+        'rev-closeout-b-r2 P3-2: struct Wrap[T] { P: (List[T], i32) } filled inline is internal MIR018 invalid field '
+        'projection on a valid program. Probe ' + PROBES + 'struct-tuple-generic-list-mir018.buk.',
+        'MIR lowering of a field projection through a tuple field of a generic struct (CLOSEOUT-A area).'),
     'internal-error/generic-struct-list-var-mustdrop-MIR025': (
         'internal-error', [], [], 'routed by the coordinator (BP-R226 step 4)', 'REPAIR',
         'A generic `var bag = Bag[I.Item] { Items: List[I.Item] ... }` passes the binder and its instance fails '
@@ -105,6 +138,11 @@ def sha(path):
 with open(CENSUS, encoding='utf-8') as handle:
     census = json.load(handle)
 # The internal/ prefix belongs to the Sprint 1 stub rows (requiredVariants); drop a mis-keyed first write.
+# A matrix case moved to a probe (it cannot pin a false rejection without a live mark) leaves the census.
+MOVED = {'tests/borrow-matrix/closeout-b/sf-open-element-pair-valid'}
+census['cases'] = [case for case in census['cases'] if case['id'] not in MOVED]
+for row in census['rows']:
+    row['caseRefs'] = [ref for ref in row['caseRefs'] if ref not in MOVED]
 census['rows'] = [row for row in census['rows'] if row['id'] not in
                   ('internal/generic-struct-list-var-mustdrop-MIR025', 'internal/nested-list-create-without-discharge-MIR037')]
 rows = {row['id']: row for row in census['rows']}
@@ -120,6 +158,17 @@ for case in census['cases']:
     if case['kind'] == 'test-method' and case['path'] in changed and case['sourceSha256'] != sha(case['path']):
         case['inputSha256'] = case['sourceSha256'] = sha(case['path'])
         report.append('test-method ' + case['id'])
+
+# A file case this script registered whose source changed since is projected again below.
+owned = {path for cases, twins, _ in CLOSED.values() for path in cases + twins}
+owned |= {path for _, cases, twins, *_ in NEW.values() for path in cases + twins}
+drifted = {case['id'] for case in census['cases']
+           if case['id'] in owned and case['kind'] == 'file' and os.path.isfile(case['path'])
+           and case['sourceSha256'] != sha(case['path'])}
+if drifted:
+    census['cases'] = [case for case in census['cases'] if case['id'] not in drifted]
+    case_ids -= drifted
+    report.extend('re-projected ' + path for path in sorted(drifted))
 
 with open('development/test-affinity.json', encoding='utf-8') as handle:
     affinity = json.load(handle)

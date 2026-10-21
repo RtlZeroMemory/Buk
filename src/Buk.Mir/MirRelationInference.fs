@@ -1110,6 +1110,25 @@ module internal MirRelationInference =
                     fixedArrays
                     function'.ResultType)
 
+        // BP-R227: a template whose result holds an open type and that calls an interface
+        // slot applying an associated relation no conformance selects (`I.Next`:
+        // `applies(Self.ItemRelation, result.Some, self)`) cannot describe what that call's
+        // value carries: the call has no relations until a type argument fixes the
+        // conformance, and reading it as none would publish an independence its applications
+        // do not have (`Pair[I.Item] { Item: I.Item; Buf: List[u8] }`). Its result stays
+        // undescribed, so each application's contract is completed (P3c), as for a result
+        // without facts of its own. Structural checks only (BP-R201).
+        let deferredToApplications =
+            recovery
+            |> Option.exists (fun (recovery: BorrowModel.BorrowRecoveryFacts) ->
+                MirFacts.holdsOpenTemplateType
+                    recovery.TypeParameters
+                    recovery.Boundary.TypeApplications
+                    typeDefinitions
+                    fixedArrays
+                    function'.ResultType
+                && BorrowCalls.callsUnselectedAssociatedRelation recovery.Boundary function')
+
         let openSource typeId =
             openSourceTemplate
             && recovery
@@ -1490,6 +1509,17 @@ module internal MirRelationInference =
             | RangeProjection _
             | AffineIndexProjection _
             | AffineRangeProjection _ -> false
+
+        // An entry value at a selection. An element (an index or range selection) cannot be
+        // rebuilt as a value; it lives in its container's storage, a public path that stops at
+        // its owner (publicPath), so the container's entry is read instead: an upper bound, as
+        // a coarse transfer reads its whole argument (recoverCoarseTransfer, BP-R231).
+        let selectedEntry origin selection =
+            BorrowPlaces.projectedValue
+                typeDefinitions
+                fixedArrays
+                origin
+                (selection |> List.takeWhile structuralProjection)
 
         let projectionNames projections =
             projections
@@ -2525,19 +2555,7 @@ module internal MirRelationInference =
                                         // Interpret that typed value once: expanding the
                                         // whole aggregate first would append its field
                                         // again and retain the aggregate's authority.
-                                        // An element (an index or range selection) cannot
-                                        // be rebuilt as a value; it lives in its container's
-                                        // storage, a public path that stops at its owner
-                                        // (publicPath), so the container's entry is read
-                                        // instead: an upper bound, as a coarse transfer reads
-                                        // its whole argument (recoverCoarseTransfer).
-                                        BorrowPlaces.projectedValue
-                                            typeDefinitions
-                                            fixedArrays
-                                            origin
-                                            (selection |> List.takeWhile structuralProjection)
-                                        |> Option.bind (entry resultRoot),
-                                        []
+                                        selectedEntry origin selection |> Option.bind (entry resultRoot), []
                                     | BorrowModel.DefinedAt point -> read (Some point) resultRoot origin, selection
                                     | BorrowModel.RootOrigin -> read (Some at) resultRoot origin, selection
 
@@ -3127,6 +3145,7 @@ module internal MirRelationInference =
 
         if
             inferenceDiverged
+            || exit = ResultExit && deferredToApplications
             || not (
                 mayCarryRelation Set.empty exitType
                 || exit = ResultExit && typeParameterReplaceResult
