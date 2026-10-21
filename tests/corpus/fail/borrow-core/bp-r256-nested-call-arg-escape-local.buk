@@ -1,8 +1,8 @@
 // corpus: fail
 // deps: Std.Kernel
 // expect-error: SEM351 @ 17:77
-// BP-R256 (rev-places-s3 r2, x9; a defect on main): a borrowing call result passed directly to AddReserved on a Change List
-// parameter keeps a span of Fill's local array: it escapes the callee's frame (accepted, exit 7 after Clobber).
+// BP-R256 main miscompile pin (rev-places-s3 r2, x9): `l.AddReserved(Id(b.AsSpan()))`: a borrowing call over a span of the callee's local array, passed straight to a Change list parameter's AddReserved, escaped the callee's frame (accepted on main 6560eba58, native and oracle build exit 7 after Clobber).
+// The retained value is the call result under its Take pass; the retention check now reads it as the call result, as the same result held in a `let` is (SEM351).
 module Main;
 struct Inner { A: [i32; 2]; }
 struct B { L: Inner; }

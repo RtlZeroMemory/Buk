@@ -1,8 +1,8 @@
 // corpus: fail
 // deps: Std.Kernel
 // expect-error: SEM351 @ 17:89
-// BP-R256 (rev-places-s3 r2, x2b; a defect on main): the non-indexed form, l.AddReserved(ItemsB(b)) over a local struct,
-// stores a span of Fill's frame into the Change List parameter (accepted, exit 7 after Clobber).
+// BP-R256 main miscompile pin (rev-places-s3 r2, x2b): `l.AddReserved(ItemsB(b))`: a borrowing call over the callee's local struct, escaped the callee's frame (accepted on main 6560eba58, native and oracle build exit 7 after Clobber).
+// The retained value is the call result under its Take pass; the retention check now reads it as the call result, as the same result held in a `let` is (SEM351).
 module Main;
 struct Inner { A: [i32; 2]; }
 struct B { L: Inner; }

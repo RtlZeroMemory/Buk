@@ -780,5 +780,16 @@ diagnostic-only move: the program stays rejected. It is reported to RESIDUALS.
 - **Open soundness row** `soundness/nested-call-argument-retention-escape` (BP-R256, a defect on main too; EXITS-W9;
   rev-places-s3 r2): pins `fail/borrow-core/bp-r256-nested-call-arg-escape-local` (x9, `l.AddReserved(Id(b.AsSpan()))`,
   SEM351 @ 17:77) and `-non-indexed` (x2b, `l.AddReserved(ItemsB(b))`, SEM351 @ 17:89), at the AddReserved call where
-  the direct form `l.AddReserved(b.AsSpan())` and the let-bound form are located today; both accepted now (red until the
-  fix). Added by `integration-soundness-census.py`; ledger 93/93.
+  the direct form `l.AddReserved(b.AsSpan())` and the let-bound form are located today; both accepted then (red until the
+  fix). Added by `integration-soundness-census.py`; ledger 93/93. Closed by EXITS-W9 `c862d8eb3` (BP-R256, merge 64:
+  EXITS's pins and census row replace the integration's).
+- **MERGE 63** CLOSEOUT-B `c2694f939` (FIXED-4: BP-R236 provenance rule, BP-R251a, readline and io-lines,
+  derive-generic-option, GetOrInit, CPair MIR062, forwarded-lending, the destructure escapes) at `5e1bc8cce`. Census
+  identity merge, re-pin no change. **rep26** (rep25 set plus forwarded-lending, scope and thread corpus), both modes:
+  5783/5819 (Production `.buk/test-results/9d4cf9f49a8a449b9dee6b455863644b/`, shadow-assert
+  `d47ff5b9a4044f70a754e8b345325f19/`), identical sets: DenseParity and 33 ImportFacts T2.1 goldens (BP-R150) and the two
+  red BP-R256 pins. `collect-lending-spans-source-mutate`, the io-lines cases, `g10b2b-readline` and
+  `derive-generic-option` pass; the lend-mutate probe is SEM351 in both modes. Weave, bsum and Rift pass.
+- **MERGE 64** EXITS `9262eeaa1` (BP-R256 fix `c862d8eb3`, `BorrowForwarding.storesBorrowedResult`): the integration's
+  two same-named pins take EXITS's files (`git checkout --theirs`), and its row
+  `soundness/nested-call-argument-retention-escape` takes EXITS's adjudication (`census-merge.py --take-theirs`).

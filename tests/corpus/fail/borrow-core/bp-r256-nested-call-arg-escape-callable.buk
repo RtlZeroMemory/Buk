@@ -1,0 +1,26 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM351 @ 19:130
+// BP-R256 sibling miscompile pin (EXITS-W9 sibling hunt, k-callable): `l.AddReserved(f())` with `f` a closure returning `ItemsB(b)` over the callee's local, escaped the callee's frame (accepted on base ffe430cce, native and oracle build exit 7 after Clobber).
+// The retained value is the call result under its Take pass; the retention check now reads it as the call result, as the same result held in a `let` is (SEM351).
+module Main;
+struct Inner { A: [i32; 2]; }
+struct B { L: Inner; }
+struct Holder { S: Span[i32]; }
+func ItemsB(b: B): Span[i32] { return b.L.A.AsSpan(); }
+func Id(s: Span[i32]): Span[i32] { return s; }
+func Clobber(): i32
+{
+    var junk: [i32; 64] = [7; 64];
+    var k: usize = 0;
+    while k < 64 { junk[k] = 7; k = k + 1; }
+    return junk[3];
+}
+func Fill(change l: List[Span[i32]], i: usize) { var b = B { L: Inner { A: [42, 1] } }; let f: func(): Span[i32] = || ItemsB(b); l.AddReserved(f()); }
+export func Main(in storage: Allocator): i32
+{
+    var l = List[Span[i32]].Create(1) catch { _ => trap, };
+    Fill(change l, 0);
+    let c = Clobber();
+    return match l.AsSpan().GetChecked(0) { .None => 9, .Some(s) => s[0] + c - 7, };
+}
