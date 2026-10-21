@@ -8,7 +8,8 @@ Adds `internal-error/binder-parallel-replay-duplicate-type` (lane C, BINDER-PARA
 `internal-error/closure-env-associated-constraint-HIR023` (lane G, CLOSURE-ENV-CONSTRAINTS-001): both reproduce
 identically on landed main 6560eba58 in an owner the programme never touched (rulings BP-R257 (c), BP-R257f),
 fail closed, no wrong-code twin. Their probes are projected through `tools/borrow-matrix.ps1 census`.
-Idempotent; recomputes the provisional accounting.
+Also adds the programme-owned false-rejection row `false-rejection/generic-use-policy-discharged-list-SEM164`
+(BP-R257g triage; BORROW-CLOSEOUT-002 C6). Idempotent; recomputes the provisional accounting.
 """
 import json
 import os
@@ -59,6 +60,26 @@ ROWS = [
                    'roadmap/slices/CLOSURE-ENV-CONSTRAINTS-001.md. Record: ' + RECORD + '.'),
         'gap': 'repair-owner-CLOSURE-ENV-CONSTRAINTS-001',
     },
+    {
+        'key': 'false-rejection/generic-use-policy-discharged-list-SEM164',
+        'case': PROBES + 'generic-use-policy-discharged-list.buk',
+        'ids': ['SEM164'],
+        'kind': 'false-rejection', 'rowKind': 'production', 'partition': 'programme-owned',
+        'owner': 'BORROW-CLOSEOUT-002 C6 (BodyBinding.ownedDispositionQuery, the BF-G3 policy-discharged List root)',
+        'description': ('BP-R257g triage (FINAL-ICE): `func Eat[T](take a: List[T]): i32 requires T: MustDrop { use x = '
+                        'take a; return 42; }` is rejected SEM164 "use requires a MustDrop initializer" in both '
+                        'verification modes, while the concrete twin `func Eat(take a: List[Resource])` with the same '
+                        'body runs 42 (native and oracle build).'),
+        'reason': ('Pre-existing false rejection (identical on main 6560eba58 and d23d90e63, both modes) of the '
+                   'permission CLOSEOUT-A a64688df2 narrowed: ownedDispositionQuery reads a policy-discharged List of a '
+                   'MustDrop-scope payload as needing no disposition, so `use` refuses it as an initializer. After '
+                   'BP-R257g a generic body disposes of a Take List[T] only by transfer (return, forward with take, '
+                   'store). Repair: admit `use` of a policy-discharged List root (MIR registers such a storage-owner '
+                   'root). Not fixed now (coordinator, 22 October 2026). Record: ' + RECORD + '.'),
+        'gap': 'false-rejection-BORROW-CLOSEOUT-002-C6',
+        'trigger': 'BP-R257g (FINAL-ICE MIR055 triage, 22 October 2026)',
+        'applicability': 'Pre-existing false rejection of a programme-changed permission; carried to BORROW-CLOSEOUT-002 C6.',
+    },
 ]
 
 
@@ -79,19 +100,19 @@ for spec in ROWS:
         'id': key, 'sourceKey': key,
         'sourceRecord': {'sourceKey': key, 'sourcePath': RECORD, 'historicalDescription': spec['description'],
                          'historicalTree': None, 'historicalDiagnosticIds': spec['ids']},
-        'censusKind': 'internal-error', 'rowKind': 'internal-error',
+        'censusKind': spec.get('kind', 'internal-error'), 'rowKind': spec.get('rowKind', 'internal-error'),
         'caseRefs': [spec['case']], 'historicalPins': [], 'contractArgument': None, 'unsafeTwinRefs': [],
-        'partition': 'unassigned', 'owner': spec['owner'],
+        'partition': spec.get('partition', 'unassigned'), 'owner': spec['owner'],
         'mechanism': {'verdict': 'REPAIR', 'reason': spec['reason'],
-                      'trigger': 'BP-R257 (c) (FINAL-ICE four-cell table, 21 October 2026)',
+                      'trigger': spec.get('trigger', 'BP-R257 (c) (FINAL-ICE four-cell table, 21 October 2026)'),
                       'stdImpact': 'none'},
         'status': 'open', 'openGaps': [spec['gap']], 'observations': [], 'shrinkage': None,
         'sourceInspection': {'tree': None, 'kind': 'source-inspection', 'actualExecution': None,
                              'baseCommit': git('rev-parse', 'HEAD'), 'sourceChanges': True,
                              'baseTree': git('rev-parse', 'HEAD^{tree}')},
-        'applicability': {'state': 'pending', 'candidateKind': 'internal-error', 'censusRefs': [key],
-                          'reason': ('Fail-closed internal error outside the programme (BP-R257 (c)); carried to its '
-                                     'follow-up slice, not a closeout row.'),
+        'applicability': {'state': 'pending', 'candidateKind': spec.get('kind', 'internal-error'), 'censusRefs': [key],
+                          'reason': spec.get('applicability', 'Fail-closed internal error outside the programme '
+                                             '(BP-R257 (c)); carried to its follow-up slice, not a closeout row.'),
                           'reviewEvidence': None},
         'historicalObservations': []})
     rows[key] = census['rows'][-1]

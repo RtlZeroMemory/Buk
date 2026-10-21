@@ -1,0 +1,44 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// BP-R257e review pin (rev-final-ice r1, probe field-valid): valid twin of open-span-field-retention-mutate.
+module Main;
+import Std.Kernel.{Iterator};
+
+struct Views
+{
+    Text: Span[i32];
+    Remaining: i32;
+    func Next(change self): Option[Span[i32]]
+    {
+        if self.Remaining <= 0 { return .None; }
+        self.Remaining = self.Remaining - 1;
+        return .Some(self.Text);
+    }
+}
+conform Views to Iterator;
+func Elem(s: Span[i32]): i32 { return match s.GetChecked(0) { .None => 0, .Some(v) => v, }; }
+struct Holder[T] { Items: List[T]; N: i32; }
+func FillView[I](change iterator: I, change h: Holder[I.Item]): Span[I.Item] fails I.Error
+    requires I: Iterator
+{
+    let got = try match (await I.Next(change iterator))
+    {
+        .None => false,
+        .Some(x) => { h.Items.AddReserved(take x); true },
+    };
+    if not got { return h.Items.AsSpan(); }
+    return h.Items.AsSpan();
+}
+export func Main(in storage: Allocator): i32
+{
+    var values = List[i32].Create(1) catch { _ => trap, };
+    values.Reserve(1) catch { _ => trap, };
+    values.AddReserved(40);
+    var source = Views { Text: values.AsSpan(), Remaining: 2 };
+    var h = Holder[Span[i32]] { Items: List[Span[i32]].Create(1) catch { _ => trap, }, N: 0 };
+    h.Items.Reserve(1) catch { _ => trap, };
+    let s = await FillView[Views](change source, change h);
+
+    return match s.GetChecked(0) { .None => 0, .Some(e) => Elem(e) + 2, };
+}

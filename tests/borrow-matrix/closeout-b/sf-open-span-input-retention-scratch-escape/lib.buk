@@ -1,0 +1,15 @@
+module Lib;
+import Std.Kernel.{Iterator};
+
+export func FillView[I](change iterator: I, change items: List[I.Item]): Span[I.Item] fails I.Error
+    requires I: Iterator + MustDrop
+{
+    let got = try match (await I.Next(change iterator))
+    {
+        .None => false,
+        .Some(x) => { items.AddReserved(take x); true },
+    };
+    if not got { return items.AsSpan(); }
+    return items.AsSpan();
+}
+

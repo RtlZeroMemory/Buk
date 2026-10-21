@@ -33184,6 +33184,35 @@
       "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path roadmap/assessments/borrow-final-ice-001/probes/closure-env-associated-constraint.buk -Output .buk/ice-census/replay",
       "route": "source",
       "execution": null
+    },
+    {
+      "id": "roadmap/assessments/borrow-final-ice-001/probes/generic-use-policy-discharged-list.buk",
+      "kind": "file",
+      "path": "roadmap/assessments/borrow-final-ice-001/probes/generic-use-policy-discharged-list.buk",
+      "variant": "retained",
+      "inputSha256": "88b8767db374837089bb7d3bacc903521dbcc8dbbb79772e1bcbc2d1bd4fb83b",
+      "sourceSha256": "6bfa591aa571d82fbc5f7249c3390b7ced081beb3fa2462d0486a3ffaabd206d",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": {
+          "kind": "verdict",
+          "reject": null,
+          "accept": 42,
+          "reason": null
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path roadmap/assessments/borrow-final-ice-001/probes/generic-use-policy-discharged-list.buk -Output .buk/ice-census/replay",
+      "route": "source",
+      "execution": null
     }
   ],
   "rows": [
@@ -77192,6 +77221,59 @@
         "reviewEvidence": null
       },
       "historicalObservations": []
+    },
+    {
+      "id": "false-rejection/generic-use-policy-discharged-list-SEM164",
+      "sourceKey": "false-rejection/generic-use-policy-discharged-list-SEM164",
+      "sourceRecord": {
+        "sourceKey": "false-rejection/generic-use-policy-discharged-list-SEM164",
+        "sourcePath": "roadmap/assessments/borrow-final-ice-001/README.md",
+        "historicalDescription": "BP-R257g triage (FINAL-ICE): `func Eat[T](take a: List[T]): i32 requires T: MustDrop { use x = take a; return 42; }` is rejected SEM164 \"use requires a MustDrop initializer\" in both verification modes, while the concrete twin `func Eat(take a: List[Resource])` with the same body runs 42 (native and oracle build).",
+        "historicalTree": null,
+        "historicalDiagnosticIds": [
+          "SEM164"
+        ]
+      },
+      "censusKind": "false-rejection",
+      "rowKind": "production",
+      "caseRefs": [
+        "roadmap/assessments/borrow-final-ice-001/probes/generic-use-policy-discharged-list.buk"
+      ],
+      "historicalPins": [],
+      "contractArgument": null,
+      "unsafeTwinRefs": [],
+      "partition": "programme-owned",
+      "owner": "BORROW-CLOSEOUT-002 C6 (BodyBinding.ownedDispositionQuery, the BF-G3 policy-discharged List root)",
+      "mechanism": {
+        "verdict": "REPAIR",
+        "reason": "Pre-existing false rejection (identical on main 6560eba58 and d23d90e63, both modes) of the permission CLOSEOUT-A a64688df2 narrowed: ownedDispositionQuery reads a policy-discharged List of a MustDrop-scope payload as needing no disposition, so `use` refuses it as an initializer. After BP-R257g a generic body disposes of a Take List[T] only by transfer (return, forward with take, store). Repair: admit `use` of a policy-discharged List root (MIR registers such a storage-owner root). Not fixed now (coordinator, 22 October 2026). Record: roadmap/assessments/borrow-final-ice-001/README.md.",
+        "trigger": "BP-R257g (FINAL-ICE MIR055 triage, 22 October 2026)",
+        "stdImpact": "none"
+      },
+      "status": "open",
+      "openGaps": [
+        "false-rejection-BORROW-CLOSEOUT-002-C6"
+      ],
+      "observations": [],
+      "shrinkage": null,
+      "sourceInspection": {
+        "tree": null,
+        "kind": "source-inspection",
+        "actualExecution": null,
+        "baseCommit": "d9efa9caa558e45a5a8eeb7f1f1e380ec5b77529",
+        "sourceChanges": true,
+        "baseTree": "abadb7473c6bf3ea33f073f15e47d603dc9facfa"
+      },
+      "applicability": {
+        "state": "pending",
+        "candidateKind": "false-rejection",
+        "censusRefs": [
+          "false-rejection/generic-use-policy-discharged-list-SEM164"
+        ],
+        "reason": "Pre-existing false rejection of a programme-changed permission; carried to BORROW-CLOSEOUT-002 C6.",
+        "reviewEvidence": null
+      },
+      "historicalObservations": []
     }
   ],
   "evidenceAnchors": [
@@ -77894,23 +77976,23 @@
   "baselineCommit": "687f1f3037a2a1b83632aedea38258c6294467be",
   "provisionalAccounting": {
     "meaning": "Post-performance census counters, recomputed by the ledger test on every run (the block keeps its schema name). Counts are source rows, canonical cases and open links; they are not executed diagnoses. Every row stays open unless adjudicated, and open links may later converge through reviewed canonical reconciliation.",
-    "sourceRows": 648,
-    "canonicalCases": 1292,
-    "applicableOpenSourceRows": 484,
-    "linkedOpenObligationIds": 483,
+    "sourceRows": 649,
+    "canonicalCases": 1293,
+    "applicableOpenSourceRows": 485,
+    "linkedOpenObligationIds": 484,
     "nonCensusSourceRows": 164,
     "candidateSourceRowsByKind": {
       "control": 28,
       "diagnostic-stage": 52,
       "experiment": 2,
-      "false-rejection": 137,
+      "false-rejection": 138,
       "historical": 164,
       "internal-error": 91,
       "soundness": 65,
       "unclassified": 109
     },
     "partitionCounts": {
-      "programme-owned": 196,
+      "programme-owned": 197,
       "residual": 29,
       "shrinkage": 0,
       "unassigned": 423
