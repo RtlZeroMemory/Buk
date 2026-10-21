@@ -3106,7 +3106,10 @@ module internal MirRelationInference =
 
         if
             inferenceDiverged
-            || not (mayCarryRelation Set.empty exitType || exit = ResultExit && typeParameterReplaceResult)
+            || not (
+                mayCarryRelation Set.empty exitType
+                || exit = ResultExit && typeParameterReplaceResult
+            )
             || returned.IsEmpty
         then
             Ok None
