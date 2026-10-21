@@ -169,7 +169,7 @@ def top_fields(root):
 def point_key(c):
     """A source point or source block row without FunctionIds and source offsets (block, index, length kept)."""
     text = serialize(c)
-    text = re.sub(r'F\d+', 'F', text)
+    text = re.sub(r'\bF\d+', 'F', text)
     return re.sub(r'Start=\d+;', 'Start=#;', text)
 
 

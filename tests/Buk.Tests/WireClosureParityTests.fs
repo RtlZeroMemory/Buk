@@ -94,7 +94,10 @@ module internal WireClosureParity =
                           ContentHash.value compilation.PublicContract ]
                 | Error failure -> $"failure %A{failure}"
 
-        [| $"{case}/closure", sha256 value |]
+        let hash = sha256 value
+        // BUK_PARITY_RENDER (BP-R258/BP-R259f): the joined closure text this row hashes.
+        ParityRender.write "t3-13" $"{case}/closure" hash value
+        [| $"{case}/closure", hash |]
 
     /// Compares one case's hashes with the T3.13 golden, or writes them under BUK_PARITY_CAPTURE.
     let check case (actual: (string * string) array) =

@@ -1,7 +1,8 @@
 // What this file is:
 // The parity render hook of the BP-R150 re-capture (ruling BP-R258): a test-only writer that the
-// text-hashing parity goldens (DenseParity t3-7, PathologyParity t4-11d, MirRenumbering t4-5) call
-// with the exact string they hash.
+// text-hashing parity goldens (DenseParity t3-7, PathologyParity t4-11d, MirRenumbering t4-5, the
+// ImportFacts T2.1 selection and the WireClosure T3.13 closure rows, BP-R259f) call with the exact
+// string they hash.
 // What it does:
 // When BUK_PARITY_RENDER names a directory, `write` stores one JSON file per golden row under
 // `<directory>/<group>/` holding the row key, the hash the test computes and the hashed text

@@ -165,11 +165,11 @@
     <Compile Include="NativeOutputParityTests.fs" />
     <Compile Include="NativeSymbolTests.fs" />
     <Compile Include="InterfaceRequestTests.fs" />
+    <Compile Include="ParityRender.fs" />
     <Compile Include="ImportFactsTests.fs" />
     <Compile Include="WireClosureParityTests.fs" />
     <Compile Include="ToolchainFileLeaseTests.fs" />
     <Compile Include="NativeImageTests.fs" />
-    <Compile Include="ParityRender.fs" />
     <Compile Include="PrimitiveParityTests.fs" />
     <Compile Include="DenseParityTests.fs" />
     <Compile Include="BorrowBaselineProductionTests.fs" />

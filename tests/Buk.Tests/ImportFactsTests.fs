@@ -77,7 +77,10 @@ module internal ImportFactsParity =
                     String.concat "\n" (declarations @ [ "--" ] @ capsules @ [ "--" ] @ authorities)
                 | Error failure -> failwithf "%s: import preparation failed: %A" case failure
 
-        [| $"{case}/selection", sha256 value |]
+        let hash = sha256 value
+        // BUK_PARITY_RENDER (BP-R258/BP-R259f): the selection text this row hashes.
+        ParityRender.write "t2-1" $"{case}/selection" hash value
+        [| $"{case}/selection", hash |]
 
     /// Builds into `output` through memo: published files on success, rendered diagnostics otherwise.
     let build memo case root manifest output =
