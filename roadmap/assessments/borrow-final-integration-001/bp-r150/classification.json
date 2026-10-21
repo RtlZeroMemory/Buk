@@ -1,0 +1,1524 @@
+{
+ "attribution": {
+  "parameter-roles": [
+   "A",
+   "sealed ParameterRoles authority field added to every body (BP-R170, CLOSEOUT-TRUST 937c568b3)"
+  ],
+  "numbering": [
+   "A",
+   "FunctionId/LocalId/BlockId/TypeId/FieldId renumbering, map/list order and 64-hex digests (AsyncAbiDigest carries ProjectionCohort relation-3: FN2, RELATIONS)"
+  ],
+  "source-map-points": [
+   "A",
+   "source map gains the block-statement points of blocks without one (PLANNED-SITE-ORIGIN-001, WITNESS DIAG 284cea5fb); diagnostics locations are checked by the t3-7/t4-11d/T2.1/T3.13 rows"
+  ],
+  "diag-merge-points": [
+   "A",
+   "source points/blocks added past index 0 (or removed) per function, body unchanged: absent at e09f8c042 and present at the DIAG merge 22169c0cc (render-at-merge, BP-R259b): the match subject located at its expression (DIAG-INLINE-ORIGIN-001 item 4, 5a00448ef) and operand temporaries at their own expression (BP-R108, WITNESS 030ab1d71)"
+  ],
+  "cleanup-relabel": [
+   "A",
+   "identity (BP-R259c as amended): a generated Std function (runtime scope Finish / completer Await of a type application) renumbers its one CleanupId one-to-one (4->3, 1->2); cleanup_relabel checks body.Functions equal per StableKey up to that bijection and CleanupAuthority equal modulo CleanupIds; suspend and register counts unchanged. Render-at-merge bisect: absent at e34522f9f, present at the RELATIONS merge ab54437ab (9f8b73189); the 13 cases run 13/13 native and in an oracle build, headers unchanged since main"
+  ],
+  "places-merge-points": [
+   "B",
+   "source points/blocks of the element-place body (for-field-forward-neighbors Indexed: blocks 5 and 9 lose the copy temporary instructions): absent at 6d7992173, present at the PLACES merge 130c8f4ca (9b4bf321f, BP-R248/BP-R243; render-at-merge BP-R259d); follows the element-place body move"
+  ],
+  "closure-failure-fixes": [
+   "B",
+   "T3.13 closure failure text gains the Diagnostic.Fixes field (WITNESS T3.4 54fcf9e63, BP-R99); nothing else moved"
+  ],
+  "collect-backed-self": [
+   "B",
+   "Relations: Iterator.Collect result backed_by(result, storage, self) reaches the Collect instances (CRS1, RESIDUALS b864212c5, kernel.buk:242)"
+  ],
+  "element-place": [
+   "B",
+   "body: a Look pass of a fixed-array indexed element lends the element place, no copy temporary (BP-R248/BP-R243, PLACES 9b4bf321f, merge 58 130c8f4ca)"
+  ],
+  "pinned-file-moved": [
+   "B",
+   "pinned case fail/borrow-precision/call-result-span-of-indexed-element-field moved to run/ (now accepted, BP-R248, PLACES 9b4bf321f): re-key the pin"
+  ],
+  "dense-producer-work": [
+   "B",
+   "work count moved, verdict, codes and order unchanged (asserted per row): the row hashes the build SemanticGeneric rejections (semanticGenericRejectionsWithWork, EXPLAIN-BORROW-QUERY-001, BP-R128) where main hashed borrowConflictsWithWork, plus the BP-R109 solver charge (ruling BP-R259a)"
+  ],
+  "dense-work-zero": [
+   "B",
+   "work count went to 0, verdict and codes unchanged: explained per row in KNOWN_WORK_ZERO (ruling BP-R259a)"
+  ],
+  "dense-text": [
+   "B",
+   "diagnostic/conflict text moved, ids and verdict unchanged (WITNESS T3.1-T3.5 030ab1d71 witnesses in rendering; DIAG block-statement locations 1c2ae58a5; failureText BP-R210)"
+  ],
+  "dense-wrapper": [
+   "A",
+   "failure wrapper only (PackageDiagnostics with source identity, BP-R210/BP-R100)"
+  ],
+  "diag-one-per-borrow": [
+   "B",
+   "diagnostic count: one report per borrow (WITNESS DIAG 1c2ae58a5)"
+  ],
+  "diag-fr04": [
+   "B",
+   "SEM351 -> SEM202 (RESIDUALS FR-04 BP-R221 f8ebbd84f; corpus pin moved with it)"
+  ],
+  "llvm-identity": [
+   "A",
+   "LLVM text differs only in 64-hex identity names (__buk_async_abi_<digest>: FN2 cohort)"
+  ],
+  "object-follows-llvm": [
+   "A",
+   "object/executable moved with an identity-only LLVM text of the same case"
+  ],
+  "object-exe-equal": [
+   "A",
+   "object moved while every executable of the case is byte-equal (linked code and data unchanged)"
+  ],
+  "object-sections-equal": [
+   "A",
+   "COFF section bytes equal after 64-hex normalization (symbol/string table order)"
+  ],
+  "bki-cohort": [
+   "A",
+   ".bki payload: cohort projection-20|relation-2 -> projection-21|relation-3 and the hashes it feeds (FN2 RELATIONS, .bki format step f6996d853)"
+  ],
+  "bki-rwlock-create-backed": [
+   "B",
+   "Std.Sync RwLock[T].Create (type application 20ec3a73) relations owned|o -> BackedBy(o/Created <- p0), BackedBy(o/NotCreated/Value <- p0): the BP-R236g Std contract move of CLOSEOUT-B-W5 FIXED-4 c2694f939 (merge 63; more facts, fail-closed). Mutex[T].Create publishes no relations in base or final: NativeMutexStorage { Handle: i64 } carries no own facts, so the BP-R236 part-1 gate (result carries own facts by the base catalog) is off; NativeRwLockStorage holds a heap MutPtr, hence owned|o"
+  ],
+  "bki-once-getorinit-init": [
+   "B",
+   "Std.Sync Once[T].GetOrInit (type application accfe4cd) relations backed|o|r, shared|o|r -> backed|o|r,p0, shared|o|r,p0: the result also names init (BP-R257e, FINAL-ICE MirRelationInference R236g(a) input-borrow retention sources; more facts, fail-closed)"
+  ],
+  "bki-collect-relations": [
+   "B",
+   ".bki relations of Iterator.Collect and its default/conformance capsules (CRS1, RESIDUALS b864212c5)"
+  ],
+  "selection-identity": [
+   "A",
+   "T2.1 selection / T3.13 closure text (BUK_PARITY_RENDER, BP-R259f) equal after 64-hex normalization: the same declarations, type applications, conformances and order; the relation and capsule contents behind the moved hashes are classified by the same case's .bki payload rows"
+  ],
+  "hash-only": [
+   "A",
+   "hash of selection/closure keys and capsule hashes; capsule hashes carry the cohort; not field-verified (no text in the capture)"
+  ],
+  "diag-text-header-stable": [
+   "B",
+   "diagnostic text moved; code and primary location unchanged (corpus header untouched since main); text not captured (WITNESS T3 030ab1d71 rendering)"
+  ],
+  "source-added": [
+   "A",
+   "package-space tree added by a new corpus package (WITNESS 030ab1d71, JOINS b3d49440c)"
+  ],
+  "source-kernel": [
+   "B",
+   "lib/Std.Kernel tree: kernel.buk Collect contract edit (CRS1, RESIDUALS b864212c5)"
+  ]
+ },
+ "classes": {
+  "PrimitiveParity t1-4": {
+   "rows": 50,
+   "moved": 50,
+   "rowClass": {
+    "A": 49,
+    "B": 1
+   },
+   "tags": {
+    "numbering": 38,
+    "parameter-roles": 50,
+    "source-map-points": 48,
+    "diag-merge-points": 7,
+    "element-place": 1,
+    "places-merge-points": 1
+   },
+   "semantic": {
+    "t1-4/run/memory-safety/for-field-forward-neighbors.buk": [
+     "element-place",
+     "numbering",
+     "parameter-roles",
+     "places-merge-points",
+     "source-map-points"
+    ]
+   }
+  },
+  "DeferPlanParity t3-2": {
+   "rows": 122,
+   "moved": 122,
+   "rowClass": {
+    "A": 119,
+    "B": 3
+   },
+   "tags": {
+    "diag-merge-points": 41,
+    "numbering": 108,
+    "parameter-roles": 122,
+    "source-map-points": 119,
+    "cleanup-relabel": 13,
+    "collect-backed-self": 3
+   },
+   "semantic": {
+    "t3-2/run/iterator-map-filter-collect.buk": [
+     "collect-backed-self",
+     "numbering",
+     "parameter-roles",
+     "source-map-points"
+    ],
+    "t3-2/run/memory-safety/collect-fail-path-closes-valid.buk": [
+     "collect-backed-self",
+     "numbering",
+     "parameter-roles",
+     "source-map-points"
+    ],
+    "t3-2/run/qualification/borrowed-iterator-storage.buk": [
+     "collect-backed-self",
+     "diag-merge-points",
+     "numbering",
+     "parameter-roles",
+     "source-map-points"
+    ]
+   }
+  },
+  "ReclaimPlanParity t3-3": {
+   "rows": 168,
+   "moved": 168,
+   "rowClass": {
+    "A": 168
+   },
+   "tags": {
+    "diag-merge-points": 49,
+    "numbering": 166,
+    "parameter-roles": 168,
+    "source-map-points": 167
+   },
+   "semantic": {}
+  },
+  "SpecializationResidual t1-6": {
+   "rows": 50,
+   "moved": 50,
+   "rowClass": {
+    "A": 47,
+    "B": 3
+   },
+   "tags": {
+    "numbering": 48,
+    "parameter-roles": 50,
+    "source-map-points": 49,
+    "diag-merge-points": 12,
+    "cleanup-relabel": 3,
+    "collect-backed-self": 3
+   },
+   "semantic": {
+    "t1-6/run/iterator-direct-pipeline.buk": [
+     "collect-backed-self",
+     "numbering",
+     "parameter-roles",
+     "source-map-points"
+    ],
+    "t1-6/run/iterator-map-filter-collect.buk": [
+     "collect-backed-self",
+     "numbering",
+     "parameter-roles",
+     "source-map-points"
+    ],
+    "t1-6/run/qualification/borrowed-iterator-storage.buk": [
+     "collect-backed-self",
+     "diag-merge-points",
+     "numbering",
+     "parameter-roles",
+     "source-map-points"
+    ]
+   }
+  },
+  "MaterializationParity t1-5": {
+   "rows": 20,
+   "moved": 20,
+   "rowClass": {
+    "A": 20
+   },
+   "tags": {
+    "parameter-roles": 20,
+    "source-map-points": 4
+   },
+   "semantic": {}
+  },
+  "SealedShape sealed-phase": {
+   "rows": 5,
+   "moved": 5,
+   "rowClass": {
+    "A": 5
+   },
+   "tags": {
+    "parameter-roles": 5
+   },
+   "semantic": {}
+  },
+  "MirRenumbering t4-5 (all rows)": {
+   "rows": 515,
+   "moved": 515,
+   "rowClass": {
+    "A": 507,
+    "B": 8
+   },
+   "tags": {
+    "parameter-roles": 415,
+    "numbering": 360,
+    "source-map-points": 387,
+    "diag-merge-points": 109,
+    "element-place": 1,
+    "places-merge-points": 1,
+    "cleanup-relabel": 16,
+    "collect-backed-self": 6,
+    "see-dense": 99,
+    "pinned-file-moved": 1
+   },
+   "semantic": {
+    "t1-4/run/memory-safety/for-field-forward-neighbors.buk": [
+     "element-place",
+     "numbering",
+     "parameter-roles",
+     "places-merge-points",
+     "source-map-points"
+    ],
+    "t1-6/run/iterator-direct-pipeline.buk": [
+     "collect-backed-self",
+     "numbering",
+     "parameter-roles",
+     "source-map-points"
+    ],
+    "t1-6/run/iterator-map-filter-collect.buk": [
+     "collect-backed-self",
+     "numbering",
+     "parameter-roles",
+     "source-map-points"
+    ],
+    "t1-6/run/qualification/borrowed-iterator-storage.buk": [
+     "collect-backed-self",
+     "diag-merge-points",
+     "numbering",
+     "parameter-roles",
+     "source-map-points"
+    ],
+    "t3-2/run/iterator-map-filter-collect.buk": [
+     "collect-backed-self",
+     "numbering",
+     "parameter-roles",
+     "source-map-points"
+    ],
+    "t3-2/run/memory-safety/collect-fail-path-closes-valid.buk": [
+     "collect-backed-self",
+     "numbering",
+     "parameter-roles",
+     "source-map-points"
+    ],
+    "t3-2/run/qualification/borrowed-iterator-storage.buk": [
+     "collect-backed-self",
+     "diag-merge-points",
+     "numbering",
+     "parameter-roles",
+     "source-map-points"
+    ],
+    "t3-7/fail/borrow-precision/call-result-span-of-indexed-element-field.buk": [
+     "pinned-file-moved"
+    ]
+   }
+  },
+  "Dense/Pathology t3-7": {
+   "rows": 216,
+   "moved": 199,
+   "rowClass": {
+    "B": 199
+   },
+   "tags": {
+    "dense-producer-work": 158,
+    "dense-text": 127,
+    "diag-one-per-borrow": 2,
+    "dense-work-zero": 2,
+    "pinned-file-moved": 1,
+    "diag-fr04": 1
+   },
+   "semantic": {
+    "fail/borrow-aliases/alias-write-live-closure.buk": [
+     "dense-producer-work",
+     "dense-text"
+    ],
+    "fail/borrow-aliases/two-live-closures.buk": [
+     "dense-producer-work",
+     "dense-text",
+     "diag-one-per-borrow"
+    ],
+    "fail/borrow-cleanup/t1-token-take-out-depth1.buk": [
+     "dense-text"
+    ],
+    "fail/borrow-diagnostics/argument-carried.buk": [
+     "dense-text"
+    ],
+    "fail/borrow-diagnostics/argument-transient-created.buk": [
+     "dense-text"
+    ],
+    "fail/borrow-diagnostics/argument-transient-retiring-hoisted.buk": [
+     "dense-text"
+    ],
+    "fail/borrow-diagnostics/contract-generic-retention.buk": [
+     "dense-text",
+     "dense-work-zero"
+    ],
+    "fail/borrow-fix-defer-alias/defer-alias-holder-read-while-pending.buk": [
+     "dense-text"
+    ],
+    "fail/borrow-fix-g10b2/g10b2-claim-retain-scratch-payload-escapes.buk": [
+     "dense-producer-work",
+     "dense-text"
+    ],
+    "fail/borrow-fix-g10b2/g10b2-helper-store-outer-local-escapes.buk": [
+     "dense-producer-work",
+     "dense-text"
+    ],
+    "fail/borrow-fix-g10b2/g10b2-raw-pointer-claim-retain-escapes.buk": [
+     "dense-producer-work",
+     "dense-text"
+    ],
+    "fail/borrow-fix-g10b2/g10b2-temp-direct-escapes.buk": [
+     "dense-producer-work",
+     "dense-text"
+    ],
+    "fail/borrow-fix-g10b2b/g10b2b-readline-scratch-outer-reader-escapes.buk": [
+     "dense-producer-work",
+     "dense-text"
+    ],
+    "fail/borrow-fix-g12/fail-with-closure.buk": [
+     "dense-text"
+    ],
+    "fail/borrow-fix-g12/return-generic-take-capture.buk": [
+     "dense-producer-work",
+     "dense-text"
+    ],
+    "fail/borrow-fix-g12/return-let-bound-closure.buk": [
+     "dense-text"
+    ],
+    "fail/borrow-fix-g12/return-tuple.buk": [
+     "dense-text"
+    ],
+    "fail/borrow-fix-g12/store-into-list-parameter.buk": [
+     "dense-producer-work",
+     "dense-text"
+    ],
+    "fail/borrow-fix-g1c2/generic-helper-n-parent-backed.buk": [
+     "dense-text"
+    ],
+    "fail/borrow-fix-g2b1/default-body-forwards-independent-slot.buk": [
+     "dense-producer-work",
+     "dense-text"
+    ],
+    "fail/borrow-fix-g2b1/default-result-call-argument.buk": [
+     "dense-producer-work",
+     "dense-text"
+    ],
+    "fail/borrow-fix-g2b1/default-result-return-local.buk": [
+     "dense-producer-work",
+     "dense-text"
+    ],
+    "fail/borrow-fix-g2b1/wc07-nongeneric-control.buk": [
+     "dense-text",
+     "dense-work-zero"
+    ],
+    "fail/borrow-fix-g2b2/shared-get-change-owner-passed-on.buk": [
+     "dense-producer-work",
+     "dense-text"
+    ],
+    "fail/borrow-fix-g2b3/fr15-ra01-opaque-slot-local-escape.buk": [
+     "dense-producer-work",
+     "dense-text"
+    ],
+    "fail/borrow-fix-g2b3/getter-result-case-payload-local-escape.buk": [
+     "dense-producer-work",
+     "dense-text"
+    ],
+    "fail/borrow-fix-g2b3/return-array-element-view-field-local-escape.buk": [
+     "dense-producer-work",
+     "dense-text"
+    ],
+    "fail/borrow-fix-g4a/field-store-retires-owner.buk": [
+     "dense-text"
+    ],
+    "fail/borrow-fix-g4a/opaque-custom-cleanup-other-use-in-cleanup.buk": [
+     "dense-text"
+    ],
+    "fail/borrow-fix-g4a/rr18b-hir004-element-field-store.buk": [
+     "dense-text"
+    ],
+    "fail/borrow-fix-g4b2a/g4b2a-n11-change-pass-drop-then-read.buk": [
+     "dense-producer-work",
+     "dense-text"
+    ],
+    "fail/borrow-fix-g4b2b1/g4b2b1-g4b2a-i2-intoiter-drop-then-read.buk": [
+     "dense-producer-work",
+     "dense-text"
+    ],
+    "fail/borrow-fix-g4b2b1/g4b2b1-list-intoiter-drop-then-read.buk": [
+     "dense-producer-work",
+     "dense-text"
+    ],
+    "fail/borrow-fix-g4b2b2/g4b2b2-mustdrop-for-take-view-after-next.buk": [
+     "dense-producer-work",
+     "dense-text"
+    ],
+    "fail/borrow-fix-g4b2b4/g4b2b4-ba10-var-holder-read-while-bound.buk": [
+     "dense-text"
+    ],
+    "fail/borrow-fix-g4b2b4/g4b2b4-keep-span-let-holder-live.buk": [
+     "dense-text"
+    ],
+    "fail/borrow-fix-g4b2b4/g4b2b4-struct-field-let-nested.buk": [
+     "dense-text"
+    ],
+    "fail/borrow-fix-g4b2b4/g4b2b4-two-call-result-nested-component-change.buk": [
+     "dense-text"
+    ],
+    "fail/borrow-fix-g4b2b4/g4b2b4-whole-struct-let-then-source-used.buk": [
+     "dense-text"
+    ],
+    "fail/borrow-fix-g4b2b5/g4b2b5-arg-result-field-tuple-change.buk": [
+     "dense-text"
+    ],
+    "fail/borrow-fix-g4b2b5/g4b2b5-ba10-alias-aggregate.buk": [
+     "dense-text"
+    ],
+    "fail/borrow-fix-g4b2b5/g4b2b5-ba10-alias-match-binding-alias-look.buk": [
+     "dense-text"
+    ],
+    "fail/borrow-fix-g4b2b5/g4b2b5-fresh-span-aggregate-source-live.buk": [
+     "dense-text"
+    ],
+    "fail/borrow-fix-g4b2b5/g4b2b5-whole-alias-change-param-two-tokens.buk": [
+     "dense-text"
+    ],
+    "fail/borrow-fix-g4b2b5/g4b2b5-whole-alias-of-alias-root.buk": [
+     "dense-text"
+    ],
+    "fail/borrow-fix-g4b2b5/g4b2b5-whole-alias-union-holder.buk": [
+     "dense-text",
+     "diag-one-per-borrow"
+    ],
+    "fail/borrow-fix-g5c/ie04-take-failure-copy-bound-box-rejected.buk": [
+     "dense-text"
+    ],
+    "fail/borrow-fix-g6a/ie11-closure-noalloc-calls-allocating.buk": [
+     "dense-text"
+    ],
+    "fail/borrow-fix-g6a/rr17-call-arg-method-view.buk": [
+     "dense-producer-work",
+     "dense-text"
+    ],
+    "fail/borrow-fix-g6a/rr17-match-arm-method-view.buk": [
+     "dense-producer-work",
+     "dense-text"
+    ],
+    "fail/borrow-fix-g6a/shared-get-use-owner-escapes.buk": [
+     "dense-producer-work",
+     "dense-text"
+    ],
+    "fail/borrow-fix-g6b/rr20-take-self-caller-backing-rejected.buk": [
+     "dense-producer-work",
+     "dense-text"
+    ],
+    "fail/borrow-fix-g6b/vt04-view-item-smalllist-add-rejected.buk": [
+     "dense-text"
+    ],
+    "fail/borrow-fix-g6c/use-owner-some-without-take.buk": [
+     "dense-text"
+    ],
+    "fail/borrow-fix-g7/c03-carried-view-argument.buk": [
+     "dense-producer-work",
+     "dense-text"
+    ],
+    "fail/borrow-fix-w05/w05-fixed-array-element-alias-of-alias.buk": [
+     "dense-text"
+    ],
+    "fail/borrow-fix-w05/w05-fixed-array-element-field-alias.buk": [
+     "dense-text"
+    ],
+    "fail/borrow-fix-w05/w05-fixed-array-element-tuple-holder.buk": [
+     "dense-text"
+    ],
+    "fail/borrow-precision/a16-borrowed-payload-take.buk": [
+     "dense-text"
+    ],
+    "fail/borrow-precision/call-result-span-of-indexed-element-field.buk": [
+     "pinned-file-moved"
+    ],
+    "fail/borrow-precision/callback-stored-view-source-write.buk": [
+     "dense-producer-work",
+     "dense-text"
+    ],
+    "fail/borrow-precision/copied-descriptor-local-array-escape.buk": [
+     "dense-text"
+    ],
+    "fail/borrow-precision/fr25-checked-element-immutable.buk": [
+     "dense-text"
+    ],
+    "fail/borrow-precision/fr25-local-nested-element-span-escape.buk": [
+     "dense-text"
+    ],
+    "fail/borrow-precision/g2c-capture-view-store-owner-conflict.buk": [
+     "dense-producer-work",
+     "dense-text"
+    ],
+    "fail/borrow-precision/i3v2-change-param-field-other-token.buk": [
+     "dense-producer-work",
+     "dense-text"
+    ],
+    "fail/borrow-precision/i3v2-change-param-local-escape.buk": [
+     "dense-producer-work",
+     "dense-text"
+    ],
+    "fail/borrow-precision/overwritten-param-mutable-view-read.buk": [
+     "dense-producer-work",
+     "dense-text"
+    ],
+    "fail/borrow-precision/scratch-exit-ordinary-allocator-let-result.buk": [
+     "dense-producer-work",
+     "dense-text"
+    ],
+    "fail/borrow-precision/scratch-exit-storage-destination-forwarded.buk": [
+     "dense-producer-work",
+     "dense-text"
+    ],
+    "fail/borrow-precision/variable-index-change-list-field-live-span.buk": [
+     "dense-producer-work",
+     "dense-text"
+    ],
+    "fail/borrow-precision/view-result-nested-argument.buk": [
+     "dense-producer-work",
+     "dense-text"
+    ],
+    "fail/callable-env-drop/escape-returned-box.buk": [
+     "dense-producer-work",
+     "dense-text"
+    ],
+    "fail/control/value-block-borrow-escapes.buk": [
+     "dense-text"
+    ],
+    "fail/memory-safety-003/api-replace-receiver-window-change.buk": [
+     "dense-producer-work",
+     "dense-text"
+    ],
+    "fail/memory-safety/argument-authority-change-then-erased-look.buk": [
+     "dense-producer-work",
+     "dense-text"
+    ],
+    "fail/memory-safety/argument-authority-erased-look-beside-exclusive-view.buk": [
+     "dense-producer-work",
+     "dense-text"
+    ],
+    "fail/memory-safety/argument-authority-token-beside-copy-take.buk": [
+     "dense-producer-work",
+     "dense-text"
+    ],
+    "fail/memory-safety/argument-carried-view-and-change.buk": [
+     "dense-producer-work",
+     "dense-text"
+    ],
+    "fail/memory-safety/argument-closure-change-capture-shared-view.buk": [
+     "dense-producer-work",
+     "dense-text"
+    ],
+    "fail/memory-safety/argument-closure-field-capture-change-parent.buk": [
+     "dense-producer-work",
+     "dense-text"
+    ],
+    "fail/memory-safety/argument-closure-inferred-capture-before-change.buk": [
+     "dense-text"
+    ],
+    "fail/memory-safety/argument-closure-look-capture-change-argument.buk": [
+     "dense-producer-work",
+     "dense-text"
+    ],
+    "fail/memory-safety/argument-literal-loan-array.buk": [
+     "dense-producer-work",
+     "dense-text"
+    ],
+    "fail/memory-safety/argument-literal-loan-change-and-view.buk": [
+     "dense-producer-work",
+     "dense-text"
+    ],
+    "fail/memory-safety/argument-literal-loan-generic.buk": [
+     "dense-producer-work",
+     "dense-text"
+    ],
+    "fail/memory-safety/argument-literal-loan-token-and-view.buk": [
+     "dense-producer-work",
+     "dense-text"
+    ],
+    "fail/memory-safety/capture-loan-struct-return-escape.buk": [
+     "dense-producer-work",
+     "dense-text"
+    ],
+    "fail/memory-safety/carried-loan-look-list-element-stored.buk": [
+     "dense-producer-work",
+     "dense-text",
+     "diag-fr04"
+    ],
+    "fail/memory-safety/change-argument-beside-closure-look-capture-of-view.buk": [
+     "dense-producer-work",
+     "dense-text"
+    ],
+    "fail/memory-safety/event-invalidation-same-call-let-bound.buk": [
+     "dense-text"
+    ],
+    "fail/memory-safety/g10-rr11-scratch-escape-take-capture.buk": [
+     "dense-producer-work",
+     "dense-text"
+    ],
+    "fail/memory-safety/g10b-downgrade-weak-escapes.buk": [
+     "dense-producer-work",
+     "dense-text"
+    ],
+    "fail/memory-safety/g11-rr07-change-argument-created-token-write-last.buk": [
+     "dense-producer-work",
+     "dense-text"
+    ],
+    "fail/memory-safety/g11b/callable-final.buk": [
+     "dense-producer-work",
+     "dense-text"
+    ],
+    "fail/memory-safety/g11b/element-span-later-change.buk": [
+     "dense-producer-work",
+     "dense-text"
+    ],
+    "fail/memory-safety/g11b/escape-simple.buk": [
+     "dense-producer-work",
+     "dense-text"
+    ],
+    "fail/memory-safety/g11b/interface-direct.buk": [
+     "dense-producer-work",
+     "dense-text"
+    ],
+    "fail/memory-safety/g11b/local-later-change.buk": [
+     "dense-producer-work",
+     "dense-text"
+    ],
+    "fail/memory-safety/g11b/nested-checked-final.buk": [
+     "dense-producer-work",
+     "dense-text"
+    ],
+    "fail/memory-safety/g11c/excl-interface-generic-result-change.buk": [
+     "dense-producer-work",
+     "dense-text"
+    ],
+    "fail/memory-safety/g1b-helper-forward-span-of-parent-array.buk": [
+     "dense-producer-work",
+     "dense-text"
+    ],
+    "fail/memory-safety/g1b-rr09a-n-helper-parent-backed.buk": [
+     "dense-producer-work",
+     "dense-text"
+    ],
+    "fail/memory-safety/g1b-rv-body-inner-block-local.buk": [
+     "dense-producer-work",
+     "dense-text"
+    ],
+    "fail/memory-safety/g1b-rv-closure-apply-on-outer-only.buk": [
+     "dense-producer-work",
+     "dense-text"
+    ],
+    "fail/memory-safety/g1b-scope-closure-outside-scope.buk": [
+     "dense-producer-work",
+     "dense-text"
+    ],
+    "fail/memory-safety/g2c-capture-view-store-param-destination-callee.buk": [
+     "dense-producer-work",
+     "dense-text"
+    ],
+    "fail/memory-safety/g2c2-callable-change-loop.buk": [
+     "dense-producer-work",
+     "dense-text"
+    ],
+    "fail/memory-safety/g2c2-capture-copy-local.buk": [
+     "dense-producer-work",
+     "dense-text"
+    ],
+    "fail/memory-safety/g2c2-capture-scope-child.buk": [
+     "dense-producer-work",
+     "dense-text"
+    ],
+    "fail/memory-safety/g2c3-result-relation-let-local-view.buk": [
+     "dense-producer-work",
+     "dense-text"
+    ],
+    "fail/memory-safety/g2c4-closure-owner-inner-scope.buk": [
+     "dense-producer-work",
+     "dense-text"
+    ],
+    "fail/memory-safety/g2c4-result-relation-closure-store.buk": [
+     "dense-producer-work",
+     "dense-text"
+    ],
+    "fail/memory-safety/g4b2b3-arg-aggregate-beside-change-holder.buk": [
+     "dense-producer-work",
+     "dense-text"
+    ],
+    "fail/memory-safety/g9b-esc-change-mutview-store-field-direct.buk": [
+     "dense-producer-work",
+     "dense-text"
+    ],
+    "fail/memory-safety/g9b-esc-take-span-capture-returned-closure.buk": [
+     "dense-producer-work",
+     "dense-text"
+    ],
+    "fail/memory-safety/generic-callable-param-change-view.buk": [
+     "dense-producer-work",
+     "dense-text"
+    ],
+    "fail/memory-safety/local-escape-fixed-array.buk": [
+     "dense-producer-work",
+     "dense-text"
+    ],
+    "fail/memory-safety/scope-spawn-captured-view-body-write.buk": [
+     "dense-producer-work",
+     "dense-text"
+    ],
+    "fail/memory-safety/sequenced-lend-nested-change.buk": [
+     "dense-producer-work",
+     "dense-text"
+    ],
+    "fail/memory-safety/structured-callback-scope-view-and-change-source.buk": [
+     "dense-producer-work",
+     "dense-text"
+    ],
+    "fail/memory-safety/take-transfer-argument-conflict.buk": [
+     "dense-producer-work",
+     "dense-text"
+    ],
+    "fail/memory-safety/take-transfer-callee-owned-storage.buk": [
+     "dense-producer-work",
+     "dense-text"
+    ],
+    "fail/memory-safety/view-write-same-token-twice.buk": [
+     "dense-producer-work",
+     "dense-text"
+    ],
+    "fail/relation-completion/list-owner-escape.buk": [
+     "dense-producer-work",
+     "dense-text"
+    ],
+    "fail/relations/g2a-rr10c-returned-closure-through-local.buk": [
+     "dense-producer-work",
+     "dense-text"
+    ],
+    "fail/relations/var-retained-by-call-escapes.buk": [
+     "dense-producer-work",
+     "dense-text"
+    ],
+    "fail/view-write-landing/take-generic-tuple-token-write-escapes.buk": [
+     "dense-producer-work",
+     "dense-text"
+    ],
+    "run/borrow-aliases/arm-change-mutview-field-return.buk": [
+     "dense-producer-work"
+    ],
+    "run/borrow-cleanup/c01-var-holder-is-token-look-pass.buk": [
+     "dense-producer-work"
+    ],
+    "run/borrow-cleanup/ib01-is-borrowed-owner.buk": [
+     "dense-producer-work"
+    ],
+    "run/borrow-cleanup/z1-look-holder-is-owner-unused.buk": [
+     "dense-producer-work"
+    ],
+    "run/borrow-cleanup/z7-look-holder-is-owner-count.buk": [
+     "dense-producer-work"
+    ],
+    "run/borrow-diagnostics/change-block-restores.buk": [
+     "dense-producer-work"
+    ],
+    "run/borrow-fix-defer-alias/defer-alias-scoped-closure-mutview-local-valid.buk": [
+     "dense-producer-work"
+    ],
+    "run/borrow-fix-g10b2/g10b2-temp-outer-allocation-valid.buk": [
+     "dense-producer-work"
+    ],
+    "run/borrow-fix-g10b2b/g10b2b-downgrade-local-forwarded-valid.buk": [
+     "dense-producer-work"
+    ],
+    "run/borrow-fix-g10r2/array-1.buk": [
+     "dense-producer-work"
+    ],
+    "run/borrow-fix-g10r2/default-scalar.buk": [
+     "dense-producer-work"
+    ],
+    "run/borrow-fix-g10r2/invoked-ownedarray.buk": [
+     "dense-producer-work"
+    ],
+    "run/borrow-fix-g10r2/ordinary-shared.buk": [
+     "dense-producer-work"
+    ],
+    "run/borrow-fix-g1c/structured-child-one-handle.buk": [
+     "dense-producer-work"
+    ],
+    "run/borrow-fix-g1c/structured-child-two-handles-look.buk": [
+     "dense-producer-work"
+    ],
+    "run/borrow-fix-g1c2/field-look-coerced.buk": [
+     "dense-producer-work"
+    ],
+    "run/borrow-fix-g1c2/ie31-change-callable-field-pass.buk": [
+     "dense-producer-work"
+    ],
+    "run/borrow-fix-g2b1/c01-unannotated-default-forwards-borrow.buk": [
+     "dense-producer-work"
+    ],
+    "run/borrow-fix-g2b1/default-change-self-read.buk": [
+     "dense-producer-work"
+    ],
+    "run/borrow-fix-g2b1/generic-inherent-member-within-access-ceiling.buk": [
+     "dense-producer-work"
+    ],
+    "run/borrow-fix-g2b1/rr43b-default-body-parameter-view.buk": [
+     "dense-producer-work"
+    ],
+    "run/borrow-fix-g2b2/generic-copy-get-slot-reassigned.buk": [
+     "dense-producer-work"
+    ],
+    "run/borrow-fix-g2b3/fr15-ra01-opaque-slot-result.buk": [
+     "dense-producer-work"
+    ],
+    "run/borrow-fix-g2b3/fr16-ra03-union-payload-callable.buk": [
+     "dense-producer-work"
+    ],
+    "run/borrow-fix-g4a/external-completer-terminal-disposition.buk": [
+     "dense-producer-work"
+    ],
+    "run/borrow-fix-g4a/look-mutablespan-destination-copy-field-valid.buk": [
+     "dense-producer-work"
+    ],
+    "run/borrow-fix-g4a/mustdrop-owner-field-transfer-valid.buk": [
+     "dense-producer-work"
+    ],
+    "run/borrow-fix-g4a/rr01d-field-store-block-local-holder.buk": [
+     "dense-producer-work"
+    ],
+    "run/borrow-fix-g4a/rr18b-copy-element-field-valid.buk": [
+     "dense-producer-work"
+    ],
+    "run/borrow-fix-g4a/whole-owner-field-let-generic-copy-sibling-valid.buk": [
+     "dense-producer-work"
+    ],
+    "run/borrow-fix-g4b2a/g4b2a-n12-call-wrap-after-last-use.buk": [
+     "dense-producer-work"
+    ],
+    "run/borrow-fix-g4b2a/g4b2a-n3-change-pass-drop-after-last-use.buk": [
+     "dense-producer-work"
+    ],
+    "run/borrow-fix-g4b2b1/g4b2b1-intoiter-read-then-reassign-valid.buk": [
+     "dense-producer-work"
+    ],
+    "run/borrow-fix-g4b2b1/g4b2b1-intoiter-while-next-then-read-valid.buk": [
+     "dense-producer-work"
+    ],
+    "run/borrow-fix-g4b2b2b/g4b2b2b-generic-asspan-count-inside.buk": [
+     "dense-producer-work"
+    ],
+    "run/borrow-fix-g4b2b2b/g4b2b2b-list-drained-reserve-add.buk": [
+     "dense-producer-work"
+    ],
+    "run/borrow-fix-g4b2b2b/g4b2b2b-list-intoiter-getchecked-after-next.buk": [
+     "dense-producer-work"
+    ],
+    "run/borrow-fix-g4b2b2b/g4b2b2b-ownedarray-intoiter-asspan-after-next.buk": [
+     "dense-producer-work"
+    ],
+    "run/borrow-fix-g4b2b3/g4b2b3-arg-aggregate-beside-change-other-valid.buk": [
+     "dense-producer-work"
+    ],
+    "run/borrow-fix-g4b2b3/g4b2b3-carrier-local-change-result-dead-valid.buk": [
+     "dense-producer-work"
+    ],
+    "run/borrow-fix-g4b2b3/g4b2b3-s6-product-then-holder-after.buk": [
+     "dense-producer-work"
+    ],
+    "run/borrow-fix-g4b2b5/g4b2b5-ba10-alias-span-outlives-alias-valid.buk": [
+     "dense-producer-work"
+    ],
+    "run/borrow-fix-g5/ie04-generic-copy-span-field-retained.buk": [
+     "dense-producer-work"
+    ],
+    "run/borrow-fix-g5/vs-owned-box-and-span-discharged.buk": [
+     "dense-producer-work"
+    ],
+    "run/borrow-fix-g5b/ie38-guard-closure-for-span-values.buk": [
+     "dense-producer-work"
+    ],
+    "run/borrow-fix-g5c/ie04-take-failure-copy-bound-forward.buk": [
+     "dense-producer-work"
+    ],
+    "run/borrow-fix-g5c/ie04-take-failure-copy-bound.buk": [
+     "dense-producer-work"
+    ],
+    "run/borrow-fix-g6a/match-use-owner-wildcard.buk": [
+     "dense-producer-work"
+    ],
+    "run/borrow-fix-g6a/rr16-box-look-interface-slot.buk": [
+     "dense-producer-work"
+    ],
+    "run/borrow-fix-g6b/rr20-take-self-slot-backed-by.buk": [
+     "dense-producer-work"
+    ],
+    "run/borrow-fix-g6b/rr20-take-self-slot-default-reading.buk": [
+     "dense-producer-work"
+    ],
+    "run/borrow-fix-g6c/call-reads-owner-after-if-return.buk": [
+     "dense-producer-work"
+    ],
+    "run/borrow-fix-g6c/call-result-returned-under-use.buk": [
+     "dense-producer-work"
+    ],
+    "run/borrow-fix-g6c/match-use-owner-copy-result.buk": [
+     "dense-producer-work"
+    ],
+    "run/borrow-fix-g6c/retain-param-returned-under-use.buk": [
+     "dense-producer-work"
+    ],
+    "run/borrow-fix-g6c/some-copies-owner-field.buk": [
+     "dense-producer-work"
+    ],
+    "run/borrow-precision/a16-borrowed-union-storage-payload-arms.buk": [
+     "dense-producer-work"
+    ],
+    "run/borrow-precision/box-take-argument-keep-valid.buk": [
+     "dense-producer-work"
+    ],
+    "run/borrow-precision/box-take-temporary-receiver.buk": [
+     "dense-producer-work"
+    ],
+    "run/borrow-precision/callback-transitive-local-replacement.buk": [
+     "dense-producer-work"
+    ],
+    "run/borrow-precision/closure-write-token-one-capture.buk": [
+     "dense-producer-work"
+    ],
+    "run/borrow-precision/element-token-retention-valid.buk": [
+     "dense-producer-work"
+    ],
+    "run/borrow-precision/fr25-span-of-element-field.buk": [
+     "dense-producer-work"
+    ],
+    "run/borrow-precision/g4b2b4-addreserved-owned-temporary-valid.buk": [
+     "dense-producer-work"
+    ],
+    "run/borrow-precision/g4b2b4-addreserved-view-temporary-valid.buk": [
+     "dense-producer-work"
+    ],
+    "run/borrow-precision/mutview-retention-call-valid.buk": [
+     "dense-producer-work"
+    ],
+    "run/borrow-precision/pattern-nested-arm-binding.buk": [
+     "dense-producer-work"
+    ],
+    "run/borrow-precision/replace-alias-payload-dead-valid.buk": [
+     "dense-producer-work"
+    ],
+    "run/borrow-precision/variable-index-change-box-field.buk": [
+     "dense-producer-work"
+    ],
+    "run/borrow-typed-edges/borrowed-never.buk": [
+     "dense-producer-work"
+    ],
+    "run/borrow-typed-edges/maperror-handles.buk": [
+     "dense-producer-work"
+    ]
+   }
+  },
+  "Dense/Pathology t4-11d": {
+   "rows": 7,
+   "moved": 3,
+   "rowClass": {
+    "B": 3
+   },
+   "tags": {
+    "pinned-file-moved": 1,
+    "dense-producer-work": 2
+   },
+   "semantic": {
+    "fail/borrow-precision/call-result-span-of-indexed-element-field.buk": [
+     "pinned-file-moved"
+    ],
+    "generated/chained-generic-300": [
+     "dense-producer-work"
+    ],
+    "generated/chained-generic-600": [
+     "dense-producer-work"
+    ]
+   }
+  },
+  "T1.11 llvm": {
+   "rows": 44,
+   "moved": 32,
+   "rowClass": {
+    "A": 32
+   },
+   "tags": {
+    "llvm-identity": 32
+   },
+   "semantic": {}
+  },
+  "T1.7 files": {
+   "rows": 69,
+   "moved": 44,
+   "rowClass": {
+    "A": 41,
+    "B": 3
+   },
+   "tags": {
+    "bki-cohort": 21,
+    "object-sections-equal": 23,
+    "bki-collect-relations": 2,
+    "bki-rwlock-create-backed": 1,
+    "bki-once-getorinit-init": 1
+   },
+   "semantic": {
+    "std_Buk.Std.Kernel.bki": [
+     "bki-cohort",
+     "bki-collect-relations"
+    ],
+    "std_Buk.Std.Platform.bki": [
+     "bki-cohort",
+     "bki-collect-relations"
+    ],
+    "std_Buk.Std.Sync.bki": [
+     "bki-cohort",
+     "bki-rwlock-create-backed",
+     "bki-once-getorinit-init"
+    ]
+   }
+  },
+  "T1.11 rows": {
+   "rows": 460,
+   "moved": 241,
+   "rowClass": {
+    "B": 27,
+    "A": 214
+   },
+   "tags": {
+    "bki-cohort": 95,
+    "bki-collect-relations": 25,
+    "object-sections-equal": 87,
+    "bki-rwlock-create-backed": 2,
+    "bki-once-getorinit-init": 2,
+    "object-follows-llvm": 17,
+    "llvm-identity": 32,
+    "object-exe-equal": 10
+   },
+   "semantic": {
+    "corpus/closure-environment/a35-await-taken-callable-local.buk/Buk.Std.Kernel.bki#payload": [
+     "bki-cohort",
+     "bki-collect-relations"
+    ],
+    "corpus/closure-environment/a35-await-taken-callable-local.buk/Buk.Std.Sync.bki#payload": [
+     "bki-cohort",
+     "bki-rwlock-create-backed",
+     "bki-once-getorinit-init"
+    ],
+    "corpus/derive-structural.buk/Buk.Std.Kernel.bki#payload": [
+     "bki-cohort",
+     "bki-collect-relations"
+    ],
+    "corpus/failure-set-generic.buk/Buk.Std.Kernel.bki#payload": [
+     "bki-cohort",
+     "bki-collect-relations"
+    ],
+    "corpus/fixed-array-sum.buk/Buk.Std.Kernel.bki#payload": [
+     "bki-cohort",
+     "bki-collect-relations"
+    ],
+    "corpus/floats/checked-conversion-matrix.buk/Buk.Std.Kernel.bki#payload": [
+     "bki-cohort",
+     "bki-collect-relations"
+    ],
+    "corpus/interpolation/all-scalar-displays.buk/Buk.Std.Kernel.bki#payload": [
+     "bki-cohort",
+     "bki-collect-relations"
+    ],
+    "corpus/interpolation/all-scalar-displays.buk/Buk.Std.Platform.bki#payload": [
+     "bki-cohort",
+     "bki-collect-relations"
+    ],
+    "corpus/io-lines/capacity-plus-one-grows.buk/Buk.Std.Kernel.bki#payload": [
+     "bki-cohort",
+     "bki-collect-relations"
+    ],
+    "corpus/io-lines/capacity-plus-one-grows.buk/Buk.Std.Platform.bki#payload": [
+     "bki-cohort",
+     "bki-collect-relations"
+    ],
+    "corpus/iterator-map-filter-collect.buk/Buk.Std.Kernel.bki#payload": [
+     "bki-cohort",
+     "bki-collect-relations"
+    ],
+    "corpus/recursive-storage/array-of-option-box.buk/Buk.Std.Kernel.bki#payload": [
+     "bki-cohort",
+     "bki-collect-relations"
+    ],
+    "corpus/scalars/atomic-new-widths.buk/Buk.Std.Kernel.bki#payload": [
+     "bki-cohort",
+     "bki-collect-relations"
+    ],
+    "corpus/scalars/atomic-new-widths.buk/Buk.Std.Sync.bki#payload": [
+     "bki-cohort",
+     "bki-rwlock-create-backed",
+     "bki-once-getorinit-init"
+    ],
+    "corpus/std-kernel/option-eq-ord.buk/Buk.Std.Kernel.bki#payload": [
+     "bki-cohort",
+     "bki-collect-relations"
+    ],
+    "corpus/stdout-hello.buk/Buk.Std.Kernel.bki#payload": [
+     "bki-cohort",
+     "bki-collect-relations"
+    ],
+    "corpus/stdout-hello.buk/Buk.Std.Platform.bki#payload": [
+     "bki-cohort",
+     "bki-collect-relations"
+    ],
+    "corpus/text/display-owned-string.buk/Buk.Std.Kernel.bki#payload": [
+     "bki-cohort",
+     "bki-collect-relations"
+    ],
+    "corpus/text/display-owned-string.buk/Buk.Std.Platform.bki#payload": [
+     "bki-cohort",
+     "bki-collect-relations"
+    ],
+    "dogfood/Rift/Buk.Std.Kernel.bki#payload": [
+     "bki-cohort",
+     "bki-collect-relations"
+    ],
+    "dogfood/Rift/Buk.Std.Platform.bki#payload": [
+     "bki-cohort",
+     "bki-collect-relations"
+    ],
+    "dogfood/Weave/Buk.Std.Kernel.bki#payload": [
+     "bki-cohort",
+     "bki-collect-relations"
+    ],
+    "dogfood/Weave/Buk.Std.Platform.bki#payload": [
+     "bki-cohort",
+     "bki-collect-relations"
+    ],
+    "dogfood/bsum/Buk.Std.Kernel.bki#payload": [
+     "bki-cohort",
+     "bki-collect-relations"
+    ],
+    "dogfood/bsum/Buk.Std.Platform.bki#payload": [
+     "bki-cohort",
+     "bki-collect-relations"
+    ],
+    "o2/dogfood/bsum/Buk.Std.Kernel.bki#payload": [
+     "bki-cohort",
+     "bki-collect-relations"
+    ],
+    "o2/dogfood/bsum/Buk.Std.Platform.bki#payload": [
+     "bki-cohort",
+     "bki-collect-relations"
+    ]
+   }
+  },
+  "T2.1 rows": {
+   "rows": 560,
+   "moved": 300,
+   "rowClass": {
+    "A": 261,
+    "B": 39
+   },
+   "tags": {
+    "selection-identity": 33,
+    "diag-text-header-stable": 1,
+    "bki-cohort": 117,
+    "bki-collect-relations": 34,
+    "object-sections-equal": 120,
+    "object-exe-equal": 26,
+    "bki-rwlock-create-backed": 4,
+    "bki-once-getorinit-init": 4,
+    "object-follows-llvm": 3
+   },
+   "semantic": {
+    "corpus/fail/memory-safety/g11b/stored-slice-match-change.buk/diagnostics": [
+     "diag-text-header-stable"
+    ],
+    "corpus/run/borrow-aliases/arm-change-mutview-field-return.buk/Buk.Std.Kernel.bki#payload": [
+     "bki-cohort",
+     "bki-collect-relations"
+    ],
+    "corpus/run/borrow-aliases/c03-var-holder-is-token-let-alias-look.buk/Buk.Std.Kernel.bki#payload": [
+     "bki-cohort",
+     "bki-collect-relations"
+    ],
+    "corpus/run/borrow-cleanup/ib01-is-borrowed-owner.buk/Buk.Std.Kernel.bki#payload": [
+     "bki-cohort",
+     "bki-collect-relations"
+    ],
+    "corpus/run/borrow-cleanup/published-generic/Buk.Std.Kernel.bki#payload": [
+     "bki-cohort",
+     "bki-collect-relations"
+    ],
+    "corpus/run/borrow-fix-g1c2/runtime-spawn-direct-view-parent-write.buk/Buk.Std.Kernel.bki#payload": [
+     "bki-cohort",
+     "bki-collect-relations"
+    ],
+    "corpus/run/borrow-fix-g1c2/runtime-spawn-direct-view-parent-write.buk/Buk.Std.Sync.bki#payload": [
+     "bki-cohort",
+     "bki-rwlock-create-backed",
+     "bki-once-getorinit-init"
+    ],
+    "corpus/run/borrow-fix-g1c2/thread-scope-send-failure.buk/Buk.Std.Kernel.bki#payload": [
+     "bki-cohort",
+     "bki-collect-relations"
+    ],
+    "corpus/run/borrow-fix-g1c/generic-consume-outcome.buk/Buk.Std.Kernel.bki#payload": [
+     "bki-cohort",
+     "bki-collect-relations"
+    ],
+    "corpus/run/borrow-fix-g4b2b3/g4b2b3-vo-span-tuple-binding.buk/Buk.Std.Kernel.bki#payload": [
+     "bki-cohort",
+     "bki-collect-relations"
+    ],
+    "corpus/run/borrow-typed-edges/iface-bounded-result-coerced.buk/Buk.Std.Kernel.bki#payload": [
+     "bki-cohort",
+     "bki-collect-relations"
+    ],
+    "corpus/run/box-take/two-boxes-each-once.buk/Buk.Std.Kernel.bki#payload": [
+     "bki-cohort",
+     "bki-collect-relations"
+    ],
+    "corpus/run/box-take/two-boxes-each-once.buk/Buk.Std.Sync.bki#payload": [
+     "bki-cohort",
+     "bki-rwlock-create-backed",
+     "bki-once-getorinit-init"
+    ],
+    "corpus/run/closure-environment/a35-await-taken-callable-use.buk/Buk.Std.Kernel.bki#payload": [
+     "bki-cohort",
+     "bki-collect-relations"
+    ],
+    "corpus/run/closure-environment/a35-await-taken-callable-use.buk/Buk.Std.Sync.bki#payload": [
+     "bki-cohort",
+     "bki-rwlock-create-backed",
+     "bki-once-getorinit-init"
+    ],
+    "corpus/run/failure/fallible-main-display-owned.buk/Buk.Std.Kernel.bki#payload": [
+     "bki-cohort",
+     "bki-collect-relations"
+    ],
+    "corpus/run/failure/fallible-main-display-owned.buk/Buk.Std.Platform.bki#payload": [
+     "bki-cohort",
+     "bki-collect-relations"
+    ],
+    "corpus/run/interpolation/bare-defaults-and-maximum-precision.buk/Buk.Std.Kernel.bki#payload": [
+     "bki-cohort",
+     "bki-collect-relations"
+    ],
+    "corpus/run/interpolation/bare-defaults-and-maximum-precision.buk/Buk.Std.Platform.bki#payload": [
+     "bki-cohort",
+     "bki-collect-relations"
+    ],
+    "corpus/run/interpolation/public-radix-0-panics.buk/Buk.Std.Kernel.bki#payload": [
+     "bki-cohort",
+     "bki-collect-relations"
+    ],
+    "corpus/run/io-lines/growing-across-reads.buk/Buk.Std.Kernel.bki#payload": [
+     "bki-cohort",
+     "bki-collect-relations"
+    ],
+    "corpus/run/io-lines/growing-across-reads.buk/Buk.Std.Platform.bki#payload": [
+     "bki-cohort",
+     "bki-collect-relations"
+    ],
+    "corpus/run/memory-safety/carried-loan-stated-retention-no-store.buk/Buk.Std.Kernel.bki#payload": [
+     "bki-cohort",
+     "bki-collect-relations"
+    ],
+    "corpus/run/memory-safety/g11c/excl-interface-result-control.buk/Buk.Std.Kernel.bki#payload": [
+     "bki-cohort",
+     "bki-collect-relations"
+    ],
+    "corpus/run/memory-safety/g3b4-fr27-order-copy-reversed.buk/Buk.Std.Kernel.bki#payload": [
+     "bki-cohort",
+     "bki-collect-relations"
+    ],
+    "corpus/run/memory-safety/g9b-valid-take-nested-whole-field-store.buk/Buk.Std.Kernel.bki#payload": [
+     "bki-cohort",
+     "bki-collect-relations"
+    ],
+    "corpus/run/memory-safety/take-inline-view-beside-view.buk/Buk.Std.Kernel.bki#payload": [
+     "bki-cohort",
+     "bki-collect-relations"
+    ],
+    "corpus/run/modules-dependency-imports/Buk.Std.Kernel.bki#payload": [
+     "bki-cohort",
+     "bki-collect-relations"
+    ],
+    "corpus/run/modules-dependency-same-name/Buk.Std.Kernel.bki#payload": [
+     "bki-cohort",
+     "bki-collect-relations"
+    ],
+    "corpus/run/modules-dependency-same-name/Buk.Std.Platform.bki#payload": [
+     "bki-cohort",
+     "bki-collect-relations"
+    ],
+    "corpus/run/modules-dependency-same-name/Buk.Std.Sync.bki#payload": [
+     "bki-cohort",
+     "bki-rwlock-create-backed",
+     "bki-once-getorinit-init"
+    ],
+    "corpus/run/recursive-storage/owned-callable-field-node.buk/Buk.Std.Kernel.bki#payload": [
+     "bki-cohort",
+     "bki-collect-relations"
+    ],
+    "corpus/run/store-reclaim/loop-restore-then-break.buk/Buk.Std.Kernel.bki#payload": [
+     "bki-cohort",
+     "bki-collect-relations"
+    ],
+    "dogfood/Rift/Buk.Std.Kernel.bki#payload": [
+     "bki-cohort",
+     "bki-collect-relations"
+    ],
+    "dogfood/Rift/Buk.Std.Platform.bki#payload": [
+     "bki-cohort",
+     "bki-collect-relations"
+    ],
+    "dogfood/Weave/Buk.Std.Kernel.bki#payload": [
+     "bki-cohort",
+     "bki-collect-relations"
+    ],
+    "dogfood/Weave/Buk.Std.Platform.bki#payload": [
+     "bki-cohort",
+     "bki-collect-relations"
+    ],
+    "dogfood/bsum/Buk.Std.Kernel.bki#payload": [
+     "bki-cohort",
+     "bki-collect-relations"
+    ],
+    "dogfood/bsum/Buk.Std.Platform.bki#payload": [
+     "bki-cohort",
+     "bki-collect-relations"
+    ]
+   }
+  },
+  "T3.13 rows": {
+   "rows": 211,
+   "moved": 93,
+   "rowClass": {
+    "A": 72,
+    "B": 21
+   },
+   "tags": {
+    "selection-identity": 27,
+    "diag-text-header-stable": 5,
+    "closure-failure-fixes": 1,
+    "bki-cohort": 23,
+    "bki-collect-relations": 14,
+    "object-sections-equal": 23,
+    "object-exe-equal": 14,
+    "bki-rwlock-create-backed": 1,
+    "bki-once-getorinit-init": 1
+   },
+   "semantic": {
+    "corpus/fail/borrow-aliases/holder-write-live-closure.buk/diagnostics": [
+     "diag-text-header-stable"
+    ],
+    "corpus/fail/borrow-fix-g6a/shared-get-use-owner-escapes.buk/diagnostics": [
+     "diag-text-header-stable"
+    ],
+    "corpus/fail/memory-safety/call-access-by-value-receiver.buk/diagnostics": [
+     "diag-text-header-stable"
+    ],
+    "corpus/fail/memory-safety/g1a-scope-child-body-view-body-write-no-later-use.buk/diagnostics": [
+     "diag-text-header-stable"
+    ],
+    "corpus/fail/memory-safety/g4b2b3-arg-other-result-type-kept.buk/diagnostics": [
+     "diag-text-header-stable"
+    ],
+    "corpus/fail/std-kernel/memory-root-does-not-reexport-text.buk/closure": [
+     "closure-failure-fixes"
+    ],
+    "corpus/run/borrow-fix-g10r2/generic-body-ownedarray.buk/Buk.Std.Kernel.bki#payload": [
+     "bki-cohort",
+     "bki-collect-relations"
+    ],
+    "corpus/run/borrow-fix-g4b2b2b/g4b2b2b-list-full-addreserved-after-next-panics.buk/Buk.Std.Kernel.bki#payload": [
+     "bki-cohort",
+     "bki-collect-relations"
+    ],
+    "corpus/run/borrow-fix-g6c/call-result-reads-owner-in-if.buk/Buk.Std.Kernel.bki#payload": [
+     "bki-cohort",
+     "bki-collect-relations"
+    ],
+    "corpus/run/box-take/aggregate-tuple-valid.buk/Buk.Std.Kernel.bki#payload": [
+     "bki-cohort",
+     "bki-collect-relations"
+    ],
+    "corpus/run/edge-reclaim/catch-moved-aggregate.buk/Buk.Std.Kernel.bki#payload": [
+     "bki-cohort",
+     "bki-collect-relations"
+    ],
+    "corpus/run/interpolation/public-radix-128-panics.buk/Buk.Std.Kernel.bki#payload": [
+     "bki-cohort",
+     "bki-collect-relations"
+    ],
+    "corpus/run/memory-safety/callable-borrow-contract-take-argument.buk/Buk.Std.Kernel.bki#payload": [
+     "bki-cohort",
+     "bki-collect-relations"
+    ],
+    "corpus/run/memory-safety/g11b/other-root-check-control.buk/Buk.Std.Kernel.bki#payload": [
+     "bki-cohort",
+     "bki-collect-relations"
+    ],
+    "corpus/run/memory-safety/g3b2-u06-is-option-temp-binding.buk/Buk.Std.Kernel.bki#payload": [
+     "bki-cohort",
+     "bki-collect-relations"
+    ],
+    "corpus/run/memory-safety/g4b2d-guard-loop-backedge-definite-kill-valid.buk/Buk.Std.Kernel.bki#payload": [
+     "bki-cohort",
+     "bki-collect-relations"
+    ],
+    "corpus/run/memory-safety/shared-downgrade-generic-var-holder-token.buk/Buk.Std.Kernel.bki#payload": [
+     "bki-cohort",
+     "bki-collect-relations"
+    ],
+    "corpus/run/recursive-storage/bounded-template-explicit-disposal.buk/Buk.Std.Kernel.bki#payload": [
+     "bki-cohort",
+     "bki-collect-relations"
+    ],
+    "corpus/run/recursive-storage/bounded-template-explicit-disposal.buk/Buk.Std.Sync.bki#payload": [
+     "bki-cohort",
+     "bki-rwlock-create-backed",
+     "bki-once-getorinit-init"
+    ],
+    "corpus/run/relations/nested-element-store-retention.buk/Buk.Std.Kernel.bki#payload": [
+     "bki-cohort",
+     "bki-collect-relations"
+    ],
+    "corpus/run/views/look-receiver-view-into-move-only-self.buk/Buk.Std.Kernel.bki#payload": [
+     "bki-cohort",
+     "bki-collect-relations"
+    ]
+   }
+  },
+  "T4.2 trees": {
+   "rows": 3,
+   "moved": 3,
+   "rowClass": {
+    "B": 1,
+    "A": 2
+   },
+   "tags": {
+    "source-kernel": 1,
+    "source-added": 2
+   },
+   "semantic": {
+    "lib/Std.Kernel": [
+     "source-kernel"
+    ]
+   }
+  }
+ }
+}

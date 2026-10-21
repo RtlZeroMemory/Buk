@@ -84,6 +84,10 @@ ATTR = {
                                       'NativeMutexStorage { Handle: i64 } carries no own facts, so the BP-R236 part-1 '
                                       'gate (result carries own facts by the base catalog) is off; '
                                       'NativeRwLockStorage holds a heap MutPtr, hence owned|o'),
+    'bki-once-getorinit-init': ('B', 'Std.Sync Once[T].GetOrInit (type application accfe4cd) relations backed|o|r, '
+                                     'shared|o|r -> backed|o|r,p0, shared|o|r,p0: the result also names init (BP-R257e, '
+                                     'FINAL-ICE MirRelationInference R236g(a) input-borrow retention sources; more facts, '
+                                     'fail-closed)'),
     'bki-collect-relations': ('B', '.bki relations of Iterator.Collect and its default/conformance capsules '
                                    '(CRS1, RESIDUALS b864212c5)'),
     'selection-identity': ('A', 'T2.1 selection / T3.13 closure text (BUK_PARITY_RENDER, BP-R259f) equal after 64-hex '
@@ -469,6 +473,11 @@ def classify_bki(path_a, path_b, name):
                  ('relations/#', 'backed|o/Tm90Q3JlYXRlZA==/VmFsdWU=|p0')}
     if name == 'std_Buk.Std.Sync.bki' and not rem and set(add) == sync_rows and sum(add.values()) == 3:
         return ['bki-cohort', 'bki-rwlock-create-backed']
+    # After FINAL-ICE (BP-R257e): Once[T].GetOrInit's receiver-backed result also names init (p0).
+    once_rem = {('relations/#', 'backed|o|r'), ('relations/#', 'shared|o|r')}
+    once_add = {('relations/#', 'backed|o|r,p0'), ('relations/#', 'shared|o|r,p0')}
+    if name == 'std_Buk.Std.Sync.bki' and set(rem) == once_rem and sum(rem.values()) == 2 and             set(add) == sync_rows | once_add and sum(add.values()) == 5:
+        return ['bki-cohort', 'bki-rwlock-create-backed', 'bki-once-getorinit-init']
     if name in COLLECT_LIBS_RELATIONS and all('Iterator' in l or 'Collect' in l or s in ('relations/#', 'manifest')
                                               for s, l in list(rem) + list(add)):
         return ['bki-cohort', 'bki-collect-relations']

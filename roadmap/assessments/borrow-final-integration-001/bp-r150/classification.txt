@@ -1,0 +1,93 @@
+PrimitiveParity t1-4: rows 50, moved 50, by class {'A': 49, 'B': 1}
+      50 [A] parameter-roles
+      48 [A] source-map-points
+      38 [A] numbering
+       7 [A] diag-merge-points
+       1 [B] element-place
+       1 [B] places-merge-points
+DeferPlanParity t3-2: rows 122, moved 122, by class {'A': 119, 'B': 3}
+     122 [A] parameter-roles
+     119 [A] source-map-points
+     108 [A] numbering
+      41 [A] diag-merge-points
+      13 [A] cleanup-relabel
+       3 [B] collect-backed-self
+ReclaimPlanParity t3-3: rows 168, moved 168, by class {'A': 168}
+     168 [A] parameter-roles
+     167 [A] source-map-points
+     166 [A] numbering
+      49 [A] diag-merge-points
+SpecializationResidual t1-6: rows 50, moved 50, by class {'A': 47, 'B': 3}
+      50 [A] parameter-roles
+      49 [A] source-map-points
+      48 [A] numbering
+      12 [A] diag-merge-points
+       3 [A] cleanup-relabel
+       3 [B] collect-backed-self
+MaterializationParity t1-5: rows 20, moved 20, by class {'A': 20}
+      20 [A] parameter-roles
+       4 [A] source-map-points
+SealedShape sealed-phase: rows 5, moved 5, by class {'A': 5}
+       5 [A] parameter-roles
+MirRenumbering t4-5 (all rows): rows 515, moved 515, by class {'A': 507, 'B': 8}
+     415 [A] parameter-roles
+     387 [A] source-map-points
+     360 [A] numbering
+     109 [A] diag-merge-points
+      99 [?] see-dense
+      16 [A] cleanup-relabel
+       6 [B] collect-backed-self
+       1 [B] element-place
+       1 [B] places-merge-points
+       1 [B] pinned-file-moved
+Dense/Pathology t3-7: rows 216, moved 199, by class {'B': 199}
+     158 [B] dense-producer-work
+     127 [B] dense-text
+       2 [B] diag-one-per-borrow
+       2 [B] dense-work-zero
+       1 [B] pinned-file-moved
+       1 [B] diag-fr04
+Dense/Pathology t4-11d: rows 7, moved 3, by class {'B': 3}
+       2 [B] dense-producer-work
+       1 [B] pinned-file-moved
+T1.11 llvm: rows 44, moved 32, by class {'A': 32}
+      32 [A] llvm-identity
+T1.7 files: rows 69, moved 44, by class {'A': 41, 'B': 3}
+      23 [A] object-sections-equal
+      21 [A] bki-cohort
+       2 [B] bki-collect-relations
+       1 [B] bki-rwlock-create-backed
+       1 [B] bki-once-getorinit-init
+T1.11 rows: rows 460, moved 241, by class {'B': 27, 'A': 214}
+      95 [A] bki-cohort
+      87 [A] object-sections-equal
+      32 [A] llvm-identity
+      25 [B] bki-collect-relations
+      17 [A] object-follows-llvm
+      10 [A] object-exe-equal
+       2 [B] bki-rwlock-create-backed
+       2 [B] bki-once-getorinit-init
+T2.1 rows: rows 560, moved 300, by class {'A': 261, 'B': 39}
+     120 [A] object-sections-equal
+     117 [A] bki-cohort
+      34 [B] bki-collect-relations
+      33 [A] selection-identity
+      26 [A] object-exe-equal
+       4 [B] bki-rwlock-create-backed
+       4 [B] bki-once-getorinit-init
+       3 [A] object-follows-llvm
+       1 [B] diag-text-header-stable
+T3.13 rows: rows 211, moved 93, by class {'A': 72, 'B': 21}
+      27 [A] selection-identity
+      23 [A] bki-cohort
+      23 [A] object-sections-equal
+      14 [B] bki-collect-relations
+      14 [A] object-exe-equal
+       5 [B] diag-text-header-stable
+       1 [B] closure-failure-fixes
+       1 [B] bki-rwlock-create-backed
+       1 [B] bki-once-getorinit-init
+T4.2 trees: rows 3, moved 3, by class {'B': 1, 'A': 2}
+       2 [A] source-added
+       1 [B] source-kernel
+UNATTRIBUTED tags: 0
