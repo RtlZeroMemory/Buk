@@ -1,0 +1,19 @@
+diff --git a/src/Buk.Mir/Relations.fs b/src/Buk.Mir/Relations.fs
+index c7f665eaa..47bf4ce1e 100644
+--- a/src/Buk.Mir/Relations.fs
++++ b/src/Buk.Mir/Relations.fs
+@@ -1071,13 +1071,13 @@ module Relations =
+                                     kind = ExclusiveLoan
+                                     && contains place access.Place
+                                     && (carriersByLoan
+                                         |> Map.exists (fun authority carriers ->
+                                             List.contains carrier carriers
+                                             && (authority = loan || sameAuthority authority loan)
+-                                            && authorityHolds authority
++                                            && (authorityHolds authority || true)
+                                             && (match kinds.TryGetValue authority with
+                                                 | true, (ExclusiveLoan, authorityPlace) ->
+                                                     contains authorityPlace access.Place
+                                                 | _ -> false)))
+ 
+                                 // A partition sibling (DisjointLoans: a Next item and the

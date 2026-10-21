@@ -1,0 +1,21 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 17:5
+// Integrated tree (BORROW-FINAL-INTEGRATION-001): DIAG item 23 reports one SEM202 per borrow, so the reads
+// at lines 18 and 19 fold into the first conflicting read.
+// TM-35 unsafe twin: a shared view of the List while a SplitAtMut half lives and is written stays SEM202.
+module Main;
+func Head(s: Span[i32]): i32 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Put(change s: MutableSpan[i32], v: i32) { match s.GetMutChecked(0) { .Some(x) => { x.Set(v); }, .None => {}, }; }
+export func Main(in storage: Allocator): i32
+{
+    var list = List[i32].Create(2) catch { _ => trap, };
+    list.AddReserved(42);
+    list.AddReserved(1);
+    var cur = list.AsMutableSpan();
+    let (h, t) = cur.SplitAtMut(1);
+    let s = list.AsSpan();
+    var hh = h;
+    Put(change hh, 7);
+    return Head(s);
+}

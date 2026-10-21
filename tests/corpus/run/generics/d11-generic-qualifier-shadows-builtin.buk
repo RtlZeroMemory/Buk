@@ -1,0 +1,31 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// DIAG-003 item 5 (decision D11): a generic parameter named C shadows the builtin qualifier C,
+// so C.Size.From(x) is the associated type Size of C (i64 here), not the builtin C.Size.
+module Main;
+import Std.Kernel.{From};
+
+interface Sized
+{
+    type Size;
+}
+
+struct Crate { Value: i32; }
+
+conform Crate to Sized
+{
+    type Size = i64;
+}
+
+func Convert[C](x: i32): i64 requires C: Sized, C.Size: From[i32], i64: From[C.Size]
+{
+    let value: C.Size = C.Size.From(x);
+    return i64.From(take value);
+}
+
+export func Main(): i32
+{
+    let n = Convert[Crate](42);
+    return i32.Truncate(n);
+}

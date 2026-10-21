@@ -46,9 +46,23 @@ type BoundaryRelation =
     | InvalidatedBy of BoundaryPlace * BoundaryEvent
     | RetainedUntil of BoundaryPlace * BoundaryEvent
     | GenerationBound of BoundaryPlace * BoundaryPlace
+    // FN2 (REPLACE-RESULT-BACKING-001): the result carries the dependencies the token
+    // input's payload had at entry (a Change input, or a directly held Look write token,
+    // BP-R134) and borrows nothing of the token place. Inferred only
+    // for the moved-out payload of a Replace whose token provably still names its entry
+    // referent with no write reaching it first; never default-read; refines only itself.
+    | PriorBackedBy of BoundaryPlace * BoundaryPlace
     | Disjoint of BoundaryPlace * BoundaryPlace
     | NoSuspendWhileLive of BoundaryPlace
     | CrossingRequirement of BoundaryPlace * CrossingFact
+    // Decision FR1: a fact of the typed failure payload, the function's second exit value.
+    // The inner relation is result-shaped (its target is rooted at ResultRoot and means the
+    // failure payload's path) and is one of Owned, SharedBorrow, ExclusiveBorrow and
+    // BackedBy; RelationDescriptor.create refuses any other inner kind and a nested
+    // failure. A function with no failure fact has an owned failure payload. Result readers
+    // never see these facts: callers read them only for an invoke's failure value
+    // (RelationDescriptor.failure).
+    | FailureRelation of BoundaryRelation
 
 type RelationDescriptor =
     private
@@ -153,6 +167,25 @@ type RelationDescriptorError =
     | EmptyBoundarySources of BoundaryPlace
     | ConflictingBoundaryBorrow of BoundaryPlace
     | ContradictoryBoundaryDisjoint of BoundaryPlace * BoundaryPlace
+    | InvalidFailureRelation of BoundaryRelation
+
+[<RequireQualifiedAccess>]
+module RelationDescriptorError =
+    /// User text for a descriptor error, naming places through `place` (joins-gate O1: never the
+    /// internal record).
+    let describe (place: BoundaryPlace -> string) =
+        function
+        | InvalidBoundaryParameter index -> $"the relation names parameter {index}, which the function does not have"
+        | InvalidBoundaryReceiver -> "the relation names 'self', but the function has no receiver"
+        | BoundaryAuthorityMismatch target -> $"'{place target}' is not passed with the authority the relation needs"
+        | EmptyBoundarySources target -> $"the relation for '{place target}' names no source"
+        | ConflictingBoundaryBorrow target ->
+            $"'{place target}' is stated as two different borrows (shared and exclusive, or exclusive from different sources); one path can carry only one borrow"
+        | ContradictoryBoundaryDisjoint(left, right) ->
+            $"'{place left}' and '{place right}' overlap, so they cannot be stated disjoint"
+        // FR1: a failure fact wraps one result-shaped borrow, exclusive borrow, backing or owned fact.
+        | InvalidFailureRelation _ ->
+            "a failure fact names the failure payload with one borrow, exclusive borrow, backing or owned fact"
 
 /// The passing modes of one boundary's inputs, as its callers pass them.
 /// ParameterModes follows the argument order, with a method receiver first; a
@@ -224,15 +257,21 @@ module BoundarySignature =
         place.Root <> ResultRoot && modeOf signature place = Some Change
 
     /// A retention source: a Take input, whose supplied value's dependencies transfer
-    /// into the target (BA1's composition), or a Look input, whose value the callee
-    /// may copy or whose referent it may view again. A Change input is never one: a
-    /// value moved between two Change inputs is a callee escape (SEM351). Retention
-    /// creates no loan of the source argument's storage and no exclusive authority.
+    /// into the target (BA1's composition), a Look input, whose value the callee
+    /// may copy or whose referent it may view again, or a Change input for its
+    /// allocation backing only (decision CRS1: an allocation-backed owner such as a
+    /// Shared claim retained or moved out of it, never a loan of its storage, its views
+    /// or its captures, which stay a callee escape, SEM351). Retention creates no loan
+    /// of the source argument's storage and no exclusive authority.
     let isRetentionSource signature place =
         match modeOf signature place with
         | Some Take
-        | Some Look -> true
+        | Some Look
+        | Some Change -> true
         | _ -> false
+
+    /// CRS1: a Change retention source keeps only its allocation backing in the target.
+    let isBackingOnlyRetentionSource signature place = modeOf signature place = Some Change
 
     /// The retention of a boundary no verification covers (a foreign or runtime-link
     /// import): every Change input keeps every Take and Look input, since unknown
@@ -263,8 +302,9 @@ module BoundarySignature =
 // re-enters construction because substitutions can introduce conflicts.
 [<RequireQualifiedAccess>]
 module RelationDescriptor =
-    let places relation =
+    let rec places relation =
         match relation with
+        | FailureRelation inner -> places inner
         | Owned place
         | NoSuspendWhileLive place
         | CrossingRequirement(place, _) -> [ place ]
@@ -272,6 +312,7 @@ module RelationDescriptor =
         | ExclusiveBorrow(place, sources)
         | BackedBy(place, sources) -> place :: sources
         | GenerationBound(place, source)
+        | PriorBackedBy(place, source)
         | Disjoint(place, source) -> [ place; source ]
         | InvalidatedBy(place, event)
         | RetainedUntil(place, event) ->
@@ -284,7 +325,31 @@ module RelationDescriptor =
 
             [ place; eventPlace ]
 
-    let create relations =
+    /// One relation with every place (target, sources and event places) mapped by
+    /// `place`, inside a failure fact too (FR1).
+    let rec mapPlaces (place: BoundaryPlace -> BoundaryPlace) relation =
+        let event =
+            function
+            | NextChange value -> NextChange(place value)
+            | Reset value -> Reset(place value)
+            | Rewind value -> Rewind(place value)
+            | Release value -> Release(place value)
+
+        match relation with
+        | FailureRelation inner -> FailureRelation(mapPlaces place inner)
+        | Owned value -> Owned(place value)
+        | SharedBorrow(value, sources) -> SharedBorrow(place value, sources |> List.map place)
+        | ExclusiveBorrow(value, sources) -> ExclusiveBorrow(place value, sources |> List.map place)
+        | BackedBy(value, sources) -> BackedBy(place value, sources |> List.map place)
+        | InvalidatedBy(value, invalidator) -> InvalidatedBy(place value, event invalidator)
+        | RetainedUntil(value, invalidator) -> RetainedUntil(place value, event invalidator)
+        | GenerationBound(value, source) -> GenerationBound(place value, place source)
+        | PriorBackedBy(value, source) -> PriorBackedBy(place value, place source)
+        | Disjoint(left, right) -> Disjoint(place left, place right)
+        | NoSuspendWhileLive value -> NoSuspendWhileLive(place value)
+        | CrossingRequirement(value, fact) -> CrossingRequirement(place value, fact)
+
+    let private createPlain relations =
         let rec prefix left right =
             match left, right with
             | [], _ -> true
@@ -295,11 +360,25 @@ module RelationDescriptor =
             left.Root = right.Root
             && (prefix left.Path right.Path || prefix right.Path left.Path)
 
+        // A source place covered by another source of the same atom is subsumed
+        // (RELATION-ANY-SOURCE-002): a loan or backing of `other` covers `other.Bytes`,
+        // so `.SharedFrom(other, other.Bytes)` and `.SharedFrom(other)` are one identity.
+        let canonicalSources sources =
+            let sources = List.distinct sources
+
+            sources
+            |> List.filter (fun source ->
+                sources
+                |> List.exists (fun other ->
+                    other <> source && other.Root = source.Root && prefix other.Path source.Path)
+                |> not)
+            |> List.sort
+
         let normalize =
             function
-            | SharedBorrow(place, sources) -> SharedBorrow(place, sources |> List.distinct |> List.sort)
-            | ExclusiveBorrow(place, sources) -> ExclusiveBorrow(place, sources |> List.distinct |> List.sort)
-            | BackedBy(place, sources) -> BackedBy(place, sources |> List.distinct |> List.sort)
+            | SharedBorrow(place, sources) -> SharedBorrow(place, canonicalSources sources)
+            | ExclusiveBorrow(place, sources) -> ExclusiveBorrow(place, canonicalSources sources)
+            | BackedBy(place, sources) -> BackedBy(place, canonicalSources sources)
             | Disjoint(left, right) when right < left -> Disjoint(right, left)
             | relation -> relation
 
@@ -312,8 +391,7 @@ module RelationDescriptor =
             individuallyNormalized
             |> List.choose select
             |> List.groupBy fst
-            |> List.map (fun (place, values) ->
-                values |> List.collect snd |> List.distinct |> List.sort |> rebuild place)
+            |> List.map (fun (place, values) -> values |> List.collect snd |> canonicalSources |> rebuild place)
 
         let combinedShared =
             combineSources
@@ -350,11 +428,17 @@ module RelationDescriptor =
 
                   match relation with
                   // Separate exclusive facts over one place are conjunctive claims, never
-                  // alternatives: only one atom's source list states "any of these".
+                  // alternatives: only one atom's source list states "any of these". A shared
+                  // borrow beside an exclusive one is the mixed-authority pair (FN3 stage 2,
+                  // class B) only on the exact same place with sources that do not overlap;
+                  // any other overlap conflicts.
                   | ExclusiveBorrow(place, sources) when
                       normalized
                       |> List.exists (function
-                          | SharedBorrow(candidate, _) when overlaps candidate place -> true
+                          | SharedBorrow(candidate, candidateSources) when overlaps candidate place ->
+                              candidate <> place
+                              || candidateSources
+                                 |> List.exists (fun shared -> sources |> List.exists (overlaps shared))
                           | ExclusiveBorrow(candidate, candidateSources) when
                               overlaps candidate place && candidateSources <> sources
                               ->
@@ -378,10 +462,89 @@ module RelationDescriptor =
         else
             Error errors
 
+    // Decision FR1: the failure facts are canonicalized among themselves, exactly as the
+    // result facts are, and kept wrapped; an inner kind other than Owned, SharedBorrow,
+    // ExclusiveBorrow and BackedBy over a ResultRoot target, or a nested failure, is refused.
+    let create relations =
+        let failures, ordinary =
+            relations
+            |> List.partition (function
+                | FailureRelation _ -> true
+                | _ -> false)
+
+        let admitted relation =
+            match relation with
+            | FailureRelation(Owned target as inner)
+            | FailureRelation(SharedBorrow(target, _) as inner)
+            | FailureRelation(ExclusiveBorrow(target, _) as inner)
+            | FailureRelation(BackedBy(target, _) as inner) when target.Root = ResultRoot -> Some inner
+            | _ -> None
+
+        let refused =
+            failures
+            |> List.filter (admitted >> Option.isNone)
+            |> List.map InvalidFailureRelation
+
+        match createPlain ordinary, createPlain (failures |> List.choose admitted) with
+        | Ok(RelationDescriptor ordinary), Ok(RelationDescriptor inner) when refused.IsEmpty ->
+            Ok(RelationDescriptor(ordinary @ (inner |> List.map FailureRelation)))
+        | ordinary, inner ->
+            let errors =
+                function
+                | Error errors -> errors
+                | Ok _ -> []
+
+            Error(errors ordinary @ errors inner @ refused |> List.distinct |> List.sort)
+
     let relations descriptor =
         match descriptor with
         | RelationDescriptor relations -> relations
         | UnspecifiedRelationDescriptor -> []
+
+    /// Each relation whose target is a result path, once per source place: a borrow's
+    /// or a backing's listed sources, an invalidation's or retention's event place, a
+    /// generation bound's source. The one projection that result-relation readers share.
+    let resultSources descriptor =
+        relations descriptor
+        |> List.collect (fun relation ->
+            match relation with
+            | SharedBorrow(({ Root = ResultRoot } as target), sources)
+            | ExclusiveBorrow(({ Root = ResultRoot } as target), sources)
+            | BackedBy(({ Root = ResultRoot } as target), sources) ->
+                sources |> List.map (fun source -> relation, target, source)
+            | InvalidatedBy(({ Root = ResultRoot } as target),
+                            (NextChange source | Reset source | Rewind source | Release source))
+            | RetainedUntil(({ Root = ResultRoot } as target),
+                            (NextChange source | Reset source | Rewind source | Release source))
+            | GenerationBound(({ Root = ResultRoot } as target), source) -> [ relation, target, source ]
+            | _ -> [])
+
+    /// Decision FR1: the failure payload's facts, unwrapped (result-shaped, rooted at
+    /// ResultRoot), as a descriptor a caller reads for an invoke's failure value. A
+    /// descriptor with no failure fact reads as independent (an owned payload).
+    let failure descriptor =
+        relations descriptor
+        |> List.choose (function
+            | FailureRelation inner -> Some inner
+            | _ -> None)
+        |> RelationDescriptor
+
+    /// The descriptor without its failure facts: the result and input facts only.
+    let withoutFailure descriptor =
+        match descriptor with
+        | UnspecifiedRelationDescriptor -> descriptor
+        | RelationDescriptor relations ->
+            relations
+            |> List.filter (function
+                | FailureRelation _ -> false
+                | _ -> true)
+            |> RelationDescriptor
+
+    /// The descriptor with `failure`'s facts (result-shaped) as its failure facts, replacing
+    /// any it had.
+    let withFailure (failure: BoundaryRelation list) descriptor =
+        (relations (withoutFailure descriptor)) @ (failure |> List.map FailureRelation)
+        |> create
 
     // Empty facts can mean either a proven independent boundary or an omitted
     // bodyless contract. Keep that distinction at the canonical descriptor owner.
@@ -402,8 +565,9 @@ module RelationDescriptor =
                 (Some [])
             |> Option.map List.rev
 
-        let relation =
+        let rec relation =
             function
+            | FailureRelation inner -> relation inner |> Option.map FailureRelation
             | Owned value -> place value |> Option.map Owned
             | SharedBorrow(value, sources) ->
                 Option.map2 (fun value sources -> SharedBorrow(value, sources)) (place value) (places sources)
@@ -423,6 +587,8 @@ module RelationDescriptor =
                     (event invalidator)
             | GenerationBound(value, source) ->
                 Option.map2 (fun value source -> GenerationBound(value, source)) (place value) (place source)
+            | PriorBackedBy(value, source) ->
+                Option.map2 (fun value source -> PriorBackedBy(value, source)) (place value) (place source)
             | Disjoint(left, right) -> Option.map2 (fun left right -> Disjoint(left, right)) (place left) (place right)
             | NoSuspendWhileLive value -> place value |> Option.map NoSuspendWhileLive
             | CrossingRequirement(value, fact) ->
@@ -454,11 +620,50 @@ module RelationDescriptor =
     // (refines, refinesConformance). A transfer from an input that `holdsNoView` (its type
     // holds no view, so its supplied value carries no loan but its allocation backing)
     // issues no loan and is never compared; every other transfer is compared.
-    let private refinesWith comparesBacking signature (holdsNoView: BoundaryPlace -> bool) expected actual =
+    // `upperBound` is the callable-type mode (FN3 stage 2, class A): required upper-bound
+    // atoms need no supplied match, so a supplied contract may name fewer atoms; otherwise
+    // the canonical fact count is kept and coverage is required in both directions.
+    let rec private refinesWith
+        comparesBacking
+        upperBound
+        signature
+        (holdsNoView: BoundaryPlace -> bool)
+        (writable: BoundaryPlace -> bool)
+        expected
+        actual
+        =
+        let failureFacts =
+            List.choose (function
+                | FailureRelation inner -> Some inner
+                | _ -> None)
+
+        let resultFacts =
+            List.filter (function
+                | FailureRelation _ -> false
+                | _ -> true)
+
         match expected, actual with
         | UnspecifiedRelationDescriptor, _
         | _, UnspecifiedRelationDescriptor -> false
+        // FR1: the failure facts refine their own counterparts by the same rule, separately.
+        | RelationDescriptor expected, RelationDescriptor actual when
+            not (
+                (failureFacts expected).IsEmpty && (failureFacts actual).IsEmpty
+                || refinesWith
+                    comparesBacking
+                    upperBound
+                    signature
+                    holdsNoView
+                    writable
+                    (RelationDescriptor(failureFacts expected))
+                    (RelationDescriptor(failureFacts actual))
+            )
+            ->
+            false
         | RelationDescriptor expected, RelationDescriptor actual ->
+            let expected = resultFacts expected
+            let actual = resultFacts actual
+
             let covers broader narrower =
                 broader.Root = narrower.Root
                 && broader.Path.Length <= narrower.Path.Length
@@ -493,6 +698,18 @@ module RelationDescriptor =
             let expected = withoutAllocationBacking expected
             let actual = withoutAllocationBacking actual
 
+            // Kind for kind (FN3 stage 2): a required shared borrow of a writable place, a
+            // mixed-authority pair's shared half included, is never met by a supplied
+            // exclusive borrow on or under it. Its callers would keep reading a source the
+            // value writes. Writability comes from the result type where it is known, and a
+            // required exclusive partner on the same place witnesses it otherwise.
+            let requiredWritable target =
+                writable target
+                || expected
+                   |> List.exists (function
+                       | ExclusiveBorrow(partner, _) -> partner = target
+                       | _ -> false)
+
             let sourcesCover broader narrower =
                 narrower
                 |> List.forall (fun source -> broader |> List.exists (fun candidate -> covers candidate source))
@@ -507,23 +724,41 @@ module RelationDescriptor =
 
             let matches broader narrower =
                 match broader, narrower with
-                | Owned left, Owned right
-                | NoSuspendWhileLive left, NoSuspendWhileLive right -> covers right left
+                | Owned left, Owned right -> covers right left
+                // NoSuspendWhileLive restricts the caller: in the callable-type mode a supplied
+                // atom must lie on or under a required one (class A, the restriction direction).
+                | NoSuspendWhileLive left, NoSuspendWhileLive right ->
+                    if upperBound then covers left right else covers right left
+                // Class A, rule 2: an owned supplied path refines any upper-bound requirement
+                // covering it; callers of the wider contract only loan more than needed. The
+                // writability key goes with this cross-kind match as with every other (BP-R114):
+                // a required shared atom of a writable place is met only through its exclusive
+                // partner, which covers the same owned path.
+                | SharedBorrow(leftTarget, _), Owned right when upperBound ->
+                    not (requiredWritable leftTarget) && covers leftTarget right
+                | (ExclusiveBorrow(leftTarget, _) | BackedBy(leftTarget, _)), Owned right when upperBound ->
+                    covers leftTarget right
                 | SharedBorrow(leftTarget, leftSources), SharedBorrow(rightTarget, rightSources)
                 | BackedBy(leftTarget, leftSources), BackedBy(rightTarget, rightSources) ->
                     covers leftTarget rightTarget && sourcesCover leftSources rightSources
                 // Source lists are upper bounds (RE1): a supplied borrow may name fewer
                 // sources. A shared supplied borrow refines an exclusive requirement, whose
                 // callers loan every source more strongly than needed. An exclusive supplied
-                // borrow meets a shared requirement only because a shared requirement names
-                // a read-only path: every contract boundary rejects a shared borrow of a
-                // writable path (BodylessReading.sharedOnWritable).
-                | SharedBorrow(leftTarget, leftSources), ExclusiveBorrow(rightTarget, rightSources)
+                // borrow meets a shared requirement only on a read-only required place
+                // (`requiredWritable`): RE5 admits a shared borrow of a writable path only
+                // as the shared half of a mixed pair (BodylessReading.sharedOnWritable).
+                | SharedBorrow(leftTarget, leftSources), ExclusiveBorrow(rightTarget, rightSources) ->
+                    not (requiredWritable leftTarget)
+                    && covers leftTarget rightTarget
+                    && sourcesCover leftSources rightSources
                 | ExclusiveBorrow(leftTarget, leftSources), ExclusiveBorrow(rightTarget, rightSources)
                 | ExclusiveBorrow(leftTarget, leftSources), SharedBorrow(rightTarget, rightSources) ->
                     covers leftTarget rightTarget && sourcesCover leftSources rightSources
                 | GenerationBound(leftTarget, leftSource), GenerationBound(rightTarget, rightSource) ->
                     covers leftTarget rightTarget && covers leftSource rightSource
+                // FN2: the prior-payload atom refines only an identical atom.
+                | PriorBackedBy(leftTarget, leftSource), PriorBackedBy(rightTarget, rightSource) ->
+                    leftTarget = rightTarget && leftSource = rightSource
                 | Disjoint(leftTarget, leftSource), Disjoint(rightTarget, rightSource) ->
                     // Disjointness is a positive region guarantee. A disjoint child pair
                     // says nothing about overlap in their ancestors, so prefix coverage
@@ -598,13 +833,26 @@ module RelationDescriptor =
                 actualRetained
                 |> List.forall (fun relation -> expectedRetained |> List.exists (fun value -> matches value relation))
 
-            // Relation refinement keeps the canonical fact count and requires coverage in
-            // both directions. Access ceilings below instead allow an unused permission.
+            // Every supplied atom is matched by a required one. In the callable-type mode
+            // (class A) the required upper-bound atoms need no supplied match; only the
+            // guarantees callers rely on, every required Disjoint and Owned, must be met.
+            // Otherwise relation refinement keeps the canonical fact count and requires
+            // coverage in both directions. Access ceilings instead allow an unused permission.
+            // FN2's prior-payload atom refines only itself (it was ratified before class A
+            // and is not one of A's upper-bound atoms), so it is exact in both modes.
+            let guarantee relation =
+                match relation with
+                | Disjoint _
+                | Owned _
+                | PriorBackedBy _ -> true
+                | _ -> false
+
             retentionCovered
-            && expected.Length = actual.Length
+            && (upperBound || expected.Length = actual.Length)
             && (actual
                 |> List.forall (fun relation -> expected |> List.exists (fun value -> matches value relation)))
             && (expected
+                |> List.filter (fun relation -> not upperBound || guarantee relation)
                 |> List.forall (fun relation -> actual |> List.exists (matches relation)))
 
     /// Whether the contract `actual` may stand where `expected` is required for a callable
@@ -613,8 +861,11 @@ module RelationDescriptor =
     /// by a shared or exclusive borrow of that path states only whose allocation holds
     /// the value, and a callable type admits it implicitly (its callers assume it of
     /// every allocation-backed argument).
-    let refines signature holdsNoView expected actual =
-        refinesWith false signature holdsNoView expected actual
+    /// Class A (FN3 stage 2, BP-R114): the callable-type mode, in which a supplied contract
+    /// may name fewer atoms than the type (every supplied atom covered by a required one,
+    /// every required Disjoint and Owned met), since callers loan by the type's contract.
+    let refines signature holdsNoView writable expected actual =
+        refinesWith false true signature holdsNoView writable expected actual
 
     /// Whether a conformance member's contract `actual` refines its interface slot's
     /// contract `expected` (instantiated with the conformance's associated relations).
@@ -623,8 +874,62 @@ module RelationDescriptor =
     /// whose result lives in an input's allocation refines only a slot that states that
     /// backing. Otherwise a call through the slot and the same call resolved to the
     /// member would issue different loans.
-    let refinesConformance signature holdsNoView expected actual =
-        refinesWith true signature holdsNoView expected actual
+    let refinesConformance signature holdsNoView writable expected actual =
+        refinesWith true false signature holdsNoView writable expected actual
+
+    /// The fact-count refinement with allocation backing not compared (the callable
+    /// refinement before FN3 class A). A callable type whose result shape is not known
+    /// yet (a generic result: RE5 cannot be checked, so class A's upper bound could admit
+    /// a value an instance refuses) is admitted by it, and a member's mismatch
+    /// presentation reads it to tell an unstated backing apart from any other difference.
+    let refinesExact signature holdsNoView writable expected actual =
+        refinesWith false false signature holdsNoView writable expected actual
+
+    /// CONFREF1's one member-against-slot rule, which P6 (MirSummaryScheduler), the MIR
+    /// verifier (MirContracts.invalidConformanceTarget) and BKI202
+    /// (ProjectionConformanceVerify) all apply (VERIFIER-CONFORMANCE-EMPTY-SLOT-001). An input
+    /// root holds no view when `holdsNoViewType` admits its type (`parameterTypes`, the
+    /// receiver at zero); a type a reader cannot place may hold one. An empty slot reading (a
+    /// generic Self result) cannot name the Owned fact a member's body infers for a result
+    /// that can carry a borrow: that fact only adds the guarantee that the result holds none,
+    /// so it refines the empty reading. Every other fact, and a stated slot reading, is
+    /// compared exactly. BA11 (BORROW-PRECISION-001 T4.1): a slot whose published reading
+    /// describes no result path is also met by `completed`, its transfer reading over the
+    /// member's types (BorrowClassifier.instantiatedSlotReading), as every caller through the
+    /// slot reads it; the member refines the slot when it refines either reading. `writable`
+    /// is the kind-for-kind writability of a result place (FN3 stage 2, `refinesWith`).
+    let refinesConformanceSlot
+        signature
+        hasReceiver
+        (parameterTypes: 'Type list)
+        (holdsNoViewType: 'Type -> bool)
+        writable
+        published
+        completed
+        actual
+        =
+        let actual =
+            match published, actual with
+            | RelationDescriptor [], RelationDescriptor members ->
+                members
+                |> List.filter (function
+                    | Owned _ -> false
+                    | _ -> true)
+                |> create
+                |> Result.defaultValue actual
+            | _ -> actual
+
+        let refines contract =
+            refinesConformance
+                signature
+                (fun place ->
+                    BoundarySignature.item hasReceiver place parameterTypes
+                    |> Option.exists holdsNoViewType)
+                writable
+                contract
+                actual
+
+        refines published || refines completed
 
     // An omitted requirement imposes no boundary constraint; it never becomes an
     // independence fact. A specified requirement may only be met by a completed
@@ -632,11 +937,24 @@ module RelationDescriptor =
     /// An omitted requirement reads no retention, since callers of an interface slot or
     /// callable type keep no loans on a Change input unless its contract states them
     /// (CARRIED-LOAN-CONTAINERS-001): a supplied contract that retains does not meet it.
-    let satisfies signature holdsNoView required actual =
+    /// It reads no failure fact either (decision FR1): callers through it assume an owned
+    /// failure payload, so a supplied contract whose failure payload borrows does not meet it.
+    /// `refine` is the refinement mode: `refines` for a callable type (`satisfies`),
+    /// `refinesExact` for an unknown result shape and a member's mismatch presentation.
+    let satisfiesBy refine signature holdsNoView writable required actual =
         if isUnspecified required then
-            relations actual |> List.forall (isRetention >> not)
+            relations actual
+            |> List.forall (fun relation ->
+                not (isRetention relation)
+                && (match relation with
+                    | FailureRelation _ -> false
+                    | _ -> true))
         else
-            not (isUnspecified actual) && refines signature holdsNoView required actual
+            not (isUnspecified actual)
+            && refine signature holdsNoView writable required actual
+
+    let satisfies signature holdsNoView writable required actual =
+        satisfiesBy refines signature holdsNoView writable required actual
 
     /// Checks a signature's relations against its parameter authority. `writeTokens`
     /// follows `parameterModes` (receiver at zero) and marks the parameters whose type
@@ -681,14 +999,23 @@ module RelationDescriptor =
             | Rewind place
             | Release place -> place
 
-        [ for relation in relations do
+        // FR1: a failure fact's inner relation obeys the result rules (its target is the
+        // failure payload, rooted at ResultRoot, so it is never a retention).
+        let unwrapped =
+            relations
+            |> List.map (function
+                | FailureRelation inner -> inner
+                | relation -> relation)
+
+        [ for relation in unwrapped do
               for place in places relation do
                   yield! rootErrors place
 
               match relation with
-              // Retention names whole inputs: a Change input and the Take inputs and
-              // Look inputs (not write tokens, whose referent is lent for the call
-              // only, OD2b) whose values it keeps.
+              // Retention names whole inputs: a Change input and the Take inputs, Look
+              // inputs and other Change inputs (CRS1, allocation backing only) whose
+              // values it keeps; not write tokens passed by Look or Change, whose referent
+              // is lent for the call only (OD2b).
               | BackedBy(target, sources) when target.Root <> ResultRoot ->
                   if
                       not (BoundarySignature.isRetentionTarget signature target)
@@ -698,7 +1025,7 @@ module RelationDescriptor =
 
                   for source in sources do
                       let writeToken =
-                          mode source = Some Look
+                          (mode source = Some Look || mode source = Some Change)
                           && (BoundarySignature.argumentIndex signature source
                               |> Option.bind (fun index -> List.tryItem index writeTokens)
                               |> Option.defaultValue false)
@@ -706,6 +1033,7 @@ module RelationDescriptor =
                       if
                           not (BoundarySignature.isRetentionSource signature source)
                           || not source.Path.IsEmpty
+                          || source.Root = target.Root
                           || writeToken
                       then
                           yield BoundaryAuthorityMismatch source
@@ -717,6 +1045,24 @@ module RelationDescriptor =
                   for source in sources do
                       if not (exclusiveAuthority source) then
                           yield BoundaryAuthorityMismatch source
+              // FN2: a result path's prior payload names one whole Change or Look input that
+              // is a directly held write token (the token a Replace exchanges through; a Look
+              // write token lends exclusive authority over its referent, BP-R134).
+              | PriorBackedBy(target, source) ->
+                  if target.Root <> ResultRoot then
+                      yield BoundaryAuthorityMismatch target
+
+                  let writeToken =
+                      BoundarySignature.argumentIndex signature source
+                      |> Option.bind (fun index -> List.tryItem index writeTokens)
+                      |> Option.defaultValue false
+
+                  if
+                      (mode source <> Some Change && mode source <> Some Look)
+                      || not source.Path.IsEmpty
+                      || not writeToken
+                  then
+                      yield BoundaryAuthorityMismatch source
               | InvalidatedBy(target, event) when target = eventPlace event ->
                   let admitted =
                       match event, mode target with
@@ -740,6 +1086,15 @@ module RelationDescriptor =
                 |> List.filter (BoundarySignature.isTransferSource signature)
                 |> List.map (fun source -> target, source)
             | _ -> [])
+
+    /// FN2: the (result path, write-token input) pairs through which a boundary's result is the
+    /// payload the input's referent held at the call: the result carries what that payload
+    /// carried, and no loan of the token place. Every consumer reads them here.
+    let priorPayloads descriptor =
+        relations descriptor
+        |> List.choose (function
+            | PriorBackedBy(({ Root = ResultRoot } as target), source) -> Some(target, source)
+            | _ -> None)
 
     /// Retention: the (Change input place, source input) pairs through which a call
     /// leaves the dependencies of the values it is handed in a Change input's storage,
@@ -783,6 +1138,8 @@ module RelationDescriptor =
                     match sources |> List.filter (BoundarySignature.isTransferSource signature >> not) with
                     | [] -> None
                     | kept -> Some(BackedBy(target, kept))
+                // FN2: a prior payload lends nothing of the token or its referent.
+                | PriorBackedBy _ -> None
                 | relation -> Some relation)
             |> List.sort
             |> RelationDescriptor
@@ -910,8 +1267,14 @@ module RelationDescriptor =
             Error []
         elif
             relations descriptor
-            |> List.exists (places >> List.exists (fun place -> place.Root = EnvironmentRoot))
+            |> List.exists (fun relation ->
+                (match relation with
+                 | FailureRelation _ -> true
+                 | _ -> false)
+                || places relation |> List.exists (fun place -> place.Root = EnvironmentRoot))
         then
+            // An associated relation states no failure fact (FR1): its ResultRoot is the
+            // slot's target, so a failure fact would be read as the target's.
             // EnvironmentRoot belongs to a concrete callable environment. An
             // associated relation has only target/source coordinates, so
             // accepting it here would silently alias the environment to the
@@ -931,26 +1294,7 @@ module RelationDescriptor =
                 | EnvironmentRoot -> invalidOp "validated relation unexpectedly contains EnvironmentRoot"
                 | ParameterRoot _ -> value
 
-            let event =
-                function
-                | NextChange value -> NextChange(place value)
-                | Reset value -> Reset(place value)
-                | Rewind value -> Rewind(place value)
-                | Release value -> Release(place value)
-
-            relations
-            |> List.map (function
-                | Owned value -> Owned(place value)
-                | SharedBorrow(value, sources) -> SharedBorrow(place value, sources |> List.map place)
-                | ExclusiveBorrow(value, sources) -> ExclusiveBorrow(place value, sources |> List.map place)
-                | BackedBy(value, sources) -> BackedBy(place value, sources |> List.map place)
-                | InvalidatedBy(value, invalidator) -> InvalidatedBy(place value, event invalidator)
-                | RetainedUntil(value, invalidator) -> RetainedUntil(place value, event invalidator)
-                | GenerationBound(value, source) -> GenerationBound(place value, place source)
-                | Disjoint(left, right) -> Disjoint(place left, place right)
-                | NoSuspendWhileLive value -> NoSuspendWhileLive(place value)
-                | CrossingRequirement(value, fact) -> CrossingRequirement(place value, fact))
-            |> create
+            relations |> List.map (mapPlaces place) |> create
 
     // Inversion requires each place to lie under exactly one of target and source.
     // Overlapping prefixes are ambiguous even when either could supply a suffix;
@@ -1001,6 +1345,7 @@ module RelationDescriptor =
                     state
                     |> Result.bind (fun values ->
                         match relation with
+                        | FailureRelation _ as failure -> Error(InvalidFailureRelation failure)
                         | Owned value -> place value |> Result.map Owned
                         | SharedBorrow(value, sources) ->
                             mapSources (fun value sources -> SharedBorrow(value, sources)) value sources
@@ -1020,6 +1365,10 @@ module RelationDescriptor =
                             place value
                             |> Result.bind (fun value ->
                                 place source |> Result.map (fun source -> GenerationBound(value, source)))
+                        | PriorBackedBy(value, source) ->
+                            place value
+                            |> Result.bind (fun value ->
+                                place source |> Result.map (fun source -> PriorBackedBy(value, source)))
                         | Disjoint(left, right) ->
                             place left
                             |> Result.bind (fun left ->
@@ -1068,26 +1417,7 @@ module RelationDescriptor =
                         Root = ParameterRoot(index + 1) }
                 | ResultRoot -> value
 
-            let event =
-                function
-                | NextChange value -> NextChange(place value)
-                | Reset value -> Reset(place value)
-                | Rewind value -> Rewind(place value)
-                | Release value -> Release(place value)
-
-            relations
-            |> List.map (function
-                | Owned value -> Owned(place value)
-                | SharedBorrow(value, sources) -> SharedBorrow(place value, sources |> List.map place)
-                | ExclusiveBorrow(value, sources) -> ExclusiveBorrow(place value, sources |> List.map place)
-                | BackedBy(value, sources) -> BackedBy(place value, sources |> List.map place)
-                | InvalidatedBy(value, invalidator) -> InvalidatedBy(place value, event invalidator)
-                | RetainedUntil(value, invalidator) -> RetainedUntil(place value, event invalidator)
-                | GenerationBound(value, source) -> GenerationBound(place value, place source)
-                | Disjoint(left, right) -> Disjoint(place left, place right)
-                | NoSuspendWhileLive value -> NoSuspendWhileLive(place value)
-                | CrossingRequirement(value, fact) -> CrossingRequirement(place value, fact))
-            |> create
+            relations |> List.map (mapPlaces place) |> create
 
     let firstParameterAsReceiver descriptor =
         if isUnspecified descriptor then
@@ -1104,26 +1434,7 @@ module RelationDescriptor =
                 | EnvironmentRoot -> value
                 | _ -> value
 
-            let event =
-                function
-                | NextChange value -> NextChange(place value)
-                | Reset value -> Reset(place value)
-                | Rewind value -> Rewind(place value)
-                | Release value -> Release(place value)
-
-            relations
-            |> List.map (function
-                | Owned value -> Owned(place value)
-                | SharedBorrow(value, sources) -> SharedBorrow(place value, sources |> List.map place)
-                | ExclusiveBorrow(value, sources) -> ExclusiveBorrow(place value, sources |> List.map place)
-                | BackedBy(value, sources) -> BackedBy(place value, sources |> List.map place)
-                | InvalidatedBy(value, invalidator) -> InvalidatedBy(place value, event invalidator)
-                | RetainedUntil(value, invalidator) -> RetainedUntil(place value, event invalidator)
-                | GenerationBound(value, source) -> GenerationBound(place value, place source)
-                | Disjoint(left, right) -> Disjoint(place left, place right)
-                | NoSuspendWhileLive value -> NoSuspendWhileLive(place value)
-                | CrossingRequirement(value, fact) -> CrossingRequirement(place value, fact))
-            |> create
+            relations |> List.map (mapPlaces place) |> create
 
     let environmentAsFirstParameter descriptor =
         if isUnspecified descriptor then
@@ -1139,26 +1450,7 @@ module RelationDescriptor =
                         Root = ParameterRoot(index + 1) }
                 | _ -> value
 
-            let event =
-                function
-                | NextChange value -> NextChange(place value)
-                | Reset value -> Reset(place value)
-                | Rewind value -> Rewind(place value)
-                | Release value -> Release(place value)
-
-            relations
-            |> List.map (function
-                | Owned value -> Owned(place value)
-                | SharedBorrow(value, sources) -> SharedBorrow(place value, sources |> List.map place)
-                | ExclusiveBorrow(value, sources) -> ExclusiveBorrow(place value, sources |> List.map place)
-                | BackedBy(value, sources) -> BackedBy(place value, sources |> List.map place)
-                | InvalidatedBy(value, invalidator) -> InvalidatedBy(place value, event invalidator)
-                | RetainedUntil(value, invalidator) -> RetainedUntil(place value, event invalidator)
-                | GenerationBound(value, source) -> GenerationBound(place value, place source)
-                | Disjoint(left, right) -> Disjoint(place left, place right)
-                | NoSuspendWhileLive value -> NoSuspendWhileLive(place value)
-                | CrossingRequirement(value, fact) -> CrossingRequirement(place value, fact))
-            |> create
+            relations |> List.map (mapPlaces place) |> create
 
     // Closure thunks flatten captured environment fields before callable
     // parameters. Rebase that physical parameter prefix to the callable's
@@ -1189,6 +1481,7 @@ module RelationDescriptor =
 
             relations
             |> List.choose (function
+                | FailureRelation _ as failure -> Some(mapPlaces place failure)
                 | Owned value -> Some(Owned(place value))
                 | SharedBorrow(value, sources) -> Some(SharedBorrow(place value, sources |> List.map place))
                 | ExclusiveBorrow(value, sources) -> Some(ExclusiveBorrow(place value, sources |> List.map place))
@@ -1207,6 +1500,7 @@ module RelationDescriptor =
                 | InvalidatedBy(value, invalidator) -> Some(InvalidatedBy(place value, event invalidator))
                 | RetainedUntil(value, invalidator) -> Some(RetainedUntil(place value, event invalidator))
                 | GenerationBound(value, source) -> Some(GenerationBound(place value, place source))
+                | PriorBackedBy(value, source) -> Some(PriorBackedBy(place value, place source))
                 | Disjoint(left, right) -> Some(Disjoint(place left, place right))
                 | NoSuspendWhileLive value -> Some(NoSuspendWhileLive(place value))
                 | CrossingRequirement(value, fact) -> Some(CrossingRequirement(place value, fact)))
@@ -1252,8 +1546,10 @@ module RelationAtom =
         | Rewind place -> "w:" + ofPlace place
         | Release place -> "l:" + ofPlace place
 
-    let render (relation: BoundaryRelation) =
+    let rec render (relation: BoundaryRelation) =
         match relation with
+        // Decision FR1: one prefix before the result-shaped inner atom.
+        | FailureRelation inner -> "failure:" + render inner
         | Owned place -> "owned|" + ofPlace place
         | SharedBorrow(place, sources) ->
             "shared|"
@@ -1273,6 +1569,7 @@ module RelationAtom =
         | InvalidatedBy(place, event) -> "invalidated|" + ofPlace place + "|" + ofEvent event
         | RetainedUntil(place, event) -> "retained|" + ofPlace place + "|" + ofEvent event
         | GenerationBound(place, source) -> "generation|" + ofPlace place + "|" + ofPlace source
+        | PriorBackedBy(place, source) -> "prior|" + ofPlace place + "|" + ofPlace source
         | Disjoint(left, right) -> "disjoint|" + ofPlace left + "|" + ofPlace right
         | NoSuspendWhileLive place -> "nosuspend|" + ofPlace place
         | CrossingRequirement(place, fact) ->
@@ -1505,11 +1802,28 @@ module BodylessReading =
 
         walk Set.empty resultType |> fst
 
+    /// Whether a result place can write: a writable borrowed path of the result type lies
+    /// on, under or above it. False while a reachable type's borrows are not known yet;
+    /// refinement then reads writability from a required exclusive partner instead.
+    let writableResultPlace (shape: 'Type -> BorrowShape<'Type>) (resultType: 'Type) =
+        let paths = borrowedPaths shape resultType
+
+        fun (target: BoundaryPlace) ->
+            target.Root = ResultRoot
+            && paths
+               |> Option.exists (
+                   List.exists (fun (path, writable) ->
+                       let place = { Root = ResultRoot; Path = path }
+                       writable && (covers target place || covers place target))
+               )
+
     /// The result paths a stated shared borrow names although a writable borrowed path
-    /// lies on or under them. A shared contract lets callers keep reading its sources,
-    /// so it never describes a path that can write; refinement relies on this when it
-    /// lets an exclusive supplied borrow meet a shared requirement. None while a
-    /// reachable type's borrows are not known yet.
+    /// lies on or under them, RE5's one classifier. A shared contract lets callers keep
+    /// reading its sources, so it never describes a path that can write, except as the
+    /// shared half of a mixed-authority pair: an exclusive borrow of the same exact place
+    /// beside it (FN3 stage 2, class B). Refinement relies on this when it lets an
+    /// exclusive supplied borrow meet a shared requirement. None while a reachable type's
+    /// borrows are not known yet.
     let sharedOnWritable
         (shape: 'Type -> BorrowShape<'Type>)
         (statedRelations: BoundaryRelation list)
@@ -1517,13 +1831,20 @@ module BodylessReading =
         =
         borrowedPaths shape resultType
         |> Option.map (fun paths ->
+            let paired target =
+                statedRelations
+                |> List.exists (function
+                    | ExclusiveBorrow(partner, _) -> partner = target
+                    | _ -> false)
+
             statedRelations
             |> List.choose (function
                 | SharedBorrow({ Root = ResultRoot } as target, _) when
-                    paths
-                    |> List.exists (fun (path, writable) ->
-                        let place = { Root = ResultRoot; Path = path }
-                        writable && (covers target place || covers place target))
+                    not (paired target)
+                    && paths
+                       |> List.exists (fun (path, writable) ->
+                           let place = { Root = ResultRoot; Path = path }
+                           writable && (covers target place || covers place target))
                     ->
                     Some target
                 | _ -> None))
@@ -1548,6 +1869,7 @@ module BodylessReading =
             | ExclusiveBorrow(borrowed, _) -> covers borrowed target || covers target borrowed
             | BackedBy(borrowed, backing) when not backing.IsEmpty && List.forall transfer backing ->
                 covers borrowed target || covers target borrowed
+            | PriorBackedBy(borrowed, _) -> covers borrowed target || covers target borrowed
             | Owned owned -> covers owned target
             | _ -> false)
 
@@ -1692,7 +2014,8 @@ module BodylessReading =
     /// contract must be (GENERIC-CALLABLE-RESULT-001). A body returns what it reaches
     /// through a source exclusively when the source is exclusive-capable, even on a
     /// read-only path, so a shared borrow's exclusive-capable sources become an exclusive
-    /// borrow; the result is then widened to the whole result where it is read-only.
+    /// borrow; the result is then widened to the whole result where it is read-only. None
+    /// when that would split one shared borrow into a mixed-authority pair.
     let bodyBound (sources: BodylessSource list) (relations: BoundaryRelation list) =
         let exclusive =
             sources
@@ -1705,17 +2028,28 @@ module BodylessReading =
             |> List.map _.Place
             |> Set.ofList
 
-        relations
-        |> List.collect (function
-            | SharedBorrow(target, places) ->
-                let exclusivePlaces, sharedPlaces = places |> List.partition exclusive.Contains
+        // A shared borrow of a read-only path with both exclusive-capable and shared sources
+        // would become the mixed-authority pair. The bound never emits it (FN3 stage 2,
+        // BP-R114): None, so its consumers keep today's fallback (an Unavailable component, a
+        // template's relations for an application).
+        let split =
+            relations
+            |> List.map (function
+                | SharedBorrow(target, places) ->
+                    let exclusivePlaces, sharedPlaces = places |> List.partition exclusive.Contains
 
-                [ if not sharedPlaces.IsEmpty then
-                      SharedBorrow(target, sharedPlaces)
-                  if not exclusivePlaces.IsEmpty then
-                      ExclusiveBorrow(target, exclusivePlaces) ]
-            | relation -> [ relation ])
-        |> widenedToResult
+                    if not sharedPlaces.IsEmpty && not exclusivePlaces.IsEmpty then
+                        None
+                    elif exclusivePlaces.IsEmpty then
+                        Some [ SharedBorrow(target, sharedPlaces) ]
+                    else
+                        Some [ ExclusiveBorrow(target, exclusivePlaces) ]
+                | relation -> Some [ relation ])
+
+        if split |> List.forall Option.isSome then
+            split |> List.collect Option.get |> widenedToResult |> Some
+        else
+            None
 
     /// The fixing annotations a diagnostic lists for a path without a reading: each
     /// single source and, for several, the "any of them" list, followed by the

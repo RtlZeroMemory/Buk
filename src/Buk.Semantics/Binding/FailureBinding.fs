@@ -220,6 +220,7 @@ module internal FailureBinding =
                 Some
                     { Id = "CAN001"
                       Range = TextRange.create start (TextRange.finish range - start)
+                      Applicability = MachineApplicable
                       Replacement = replacement
                       Message = "same-domain forwarding catch is identical to direct propagation"
                       Facts = [ "proof", "identity-failure-propagation"; "function", functionName ] }

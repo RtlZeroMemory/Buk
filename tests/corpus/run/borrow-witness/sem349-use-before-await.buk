@@ -1,0 +1,21 @@
+// corpus: run
+// deps: Std.Kernel, Std.Runtime
+// expect-exit: 42
+// BORROW-WITNESS-001 T3.3: the executed repair of the SEM349 snapshot case
+// (fail/memory-safety/await-nested-generic-span-parameter.buk): "end the borrow before the await
+// (move its later use before it)". Each body reads the Span before it suspends.
+module Main;
+import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost};
+func Config(): RuntimeConfig { return RuntimeConfig.Create(1, 8, 8, 4096) catch { _ => trap, }; }
+func Inner[C](runtime: Runtime[C], count: i32): i32 { await runtime.Yield(); return count; }
+func Outer[C, T](runtime: Runtime[C], s: Span[T]): i32 { let count = i32.Truncate(s.Count()); return await Inner(runtime, count); }
+func Serve[C](runtime: Runtime[C], in storage: Allocator): i32
+{
+    var list = List[u32].Create(4) catch { _ => panic, };
+    list.AddReserved(7);
+    return (await Outer(runtime, list.AsSpan())) + 41;
+}
+export func Main(in storage: Allocator): i32
+{
+    return RuntimeHost.Run(Config(), |runtime| await Serve(runtime, in: storage), in: storage) catch { _ => 0, };
+}

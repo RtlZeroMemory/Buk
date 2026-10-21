@@ -320,7 +320,7 @@ type SharedDowngradeTests() =
         let mirAdmitted =
             match Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out")) with
             | Ok _ -> true
-            | Error(UserDiagnostics diagnostics) ->
+            | Error(Helpers.Diagnosed diagnostics) ->
                 if admitted then
                     failwithf "legal downgrade neighbor rejected: %s; %A" source diagnostics
 
@@ -372,7 +372,7 @@ type SharedDowngradeTests() =
 
         match Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out")), admitted with
         | Ok _, true -> ()
-        | Error(UserDiagnostics diagnostics), false ->
+        | Error(Helpers.Diagnosed diagnostics), false ->
             Assert.Equal<string list>([ "SEM202" ], diagnostics |> List.map _.Id |> List.distinct)
             Assert.All(diagnostics, fun diagnostic -> Assert.Equal("borrow", diagnostic.Stage))
         | result, _ -> failwithf "MIR did not decide the reassigned-local write as expected (%b): %A" admitted result
@@ -449,7 +449,7 @@ type SharedDowngradeTests() =
         let root = Helpers.tempKernelSourcePackage source
 
         match Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out")) with
-        | Error(UserDiagnostics diagnostics) ->
+        | Error(Helpers.Diagnosed diagnostics) ->
             Assert.True(
                 diagnostics
                 |> List.exists (fun diagnostic -> diagnostic.Id = "SEM125" || diagnostic.Id = "SEM202"),

@@ -1,0 +1,11 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 10:45
+// Review P3-2 (RELATION-ANY-SOURCE-002): returning the exclusive result of a call that
+// needs the write token a Look holder only shares is the body's SEM202, never MIR027 on an
+// inferred relation the signature cannot hold (an exclusive borrow of a Look field).
+module Main;
+struct Holder { M: MutableSpan[u8]; }
+func Make(t: MutableSpan[u8]): Option[MutView[u8]] { return t.GetMutChecked(0); }
+func Wrap(h: Holder): Option[MutView[u8]] { return Make(h.M); }
+export func Main(): i32 { return 42; }

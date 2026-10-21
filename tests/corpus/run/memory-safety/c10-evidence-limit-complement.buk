@@ -1,0 +1,27 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// EMPTY-CASE-EVIDENCE-001 (FR2 R2-10, formerly a SEM203 limitation cell): the complement form. The
+// false edge of the irrefutable test `self.Item is .Some(x)` of the two-case union Option proves
+// `.None`, and the true edge diverges, so the update after it replaces an empty case. Fail twins:
+// fail/memory-safety/c10-empty-case-complement-{three-case,refutable,no-divergence}. The payload is
+// `_`, not the R2-10 cell's unused `x`: an unused payload binding through the generic `change self`
+// receiver is the open internal error MIR022 (census row
+// internal/generic-payload-projection-change-receiver-MIR022, owner TOTAL-VERIFY, ruling BP-R112),
+// unrelated to the empty-case evidence.
+module Main;
+struct Bag[T] {
+    Item: Option[T];
+    func AddAfter(change self, take t: T): i32
+    {
+        if self.Item is .Some(_) { Drop[T](take t); return 0; }
+        self.Item = .Some(take t);
+        return 1;
+    }
+}
+func Drop[T](take t: T) { return; }
+export func Main(): i32
+{
+    var b = Bag[i32] { Item: .None };
+    return b.AddAfter(1) + 41;
+}

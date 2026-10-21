@@ -1,0 +1,2 @@
+module Lib;
+export func Leak(a: MutView[Box[i32]], take e: Box[i32]): Box[i32] [noalloc] { return a.Replace(take e); }

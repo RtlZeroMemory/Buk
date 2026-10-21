@@ -1,0 +1,18 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 16:5
+// BORROW-CORE-001 T2.11 field-carrier pin: `h` is reassigned on one branch only, so the
+// definition carrying the loan of `a` still reaches the read of `h.S` on the other path; the
+// write to `a` between them is rejected.
+module Main;
+struct Holder { S: Span[u8]; }
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+export func Main(): i32
+{
+    var a: [u8; 2] = [42; 2];
+    let b: [u8; 1] = [7; 1];
+    var h = Holder { S: a.AsSpan() };
+    if Head(b.AsSpan()) == 7 { h = Holder { S: b.AsSpan() }; }
+    a[0] = 7;
+    return i32.From(Head(h.S));
+}

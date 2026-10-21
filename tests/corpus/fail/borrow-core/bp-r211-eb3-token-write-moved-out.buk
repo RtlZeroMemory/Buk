@@ -1,0 +1,25 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM329 @ 11:5
+// BP-R211 unsafe pin (main miscompile, oracle 127 on ffe430cce): own-body Replace writes a temp Box through a token into a storage list; a second Replace moves it out into `keep`.
+// A value written into a local's storage through a derived token is no store of the local; the
+// backing recovery now joins every such write, so the moved-out temp Box keeps `temp` in `keep`.
+module Main;
+export func Main(in storage: Allocator): i32
+{
+    var keep = List[Box[i32]].Create(1, in: storage) catch { _ => trap, };
+    scratch 256 as temp
+    {
+        var xs = List[Box[i32]].Create(1, in: storage) catch { _ => trap, };
+        xs.AddReserved(Box[i32].Create(1, in: storage) catch { _ => trap, });
+        let t = Box[i32].Create(41, in: temp) catch { _ => trap, };
+        var h = xs.AsMutableSpan();
+        let a = match h.GetMutChecked(0) { .Some(x) => x, .None => trap, };
+        let old = a.Replace(take t);
+        let b = match h.GetMutChecked(0) { .Some(x) => x, .None => trap, };
+        let tb = b.Replace(take old);
+        keep.AddReserved(take tb);
+    }
+    let s = keep.AsSpan();
+    return s[0].Get() + 1;
+}

@@ -1,0 +1,23 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM329 @ 12:5
+// BP-R179 unsafe pin (core-soundness final review, probe q02-view-struct-field-copy-out): span copied out of a view-struct field (new against base: main gave MIR032).
+// The Replace result keeps the temp-backed old element; the backing recovery follows the
+// token into the viewed storage, so storing it in `keep` past the region is rejected.
+module Main;
+view struct P { S: MutableSpan[Box[i32]]; }
+export func Main(in storage: Allocator): i32
+{
+    var keep = List[Box[i32]].Create(1, in: storage) catch { _ => trap, };
+    scratch 256 as temp
+    {
+        var xs = List[Box[i32]].Create(1, in: temp) catch { _ => trap, };
+        xs.AddReserved(Box[i32].Create(1, in: temp) catch { _ => trap, });
+        let e = Box[i32].Create(40, in: storage) catch { _ => trap, };
+        var p = P { S: xs.AsMutableSpan() };
+        var sp = p.S;
+        match sp.GetMutChecked(0) { .Some(x) => { keep.AddReserved(x.Replace(take e)); }, .None => trap, };
+    }
+    let s = keep.AsSpan();
+    return s[0].Get() + 41;
+}

@@ -1,0 +1,15 @@
+// deps: Std.Kernel
+module Lib;
+import Std.Kernel.{Discharge};
+export struct State { Value: i32; }
+@must_drop export struct Resource
+{
+    State: Shared[State];
+    @cleanup export func Close(take self) [noalloc, no_panic, no_trap] { self.State.Release(); return; }
+}
+export enum ResourcePolicy { Active }
+conform ResourcePolicy to Discharge[Resource]
+{
+    func Discharge(take value: Resource) [noalloc, no_panic, no_trap] { value.Close(); return; }
+}
+export func Peek(slot: MutView[Resource], other: Resource): i32 { return other.State.Get().Value; }

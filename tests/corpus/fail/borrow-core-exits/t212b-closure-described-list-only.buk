@@ -1,0 +1,20 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM351 @ 17:9
+// BORROW-CORE-001 T2.12b (BP-R105, JOINS gate F1) a06: the same hole, masked today by the refinement's
+// atom count (SEM359); it stays rejected: under FN3 class A (JOINS T4.4) SEM351 at the scratch producer.
+module Main;
+type Mk = func(a: Span[u32]): List[u32] [relation result = .SharedFrom(a)];
+func Head(s: Span[u32]): u32 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Clobber(): u32 { var z: [u32; 64] = [7; 64]; var i: usize = 0; var s: u32 = 0; while i < 64 { z[i] = 7; s = s + z[i]; i = i + 1; } return s; }
+func Make(x: Span[u32], in storage: Allocator): List[u32]
+{
+    scratch 128 as temp
+    {
+        let mk: Mk = |a| List[u32].Create(4, in: temp) catch { _ => panic, };
+        var l = mk(x);
+        l.AddReserved(42);
+        return take l;
+    }
+}
+export func Main(in storage: Allocator): i32 { let x: [u32; 1] = [1]; let l = Make(x.AsSpan()); let c = Clobber(); return i32.Truncate(Head(l.AsSpan())); }

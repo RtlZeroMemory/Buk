@@ -1,0 +1,13 @@
+// expect-verdict: reject SEM202
+// T4.5 (DIAG-003 item 12), source-free unsafe twin: Work's inferred reset of its Change
+// parameter reaches the consumer through the interface, so the view borrowed before the call
+// is dead after it.
+module Main;
+import Lib.{Cell, Borrow, Work};
+export func Main(): i32
+{
+    var cell = Cell { Value: 0 };
+    let borrowed = Borrow(cell);
+    let value = Work(change cell);
+    return borrowed.Value + value;
+}

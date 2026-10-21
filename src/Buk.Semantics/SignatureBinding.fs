@@ -43,6 +43,7 @@ module internal SignatureBinding =
               "invalidated_by"
               "retained_until"
               "generation_bound"
+              "prior_backed_by"
               "disjoint"
               "no_suspend_while_live"
               "crossing_requirement" ]
@@ -155,11 +156,26 @@ module internal SignatureBinding =
 
         split 0 [] [] tokens
 
+    /// The one source-lending predicate of relation presentations (RELATION-ANY-SOURCE-002,
+    /// CS-12): a source lends unless it is a whole input whose type is a Copy scalar, which
+    /// holds nothing a result could borrow or be backed by, whatever its passing mode. The
+    /// function, interface-method and callable-type binders all read it here. It reads the
+    /// builtin scalar table, not the EL1 classifier, because user types are not yet complete
+    /// when a header is bound.
+    let sourceLends (isCopyScalar: TypeId -> bool) (parameterTypes: TypeId list) (place: BoundaryPlace) =
+        not place.Path.IsEmpty
+        || (match place.Root with
+            | ParameterRoot index -> parameterTypes |> List.tryItem index |> Option.forall (isCopyScalar >> not)
+            | _ -> true)
+
     let bindFunctionRelations
         (receiverMode: PassingMode option)
         (environmentMode: PassingMode option)
         (parameters: ParameterSyntax list)
         (validatePath: BoundaryRoot -> string list -> bool)
+        // Decision FR1: whether the boundary has a typed failure payload a `failure` target can
+        // name (a function or interface method that fails; never a callable type).
+        (admitsFailure: bool)
         (writeToken: BoundaryRoot -> bool)
         (lendsWrite: BoundaryRoot -> bool)
         (sourceLends: BoundaryPlace -> bool)
@@ -180,6 +196,28 @@ module internal SignatureBinding =
             |> List.mapi (fun index parameter ->
                 parameter.Name |> Option.map (fun name -> name.Text, index, parameter.Mode))
             |> List.choose id
+
+        // A descriptor error's places in the declaration's own names (joins-gate O1).
+        let describeErrors (errors: RelationDescriptorError list) =
+            let placeName (place: BoundaryPlace) =
+                let root =
+                    match place.Root with
+                    | ReceiverRoot
+                    | EnvironmentRoot -> "self"
+                    | ResultRoot -> "result"
+                    | ParameterRoot index ->
+                        parameterNames
+                        |> List.tryPick (fun (name, candidate, _) -> if candidate = index then Some name else None)
+                        |> Option.defaultValue $"parameter {index}"
+
+                root + (place.Path |> List.map (fun name -> "." + name) |> String.concat "")
+
+            match errors with
+            | [] -> "the relation cannot be applied to these places"
+            | errors ->
+                errors
+                |> List.map (RelationDescriptorError.describe placeName)
+                |> String.concat "; "
 
         let bindPlace (tokens: Token list) =
             let rec bindPath path (remaining: Token list) =
@@ -321,6 +359,13 @@ module internal SignatureBinding =
                         exact 2
                         |> Result.bind (fun () ->
                             map2 (fun target source -> GenerationBound(target, source)) (place 0) (place 1))
+                    // FN2: `prior_backed_by(result, slot)`, the payload a write token's referent (a
+                    // Change input or a directly held Look write token, BP-R134)
+                    // held at entry; its admission is the signature check's and the body's.
+                    | "prior_backed_by" ->
+                        exact 2
+                        |> Result.bind (fun () ->
+                            map2 (fun target source -> PriorBackedBy(target, source)) (place 0) (place 1))
                     | "disjoint" ->
                         exact 2
                         |> Result.bind (fun () -> map2 (fun left right -> Disjoint(left, right)) (place 0) (place 1))
@@ -390,7 +435,7 @@ module internal SignatureBinding =
                                 | _ when name = "RetainedBy" -> Ok()
                                 | _ ->
                                     Error
-                                        "relation presentation sources must be able to lend: a Copy scalar passed by value cannot"
+                                        "relation presentation sources must be able to lend: a Copy scalar input holds nothing a result can borrow"
 
                             let shared () =
                                 if
@@ -467,7 +512,7 @@ module internal SignatureBinding =
                                     { Name = relationName.Value
                                       Target = places[0]
                                       Source = places[1] })
-                                |> Result.mapError (sprintf "%A")
+                                |> Result.mapError describeErrors
                             | Some(ExactRelation _) -> Error "'applies' expects exactly target and source places"
                             | Some ForwardedRelation when places.Length = 2 ->
                                 Ok
@@ -508,6 +553,23 @@ module internal SignatureBinding =
             | [ { Kind = Identifier; Text = name } ] when effectNames.Contains name -> Ok([], [], [])
             | [ { Kind = Identifier; Text = "Blocking" } ] -> Ok([], [], [])
             | { Kind = Identifier; Text = "uses" } :: { Kind = LeftParen } :: _ -> Ok([], [], [])
+            // Decision FR1: the target `failure` names the whole typed failure payload, the
+            // function's second exit value. It binds as a result-shaped fact that the
+            // relation wraps; only `borrows` and `backed_by` state one.
+            | ({ Kind = Identifier; Text = name } as relation) :: ({ Kind = LeftParen } as opening) :: (target: Token) :: ({ Kind = Comma } :: _ as rest) when
+                relationNames.Contains name
+                && target.Kind = Identifier
+                && target.Text = "failure"
+                ->
+                if not admitsFailure then
+                    Error "'failure' names a typed failure payload: this boundary has none to name"
+                elif name = "borrows" || name = "backed_by" then
+                    bindRelation
+                        { item with
+                            Tokens = relation :: opening :: { target with Text = "result" } :: rest }
+                    |> Result.map (fun relation -> [ FailureRelation relation ], [], [])
+                else
+                    Error $"'{name}' cannot state a failure fact: only borrows and backed_by name the failure payload"
             | { Kind = Identifier; Text = name } :: _ when relationNames.Contains name ->
                 bindRelation item |> Result.map (fun relation -> [ relation ], [], [])
             | { Text = "relation" } :: _ -> bindPresentation item |> Result.map (fun relations -> relations, [], [])
@@ -521,7 +583,7 @@ module internal SignatureBinding =
             values
             |> List.collect (fun (relations, _, _) -> relations)
             |> RelationDescriptor.create
-            |> Result.mapError (sprintf "%A")
+            |> Result.mapError describeErrors
             |> Result.map (fun descriptor ->
                 descriptor,
                 (values |> List.collect (fun (_, applications, _) -> applications)),

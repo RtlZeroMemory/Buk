@@ -1,0 +1,11 @@
+// Not a corpus case: an internal compiler error cannot be a pin (BP-R129).
+// BORROW-PRECISION-001 JOINS census row internal/look-holder-write-token-forward-MIR027.
+// Program: invalid (as above); needs a located user diagnostic.
+// Observed: MIR027 on main 6383be76b and on the JOINS branch: base reproduction, exclusive only. Build with deps Std.Kernel and Std.Memory.
+module Main;
+struct Holder { M: MutableSpan[u8]; }
+view struct Pair { B: Option[MutView[u8]]; }
+opaque P: Pair;
+func Make(t: MutableSpan[u8]): P { return P { Value: Pair { B: t.GetMutChecked(0) } }; }
+func Wrap(h: Holder): P { return Make(h.M); }
+export func Main(): i32 { var y: [u8; 2] = [42; 2]; let h = Holder { M: y.AsMutableSpan() }; let p = Wrap(h); return 42; }

@@ -1,0 +1,16 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+// BORROW-PRECISION-001 T4.3 boundary-join gate (FN3 stage 1; record
+// roadmap/assessments/borrow-precision-001/joins-gate.md): class B specimen (rev-b b02): a shared
+// view of a Look write token and an exclusive view of a Change input on one opaque path. SEM351
+// today (gate section 4, the SEM351 route); under B it runs 42.
+// FN3 stage 2 implemented (BORROW-PRECISION-001 T4.4, BP-R114): accepted; runs 42 natively and under the oracle.
+module Main;
+func Byte(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Head8(s: Span[u8]): i32 { return i32.From(Byte(s)); }
+view struct Pair { A: Span[u8]; B: MutableSpan[u8]; }
+opaque P: Pair;
+struct Impl { Arr: [u8; 2]; }
+func Make(t: MutableSpan[u8], change s: Impl): P { return P { Value: Pair { A: t.AsSpan(), B: s.Arr.AsMutableSpan() } }; }
+export func Main(): i32 { var x: [u8; 2] = [42; 2]; var m = x.AsMutableSpan(); var i = Impl { Arr: [1; 2] }; let p = Make(m, change i); return Head8(p.Value.A); }

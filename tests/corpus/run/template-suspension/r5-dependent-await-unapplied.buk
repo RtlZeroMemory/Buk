@@ -1,0 +1,24 @@
+// TEMPLATE-SUSPENSION-FACTS-001 (review P3-2): the suspending template of the applied pair is never
+// applied, and its dependent await demands nothing at the template.
+// corpus: run
+// deps: Std.Kernel, Std.Runtime
+// expect-exit: 42
+module Main;
+import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost};
+
+type Work = func take(): i32 suspends;
+
+func Config(): RuntimeConfig { return RuntimeConfig.Create(1, 8, 8, 4096) catch { _ => trap, }; }
+
+func Cross[T](s: Span[u32], take work: Work, value: T): i32
+{
+    let marker = await work();
+    if s.Count() == 1 { return 42 + marker; }
+    return 0;
+}
+
+
+export func Main(in storage: Allocator): i32
+{
+    return RuntimeHost.Run(Config(), |runtime| 42, in: storage) catch { _ => 0, };
+}

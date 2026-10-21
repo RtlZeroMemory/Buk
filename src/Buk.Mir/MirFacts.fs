@@ -982,6 +982,107 @@ module internal MirFacts =
         |> Set.ofList
         |> Set.union (body.Interfaces |> List.map _.SelfTypeId |> Set.ofList)
 
+    // A template's open value type (BP-R175, BP-R191): one of its type parameters, or an
+    // associated-type projection of one (`I.Item`), a non-concrete application with no
+    // layout of its own. A value of one is whatever an application substitutes.
+    let openTemplateType
+        (typeParameters: Set<TypeId>)
+        (typeApplications: Map<TypeId, MirTypeApplication>)
+        (definitions: Map<TypeId, MirTypeDefinition>)
+        typeId
+        =
+        typeParameters.Contains typeId
+        || (not (Map.containsKey typeId definitions)
+            && Map.tryFind typeId typeApplications
+               |> Option.exists (fun application -> not application.Concrete))
+
+    let private containerPayload (definitions: Map<TypeId, MirTypeDefinition>) typeId =
+        match Map.tryFind typeId definitions |> Option.map _.Kind with
+        | Some(MirBox payload | MirList payload | MirShared payload | MirWeak payload | MirOwnedArray payload) ->
+            Some payload
+        | Some(MirSmallList(payload, _, _)) -> Some payload
+        | _ -> None
+
+    // The types a value of this type holds: an application's arguments, a container's
+    // payload, its fields and case payloads, a tuple's elements, an inline array's element.
+    let private heldTypes
+        (typeApplications: Map<TypeId, MirTypeApplication>)
+        (definitions: Map<TypeId, MirTypeDefinition>)
+        (fixedArrays: Map<TypeId, MirFixedArray>)
+        typeId
+        =
+        let arguments =
+            Map.tryFind typeId typeApplications
+            |> Option.map _.Arguments
+            |> Option.defaultValue []
+
+        let members =
+            match Map.tryFind typeId definitions with
+            | Some definition ->
+                let fields =
+                    definition.Fields @ (definition.Cases |> List.collect _.Fields)
+                    |> List.map _.Type
+
+                match definition.Kind with
+                | MirTuple elements -> elements @ fields
+                | _ -> Option.toList (containerPayload definitions typeId) @ fields
+            | None ->
+                Map.tryFind typeId fixedArrays
+                |> Option.map (fun array -> [ array.ElementTypeId ])
+                |> Option.defaultValue []
+
+        arguments @ members
+
+    // Whether a template's type is open or holds an open type at any depth, through
+    // application arguments, container payloads, fields, case payloads, tuple elements and
+    // inline-array elements (BP-R227). Structural and uncharged.
+    let holdsOpenTemplateType
+        (typeParameters: Set<TypeId>)
+        (typeApplications: Map<TypeId, MirTypeApplication>)
+        (definitions: Map<TypeId, MirTypeDefinition>)
+        (fixedArrays: Map<TypeId, MirFixedArray>)
+        typeId
+        =
+        let open' = openTemplateType typeParameters typeApplications definitions
+        let held = heldTypes typeApplications definitions fixedArrays
+
+        let rec holds visiting typeId =
+            open' typeId
+            || (not (Set.contains typeId visiting)
+                && held typeId |> List.exists (holds (Set.add typeId visiting)))
+
+        holds Set.empty typeId
+
+    // Whether a template's result type owns elements of an open type (BP-R196, BP-R219): it
+    // holds, at any depth, an allocation-backed container (Box, List, Shared, Weak,
+    // OwnedArray, SmallList) whose payload holds an open type, reached through a type
+    // application's arguments, a struct, view struct, tuple or union field, an enum case
+    // payload (`Option[List[I.Item]]`, `Bag[I.Item] { Items: List[I.Item] }`), an inline
+    // array's element or another container (`List[List[I.Item]]`). An element of such a
+    // container is whatever an application substitutes, built by the body from sources its
+    // callers cannot see, so its value may keep that element's backing. A result that is
+    // itself open stays with its applications (P3c). Structural and uncharged (BP-R201).
+    let ownsOpenTemplateType
+        (typeParameters: Set<TypeId>)
+        (typeApplications: Map<TypeId, MirTypeApplication>)
+        (definitions: Map<TypeId, MirTypeDefinition>)
+        (fixedArrays: Map<TypeId, MirFixedArray>)
+        typeId
+        =
+        let open' = openTemplateType typeParameters typeApplications definitions
+        let held = heldTypes typeApplications definitions fixedArrays
+
+        let holdsOpen =
+            holdsOpenTemplateType typeParameters typeApplications definitions fixedArrays
+
+        let rec ownsOpen visiting typeId =
+            not (Set.contains typeId visiting)
+            && not (open' typeId)
+            && (containerPayload definitions typeId |> Option.exists holdsOpen
+                || held typeId |> List.exists (ownsOpen (Set.add typeId visiting)))
+
+        ownsOpen Set.empty typeId
+
     let boundaryDefinition (facts: MirBoundaryTypeFacts) typeId =
         Map.tryFind typeId facts.Definitions
         |> Option.orElseWith (fun () ->
@@ -1140,6 +1241,11 @@ module internal MirFacts =
     let copyShape (definition: MirTypeDefinition) =
         ownershipRepresentation definition.Kind definition.InlineOpaque
         |> OwnershipObligations.copyShape definition.MoveOnlyRoot definition.MustDropRoot (storedMembers definition)
+
+    /// The write-authority shape of a MIR definition (OwnershipObligations.carriesWriteAuthority).
+    let writeAuthorityShape (definition: MirTypeDefinition) =
+        ownershipRepresentation definition.Kind definition.InlineOpaque
+        |> OwnershipObligations.writeAuthorityShape definition.Kind.IsMirCallable (storedMembers definition)
 
     /// The cleanup (MustDrop) shape of a MIR definition.
     let cleanupShape (definition: MirTypeDefinition) =
@@ -1608,6 +1714,19 @@ module internal MirFacts =
         (fixedArrays: Map<TypeId, MirFixedArray>)
         =
         CallableContract.callerRelations (
+            MirParameterPassing.borrowClassifier builtins.StringView isParameter definitions fixedArrays
+        )
+
+    /// A slot's relations at one conformance, read over its member's types (BA11,
+    /// BorrowClassifier.instantiatedSlotReading): conformance admission and every caller
+    /// through the slot read this one function.
+    let slotCallRelationsFor
+        (builtins: BuiltinTypes)
+        (isParameter: TypeId -> bool)
+        (definitions: Map<TypeId, MirTypeDefinition>)
+        (fixedArrays: Map<TypeId, MirFixedArray>)
+        =
+        BorrowClassifier.instantiatedSlotReading (
             MirParameterPassing.borrowClassifier builtins.StringView isParameter definitions fixedArrays
         )
 

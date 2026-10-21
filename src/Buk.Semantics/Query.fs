@@ -126,6 +126,9 @@ module QueryWork =
 
     /// Raises a capacity outcome a nested Internal query returned, so the enclosing computation
     /// stops exactly as the work check that crossed it would have stopped it.
+    // Never inlined: the exception is private to this assembly, so a caller in another
+    // assembly (the relation budget in Buk.Mir, BORROW-CORE-001 T2.6) must call, not inline.
+    [<System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)>]
     let raiseCapacity (capacity: QueryCapacity) : 'T =
         raise (QueryWorkCapacityExceeded capacity)
 
@@ -308,7 +311,8 @@ type QueryRequests<'result>(?limits: QueryLimits) =
                             { Key = "requests"
                               Limit = "request-generations"
                               Maximum = limits.MaxRequestGenerations
-                              Observed = int64 active.Count + 1L }
+                              Observed = int64 active.Count + 1L
+                              Location = None }
                     )
                 else
                     let source = CancellationTokenSource.CreateLinkedTokenSource cancellation
@@ -615,7 +619,8 @@ type QueryExecutor(?limits: QueryLimits, ?measure: bool, ?retained: bool) =
                 { Key = CapacityKey.display key.Name
                   Limit = "retained-queries"
                   Maximum = limits.MaxRetainedQueries
-                  Observed = int64 demanded.Count + int64 activeUnrecorded + 1L }
+                  Observed = int64 demanded.Count + int64 activeUnrecorded + 1L
+                  Location = None }
         else
             None
 
@@ -646,13 +651,15 @@ type QueryExecutor(?limits: QueryLimits, ?measure: bool, ?retained: bool) =
                 { Key = name
                   Limit = "evaluations"
                   Maximum = limits.MaxEvaluations
-                  Observed = requestEvaluations }
+                  Observed = requestEvaluations
+                  Location = None }
         elif demand && depth >= limits.MaxDepth then
             Some
                 { Key = name
                   Limit = "depth"
                   Maximum = limits.MaxDepth
-                  Observed = int64 depth + 1L }
+                  Observed = int64 depth + 1L
+                  Location = None }
         elif demand then
             retentionCapacity key
         else
@@ -756,7 +763,8 @@ type QueryExecutor(?limits: QueryLimits, ?measure: bool, ?retained: bool) =
                         )
                       Limit = limit
                       Maximum = maximum
-                      Observed = observed }
+                      Observed = observed
+                      Location = None }
 
         match lastCapacity with
         | Some capacity -> Error(Capacity capacity)

@@ -1,0 +1,8 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM203 @ 7:46
+// GENERIC-PANIC-EDGE-001 (BB3, MS-VW1): `MutView[T].Set(value)` of an unproven `T` keeps the located
+// SEM203 naming `Replace(take value)` for every instantiation.
+module Main;
+func Put[T](target: MutView[T], take v: T) { target.Set(take v); }
+export func Main(): i32 { return 42; }

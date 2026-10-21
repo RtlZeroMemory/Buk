@@ -1,13 +1,10 @@
 // deps: Std.Kernel, Std.Sync
-// expect-verdict: reject SEM351
-// Mirror of the corpus case tests/corpus/fail/memory-safety/collect-claim-retaining-resources-discharge.buk.
-// Soundness integration (ruling BP-R88): the program of NativeConcurrencyTests "Iterator Collect
-// discharges each materialized resource" (in its caller-constructed form, BP-R87). Each Resource
-// Next yields retains a claim of the iterator's Shared State, so Std.Kernel's CollectStep stores a
-// value keeping one Change input's allocation backing into another Change input: SEM351 under BA8 as
-// ratified. Sound (origin/main 62e65c837: accepted, exit 42). Census row
-// residual/CB1/g10b-collect-shared-claim-change-helper (decision CB1, Sprint 4), not a known-failure
-// mark; restore the native Collect discharge test when CB1 lands.
+// expect-verdict: accept 42
+// Mirror of tests/corpus/run/memory-safety/collect-claim-retaining-resources-discharge.buk (CRS1).
+// Decision CRS1: a Change input is a retention source for its allocation backing only, so the
+// claim the item keeps of a Change input's Shared may be retained in another Change input; the
+// caller's container then carries that input's backing. Unsafe twins (scratch-backed claim) stay
+// SEM351: scratch-claim-container-collect (c1), -loop (c3), -change-shared-helper.
 module Main;
 import Std.Kernel.{Discharge, From, Iterator};
 import Std.Sync.{LoadOrder, RmwOrder};

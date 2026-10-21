@@ -1,6 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel, Std.Thread
-// expect-error: SEM351 @ 15:1
+// expect-error: SEM351 @ 17:11
 // Mirror of tests/borrow-matrix/g1b/rr09b-read-after-helper-before-join.buk (G1b).
 // RR-09b respelling: after the helper returns, the body READS `value` while the child that
 // Change-captured it may still run.

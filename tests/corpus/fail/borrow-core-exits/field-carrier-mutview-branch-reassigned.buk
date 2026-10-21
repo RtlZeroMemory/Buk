@@ -1,0 +1,23 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 20:5
+// BORROW-CORE-001 T2.11 field-carrier pin through MutView: `w` is reassigned to a view of `b`
+// on one branch only, so the definition carrying the exclusive loan of `a` reaches the write
+// through `w.V`; the direct read of `a` between them is rejected.
+module Main;
+struct Cell { Value: i32; }
+view struct Wrap { V: MutView[Cell]; }
+export func Main(): i32
+{
+    var a: [Cell; 1] = [Cell { Value: 1 }];
+    var b: [Cell; 1] = [Cell { Value: 2 }];
+    var sa = a.AsMutableSpan();
+    var sb = b.AsMutableSpan();
+    let ma = match sa.GetMutChecked(0) { .Some(v) => v, .None => trap, };
+    let mb = match sb.GetMutChecked(0) { .Some(v) => v, .None => trap, };
+    var w = Wrap { V: ma };
+    if mb.Value == 2 { w = Wrap { V: mb }; }
+    let seen = a[0].Value;
+    w.V.Value = 42;
+    return seen + b[0].Value;
+}

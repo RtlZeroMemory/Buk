@@ -674,6 +674,7 @@ module internal MirContracts =
                             | Discharged _
                             | EnvironmentDischarged _
                             | Committed _
+                            | Reclaimed _
                             | Invoked _ -> true
                             | Returned
                             | Transferred _ -> false))
@@ -1200,20 +1201,37 @@ module internal MirContracts =
         let functionNonBlocking = functionNonBlocking facts.Types facts.Calls
         let functionExitSafe = functionExitSafe facts.Types facts.Calls
 
-        // A transfer from a target input that holds no view is not compared
-        // (RelationDescriptor.refinesConformance); an input of an unknown target, or of a
-        // template target whose type is a type parameter, is compared.
-        let targetHoldsNoView target =
+        // CONFREF1's one member rule (RelationDescriptor.refinesConformanceSlot) with P6's
+        // classification: a transfer from a target input that holds no view is not compared;
+        // an input of an unknown target, or of a template target whose type is a type
+        // parameter, is compared.
+        let classifier =
+            MirParameterPassing.borrowClassifier
+                facts.Types.Builtins.StringView
+                (MirFacts.typeParameters body).Contains
+                typeDefinitions
+                facts.Types.FixedArrays
+
+        // A target's receiver, parameter and result types: an owned body's, or an imported
+        // member's (a source-free conformance's member is an import whose types BKI202 admitted).
+        let targetShape target =
             match Map.tryFind target functionsById with
             | Some(targetFunction: MirFunction) ->
-                BorrowClassifier.holdsNoView
-                    (MirParameterPassing.borrowClassifier
-                        facts.Types.Builtins.StringView
-                        (MirFacts.typeParameters body).Contains
-                        typeDefinitions
-                        facts.Types.FixedArrays)
-                    targetFunction.HasReceiver
-                    (targetFunction.Parameters |> List.map _.Type)
+                Some(
+                    targetFunction.HasReceiver,
+                    targetFunction.Parameters |> List.map _.Type,
+                    targetFunction.ResultType
+                )
+            | None ->
+                Map.tryFind target facts.Types.Imports
+                |> Option.map (fun (imported: MirImportedFunction) ->
+                    imported.HasReceiver, imported.ParameterTypes, imported.ResultType)
+
+        // Writability of a target's result place, for kind-for-kind refinement (FN3 stage 2):
+        // an owned body's or an imported member's result type, as targetShape reads it.
+        let targetWritable target =
+            match targetShape target with
+            | Some(_, _, resultType) -> BodylessReading.writableResultPlace classifier.BorrowShape resultType
             | None -> fun _ -> false
 
         let invalidSpecializedTarget target =
@@ -1230,30 +1248,62 @@ module internal MirContracts =
                 )
              || (not (facts.UnavailableRelations.Contains target)
                  && effectiveMethodRelations associated method'
-                    |> Option.bind (fun expected ->
-                        match Map.tryFind target functionsById with
-                        | Some targetFunction when method'.HasReceiver && not targetFunction.HasReceiver ->
-                            RelationDescriptor.receiverAsFirstParameter expected |> Result.toOption
-                        | _ -> Some expected)
-                    |> Option.forall (fun expected ->
-                        // Map's default moves take-self into MapIterator.Source. That
-                        // Owned fact is inferred on the specialized body; the generic
-                        // slot cannot name the field. Empty slot relations still admit
-                        // those extras. Declared slot relations stay exact.
-                        not (RelationDescriptor.relations expected).IsEmpty
-                        && (Map.tryFind target functionRelations
-                            |> Option.exists (
-                                RelationDescriptor.refinesConformance
-                                    (BoundarySignature.create
-                                        (method'.HasReceiver
-                                         && (Map.tryFind target functionsById
-                                             |> Option.forall (fun targetFunction -> targetFunction.HasReceiver)))
-                                        None
-                                        method'.ParameterModes)
-                                    (targetHoldsNoView target)
-                                    expected
-                            )
-                            |> not)))
+                    |> Option.bind (fun published ->
+                        let inMemberForm expected =
+                            match Map.tryFind target functionsById with
+                            | Some targetFunction when method'.HasReceiver && not targetFunction.HasReceiver ->
+                                RelationDescriptor.receiverAsFirstParameter expected |> Result.toOption
+                            | _ -> Some expected
+
+                        // BA11 (BORROW-PRECISION-001 T4.1): the slot's completion at this
+                        // conformance, re-derived here from the target's own types in the slot's
+                        // coordinates (MirFacts.slotCallRelationsFor, the one function P6, BKI202
+                        // and every caller through the slot read), never taken from P6.
+                        let completed =
+                            match targetShape target with
+                            | Some(_, parameterTypes, resultType) ->
+                                MirFacts.slotCallRelationsFor
+                                    facts.Types.Builtins
+                                    (MirFacts.typeParameters body).Contains
+                                    typeDefinitions
+                                    facts.Types.FixedArrays
+                                    method'.HasReceiver
+                                    method'.ParameterModes
+                                    parameterTypes
+                                    resultType
+                                    published
+                            | None -> published
+
+                        Option.map2
+                            (fun expected completed -> expected, completed)
+                            (inMemberForm published)
+                            (inMemberForm completed))
+                    |> Option.forall (fun (expected, completed) ->
+                        // CONFREF1's member rule as P6 and BKI202 apply it
+                        // (RelationDescriptor.refinesConformanceSlot): an empty slot reading
+                        // admits only the Owned facts the member's body infers (Map's default
+                        // moves take-self into MapIterator.Source, a field the generic slot cannot
+                        // name), and a slot that describes no result path is also met by its BA11
+                        // completion; every other fact is compared.
+                        let shape = targetShape target
+
+                        let hasReceiver =
+                            method'.HasReceiver
+                            && (Map.tryFind target functionsById
+                                |> Option.forall (fun targetFunction -> targetFunction.HasReceiver))
+
+                        Map.tryFind target functionRelations
+                        |> Option.exists (
+                            RelationDescriptor.refinesConformanceSlot
+                                (BoundarySignature.create hasReceiver None method'.ParameterModes)
+                                (shape |> Option.exists (fun (targetHasReceiver, _, _) -> targetHasReceiver))
+                                (shape |> Option.map (fun (_, types, _) -> types) |> Option.defaultValue [])
+                                classifier.HoldsNoView
+                                (targetWritable target)
+                                expected
+                                completed
+                        )
+                        |> not))
              || ((method'.Pure || method'.NoAlloc)
                  && not (effectFunctionSafe method'.Pure Set.empty target))
              || (method'.NonBlocking && not (functionNonBlocking Set.empty target))
@@ -1437,22 +1487,36 @@ module internal MirContracts =
             | _ -> false
         | _ -> false
 
-    let validBoundaryDescriptor (boundaryTypes: MirBoundaryTypeFacts) hasReceiver parameterTypes resultType descriptor =
+    let validBoundaryDescriptor
+        (boundaryTypes: MirBoundaryTypeFacts)
+        hasReceiver
+        parameterTypes
+        resultType
+        (failureType: TypeId option)
+        descriptor
+        =
         let offset = if hasReceiver then 1 else 0
 
-        let rootType place =
+        let rootType exitType place =
             match place.Root with
             | ReceiverRoot when hasReceiver -> List.tryHead parameterTypes
             | ParameterRoot index when index >= 0 -> List.tryItem (index + offset) parameterTypes
-            | ResultRoot -> Some resultType
+            | ResultRoot -> exitType
             | _ -> None
 
+        let valid exitType relation =
+            RelationDescriptor.places relation
+            |> List.forall (fun place ->
+                rootType exitType place
+                |> Option.exists (fun typeId -> validBoundaryPath boundaryTypes typeId place.Path))
+
+        // Decision FR1: a failure fact's ResultRoot is the failure payload, so its paths
+        // resolve in the failure type; a function without one states no failure fact.
         descriptor
         |> RelationDescriptor.relations
-        |> List.collect RelationDescriptor.places
-        |> List.forall (fun place ->
-            rootType place
-            |> Option.exists (fun typeId -> validBoundaryPath boundaryTypes typeId place.Path))
+        |> List.forall (function
+            | FailureRelation inner -> failureType.IsSome && valid failureType inner
+            | relation -> valid (Some resultType) relation)
 
     let private validAccessSummary
         (boundaryTypes: MirBoundaryTypeFacts)
@@ -2614,6 +2678,7 @@ module internal MirContracts =
                             function'.HasReceiver
                             (function'.Parameters |> List.map _.Type)
                             function'.ResultType
+                            function'.FailureType
                             function'.Relations
                     )))
             || ((expectedPhase = Specialized
@@ -2823,7 +2888,11 @@ module internal MirContracts =
                                                   | Some { Kind = MirCallable contract } ->
                                                       typeId <> method'.ParameterTypes[index]
                                                       || contract.Invocation <> Take
-                                                  | _ -> true)))
+                                                  | _ -> true
+                                              | Reclaimed typeId ->
+                                                  typeId <> method'.ParameterTypes[index]
+                                                  || not (validTypes.Contains typeId)
+                                                  || types.RequiresCleanup typeId)))
                             || method'.RelationApplications.Length
                                <> (method'.RelationApplications |> List.map _.Name |> Set.ofList |> Set.count)
                             || (RelationDescriptor.validateSignature
@@ -2838,6 +2907,7 @@ module internal MirContracts =
                                     method'.HasReceiver
                                     method'.ParameterTypes
                                     method'.ResultType
+                                    method'.FailureType
                                     method'.Relations
                             )
                             || (method'.RelationApplications
@@ -2857,6 +2927,7 @@ module internal MirContracts =
                                             method'.HasReceiver
                                             method'.ParameterTypes
                                             method'.ResultType
+                                            method'.FailureType
                                             relations
                                     )))
                             || (method'.Pure && not method'.NoAlloc)
@@ -3185,6 +3256,7 @@ module internal MirContracts =
                                     function'.HasReceiver
                                     (function'.Parameters |> List.map _.Type)
                                     function'.ResultType
+                                    function'.FailureType
                                     function'.Relations
                             )
                         then
@@ -3836,25 +3908,6 @@ module internal MirContracts =
                     || typeDefinitions.ContainsKey array.TypeId
                     || not (validTypes.Contains array.ElementTypeId)
                     || valueCycles.Contains array.TypeId))
-            || (effectiveTypes
-                |> List.exists (fun definition ->
-                    definition.TypeId = builtins.I32
-                    || definition.TypeId = builtins.U8
-                    || definition.TypeId = builtins.USize
-                    || definition.TypeId = builtins.Bool
-                    || definition.TypeId = builtins.Unit
-                    || definition.TypeId = builtins.StringView
-                    || definition.TypeId = builtins.Allocator
-                    || definition.TypeId = builtins.Box
-                    || definition.TypeId = builtins.AllocError
-                    || definition.TypeId = builtins.View
-                    || definition.TypeId = builtins.MutView
-                    || definition.TypeId = builtins.Span
-                    || definition.TypeId = builtins.MutableSpan
-                    || definition.TypeId = builtins.List
-                    || definition.TypeId = builtins.SmallList
-                    || definition.TypeId = builtins.SmallListIterator
-                    || definition.TypeId = builtins.OwnedArray))
             || cases.Count
                <> (effectiveTypes |> List.sumBy (fun definition -> definition.Cases.Length))
             || fields.Count

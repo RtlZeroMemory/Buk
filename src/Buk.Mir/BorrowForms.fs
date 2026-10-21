@@ -2,7 +2,9 @@
 // BorrowForms owns the total classifiers of MIR value forms that the borrow fact producers share.
 // What it does:
 // Classifies a value as a call (direct, interface, callable, structured callback scope, or the
-// success result of an invoke terminator) or no call, and as an argument with its passing form or a value without one.
+// success result of an invoke terminator) or no call, a terminator as the call it makes, and an
+// argument with its passing form or a value without one, and a value by the parts it is built
+// from (a wrapped operand, a product's fields, a closure's captures).
 // Why and how:
 // BA3: every IR form has an explicit treatment at the classifier that owns its fact, and producers
 // reuse the classification instead of repeating a match with a catch-all. Each classifier names
@@ -31,6 +33,16 @@ type ValueCall =
 type ValuePassing =
     | PassedArgument of index: int * mode: PassingMode * receiver: bool * cleanup: CleanupId option * value: MirValue
     | NoPassingForm
+
+/// The parts a value is built from, for the write tokens held inside it (BORROW-CLOSEOUT-001
+/// CLOSEOUT-C): the operand a pass or transfer wraps, a product literal's fields, a closure's
+/// captured values, or no such form.
+[<RequireQualifiedAccess>]
+type ValueParts =
+    | Wrapped of MirValue
+    | Product of (FieldId * MirValue) list
+    | Captures of MirValue list
+    | NoParts
 
 [<RequireQualifiedAccess>]
 module internal BorrowForms =
@@ -127,6 +139,39 @@ module internal BorrowForms =
         | MirAwait _
         | MirScratchAllocator _ -> ValuePassing.NoPassingForm
 
+    /// The call a terminator makes: an invoke of a function, an interface method or a
+    /// callable value. Owner creation, reservation and checked operations have compiler-owned
+    /// contracts, and control transfers call nothing.
+    let terminatorCall (terminator: MirTerminator) =
+        match terminator with
+        | MirInvoke(target, arguments, _, _)
+        | MirInvokeNoPanic(target, arguments, _)
+        | MirInvokePanic(target, arguments, _, _)
+        | MirInvokeFailurePanic(target, arguments, _, _, _) -> ValueCall.DirectCall(target, arguments)
+        | MirInterfaceInvokeNoPanic(subject, interfaceId, target, arguments, _, interfaceArguments)
+        | MirInterfaceInvoke(subject, interfaceId, target, arguments, _, _, interfaceArguments)
+        | MirInterfaceInvokePanic(subject, interfaceId, target, arguments, _, _, interfaceArguments)
+        | MirInterfaceInvokeFailurePanic(subject, interfaceId, target, arguments, _, _, _, interfaceArguments) ->
+            ValueCall.InterfaceCall(subject, interfaceId, target, arguments, interfaceArguments)
+        | MirCallableInvoke(callable, arguments, _, _, _) -> ValueCall.CallableCall(callable, arguments)
+        | MirReturn _
+        | MirFail _
+        | MirBoxCreate _
+        | MirSystemBoxAllocate _
+        | MirListReserve _
+        | MirSystemListReserve _
+        | MirSmallListAdd _
+        | MirSmallListSet _
+        | MirCheckedBinary _
+        | MirCheckedBinaryFailure _
+        | MirCheckedRefCount _
+        | MirTryResult _
+        | MirPanic
+        | MirTrap
+        | MirGoto _
+        | MirBranch _
+        | MirUnreachable -> ValueCall.NotACall
+
     /// The block whose invoke terminator's typed-failure payload a value is (`MirInvokeFailure`),
     /// or None for every other form.
     let invokeFailure (value: MirValue) =
@@ -168,6 +213,47 @@ module internal BorrowForms =
         | MirInvokeSuccess _
         | MirAwait _
         | MirScratchAllocator _ -> None
+
+    /// The parts a value is built from (ValueParts).
+    let parts (value: MirValue) =
+        match value.Kind with
+        | MirPass(_, _, _, _, nested)
+        | MirTransfer(_, _, nested) -> ValueParts.Wrapped nested
+        | MirProduct(_, fields) -> ValueParts.Product fields
+        | MirClosedThunk(_, captures, _, _, _) -> ValueParts.Captures(captures |> List.map snd)
+        | MirConstantParameter _
+        | MirScalarConstantRecipe _
+        | MirFloatConstant _
+        | MirInt32Constant _
+        | MirInt64Constant _
+        | MirUnsignedConstant _
+        | MirStringConstant _
+        | MirBooleanConstant _
+        | MirUnitConstant
+        | MirLoadLocal _
+        | MirFunctionAddress _
+        | MirInterfaceMethodAddress _
+        | MirCall _
+        | MirCallableCall _
+        | MirInterfaceCall _
+        | MirOpaquePack _
+        | MirErasedPack _
+        | MirUnary _
+        | MirBinary _
+        | MirAtomicOperation _
+        | MirFloatOperation _
+        | MirIntegerNamed _
+        | MirStructuredCallbackScope _
+        | MirFixedArrayValue _
+        | MirFixedArrayRepeat _
+        | MirField _
+        | MirSumCase _
+        | MirCaseTest _
+        | MirCasePayload _
+        | MirInvokeSuccess _
+        | MirInvokeFailure _
+        | MirAwait _
+        | MirScratchAllocator _ -> ValueParts.NoParts
 
     /// The passing mode of an argument; a value without a passing form is read (Look).
     let passingMode (value: MirValue) =

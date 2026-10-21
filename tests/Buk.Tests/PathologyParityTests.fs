@@ -182,8 +182,12 @@ module internal PathologyParity =
 
             let mutable work = 0L
 
+            // The build's SemanticGeneric rejections (explain borrow's one producer, EXPLAIN-BORROW-QUERY-001).
             let conflicts =
-                Pipeline.borrowConflictsWithWork (fun () -> work <- work + 1L) lowered
+                Pipeline.semanticGenericRejectionsWithWork
+                    Production
+                    (MirWork.unmetered (fun () -> work <- work + 1L) ignore)
+                    lowered
 
             hash (admission + "\n--\n" + sprintf "%A\nwork=%d" conflicts work))
 
@@ -259,21 +263,12 @@ type PathologyParityTests() =
     [<Fact>]
     member _.``borrow walk cases decide and charge as at the parent commit``() =
         if Environment.GetEnvironmentVariable "BUK_PERF_PARITY_CAPTURE" = "1" then
-            let keys =
-                PathologyParity.corpusCases ()
-                @ (PathologyParity.generated |> List.map fst)
-                @ (PathologyParity.forged |> List.map fst)
-
-            let rows =
-                keys
-                |> List.map (fun key -> KeyValuePair(key, PathologyParity.caseHash key))
-                |> Dictionary
-
-            File.WriteAllText(
-                PathologyParity.goldenPath (),
-                JsonSerializer.Serialize(rows, JsonSerializerOptions(WriteIndented = true, NewLine = "\n"))
-                + "\n"
-            )
+            // A re-capture keeps the pinned case set and order (BP-R128): only the hashes move.
+            PrimitiveParity.golden "t4-11d"
+            |> Map.keys
+            |> Seq.map (fun key -> key, PathologyParity.caseHash key)
+            |> Seq.toList
+            |> PrimitiveParity.writeGolden "t4-11d" true
 
         // `#` keys are the file's notes (the FP1 #decided-delta, R90).
         let golden =

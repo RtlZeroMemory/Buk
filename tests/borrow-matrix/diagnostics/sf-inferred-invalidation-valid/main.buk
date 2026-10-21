@@ -1,0 +1,12 @@
+// expect-verdict: accept 42
+// T4.5 (DIAG-003 item 12), source-free valid twin: the borrowed view's last use is before
+// Work's inferred reset.
+module Main;
+import Lib.{Cell, Borrow, Work};
+export func Main(): i32
+{
+    var cell = Cell { Value: 0 };
+    let borrowed = Borrow(cell);
+    let before = borrowed.Value;
+    return before + Work(change cell);
+}

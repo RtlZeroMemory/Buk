@@ -1,0 +1,17 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM202
+// CLOSEOUT-B, unsafe twin of run/borrow-closeout/generic-closure-instance-whole-result: the closure's result
+// borrows its argument, so overwriting the array while the result lives is rejected.
+module Main;
+func Byte(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+view struct Two[T] { A: Span[u8]; B: Option[T]; }
+func Use[T](): i32
+{
+    var x: [u8; 2] = [42; 2];
+    let f: func(Span[u8]): Two[T] = |a| Two[T] { A: a, B: Option[T].None };
+    let t = f(x.AsSpan());
+    x[0] = 3;
+    return i32.From(Byte(t.A));
+}
+export func Main(): i32 { return Use[Span[u8]](); }

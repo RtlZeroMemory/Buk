@@ -123,6 +123,12 @@ module MirDiagnosticOrder =
     let unmapped =
         { Positions = lazy (Dictionary<BlockId, int>() :> IReadOnlyDictionary<BlockId, int>, Int32.MaxValue) }
 
+    /// The start offset of the function's source, when it has one (a capacity location,
+    /// BORROW-CORE-001 T2.6).
+    let functionStart (order: MirPointOrder) =
+        let _, start = order.Positions.Value
+        if start = Int32.MaxValue then None else Some start
+
     /// The key of a problem without a point: after every located point.
     let unlocated =
         { MirPointKey.BlockPosition = Int32.MaxValue
@@ -153,15 +159,16 @@ module MirDiagnosticOrder =
         | UnwitnessedBorrowConflict -> 2
         | ArgumentBorrowConflict _ -> 3
         | AccessOutsideStatedSummary -> 4
-        | UnprovenCrossingRequirement -> 5
+        | UnprovenCrossingRequirement _ -> 5
         | UninferredBoundaryEvent -> 6
-        | BorrowedResultEscape -> 7
+        | BorrowedResultEscape _ -> 7
         | AllocationBackingEscape _ -> 8
         | BorrowedTemporaryResult -> 9
         | FrameEnvironmentEscape -> 10
         | ScratchRegionExitHolder -> 11
         | FallibleTakeOwnerEscape -> 12
-        | ReturnOutsideStatedRelation -> 13
+        | ReturnOutsideStatedRelation _
+        | FailOutsideStatedRelation _ -> 13
         | IrreducibleResultRelation _ -> 14
         | ConformanceRelationNotRefined _ -> 15
         | CallableRelationNotRefined _ -> 16

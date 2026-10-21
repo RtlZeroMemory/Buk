@@ -1,12 +1,6 @@
 // deps: Std.Kernel
 // corpus: fail
-// expect-error: SEM202 @ 15:1
-// expect-error: SEM202 @ 15:1
-// expect-error: SEM202 @ 15:1
-// expect-error: SEM202 @ 15:1
-// expect-error: SEM202 @ 15:1
-// expect-error: SEM202 @ 20:9
-// expect-error: SEM202 @ 21:30
+// expect-error: SEM202 @ 14:9
 // Two `is` bindings of the same token field of a var holder must not duplicate its write authority.
 module Main;
 func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }

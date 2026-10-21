@@ -8,7 +8,7 @@
 | Unblocks | a structured capacity diagnostic, instead of an infrastructure failure, for programs past the relation budget |
 | Decisions | none yet |
 | Profile | foundation |
-| Status | queued (bug stub) |
+| Status | implemented in BORROW-CORE-001 T2.6 (member SOLVER); lands with that sprint |
 
 > **Final Borrow Checker plan (accepted 13 October 2026):** absorbed by [BORROW-CORE-001](BORROW-CORE-001.md) task T2.6 (Sprint 2; claims C08, C11). It is marked landed with that sprint.
 

@@ -1,0 +1,4 @@
+module Lib;
+// The library the source-free side publishes for the negative control: the result is borrowed
+// from the second input, so its projection lacks the relation to the first that the source has.
+export func Pick(first: Span[u8], second: Span[u8]): Span[u8] { first; return second; }

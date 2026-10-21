@@ -128,6 +128,7 @@ module internal DependencyImports =
           Range = Some range
           Message = message
           Related = []
+          Fixes = []
           Notes = [] }
 
     /// The member demand of a package (decision MR6): every name its tokens write after a dot

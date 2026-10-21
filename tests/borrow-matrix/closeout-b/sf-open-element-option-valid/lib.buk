@@ -1,0 +1,26 @@
+module Lib;
+import Std.Kernel.{Discharge, Iterator};
+
+func GatherStep[I](change iterator: I, change items: List[I.Item]): bool fails I.Error
+    requires I: Iterator + MustDrop
+{
+    return try match (await I.Next(change iterator))
+    {
+        .None => false,
+        .Some(item) => { items.AddReserved(take item); true },
+    };
+}
+
+export func GatherX[I, D](change iterator: I, using discharge: D, in storage: Allocator): Option[List[I.Item]] fails I.Error | AllocError
+    requires I: Iterator + MustDrop, D: Discharge[I.Item]
+{
+    var items = try List[I.Item].Create(0, discharge: discharge);
+    var more = true;
+    while more
+    {
+        try items.Reserve(1);
+        more = try await GatherStep[I](change iterator, change items);
+    }
+    return .Some(take items);
+}
+

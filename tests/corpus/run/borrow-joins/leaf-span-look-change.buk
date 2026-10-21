@@ -1,0 +1,12 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+// BORROW-PRECISION-001 T4.3 boundary-join gate (FN3 stage 1; record
+// roadmap/assessments/borrow-precision-001/joins-gate.md): class B leaf argument, accepted today:
+// a read-only leaf from a Look input and from a Change input reads as shared from both (EL1a), not
+// as a mix.
+module Main;
+func Byte(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+struct Impl { Arr: [u8; 2]; }
+func Pick(a: Span[u8], change s: Impl, c: bool): Span[u8] { if c { return a; } return s.Arr.AsMutableSpan().AsSpan(); }
+export func Main(): i32 { let x: [u8; 2] = [42; 2]; var i = Impl { Arr: [1; 2] }; let p = Pick(x.AsSpan(), change i, true); return i32.From(Byte(p)); }

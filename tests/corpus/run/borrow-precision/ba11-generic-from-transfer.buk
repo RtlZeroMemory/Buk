@@ -1,0 +1,19 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// BA11 (T4.1): a generic forwarder of an undescribed From slot. The application's call
+// through the slot reads BA11's transfer at the conformance, so the result keeps the
+// span's loan until its last use and a later write of the source is accepted.
+module Main;
+import Std.Kernel.{From};
+union AppError { Held(Span[u8]), Plain(u8) }
+conform AppError to From[Span[u8]] { func From(take value: Span[u8]): AppError { return AppError.Held(value); } }
+func Use[T](take s: Span[u8]): T requires T: From[Span[u8]] { return T.From(take s); }
+export func Main(): i32
+{
+    var a: [u8; 2] = [42; 2];
+    let e: AppError = Use(take a.AsSpan());
+    let r = match e { .Held(s) => i32.From(s[0]), .Plain(_) => 0, };
+    a[0] = 7;
+    return r;
+}

@@ -1,0 +1,16 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+// BORROW-CORE-001 T2.9 (C19) valid neighbour of c19-reassigned-box-old-view: the first view
+// ends before `b` is reassigned, and the second view is taken from the definition that reaches
+// it, so it is backed by the second allocation. Both Boxes are reclaimed once.
+module Main;
+struct Cell { Value: i32; }
+export func Main(in storage: Allocator): i32
+{
+    var b = Box[Cell].Create(Cell { Value: 7 }) catch { _ => trap, };
+    let early = b.Get().Value;
+    b = Box[Cell].Create(Cell { Value: 35 }) catch { _ => trap, };
+    let v = b.Get();
+    return v.Value + early;
+}

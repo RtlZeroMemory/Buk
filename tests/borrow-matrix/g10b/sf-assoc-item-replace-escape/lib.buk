@@ -1,0 +1,50 @@
+module Lib;
+import Std.Kernel.{Discharge, Iterator};
+
+export struct State { Value: i32; }
+
+@must_drop export struct Resource
+{
+    State: Shared[State];
+    @cleanup export func Close(take self) [noalloc, no_panic, no_trap]
+    {
+        self.State.Release();
+        return;
+    }
+}
+
+export enum ResourcePolicy { Active }
+conform ResourcePolicy to Discharge[Resource]
+{
+    func Discharge(take value: Resource) [noalloc, no_panic, no_trap]
+    {
+        value.Close();
+        return;
+    }
+}
+
+@must_drop export struct Resources
+{
+    Remaining: i32;
+    State: Shared[State];
+    @cleanup export func Close(take self) [noalloc, no_panic, no_trap]
+    {
+        self.State.Release();
+        return;
+    }
+
+    export func Next(change self): Option[Resource]
+    {
+        if self.Remaining <= 0 { return .None; }
+        self.Remaining = self.Remaining - 1;
+        return .Some(Resource { State: self.State.Retain() });
+    }
+}
+conform Resources to Iterator;
+
+// BP-R191: the result is the associated type I.Item, an open projection of the type parameter.
+export func SwapItem[I](slot: MutView[I.Item], take r: I.Item): I.Item
+    requires I: Iterator + MustDrop
+{
+    return slot.Replace(take r);
+}

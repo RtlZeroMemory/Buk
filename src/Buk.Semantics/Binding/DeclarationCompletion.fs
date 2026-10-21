@@ -337,12 +337,7 @@ module internal DeclarationCompletion =
                 let lendsWrite root =
                     rootType root |> Option.exists mayLendWrite
 
-                let sourceLends (place: BoundaryPlace) =
-                    not place.Path.IsEmpty
-                    || (match place.Root with
-                        | ParameterRoot index ->
-                            explicitTypes |> List.tryItem index |> Option.forall (isCopyScalar >> not)
-                        | _ -> true)
+                let sourceLends = SignatureBinding.sourceLends isCopyScalar explicitTypes
 
                 let relations =
                     bindFunctionRelations
@@ -350,6 +345,7 @@ module internal DeclarationCompletion =
                         None
                         syntax.Parameters
                         validatePath
+                        (syntax.FailureType.IsSome || syntax.InferredFailure.IsSome)
                         writeToken
                         lendsWrite
                         sourceLends
@@ -2559,14 +2555,8 @@ module internal DeclarationCompletion =
                     let lendsWrite root =
                         parameterType root |> Option.exists (mayLendWrite state)
 
-                    let sourceLends (place: BoundaryPlace) =
-                        not place.Path.IsEmpty
-                        || (match place.Root with
-                            | ParameterRoot index ->
-                                explicitParameterTypes
-                                |> List.tryItem index
-                                |> Option.forall (BuiltinTypes.isCopyScalar state.Builtins >> not)
-                            | _ -> true)
+                    let sourceLends =
+                        SignatureBinding.sourceLends (BuiltinTypes.isCopyScalar state.Builtins) explicitParameterTypes
 
                     let relationResult =
                         bindFunctionRelations
@@ -2574,6 +2564,7 @@ module internal DeclarationCompletion =
                             None
                             syntax.Parameters
                             validatePath
+                            (syntax.FailureType.IsSome || syntax.InferredFailure.IsSome)
                             writeToken
                             lendsWrite
                             sourceLends
@@ -2590,6 +2581,16 @@ module internal DeclarationCompletion =
                         | true, { Template = BuiltinTemplate builtin } -> Some builtin
                         | _ -> None
 
+                    // The payload a builtin container or owner holds (its first argument), as
+                    // MIR's classifier reads it (MirParameterPassing.borrowView), so the slot
+                    // reading and the conformance check classify one type alike.
+                    let heldPayload typeId =
+                        match (DeclarationIndex.applicationsById state.SourceApplications).TryGetValue typeId with
+                        | true,
+                          { Template = BuiltinTemplate(BuiltinList | BuiltinOwnedArray | BuiltinSmallList | BuiltinSmallListIterator | BuiltinBox | BuiltinShared | BuiltinAtomic)
+                            Arguments = payload :: _ } -> Some payload
+                        | _ -> None
+
                     let rec carriesBorrow visiting typeId =
                         if typeId = state.Builtins.StringView then
                             true
@@ -2598,8 +2599,9 @@ module internal DeclarationCompletion =
                         else
                             let visiting = Set.add typeId visiting
 
-                            match builtinApplication typeId with
-                            | Some(BuiltinView | BuiltinMutView | BuiltinSpan | BuiltinMutableSpan) -> true
+                            match builtinApplication typeId, heldPayload typeId with
+                            | Some(BuiltinView | BuiltinMutView | BuiltinSpan | BuiltinMutableSpan), _ -> true
+                            | _, Some payload -> carriesBorrow visiting payload
                             | _ ->
                                 match Map.tryFind typeId fixedArrays with
                                 | Some array when not (ConstantExtent.isZero array.Length) ->
@@ -2707,69 +2709,6 @@ module internal DeclarationCompletion =
                                            (source.Root = ReceiverRoot || typeId = header.SelfTypeId || canLend typeId)
                                            && (validateBoundaryPath state bindInitializer) typeId source.Path)
 
-                                let rec exclusiveBorrow visiting typeId =
-                                    if Set.contains typeId visiting then
-                                        false
-                                    else
-                                        let visiting = Set.add typeId visiting
-
-                                        match builtinApplication typeId with
-                                        | Some(BuiltinMutView | BuiltinMutableSpan) -> true
-                                        | _ ->
-                                            match Map.tryFind typeId fixedArrays with
-                                            | Some array when not (ConstantExtent.isZero array.Length) ->
-                                                exclusiveBorrow visiting array.ElementTypeId
-                                            | _ ->
-                                                (tryObligationDefinition state bindInitializer) typeId
-                                                |> Option.exists (fun (definition: SemanticTypeDefinition) ->
-                                                    match definition.Kind with
-                                                    | MutViewType _
-                                                    | MutableSpanType _ -> true
-                                                    | _ ->
-                                                        (definition.Fields
-                                                         |> List.exists (fun field ->
-                                                             exclusiveBorrow visiting field.Type))
-                                                        || (definition.Cases
-                                                            |> List.exists (fun case ->
-                                                                case.Fields
-                                                                |> List.exists (fun field ->
-                                                                    exclusiveBorrow visiting field.Type))))
-
-                                let rec resultPathTypes typeId path =
-                                    match path with
-                                    | [] -> [ typeId ]
-                                    | name :: rest ->
-                                        match (tryObligationDefinition state bindInitializer) typeId with
-                                        | Some definition when
-                                            definition.Kind = StructType || definition.Kind = ViewStructType
-                                            ->
-                                            definition.Fields
-                                            |> List.filter (fun field -> field.Name = name)
-                                            |> List.collect (fun field -> resultPathTypes field.Type rest)
-                                        | Some definition when definition.Kind = UnionType || definition.Kind = EnumType ->
-                                            definition.Cases
-                                            |> List.filter (fun case -> case.Name = name)
-                                            |> List.collect (fun case ->
-                                                match rest with
-                                                | [] -> case.Fields |> List.map _.Type
-                                                | fieldName :: fieldRest ->
-                                                    let named =
-                                                        case.Fields
-                                                        |> List.filter (fun field -> field.Name = fieldName)
-
-                                                    let fields =
-                                                        if named.IsEmpty && case.Fields.Length = 1 then
-                                                            case.Fields
-                                                        else
-                                                            named
-
-                                                    fields
-                                                    |> List.collect (fun field ->
-                                                        resultPathTypes
-                                                            field.Type
-                                                            (if named.IsEmpty then rest else fieldRest)))
-                                        | _ -> []
-
                                 let covers backing target =
                                     backing.Root = target.Root
                                     && (List.length backing.Path <= List.length target.Path)
@@ -2781,24 +2720,6 @@ module internal DeclarationCompletion =
                                         | SharedBorrow(target, sources) -> Some(target, sources, false)
                                         | ExclusiveBorrow(target, sources) -> Some(target, sources, true)
                                         | _ -> None)
-
-                                let statedFactValid
-                                    (target: BoundaryPlace, sources: BoundaryPlace list, exclusive: bool)
-                                    =
-                                    not (List.isEmpty sources)
-                                    && List.forall sourceValid sources
-                                    && (exclusive
-                                        || not (
-                                            resultPathTypes resultType target.Path
-                                            |> List.exists (exclusiveBorrow Set.empty)
-                                        ))
-                                    && (resultFacts
-                                        |> List.exists (function
-                                            | BackedBy(backingTarget, backing) ->
-                                                covers backingTarget target
-                                                && List.forall sourceValid backing
-                                                && List.forall (fun source -> List.contains source backing) sources
-                                            | _ -> false))
 
                                 let applied =
                                     applications
@@ -2827,6 +2748,7 @@ module internal DeclarationCompletion =
                                               state.Tree
                                               name.Range
                                               $"interface method '{name.Text}' {message}" with
+                                            Fixes = []
                                             Notes = notes |> List.map (fun hint -> $"hint: {hint}") }
 
                                 // The receiver is Self: it can always back a result. Parameters are sources
@@ -2838,7 +2760,7 @@ module internal DeclarationCompletion =
                                         | Some(BuiltinView | BuiltinSpan) -> Some(BorrowLeaf false)
                                         | Some(BuiltinMutView | BuiltinMutableSpan) -> Some(BorrowLeaf true)
                                         | Some(BuiltinList | BuiltinOwnedArray | BuiltinSmallList | BuiltinSmallListIterator) ->
-                                            Some(BorrowLender None)
+                                            Some(BorrowLender(heldPayload typeId |> Option.map List.singleton))
                                         | _ ->
                                             (tryObligationDefinition state bindInitializer) typeId
                                             |> Option.map SemanticBorrowTypes.describe
@@ -2892,6 +2814,28 @@ module internal DeclarationCompletion =
                                                         Authority = authority }
                                               | _ -> ()
                                           | None -> () ]
+
+                                // RE5 through its one classifier (BodylessReading.sharedOnWritable): a
+                                // stated shared borrow never names a writable result path, except as
+                                // the shared half of a mixed-authority pair (FN3 stage 2). A result
+                                // whose borrows are not known yet (a generic Self) names none.
+                                let sharedOnWritable =
+                                    BodylessReading.sharedOnWritable classifier.BorrowShape resultFacts resultType
+                                    |> Option.defaultValue []
+
+                                let statedFactValid
+                                    (target: BoundaryPlace, sources: BoundaryPlace list, exclusive: bool)
+                                    =
+                                    not (List.isEmpty sources)
+                                    && List.forall sourceValid sources
+                                    && (exclusive || not (List.contains target sharedOnWritable))
+                                    && (resultFacts
+                                        |> List.exists (function
+                                            | BackedBy(backingTarget, backing) ->
+                                                covers backingTarget target
+                                                && List.forall sourceValid backing
+                                                && List.forall (fun source -> List.contains source backing) sources
+                                            | _ -> false))
 
                                 if applied then
                                     relationResult
@@ -3880,6 +3824,12 @@ module internal DeclarationCompletion =
                 substitution
                 name
                 (arguments |> List.map _.Tokens)
+        // An associated type of a generic parameter (`C.Size`) names its substitution, as
+        // the type syntax does (TypeSyntaxBinding.resolveAssociatedName; decision D11).
+        | MemberExpression(NameExpression qualifier, Some associated, _) when
+            Map.containsKey $"{qualifier.Text}.{associated.Text}" substitution
+            ->
+            Ok(Map.find $"{qualifier.Text}.{associated.Text}" substitution)
         | _ ->
             Error(
                 diagnostic
@@ -4963,6 +4913,34 @@ module internal DeclarationCompletion =
                             constraint'.InterfaceId
 
 
+                    // The requirement with the call's type arguments substituted, and the
+                    // arguments themselves (DIAG-003 item 18): `requires u64: From[T]` with
+                    // T = i32 reads `u64: From[i32]`.
+                    let display = typeDisplay state
+
+                    let requirement =
+                        let interfaceArguments =
+                            constraint'.Arguments
+                            |> List.map ((substituteType state) substitution >> display)
+
+                        let name =
+                            InterfaceBinding.tryName state.InterfaceCompletions constraint'.InterfaceId
+                            |> Option.defaultValue "an interface"
+
+                        let applied =
+                            if interfaceArguments.IsEmpty then
+                                name
+                            else
+                                name + "[" + String.concat ", " interfaceArguments + "]"
+
+                        let chosen =
+                            List.zip template.GenericParameters arguments
+                            |> List.map (fun (parameter, argument) -> $"{parameter.Name} = {display argument}")
+                            |> String.concat ", "
+
+                        $"'{display subject}: {applied}'"
+                        + (if chosen = "" then "" else $" with {chosen}")
+
                     Error(
                         FunctionApplications.constraintProblem
                             state.Tree
@@ -4971,6 +4949,7 @@ module internal DeclarationCompletion =
                             state.InterfaceCompletions
                             constraint'.InterfaceId
                             defaultNoopMissing
+                            requirement
                     )
                 | None ->
                     match
@@ -7211,6 +7190,29 @@ module internal DeclarationCompletion =
         finally
             state.Context <- context.Value
 
+    // The constant-evaluation problems (Meta) a substitution can raise without a source range.
+    let private constantSubstitutionProblems =
+        set [ "SEM322"; "SEM323"; "SEM324"; "SEM325"; "SEM327" ]
+
+    // The constant evaluator substitutes without source (Meta). A substitution problem that
+    // `substitute` raises belongs to the use site of the application it substitutes
+    // (DIAG-003 item 25), so it is located there instead of reported against the package.
+    let private atConstantUseSite (state: State) (origin: TextRange) substitute =
+        let firstError = state.Errors.Count
+        let result = substitute ()
+
+        if not (SyntheticOrigin.isSynthetic origin) then
+            for index in firstError .. state.Errors.Count - 1 do
+                let problem = state.Errors[index]
+
+                if problem.Range.IsNone && constantSubstitutionProblems.Contains problem.Id then
+                    state.Errors[index] <-
+                        { problem with
+                            FileId = Some state.Tree.FileId
+                            Range = Some origin }
+
+        result
+
     // Request an application demanded at `site` by `caller` (None for a concrete body),
     // unless the demand chain already instantiated that site with strictly smaller
     // arguments: Buk monomorphizes, so that chain never ends (GR1, SEM385). A refused
@@ -7513,7 +7515,66 @@ module internal DeclarationCompletion =
                   RecordsRequests = false }
                 (fun () ->
                     dependencies.Types
-                    |> List.iter (fun typeId -> substituteType substitution typeId |> ignore)))
+                    |> List.iter (fun typeId -> substituteType substitution typeId |> ignore)
+
+                    // A pattern node below a View or MutView subject is projected as the lent
+                    // view of its field type (BodyBinding.bindPattern, MirLowering
+                    // patternProjectionType); demand it here even when no expression reads
+                    // the binding (TV-19).
+                    dependencies.PatternProjections
+                    |> List.iter (fun (subjectType, steps) ->
+                        let viewOf typeId =
+                            match
+                                (DeclarationIndex.applicationsById state.SourceApplications).TryGetValue typeId
+                            with
+                            | true,
+                              { Template = BuiltinTemplate(BuiltinView | BuiltinMutView as template)
+                                Arguments = [ payload ] } -> Some(template, payload)
+                            | _ -> None
+
+                        // The binder's definition query (BodyBinding.tryDefinition) for case
+                        // and field types.
+                        let fieldType owner step =
+                            findDefinition state bindInitializer owner
+                            |> Result.toOption
+                            |> Option.flatten
+                            |> Option.bind (fun definition ->
+                                match step with
+                                | ExecutionPatternStep.CasePayload(caseId, index) ->
+                                    definition.Cases
+                                    |> List.tryFind (fun case -> case.CaseId = caseId)
+                                    |> Option.bind (fun case -> List.tryItem index case.Fields)
+                                    |> Option.map _.Type
+                                | ExecutionPatternStep.ProductField fieldId ->
+                                    definition.Fields
+                                    |> List.tryFind (fun field -> field.FieldId = fieldId)
+                                    |> Option.map _.Type)
+
+                        // The walk stays on template types; a lent level is the pair (view
+                        // template, payload) so no template view application is requested.
+                        let rec walk lent typeId steps =
+                            match steps with
+                            | [] -> Some(lent, typeId)
+                            | step :: rest ->
+                                let template, owner =
+                                    match lent with
+                                    | Some template -> Some template, typeId
+                                    | None ->
+                                        match viewOf typeId with
+                                        | Some(template, payload) -> Some template, payload
+                                        | None -> None, typeId
+
+                                fieldType owner step |> Option.bind (fun field -> walk template field rest)
+
+                        match walk None subjectType steps with
+                        | Some(Some template, payload) ->
+                            requestApplicationCore
+                                state
+                                (BuiltinTemplate template)
+                                [ substituteType substitution payload ]
+                            |> ignore
+                        | Some(None, typeId) -> substituteType substitution typeId |> ignore
+                        | None -> ())))
 
         // Two explicit type-ascribed arms that this instantiation normalizes to one
         // member make the later one a now-duplicate (ERROR-COMPOSE-001). Generated
@@ -7578,21 +7639,23 @@ module internal DeclarationCompletion =
             |> Seq.map (fun application -> application.FunctionId, application)
             |> Map.ofSeq
 
+        let callOrigin target =
+            sourceBody
+            |> Option.bind (fun template ->
+                siteOrigin template.Body.Statements (fun value ->
+                    match value.Kind with
+                    | BoundCall(candidate, _, _, _)
+                    | BoundClosedThunk(candidate, _, _, _) -> candidate = target
+                    | _ -> false))
+            |> Option.defaultValue caller.Template.Syntax.Range
+
         let requestAt target header arguments =
             let site: FunctionApplications.GrowthSite =
                 { Caller = caller.Template.FunctionId
                   Target = target
                   Subject = None }
 
-            let origin =
-                sourceBody
-                |> Option.bind (fun template ->
-                    siteOrigin template.Body.Statements (fun value ->
-                        match value.Kind with
-                        | BoundCall(candidate, _, _, _)
-                        | BoundClosedThunk(candidate, _, _, _) -> candidate = target
-                        | _ -> false))
-                |> Option.defaultValue caller.Template.Syntax.Range
+            let origin = callOrigin target
 
             match
                 requestBoundedApplication
@@ -7620,7 +7683,10 @@ module internal DeclarationCompletion =
         |> List.iter (fun target ->
             match Map.tryFind target applicationsByFunctionId, Map.tryFind target templateHeadersByFunctionId with
             | Some nested, _ ->
-                let arguments = nested.Arguments |> List.map (substituteType substitution)
+                let arguments =
+                    atConstantUseSite state (callOrigin target) (fun () ->
+                        nested.Arguments |> List.map (substituteType substitution))
+
                 requestAt target nested.Template arguments
             | None, Some nestedTemplate when not nestedTemplate.GenericParameters.IsEmpty ->
                 let arguments =

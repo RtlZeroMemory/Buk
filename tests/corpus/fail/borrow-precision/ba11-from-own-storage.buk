@@ -1,0 +1,13 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM351 @ 11:45
+// BA11 (T4.1): Take is a transfer, not a lending source. A From member returning a view
+// of the Take input's own storage escapes it (BA1).
+module Main;
+import Std.Kernel.{From};
+struct Wrap { Bytes: [u8; 2]; }
+conform Span[u8] to From[Wrap]
+{
+    func From(take value: Wrap): Span[u8] { return value.Bytes.AsSpan(); }
+}
+export func Main(): i32 { return 42; }

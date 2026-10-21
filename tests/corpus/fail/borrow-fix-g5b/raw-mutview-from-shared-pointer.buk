@@ -1,0 +1,11 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM312 @ 8:16
+// RAW-RECONSTRUCTION-DIAG-001: a mutable view rebuilt from a shared span's pointer has no change access: the binder requires a MutPtr (SEM312) before Provenance can report the missing change access.
+module Main;
+func Bad(values: Span[i32]): i32 { unsafe "the span names one initialized aligned element"
+{
+    let slot = MutView.FromRaw(values.AsPointer());
+    return 42;
+} }
+export func Main(): i32 { return 42; }

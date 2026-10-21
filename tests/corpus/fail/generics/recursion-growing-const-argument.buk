@@ -1,8 +1,8 @@
 // corpus: fail
 // expect-error: SEM385 @ 12:12
-// expect-error: SEM325
-// A constant argument that grows on every recursive instantiation diverges
-// like a growing type argument.
+// expect-error: SEM325 @ 12:12
+// A constant argument that grows on every recursive instantiation diverges like a
+// growing type argument; its SEM325 is located at the call (DIAG-003 item 25).
 module Main;
 
 func Count[const N: usize](n: i32): i32

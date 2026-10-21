@@ -1,13 +1,15 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM351 @ 15:46
+// expect-error: SEM329 @ 22:5
 // Soundness integration (BP-R85), i1: a write token inside a taken aggregate (VH) carries a list
 // allocated in scratch region 'temp' into the outer array 'arr'. origin/main 62e65c837 accepts it:
 // native exit 42, poison-quarantine oracle exit 0xDDDDDDDE (the read after the region returns
 // poison, a use-after-free). SCRATCH-CLAIM-CONTAINER-ESCAPE-001 rejects Keep3 fail-closed: the
 // callee cannot see a token inside an aggregate argument. The sound outer-allocated sibling is
-// scratch-claim-container-token-aggregate-outer (census residual/token-inside-aggregate-callee-store);
+// scratch-claim-container-token-aggregate-outer-valid (census residual/token-inside-aggregate-callee-store);
 // the direct-token twin is scratch-claim-container-token-direct-scratch.
+// BORROW-CLOSEOUT-001 CLOSEOUT-C: since the caller retains into the referent of a write token a Take
+// argument holds at a plain field path, the escape is reported at the caller (SEM329).
 module Main;
 struct Holder { L: List[i32]; }
 struct VH { V: MutView[Holder]; }

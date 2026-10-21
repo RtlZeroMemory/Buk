@@ -17,11 +17,13 @@
       "related": [
         {
           "start": 361,
-          "length": 61
+          "length": 61,
+          "label": "the interface contract is declared here"
         },
         {
           "start": 483,
-          "length": 59
+          "length": 59,
+          "label": "the supplied implementation\u0027s contract is declared here"
         }
       ],
       "notes": [

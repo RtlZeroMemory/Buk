@@ -1,0 +1,10 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// TV-19b (CLOSEOUT-A, census row internal/imported-generic-pattern-lent-view-CMP001): a consumer instantiates a
+// library generic method whose unused `is` binding through `change self` binds a MutView of the payload. The imported
+// template has no binder and its capsule carries only expression types, so the template-level lent view was never
+// requested and MirLowering.patternProjectionType failed closed (CMP001; MIR022 on ffe430cce). ImportedGenericHir now
+// requests it from the template's PatternProjections facts. Runs 42 in both library modes.
+module Main;
+import Lib.{Bag};
+export func Main(): i32 { var b = Bag[i32] { Item: .None }; return b.F(1) + 41; }

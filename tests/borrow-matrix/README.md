@@ -45,6 +45,12 @@ sample of it (part 2, [below](#the-s3-sample)). In the test suite:
   directly held token or a Change container's token keeps its write (`sf1`,
   `sf3`, `sf4`), and one that reaches the token through a Look container is
   SEM202 (`sf2`, `sf5`). Run them with `-Path tests/borrow-matrix/o3`.
+- `closeout-c/`: the source-free pairs of BORROW-CLOSEOUT-001 CLOSEOUT-C (the
+  callee write fact for token referents, census rows
+  `residual/token-allocator-or-look-claim-retained` and
+  `residual/token-referent-buffer-backing`): a library callee that never writes
+  its token keeps nothing in the caller's referent (`-valid`), one that writes it
+  keeps the stored claim there (SEM329). Run them in both library modes.
 - `holes.json`: the audit's holes H-01 to H-26 with their severity, owning spec
   and story slice, so a run can report by hole and by slice.
 
@@ -317,6 +323,7 @@ line:
 // expect-verdict: reject SEM202|SEM125       rejected, and every diagnostic ID is in the set
 // expect-verdict: accept 42                  builds, runs and exits 42
 // expect-verdict: reject SEM202 or accept 42 either (only for a program that is safe either way)
+// expect-verdict: unmodeled accept 42        a generated case outside the model: a located rejection, or an oracle-clean run that exits 42
 // expect-verdict: unsupported <reason>       outside the oracle: only "no internal error" applies
 // hole: H-01, H-04                           the audit holes the case belongs to
 // known-failure: false-rejection SEM202 <reason>  a known false rejection or wrong diagnostic, with its diagnostic ID

@@ -1,0 +1,20 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+// BP-R61 valid twin: the write-authority argument is the caller's own MutView parameter, so the owner the
+// callee stores through it lands in storage the caller of Save owns; Committed(Keep) holds on the failure edge.
+module Main;
+enum A { X }
+struct Holder { L: List[i32]; }
+func FA(v: i32): i32 fails A { if v == 1 { fail A.X; } return v; }
+func Make(in storage: Allocator): List[i32] { var xs = List[i32].Create(2) catch { _ => trap, }; xs.AddReserved(1); return xs; }
+func Keep(w: MutView[Holder], take l: List[i32]) { w.Set(take Holder { L: take l }); }
+func Save(v: i32, w: MutView[Holder], take l: List[i32]): i32 fails A { Keep(w, take l); return try FA(v); }
+export func Main(in storage: Allocator): i32
+{
+    var arr: [Holder; 1] = [Holder { L: Make() }];
+    var m = arr.AsMutableSpan();
+    let w = match m.GetMutChecked(0) { .Some(x) => x, .None => trap, };
+    let a = Save(1, w, Make()) catch { _ => 41, };
+    return a + 1;
+}

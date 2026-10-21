@@ -122,20 +122,22 @@ user diagnostic (exit code 1), whether or not its producer has witness spans.
 
 | Rule family | Producer | Classification | User diagnostic and anchor |
 | --- | --- | --- | --- |
-| Conflicting loan, access or invalidated backing, with a witness pair | Boundary borrow solver (`MirBorrow`) | User | `SEM202` at the conflicting activation; related spans label the borrow, the later use, the borrowed place, the borrowed value and any backing |
-| Conflicting loan, access or invalidated backing, without a witness pair (for example a Thread Scope parent change while a child borrows) | Boundary borrow solver | User | `SEM202` at the conflict's statement, otherwise the enclosing function |
-| A value held across a suspension without NoSuspend freedom, a retained backing or the required resume context | Boundary borrow solver; async frame planner (`MirAsync`) | User | `SEM349` at the statement that suspends; the value's declaration is labelled |
+| Conflicting loan, access or invalidated backing, with a witness pair | Boundary borrow solver (`MirBorrow`) | User | `SEM202` at the conflicting activation; related spans label the borrow, the later use, the borrowed place (with its field path, or the expression of a statement temporary), the borrowed value and any backing; a structured child's Change reservation is reported as such, with its activation when located. Notes give the fact first and `help:` advice derived from what happens there; a change conflict names both repairs (use before the change, or borrow again after it), which observe different values, so it says `no automatic fix:` and offers none (BORROW-WITNESS-001) |
+| Conflicting loan, access or invalidated backing that no witness accounts for | Boundary borrow solver | User | `SEM202` at the conflict's statement, otherwise the enclosing function; each such conflict is reported beside the witnessed ones of the function |
+| A value held across a suspension without NoSuspend freedom, a retained backing or the required resume context | Boundary borrow solver; async frame planner (`MirAsync`) | User | `SEM349` at the statement that suspends; the value's declaration and its nearest later use (the one that keeps it live across the suspension) are labelled |
+| Runtime-erased Selectable dispatch: a callable invocation whose `suspends` callable type stays Selectable after specialization (the whole-program refinement cannot fix one execution for its values: a value enters inside an aggregate from an import, an interface, a boundary parameter or a pointer, or its producers disagree), or a call of an imported function whose execution is Selectable; the language rejects it ([async execution](../language/async-execution.md)) | Async specialization (`MirAsync.prepareSpecialization`) | User | `SEM421` at the invocation or call; an invoked value's declaration is labelled |
 | A crossing requirement without proof of the crossing fact | Boundary borrow solver | User | `SEM350` at the crossing statement |
 | A borrowed value escaping into storage, a result or a failure without an authenticated relation, or a borrowed call result kept in storage that is not direct immutable storage | Boundary export and store checks (`MirBorrow`) | User | `SEM351` at the escaping statement or exit |
 | A scratch region ending while a loan of its scratch backing is still held (a scope-end access of the scratch allocator's backing loan), or an exit from inside a scratch block while an owner outside it still holds storage allocated in the region | Boundary borrow solver (`MirBorrow`, a `ScopeEndAccess` conflict on a scratch backing loan); scratch exit check (`BorrowIssue`, `ScratchRegionExitHolder`, PR69 review A3) | User | `SEM329` at the region end or at the exit; the binder's lexical-region check reports the same code for direct escapes it sees first |
 | An owner taken by a fallible call still live on its failure edge | Flow verifier (`MirFlowVerification`) | User | `SEM352` at the failing exit |
-| A call's invalidation of a parameter that the enclosing body-bearing contract does not declare: invalidation events are not inferred yet | Boundary event authentication (`BorrowExports`) | User, Unsupported category | `SEM353` at the call, suggesting `invalidated_by(...)` |
-| A borrowed result of a computed argument has no caller-owned place to keep it alive | MIR boundary loan recovery or fixed-array span binding | User | `SEM354` at the call, suggesting that the argument be bound to a local first |
+| A call's invalidation of a parameter that the enclosing contract does not cover: a stated contract that omits it (body-bearing contracts infer it, DG2), or a bodyless or imported declaration | Boundary event authentication (`BorrowExports`) | User, Unsupported category | `SEM353` at the call, suggesting `invalidated_by(...)` |
+| A borrowed result of a computed argument has no caller-owned place to keep it alive | MIR boundary loan recovery or fixed-array span binding | User | `SEM354` at the call. When the witness is a statement temporary the message names its expression (the receiver whose result dies), and the fix `CAN023` binds it to a fresh local before the statement when the statement is a `let`/`var` whose initializer starts with that receiver; it is machine-applicable when the temporary's type runs no user cleanup, otherwise maybe-incorrect |
 | An interface method whose stated result facts name invalid sources, backing or authority, or whose borrowed result path has no EL1 default reading (a writable path with two or more exclusive-capable sources, or nothing that could back it) | Interface declaration completion (`BodylessReading`) | User | `SEM355` at the method declaration; notes list each fixing annotation as a `hint:` (never applied) |
 | An implementation method does not refine its interface method's borrowed-result facts or stated access summary; an interface default body's result relations exceed its method contract | Summary verification at SemanticGeneric (`MirSummaryScheduler.refinementViolations`, P6 of BA6) | User | `SEM356` at the method; a default body's access outside its own stated ceiling is `SEM201` at the access |
 | A call through a callable value of unknown origin whose borrowed result path has no EL1 default reading | Callable call binding (`CallableContract.missingReading`) | User | `SEM357` at the call, or at a coercion of such a value to a callable type with stated facts; notes list each fixing annotation as a `hint:` over the callable's parameters by position |
 | A return of a body with a stated result relation whose backing lies outside the stated sources | Boundary export check (`BorrowExports`, P6 of BA6) | User | `SEM358` at that return |
-| Fully resolved shared and exclusive result origins occupy one public path and cannot reduce to an admitted summary | Result normalization (`InferredBorrowOrigin`) and boundary export admission (`BorrowExports`) | User, Unsupported category | `SEM410` at the producer's return; expose separate public paths, return ownership or use an authenticated unsafe/trusted boundary. Unresolved or absent summaries and malformed descriptors stay internal errors. |
+| A fail exit of a body with stated failure facts whose payload's backing lies outside the stated failure sources (decision FR1) | Boundary export check (`BorrowExports.verifyStatedFailureExit`) | User | `SEM358` at that `fail` (or `try`) |
+| Fully resolved shared and exclusive result origins occupy one public path and cannot reduce to an admitted summary (a shared source above an exclusive one whose ancestor is not authorised for an exclusive borrow; a defensive guard no source program reaches since B0-above, BP-R167/BP-R186: no corpus example) | Result normalization (`InferredBorrowOrigin`) and boundary export admission (`BorrowExports`) | User, Unsupported category | `SEM410` at the producer's return; expose separate public paths, return ownership or use an authenticated unsafe/trusted boundary. Unresolved or absent summaries and malformed descriptors stay internal errors. |
 | A function or closure coerced to a callable type whose (completed) relations or accesses it does not refine | Summary verification at SemanticGeneric (`MirSummaryScheduler.refinementViolations`, P6 of BA6) | User | `SEM359` at the coercion, or at the closure it creates |
 | A raw view or span reconstruction (`View.FromRaw`, `MutView.FromRaw`, `Span.FromRaw`, `MutableSpan.FromRaw`) whose derived pointer facts and unsafe assertions do not prove provenance, live backing, initialization, alignment, change access or extent (RAW-RECONSTRUCTION-DIAG-001) | Raw provenance verifier (`Provenance`) | User | `SEM397` at the reconstruction, naming the first missing proof |
 | A body access outside the body's stated access summary (`[access ...]`) | Summary verification at SemanticGeneric (`MirSummaryScheduler.refinementViolations`, P6 of BA6) | User | `SEM201` at the first such access |
@@ -143,6 +145,28 @@ user diagnostic (exit code 1), whether or not its producer has witness spans.
 | Conflicting call authority: two facts of one call's arguments (lent places, borrows the arguments create or already carry, passes nested in them) over overlapping places conflict under the one argument rule (`ArgumentAuthority`, BORROW-OWNERS-002) | Boundary call checks (`BorrowArguments`); MIR033 and HIR027 (imported capsule HIR only) check the same rule as invariants | User | `SEM125` at the call |
 | A write token lent by Look (to a callee or a closure capture) that the function reaches through a Look parameter that is not itself a token (a shared downgrade, OD2b); only a generic instance reaches MIR with one, since the binder rejects it in concrete code | Boundary call checks (`BorrowAccesses`) | User | `SEM202` at the call or closure, in the generic body |
 | Structural relation errors, work-limit cutoffs, unrecognized imported places, relation-inference failure and every other verifier, transform and authority check | All MIR owners | Invariant | none: internal compiler error |
+
+#### MIR061 and MIR062 recovery problems (DIAG-003 items 14 and 15)
+
+Every `RecoveryProblem.set` site of the borrow recovery (`BorrowAccesses`, `BorrowArguments`,
+`BorrowExports`, `BorrowForwarding`, `BorrowIssue`, `BorrowRecovery`, `BorrowSolve`, `MirBorrow`)
+is classified here. A user-caused site records a rule (`RecoveryProblem.setRule`) and is a user
+diagnostic above; the sites below record only a problem text and stay compiler invariants, each
+for the reason given. A valid program that reaches one is a compiler bug (a census internal-error
+row), never a user error.
+
+| Problem text (MIR061 unless noted) | Classification and reason |
+| --- | --- |
+| `... exceeds the bounded work limit` (borrow origin, stable backing, stable backing cycle, stable owner paths, indexed reservation, pointer payload, local escape, scratch exit, contract inference, callback origin) | Invariant: a capacity cutoff, not a property of the program; a located capacity failure is BORROW-CORE-001 T2.6's |
+| `SplitAtMut affine range exceeds the bounded proof domain`, `GetDisjointMut result exceeds the bounded proof domain` | Invariant: proof-domain capacity, as above |
+| `invalid MutableSpan.SplitAtMut source`, `invalid MutableSpan.GetDisjointMut source`, `invalid MutableSpan partition source`, `partition Next source is not a mutable local`, `partition result alias does not reach its partition`, `GetDisjointMut result carrier is not retained` | Invariant: lowering produces these operations only on a mutable local; a source that is not one is rejected by the binder first (SEM202/SEM207 on the receiver) |
+| `invalid compiler-known view source`, `an argument window reserves a value that names no place`, `cyclic argument sequencing temporary`, `initializer result requires immediate immutable storage` | Invariant: shapes of lowering's own temporaries |
+| `scratch backing source is not resolved at this result`, `pointer payload backing is not resolved at this read`, `repeated allocation cannot establish stable backing identity` | Invariant: recovery could not resolve a backing the lowering created |
+| `boundary relation requires dedicated import`, `invalid imported boundary place` | Invariant: an imported contract the importer did not authenticate; a source-free consumer must get the with-source diagnostic (DIAG-003 item 13) |
+| `forwarded relation cannot weaken its source loan`, `borrowed argument forwarding is not yet admitted` | Invariant: an inference limitation; a valid program that reaches it (the loop-carried `SplitAtMut` over a `List` span, census row `internal/splitatmut-list-cursor-forwarded-weaken`, TOTAL-MIR TM-35) is an internal-error repair, not a diagnostic |
+| `declared Disjoint is not produced by distinct exclusive loans`, `Disjoint targets must name authenticated exclusive results` | Invariant: a stated `disjoint(...)` is checked at the declaration (SEM201, `ContradictoryBoundaryDisjoint`); the body check authenticates it |
+| MIR062 `relation contract of function#... was not produced`, `invalid inferred relation summary ...: inference failed`, `overlapping exclusive results lack Disjoint` | Invariant: summary production; a stated contract a body breaks is SEM358 (`statedWitness`) instead |
+| MIR062 `invalid inferred relation summary ...: inferred=...; declared=...` | Invariant for a Verified or materialized contract; a stated contract's violation is SEM358 |
 
 When one function's check records both a user-caused rule and an invariant
 problem, in either order, the user-caused rule is reported: the invariant is
@@ -156,6 +180,26 @@ source. A diagnostic without witness spans names its function and notes that the
 precise spans are not yet reported. An invariant is reported as an internal
 compiler error: the CLI prints the verifier's text and a note that the failure is
 a compiler bug to report, and exits with code 5.
+
+Witness positions and report grouping (BORROW-WITNESS-001 DIAG):
+
+- A witness is located at the nearest source point at or before it in its block.
+  `MirLowering` records, for each block, the statement it was created for; a block's
+  instructions before its first source point (a pattern binding's store, a branch on a
+  condition, an arm's planned cleanup or end reclaim) are located at that statement,
+  so they no longer fall back to the function's head (PLANNED-SITE-ORIGIN-001,
+  DIAG-INLINE-ORIGIN-001 item 4). Only the function's entry block, created before any
+  statement, keeps the head fallback. No MIR local, instruction or terminator is added.
+- One borrow of a named place is one SEM202 (DIAG-003 item 23, audit H-22): the later
+  conflicts with the same live borrow (same source place and issue point) become notes
+  "the same borrow also conflicts here" of the earliest located one. A loan without a
+  named source or issue keeps one report per conflict point and borrowed place.
+- A borrow that carries the place's own name (a closure capture, a structured child's
+  reservation) is named by the call that took it: "'value' is changed here while the
+  borrow taken by the call to 'Spawn' is still live" (DIAG-003 item 16).
+- Constant-substitution problems (SEM322-SEM325, SEM327) raised while a generic
+  application is instantiated are located at the application's use site (DIAG-003
+  item 25).
 
 MIR selection is canonical (decision DS1, `MirDiagnosticOrder`). MIR verification
 rejects a program with one function's violation: of the failing functions (source
@@ -276,7 +320,7 @@ Buk `[T; N]` value layout distinct from Clang-adjusted array parameters/pointer
 decay and reject assuming default Buk fixed-array layout is a C ABI contract.
 
 Ownership diagnostics reject every fallible Take whose failure edge does not
-prove exactly one Returned, Transferred, Discharged, or Committed disposition.
+prove exactly one Returned, Transferred, Discharged, Committed, or Reclaimed disposition.
 They identify the owner, operation, edge, and surviving owner/failure field or
 Discharge plan. Storage diagnostics distinguish compiler-owned automatic
 StorageReclaim from MustDrop semantic cleanup and explicit graceful
@@ -333,7 +377,14 @@ impossible target layout.
 
 A fix-it is offered only when safe in the exact snapshot. It cannot invent
 conversion bodies, weaken safety, add broad imports, hide allocation, or
-suppress diagnostics.
+suppress diagnostics. A stage that proves a repair attaches it to its diagnostic
+(`Diagnostic.Fixes`) with a computed applicability (machine-applicable or
+maybe-incorrect); fixes are never derived from rendered text. The CLI JSON writes
+each diagnostic's `severity` and `fixes`, and the service report's diagnostics carry
+the same facts, related spans with their labels included (BORROW-WITNESS-001 T3.5).
+Diagnostics are ordered by file, start, stage, id and then message. Two diagnostics
+equal in all of these (they differ only in related spans or notes) keep their
+producer's order, which is deterministic (one solver, decision DS1).
 
 Tests cover typed structure, related ranges, rendering, CLI/LSP parity,
 malformed input, and explanation chains. Adversarial cases cover silently lost

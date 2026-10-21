@@ -68,15 +68,36 @@ module internal BorrowCalls =
                     else
                         None)
 
-            let resultType =
+            // The member's concrete parameter and result types, receiver first.
+            let memberTypes =
                 exact
                 |> Option.bind (fun conformance -> conformance.MethodBindings |> List.tryFind (_.Slot >> (=) slot))
                 |> Option.bind (fun binding ->
                     context.Calls.FunctionAt binding.Target
-                    |> Option.map _.ResultType
+                    |> Option.map (fun member' -> member'.Parameters |> List.map _.Type, member'.ResultType)
                     |> Option.orElseWith (fun () ->
-                        Map.tryFind binding.Target context.Calls.Imports |> Option.map _.ResultType))
-                |> Option.defaultValue method'.ResultType
+                        Map.tryFind binding.Target context.Calls.Imports
+                        |> Option.map (fun imported -> imported.ParameterTypes, imported.ResultType)))
+
+            let resultType =
+                memberTypes |> Option.map snd |> Option.defaultValue method'.ResultType
+
+            // BA11 (T4.1): an undescribed slot reads at the conformance as its admission
+            // reads it (BorrowClassifier.instantiatedSlotReading).
+            let relations =
+                match relations, memberTypes with
+                | Some relations, Some(parameterTypes, memberResult) when
+                    parameterTypes.Length = method'.ParameterModes.Length
+                    ->
+                    Some(
+                        context.Calls.SlotRelations
+                            method'.HasReceiver
+                            method'.ParameterModes
+                            parameterTypes
+                            memberResult
+                            relations
+                    )
+                | relations, _ -> relations
 
             relations
             |> Option.map (fun relations ->
@@ -85,6 +106,53 @@ module internal BorrowCalls =
                 relations,
                 appliedAccessSummary false method'.AccessSummary)
         | _ -> None
+
+    // A slot whose relations apply an associated relation (`applies(Self.R, result, self)`)
+    // that no exact conformance selects: its call has no relations until a type argument
+    // fixes the conformance (effectiveInterfaceRelations reads None).
+    let private appliesUnselectedAssociated (context: BorrowBoundaryFacts) subject interfaceId interfaceArguments slot =
+        match Map.tryFind slot context.Calls.InterfaceMethods with
+        | Some(owner, _, method') when owner = interfaceId && not method'.RelationApplications.IsEmpty ->
+            match
+                selectExactConformance
+                    context.Constructors
+                    context.TypeApplications
+                    context.Calls.Definitions
+                    context.FixedArrays
+                    context.Conformances
+                    subject
+                    interfaceId
+                    interfaceArguments
+            with
+            | ExactConformance _ -> false
+            | NoExactConformance
+            | AmbiguousExactConformance -> true
+        | _ -> false
+
+    /// Whether a body calls an interface slot whose relations depend on an associated
+    /// relation no exact conformance selects (a template's `Self.R`, as in a default body
+    /// that returns `self.Get()` of a lending slot). Such a body's result relation depends on
+    /// its type arguments, so each application's body is checked against the contract its
+    /// application completes (BorrowExports.verifyResultContract,
+    /// FORWARDED-LENDING-DEFAULT-ICE-001).
+    let internal callsUnselectedAssociatedRelation (context: BorrowBoundaryFacts) (function': MirFunction) =
+        let applies call =
+            match call with
+            | ValueCall.InterfaceCall(subject, interfaceId, target, _, interfaceArguments) ->
+                appliesUnselectedAssociated context subject interfaceId interfaceArguments target
+            | ValueCall.DirectCall _
+            | ValueCall.CallableCall _
+            | ValueCall.ScopeCall _
+            | ValueCall.InvokedCall _
+            | ValueCall.NotACall -> false
+
+        let rec valueCalls (value: MirValue) =
+            applies (BorrowForms.call value)
+            || (MirValue.children value |> List.exists valueCalls)
+
+        (function'.Blocks
+         |> List.exists (fun block -> block.Terminator |> Option.exists (BorrowForms.terminatorCall >> applies)))
+        || (MirFacts.functionValues function' |> List.exists valueCalls)
 
     // MIR lists a call's arguments in evaluation order, each pass naming its parameter
     // (an `in` destination is evaluated last wherever its parameter is declared). Every
@@ -130,6 +198,93 @@ module internal BorrowCalls =
                      && callee.RuntimeLinkRole.IsNone)
                     callee.AccessSummary,
                 arguments)
+
+    /// BP-R105 (T2.12b): whether a call reads a required contract, a callable type's or an
+    /// interface slot's, rather than a body's: an implementation refines such a contract
+    /// without stating its allocation backing, because refinement drops unlent backing and
+    /// view-free Take transfers (BoundaryRelations.refinesWith; callers assume it of every
+    /// allocation-backed argument). `blockAt` resolves an invoke result's predecessor.
+    let internal readsContract (blockAt: BlockId -> MirBlock option) (value: MirValue) =
+        // A call through a callable value or an interface slot reads its required contract;
+        // an invoked result asks the same of its predecessor's terminator call.
+        let throughContract =
+            function
+            | ValueCall.CallableCall _
+            | ValueCall.InterfaceCall _ -> true
+            | ValueCall.DirectCall _
+            | ValueCall.ScopeCall _
+            | ValueCall.InvokedCall _
+            | ValueCall.NotACall -> false
+
+        match BorrowForms.call value with
+        | ValueCall.InvokedCall predecessor ->
+            blockAt predecessor
+            |> Option.bind _.Terminator
+            |> Option.exists (BorrowForms.terminatorCall >> throughContract)
+        | ValueCall.CallableCall _
+        | ValueCall.InterfaceCall _
+        | ValueCall.DirectCall _
+        | ValueCall.ScopeCall _
+        | ValueCall.NotACall as call -> throughContract call
+
+    // BP-R105 (T2.12b): the inference reading of a call through a required contract
+    // (readsContract). A contract that states no result fact leaves the result to the
+    // caller default (BorrowRecovery.undescribedBacking), and inference reads it as
+    // independent so the inferring body's own callers apply that default in turn. A
+    // contract that describes the result would read as exact, so an allocation-backed
+    // result is also backed by every argument whose value can hold unstated allocation
+    // backing (an allocation-backed value or a callable, the callable's environment
+    // included): the caller default, stated in the inferring body's summary. A view
+    // argument needs none, since refinement compares what is lent; a Take source reads
+    // as a transfer (BoundarySignature.isTransferSource).
+    let private contractBacking
+        (context: BorrowCallFacts)
+        (signature: BoundarySignature)
+        resultType
+        relations
+        arguments
+        =
+        let atoms = RelationDescriptor.relations relations
+
+        let describes =
+            atoms
+            |> List.exists (function
+                | Owned { Root = ResultRoot }
+                | SharedBorrow({ Root = ResultRoot }, _)
+                | ExclusiveBorrow({ Root = ResultRoot }, _)
+                | BackedBy({ Root = ResultRoot }, _)
+                | InvalidatedBy({ Root = ResultRoot }, _)
+                | RetainedUntil({ Root = ResultRoot }, _)
+                | GenerationBound({ Root = ResultRoot }, _)
+                | PriorBackedBy({ Root = ResultRoot }, _) -> true
+                | Owned _
+                | SharedBorrow _
+                | ExclusiveBorrow _
+                | BackedBy _
+                | InvalidatedBy _
+                | RetainedUntil _
+                | GenerationBound _
+                | PriorBackedBy _
+                | Disjoint _
+                | NoSuspendWhileLive _
+                | CrossingRequirement _
+                // FR1: a failure fact describes the failure payload, never the result.
+                | FailureRelation _ -> false)
+
+        let sources =
+            arguments
+            |> List.indexed
+            |> List.filter (fun (_, (argument: MirValue)) -> context.CarriesBacking argument.Type)
+            |> List.map (fun (index, _) ->
+                { Root = BoundarySignature.indexRoot signature.HasReceiver index
+                  Path = [] })
+
+        if not describes || not (context.AllocationBacked resultType) || sources.IsEmpty then
+            relations
+        else
+            atoms @ [ BackedBy({ Root = ResultRoot; Path = [] }, sources) ]
+            |> RelationDescriptor.create
+            |> Result.defaultWith (fun _ -> invalidOp "contract backing relations are not canonical")
 
     let private callableValue (context: BorrowCallFacts) (value: MirValue) arguments =
         Map.tryFind value.Type context.Definitions
@@ -232,22 +387,13 @@ module internal BorrowCalls =
 
     // One total terminator owner supplies both callable relations and the separate
     // constructor-storage relation. Initializers keep the callback as the call while
-    // the constructor backing stays indexed by the constructor's own arguments.
-    let private deriveTerminatorCallReadings (context: BorrowBoundaryFacts) =
-        function
-        | Some(MirInvoke(target, arguments, _, _))
-        | Some(MirInvokeNoPanic(target, arguments, _))
-        | Some(MirInvokePanic(target, arguments, _, _))
-        | Some(MirInvokeFailurePanic(target, arguments, _, _, _)) -> callable context.Calls target arguments, None
-        | Some(MirInterfaceInvoke(subject, interfaceId, target, arguments, _, _, interfaceArguments))
-        | Some(MirInterfaceInvokeNoPanic(subject, interfaceId, target, arguments, _, interfaceArguments))
-        | Some(MirInterfaceInvokePanic(subject, interfaceId, target, arguments, _, _, interfaceArguments))
-        | Some(MirInterfaceInvokeFailurePanic(subject, interfaceId, target, arguments, _, _, _, interfaceArguments)) ->
-            (effectiveInterfaceRelations context subject interfaceId interfaceArguments target
-             |> Option.map (fun ((signature: BoundarySignature), resultType, relations, accessSummary) ->
-                 signature, resultType, relations, accessSummary, parameterOrdered arguments),
-             None)
-        | Some(MirCallableInvoke(callable, arguments, _, _, _)) -> callableValue context.Calls callable arguments, None
+    // the constructor backing stays indexed by the constructor's own arguments. Which
+    // terminator is a call is BorrowForms.terminatorCall's one partition; owner creation is
+    // not a call there (its contract is compiler-owned), so only its storage relation and its
+    // owner-creation contract are read here.
+    let private deriveTerminatorCallReadings (context: BorrowBoundaryFacts) terminator =
+        match terminator with
+        | None -> None, None
         | Some(MirBoxCreate(_, ownerType, arguments, _, _, None))
         | Some(MirSystemBoxAllocate(_, ownerType, arguments, _, _, None)) ->
             ownerCreation context.Calls.Definitions ownerType arguments,
@@ -255,26 +401,21 @@ module internal BorrowCalls =
         | Some(MirBoxCreate(_, ownerType, arguments, _, _, Some _))
         | Some(MirSystemBoxAllocate(_, ownerType, arguments, _, _, Some _)) ->
             None, ownerBackingCall context.Calls.Definitions ownerType arguments
-        // Container growth and checked operations are compiler-owned primitives: their
-        // receiver and operand accesses come from BorrowAccesses and the primitive effect
-        // table, not from a call boundary.
-        | Some(MirListReserve _)
-        | Some(MirSystemListReserve _)
-        | Some(MirSmallListAdd _)
-        | Some(MirSmallListSet _)
-        | Some(MirCheckedBinary _)
-        | Some(MirCheckedBinaryFailure _)
-        | Some(MirCheckedRefCount _)
-        // A result test forwards its operand; control transfers and exits call nothing.
-        | Some(MirTryResult _)
-        | Some(MirReturn _)
-        | Some(MirFail _)
-        | Some MirPanic
-        | Some MirTrap
-        | Some(MirGoto _)
-        | Some(MirBranch _)
-        | Some MirUnreachable
-        | None -> None, None
+        | Some terminator ->
+            match BorrowForms.terminatorCall terminator with
+            | ValueCall.DirectCall(target, arguments) -> callable context.Calls target arguments, None
+            | ValueCall.InterfaceCall(subject, interfaceId, target, arguments, interfaceArguments) ->
+                (effectiveInterfaceRelations context subject interfaceId interfaceArguments target
+                 |> Option.map (fun ((signature: BoundarySignature), resultType, relations, accessSummary) ->
+                     signature, resultType, relations, accessSummary, parameterOrdered arguments),
+                 None)
+            | ValueCall.CallableCall(callable, arguments) -> callableValue context.Calls callable arguments, None
+            // Container growth, checked operations, result tests, control transfers and exits
+            // call nothing: their accesses come from BorrowAccesses and the primitive effect
+            // table. A terminator is never a scope call or an invoked result.
+            | ValueCall.ScopeCall _
+            | ValueCall.InvokedCall _
+            | ValueCall.NotACall -> None, None
 
     let private terminatorCallReadings (context: BorrowBoundaryFacts) terminator =
         match terminator with
@@ -440,6 +581,9 @@ module internal BorrowCalls =
 
     /// The physical referent of an evaluated view operand. Nested views retain
     /// their authenticated projections; unresolved operands remain unnameable.
+    /// A place-preserving wrapper (a read through the view, a pass) over a nested
+    /// compiler-known view (`r.Get().AsSpan()` reads the List through Box.Get's view)
+    /// names that view's referent, as the place algebra does for a stored view.
     let internal compilerKnownOperandPlace definitions directPlace affineValue value =
         let rec source depth (value: MirValue) =
             if depth >= QueryLimits.defaults.MaxDepth then
@@ -447,10 +591,54 @@ module internal BorrowCalls =
             else
                 directPlace [] value
                 |> Option.orElseWith (fun () ->
-                    compilerKnownLoan definitions value
-                    |> Option.bind (fun (operand, _, _) ->
+                    match compilerKnownLoan definitions value with
+                    | Some(operand, _, _) ->
                         source (depth + 1) operand
-                        |> Option.map (compilerKnownLoanSource affineValue value)))
+                        |> Option.map (compilerKnownLoanSource affineValue value)
+                    | None ->
+                        match value.Kind with
+                        | MirUnary(operation, nested) ->
+                            if (MirOperation.unaryClassification operation).PreservesPlace then
+                                source (depth + 1) nested
+                            else
+                                None
+                        | MirPass(_, _, _, _, nested)
+                        | MirTransfer(_, _, nested) -> source (depth + 1) nested
+                        // Any other form is no place-preserving wrapper: unnameable here.
+                        | MirConstantParameter _
+                        | MirScalarConstantRecipe _
+                        | MirInt32Constant _
+                        | MirFloatConstant _
+                        | MirInt64Constant _
+                        | MirUnsignedConstant _
+                        | MirStringConstant _
+                        | MirBooleanConstant _
+                        | MirUnitConstant
+                        | MirLoadLocal _
+                        | MirFunctionAddress _
+                        | MirInterfaceMethodAddress _
+                        | MirCall _
+                        | MirCallableCall _
+                        | MirClosedThunk _
+                        | MirInterfaceCall _
+                        | MirOpaquePack _
+                        | MirErasedPack _
+                        | MirBinary _
+                        | MirAtomicOperation _
+                        | MirIntegerNamed _
+                        | MirFloatOperation _
+                        | MirStructuredCallbackScope _
+                        | MirProduct _
+                        | MirFixedArrayValue _
+                        | MirFixedArrayRepeat _
+                        | MirField _
+                        | MirSumCase _
+                        | MirCaseTest _
+                        | MirCasePayload _
+                        | MirInvokeSuccess _
+                        | MirInvokeFailure _
+                        | MirAwait _
+                        | MirScratchAllocator _ -> None)
 
         source 0 value
 
@@ -474,6 +662,15 @@ module internal BorrowCalls =
                 boundaryArgument signature arguments source
                 |> Option.map (fun argument -> target, source, argument)
             | _ -> None)
+
+    /// FN2: the token arguments whose referent's payload at the call a call's result is,
+    /// each with the result path and the token's parameter place. No loan of the token
+    /// is involved: consumers follow the payload the referent held before the call.
+    let internal resultPriorPayloads ((signature: BoundarySignature), _, relations, _, arguments: MirValue list) =
+        RelationDescriptor.priorPayloads relations
+        |> List.choose (fun (target, source) ->
+            boundaryArgument signature arguments source
+            |> Option.map (fun argument -> target, source, argument))
 
     /// C33: the arguments in whose allocations a call's result lives without
     /// transferring them: the non-transfer `BackedBy` sources of its result paths
@@ -723,8 +920,21 @@ module internal BorrowCalls =
         let callable = callable context.Boundary.Calls
         let directCall = directCall context.Boundary
 
-        match BorrowForms.call value with
-        | ValueCall.InvokedCall predecessor ->
+        match BorrowForms.call value, BorrowForms.invokeFailure value with
+        // Decision FR1: an invoke's failure payload is the call's second exit value. A callee
+        // that states failure facts reads, for this value, as a call whose result facts are
+        // those facts (result-shaped); one that states none keeps the payload unresolved
+        // (an owned payload, as before FR1).
+        | ValueCall.NotACall, Some predecessor ->
+            invokedCall predecessor
+            |> Option.bind (fun (signature, _, relations, access, arguments) ->
+                let failure = RelationDescriptor.failure relations
+
+                if (RelationDescriptor.relations failure).IsEmpty then
+                    None
+                else
+                    Some(signature, value.Type, failure, access, arguments))
+        | ValueCall.InvokedCall predecessor, _ ->
             invokedCall predecessor
             |> Option.orElseWith (fun () ->
                 Map.tryFind predecessor blocks
@@ -733,11 +943,11 @@ module internal BorrowCalls =
                     callable target captures
                     |> Option.map (fun (receiver, _, relations, access, arguments) ->
                         receiver, arrayType, relations, access, arguments)))
-        | ValueCall.DirectCall _
-        | ValueCall.ScopeCall _
-        | ValueCall.InterfaceCall _
-        | ValueCall.CallableCall _
-        | ValueCall.NotACall -> directCall value
+        | ValueCall.DirectCall _, _
+        | ValueCall.ScopeCall _, _
+        | ValueCall.InterfaceCall _, _
+        | ValueCall.CallableCall _, _
+        | ValueCall.NotACall, None -> directCall value
 
     // A call's failure disposition is authenticated with its callee contract. Keep
     // this lookup beside resolvedCall so borrowing consumers share the same call forms.
@@ -916,8 +1126,16 @@ module internal BorrowCalls =
             | ValueCall.CallableCall _
             | ValueCall.NotACall -> false
 
+        let contract = readsContract (fun block -> Map.tryFind block context.Blocks) value
+
         resolvedCall context value
         |> Option.map (fun ((signature: BoundarySignature), resultType, relations, _, arguments) ->
+            let relations =
+                if contract then
+                    contractBacking context.Boundary.Calls signature resultType relations arguments
+                else
+                    relations
+
             signature, resultType, relations, arguments, isForeign)
 
     let borrowsResult ((signature: BoundarySignature), _, relations, _, _) =
@@ -942,11 +1160,15 @@ module internal BorrowCalls =
     /// Whether a call's facts describe its result: owned, lending or transferring (BA1).
     /// A described result carries no argument's loans beyond what the facts name.
     let describesResult call =
-        ownsResult call || borrowsResult call || not (resultTransfers call).IsEmpty
+        ownsResult call
+        || borrowsResult call
+        || not (resultTransfers call).IsEmpty
+        || not (resultPriorPayloads call).IsEmpty
 
 
-    /// The calls one program point makes and the (target, source) retention pairs each
-    /// one's contract states (CARRIED-LOAN-CONTAINERS-001): an instruction's direct calls,
+    /// The calls one program point makes, the (target, source) retention pairs each
+    /// one's contract states (CARRIED-LOAN-CONTAINERS-001) and the access summary the call
+    /// applies (appliedAccessSummary; None for a container mutator): an instruction's direct calls,
     /// or a terminator's call or container mutator (MirFacts.mutatorRetention). The pairs
     /// are RelationDescriptor.retentions (stated, inferred, or a mutator's); a foreign or
     /// runtime-link import, which no verification covers, keeps every Take and Look
@@ -967,20 +1189,23 @@ module internal BorrowCalls =
             | ValueCall.InvokedCall _
             | ValueCall.NotACall -> false
 
-        let retained unverifiedCall (signature: BoundarySignature, relations, arguments: MirValue list) =
+        let retained
+            unverifiedCall
+            (signature: BoundarySignature, relations, summary: AccessSummary option, arguments: MirValue list)
+            =
             let pairs =
                 match RelationDescriptor.retentions signature relations with
                 | [] when unverifiedCall -> BoundarySignature.conservativeRetentions signature
                 | pairs -> pairs
 
-            signature, pairs, arguments
+            signature, pairs, summary, arguments
 
         match instruction with
         | Some _ ->
             [ for value in roots |> List.collect values do
                   match directCall boundary value with
-                  | Some(signature, _, relations, _, arguments) ->
-                      yield retained (unverifiedValue value) (signature, relations, arguments)
+                  | Some(signature, _, relations, summary, arguments) ->
+                      yield retained (unverifiedValue value) (signature, relations, summary, arguments)
                   | None -> () ]
         | None ->
             let unverifiedCall =
@@ -991,11 +1216,23 @@ module internal BorrowCalls =
                 | Some(MirInvokeFailurePanic(target, _, _, _, _)) -> unverified target
                 | _ -> false
 
-            terminatorCall boundary terminator
-            |> Option.map (fun (signature, _, relations, _, arguments) -> signature, relations, arguments)
-            |> Option.orElse (MirFacts.mutatorRetention terminator)
-            |> Option.map (retained unverifiedCall)
-            |> Option.toList
+            // A terminator's operands may hold direct calls of their own, evaluated before it
+            // (`1 + Put(change h, s)` sequences Put inside the checked addition): their
+            // retentions hold wherever the result is consumed (BP-R199).
+            (terminatorCall boundary terminator
+             |> Option.map (fun (signature, _, relations, summary, arguments) ->
+                 signature, relations, summary, arguments)
+             |> Option.orElse (
+                 MirFacts.mutatorRetention terminator
+                 |> Option.map (fun (signature, relations, arguments) -> signature, relations, None, arguments)
+             )
+             |> Option.map (retained unverifiedCall)
+             |> Option.toList)
+            @ [ for value in roots |> List.collect values do
+                    match directCall boundary value with
+                    | Some(signature, _, relations, summary, arguments) ->
+                        yield retained (unverifiedValue value) (signature, relations, summary, arguments)
+                    | None -> () ]
 
     /// The place a retention's Change argument names: its own place (`ownPlace`: the
     /// argument place, which names a field through a fixed-array element, `change hs[0].S`,
@@ -1055,7 +1292,8 @@ module internal BorrowCalls =
             | BackedBy({ Root = ResultRoot }, _)
             | InvalidatedBy({ Root = ResultRoot }, _)
             | RetainedUntil({ Root = ResultRoot }, _)
-            | GenerationBound({ Root = ResultRoot }, _) -> false
+            | GenerationBound({ Root = ResultRoot }, _)
+            | PriorBackedBy({ Root = ResultRoot }, _) -> false
             | InvalidatedBy(target, event) when target = eventPlace event -> false
             // Retention into a Change input: callRetentions reads it.
             | BackedBy _ as relation when RelationDescriptor.isRetention relation -> false
@@ -1064,5 +1302,6 @@ module internal BorrowCalls =
             | BackedBy _
             | InvalidatedBy _
             | RetainedUntil _
-            | GenerationBound _ -> true
+            | GenerationBound _
+            | PriorBackedBy _ -> true
             | _ -> false)

@@ -1,0 +1,24 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// BP-R229 (CLOSEOUT-B storesOnlyBacking): Fill stores the result of a Change callable parameter (a Box, no view,
+// no callable) into a Change list; it keeps only the closure environment's allocation backing, which the
+// caller carries through the retention (CRS1). Rejected before the rule. Unsafe twins:
+// fail/borrow-closeout/stored-only-backing-scratch-resource, stored-only-backing-stated-scratch.
+module Main;
+func Fill(change out: List[Box[i32]], change make: func change(): Box[i32])
+{
+    out.AddReserved(make());
+}
+export func Main(in storage: Allocator): i32
+{
+    var keep = List[Box[i32]].Create(1, in: storage) catch { _ => trap, };
+    scratch 256 as temp
+    {
+        var xs = List[Box[i32]].Create(1, in: storage) catch { _ => trap, };
+        var make: func change(): Box[i32] = [change xs, storage] || Box[i32].Create(40 + i32.Truncate(xs.Count()), in: storage) catch { _ => trap, };
+        Fill(change keep, change make);
+    }
+    let s = keep.AsSpan();
+    return s[0].Get() + 2;
+}

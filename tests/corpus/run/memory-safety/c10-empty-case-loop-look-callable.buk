@@ -1,0 +1,24 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// EMPTY-CASE-EVIDENCE-001: a loop whose body invokes a Look callable (`make`, which cannot change
+// `self`) and touches no part of `self` keeps the outer `is .None` fact.
+module Main;
+struct Bag[T] {
+    Item: Option[T];
+    func F(change self, take t: T, make: func(): T, flag: bool): i32
+    {
+        var go = true;
+        if self.Item is .None
+        {
+            while go { go = false; let v = make(); Drop[T](take v); }
+            self.Item = .Some(take t);
+            return 1;
+        }
+        Drop[T](take t);
+        return 0;
+    }
+}
+func Drop[T](take t: T) { return; }
+func Seven(): i32 { return 7; }
+export func Main(): i32 { var b = Bag[i32] { Item: .None }; return b.F(1, Seven, true) + 41; }

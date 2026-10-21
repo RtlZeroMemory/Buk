@@ -1,0 +1,14 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: reject SEM202
+// CLOSEOUT-B, unsafe twin of sf-generic-closure-instance-valid: the consumer overwrites the array while the
+// result of the library's generic closure, instantiated with T = Span[u8], still borrows it.
+module Main;
+import Lib.{Two, Byte, Make};
+export func Main(): i32
+{
+    var x: [u8; 2] = [42; 2];
+    let f = Make[Span[u8]]();
+    let t = f(x.AsSpan());
+    x[0] = 3;
+    return i32.From(Byte(t.A));
+}

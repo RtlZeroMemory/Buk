@@ -1,0 +1,8 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM149 @ 7:39
+// GENERIC-PANIC-EDGE-001 (BB3, MS-VW1): an assignment over a place of an unproven type parameter keeps
+// the located SEM149 for every instantiation.
+module Main;
+func Put[T](change x: T, take v: T) { x = v; }
+export func Main(): i32 { var x = 1; Put(change x, 42); return x; }

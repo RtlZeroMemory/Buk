@@ -1,0 +1,10 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// TV-19b (CLOSEOUT-A) valid twin (re-pinned): the library generic lends self.Item by Change to Touch[T] while its
+// `is` binding lives. Touch's inferred access summary neither changes nor invalidates its parameter (borrowing.md,
+// access summaries), as for the concrete twin, and no unbounded-T helper can invalidate the payload (SEM149);
+// per-instance it runs 42 natively and in an oracle build, for Box[i32] too. The unsafe twins are
+// tv19b-sf-imported-generic-binding-callable-write-while-bound (SEM202) and ...-discard-while-bound (SEM149).
+module Main;
+import Lib.{Bag};
+export func Main(): i32 { var b = Bag[i32] { Item: .None }; return b.F(1) + 41; }

@@ -1,6 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel, Std.Thread
-// expect-error: SEM351 @ 19:1
+// expect-error: SEM351 @ 21:11
 // Mirror of tests/borrow-matrix/g1b/wc-helper-span-param-slot-look.buk (G1b).
 // G1b wrong-code class found by the writer: a helper's child Look-captures the helper's
 // by-value span parameter, i.e. the address of the helper's own parameter slot. With a slow

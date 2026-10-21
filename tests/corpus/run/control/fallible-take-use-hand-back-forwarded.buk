@@ -1,0 +1,19 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// FALLIBLE-TAKE-RECLAIM-001 (BB1 priority shape): a caller forwarding its Take owner to `Use`, whose
+// `use h = Holder.Create(take l)` publishes Discharged(Holder.Close), inherits that disposition.
+module Main;
+enum A { X }
+@must_drop struct Holder
+{
+    L: List[i32];
+    func Create(take l: List[i32]): Holder { return Holder { L: take l }; }
+    @cleanup func Close(take self) { return; }
+}
+struct Plain { L: List[i32]; }
+func FA(v: i32): i32 fails A { if v == 1 { fail A.X; } return v; }
+func Make(in storage: Allocator): List[i32] { var xs = List[i32].Create(2) catch { _ => trap, }; xs.AddReserved(1); return xs; }
+func Use(v: i32, take l: List[i32]): i32 fails A { use h = Holder.Create(take l); return try FA(v); }
+func Outer(v: i32, take l: List[i32]): i32 fails A { return try Use(v, take l); }
+export func Main(in storage: Allocator): i32 { return Outer(1, Make()) catch { _ => 42, }; }

@@ -1,0 +1,15 @@
+// TV-17 straight-line sibling: the first `is .Some(k)` moves the write token out of `keep`; the second test of
+// `keep` reads a retired binding (SEM117).
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM117 @ 13:8
+module Main;
+struct P { X: u8; }
+export func Main(): i32 {
+    var a: [P; 4] = [P { X: 1 }; 4];
+    var keep: Option[MutableSpan[P]] = .Some(a.AsMutableSpan());
+    var seen: usize = 0;
+    if keep is .Some(k) { seen = k.Count(); }
+    if keep is .Some(k2) { seen = seen + k2.Count(); }
+    return i32.Truncate(seen) + 34;
+}

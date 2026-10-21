@@ -1,0 +1,16 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM202 @ 14:5
+// BORROW-CORE-001 T2.9 (C19) two-allocation pin: `b` owns a first Box, `v` views it, and `b`
+// is reassigned to a second Box, which reclaims the first. Claim identity is per local
+// (BorrowSolve.collectSharedClaims), so the reassigned local names the second allocation; the
+// view's co-issued loan of `b` must still reject the reassignment while `v` lives.
+module Main;
+struct Cell { Value: i32; }
+export func Main(in storage: Allocator): i32
+{
+    var b = Box[Cell].Create(Cell { Value: 42 }) catch { _ => trap, };
+    let v = b.Get();
+    b = Box[Cell].Create(Cell { Value: 7 }) catch { _ => trap, };
+    return v.Value + b.Get().Value - 7;
+}

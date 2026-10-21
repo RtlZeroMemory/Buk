@@ -3,7 +3,7 @@
 // What it does:
 // Runs one function through the borrow pipeline (affine facts, loan issue, forwarding, exports, accesses and solve) over MirFacts' shared function structures, reports every callee row it reads by kind (contract or body), and reports the boundary conflicts of a program.
 // Why and how:
-// The stages live in the Borrow* modules and talk through the records of BorrowModel; this facade fixes their order. Reuse is not decided here: a function's verification is the `Verified(function)` query family (MirFlowVerification, PERF-IDENTITY-001 T4.8), whose key binds the BorrowEnvironment catalogs' fingerprint and whose observers record the callee rows read. Point order preserves loan explanations without trusting producer summaries.
+// The stages live in the Borrow* modules and talk through the records of BorrowModel; this facade fixes their order. It also owns one policy of its own (BP-R13(4)): which suspension demands a SemanticGeneric template is checked for (parameterFreeTypes, parameterFreeAwait, templateSuspensionPlan; TEMPLATE-SUSPENSION-FACTS-001). Reuse is not decided here: a function's verification is the `Verified(function)` query family (MirFlowVerification, PERF-IDENTITY-001 T4.8), whose key binds the BorrowEnvironment catalogs' fingerprint and whose observers record the callee rows read. Point order preserves loan explanations without trusting producer summaries.
 namespace Buk.Mir
 
 open System.Collections.Generic
@@ -206,6 +206,157 @@ module internal MirBorrow =
             PlannedLocations: Map<BlockId * int, BlockId * int>
         }
 
+    // TEMPLATE-SUSPENSION-FACTS-001 (BA12): whether a template's type is the same in every
+    // application. A type is parameter-free only when its definition and everything it holds
+    // are; an application of a template or of an associated slot (`I.Item`) is parameter-free
+    // only through its arguments, and a callable or an erased interface reads as dependent.
+    let private parameterFreeTypes (program: BoundaryLoanProgram) =
+        let known = Dictionary<TypeId, bool>()
+
+        let rec independent (visiting: Set<TypeId>) typeId =
+            match known.TryGetValue typeId with
+            | true, value -> value
+            | _ when visiting.Contains typeId -> true
+            | _ ->
+                let visiting = visiting.Add typeId
+                let all = List.forall (independent visiting)
+
+                let held (definition: MirTypeDefinition) =
+                    (definition.Fields |> List.map _.Type)
+                    @ (definition.Cases |> List.collect (fun case -> case.Fields |> List.map _.Type))
+
+                let value =
+                    not (program.TypeParameters.Contains typeId)
+                    && (match Map.tryFind typeId program.TypeApplications with
+                        | Some application -> all application.Arguments
+                        | None -> true)
+                    && (match Map.tryFind typeId program.TypeDefinitions with
+                        // A scalar, or a fixed array (read below).
+                        | None -> true
+                        | Some definition ->
+                            all (held definition)
+                            && (match definition.Kind with
+                                | MirCallable _
+                                | MirErasedInterface _ -> false
+                                | MirFailureSet members
+                                | MirTuple members -> all members
+                                | MirCFunctionPointer(_, parameters, result) -> all (result :: parameters)
+                                | MirOpaque payload
+                                | MirBox payload
+                                | MirView payload
+                                | MirMutView payload
+                                | MirSpan payload
+                                | MirMutableSpan payload
+                                | MirList payload
+                                | MirSmallList(payload, _, _)
+                                | MirSmallListIterator payload
+                                | MirOwnedArray payload
+                                | MirShared payload
+                                | MirWeak payload
+                                | MirAtomic payload
+                                | MirRawPointer(_, payload) -> independent visiting payload
+                                | MirStruct
+                                | MirViewStruct
+                                | MirEnum
+                                | MirFlagsEnum
+                                | MirUnion -> true))
+                    && (match Map.tryFind typeId program.FixedArrays with
+                        | Some array -> independent visiting array.ElementTypeId
+                        | None -> true)
+
+                // Only a reading started outside every cycle is final.
+                if visiting.Count = 1 then
+                    known[typeId] <- value
+
+                value
+
+        independent Set.empty
+
+    // Whether a template's await point suspends the same way in every application: its awaited
+    // value, and the invoke terminator that makes the awaited call, mention only parameter-free
+    // types, and no call goes to another template. An awaited call through a dependent receiver
+    // or argument may be Direct in one application and Suspending in another. A point whose
+    // awaited value cannot be found reads as dependent.
+    let private parameterFreeAwait
+        (program: BoundaryLoanProgram)
+        (independent: TypeId -> bool)
+        (blocks: Map<BlockId, MirBlock>)
+        (planned: MirAwaitPoint)
+        =
+        let values =
+            Map.tryFind planned.BlockId blocks
+            |> Option.map (fun block ->
+                match List.tryItem planned.InstructionIndex block.Instructions with
+                | Some instruction -> MirInstruction.values instruction
+                | None -> MirTerminator.blockValues block.Terminator)
+            |> Option.defaultValue []
+
+        let callFree call =
+            match call with
+            | ValueCall.DirectCall(target, _)
+            | ValueCall.ScopeCall(target, _) -> not (program.Templates.Contains target)
+            | ValueCall.InterfaceCall(subject, _, _, _, interfaceArguments) ->
+                subject :: interfaceArguments |> List.forall independent
+            | ValueCall.CallableCall _
+            | ValueCall.InvokedCall _
+            | ValueCall.NotACall -> true
+
+        // An awaited invocation's call is its invoke block's terminator.
+        let rec invoked (value: MirValue) =
+            match BorrowForms.call value with
+            | ValueCall.InvokedCall block -> [ block ]
+            | ValueCall.DirectCall _
+            | ValueCall.InterfaceCall _
+            | ValueCall.CallableCall _
+            | ValueCall.ScopeCall _
+            | ValueCall.NotACall -> MirValue.children value |> List.collect invoked
+
+        let terminators =
+            Option.toList planned.InvokeBlockId @ List.collect invoked values
+            |> List.distinct
+            |> List.choose (fun block -> Map.tryFind block blocks |> Option.bind _.Terminator)
+
+        let rec freeValue (value: MirValue) =
+            independent value.Type
+            && (MirValue.typeOperands value |> List.forall independent)
+            && callFree (BorrowForms.call value)
+            && (MirValue.children value |> List.forall freeValue)
+
+        not values.IsEmpty
+        && values |> List.forall freeValue
+        && terminators
+           |> List.forall (fun terminator ->
+               callFree (BorrowForms.terminatorCall terminator)
+               && (MirTerminator.blockValues (Some terminator) |> List.forall freeValue))
+
+    // A template is checked at the template (BA12) for every live local whose type is
+    // parameter-free at an await point that suspends the same way in every application: those
+    // suspension facts are the same in every application. Every other demand stays with the
+    // applications (R35(2), T3.4; TEMPLATE-SUSPENSION-FACTS-001).
+    let private templateSuspensionPlan (program: BoundaryLoanProgram) (function': MirFunction) (stripped: MirFunction) =
+        let localTypes = (program.StructureFor function').LocalTypes
+        let independent = parameterFreeTypes program
+
+        let blocks =
+            function'.Blocks |> List.map (fun block -> block.Id, block) |> Map.ofList
+
+        let checkedAtTemplate locals =
+            locals
+            |> List.filter (fun local -> Map.tryFind local localTypes |> Option.exists independent)
+
+        { stripped with
+            AwaitPlan =
+                stripped.AwaitPlan
+                |> List.map (fun planned ->
+                    if parameterFreeAwait program independent blocks planned then
+                        { planned with
+                            LiveLocals = checkedAtTemplate planned.LiveLocals
+                            PendingLiveLocals = checkedAtTemplate planned.PendingLiveLocals }
+                    else
+                        { planned with
+                            LiveLocals = []
+                            PendingLiveLocals = [] }) }
+
     let internal collectBoundaryLoans
         (program: BoundaryLoanProgram)
         functionAt
@@ -215,9 +366,8 @@ module internal MirBorrow =
         (function': MirFunction)
         =
         // The solver reads every awaited value as its awaited call (R20, R28): the form of the
-        // body once its awaits are lowered, at the same positions. A template's suspensions
-        // demand nothing of its own: which of its locals may cross a suspension depends on
-        // the substituted types, so the demands are its applications' (T3.4).
+        // body once its awaits are lowered, at the same positions. A template keeps only the
+        // demands that are the same in every application (templateSuspensionPlan).
         let function' =
             let stripped = MirAsync.awaitStripped function'
 
@@ -225,7 +375,7 @@ module internal MirBorrow =
                 not stripped.AwaitPlan.IsEmpty
                 && program.Templates.Contains function'.FunctionId
             then
-                { stripped with AwaitPlan = [] }
+                templateSuspensionPlan program function' stripped
             else
                 stripped
 
@@ -235,7 +385,13 @@ module internal MirBorrow =
               Imports = program.ImportedFunctions
               InterfaceMethods = program.InterfaceMethods
               Definitions = program.TypeDefinitions
-              CallableRelations = program.CallableRelations }
+              CallableRelations = program.CallableRelations
+              SlotRelations = program.SlotRelations
+              AllocationBacked = program.RelationCatalog.AllocationBackedTypes.Contains
+              CarriesBacking =
+                fun typeId ->
+                    program.RelationCatalog.AllocationBackedTypes.Contains typeId
+                    || program.RelationCatalog.CallableTypes.Contains typeId }
 
         let boundaryFacts: BorrowBoundaryFacts =
             { Calls = callFacts
@@ -297,7 +453,11 @@ module internal MirBorrow =
                 |> Map.ofList
               ArgumentTemporaries = argumentTemporaries program mutableLocals function'
               Views =
-                BorrowViewDefinitions.ofBody graph.LocalTypes (lazy (closureTokenStores recoveryFacts)) function'.Blocks }
+                BorrowViewDefinitions.ofBody
+                    boundaryFacts.Calls.Definitions
+                    graph.LocalTypes
+                    (lazy (closureTokenStores recoveryFacts))
+                    function'.Blocks }
 
         let collectedLoans = emptyCollectedLoans graph.LocalTypes
         rejectUnmaterializedInitializers originFacts mutableLocals pointIds function' entries recoveryProblem
@@ -335,6 +495,7 @@ module internal MirBorrow =
           PlannedLocations = plannedLocations }
 
     let private deriveBoundaryLoans
+        checkWork
         observeSolve
         (program: BoundaryLoanProgram)
         functionAt
@@ -371,6 +532,7 @@ module internal MirBorrow =
             (Map.tryFind function'.FunctionId program.ContractStates
              |> Option.map _.RelationState)
             (program.Templates.Contains function'.FunctionId)
+            (program.ClosureCaptures.ContainsKey function'.FunctionId)
             originFacts
             recoveryFacts
             collectedLoans
@@ -423,7 +585,7 @@ module internal MirBorrow =
                   SourceLocal = local }
                 "MIR067 a write token reached through shared access lends no write authority")
 
-        solveAccesses observeSolve originFacts recoveryFacts collectedLoans accessFacts entries
+        solveAccesses checkWork observeSolve originFacts recoveryFacts collectedLoans accessFacts entries
         |> BorrowAccesses.relocatePlanned collection.PlannedLocations
 
     let private ignoreSolve (_: BorrowRecoveryProblem) (_: bool) (_: Lazy<RelationInput>) = ()
@@ -431,6 +593,7 @@ module internal MirBorrow =
     /// One function's boundary-loan reconstruction, reporting every callee row it reads to
     /// `observeContract` (a `FunctionAt` read) or `observeBody` (a `BodyAt` read).
     let internal verifyBoundaryLoansObserved
+        checkWork
         observeContract
         observeBody
         (program: BoundaryLoanProgram)
@@ -439,6 +602,7 @@ module internal MirBorrow =
         (function': MirFunction)
         =
         deriveBoundaryLoans
+            checkWork
             ignoreSolve
             program
             (functionLookup observeContract program.Functions)
@@ -453,6 +617,7 @@ module internal MirBorrow =
     /// solve is scheduled and the one RelationInput it solves (BorrowSolve.solveAccesses).
     /// Production evidence (BorrowBaselineProductionTests) reads the pipeline through it.
     let internal verifyBoundaryLoansSolveObserved
+        checkWork
         observeSolve
         (program: BoundaryLoanProgram)
         canonicalDisjointFunctionId
@@ -460,6 +625,7 @@ module internal MirBorrow =
         (function': MirFunction)
         =
         deriveBoundaryLoans
+            checkWork
             observeSolve
             program
             (functionLookup ignore2 program.Functions)
@@ -468,8 +634,15 @@ module internal MirBorrow =
             mutableLocals
             function'
 
-    let internal verifyBoundaryLoans program canonicalDisjointFunctionId mutableLocals function' =
-        verifyBoundaryLoansObserved ignore2 ignore2 program canonicalDisjointFunctionId mutableLocals function'
+    let internal verifyBoundaryLoans checkWork program canonicalDisjointFunctionId mutableLocals function' =
+        verifyBoundaryLoansObserved
+            checkWork
+            ignore2
+            ignore2
+            program
+            canonicalDisjointFunctionId
+            mutableLocals
+            function'
 
     /// Runs `perFunction` over every function of a body with the boundary-loan program the
     /// borrow verifier builds for it; boundaryConflicts and the R20 evidence test share it.
@@ -557,6 +730,6 @@ module internal MirBorrow =
 
     let boundaryConflicts checkWork select =
         boundaryFunctions checkWork (fun program canonicalDisjointFunctionId mutableLocals function' ->
-            verifyBoundaryLoans program canonicalDisjointFunctionId mutableLocals function'
+            verifyBoundaryLoans checkWork program canonicalDisjointFunctionId mutableLocals function'
             |> snd
             |> select)

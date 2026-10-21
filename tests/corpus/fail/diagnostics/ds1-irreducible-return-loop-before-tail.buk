@@ -1,28 +1,30 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM410 @ 16:21
+// expect-error: SEM202 @ 20:21
+// expect-error: SEM202 @ 23:5
 // DS1 (PERF-IDENTITY-001 T4.4): two returns that mix shared and exclusive authority; the one inside
 // the loop comes first in source but its block is numbered after the tail's, so it is the witness.
+// Under FN3 stage 2 (BORROW-PRECISION-001 T4.4) the mix is a Look source s above a Change source
+// s.Y; B0-above (BP-R167) widens it to s, exposing the producer error: G borrows the whole s.
 module Main;
 func Byte(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
 view struct Pair { A: Span[u8]; B: MutableSpan[u8]; }
 opaque P: Pair;
-struct Impl { Arr: [u8; 2]; }
-func Make(change s: Impl, a: Span[u8], n: i32): P
+struct Two { X: [u8; 2]; Y: [u8; 2]; }
+func G(t: Two): Span[u8] [borrows(result, t), backed_by(result, t)] { return t.X.AsSpan(); }
+func Make(change s: Two, n: i32): P
 {
     var i = 0;
     while i < n
     {
-        if i == 3 { return P { Value: Pair { A: a, B: s.Arr.AsMutableSpan() } }; }
+        if i == 3 { return P { Value: Pair { A: G(s), B: s.Y.AsMutableSpan() } }; }
         i = i + 1;
     }
-    return P { Value: Pair { A: a, B: s.Arr.AsMutableSpan() } };
+    return P { Value: Pair { A: G(s), B: s.Y.AsMutableSpan() } };
 }
 export func Main(): i32
 {
-    var x: [u8; 2] = [42; 2];
-    var i = Impl { Arr: [1; 2] };
-    let f: func(change Impl, Span[u8], i32): P = Make;
-    let p = f(change i, x.AsSpan(), 1);
+    var i = Two { X: [42; 2], Y: [1; 2] };
+    let p = Make(change i, 1);
     return i32.From(Byte(p.Value.A));
 }

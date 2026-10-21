@@ -1,0 +1,13 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// BP-R220: a view-result function whose body only traps, called on an untaken path.
+module Main;
+func First(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func T(s: Span[u8]): Span[u8] { trap; }
+func U(s: Span[u8], k: bool): u8 { if k { let m = T(s); return First(m); } return First(s); }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    return i32.From(U(a.AsSpan(), false));
+}

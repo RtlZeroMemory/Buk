@@ -1,0 +1,22 @@
+// corpus: run
+// deps: Std.Kernel, Std.Sync
+// expect-exit: 42
+// FALLIBLE-TAKE-RECLAIM-001 (BB1, BP-R87; formerly a SEM174 false-rejection pin): the Mutex form of
+// run/control/fallible-take-use-handed-back-owner, the former program of NativeConcurrencyTests "Std Sync
+// Mutex scopes mutable access over the native mutex".
+module Main;
+import Std.Sync.{Mutex};
+union Error { Bad }
+struct Cell { Value: i32; }
+func Write(value: MutView[Cell]): i32 { value.Value = 20; return value.Value; }
+func Set(change value: Cell): i32 fails Error [noalloc, nonblocking, no_panic, no_trap] { value.Value = 42; return value.Value; }
+func Keep(take value: Mutex[Cell]): Mutex[Cell] { return take value; }
+func Use(take incoming: Mutex[Cell]): i32 fails Error
+{
+    use mutex = Keep(take incoming);
+    { use guard = mutex.Lock(); let first = Write(guard.Value()); }
+    let result = try mutex.WithLock(Set);
+    mutex.Release();
+    return result;
+}
+export func Main(): i32 { return match Mutex[Cell].Create(Cell { Value: 0 }) { .Created(mutex) => Use(take mutex) catch { .Bad => 0, }, .NotCreated(failure) => failure.Error, }; }

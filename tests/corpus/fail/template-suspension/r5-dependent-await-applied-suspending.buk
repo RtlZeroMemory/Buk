@@ -1,0 +1,32 @@
+// TEMPLATE-SUSPENSION-FACTS-001 (review P3-2): an await through a callable is type-dependent,
+// so a template keeps its demands for its applications even for a parameter-free live Span;
+// the application with a suspending callable reports SEM349 at the template's await.
+// corpus: fail
+// deps: Std.Kernel, Std.Runtime
+// expect-error: SEM349 @ 16:5
+module Main;
+import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost};
+
+type Work = func take(): i32 suspends;
+
+func Config(): RuntimeConfig { return RuntimeConfig.Create(1, 8, 8, 4096) catch { _ => trap, }; }
+
+func Cross[T](s: Span[u32], take work: Work, value: T): i32
+{
+    let marker = await work();
+    if s.Count() == 1 { return 42 + marker; }
+    return 0;
+}
+
+func Serve[C](runtime: Runtime[C], in storage: Allocator): i32
+{
+    var values = List[u32].Create(4) catch { _ => panic, };
+    values.AddReserved(7);
+    let work: Work = [runtime] || { await runtime.Yield(); return 0; };
+    return await Cross[i32](values.AsSpan(), take work, 1);
+}
+
+export func Main(in storage: Allocator): i32
+{
+    return RuntimeHost.Run(Config(), |runtime| await Serve(runtime, in: storage), in: storage) catch { _ => 0, };
+}

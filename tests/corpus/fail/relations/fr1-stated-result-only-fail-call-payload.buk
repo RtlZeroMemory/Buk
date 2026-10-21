@@ -1,0 +1,17 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM358 @ 9:136
+// rev-residuals-2 P1-2 (BP-R228): fail with a call result borrowing s under a result-only stated contract
+// (owned failure payload): SEM358 at the fail (it was accepted, native 1, on f1cee3880 too).
+module Main;
+func First(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Sub(s: Span[u8]): Span[u8] { return s; }
+func G(s: Span[u8], t: Span[u8]): Span[u8] fails Span[u8] [borrows(result, t), backed_by(result, t)] { if s.Count() == 0 { return t; } fail Sub(s); }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var b: [u8; 4] = [7; 4];
+    let m = G(a.AsSpan(), b.AsSpan()) catch { s => s, };
+    a[0] = 1;
+    return i32.From(First(m));
+}

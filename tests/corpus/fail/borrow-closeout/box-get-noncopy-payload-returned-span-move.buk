@@ -1,0 +1,18 @@
+// CLOSEOUT-A unsafe twin (census row internal-error/box-get-noncopy-payload-MIR061): a helper returns a span of a
+// Look Box's List payload through Get(); the caller moves the Box while that span is live.
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM202 @ 15:5
+module Main;
+func Id(take value: Box[List[Span[u8]]]): Box[List[Span[u8]]] { return value; }
+func Leak(r: Box[List[Span[u8]]]): Span[Span[u8]] { return r.Get().AsSpan(); }
+export func Main(in storage: Allocator): i32 {
+    var a: [u8; 2] = [42; 2];
+    var l = List[Span[u8]].Create(1) catch { _ => trap, };
+    l.AddReserved(a.AsSpan());
+    let b = Box[List[Span[u8]]].Create(take l) catch { _ => trap, };
+    let sp = Leak(b);
+    let r = Id(take b);
+    let s = match sp.GetChecked(0) { .Some(v) => v, .None => trap, };
+    return 42;
+}

@@ -1,6 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel, Std.Thread
-// expect-error: SEM351 @ 28:36
+// expect-error: SEM351 @ 29:15
 // Mirror of tests/borrow-matrix/g1b/rv-body-take-array-child-look.buk (G1b).
 // Review (a) p07: the child borrows a fixed array the body took by value (body frame).
 // Body take-captures (moves) a fixed array; the child Look-captures it (by-value body capture slot?).

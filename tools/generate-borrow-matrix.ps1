@@ -375,6 +375,136 @@ function Get-Rewrites([string[]] $Row) {
     return $rewrites
 }
 
+# ---- Families outside the model (the manifest's notCovered list; BORROW-CORE-001 T2.14) ----
+
+# Each family is a program shape the verdict model does not state. Its cases carry
+# `expect-verdict: unmodeled accept 42`: the oracle demands no internal error, a located
+# diagnostic for every rejection and, for every acceptance, an oracle-clean native run that
+# exits 42. The shapes are arranged so an unsound acceptance changes the exit: the access
+# writes 7 where the carrier reads 42, or grows the container the carrier views.
+# W: write (the carrier's source), read (the source), other (an unrelated array); U: the read
+# through the carrier after or before the access; X: the access's context.
+$Families = [ordered]@{
+    getmutchecked = 'C: GetMutChecked item'
+    iternext = 'C: MutableSpan iterator item'
+    getdisjointmut = 'C: GetDisjointMut items'
+    boxget = 'C: Box.Get of a view'
+    letmut = 'other: a let holder of a MutableSpan (the OD2b downgrade)'
+    tuple = 'K: tuple carrier'
+    catchjoin = 'K: catch-join carrier'
+    twocarriers = 'K: several simultaneous carriers'
+    growth = 'W: container growth beyond the bounded scratch List.Add form'
+    defer = 'X: defer use'
+    genericbody = 'X: generic body'
+    isguard = 'X: is-guarded branch'
+    afterawait = 'X: after await'
+}
+$FamilyAccesses = @('write', 'read', 'other')
+$FamilyUses = @('after', 'before')
+$FamilyContexts = @('plain', 'if', 'loop', 'while')
+
+$FamilySupport = @'
+struct P { X: u8; }
+func FirstX(s: Span[P]): u8 { return match s.GetChecked(0) { .None => 9, .Some(p) => p.X, }; }
+func FirstXM(s: MutableSpan[P]): u8 { return match s.GetChecked(0) { .None => 9, .Some(p) => p.X, }; }
+func PickS(s: Span[P]): Span[P] fails i32 { return s; }
+func ViewX(item: MutView[P]): u8 { return item.X; }
+'@
+
+function Get-FamilyAccess([string] $W, [string] $Source) {
+    switch ($W) {
+        'write' { return "$Source[0] = P { X: 7 };" }
+        'read' { return "extra = extra + i32.From($Source[0].X) - 42;" }
+        'other' { return 'c[0] = P { X: 7 };' }
+    }
+}
+
+function Get-FamilyContext([string] $X, [string] $Statement) {
+    switch ($X) {
+        'plain' { return @($Statement) }
+        'if' { return @("if flag { $Statement }") }
+        'loop' { return @("loop { $Statement break; }") }
+        'while' { return @('var wi: usize = 0;', "while wi < 1 { $Statement wi = wi + 1; }") }
+    }
+}
+
+# The body of one family case: setup, the access (in its context) and the use, ordered by U.
+function New-FamilyProgram([string] $Family, [string] $W, [string] $U, [string] $X) {
+    $setup = @(); $use = @(); $access = Get-FamilyAccess $W 'a'; $deps = 'Std.Kernel'; $imports = @(); $allocator = $false
+    switch ($Family) {
+        'getmutchecked' { $setup = @('var v = a.AsMutableSpan();', 'let slot = match v.GetMutChecked(0) { .Some(item) => item, .None => trap, };'); $use = @('let item: u8 = slot.X;') }
+        'iternext' { $setup = @('var v = a.AsMutableSpan();', 'var it = v.Mut();', 'let first = match it.Next() { .Some(item) => item, .None => trap, };'); $use = @('let item: u8 = first.X;') }
+        'getdisjointmut' { $setup = @('var v = a.AsMutableSpan();', 'let idx: [usize; 2] = [0, 1];', 'let views = v.GetDisjointMut(idx) catch { _ => trap, };'); $use = @('let item: u8 = ViewX(views[0]);') }
+        'boxget' { $deps = 'Std.Kernel, Std.Memory'; $allocator = $true; $setup = @('let box = Box[Span[P]].Create(a.AsSpan()) catch { _ => trap, };'); $use = @('let item: u8 = FirstX(box.Get());') }
+        'letmut' { $setup = @('let h = a.AsMutableSpan();'); $use = @('let item: u8 = FirstXM(h);') }
+        'tuple' { $setup = @('let (t, n) = (a.AsSpan(), 1);', 'extra = extra + n - 1;'); $use = @('let item: u8 = FirstX(t);') }
+        'catchjoin' { $setup = @('let t = PickS(a.AsSpan()) catch { _ => c.AsSpan(), };'); $use = @('let item: u8 = FirstX(t);') }
+        'twocarriers' { $setup = @('let v1 = a.AsSpan();', 'let v2 = v1;'); $use = @('extra = extra + i32.From(FirstX(v1)) - 42;', 'let item: u8 = FirstX(v2);') }
+        'growth' {
+            $allocator = $true
+            $imports = @('import Std.Kernel.{Rejected};')
+            $setup = @('var list = List[P].Create(2) catch { _ => trap, };', 'list.AddReserved(P { X: 42 });', 'let v = list.AsSpan();')
+            $use = @('let item: u8 = FirstX(v);')
+            $access = switch ($W) { 'write' { 'list.Add(P { X: 7 }) catch { _ => trap, };' } 'read' { 'extra = extra + i32.From(FirstX(list.AsSpan())) - 42;' } 'other' { 'c[0] = P { X: 7 };' } }
+        }
+    }
+    $header = @("// deps: $deps", '// expect-verdict: unmodeled accept 42', "// matrix: F=$Family W=$W U=$U X=$X", "// Family ($($Families[$Family])) outside the verdict model.")
+    $lines = @('var a: [P; 4] = [P { X: 42 }; 4];', 'var c: [P; 4] = [P { X: 5 }; 4];', 'let flag = true;', 'var extra: i32 = 0;')
+    $context = @(Get-FamilyContext $X $access)
+    switch ($Family) {
+        'defer' {
+            # The deferred access runs at exit, after the last use, whatever U says.
+            $body = @('func Run(change a: [P; 4], change c: [P; 4]): i32', '{', "    defer { $(if ($W -ceq 'read') { 'c[1] = P { X: a[0].X };' } else { $access }) }", '    let v = a.AsSpan();', '    let item: u8 = FirstX(v);', '    return i32.From(item);', '}')
+            $main = @('export func Main(): i32', '{', '    var a: [P; 4] = [P { X: 42 }; 4];', '    var c: [P; 4] = [P { X: 5 }; 4];', '    return Run(change a, change c);', '}')
+            return [pscustomobject]@{ skip = $null; lib = $null; main = ((@($header) + @('module Main;', $FamilySupport) + $body + $main) -join "`n") + "`n" }
+        }
+        'genericbody' {
+            $generic = switch ($W) { 'write' { 'arr[0] = x;' } 'read' { 'let _ = arr[0];' } 'other' { 'other[0] = x;' } }
+            $generic = @(Get-FamilyContext $X $generic)
+            $read = 'let item = match v.GetChecked(0) { .None => x, .Some(e) => e, };'
+            $inner = @('let flag = true;', 'let v = arr.AsSpan();') + $(if ($U -ceq 'after') { $generic + @($read) } else { @($read) + $generic }) + @('return item;')
+            $body = @('func G[T](change arr: [T; 4], x: T, change other: [T; 4]): T requires T: Copy', '{') + @($inner | ForEach-Object { "    $_" }) + @('}')
+            $main = @('export func Main(): i32', '{', '    var a: [P; 4] = [P { X: 42 }; 4];', '    var c: [P; 4] = [P { X: 5 }; 4];', '    return i32.From(G(change a, P { X: 7 }, change c).X);', '}')
+            return [pscustomobject]@{ skip = $null; lib = $null; main = ((@($header) + @('module Main;', $FamilySupport) + $body + $main) -join "`n") + "`n" }
+        }
+        'isguard' {
+            $inner = $(if ($U -ceq 'after') { $context + @('let item: u8 = FirstX(s);') } else { @('let item: u8 = FirstX(s);') + $context }) + @('return i32.From(item) + extra;')
+            $lines += @('let o: Option[Span[P]] = .Some(a.AsSpan());', 'if o is .Some(s)', '{') + @($inner | ForEach-Object { "    $_" }) + @('}', 'return 1;')
+            $imports = @('import Std.Kernel.{Option};')
+        }
+        'afterawait' {
+            $deps = 'Std.Kernel, Std.Runtime'
+            $header[0] = "// deps: $deps"
+            $inner = @('var a: [P; 4] = [P { X: 42 }; 4];', 'var c: [P; 4] = [P { X: 5 }; 4];', 'let flag = true;', 'var extra: i32 = 0;', 'await runtime.Yield();', 'let v = a.AsSpan();')
+            $inner += $(if ($U -ceq 'after') { $context + @('let item: u8 = FirstX(v);') } else { @('let item: u8 = FirstX(v);') + $context }) + @('return i32.From(item) + extra;')
+            $body = @('import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost};', 'func Config(): RuntimeConfig { return RuntimeConfig.Create(1, 8, 8, 4096) catch { _ => trap, }; }', 'func Serve[C](runtime: Runtime[C]): i32', '{') + @($inner | ForEach-Object { "    $_" }) + @('}')
+            $main = @('export func Main(in storage: Allocator): i32', '{', '    let config = Config();', '    return RuntimeHost.Run(config, |runtime| await Serve(runtime), in: storage) catch { _ => 0, };', '}')
+            return [pscustomobject]@{ skip = $null; lib = $null; main = ((@($header) + @('module Main;') + $body + @($FamilySupport) + $main) -join "`n") + "`n" }
+        }
+        default {
+            $lines += $setup
+            $lines += $(if ($U -ceq 'after') { $context + $use } else { $use + $context })
+            $lines += 'return i32.From(item) + extra;'
+        }
+    }
+    $signature = if ($allocator) { 'export func Main(in storage: Allocator): i32' } else { 'export func Main(): i32' }
+    $text = @($header) + @('module Main;') + $imports + @($FamilySupport, $signature, '{') + @($lines | ForEach-Object { "    $_" }) + @('}')
+    return [pscustomobject]@{ skip = $null; lib = $null; main = (($text -join "`n") + "`n") }
+}
+
+# n distinct family cases drawn uniformly over family x W x U x X, in draw order.
+function Get-FamilyCases([int] $Count, [Random] $Random) {
+    $names = @($Families.Keys)
+    $drawn = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+    $cases = [Collections.Generic.List[object]]::new()
+    $total = $names.Count * $FamilyAccesses.Count * $FamilyUses.Count * $FamilyContexts.Count
+    for ($attempt = 0; $cases.Count -lt [Math]::Min($Count, $total) -and $attempt -lt 100 * $Count; $attempt++) {
+        $row = @($names[$Random.Next($names.Count)], $FamilyAccesses[$Random.Next($FamilyAccesses.Count)], $FamilyUses[$Random.Next($FamilyUses.Count)], $FamilyContexts[$Random.Next($FamilyContexts.Count)])
+        if ($drawn.Add(($row -join ' '))) { $cases.Add([string[]] $row) }
+    }
+    return , $cases
+}
+
 # ---- Selections ----
 
 function Test-Row([string[]] $Row) { return $null -eq (New-MatrixProgram $Row $null $null).skip }
@@ -496,6 +626,9 @@ function Get-SelectionRows([string] $Name, [Random] $Random) {
             return [pscustomobject]@{ rows = $rows; skipped = $skipped }
         }
         '\Afull\z' { return [pscustomobject]@{ rows = (Get-Product $Dimensions); skipped = $skipped } }
+        # Family cases only (written by the caller); fuzz:<n> draws half model rows, half families.
+        '\Afamilies:(?<size>[1-9][0-9]{0,3})\z' { return [pscustomobject]@{ rows = [Collections.Generic.List[object]]::new(); skipped = $skipped } }
+        '\Afuzz:(?<size>[1-9][0-9]{0,3})\z' { return Get-SelectionRows "sample:$([int][Math]::Ceiling([int] $Matches.size / 2))" $Random }
         '\Asample:(?<size>[1-9][0-9]{0,3})\z' {
             # n distinct admissible rows drawn uniformly from the full product, in draw order. The product holds
             # far more admissible rows than any n allowed here, so the attempt bound only guards a broken model.
@@ -520,7 +653,7 @@ function Get-SelectionRows([string] $Name, [Random] $Random) {
             return [pscustomobject]@{ rows = (Get-Product $fixed); skipped = $skipped }
         }
     }
-    throw "unknown selection '$Name'; use evidence, pairs, triples, full, sample:<n> (n from 1 to 9999) or slice:<dim>=<value>[,<dim>=<value>...]"
+    throw "unknown selection '$Name'; use evidence, pairs, triples, full, sample:<n> (n from 1 to 9999), families:<n>, fuzz:<n> or slice:<dim>=<value>[,<dim>=<value>...]"
 }
 
 # ---- Output ----
@@ -546,6 +679,14 @@ $directory = [IO.Path]::GetFullPath($OutputDirectory)
 if (Test-Path -LiteralPath $directory) { Remove-Item -LiteralPath $directory -Recurse -Force }
 New-Item -ItemType Directory -Force -Path $directory | Out-Null
 $cases = [Collections.Generic.List[object]]::new()
+$familyCount = if ($Selection -cmatch '\Afamilies:(?<n>[0-9]+)\z') { [int] $Matches.n } elseif ($Selection -cmatch '\Afuzz:(?<n>[0-9]+)\z') { [int][Math]::Floor([int] $Matches.n / 2) } else { 0 }
+if ($familyCount) {
+    $familyRows = Get-FamilyCases $familyCount $random
+    foreach ($row in $familyRows) {
+        $file = Write-Case $directory ('f-' + ($row -join '-')) (New-FamilyProgram $row[0] $row[1] $row[2] $row[3])
+        $cases.Add([ordered]@{ case = $file; coordinates = 'F=' + ($row -join ' '); expected = 'unmodeled accept 42'; twin = $null })
+    }
+}
 $skips = [Collections.Generic.SortedDictionary[string, int]]::new([StringComparer]::Ordinal)
 foreach ($reason in $selected.skipped) { $skips[$reason] = 1 }
 $seen = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
@@ -574,6 +715,7 @@ $manifest = [ordered]@{
     seed = $Seed
     twins = [bool] $withTwins
     dimensions = $Dimensions
+    families = $Families
     notCovered = @(
         'C: GetDisjointMut items, MutableSpan iterator items, GetMutChecked, Box.Get/GetMut, generic interface dispatch and awaited borrowing calls (their views are not u8 spans; the audit store holds hand-written probes of each)'
         'K: tuple and catch-join carriers, several simultaneous carriers, an overwrite with another alias surviving; fixed-array element store and is-binding are shared-only in this model; parent and child reborrows use fixed controls'

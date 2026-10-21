@@ -1,14 +1,9 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202 @ 20:5
-// expect-error: SEM202 @ 20:5
-// expect-error: SEM202 @ 20:10
-// expect-error: SEM202 @ 20:10
-// expect-error: SEM202 @ 20:14
-// expect-error: SEM202 @ 20:14
-// expect-error: SEM202 @ 20:20
-// expect-error: SEM202 @ 21:21
-// expect-error: SEM202 @ 21:21
+// expect-error: SEM202 @ 15:5
+// expect-error: SEM202 @ 15:5
+// expect-error: SEM202 @ 15:10
+// expect-error: SEM202 @ 15:10
 // Two live splits of one span overlap: the second split meets the first's halves.
 module Main;
 func ReadX(s: MutableSpan[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }

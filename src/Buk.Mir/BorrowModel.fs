@@ -169,6 +169,7 @@ type internal BoundaryLoanProgram =
       // TokenReach uses these occurrence facts only for its Moves bit.
       AggregateProjectionStores: Map<FunctionId, Set<BlockId * int>>
       CallableRelations: CallableContract -> RelationDescriptor
+      SlotRelations: bool -> PassingMode list -> TypeId list -> TypeId -> RelationDescriptor -> RelationDescriptor
       ViewTypes: Set<TypeId>
       BorrowTypes: Set<TypeId>
       // Relation inference's facts of TypeDefinitions, built once for every function.
@@ -208,7 +209,17 @@ module internal BorrowModel =
           InterfaceMethods: Map<FunctionId, InterfaceId * MirInterface * MirInterfaceMethod>
           Definitions: Map<TypeId, MirTypeDefinition>
           // The caller's relations for a callable contract (MirFacts.callableCallRelations).
-          CallableRelations: CallableContract -> RelationDescriptor }
+          CallableRelations: CallableContract -> RelationDescriptor
+          // A slot's relations at one conformance, from its member's types (BA11,
+          // BorrowClassifier.instantiatedSlotReading; MirFacts.slotCallRelationsFor).
+          SlotRelations: bool -> PassingMode list -> TypeId list -> TypeId -> RelationDescriptor -> RelationDescriptor
+          // Whether a value of the type is allocation-backed, and whether an argument of the
+          // type can hold allocation backing a contract does not state: an allocation-backed
+          // value or a callable's captures (the catalog's AllocationBackedTypes and
+          // CallableTypes). The backing a call through a contract reads
+          // (BorrowCalls.contractBacking).
+          AllocationBacked: TypeId -> bool
+          CarriesBacking: TypeId -> bool }
 
     // Boundary resolution consumes concrete tables; imported fallback rules stay here.
     type BorrowBoundaryFacts =
@@ -224,7 +235,11 @@ module internal BorrowModel =
         { Cache: Dictionary<LoanId * Place, Place list * Set<LoanId>>
           mutable Work: int64
           mutable NextLoan: int
-          mutable Problem: string option }
+          mutable Problem: string option
+          // BP-R232: the first reborrow whose carrier's upstream backing loan no sibling
+          // preserves (point, reborrowing carrier root, upstream place root): a located user
+          // rejection instead of MIR061; it never admits the program.
+          mutable BackingNotKept: (PointId * LocalId * LocalId) option }
 
     // The index locals an affine value may name and the single stores it may read
     // through (BR-04, AFFINE-INDEX-FACT-001). A local changed other than by its own
@@ -349,8 +364,29 @@ module internal BorrowModel =
               ClosureStores = lazy [] }
 
         // One body's definitions. A field store with an empty path is a MutView Set (a
-        // write through the view), not a definition of the view local.
-        let ofBody localTypes closureStores (blocks: MirBlock list) =
+        // write through the view), not a definition of the view local. A container
+        // element store (List.AddReserved's checked insert, a SmallList's Add or Set)
+        // defines every element place of its receiver place with the stored value: a
+        // token stored there and later moved out (`for x in take xs`, B1-R4) views what
+        // the stored token views (BP-R67, era1 n9).
+        let ofBody typeDefinitions localTypes closureStores (blocks: MirBlock list) =
+            let elementStore receiver value =
+                BorrowPlaces.place typeDefinitions [] receiver
+                |> Option.map (fun (place: Place) ->
+                    place.Root, (place.Projections @ [ RangeProjection(0UL, System.UInt64.MaxValue) ], value))
+
+            let elementStores =
+                blocks
+                |> List.choose (fun block ->
+                    match block.Terminator with
+                    | Some(MirCheckedBinary(receiver, operator, value, _, _, _)) when operator = MirListAddReserved ->
+                        elementStore receiver value
+                    | Some(MirSmallListAdd(receiver, value, _, _))
+                    | Some(MirSmallListSet(receiver, _, value, _, _)) -> elementStore receiver value
+                    // No other terminator stores a container element.
+                    | Some(MirReturn _ | MirFail _ | MirInvoke _ | MirInvokeNoPanic _ | MirInvokePanic _ | MirInvokeFailurePanic _ | MirCallableInvoke _ | MirInterfaceInvokeNoPanic _ | MirInterfaceInvoke _ | MirInterfaceInvokePanic _ | MirInterfaceInvokeFailurePanic _ | MirBoxCreate _ | MirSystemBoxAllocate _ | MirListReserve _ | MirSystemListReserve _ | MirCheckedBinary _ | MirCheckedBinaryFailure _ | MirCheckedRefCount _ | MirTryResult _ | MirPanic | MirTrap | MirGoto _ | MirBranch _ | MirUnreachable)
+                    | None -> None)
+
             let definitions =
                 blocks
                 |> List.collect _.Instructions
@@ -361,6 +397,7 @@ module internal BorrowModel =
                         Some(local, (path |> List.map (snd >> FieldProjection), value))
                     | None, Some(_, [], _)
                     | None, None -> None)
+                |> fun stores -> stores @ elementStores
                 |> List.groupBy fst
                 |> List.map (fun (local, entries) -> local, List.map snd entries)
                 |> Map.ofList
@@ -557,6 +594,24 @@ module internal BorrowModel =
                     | None -> mapped)
                 direct
 
+        // An application's relation contract is its template's at its substitution (P3c).
+        // When the source states the template's contract (Explicit), a body of an
+        // application outside it is the source program's violation (SEM358 at the template's
+        // return), as the template's own would be; a default body that returns through a
+        // slot an associated relation fixes is checked only in its applications
+        // (FORWARDED-LENDING-DEFAULT-ICE-001).
+        let contractStates =
+            applications
+            |> List.fold
+                (fun (states: Map<FunctionId, MirContractStates>) (application: MirApplicationLocals) ->
+                    match
+                        Map.tryFind application.FunctionId states, Map.tryFind application.TemplateFunctionId states
+                    with
+                    | None, Some template when template.RelationState = Explicit ->
+                        Map.add application.FunctionId template states
+                    | _ -> states)
+                contractStates
+
         let declaredLocals =
             let parameters =
                 functions
@@ -618,6 +673,7 @@ module internal BorrowModel =
           AggregateProjectionStores = aggregateProjectionStores
           CallableRelations =
             MirFacts.callableCallRelationsFor builtins typeParameters.Contains typeDefinitions fixedArrays
+          SlotRelations = MirFacts.slotCallRelationsFor builtins typeParameters.Contains typeDefinitions fixedArrays
           ViewTypes = relationCatalog.ViewTypes
           BorrowTypes = relationCatalog.RelationTypes
           RelationCatalog = relationCatalog

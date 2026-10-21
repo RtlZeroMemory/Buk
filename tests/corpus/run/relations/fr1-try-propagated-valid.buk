@@ -1,0 +1,17 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// rev-residuals-1 P2-1: `try` propagates a borrowed failure payload; G infers the failure fact through the invoke
+// failure value (decision FR1), and its caller reads the payload before the array is written.
+module Main;
+func First(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Fl(s: Span[u8]): Span[u8] fails Span[u8] { if s.Count() == 0 { return s; } fail s; }
+func G(s: Span[u8]): Span[u8] fails Span[u8] { return try Fl(s); }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let m = G(a.AsSpan()) catch { s => s, };
+    let v = i32.From(First(m));
+    a[0] = 1;
+    return v;
+}

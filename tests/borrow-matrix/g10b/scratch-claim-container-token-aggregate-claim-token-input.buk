@@ -7,8 +7,10 @@
 // this fix accept it (native exit 42, poison-quarantine oracle exit 125 (oracle violation)). The
 // callee fails closed on a store through a write token held inside an aggregate parameter (or of a
 // value read through one): only the token's own referent is admitted. The sound outer-allocated
-// twin is scratch-claim-container-token-aggregate-claim-token-input-outer (census
+// twin is scratch-claim-container-token-aggregate-claim-token-input-outer-valid (census
 // residual/token-inside-aggregate-callee-store).
+// BORROW-CLOSEOUT-001 CLOSEOUT-C: since the caller retains into the referent of a write token a Take
+// argument holds at a plain field path, the escape is reported at the caller (SEM351).
 module Main;
 import Std.Kernel.{Discharge};
 

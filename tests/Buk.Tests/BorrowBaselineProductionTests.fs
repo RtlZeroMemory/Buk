@@ -25,13 +25,14 @@ type BorrowBaselineProductionTests() =
 
     let overlapSessionMatches =
         function
-        | Error(UserDiagnostics diagnostics) ->
-            diagnostics.Length = 8
-            && (diagnostics
-                |> List.forall (fun diagnostic ->
-                    diagnostic.Id = "SEM202"
-                    && diagnostic.Category = Semantic
-                    && diagnostic.Stage = "borrow"))
+        // One SEM202 for the one borrow of 'cells' (DIAG-003 item 23, BP-R135): its later
+        // conflicts are related spans of that report, not reports of their own.
+        | Error(Helpers.Diagnosed [ diagnostic ]) ->
+            diagnostic.Id = "SEM202"
+            && diagnostic.Category = Semantic
+            && diagnostic.Stage = "borrow"
+            && (diagnostic.Related
+                |> List.exists (fun related -> related.Label = "the same borrow also conflicts here"))
         | _ -> false
 
     let overlapRawMatches (input: RelationInput) (solution: RelationSolution) =
@@ -114,6 +115,7 @@ type BorrowBaselineProductionTests() =
                 let observed = ResizeArray()
 
                 MirBorrow.verifyBoundaryLoansSolveObserved
+                    ignore
                     (fun recovery scheduled (input: Lazy<RelationInput>) ->
                         let problem = recovery.Problem
 
@@ -123,7 +125,7 @@ type BorrowBaselineProductionTests() =
                             if problem.IsSome then
                                 None
                             else
-                                Some(input.Value, scheduled, Relations.solve input.Value)
+                                Some(input.Value, scheduled, RelationSolve.admitted input.Value)
                         ))
                     program
                     canonical
@@ -167,7 +169,6 @@ type BorrowBaselineProductionTests() =
               rows "LoanKills" input.LoanKills
               rows "ChangeReservations" input.ChangeReservations
               rows "Accesses" input.Accesses
-              rows "DisjointPlaces" input.DisjointPlaces
               rows "AffineFacts" input.AffineFacts
               rows "DisjointLoans" input.DisjointLoans
               rows "SameAuthorityLoans" input.SameAuthorityLoans
@@ -180,13 +181,6 @@ type BorrowBaselineProductionTests() =
               "SuspensionResumePolicy\n"
               + printed "SuspensionResumePolicy" input.SuspensionResumePolicy
               rows "SuspensionDemands" input.SuspensionDemands
-              rows "Backings" input.Backings
-              rows "PlaceBackings" input.PlaceBackings
-              rows "Invalidations" input.Invalidations
-              rows "RegionChildren" input.RegionChildren
-              rows "Marks" input.Marks
-              rows "BackingsAfterMarks" input.BackingsAfterMarks
-              rows "Rewinds" input.Rewinds
               rows "SyntheticPoints" input.SyntheticPoints
               rows "LiveLoans" solution.LoanStates.Value.LiveLoans
               rows "ReservedChanges" solution.LoanStates.Value.ReservedChanges
@@ -195,7 +189,7 @@ type BorrowBaselineProductionTests() =
               rows "Errors" solution.Errors
               "Telemetry\n" + printed "Telemetry" solution.Telemetry ]
 
-        Assert.Equal(33, fields.Length)
+        Assert.Equal(25, fields.Length)
         String.concat "\n\n" fields
 
     let functionEvidence (function': MirFunction) =
@@ -245,6 +239,9 @@ type BorrowBaselineProductionTests() =
         let readyFunctions =
             match ready with
             | Ok readyBody -> functions readyBody
+            // A source rejection carries its package's sources (DIAG-003 item 3); the experiment
+            // already records the source, so the row prints the diagnostics.
+            | Error(Helpers.DiagnosedIn(_, diagnostics)) -> "Rejected=" + printed "CodegenReady rejection" diagnostics
             | Error rejection -> "Rejected=" + printed "CodegenReady rejection" rejection
 
         let text =
@@ -407,13 +404,22 @@ type BorrowBaselineProductionTests() =
                     "independent Paranoid admission must reject MIR061 at its own boundary"
                 )
 
+                let actual =
+                    match ready with
+                    | Error(Helpers.Diagnosed diagnostics) ->
+                        diagnostics
+                        |> List.map (fun diagnostic -> $"{diagnostic.Id}/{diagnostic.Category}/{diagnostic.Stage}")
+                        |> String.concat ", "
+                    | Error failure -> $"%A{failure}"
+                    | Ok _ -> "accepted"
+
                 Assert.True(
                     overlapSessionMatches ready,
-                    "actual session must reject eight Semantic/borrow SEM202 diagnostics"
+                    $"actual session must reject with one Semantic/borrow SEM202 for the borrow, got {actual}"
                 )
 
                 match ready with
-                | Error(UserDiagnostics diagnostics) ->
+                | Error(Helpers.Diagnosed diagnostics) ->
                     Assert.All(
                         diagnostics,
                         fun diagnostic -> Assert.True(diagnostic.FileId.IsSome && diagnostic.Range.IsSome)
@@ -502,12 +508,17 @@ type BorrowBaselineProductionTests() =
                 )
 
             if name = "c20-take-callable-field" then
-                // The census MIR051 row: an admitted program reaches a CodegenReady invariant.
-                match ready with
-                | Error(CompilerInvariantFailure message) ->
-                    Assert.StartsWith("MIR051 unresolved Selectable execution", message)
-                | Ok _ -> Assert.Fail "the MIR051 row now compiles; re-adjudicate its census row"
-                | Error other -> Assert.Fail $"expected today's MIR051 invariant, got %A{other}"
+                // The census MIR051 row (CLOSEOUT-A, BP-R177): the field-carried `suspends` callable is
+                // read out of its aggregate only; with no producer in the program its type refines
+                // vacuously Direct, so Run's invocation is a Direct call and the program reaches
+                // CodegenReady (it was the MIR051 invariant).
+                let readyBody = ready |> Helpers.get |> Pipeline.value
+                let run = runId ()
+
+                let runFunction =
+                    readyBody.Functions |> List.find (fun function' -> function'.FunctionId = run)
+
+                Assert.Equal(Direct, runFunction.Execution)
 
             if name = "c20-static-field" then
                 let readyBody = ready |> Helpers.get |> Pipeline.value
@@ -524,12 +535,125 @@ type BorrowBaselineProductionTests() =
                                 | _ -> false))
                 ))
 
+    // BORROW-CORE-001 T2.10 (C20) cannot-target pin. Place cleanups have one producer, the
+    // canonical rollback origins of a suspending invoke (MirTransforms): the place a retiring Take
+    // pass of that invoke moves. Over every await plan of each accepted case, every place cleanup
+    // is rooted in a body local or a Take parameter (never a Look or Change parameter place, whose
+    // moves at a suspension are rejected first), equals a place its own invoke moves with a
+    // retiring Take pass, and a Take parameter root is taken by the function's access summary, so
+    // the registration (summary-invisible in MirSummaryScheduler) adds no unsummarized access.
+    [<Theory;
+      InlineData("fixture:c20-static-field");
+      InlineData("fixture:c20-whole-local");
+      InlineData("check/borrow-core-exits/c20-take-field-pending-take.buk");
+      Trait("Category", "BorrowCore");
+      Trait("Category", "BorrowBaselineExperiment")>]
+    member _.``cancellation place cleanups target only places their invoke moves``(case: string) =
+        let root = Helpers.repositoryRoot AppContext.BaseDirectory
+
+        let path =
+            if case.StartsWith("fixture:", StringComparison.Ordinal) then
+                Path.Combine(root, "tests", "fixtures", "borrow-baseline", case.Substring 8 + ".buk")
+            else
+                case
+
+        PrimitiveParity.caseSession "borrow-core-exits" path (fun session ->
+            let ready = session.Mir() |> Helpers.get |> Pipeline.value
+
+            let rec transferred (value: MirValue) : MirRollbackPlace option =
+                match value.Kind with
+                | MirLoadLocal local ->
+                    Some
+                        { Root = local
+                          FieldPath = []
+                          Type = value.Type }
+                | MirField(receiver, field) ->
+                    transferred receiver
+                    |> Option.map (fun place ->
+                        { place with
+                            FieldPath = place.FieldPath @ [ receiver.Type, field ]
+                            Type = value.Type })
+                | MirTransfer(true, _, inner) -> transferred inner
+                | MirPass(_, Take, true, _, passed) -> transferred passed
+                | _ -> None
+
+            let rec retiringTakes (value: MirValue) =
+                match value.Kind with
+                | MirPass(_, Take, true, _, passed) -> Option.toList (transferred passed)
+                | _ -> []
+
+            let cleanups =
+                [ for function' in ready.Functions do
+                      for point in function'.AwaitPlan do
+                          for plan in point.Cancellation :: Option.toList point.InvokeCancellation do
+                              for action in plan.Actions do
+                                  match action with
+                                  | MirStaticPlaceCleanup(place, _)
+                                  | MirIntrinsicPlaceCleanup(place, _)
+                                  | MirCallablePlaceCleanup place -> yield function', point, place
+                                  | _ -> () ]
+
+            let wholeCleanups =
+                ready.Functions
+                |> List.exists (fun function' ->
+                    function'.AwaitPlan
+                    |> List.exists (fun point ->
+                        point.Cancellation :: Option.toList point.InvokeCancellation
+                        |> List.exists (fun plan ->
+                            plan.Actions
+                            |> List.exists (function
+                                | MirStaticCleanup _
+                                | MirIntrinsicCleanup _
+                                | MirCallableCleanup _ -> true
+                                | _ -> false))))
+
+            if case = "fixture:c20-whole-local" then
+                Assert.Empty cleanups
+                Assert.True(wholeCleanups, "the whole-local control has no whole-local cancellation cleanup")
+            else
+                Assert.NotEmpty cleanups
+
+            for function', point, place in cleanups do
+                Assert.NotEmpty place.FieldPath
+
+                let moved =
+                    point.InvokeBlockId
+                    |> Option.bind (fun invoke -> function'.Blocks |> List.tryFind (fun block -> block.Id = invoke))
+                    |> Option.bind _.Terminator
+                    |> Option.map (MirTerminator.values >> List.collect retiringTakes)
+                    |> Option.defaultValue []
+
+                Assert.Contains(place, moved)
+
+                match
+                    function'.Parameters
+                    |> List.tryFindIndex (fun parameter -> parameter.LocalId = place.Root)
+                with
+                | None -> ()
+                | Some index ->
+                    let parameter = function'.Parameters[index]
+                    Assert.Equal(Take, parameter.Mode)
+
+                    let taken =
+                        AccessSummary.accesses function'.AccessSummary
+                        |> List.filter (fun access -> access.AccessKind = AccessTake && access.Target.Path.IsEmpty)
+                        |> List.map _.Target.Root
+
+                    Assert.True(
+                        List.contains (ParameterRoot index) taken,
+                        sprintf
+                            "summary %A does not take parameter %d"
+                            (AccessSummary.accesses function'.AccessSummary)
+                            index
+                    ))
+
     [<Theory;
       InlineData("wrong-id");
       InlineData("wrong-stage");
       InlineData("wrong-category");
       InlineData("compiler-invariant");
       InlineData("wrong-count");
+      InlineData("unfolded-conflicts");
       InlineData("accepted");
       InlineData("wrong-admission");
       InlineData("accepted-admission");
@@ -542,10 +666,14 @@ type BorrowBaselineProductionTests() =
               FileId = None
               Range = None
               Message = "bounded result neighbor"
-              Related = []
+              Related =
+                [ { Span = TextRange.create 0 1
+                    Label = "the same borrow also conflicts here" } ]
+              Fixes = []
               Notes = [] }
 
-        let diagnostics = List.replicate 8 diagnostic
+        // One report per borrow (DIAG-003 item 23): the control's conflicts fold into one SEM202.
+        let diagnostics = [ diagnostic ]
         let admission = Error "MIR061 conflicting imported boundary relation"
         let ready = Error(UserDiagnostics diagnostics)
         Assert.True(overlapAdmissionMatches admission && overlapSessionMatches ready)
@@ -560,7 +688,9 @@ type BorrowBaselineProductionTests() =
                 admission,
                 Error(UserDiagnostics(diagnostics |> List.map (fun row -> { row with Category = Invariant })))
             | "compiler-invariant" -> admission, Error(CompilerInvariantFailure "MIR051 unrelated invariant")
-            | "wrong-count" -> admission, Error(UserDiagnostics(List.tail diagnostics))
+            | "wrong-count" -> admission, Error(UserDiagnostics(diagnostics @ diagnostics))
+            | "unfolded-conflicts" ->
+                admission, Error(UserDiagnostics(diagnostics |> List.map (fun row -> { row with Related = [] })))
             | "accepted" -> admission, Ok()
             | "wrong-admission" -> Error "MIR051 unrelated invariant", ready
             | "accepted-admission" -> Ok(), ready
@@ -696,7 +826,7 @@ type BorrowBaselineProductionTests() =
 
         PrimitiveParity.caseSession "borrow-measurement-negative" path (fun session ->
             match session.Mir() with
-            | Error(UserDiagnostics diagnostics) ->
+            | Error(Helpers.Diagnosed diagnostics) ->
                 Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM202")
             | other -> failwithf "expected the live-loan SEM202 control, got %A" other)
 

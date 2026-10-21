@@ -1,0 +1,7 @@
+// TV-16: the non-generic nested exchange `a.Replace(b.Replace(take e))` lowers without MIR056 (uncalled helper).
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+module Main;
+func Mv(a: MutView[Box[i32]], b: MutView[Box[i32]], take e: Box[i32]): Box[i32] { return a.Replace(b.Replace(take e)); }
+export func Main(): i32 { return 42; }

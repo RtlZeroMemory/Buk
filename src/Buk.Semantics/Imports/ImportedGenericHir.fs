@@ -705,7 +705,8 @@ module ImportedGenericHir =
                         |> List.map (function
                             | Discharged target -> Discharged(canonicalFunction target)
                             | Committed target -> Committed(canonicalFunction target)
-                            | disposition -> disposition)) }
+                            | disposition -> disposition))
+                    |> OwnershipObligations.canonicalTakeFailureDispositions }
 
         let importedHirTemplates =
             importedHirTemplates
@@ -952,6 +953,7 @@ module ImportedGenericHir =
                           Message =
                             $"generic instantiation grows without bound: '{name}' is instantiated with [{renderArguments arguments}] after [{renderArguments earlier.Arguments}] in the instantiation this call starts"
                           Related = []
+                          Fixes = []
                           Notes = [] }
 
                 None
@@ -997,6 +999,7 @@ module ImportedGenericHir =
                       Message =
                         $"type-ascribed arm selects '{renderType member'}', which an earlier arm already selects when '{template.Body.ModuleName}.{template.Body.Name}' is instantiated with [{renderArguments outer.Arguments}]"
                       Related = []
+                      Fixes = []
                       Notes = [] }
             | _ -> ()
 
@@ -1269,6 +1272,83 @@ module ImportedGenericHir =
 
                     { application with LocalIds = localIds }
                 | _ -> application)
+
+        // A pattern node below a View or MutView subject of an imported template is projected
+        // as the lent view of its field type (MirLowering.patternProjectionType). A source
+        // template's binder requests that template-level view when it binds the pattern; an
+        // imported template has no binder and its capsule carries only expression types, so a
+        // binding no expression reads (TV-19b) is requested here from the same
+        // PatternProjections facts declaration completion demands for every instance.
+        let lentPatternViews =
+            let builtins = SemanticContext.builtins applicationContext
+            let _, _, definitions = copyFacts ()
+
+            let viewOf typeId =
+                match Map.tryFind typeId definitions |> Option.map _.Kind with
+                | Some(HirView payload) -> Some(builtins.View, payload)
+                | Some(HirMutView payload) -> Some(builtins.MutView, payload)
+                | _ ->
+                    SemanticTypeCatalog.tryApplicationById typeCatalog typeId
+                    |> Option.bind (fun application ->
+                        match application.Arguments with
+                        | [ payload ] when
+                            application.TemplateTypeId = builtins.View
+                            || application.TemplateTypeId = builtins.MutView
+                            ->
+                            Some(application.TemplateTypeId, payload)
+                        | _ -> None)
+
+            let fieldType owner step =
+                Map.tryFind owner definitions
+                |> Option.bind (fun definition ->
+                    match step with
+                    | ExecutionPatternStep.CasePayload(caseId, index) ->
+                        definition.Cases
+                        |> List.tryFind (fun case -> case.CaseId = caseId)
+                        |> Option.bind (fun case -> List.tryItem index case.Fields)
+                        |> Option.map _.Type
+                    | ExecutionPatternStep.ProductField fieldId ->
+                        definition.Fields
+                        |> List.tryFind (fun field -> field.FieldId = fieldId)
+                        |> Option.map _.Type)
+
+            let rec walk lent typeId steps =
+                match steps with
+                | [] -> Some(lent, typeId)
+                | step :: rest ->
+                    let template, owner =
+                        match lent with
+                        | Some template -> Some template, typeId
+                        | None ->
+                            match viewOf typeId with
+                            | Some(template, payload) -> Some template, payload
+                            | None -> None, typeId
+
+                    fieldType owner step |> Option.bind (fun field -> walk template field rest)
+
+            prepared.Imports.ExecutionBodies
+            |> Map.toList
+            |> List.collect (fun (_, dependencies) -> dependencies.PatternProjections)
+            |> List.choose (fun (subjectType, steps) ->
+                match walk None subjectType steps with
+                | Some(Some template, payload) -> Some(template, payload)
+                | _ -> None)
+            |> List.distinct
+
+        for template, payload in lentPatternViews do
+            let _, next =
+                SemanticTypeCatalog.requestApplication typeCatalog applicationContext template [ payload ]
+
+            applicationContext <- next
+
+        for application in SemanticTypeCatalog.takeGeneratedApplications typeCatalog do
+            generatedTypeApplications.Add
+                { TypeId = application.TypeId
+                  TemplateTypeId = application.TemplateTypeId
+                  Arguments = application.Arguments
+                  FieldIds = []
+                  CaseIds = []
+                  Concrete = false }
 
         let typeApplications =
             hir.TypeApplications @ (generatedTypeApplications |> Seq.toList)

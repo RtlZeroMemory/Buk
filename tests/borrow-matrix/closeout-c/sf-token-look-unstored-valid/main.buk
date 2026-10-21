@@ -1,0 +1,22 @@
+// expect-verdict: accept 42
+// CLOSEOUT-C q5, source-free: Peek reads only its Look Resource and never writes its token.
+// deps: Std.Kernel
+module Main;
+import Lib.{Resource, ResourcePolicy, State, Peek};
+func Run(using policy: ResourcePolicy, in storage: Allocator): i32 fails AllocError
+{
+    use s = try Shared[State].Create(State { Value: 40 });
+    use xs = try List[Resource].Create(1, discharge: policy);
+    xs.AddReserved(Resource { State: s.Retain() });
+    var n = 0;
+    scratch 256 as temp
+    {
+        use local = try Shared[State].Create(State { Value: 2 }, in: temp);
+        use r = Resource { State: local.Retain() };
+        let span = xs.AsMutableSpan();
+        match span.GetMutChecked(0) { .None => {}, .Some(slot) => { n = Peek(slot, r); }, };
+    }
+    let v = match xs.AsSpan().GetChecked(0) { .None => 0, .Some(e) => e.State.Get().Value, };
+    return v + n;
+}
+export func Main(in storage: Allocator): i32 { let policy = ResourcePolicy.Active; return Run(policy: policy) catch { _ => 0, }; }

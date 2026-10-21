@@ -550,6 +550,7 @@ module internal ModuleScope =
                     Some
                         { Id = "CAN011"
                           Range = import'.Range
+                          Applicability = MachineApplicable
                           Replacement = replacement
                           Message = "omit redundant authenticated prelude imports"
                           Facts = [ "proof", "identical-module-resolution" ] }))

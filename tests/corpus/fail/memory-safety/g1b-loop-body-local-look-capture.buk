@@ -1,6 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel, Std.Thread
-// expect-error: SEM351 @ 19:13
+// expect-error: SEM351 @ 20:19
 // Mirror of tests/borrow-matrix/g1b/loop-body-local-look-capture.buk (G1b).
 // WC-08 respelling: children spawned in a loop each Look-capture the loop iteration's own
 // local, which dies at the end of the iteration (and of the body) before the join.

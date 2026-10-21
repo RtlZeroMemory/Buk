@@ -45,6 +45,46 @@ module internal PrimitiveParity =
         |> Seq.map (fun entry -> entry.Key, entry.Value)
         |> Map.ofSeq
 
+    /// Writes a re-captured golden (`BUK_PERF_PARITY_CAPTURE=1`) and keeps the file's `#` notes,
+    /// first and in file order. With `replace`, only `rows` change and every other row keeps its
+    /// value and place (a capture of one group of the file); otherwise `rows` are all its rows.
+    let writeGolden task replace (rows: (string * string) list) =
+        let path = goldenFile task
+
+        let current =
+            JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText path)
+            |> Seq.filter (fun entry -> replace || entry.Key.StartsWith '#')
+            |> Seq.map (fun entry -> entry.Key, entry.Value)
+            |> Seq.toList
+
+        let output = Dictionary<string, string>()
+
+        for key, value in current @ rows do
+            output[key] <- value
+
+        let options =
+            JsonSerializerOptions(
+                WriteIndented = true,
+                NewLine = "\n",
+                Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping
+            )
+
+        File.WriteAllText(path, JsonSerializer.Serialize(output, options) + "\n")
+
+    /// A rejected case's decided text for the parity hashes (BP-R210): its diagnostics with the
+    /// identity of each source they index (file id and content hash). A source's absolute path is
+    /// not decided: it names this run's fresh artifact directory, so hashing it made every capture of
+    /// a rejected case differ.
+    let failureText (failure: CompilerFailure) =
+        match failure with
+        | PackageDiagnostics(sources, diagnostics) ->
+            sprintf
+                "PackageDiagnostics %A
+%A"
+                [ for source in sources -> Text.fileId source.Content, Text.hash source.Content ]
+                diagnostics
+        | other -> sprintf "%A" other
+
     /// Runs `body` over the retained session of corpus case `path`, built as the corpus runner
     /// builds it (same package, dependencies and authority grant), under a fresh artifact root.
     let caseSession (prefix: string) (path: string) (body: CompilerSession -> 'T) =

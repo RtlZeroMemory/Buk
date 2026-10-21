@@ -84,9 +84,9 @@ module internal FactPlans =
                 | Error rejection ->
                     match
                         MirSourceDiagnostics.failure (PackageSources.text session.Snapshot.Sources) generic rejection
+                        |> CompilerFailure.localize session.Snapshot.Sources
                     with
-                    | UserDiagnostics diagnostics ->
-                        let sources = Service.rootDiagnosticSource manifest
+                    | Helpers.DiagnosedIn(sources, diagnostics) ->
 
                         diagnostics
                         |> List.map (fun diagnostic -> diagnostic.Id, Corpus.position root sources diagnostic)
@@ -1084,8 +1084,7 @@ module internal WitnessUses =
             let manifest = Corpus.writePackage root casePath case
 
             match Service.build manifest (Path.Combine(root, "out")) with
-            | Error(UserDiagnostics diagnostics) ->
-                let sources = Service.rootDiagnosticSource manifest
+            | Error(Helpers.DiagnosedIn(sources, diagnostics)) ->
 
                 diagnostics
                 |> List.map (fun diagnostic ->
@@ -1155,12 +1154,14 @@ type WitnessUseTests() =
         (path: string, holder: string, item: string, kind: string)
         =
         match WitnessUses.messages path with
-        | [ "SEM202", message, [ note ], _ ] ->
+        | [ "SEM202", message, notes, _ ] ->
             Assert.Equal($"'{holder}' is changed here while '{item}', which borrows from it, is still live", message)
 
-            Assert.Equal(
-                $"'{item}' holds {kind} borrow of '{holder}'; end that use of '{item}' before '{holder}' is changed",
-                note
+            Assert.Equal<string list>(
+                [ $"'{item}' holds {kind} borrow of '{holder}'"
+                  $"help: end that use of '{item}' before '{holder}' is changed, or borrow from '{holder}' again after it"
+                  "no automatic fix: the two repairs compile and observe different values (the value before the change, or after it)" ],
+                notes
             )
         | other -> failwithf "%s: unexpected diagnostics: %A" path other
 

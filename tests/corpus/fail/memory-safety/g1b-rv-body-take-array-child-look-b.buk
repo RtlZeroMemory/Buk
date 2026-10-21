@@ -1,6 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel, Std.Thread
-// expect-error: SEM351 @ 19:36
+// expect-error: SEM351 @ 20:15
 // Mirror of tests/borrow-matrix/g1b/rv-body-take-array-child-look-b.buk (G1b).
 // Review (b) F1: the body Take-captures an array; the child Look-captures it, holding a body-frame slot address.
 // The Scope body TAKE-captures an array (a by-value capture parameter of the body). Its
