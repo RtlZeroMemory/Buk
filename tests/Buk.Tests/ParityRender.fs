@@ -1,0 +1,67 @@
+// What this file is:
+// The parity render hook of the BP-R150 re-capture (ruling BP-R258): a test-only writer that the
+// text-hashing parity goldens (DenseParity t3-7, PathologyParity t4-11d, MirRenumbering t4-5) call
+// with the exact string they hash.
+// What it does:
+// When BUK_PARITY_RENDER names a directory, `write` stores one JSON file per golden row under
+// `<directory>/<group>/` holding the row key, the hash the test computes and the hashed text
+// itself; `missing` records a pinned row whose corpus file no longer exists. Unset, both do nothing.
+// Why and how:
+// The goldens pin hashes only, so a decided delta cannot be classified field by field from them.
+// The hook adds no second render path: each caller passes the text its assertion already hashes
+// (MirRenumbering's rank render of the sealed body, which also stands for the t1-4, t3-2, t3-3,
+// t1-6, t1-5, t3-fp1 and sealed-phase rows' bodies). Running the same tests on a base compiler and
+// on a candidate with the variable set gives two directories that a classifier
+// (roadmap/assessments/borrow-final-integration-001/classify-parity.py) compares row by row.
+namespace Buk.Tests
+
+open System
+open System.IO
+open System.Text
+open System.Text.Json
+
+module internal ParityRender =
+    let private directory () =
+        match Environment.GetEnvironmentVariable "BUK_PARITY_RENDER" with
+        | null
+        | "" -> None
+        | value -> Some value
+
+    /// True when BUK_PARITY_RENDER is set: callers then compute every row instead of stopping at
+    /// the first mismatch.
+    let enabled () = (directory ()).IsSome
+
+    let private fileName (key: string) =
+        let builder = StringBuilder()
+
+        for character in key do
+            builder.Append(
+                if Char.IsLetterOrDigit character || character = '-' || character = '.' then
+                    character
+                else
+                    '_'
+            )
+            |> ignore
+
+        builder.ToString() + ".json"
+
+    let private store (group: string) (key: string) (hash: string) (text: string) =
+        match directory () with
+        | None -> ()
+        | Some root ->
+            let folder = Path.Combine(root, group)
+            Directory.CreateDirectory folder |> ignore
+
+            let row = dict [ "key", key; "hash", hash; "text", text ]
+
+            File.WriteAllText(
+                Path.Combine(folder, fileName key),
+                JsonSerializer.Serialize(row, JsonSerializerOptions(WriteIndented = false)),
+                UTF8Encoding(false)
+            )
+
+    /// Records golden row `key` of `group`: the hash its test computes and the text it hashes.
+    let write group key hash text = store group key hash text
+
+    /// Records that golden row `key` of `group` names a corpus file that no longer exists.
+    let missing group key = store group key "missing" ""

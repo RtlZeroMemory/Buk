@@ -20,6 +20,7 @@
 // moved; the rows that differ are listed with their decision (C5's
 // capsule positions, compared in a position-free form). A local outside every function scope is
 // rendered raw, so an unscoped table would make the forms differ instead of hiding a change.
+// BUK_PARITY_RENDER=<directory> writes each row's rank text there (ParityRender, BP-R258).
 namespace Buk.Tests
 
 open System
@@ -249,18 +250,21 @@ module internal MirRenumbering =
     let digest (text: string) =
         Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes text)).ToLowerInvariant()
 
-    /// A row's decided-form and position-free hashes, and its count of unscoped locals.
+    /// A row's decided-form and position-free hashes, its count of unscoped locals and its rank
+    /// text (written under BUK_PARITY_RENDER, BP-R258).
     type Form =
         { Decided: string
           PositionFree: string
-          Unscoped: int }
+          Unscoped: int
+          Rendered: string }
 
     let hash (root: obj) =
         let text, unscoped = render root
 
         { Decided = digest (decidedText text)
           PositionFree = digest (positionFreeText text)
-          Unscoped = unscoped }
+          Unscoped = unscoped
+          Rendered = text }
 
     /// The authority and body of a sealed MIR body in rank form.
     let sealedForm (admitted: obj) =
@@ -274,12 +278,24 @@ module internal MirRenumbering =
             |> List.indexed
             |> List.choose (fun (index, row) -> if index % partitions = partition then Some row else None)
 
+        // BUK_PARITY_RENDER (BP-R258) records a pinned row whose corpus file is gone and goes on.
+        let pinned key (row: unit -> Form) =
+            if ParityRender.enabled () then
+                try
+                    [ key, row () ]
+                with :? IO.FileNotFoundException ->
+                    ParityRender.missing "t4-5" key
+                    []
+            else
+                [ key, row () ]
+
         let corpus task (admitted: Buk.Compiler.CompilerSession -> obj) =
             PrimitiveParity.golden task
             |> Map.toList
             |> select
-            |> List.map (fun (path, _) ->
-                $"{task}/{path}", PrimitiveParity.caseSession ("t45-" + task) path (admitted >> sealedForm))
+            |> List.collect (fun (path, _) ->
+                pinned $"{task}/{path}" (fun () ->
+                    PrimitiveParity.caseSession ("t45-" + task) path (admitted >> sealedForm)))
 
         let sources () =
             materializationSources
@@ -327,29 +343,29 @@ module internal MirRenumbering =
             |> Seq.filter (fun key -> not (key.StartsWith(DenseParity.relationPrefix, StringComparison.Ordinal)))
             |> Seq.toList
             |> select
-            |> List.map (fun path ->
-                $"t3-7/{path}",
-                PrimitiveParity.caseSession "t45-dense" path (fun session ->
-                    let admission =
-                        match session.InstantiatedMir() with
-                        | Ok _ -> box "ok"
-                        | Error problems -> box (PrimitiveParity.failureText problems)
+            |> List.collect (fun path ->
+                pinned $"t3-7/{path}" (fun () ->
+                    PrimitiveParity.caseSession "t45-dense" path (fun session ->
+                        let admission =
+                            match session.InstantiatedMir() with
+                            | Ok _ -> box "ok"
+                            | Error problems -> box (PrimitiveParity.failureText problems)
 
-                    let conflicts =
-                        match session.MirGeneric() with
-                        | Ok body ->
-                            let mutable work = 0L
-                            // The build's SemanticGeneric rejections (EXPLAIN-BORROW-QUERY-001).
-                            let conflicts =
-                                Pipeline.semanticGenericRejectionsWithWork
-                                    Production
-                                    (MirWork.unmetered (fun () -> work <- work + 1L) ignore)
-                                    body
+                        let conflicts =
+                            match session.MirGeneric() with
+                            | Ok body ->
+                                let mutable work = 0L
+                                // The build's SemanticGeneric rejections (EXPLAIN-BORROW-QUERY-001).
+                                let conflicts =
+                                    Pipeline.semanticGenericRejectionsWithWork
+                                        Production
+                                        (MirWork.unmetered (fun () -> work <- work + 1L) ignore)
+                                        body
 
-                            box (box conflicts, box work)
-                        | Error problems -> box (PrimitiveParity.failureText problems)
+                                box (box conflicts, box work)
+                            | Error problems -> box (PrimitiveParity.failureText problems)
 
-                    hash (box (admission, conflicts))))
+                        hash (box (admission, conflicts)))))
 
         match group with
         | "t1-4"
@@ -371,6 +387,9 @@ module internal MirRenumberingParity =
 
         let actual =
             MirRenumbering.rows group partition partitions MaterializationParityTests.Sources
+
+        for row, form in actual do
+            ParityRender.write "t4-5" row form.Decided form.Rendered
 
         // The t3-7 rows hash the build's SemanticGeneric rejections, explain borrow's one producer
         // (EXPLAIN-BORROW-QUERY-001, ruling BP-R128); they alone are re-captured, by

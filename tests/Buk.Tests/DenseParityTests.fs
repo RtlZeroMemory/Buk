@@ -20,6 +20,7 @@
 // re-captured it once (FP1, R90): DS1's canonical error and conflict order moved 7 corpus rows
 // and 88 relation rows, T4.5's renumbering the conflicts' locals; the relation rows are recomputed
 // with their errors in a fixed order against t4-4.json (captured at the parent 68061041).
+// BUK_PARITY_RENDER=<directory> also writes each pinned row's hashed text there (ParityRender, BP-R258).
 // BUK_PERF_PARITY_CAPTURE=1 rewrites the golden from a fresh selection; run it only at the parent
 // commit, or at integration under that recorded delta. The golden was verified unchanged at the
 // sprint base efbff990.
@@ -74,8 +75,8 @@ module internal DenseParity =
     let private hash (text: string) =
         Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes text)).ToLowerInvariant()
 
-    /// The decided facts of one case, hashed.
-    let caseHash path =
+    /// The decided facts of one case as the text its hash covers.
+    let caseText path =
         PrimitiveParity.caseSession "dense-parity" path (fun session ->
             let admission =
                 match session.InstantiatedMir() with
@@ -96,7 +97,14 @@ module internal DenseParity =
                     sprintf "%A\nwork=%d" conflicts work
                 | Error problems -> PrimitiveParity.failureText problems
 
-            hash (admission + "\n--\n" + conflicts))
+            admission + "\n--\n" + conflicts)
+
+    /// The decided facts of one case, hashed (and rendered under BUK_PARITY_RENDER, BP-R258).
+    let caseHash path =
+        let text = caseText path
+        let value = hash text
+        ParityRender.write "t3-7" path value text
+        value
 
     /// One seeded relation input: a random point graph (with edges to unknown points),
     /// loans of every kind, uses, kills, reservations, accesses and shared claims.
@@ -455,6 +463,14 @@ type DenseParityTests() =
 
         Assert.Equal(100, corpus.Length)
         Assert.Equal<string list>([ for seed in 1..100 -> $"{DenseParity.relationPrefix}{seed}" ], relations)
+
+        // BUK_PARITY_RENDER (BP-R258) renders every pinned row before the first mismatch stops the loop.
+        if ParityRender.enabled () then
+            for path in corpus do
+                try
+                    DenseParity.caseHash path |> ignore
+                with :? FileNotFoundException ->
+                    ParityRender.missing "t3-7" path
 
         for path in corpus do
             let hash = DenseParity.caseHash path

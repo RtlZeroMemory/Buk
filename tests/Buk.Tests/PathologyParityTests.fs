@@ -15,7 +15,8 @@
 // T4.11(d) changes how often two borrow walks run, never what they decide: every first
 // problem, witness, diagnostic text and work charge must equal the parent commit's.
 // BUK_PERF_PARITY_CAPTURE=1 rewrites the golden from a fresh selection; it was captured at the
-// sprint base 68061041 (the parent of T4.11(d)).
+// sprint base 68061041 (the parent of T4.11(d)). BUK_PARITY_RENDER=<directory> also writes each
+// row's hashed text there (ParityRender, BP-R258; corpus rows through DenseParity.caseHash).
 namespace Buk.Tests
 
 open System
@@ -166,8 +167,8 @@ module internal PathologyParity =
         | None -> failwith "the large-stack thread ended without a result"
 
     /// A generated source's Instantiated admission result and SemanticGeneric borrow conflicts
-    /// with their charged work, hashed.
-    let generatedHash (source: string) =
+    /// with their charged work, as the text its hash covers.
+    let generatedText (source: string) =
         onLargeStack (fun () ->
             let bound = Helpers.bind source |> Helpers.get
             let builtins = Helpers.builtins bound.Module.Context
@@ -189,11 +190,11 @@ module internal PathologyParity =
                     (MirWork.unmetered (fun () -> work <- work + 1L) ignore)
                     lowered
 
-            hash (admission + "\n--\n" + sprintf "%A\nwork=%d" conflicts work))
+            admission + "\n--\n" + sprintf "%A\nwork=%d" conflicts work)
 
     /// The generic operand snapshot of CheckedArithmeticSemanticTests forged into a cyclic
-    /// temporary (0), a call (1) and a declaration (2): the admission's problem text, hashed.
-    let forgedSnapshotHash malformed =
+    /// temporary (0), a call (1) and a declaration (2): the admission's problem text.
+    let forgedSnapshotText malformed =
         let context = Helpers.semanticContext ()
         let builtins = Helpers.builtins context
 
@@ -246,15 +247,21 @@ module internal PathologyParity =
                                                         | other -> other) }) } }) }
 
         match Pipeline.tryAdmitSemanticGenericUnchecked forge verified with
-        | Ok _ -> hash "ok"
-        | Error problem -> hash problem
+        | Ok _ -> "ok"
+        | Error problem -> problem
 
     let forged = [ for malformed in 0..2 -> $"forged/snapshot-{malformed}", malformed ]
 
+    /// One row's hash; a generated or forged row is also rendered under BUK_PARITY_RENDER (BP-R258).
     let caseHash (key: string) =
+        let rendered text =
+            let value = hash text
+            ParityRender.write "t4-11d" key value text
+            value
+
         match generated |> List.tryFind (fst >> (=) key), forged |> List.tryFind (fst >> (=) key) with
-        | Some(_, source), _ -> generatedHash source
-        | None, Some(_, malformed) -> forgedSnapshotHash malformed
+        | Some(_, source), _ -> rendered (generatedText source)
+        | None, Some(_, malformed) -> rendered (forgedSnapshotText malformed)
         | None, None -> DenseParity.caseHash key
 
 [<Trait("Slice", "mir")>]
@@ -281,7 +288,16 @@ type PathologyParityTests() =
 
         let differing =
             [ for entry in golden do
-                  let hash = PathologyParity.caseHash entry.Key
+                  let hash =
+                      if ParityRender.enabled () then
+                          // BP-R258: render every row, also past a pinned file that no longer exists.
+                          try
+                              PathologyParity.caseHash entry.Key
+                          with :? FileNotFoundException ->
+                              ParityRender.missing "t4-11d" entry.Key
+                              "missing"
+                      else
+                          PathologyParity.caseHash entry.Key
 
                   if hash <> entry.Value then
                       $"{entry.Key}: {hash} differs from golden {entry.Value}" ]
