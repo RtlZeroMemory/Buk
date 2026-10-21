@@ -3312,6 +3312,37 @@ module internal MirRelationInference =
             function'
             blocks
 
+    /// Decision FR1: the facts of one body's failure payload, read at its fail exits as a
+    /// result-shaped value of its failure type, unfiltered: what a stated failure contract
+    /// is checked against (BorrowExports) and what inference publishes from.
+    let internal inferFailureFactsWithCatalogAndOwnerBacking
+        (checkWork: unit -> unit)
+        (catalog: RelationInferenceCatalog)
+        builtins
+        typeDefinitions
+        fixedArrays
+        resolveCall
+        resolveOwnerBacking
+        recovery
+        (function': MirFunction)
+        =
+        let blocks =
+            function'.Blocks |> mapWithWork checkWork (fun block -> block.Id, block)
+
+        inferFrom
+            checkWork
+            catalog
+            builtins
+            typeDefinitions
+            fixedArrays
+            resolveCall
+            resolveOwnerBacking
+            recovery
+            false
+            FailureExit
+            function'
+            blocks
+
     /// Decision FR1: the failure facts of one body, read at its fail exits as a
     /// result-shaped value of its failure type and wrapped as FailureRelation. An owned
     /// payload states no fact (the default), so an empty list. None when the failure type
@@ -3331,11 +3362,8 @@ module internal MirRelationInference =
         =
         match function'.FailureType with
         | Some failureType ->
-            let blocks =
-                function'.Blocks |> mapWithWork checkWork (fun block -> block.Id, block)
-
             match
-                inferFrom
+                inferFailureFactsWithCatalogAndOwnerBacking
                     checkWork
                     catalog
                     builtins
@@ -3344,10 +3372,7 @@ module internal MirRelationInference =
                     resolveCall
                     resolveOwnerBacking
                     recovery
-                    false
-                    FailureExit
                     function'
-                    blocks
             with
             | Ok(Some facts) ->
                 // Only the borrow facts: a payload path that holds a view (a borrow, an exclusive

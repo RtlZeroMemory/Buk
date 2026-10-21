@@ -1,0 +1,22 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM358 @ 8:149
+// rev-residuals-1 P1-1 (heap form): with the stated failure source unchecked, Mk returned a view of its freed local
+// List (oracle exit 221, poison). The fail outside the stated failure source t is now SEM358.
+module Main;
+func First(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Fl(s: Span[u8], t: Span[u8]): Span[u8] fails Span[u8] [borrows(result, t), backed_by(result, t), borrows(failure, t), backed_by(failure, t)] { fail s; }
+func Mk(t: Span[u8], in storage: Allocator): Span[u8]
+{
+    var l = List[u8].Create(4) catch { _ => trap, };
+    l.AddReserved(42);
+    return Fl(l.AsSpan(), t) catch { s => s, };
+}
+export func Main(in storage: Allocator): i32
+{
+    var b: [u8; 4] = [7; 4];
+    let kept = Mk(b.AsSpan());
+    var l2 = List[u8].Create(4) catch { _ => trap, };
+    l2.AddReserved(1);
+    return i32.From(First(kept));
+}

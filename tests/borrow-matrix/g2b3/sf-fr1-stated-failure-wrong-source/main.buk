@@ -1,0 +1,16 @@
+// deps: Std.Kernel
+// expect-stage: producer
+// expect-verdict: reject SEM358
+// FR1 source-free (rev-residuals-1 P1-1): the library states failure source t but fails with s, so it
+// cannot be published (SEM358 at its fail, producer stage); before the fix the same function compiled.
+module Main;
+import Lib.{Look, First};
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var b: [u8; 4] = [7; 4];
+    var kept = b.AsSpan();
+    let w = Look(a.AsSpan(), b.AsSpan()) catch { s => { kept = s; 0 }, };
+    a[0] = 2;
+    return i32.From(First(kept)) + w;
+}

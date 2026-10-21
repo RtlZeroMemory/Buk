@@ -8,7 +8,7 @@ export func Fail(take s: MutableSpan[u8]): MutableSpan[u8] fails MutableSpan[u8]
 }
 
 // A stated failure borrow of a Look input.
-export func Look(s: Span[u8]): i32 fails Span[u8] [borrows(failure, s)]
+export func Look(s: Span[u8]): i32 fails Span[u8] [borrows(failure, s), backed_by(failure, s)]
 {
     fail s;
 }

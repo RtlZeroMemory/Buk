@@ -1,0 +1,17 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// Valid twin of fail/relations/fr1-stated-failure-second-exit-wrong-source: both fail sources are stated.
+module Main;
+func First(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Fl(s: Span[u8], t: Span[u8], k: bool): i32 fails Span[u8] [borrows(failure, s), backed_by(failure, s), borrows(failure, t), backed_by(failure, t)] { if k { fail t; } fail s; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var b: [u8; 4] = [7; 4];
+    var kept = b.AsSpan();
+    let r = Fl(a.AsSpan(), b.AsSpan(), false) catch { s => { kept = s; 0 },  };
+    let v = i32.From(First(kept)) + r;
+    a[0] = 1;
+    return v;
+}

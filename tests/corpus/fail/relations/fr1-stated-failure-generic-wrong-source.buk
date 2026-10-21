@@ -1,0 +1,17 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM358 @ 8:89
+// rev-residuals-1 P1-1 sibling (generic template): the stated failure source y is not the payload x the body
+// fails with, so the fail is SEM358 (it was accepted, and the caught view outlived the write of a).
+module Main;
+func First(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Fg[T](take x: T, y: T): i32 fails T [borrows(failure, y), backed_by(failure, y)] { fail x; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var b: [u8; 4] = [7; 4];
+    var kept = b.AsSpan();
+    let r = Fg[Span[u8]](take a.AsSpan(), b.AsSpan()) catch { s => { kept = s; 0 }, };
+    a[0] = 1;
+    return i32.From(First(kept)) + r;
+}

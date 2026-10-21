@@ -183,7 +183,7 @@
     },
     {
       "path": "language/borrowing.md",
-      "sha256": "b813075887670ac9828aa34025f048fe13a014ca2710f2430df4e3fe440bb68d"
+      "sha256": "05c4f58ee4b9bfd3ae71512f952b58061fb37a96ac07b78a3c87cc783a1446db"
     },
     {
       "path": "language/ownership.md",
@@ -215,7 +215,7 @@
     },
     {
       "path": "tests/Buk.Tests/DenseParityTests.fs",
-      "sha256": "8aa147ad1f0bc3b523a087f1847f57e1296816b9d877a0bdc2d2628ef578de98"
+      "sha256": "09af66d2a53bac2326f07800ef1dc3afa480ba92fd2961c8486962d121067a99"
     },
     {
       "path": "tests/Buk.Tests/BorrowBaselineProductionTests.fs",
@@ -6663,8 +6663,8 @@
       "path": "tests/Buk.Tests/DenseParityTests.fs",
       "method": "Buk.Tests.DenseParityTests.baseline seeded inputs cover every live field with semantic sensitivity",
       "variant": "seeds=1..100/mutations=19",
-      "inputSha256": "8aa147ad1f0bc3b523a087f1847f57e1296816b9d877a0bdc2d2628ef578de98",
-      "sourceSha256": "8aa147ad1f0bc3b523a087f1847f57e1296816b9d877a0bdc2d2628ef578de98",
+      "inputSha256": "09af66d2a53bac2326f07800ef1dc3afa480ba92fd2961c8486962d121067a99",
+      "sourceSha256": "09af66d2a53bac2326f07800ef1dc3afa480ba92fd2961c8486962d121067a99",
       "header": {
         "method": "Buk.Tests.DenseParityTests.baseline seeded inputs cover every live field with semantic sensitivity",
         "variant": "seeds=1..100/mutations=19",
@@ -27397,7 +27397,7 @@
       "kind": "source-path",
       "path": "tests/borrow-matrix/g2b3/sf-fr1-failure-transfer",
       "variant": "retained",
-      "inputSha256": "64605fa5fec19988f47a95691667356945fed91c8f0be6fa21c2cd68c07e0bf2",
+      "inputSha256": "43bf4f3f68764b58a9e619e0658a536c50734a9d10b07462a9f3b63f076a5ae2",
       "sourceSha256": "42456ef8389f0cf9e1737aebbbfc855f0f8271674fe7b71955fe85a4a6556d2f",
       "header": {
         "stage": null,
@@ -27428,7 +27428,7 @@
       "kind": "source-path",
       "path": "tests/borrow-matrix/g2b3/sf-fr1-failure-transfer-valid",
       "variant": "retained",
-      "inputSha256": "291a6f46b2a0491150d7603abd278fdc68b7d8f5be8ae61afc53d16d41fffd95",
+      "inputSha256": "d845e32c3d812cc52356f9c6b0410af6126e310d0c3b227728f18ca7eb2307a6",
       "sourceSha256": "93d935e217aee1e87929cf8a939f0ffae81df1628bbb7589bd4f6d87ebb05ce3",
       "header": {
         "stage": null,
@@ -27505,8 +27505,8 @@
       "kind": "file",
       "path": "tests/corpus/run/relations/fr1-stated-failure-borrow-valid.buk",
       "variant": "retained",
-      "inputSha256": "ce849597817cc49e72eec0550eac5e3714c276a9230a1e5b2bf45df3aaf4b5b3",
-      "sourceSha256": "1cc98f11c4ab731103ac27f3a104a0993b75f9899f1607da36f74dc42585ccc6",
+      "inputSha256": "e01f0855005a35e4195c21a91f5a244a952716eb5369466c33c70b2c29c7f195",
+      "sourceSha256": "eb549c36cb88cd14397d998167311953729c4aa51642c906f8eac2199195e6b0",
       "header": {
         "stage": null,
         "deps": [
@@ -28171,6 +28171,435 @@
         "problems": []
       },
       "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path tests/corpus/run/borrow-closeout/shared-retain-claim-past-receiver.buk -Output .buk/borrow-baseline-001/replay",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/borrow-matrix/g2b3/sf-fr1-stated-failure-write",
+      "kind": "source-path",
+      "path": "tests/borrow-matrix/g2b3/sf-fr1-stated-failure-write",
+      "variant": "retained",
+      "inputSha256": "8a4ad4c14dc03db3effe97cc75b32c0da4b405729335062b3bb1c72998cc401d",
+      "sourceSha256": "f83b6b04e1643d1c10f68ce7e5495b98c655f2f43ec00917955479e5819a5432",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": {
+          "kind": "verdict",
+          "reject": [
+            "SEM202"
+          ],
+          "accept": null,
+          "reason": null
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path tests/borrow-matrix/g2b3/sf-fr1-stated-failure-write -Output .buk/residuals-census/replay",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/relations/fr1-stated-failure-wrong-source-heap.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/relations/fr1-stated-failure-wrong-source-heap.buk",
+      "variant": "retained",
+      "inputSha256": "f039ca365b39889078ef3f2eadaff64b3a656112438e529579305940847edf06",
+      "sourceSha256": "36ade67fa288e8decff63f619f0e63d3e8d9a28323568e253b9dca92c103ee32",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~fr1-stated-failure-wrong-sourc\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/relations/fr1-stated-failure-wrong-source.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/relations/fr1-stated-failure-wrong-source.buk",
+      "variant": "retained",
+      "inputSha256": "57bcd0edd0e4dcb497b7c2d3387d5886bdfa096fe0ac86324624b4c28f66da86",
+      "sourceSha256": "78ed0576e9e5dfbb70b5c5b74dca01221fd2d0dda3f4c6b090bfc053831eb861",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~fr1-stated-failure-wrong-sourc\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/relations/fr1-try-propagated-kept-write.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/relations/fr1-try-propagated-kept-write.buk",
+      "variant": "retained",
+      "inputSha256": "698fc4d28f380250bbff7112111ecd8016404659e00e09525f048a406994ca1b",
+      "sourceSha256": "367efc167b437182cd14a1bc4a54e3418342edafd6c1a091a09e56231ed31fc0",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~fr1-try-propagated-kept-write\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/relations/fr1-stated-failure-heap-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/relations/fr1-stated-failure-heap-valid.buk",
+      "variant": "retained",
+      "inputSha256": "3158bf09851ddec241db98b2fc6841b54f0d4d1999c6e00d82ce7517ae6058d9",
+      "sourceSha256": "5634840b8a788fa3e524271487ca45ca6b9f6fc9dd6d1f70ca524bc2f40196f1",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~fr1-stated-failure-heap-valid\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/relations/fr1-try-propagated-struct-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/relations/fr1-try-propagated-struct-valid.buk",
+      "variant": "retained",
+      "inputSha256": "9a25cf57e185e2a825f2f3e7d8d848fcf2aa6b7e0c11b37361426f38bca3c5f6",
+      "sourceSha256": "a10c3c386db2804927ca5c1eb9f2038127820f379d30e7694cc87c756e9ce2c8",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~fr1-try-propagated-struct-vali\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/relations/fr1-try-propagated-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/relations/fr1-try-propagated-valid.buk",
+      "variant": "retained",
+      "inputSha256": "3e5d68aec1449dd3f06ed0e4f7016edf0149411d1839e9ed94b2323d6ef18170",
+      "sourceSha256": "27f05f1c6c31a501e22b830ee86ad22ba992eef03f0f680bcb096902456e6506",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~fr1-try-propagated-valid\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/borrow-matrix/g2b3/sf-fr1-stated-failure-try-wrong-source",
+      "kind": "source-path",
+      "path": "tests/borrow-matrix/g2b3/sf-fr1-stated-failure-try-wrong-source",
+      "variant": "retained",
+      "inputSha256": "7a9034550a59ff71ee6c3dc7667e2b3d9bcc74add115015ad9c8bb43792ef153",
+      "sourceSha256": "684f8165d0c11b8dcbacbdde8946709c12c0f22bb3c2498d77992b7ce85819f1",
+      "header": {
+        "stage": "producer",
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": {
+          "kind": "verdict",
+          "reject": [
+            "SEM358"
+          ],
+          "accept": null,
+          "reason": null
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path tests/borrow-matrix/g2b3/sf-fr1-stated-failure-try-wrong-source -Output .buk/residuals-census/replay",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/borrow-matrix/g2b3/sf-fr1-stated-failure-wrong-source",
+      "kind": "source-path",
+      "path": "tests/borrow-matrix/g2b3/sf-fr1-stated-failure-wrong-source",
+      "variant": "retained",
+      "inputSha256": "fd342c36795934301546e69ed3dd5cc65e785d6b4586017a22ccc7cf613ecdfd",
+      "sourceSha256": "40dcf1c78a161634295f891794b2f3726daff3aba569359869d9f710622e5d6b",
+      "header": {
+        "stage": "producer",
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": {
+          "kind": "verdict",
+          "reject": [
+            "SEM358"
+          ],
+          "accept": null,
+          "reason": null
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path tests/borrow-matrix/g2b3/sf-fr1-stated-failure-wrong-source -Output .buk/residuals-census/replay",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/relations/fr1-stated-failure-generic-wrong-source.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/relations/fr1-stated-failure-generic-wrong-source.buk",
+      "variant": "retained",
+      "inputSha256": "ae99cd8ccfbaec589ff68ac4db902819fd3173da89de5e47979fa5ece916a4f3",
+      "sourceSha256": "c666bf11e43f1ad955f2a63cdc9fb8cda4d48e542fa23f2b758cc0ea1fc105b6",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~fr1-stated-failure-generic-wro\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/relations/fr1-stated-failure-member-wrong-source.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/relations/fr1-stated-failure-member-wrong-source.buk",
+      "variant": "retained",
+      "inputSha256": "e5f6bfa74cc999d172ba9a3399a4b884d70d2c3e707907828f7c0607fa96d4d4",
+      "sourceSha256": "f366dec7791d61581f57699095a63050ee6510ec8dac311b5b7e62bfc62c8d1a",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~fr1-stated-failure-member-wron\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/relations/fr1-stated-failure-second-exit-wrong-source.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/relations/fr1-stated-failure-second-exit-wrong-source.buk",
+      "variant": "retained",
+      "inputSha256": "fb0733b2e287984801edb2f29687e1c24fe4c80f0384db0fb4e8a1bed7ed462c",
+      "sourceSha256": "1fcb346f526e3f227b28a3a025a4cdeac04edd39ded3586063e548ee9f4efc00",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~fr1-stated-failure-second-exit\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/relations/fr1-stated-failure-set-wrong-source.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/relations/fr1-stated-failure-set-wrong-source.buk",
+      "variant": "retained",
+      "inputSha256": "5ac4f751681b71136812a497ba6af6f2f106f1003d351819cf83d56bc4ae8463",
+      "sourceSha256": "cb5b5b8f48a6a662e2733f10800e4284586c11acf58c5b927ec13115dfdbe957",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~fr1-stated-failure-set-wrong-s\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/relations/fr1-stated-failure-try-wrong-source.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/relations/fr1-stated-failure-try-wrong-source.buk",
+      "variant": "retained",
+      "inputSha256": "56e6a7728e068b050baf3130edeaed6d5d6d795c09312009b2be97d35cb41686",
+      "sourceSha256": "ef7c473eac422fa057156c413e981bced6471350c2c0b31b65e19a6cc01fef83",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~fr1-stated-failure-try-wrong-s\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/relations/fr1-stated-failure-set-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/relations/fr1-stated-failure-set-valid.buk",
+      "variant": "retained",
+      "inputSha256": "f289998cad28eb618fe22b227f2cdc8ee8cc757dea84a467ef2dda36ad1b92cf",
+      "sourceSha256": "2fc2ed27282b18a7b0635cd90bc4ddd7c17e3f3ce82f1544e341efb67f176166",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~fr1-stated-failure-set-valid\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/relations/fr1-stated-failure-try-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/relations/fr1-stated-failure-try-valid.buk",
+      "variant": "retained",
+      "inputSha256": "7e577e90905c54bd908376d0da4c81091372cc71374bfcb8c34ba30335c614a2",
+      "sourceSha256": "b7cd706b55d769cc8b5cb84c952e50fe052bbbb7ced0f4563a5013cda88b2f50",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~fr1-stated-failure-try-valid\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/relations/fr1-stated-failure-two-exits-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/relations/fr1-stated-failure-two-exits-valid.buk",
+      "variant": "retained",
+      "inputSha256": "d9dd94da48980f1f643417948469bc54119f9162e0095dfe7b324c33d9461467",
+      "sourceSha256": "b871db56461ed3bbf29b4f83431d3e8ee99177601e57e27d3cb5a80a874fe92f",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~fr1-stated-failure-two-exits-v\"",
       "route": "source",
       "execution": null
     }
@@ -44091,7 +44520,13 @@
         "tests/corpus/run/memory-safety/g4b2d-guard-consumer-failure-token-lent.buk",
         "tests/borrow-matrix/g4b2d-guards/consumer-failure-token-lent.buk",
         "tests/corpus/run/memory-safety/carried-loan-std-stringmap-add-failure-payload.buk",
-        "tests/corpus/run/memory-safety/fr1-generic-failure-payload-kept-valid.buk"
+        "tests/corpus/run/memory-safety/fr1-generic-failure-payload-kept-valid.buk",
+        "tests/corpus/run/relations/fr1-stated-failure-heap-valid.buk",
+        "tests/corpus/run/relations/fr1-try-propagated-valid.buk",
+        "tests/corpus/run/relations/fr1-try-propagated-struct-valid.buk",
+        "tests/corpus/run/relations/fr1-stated-failure-try-valid.buk",
+        "tests/corpus/run/relations/fr1-stated-failure-set-valid.buk",
+        "tests/corpus/run/relations/fr1-stated-failure-two-exits-valid.buk"
       ],
       "historicalPins": [],
       "contractArgument": null,
@@ -44149,6 +44584,72 @@
           "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
           "distinction": "StringMap.Add's caught rejected view is kept past its source array's block (SEM202)",
           "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/relations/fr1-stated-failure-wrong-source.buk",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+          "distinction": "a fail outside the stated failure source (SEM358 at the fail)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/relations/fr1-stated-failure-wrong-source-heap.buk",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+          "distinction": "the heap form: a caught view of a freed local List, formerly accepted (oracle 221), now SEM358",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/relations/fr1-try-propagated-kept-write.buk",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+          "distinction": "a payload propagated by try is kept past a write of its array (SEM202)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/borrow-matrix/g2b3/sf-fr1-stated-failure-write",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+          "distinction": "source-free: the imported stated failure contract keeps the array loaned (SEM202)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/relations/fr1-stated-failure-generic-wrong-source.buk",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+          "distinction": "a generic template fails outside its stated failure source (SEM358)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/relations/fr1-stated-failure-try-wrong-source.buk",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+          "distinction": "a try propagates a payload outside the stated failure source (SEM358)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/relations/fr1-stated-failure-set-wrong-source.buk",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+          "distinction": "a failure-set member fails outside the stated failure source (SEM358)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/relations/fr1-stated-failure-second-exit-wrong-source.buk",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+          "distinction": "the second of two fail exits lies outside the stated source (SEM358)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/relations/fr1-stated-failure-member-wrong-source.buk",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+          "distinction": "a member function fails outside its stated failure source (SEM358)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/borrow-matrix/g2b3/sf-fr1-stated-failure-wrong-source",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+          "distinction": "source-free: a library failing outside its stated failure source is not published (SEM358, producer)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/borrow-matrix/g2b3/sf-fr1-stated-failure-try-wrong-source",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+          "distinction": "source-free: a library try-propagating outside its stated failure source is not published (SEM358, producer)",
+          "reviewed": false
         }
       ],
       "partition": "programme-owned",
@@ -44157,7 +44658,7 @@
         "verdict": "NEW",
         "reason": "Decision FR1 (ratified, BP-R184): the typed failure payload is the second exit value with its own relation facts (FailureRelation of an Owned, SharedBorrow, ExclusiveBorrow or BackedBy atom). Bodies infer them at their fail exits (MirRelationInference FailureExit), stated contracts spell `failure`, the export check authenticates each fail exit against them (BorrowExports), and a caller reads them for an invoke failure value (BorrowCalls.resolvedCall, BorrowRecovery.resultCall), which then carries the argument loans. The cell runs 42 natively and in an oracle build in both library modes; unsafe twins stay rejected. Flipped pins: tests/borrow-matrix/g2b3/fr03-c04-p51-stringmap-failure-payload.buk. Record: roadmap/assessments/borrow-precision-001/members/residuals.md. Earlier reason: Historical provenance is not a newly diagnosed case; re-derive applicable contract and owner before census adjudication.",
         "trigger": "BORROW-PRECISION-001 RESIDUALS (Sprint 4), decision CRS1",
-        "stdImpact": "failure payloads that carry a borrow of an argument, for example a parse error holding an input view"
+        "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
@@ -44209,7 +44710,13 @@
         "tests/corpus/run/memory-safety/g4b2d-guard-consumer-failure-token-lent.buk",
         "tests/borrow-matrix/g4b2d-guards/consumer-failure-token-lent.buk",
         "tests/corpus/run/memory-safety/carried-loan-std-stringmap-add-failure-payload.buk",
-        "tests/corpus/run/memory-safety/fr1-generic-failure-payload-kept-valid.buk"
+        "tests/corpus/run/memory-safety/fr1-generic-failure-payload-kept-valid.buk",
+        "tests/corpus/run/relations/fr1-stated-failure-heap-valid.buk",
+        "tests/corpus/run/relations/fr1-try-propagated-valid.buk",
+        "tests/corpus/run/relations/fr1-try-propagated-struct-valid.buk",
+        "tests/corpus/run/relations/fr1-stated-failure-try-valid.buk",
+        "tests/corpus/run/relations/fr1-stated-failure-set-valid.buk",
+        "tests/corpus/run/relations/fr1-stated-failure-two-exits-valid.buk"
       ],
       "historicalPins": [],
       "contractArgument": null,
@@ -44267,6 +44774,72 @@
           "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
           "distinction": "StringMap.Add's caught rejected view is kept past its source array's block (SEM202)",
           "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/relations/fr1-stated-failure-wrong-source.buk",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+          "distinction": "a fail outside the stated failure source (SEM358 at the fail)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/relations/fr1-stated-failure-wrong-source-heap.buk",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+          "distinction": "the heap form: a caught view of a freed local List, formerly accepted (oracle 221), now SEM358",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/relations/fr1-try-propagated-kept-write.buk",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+          "distinction": "a payload propagated by try is kept past a write of its array (SEM202)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/borrow-matrix/g2b3/sf-fr1-stated-failure-write",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+          "distinction": "source-free: the imported stated failure contract keeps the array loaned (SEM202)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/relations/fr1-stated-failure-generic-wrong-source.buk",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+          "distinction": "a generic template fails outside its stated failure source (SEM358)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/relations/fr1-stated-failure-try-wrong-source.buk",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+          "distinction": "a try propagates a payload outside the stated failure source (SEM358)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/relations/fr1-stated-failure-set-wrong-source.buk",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+          "distinction": "a failure-set member fails outside the stated failure source (SEM358)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/relations/fr1-stated-failure-second-exit-wrong-source.buk",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+          "distinction": "the second of two fail exits lies outside the stated source (SEM358)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/relations/fr1-stated-failure-member-wrong-source.buk",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+          "distinction": "a member function fails outside its stated failure source (SEM358)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/borrow-matrix/g2b3/sf-fr1-stated-failure-wrong-source",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+          "distinction": "source-free: a library failing outside its stated failure source is not published (SEM358, producer)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/borrow-matrix/g2b3/sf-fr1-stated-failure-try-wrong-source",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+          "distinction": "source-free: a library try-propagating outside its stated failure source is not published (SEM358, producer)",
+          "reviewed": false
         }
       ],
       "partition": "programme-owned",
@@ -44275,7 +44848,7 @@
         "verdict": "NEW",
         "reason": "Decision FR1 (ratified, BP-R184): the typed failure payload is the second exit value with its own relation facts (FailureRelation of an Owned, SharedBorrow, ExclusiveBorrow or BackedBy atom). Bodies infer them at their fail exits (MirRelationInference FailureExit), stated contracts spell `failure`, the export check authenticates each fail exit against them (BorrowExports), and a caller reads them for an invoke failure value (BorrowCalls.resolvedCall, BorrowRecovery.resultCall), which then carries the argument loans. The cell runs 42 natively and in an oracle build in both library modes; unsafe twins stay rejected. Flipped pins: tests/borrow-matrix/g2b3/fr03-failure-payload-take.buk. Record: roadmap/assessments/borrow-precision-001/members/residuals.md. Earlier reason: Historical provenance is not a newly diagnosed case; re-derive applicable contract and owner before census adjudication.",
         "trigger": "BORROW-PRECISION-001 RESIDUALS (Sprint 4), decision CRS1",
-        "stdImpact": "failure payloads that carry a borrow of an argument, for example a parse error holding an input view"
+        "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
@@ -59059,7 +59632,13 @@
         "tests/corpus/run/memory-safety/g4b2d-guard-consumer-failure-token-lent.buk",
         "tests/borrow-matrix/g4b2d-guards/consumer-failure-token-lent.buk",
         "tests/corpus/run/memory-safety/carried-loan-std-stringmap-add-failure-payload.buk",
-        "tests/corpus/run/memory-safety/fr1-generic-failure-payload-kept-valid.buk"
+        "tests/corpus/run/memory-safety/fr1-generic-failure-payload-kept-valid.buk",
+        "tests/corpus/run/relations/fr1-stated-failure-heap-valid.buk",
+        "tests/corpus/run/relations/fr1-try-propagated-valid.buk",
+        "tests/corpus/run/relations/fr1-try-propagated-struct-valid.buk",
+        "tests/corpus/run/relations/fr1-stated-failure-try-valid.buk",
+        "tests/corpus/run/relations/fr1-stated-failure-set-valid.buk",
+        "tests/corpus/run/relations/fr1-stated-failure-two-exits-valid.buk"
       ],
       "historicalPins": [],
       "contractArgument": null,
@@ -59117,6 +59696,72 @@
           "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
           "distinction": "StringMap.Add's caught rejected view is kept past its source array's block (SEM202)",
           "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/relations/fr1-stated-failure-wrong-source.buk",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+          "distinction": "a fail outside the stated failure source (SEM358 at the fail)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/relations/fr1-stated-failure-wrong-source-heap.buk",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+          "distinction": "the heap form: a caught view of a freed local List, formerly accepted (oracle 221), now SEM358",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/relations/fr1-try-propagated-kept-write.buk",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+          "distinction": "a payload propagated by try is kept past a write of its array (SEM202)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/borrow-matrix/g2b3/sf-fr1-stated-failure-write",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+          "distinction": "source-free: the imported stated failure contract keeps the array loaned (SEM202)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/relations/fr1-stated-failure-generic-wrong-source.buk",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+          "distinction": "a generic template fails outside its stated failure source (SEM358)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/relations/fr1-stated-failure-try-wrong-source.buk",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+          "distinction": "a try propagates a payload outside the stated failure source (SEM358)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/relations/fr1-stated-failure-set-wrong-source.buk",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+          "distinction": "a failure-set member fails outside the stated failure source (SEM358)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/relations/fr1-stated-failure-second-exit-wrong-source.buk",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+          "distinction": "the second of two fail exits lies outside the stated source (SEM358)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/relations/fr1-stated-failure-member-wrong-source.buk",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+          "distinction": "a member function fails outside its stated failure source (SEM358)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/borrow-matrix/g2b3/sf-fr1-stated-failure-wrong-source",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+          "distinction": "source-free: a library failing outside its stated failure source is not published (SEM358, producer)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/borrow-matrix/g2b3/sf-fr1-stated-failure-try-wrong-source",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+          "distinction": "source-free: a library try-propagating outside its stated failure source is not published (SEM358, producer)",
+          "reviewed": false
         }
       ],
       "partition": "programme-owned",
@@ -59125,7 +59770,7 @@
         "verdict": "NEW",
         "reason": "Decision FR1 (ratified, BP-R184): the typed failure payload is the second exit value with its own relation facts (FailureRelation of an Owned, SharedBorrow, ExclusiveBorrow or BackedBy atom). Bodies infer them at their fail exits (MirRelationInference FailureExit), stated contracts spell `failure`, the export check authenticates each fail exit against them (BorrowExports), and a caller reads them for an invoke failure value (BorrowCalls.resolvedCall, BorrowRecovery.resultCall), which then carries the argument loans. The cell runs 42 natively and in an oracle build in both library modes; unsafe twins stay rejected. Flipped pins: tests/borrow-matrix/g2b3/fr03-c04-p51-stringmap-failure-payload.buk. Record: roadmap/assessments/borrow-precision-001/members/residuals.md. Earlier reason: Historical provenance is not a newly diagnosed case; re-derive applicable contract and owner before census adjudication.",
         "trigger": "BORROW-PRECISION-001 RESIDUALS (Sprint 4), decision CRS1",
-        "stdImpact": "failure payloads that carry a borrow of an argument, for example a parse error holding an input view"
+        "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
@@ -59190,7 +59835,13 @@
         "tests/corpus/run/memory-safety/g4b2d-guard-consumer-failure-token-lent.buk",
         "tests/borrow-matrix/g4b2d-guards/consumer-failure-token-lent.buk",
         "tests/corpus/run/memory-safety/carried-loan-std-stringmap-add-failure-payload.buk",
-        "tests/corpus/run/memory-safety/fr1-generic-failure-payload-kept-valid.buk"
+        "tests/corpus/run/memory-safety/fr1-generic-failure-payload-kept-valid.buk",
+        "tests/corpus/run/relations/fr1-stated-failure-heap-valid.buk",
+        "tests/corpus/run/relations/fr1-try-propagated-valid.buk",
+        "tests/corpus/run/relations/fr1-try-propagated-struct-valid.buk",
+        "tests/corpus/run/relations/fr1-stated-failure-try-valid.buk",
+        "tests/corpus/run/relations/fr1-stated-failure-set-valid.buk",
+        "tests/corpus/run/relations/fr1-stated-failure-two-exits-valid.buk"
       ],
       "historicalPins": [],
       "contractArgument": null,
@@ -59248,6 +59899,72 @@
           "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
           "distinction": "StringMap.Add's caught rejected view is kept past its source array's block (SEM202)",
           "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/relations/fr1-stated-failure-wrong-source.buk",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+          "distinction": "a fail outside the stated failure source (SEM358 at the fail)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/relations/fr1-stated-failure-wrong-source-heap.buk",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+          "distinction": "the heap form: a caught view of a freed local List, formerly accepted (oracle 221), now SEM358",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/relations/fr1-try-propagated-kept-write.buk",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+          "distinction": "a payload propagated by try is kept past a write of its array (SEM202)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/borrow-matrix/g2b3/sf-fr1-stated-failure-write",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+          "distinction": "source-free: the imported stated failure contract keeps the array loaned (SEM202)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/relations/fr1-stated-failure-generic-wrong-source.buk",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+          "distinction": "a generic template fails outside its stated failure source (SEM358)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/relations/fr1-stated-failure-try-wrong-source.buk",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+          "distinction": "a try propagates a payload outside the stated failure source (SEM358)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/relations/fr1-stated-failure-set-wrong-source.buk",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+          "distinction": "a failure-set member fails outside the stated failure source (SEM358)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/relations/fr1-stated-failure-second-exit-wrong-source.buk",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+          "distinction": "the second of two fail exits lies outside the stated source (SEM358)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/relations/fr1-stated-failure-member-wrong-source.buk",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+          "distinction": "a member function fails outside its stated failure source (SEM358)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/borrow-matrix/g2b3/sf-fr1-stated-failure-wrong-source",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+          "distinction": "source-free: a library failing outside its stated failure source is not published (SEM358, producer)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/borrow-matrix/g2b3/sf-fr1-stated-failure-try-wrong-source",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+          "distinction": "source-free: a library try-propagating outside its stated failure source is not published (SEM358, producer)",
+          "reviewed": false
         }
       ],
       "partition": "programme-owned",
@@ -59256,7 +59973,7 @@
         "verdict": "NEW",
         "reason": "Decision FR1 (ratified, BP-R184): the typed failure payload is the second exit value with its own relation facts (FailureRelation of an Owned, SharedBorrow, ExclusiveBorrow or BackedBy atom). Bodies infer them at their fail exits (MirRelationInference FailureExit), stated contracts spell `failure`, the export check authenticates each fail exit against them (BorrowExports), and a caller reads them for an invoke failure value (BorrowCalls.resolvedCall, BorrowRecovery.resultCall), which then carries the argument loans. The cell runs 42 natively and in an oracle build in both library modes; unsafe twins stay rejected. Flipped pins: tests/borrow-matrix/g2b3/fr03-failure-payload-take.buk. Record: roadmap/assessments/borrow-precision-001/members/residuals.md. Earlier reason: Historical provenance is not a newly diagnosed case; re-derive applicable contract and owner before census adjudication.",
         "trigger": "BORROW-PRECISION-001 RESIDUALS (Sprint 4), decision CRS1",
-        "stdImpact": "failure payloads that carry a borrow of an argument, for example a parse error holding an input view"
+        "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
@@ -70197,7 +70914,7 @@
   "provisionalAccounting": {
     "meaning": "Post-performance census counters, recomputed by the ledger test on every run (the block keeps its schema name). Counts are source rows, canonical cases and open links; they are not executed diagnoses. Every row stays open unless adjudicated, and open links may later converge through reviewed canonical reconciliation.",
     "sourceRows": 618,
-    "canonicalCases": 1089,
+    "canonicalCases": 1106,
     "applicableOpenSourceRows": 454,
     "linkedOpenObligationIds": 453,
     "nonCensusSourceRows": 164,
