@@ -499,11 +499,65 @@ for row_id, refs, history, contract, reason in BP_R160_ROWS:
         'historicalObservations': []})
     report.append('added row ' + row_id)
 
+
+# BP-R230 / BP-R232 (EXITS-W7): the internal-error row is repaired as a located rejection; the
+# element-backing false rejections are open under the NEW mechanism BORROW-ELEMENT-BACKING-001.
+BP_R232_PIN = 'tests/corpus/fail/borrow-core/bp-r232-var-holder-box-get-is.buk'
+BP_R232_REASON = (
+    'Repaired (BP-R232, EXITS-W7): no program of this row is an internal error any more. a1 '
+    '(bp-r117b-rev-a1-scratch-old-into-outer) and fn2-a1-change-token are located SEM329; the list-span reborrow, '
+    'exchange-bound and a1c probes run 42 natively and in oracle builds; reserve is SEM202 and scratch-escape SEM329. '
+    'The var-holder `is` form failed BorrowRecovery.forwardedSources\' weaken check: the Get receiver\'s SharedLoan on the '
+    '`is`-bound payload has only a Shared sibling while its carrier holds Exclusive and Backing loans on b.Item.Some.0, so '
+    'no sibling keeps the upstream BackingLoan. That reborrow is now reported as a located SEM351 (BorrowedResultEscape '
+    'at the reborrow, BorrowForwarding) instead of MIR061; the problem stays set, so nothing is admitted. Its acceptance '
+    'is the false-rejection row precision/is-bound-payload-reborrow-backing (BORROW-ELEMENT-BACKING-001).')
+EB_REASON = 'BP-R230: element backing EB is a new body fact; T2.12c reads the container backing'
+NEW_ROWS = [
+    ('precision/element-backing-container-upper-bound', [],
+     'BP-R230 (EXITS-W7): the core-soundness reviewer\'s s1 valid twins pv r01..r21, a02, a03, a04, c02 and nv n01..n06 '
+     '(probe sets of rev-core-s1-soundness, copied to the EXITS worktree .buk/rv/s1) are rejected (SEM329, SEM351, SEM152, '
+     'SEM356, SEM359): a Replace result or exchanged payload is read as backed by the whole container backing.',
+     EB_REASON + '. The fact and its fail-closed rules: roadmap/slices/BORROW-ELEMENT-BACKING-001.md.'),
+    ('precision/is-bound-payload-reborrow-backing', [BP_R232_PIN],
+     'BP-R232 (EXITS-W7): `if b.Item is .Some(x) { x.Get() }` on a var holder Bag { Item: Option[Box[i32]] } is a sound '
+     'program (42 under the reverted BP-R117 (b) relaxation) rejected with a located SEM351, formerly MIR061.',
+     EB_REASON + '; the is-bound payload\'s reborrow must keep the payload\'s backing as a sibling loan, which needs the '
+     'element/payload backing fact (both earlier relaxations were unsound or did not close it, REV-TOTAL-MIR P1-1).'),
+]
+existing = {row['id'] for row in census['rows']}
+for row in census['rows']:
+    if row['id'] == 'internal/list-span-box-token-call-MIR061' and row['mechanism']['reason'] != BP_R232_REASON:
+        row['mechanism']['reason'] = BP_R232_REASON
+        row['mechanism']['trigger'] = 'BORROW-CORE-001 EXITS (BP-R232)'
+        row['caseRefs'] = [BP_R232_PIN]
+        row['openGaps'] = ['integration-executed-observation']
+        report.append('repaired row internal/list-span-box-token-call-MIR061')
+for row_id, refs, history, reason in NEW_ROWS:
+    if row_id in existing:
+        continue
+    census['rows'].append({
+        'id': row_id, 'sourceKey': row_id,
+        'sourceRecord': {'sourceKey': row_id, 'sourcePath': 'roadmap/assessments/borrow-core-001/members/exits.md',
+                         'historicalDescription': history, 'historicalTree': None, 'historicalDiagnosticIds': []},
+        'censusKind': 'false-rejection', 'rowKind': 'production', 'caseRefs': refs, 'historicalPins': [],
+        'contractArgument': None, 'unsafeTwinRefs': [], 'partition': 'programme-owned',
+        'owner': 'BORROW-ELEMENT-BACKING-001',
+        'mechanism': {'verdict': 'NEW', 'reason': reason, 'trigger': 'BORROW-CORE-001 EXITS (BP-R230)', 'stdImpact': 'none'},
+        'status': 'open', 'openGaps': ['owning-mechanism-adjudication'], 'observations': [], 'shrinkage': None,
+        'sourceInspection': {'tree': None, 'kind': 'source-inspection', 'actualExecution': None, 'baseCommit': base,
+                             'sourceChanges': True, 'baseTree': git('rev-parse', base + '^{tree}').strip()},
+        'applicability': {'state': 'pending', 'candidateKind': 'false-rejection', 'censusRefs': [row_id],
+                          'reason': 'Deferred NEW mechanism (BP-R230), open until BORROW-ELEMENT-BACKING-001.',
+                          'reviewEvidence': None},
+        'historicalObservations': []})
+    report.append('added row ' + row_id)
+
 # The rows' corpus cases, through the borrow-matrix census projection (never by hand), as the
 # soundness integration's census script does.
 known_cases = {case['id'] for case in census['cases']}
 new_case_paths = sorted(({ref for _, _, refs in T212B_ROWS for ref in refs} | {MIR062_PROBE} | set(GENERIC_REPLACE_CASES)
-                         | {ref for _, refs, _, _, _ in BP_R160_ROWS for ref in refs}) - known_cases)
+                         | {ref for _, refs, _, _, _ in BP_R160_ROWS for ref in refs} | {BP_R232_PIN}) - known_cases)
 # Existing file cases this branch edited (BP-R211: re-located headers) are re-projected too.
 edited_case_paths = sorted(case['path'] for case in census['cases']
                            if case.get('kind') == 'file' and case.get('path') in changed)

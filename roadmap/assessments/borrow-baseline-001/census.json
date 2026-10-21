@@ -28093,6 +28093,30 @@
       "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r211-s7-closure-field-store\"",
       "route": "source",
       "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-core/bp-r232-var-holder-box-get-is.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-core/bp-r232-var-holder-box-get-is.buk",
+      "variant": "retained",
+      "inputSha256": "3c4f1dfb74c7074e17f78d6a98df1a0bb9d43a1b0908c651852b0e39f550251d",
+      "sourceSha256": "c6b2163ed43925b2cc9311e0e03645ffa8e6ba99c256a54d6220b52485656003",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r232-var-holder-box-get-is\"",
+      "route": "source",
+      "execution": null
     }
   ],
   "rows": [
@@ -66496,7 +66520,9 @@
       },
       "censusKind": "internal-error",
       "rowKind": "internal-error",
-      "caseRefs": [],
+      "caseRefs": [
+        "tests/corpus/fail/borrow-core/bp-r232-var-holder-box-get-is.buk"
+      ],
       "historicalPins": [],
       "contractArgument": null,
       "unsafeTwinRefs": [],
@@ -66504,14 +66530,13 @@
       "owner": "BORROW-CORE-001 TOTAL-MIR",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "Open (REPAIR). A List span MutView[Box] token passed to a call whose result reborrows it is MIR061 (fail closed, as on ffe430cce). Dropping the upstream backing loan when an overlapping lending loan is inherited (ddea82ea2) accepted a scratch use-after-free (REV-TOTAL-MIR P1-1: the old scratch Box returned through the helper into an outer List, native 42 / oracle 127), and forwarding the covered backing loan through the inherited sources did not close it, so the relaxation is reverted. A sound acceptance needs the call result to carry the backing of the token referent (the Replace-result backing rule of EXITS T2.12c at the call boundary). Probes: roadmap/assessments/borrow-core-001/members/probes/. Integrated tree (BORROW-FINAL-INTEGRATION-001, 2026-10-17): the CLOSEOUT-A `is` form of the var-holder Box.Get read is this row (MIR061; it ran only under the reverted BP-R117 (b) relaxation); probe roadmap/assessments/borrow-closeout-001/probes/var-holder-box-get-is-mir061.buk.",
-        "trigger": "BORROW-CORE-001 TOTAL-MIR",
+        "reason": "Repaired (BP-R232, EXITS-W7): no program of this row is an internal error any more. a1 (bp-r117b-rev-a1-scratch-old-into-outer) and fn2-a1-change-token are located SEM329; the list-span reborrow, exchange-bound and a1c probes run 42 natively and in oracle builds; reserve is SEM202 and scratch-escape SEM329. The var-holder `is` form failed BorrowRecovery.forwardedSources' weaken check: the Get receiver's SharedLoan on the `is`-bound payload has only a Shared sibling while its carrier holds Exclusive and Backing loans on b.Item.Some.0, so no sibling keeps the upstream BackingLoan. That reborrow is now reported as a located SEM351 (BorrowedResultEscape at the reborrow, BorrowForwarding) instead of MIR061; the problem stays set, so nothing is admitted. Its acceptance is the false-rejection row precision/is-bound-payload-reborrow-backing (BORROW-ELEMENT-BACKING-001).",
+        "trigger": "BORROW-CORE-001 EXITS (BP-R232)",
         "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "current-execution-in-ledger",
-        "variant:executed-regression"
+        "integration-executed-observation"
       ],
       "observations": [],
       "shrinkage": null,
@@ -69236,6 +69261,106 @@
         "reviewEvidence": null
       },
       "historicalObservations": []
+    },
+    {
+      "id": "precision/element-backing-container-upper-bound",
+      "sourceKey": "precision/element-backing-container-upper-bound",
+      "sourceRecord": {
+        "sourceKey": "precision/element-backing-container-upper-bound",
+        "sourcePath": "roadmap/assessments/borrow-core-001/members/exits.md",
+        "historicalDescription": "BP-R230 (EXITS-W7): the core-soundness reviewer's s1 valid twins pv r01..r21, a02, a03, a04, c02 and nv n01..n06 (probe sets of rev-core-s1-soundness, copied to the EXITS worktree .buk/rv/s1) are rejected (SEM329, SEM351, SEM152, SEM356, SEM359): a Replace result or exchanged payload is read as backed by the whole container backing.",
+        "historicalTree": null,
+        "historicalDiagnosticIds": []
+      },
+      "censusKind": "false-rejection",
+      "rowKind": "production",
+      "caseRefs": [],
+      "historicalPins": [],
+      "contractArgument": null,
+      "unsafeTwinRefs": [],
+      "partition": "programme-owned",
+      "owner": "BORROW-ELEMENT-BACKING-001",
+      "mechanism": {
+        "verdict": "NEW",
+        "reason": "BP-R230: element backing EB is a new body fact; T2.12c reads the container backing. The fact and its fail-closed rules: roadmap/slices/BORROW-ELEMENT-BACKING-001.md.",
+        "trigger": "BORROW-CORE-001 EXITS (BP-R230)",
+        "stdImpact": "none"
+      },
+      "status": "open",
+      "openGaps": [
+        "owning-mechanism-adjudication"
+      ],
+      "observations": [],
+      "shrinkage": null,
+      "sourceInspection": {
+        "tree": null,
+        "kind": "source-inspection",
+        "actualExecution": null,
+        "baseCommit": "ffe430cce",
+        "sourceChanges": true,
+        "baseTree": "a320b5da2407798f4da5297887837e041e3af476"
+      },
+      "applicability": {
+        "state": "pending",
+        "candidateKind": "false-rejection",
+        "censusRefs": [
+          "precision/element-backing-container-upper-bound"
+        ],
+        "reason": "Deferred NEW mechanism (BP-R230), open until BORROW-ELEMENT-BACKING-001.",
+        "reviewEvidence": null
+      },
+      "historicalObservations": []
+    },
+    {
+      "id": "precision/is-bound-payload-reborrow-backing",
+      "sourceKey": "precision/is-bound-payload-reborrow-backing",
+      "sourceRecord": {
+        "sourceKey": "precision/is-bound-payload-reborrow-backing",
+        "sourcePath": "roadmap/assessments/borrow-core-001/members/exits.md",
+        "historicalDescription": "BP-R232 (EXITS-W7): `if b.Item is .Some(x) { x.Get() }` on a var holder Bag { Item: Option[Box[i32]] } is a sound program (42 under the reverted BP-R117 (b) relaxation) rejected with a located SEM351, formerly MIR061.",
+        "historicalTree": null,
+        "historicalDiagnosticIds": []
+      },
+      "censusKind": "false-rejection",
+      "rowKind": "production",
+      "caseRefs": [
+        "tests/corpus/fail/borrow-core/bp-r232-var-holder-box-get-is.buk"
+      ],
+      "historicalPins": [],
+      "contractArgument": null,
+      "unsafeTwinRefs": [],
+      "partition": "programme-owned",
+      "owner": "BORROW-ELEMENT-BACKING-001",
+      "mechanism": {
+        "verdict": "NEW",
+        "reason": "BP-R230: element backing EB is a new body fact; T2.12c reads the container backing; the is-bound payload's reborrow must keep the payload's backing as a sibling loan, which needs the element/payload backing fact (both earlier relaxations were unsound or did not close it, REV-TOTAL-MIR P1-1).",
+        "trigger": "BORROW-CORE-001 EXITS (BP-R230)",
+        "stdImpact": "none"
+      },
+      "status": "open",
+      "openGaps": [
+        "owning-mechanism-adjudication"
+      ],
+      "observations": [],
+      "shrinkage": null,
+      "sourceInspection": {
+        "tree": null,
+        "kind": "source-inspection",
+        "actualExecution": null,
+        "baseCommit": "ffe430cce",
+        "sourceChanges": true,
+        "baseTree": "a320b5da2407798f4da5297887837e041e3af476"
+      },
+      "applicability": {
+        "state": "pending",
+        "candidateKind": "false-rejection",
+        "censusRefs": [
+          "precision/is-bound-payload-reborrow-backing"
+        ],
+        "reason": "Deferred NEW mechanism (BP-R230), open until BORROW-ELEMENT-BACKING-001.",
+        "reviewEvidence": null
+      },
+      "historicalObservations": []
     }
   ],
   "evidenceAnchors": [
@@ -69938,23 +70063,23 @@
   "baselineCommit": "687f1f3037a2a1b83632aedea38258c6294467be",
   "provisionalAccounting": {
     "meaning": "Post-performance census counters, recomputed by the ledger test on every run (the block keeps its schema name). Counts are source rows, canonical cases and open links; they are not executed diagnoses. Every row stays open unless adjudicated, and open links may later converge through reviewed canonical reconciliation.",
-    "sourceRows": 620,
-    "canonicalCases": 1086,
-    "applicableOpenSourceRows": 456,
-    "linkedOpenObligationIds": 455,
+    "sourceRows": 622,
+    "canonicalCases": 1087,
+    "applicableOpenSourceRows": 458,
+    "linkedOpenObligationIds": 457,
     "nonCensusSourceRows": 164,
     "candidateSourceRowsByKind": {
       "control": 28,
       "diagnostic-stage": 43,
       "experiment": 1,
-      "false-rejection": 131,
+      "false-rejection": 133,
       "historical": 164,
       "internal-error": 85,
       "soundness": 59,
       "unclassified": 109
     },
     "partitionCounts": {
-      "programme-owned": 183,
+      "programme-owned": 185,
       "residual": 10,
       "shrinkage": 0,
       "unassigned": 427
