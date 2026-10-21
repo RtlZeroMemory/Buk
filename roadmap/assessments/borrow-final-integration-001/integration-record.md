@@ -521,3 +521,99 @@ with no layout here (an associated projection such as I.Item) counts as possibly
 Items 2 and 3 first fail at the CLOSEOUT-B merge `277b3d507` (they pass at `1b5d50fa4`) and are reported to CLOSEOUT-B.
 Item 4 already fails at `1b5d50fa4`, after RESIDUALS `0b3fb14b8` (BP-R209: fail exits checked). It is a
 diagnostic-only move: the program stays rejected. It is reported to RESIDUALS.
+
+### Merges 48-49 and the BP-R214 matrix snapshot
+
+- **MERGE 48** CLOSEOUT-B `1c9ef085b` (FIXED-2: BP-R227, BP-R229 `storesOnlyBacking` extracted) at `8571f776a`.
+  MirRelationInference.inferFrom: CLOSEOUT-B's `deferredToApplications` guards the result exit only. It sits beside
+  RESIDUALS's per-exit `exitType`/`ResultExit` form (FR1), and the failure exit keeps its own reading. The census went
+  through an identity merge.
+- **MERGE 49** EXITS `981720910` (READY: BP-R232, BP-R230 records, twin pins) at `ebeb68a6b`. EXITS's regenerated
+  `buk.lock` files were taken, and `locks` passes (10 current).
+- **Re-pin `BorrowDiagnosticTests`.** EXITS BP-R211 (`recoverDerivedWrites`) joins the element backing through the
+  derived write token at the escaping return, so the report on `scratch-claim-container-token-claim-call` lost its
+  note "retained through write token 'slot' here" at the `Move` call. Verdict and message are unchanged (SEM351 at
+  77:5). The related spans are now `'temp' is declared here` (the scratch block) and `'Run' is declared here`. The test
+  is renamed and pinned to what the report names. This is a diagnostic precision loss, carried as a follow-up for the
+  witness owner.
+- **BP-R150 follow-up (BP-R234a).** The replay-path-repair collection is re-captured on the final tree as a new run.
+  BorrowBaselineReplayConsumerTests consumes a retained collection whose inputs bind the library tree, and the
+  kernel.buk CRS1 edit moved `libraryInputSha256` from `5187444e` to `387cef52`. The ledger's staleness gate rightly
+  refuses the old observations. Follow-up: the replay consumer design breaks on any Std edit; a library-versioned
+  collection would avoid the per-change re-capture.
+
+**BP-R214 full matrix snapshot.**
+- Run on `2a8d607fd` (EXITS BP-R211 merged), with `BUK_VERIFY=shadow-assert` and oracle builds
+  (`.buk/snap/snap3.ps1`), against `snap-r203` (`0873d6562`, the same src and lib as main `6560eba58`).
+- 3276 cases, 3178 of them common to both snapshots.
+- Verdict moves: 42 in all, none of them accepted to rejected. 24 change diagnostic IDs only, 1 goes from internal to
+  rejected, and 17 go from rejected to accepted, each exit 42 in an oracle build.
+- The rest: 1071 diagnostic text or position changes (919 text, 152 position), and `inputSha256` on every case (the
+  library change).
+- Non-ok classes:
+  - unchanged from main: 5 `aw*` SEM416, `gi02` MIR032, `ie40` x2;
+  - `g4b2b3/fail-change-param-aggregate`: adjudicated by RESIDUALS;
+  - `m7/i2-std-stringmap-add-span-valid`: FR1, with a stale header;
+  - the new `total-verify/tv19b-sf-imported-generic-binding-write-while-bound`, accepted against its `reject SEM202`
+    header in both library modes. It went to CLOSEOUT-A-W2 for a blocking adjudication.
+
+**WITNESS WE-3 matrix-move table** (the verdict moves of Sprints 3-5 against main):
+
+| Case (tests/borrow-matrix/) | main `0873d6562` | `2a8d607fd` | Move | Owner |
+| --- | --- | --- | --- | --- |
+| `audit/b2/a23-interface-view.buk` | rejected SYN009,SYN071,SYN072,SYN073 (unsupported) | rejected SEM105,SYN009,SYN071,SYN072,SYN073 (unsupported) | diagnostic IDs | WITNESS/DIAG additional located report |
+| `audit/b5/ct03-failure-payload-borrows-arg.buk` | rejected SEM351 (unsupported) | rejected SEM202 (unsupported) | diagnostic IDs | PLACES FIELD-STORE-LOAN-001 / WITNESS place paths |
+| `audit/b5/ct04-failure-payload-borrows-arg-expr.buk` | rejected SEM351 | rejected SEM202 | diagnostic IDs | PLACES FIELD-STORE-LOAN-001 / WITNESS place paths |
+| `audit/b5/lp03-view-carried-in-struct-across-backedge.buk` | rejected SEM351 | rejected SEM202 | diagnostic IDs | PLACES FIELD-STORE-LOAN-001 / WITNESS place paths |
+| `audit/b6/dg01-mutview-array-in-look-container-getmut.buk` | rejected SYN019,SYN035 (unsupported) | rejected SEM202,SYN019,SYN035 (unsupported) | diagnostic IDs | CLOSEOUT-A dg01b |
+| `audit/b6/dg02-mutview-array-in-look-container-asmutablespan.buk` | rejected SYN019,SYN035 (unsupported) | rejected SEM202,SYN019,SYN035 (unsupported) | diagnostic IDs | CLOSEOUT-A dg01b |
+| `audit/b7/dg01b-mutview-array-in-look-container-getmut.buk` | internal (internal-error) | rejected SEM202 (unsupported) | internal to rejected | CLOSEOUT-A dg01b |
+| `audit/b7/dg02b-mutview-array-in-look-container-asmutablespan.buk` | rejected SEM354 (unsupported) | rejected SEM202 (unsupported) | diagnostic IDs | CLOSEOUT-A dg01b |
+| `box-take/assign-field-valid.buk` | rejected SEM351 (known-failure) | accepted 42 | rejected to accepted | PLACES FIELD-STORE-LOAN-001 |
+| `box-take/assign-field-write.buk` | rejected SEM351 | rejected SEM202 | diagnostic IDs | PLACES FIELD-STORE-LOAN-001 / WITNESS place paths |
+| `evidence/direct-local-field-store.buk` | rejected SEM351 (unsupported) | accepted 42 | rejected to accepted | PLACES FIELD-STORE-LOAN-001 |
+| `g10b/collect-claim-retaining-resources-discharge.buk` | rejected SEM351 | accepted 42 | rejected to accepted | RESIDUALS CB1/CRS1 |
+| `g10b/fallible-take-mutable-alias-aggregate-token.buk` | rejected SEM351 | rejected SEM174 | diagnostic IDs | OWNERSHIP BP-R61 retention (BP-R200, Keep3) |
+| `g10b/scratch-claim-container-token-aggregate-scratch.buk` | rejected SEM351 | rejected SEM329 | diagnostic IDs | CLOSEOUT-C held-token store (SEM329) |
+| `g10b/scratch-claim-container-token-aggregate-self-field.buk` | rejected SEM351 | rejected SEM329 | diagnostic IDs | CLOSEOUT-C held-token store (SEM329) |
+| `g10b/scratch-claim-container-token-aggregate-token-allocator.buk` | rejected SEM351 | rejected SEM329 | diagnostic IDs | CLOSEOUT-C held-token store (SEM329) |
+| `g10b/scratch-claim-container-token-aggregate-two-tokens.buk` | rejected SEM351 | rejected SEM329 | diagnostic IDs | CLOSEOUT-C held-token store (SEM329) |
+| `g10b/scratch-claim-container-token-tuple-self-field-forward.buk` | rejected SEM351 | rejected SEM329 | diagnostic IDs | CLOSEOUT-C held-token store (SEM329) |
+| `g10b/scratch-claim-container-token-tuple-self-field.buk` | rejected SEM351 | rejected SEM329 | diagnostic IDs | CLOSEOUT-C held-token store (SEM329) |
+| `g10r/g10r-from-take-ownedarray-of-span.buk` | rejected SEM356 | rejected SEM202 | diagnostic IDs | RELATIONS T4.1 slot reading |
+| `g10r/g10r-iface-take-list-of-span.buk` | rejected SEM356 | rejected SEM202 | diagnostic IDs | RELATIONS T4.1 slot reading |
+| `g10r/g10r-iface-take-ownedarray-of-span.buk` | rejected SEM356 | rejected SEM202 | diagnostic IDs | RELATIONS T4.1 slot reading |
+| `g10r/g10r-sf-from-take-span` | rejected SEM356 | rejected SEM202 | diagnostic IDs | RELATIONS T4.1 slot reading |
+| `g10r2/default-view.buk` | rejected SEM356 | accepted 42 | rejected to accepted | RELATIONS BA11/T4.1 |
+| `g10r2/nested-view-transfer.buk` | rejected SEM356 | accepted 42 | rejected to accepted | RELATIONS BA11/T4.1 |
+| `g2b2/rr15b-generic-iterator-pull.buk` | rejected SEM202 (known-failure) | accepted 42 | rejected to accepted | REPAIRS R1 (BP-R190) |
+| `g2b2/rr15d-generic-iterator-first-item.buk` | rejected SEM202 (known-failure) | accepted 42 | rejected to accepted | REPAIRS R1 (BP-R190) |
+| `g2b3/fr03-c04-p51-stringmap-failure-payload.buk` | rejected SEM351 (known-failure) | accepted 42 | rejected to accepted | RESIDUALS FR1 (not cited until BP-R233) |
+| `g2b3/fr03-failure-payload-take.buk` | rejected SEM351 (known-failure) | accepted 42 | rejected to accepted | RESIDUALS FR1 (not cited until BP-R233) |
+| `g4b/s7-product-holder-overwritten-live.buk` | rejected SEM351 | rejected SEM202 | diagnostic IDs | PLACES FIELD-STORE-LOAN-001 / WITNESS place paths |
+| `g4b2b3/fail-change-param-aggregate.buk` | rejected SEM351 | rejected SEM202 (wrong-diagnostic) | diagnostic IDs | RESIDUALS P2-1 (adjudicated: SEM202 is the first diagnosis) |
+| `g4b2b3/field-store-product-holder-live.buk` | rejected SEM351 | rejected SEM202 | diagnostic IDs | PLACES FIELD-STORE-LOAN-001 / WITNESS place paths |
+| `g4b2b4/field-store-product-holder-live.buk` | rejected SEM351 | rejected SEM202 | diagnostic IDs | PLACES FIELD-STORE-LOAN-001 / WITNESS place paths |
+| `g4b2b4/field-store-product-valid.buk` | rejected SEM351 (known-failure) | accepted 42 | rejected to accepted | PLACES FIELD-STORE-LOAN-001 |
+| `g4b2b4/field-store-token-valid.buk` | rejected SEM351 (known-failure) | accepted 42 | rejected to accepted | PLACES FIELD-STORE-LOAN-001 |
+| `m7/i2-std-stringmap-add-span-valid.buk` | rejected SEM351 | accepted 42 (wrong-code) | rejected to accepted | RESIDUALS FR1 (not cited until BP-R233; stale `reject SEM351` header) |
+| `opaque-admission/mixed-callable-coercion.buk` | rejected SEM410 | rejected SEM359 | diagnostic IDs | JOINS B0-above (BP-R186) |
+| `opaque-admission/mixed-explicit-producer.buk` | rejected SEM410 | rejected SEM358 | diagnostic IDs | JOINS B0-above (BP-R186) |
+| `opaque-admission/mixed-generic-producer.buk` | rejected SEM410 | accepted 42 | rejected to accepted | JOINS B0-above (BP-R186) |
+| `opaque-admission/mixed-nested-producer.buk` | rejected SEM410 | accepted 42 | rejected to accepted | JOINS B0-above (BP-R186) |
+| `relation-completion/mixed-opaque-valid.buk` | rejected SEM410 | accepted 42 | rejected to accepted | JOINS B0-above (BP-R186) |
+| `relation-completion/mixed-opaque-write.buk` | rejected SEM410 | rejected SEM202 | diagnostic IDs | JOINS B0-above (BP-R186) |
+
+**Verification on `508fa3800` (merges 48-49 and the re-pin).**
+- Selection: the merge-47 set, plus BorrowDiagnosticTests and EXITS's bounded-budget native test.
+- Results: 4458/4461 in both modes. Production: `.buk/test-results/c20fc37faf2045eaa8e206f65c716217/`.
+  shadow-assert: `4a9e03cbc5244761bb4902cd18163c22/`; this half was rerun alone after an app crash broke the first
+  wrapper's console pipe (infrastructure).
+- The three failures are all expected:
+  - the DenseParity golden (BP-R150);
+  - `r5-replace-spare-used-before`, which stays accepted under BP-R231 (re-pinned by CLOSEOUT-B s1);
+  - `g4b2b3/fail-change-param-aggregate`, adjudicated by RESIDUALS, with its pin in RESIDUALS's next commit.
+- These now pass: the size ceiling, the open-element-pair pin, the el1 pin, the Collect cases and the BP-R210
+  regression.
+- Infrastructure: the rep7 wrapper had hung since the 10:47 OOM (lld-link children stuck), and its process tree was
+  stopped.

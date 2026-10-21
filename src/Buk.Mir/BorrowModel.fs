@@ -235,7 +235,11 @@ module internal BorrowModel =
         { Cache: Dictionary<LoanId * Place, Place list * Set<LoanId>>
           mutable Work: int64
           mutable NextLoan: int
-          mutable Problem: string option }
+          mutable Problem: string option
+          // BP-R232: the first reborrow whose carrier's upstream backing loan no sibling
+          // preserves (point, reborrowing carrier root, upstream place root): a located user
+          // rejection instead of MIR061; it never admits the program.
+          mutable BackingNotKept: (PointId * LocalId * LocalId) option }
 
     // The index locals an affine value may name and the single stores it may read
     // through (BR-04, AFFINE-INDEX-FACT-001). A local changed other than by its own

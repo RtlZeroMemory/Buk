@@ -4576,13 +4576,22 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }
         let memoryBound = 4L * 1024L * 1024L * 1024L
         let mutable exceeded = None
 
+        // The child can exit between the wait and the memory read; an exited child has no
+        // memory to bound (the read throws InvalidOperationException), so it reads as zero.
+        let privateMemory () =
+            try
+                child.Refresh()
+                child.PrivateMemorySize64
+            with :? InvalidOperationException ->
+                0L
+
         while exceeded.IsNone && not (child.WaitForExit 250) do
-            child.Refresh()
+            let memory = privateMemory ()
 
             if DateTime.UtcNow > deadline then
                 exceeded <- Some "two minutes"
-            elif child.PrivateMemorySize64 > memoryBound then
-                exceeded <- Some $"{child.PrivateMemorySize64} bytes"
+            elif memory > memoryBound then
+                exceeded <- Some $"{memory} bytes"
 
         match exceeded with
         | Some bound ->

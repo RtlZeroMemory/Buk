@@ -1359,19 +1359,20 @@ module internal BorrowExports =
             | Some(MirReturn _) when irreducible -> ()
             | Some(MirReturn value) -> authenticateReturn context graph block value
             | Some(MirFail value) when canCarryBorrow Set.empty value.Type ->
-                // Decision FR1: a stated contract is a ceiling over every fail exit, an empty
-                // stated failure set being the owned-payload ceiling (BP-R228). A body with
-                // failure facts authenticates each fail exit against them exactly as a return
-                // against its result facts, the failure payload standing for the result; an
-                // inferred contract without failure facts keeps every borrowed failure value
-                // fail-closed.
+                // Decision FR1: both checks run at every fail exit, whatever the contract
+                // state (BP-R233). A stated contract is a ceiling over the payload's parameter
+                // sources, an empty stated failure set being the owned-payload ceiling
+                // (BP-R228, verifyStatedFailureExit). The frame check runs as for a return: a
+                // body with failure facts authenticates each fail exit against them exactly as
+                // a return against its result facts (authenticateReturn, the failure payload
+                // standing for the result); one without them keeps every borrowed failure
+                // value backed by its own frame or an input fail-closed (authenticateFailure).
                 let failure = RelationDescriptor.failure function'.Relations
 
                 verifyStatedFailureExit context block
 
                 if (RelationDescriptor.relations failure).IsEmpty then
-                    if context.ContractState <> Some Explicit then
-                        authenticateFailure context graph block value
+                    authenticateFailure context graph block value
                 else
                     let failureContext =
                         { context with

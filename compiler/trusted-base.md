@@ -275,17 +275,21 @@ harness slice; this record only names them.
 
 ## 10. Rows added by later sprints
 
-These facts land with Sprints 2-4 and are added here as rows when they merge
-(BP-R116). Until then each row is pending.
+These facts landed with Sprints 2-4 and are added here as rows as they merge
+(BP-R116). A row states the trusted owner on the integrated tree of
+[BORROW-FINAL-INTEGRATION-001](../roadmap/assessments/borrow-final-integration-001/integration-record.md)
+and the tests that pin its admission; the executed counts are the pre-check's and
+S3's, recorded in the [qualification record](../roadmap/assessments/borrow-qualify-001/README.md),
+not here.
 
-| Fact | Sprint member | Trusted owner (expected) | State |
-| --- | --- | --- | --- |
-| `.bki` relation atom `PriorBackedBy` | PRECISION RELATIONS | projection admission, `BorrowExports` | pending later sprint |
-| `.bki` relation atom `Reclaimed of TypeId` (BB1) | PRECISION OWNERSHIP | projection admission, MIR reclaim verification | pending later sprint |
-| CRS1 Change-source `backed_by` | PRECISION RESIDUALS (BP-R101) | projection admission (forged Change-source refusal) | pending later sprint |
-| FN3 stage-2 joins A, B, B0 (BP-R114) | PRECISION JOINS | `refines`, `CallableContract.admits`, `refinesConformance` | pending later sprint |
-| Refinement and export backing rule (T2.12b, BP-R105, BP-R111) | CORE EXITS | `BorrowExports` | pending later sprint |
-| Relation metering unit (BP-R109) | CORE SOLVER | `MirWork` | pending later sprint |
-| Empty-slot conformance check (VERIFIER-CONFORMANCE-EMPTY-SLOT-001, TV-3: the verifier stops skipping empty slots) | CORE TOTAL-VERIFY (BP-R95) | `MirContracts` conformance invariant; updates the §2 every-mode note, the Specialize row and §8 | pending later sprint |
-| Suspension-conditional SemanticGeneric facts (TEMPLATE-SUSPENSION-FACTS-001) | CORE TOTAL-VERIFY (BP-R95) | updates the §2 Specialize production check | pending later sprint |
-| Stack-scope memory-error oracle (RUNTIME-ORACLE-STACK-001, BP-R121) | WITNESS | runtime oracle; updates the T5.6 named limit "heap-only oracle" | pending later sprint |
+| Fact | Sprint member | Trusted owner | Admission pinned by | State |
+| --- | --- | --- | --- | --- |
+| `.bki` relation atom `PriorBackedBy` | PRECISION RELATIONS (FN2) | projection admission (`ProjectionEncoding` codec, `RelationDescriptor.validateSignature`), export check in `BorrowExports` | `ProjectionHostileTests` "prior payload and subsumed source rows decode canonically or are refused", "a forged prior payload of a Look input is refused"; `BorrowRelationTests` "prior payload atoms name one Change write token and refine only themselves" | on the integrated tree; the cohort moved `relation-2` to `relation-3` |
+| `.bki` relation atom `Reclaimed of TypeId` (BB1) | PRECISION OWNERSHIP | projection admission (codec tag `k:`, `ReclaimedContract`), MIR reclaim verification (MIR057) | `MustDropUseTests` "MIR authenticates an imported Reclaimed disposition", "source-free consumers keep the Reclaimed hand-back and generic MustDrop verdicts" | on the integrated tree; cohort step at the end of the merges |
+| CRS1 Change-source `backed_by` | PRECISION RESIDUALS (BP-R101) | projection admission (`RelationDescriptor.validateSignature`, BKI223: forged Change-source refusal) | `ProjectionHostileTests` "an imported Change-source retention names a whole input that is not a write token" | on the integrated tree; own final-review surface (Tier C public semantics) |
+| FN3 stage-2 joins A, B, B0 (BP-R114) | PRECISION JOINS | `refines`, `CallableContract.admits`, `refinesConformance` | JOINS record rows J1-J2 ([joins](../roadmap/assessments/borrow-precision-001/members/joins.md)) | on the integrated tree; class D carried (residual) |
+| Refinement and export backing rule (T2.12b, BP-R105, BP-R111) | CORE EXITS | `BorrowExports`, `BorrowCalls` caller-default reading | Sprint 2 record | landed on main with Sprint 2 (`6560eba58`) |
+| Relation metering unit (BP-R109) | CORE SOLVER | `MirWork` (`BorrowSolve` metering) | Sprint 2 record | landed on main with Sprint 2 (`6560eba58`) |
+| Empty-slot conformance check (TV-3: the verifier stops skipping empty slots) | CORE TOTAL-VERIFY (BP-R95) | one holds-no-view classification for P6, `MirContracts.invalidConformanceTarget` and BKI202 (MIR027) | `MirVerifierTests` empty-slot tripwire; hostile projection and forgery tests (TOTAL-VERIFY rows TV-3a-c) | landed on main with Sprint 2 (`8d8139842`); the VERIFIER-CONFORMANCE-EMPTY-SLOT-001 stub status is reconciled at T5.6 |
+| Suspension-conditional SemanticGeneric facts | CORE TOTAL-VERIFY (BP-R95, BP-R13) | `MirBorrow.collectBoundaryLoans`, `MirTransforms.specializedPlannedUses`; type-dependent crossings stay per application (R35(2)) | TOTAL-VERIFY row TEMPLATE-SUSPENSION-FACTS-001 | landed on main with Sprint 2; the TEMPLATE-SUSPENSION-FACTS-001 stub status is reconciled at T5.6 |
+| Stack-scope memory-error oracle (RUNTIME-ORACLE-STACK-001, BP-R121) | follow-up after BORROW-QUALIFY-001 | runtime oracle | none yet | not in this programme: the "heap-only oracle" named limit stays in the qualification record |

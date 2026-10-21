@@ -996,6 +996,63 @@ module internal MirFacts =
             && Map.tryFind typeId typeApplications
                |> Option.exists (fun application -> not application.Concrete))
 
+    let private containerPayload (definitions: Map<TypeId, MirTypeDefinition>) typeId =
+        match Map.tryFind typeId definitions |> Option.map _.Kind with
+        | Some(MirBox payload | MirList payload | MirShared payload | MirWeak payload | MirOwnedArray payload) ->
+            Some payload
+        | Some(MirSmallList(payload, _, _)) -> Some payload
+        | _ -> None
+
+    // The types a value of this type holds: an application's arguments, a container's
+    // payload, its fields and case payloads, a tuple's elements, an inline array's element.
+    let private heldTypes
+        (typeApplications: Map<TypeId, MirTypeApplication>)
+        (definitions: Map<TypeId, MirTypeDefinition>)
+        (fixedArrays: Map<TypeId, MirFixedArray>)
+        typeId
+        =
+        let arguments =
+            Map.tryFind typeId typeApplications
+            |> Option.map _.Arguments
+            |> Option.defaultValue []
+
+        let members =
+            match Map.tryFind typeId definitions with
+            | Some definition ->
+                let fields =
+                    definition.Fields @ (definition.Cases |> List.collect _.Fields)
+                    |> List.map _.Type
+
+                match definition.Kind with
+                | MirTuple elements -> elements @ fields
+                | _ -> Option.toList (containerPayload definitions typeId) @ fields
+            | None ->
+                Map.tryFind typeId fixedArrays
+                |> Option.map (fun array -> [ array.ElementTypeId ])
+                |> Option.defaultValue []
+
+        arguments @ members
+
+    // Whether a template's type is open or holds an open type at any depth, through
+    // application arguments, container payloads, fields, case payloads, tuple elements and
+    // inline-array elements (BP-R227). Structural and uncharged.
+    let holdsOpenTemplateType
+        (typeParameters: Set<TypeId>)
+        (typeApplications: Map<TypeId, MirTypeApplication>)
+        (definitions: Map<TypeId, MirTypeDefinition>)
+        (fixedArrays: Map<TypeId, MirFixedArray>)
+        typeId
+        =
+        let open' = openTemplateType typeParameters typeApplications definitions
+        let held = heldTypes typeApplications definitions fixedArrays
+
+        let rec holds visiting typeId =
+            open' typeId
+            || (not (Set.contains typeId visiting)
+                && held typeId |> List.exists (holds (Set.add typeId visiting)))
+
+        holds Set.empty typeId
+
     // Whether a template's result type owns elements of an open type (BP-R196, BP-R219): it
     // holds, at any depth, an allocation-backed container (Box, List, Shared, Weak,
     // OwnedArray, SmallList) whose payload holds an open type, reached through a type
@@ -1005,8 +1062,6 @@ module internal MirFacts =
     // container is whatever an application substitutes, built by the body from sources its
     // callers cannot see, so its value may keep that element's backing. A result that is
     // itself open stays with its applications (P3c). Structural and uncharged (BP-R201).
-    // Not covered yet: an open value held directly beside an unrelated container
-    // (`Pair[T] { Item: T; Buf: List[u8] }`), census soundness/template-open-field-beside-allocation.
     let ownsOpenTemplateType
         (typeParameters: Set<TypeId>)
         (typeApplications: Map<TypeId, MirTypeApplication>)
@@ -1015,48 +1070,15 @@ module internal MirFacts =
         typeId
         =
         let open' = openTemplateType typeParameters typeApplications definitions
+        let held = heldTypes typeApplications definitions fixedArrays
 
-        let payload typeId =
-            match Map.tryFind typeId definitions |> Option.map _.Kind with
-            | Some(MirBox payload | MirList payload | MirShared payload | MirWeak payload | MirOwnedArray payload) ->
-                Some payload
-            | Some(MirSmallList(payload, _, _)) -> Some payload
-            | _ -> None
-
-        // The types a value of this type holds: an application's arguments, a container's
-        // payload, its fields and case payloads, a tuple's elements, an inline array's element.
-        let held typeId =
-            let arguments =
-                Map.tryFind typeId typeApplications
-                |> Option.map _.Arguments
-                |> Option.defaultValue []
-
-            let members =
-                match Map.tryFind typeId definitions with
-                | Some definition ->
-                    let fields =
-                        definition.Fields @ (definition.Cases |> List.collect _.Fields)
-                        |> List.map _.Type
-
-                    match definition.Kind with
-                    | MirTuple elements -> elements @ fields
-                    | _ -> Option.toList (payload typeId) @ fields
-                | None ->
-                    Map.tryFind typeId fixedArrays
-                    |> Option.map (fun array -> [ array.ElementTypeId ])
-                    |> Option.defaultValue []
-
-            arguments @ members
-
-        let rec holdsOpen visiting typeId =
-            open' typeId
-            || (not (Set.contains typeId visiting)
-                && held typeId |> List.exists (holdsOpen (Set.add typeId visiting)))
+        let holdsOpen =
+            holdsOpenTemplateType typeParameters typeApplications definitions fixedArrays
 
         let rec ownsOpen visiting typeId =
             not (Set.contains typeId visiting)
             && not (open' typeId)
-            && (payload typeId |> Option.exists (holdsOpen (Set.singleton typeId))
+            && (containerPayload definitions typeId |> Option.exists holdsOpen
                 || held typeId |> List.exists (ownsOpen (Set.add typeId visiting)))
 
         ownsOpen Set.empty typeId

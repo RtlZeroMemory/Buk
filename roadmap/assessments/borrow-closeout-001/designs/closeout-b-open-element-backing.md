@@ -37,24 +37,31 @@ accepted wrong code (native 42, oracle build 125). The container-path gate above
 - "an open type at any depth": `Iterator.Map`, `Filter`, `MapError` fail their interface refinement (SEM356);
 - "allocation-backed and holds an open type": `Pair[T] { Item: T; Buf: List[u8] }`, `(I.Item, List[u8])` and
   a union case carrying both stay accepted wrong code (oracle 125): the gate is not what loses them.
-Open row soundness/template-open-field-beside-allocation (pinned: fail/borrow-closeout/open-element-pair-field-
-scratch-escape fails until repaired). Direction (BP-R226 step 3): keep `openTemplateType`; give the gate
-its own predicate (bare open = a type parameter or associated projection; applications decomposed through
-their generic definitions) and enforce, where an application's contract is assembled, that a published
-result contract covers every open-typed path or defers to EL1.
+Cause (BP-R227): those templates take the item from `I.Next`, whose relation applies an associated
+relation no conformance selects; the call has no relations in the template, so inference read the item
+as independent, and an allocation-backed result published its own facts without it. A result without
+own facts (`Wrap[T] { Item: T }`) was already left to its applications and rejected. The one mechanism:
+`MirRelationInference.inferFrom` leaves a template's result undescribed (P3c, each application's
+contract completed) when the result holds an open type at any depth (`MirFacts.holdsOpenTemplateType`)
+and the body calls such a slot (`BorrowCalls.callsUnselectedAssociatedRelation`, the rule
+BorrowExports already applies to forwarded lending). Pair, tuple and union-both are the located SEM351;
+Wrap, the container-path cases, Map/Filter/MapError (no SEM356) and Collect are unchanged.
 
-## Handoff (CLOSEOUT-B-W3, 2026-10-21)
-- Probes: `.buk/cb/probes/w` (pair-field, tuple-box, enum-both, wrappers), `r1` (reviewer), `sp` (Span
-  payload s0..s5, i-/u- twins), `el` (BP-R224). Runner `.buk/cb/run.sh` / `probe.sh` (fresh LABEL per
-  build: the per-label cache hides inference debug output).
-- BP-R226 step 2 asks: (a) `struct Wrap[T] { Item: T; }` without allocation, same template: verdict?
-  (b) do Std.Kernel Map/Filter/MapError publish own result facts? Answer before any gate change.
-- Span s1 (`from.AddReserved(spare)` before the Replace) is still MIR062: recovery returns a DefinedAt
-  origin with a range selection that `projectionNames` cannot name; truncating the selection at the
-  first indexed projection (as the EntryOrigin fix does) was tried unverified and reverted.
-- MIR025 and MIR037 are census rows routed elsewhere (probes under `probes/`).
+## storesOnlyBacking (BorrowForwarding.incomingDependencies)
+A stored value that can hold no view and no callable keeps, of a callable it was computed through, only
+that environment's allocation backing: no capture or loan of it can be stored there. The Change input's
+retention covers that backing (CRS1, retainedBacking) as for a directly stored owner; a stored view,
+loan or callable stays the view and capture rules' escape, and scratch backing still escapes through the
+result relation (fail/borrow-closeout/map-collect-scratch-claim-escape).
+
+## Span-payload Replace and R5 (BP-R231)
+`pointRead` reads an entry element selection as its container's entry (an upper bound). r5-replace-spare-used-
+before is then accepted: the moved-out value is `from`'s entry element, spare only enters at the Replace.
+Its re-pin waits for located fail twins of spare reaching `from` first (AddReserved, a `Put` call, a token write).
+
+## Handoff (CLOSEOUT-B-W3)
+Probes `.buk/cb/probes/{w,r1,sp,el}`, runner `.buk/cb/probe.sh` (fresh LABEL per build). Span s1 is
+still MIR062 (a DefinedAt range selection `projectionNames` cannot name). MIR025/MIR037 rows routed out.
 
 ## Evidence
-fail/borrow-closeout/open-element-template-scratch-escape (SEM351, located; accepted as wrong code with
-the rule off) and collect-scratch-claims-escape; run twins open-element-template-storage and
-collect-storage-claims (42 natively and in oracle builds, both modes); the 7 BP-R191 cases run.
+Corpus `borrow-closeout/open-element-*`, `stored-only-backing-*`, `map-collect-*`; census via closeout-b-census.py.

@@ -791,7 +791,7 @@ module internal BorrowForwarding =
             |> Seq.filter (fun (issue, _) -> carrierGuardIds.Contains issue.Loan)
             |> Seq.toList
 
-        let forwardedNextLoan, forwardingProblem =
+        let forwardedNextLoan, forwardingProblem, backingNotKept =
             expandLoanSources
                 (borrowsSlot context)
                 (placeType context >> Option.isSome)
@@ -808,6 +808,22 @@ module internal BorrowForwarding =
 
         state.NextLoan <- forwardedNextLoan
         RecoveryProblem.set recoveryProblem forwardingProblem
+
+        // BP-R232: a reborrow that cannot keep its referent's backing is rejected at that
+        // reborrow as the escape it may be, instead of an internal error (never an acceptance).
+        match backingNotKept, forwardingProblem with
+        | Some(point, carrier, upstream), Some problem ->
+            RecoveryProblem.setRule
+                recoveryProblem
+                { BorrowRecoveryFacts.violation
+                      context.Recovery
+                      (BorrowedResultEscape
+                          { Value = Some carrier
+                            Destination = EscapesUnnamed })
+                      (BorrowRecoveryFacts.locationOf context.Recovery point) with
+                    SourceLocal = Some upstream }
+                problem
+        | _ -> ()
 
         resourceStableArrays ()
 
@@ -1423,6 +1439,17 @@ module internal BorrowForwarding =
                     else
                         None)))
 
+    // A stored value that can hold neither a view nor a callable keeps, of a callable
+    // it was computed through (a call's result is backed by the callee callable's
+    // environment), only that environment's allocation backing: no capture and no loan
+    // of it can be stored there. A Change input's retention covers that backing (CRS1,
+    // ruling BP-R229): the caller carries the callable's captures through the
+    // retention, so a scratch-allocated capture is rejected at the caller (SEM329).
+    // Storing the callable itself, or a view, stays the capture and view rules' escape.
+    let private storesOnlyBacking (recovery: BorrowRecoveryFacts) (value: MirValue) =
+        not (canCarryView recovery value.Type)
+        && not (recovery.CallableTypes.Contains value.Type)
+
     // Whether a value stored into a writable parameter holds a callable another
     // parameter supplied that no retention names (G2c2): it carries its caller's
     // capture loans, which this body cannot see, so a callable moved between two Change
@@ -1459,14 +1486,7 @@ module internal BorrowForwarding =
     // parameter holds inside an aggregate or through a nested token: the caller keeps only a
     // top-level token's own referent backing.
     // The result: each offending parameter, and whether the stored value is its callable.
-    let private incomingDependencies
-        (check: RetentionCheck)
-        target
-        throughToken
-        (destination: Place)
-        pointId
-        (value: MirValue)
-        =
+    let private incomingDependencies (check: RetentionCheck) target throughToken (destination: Place) pointId value =
         let context = check.Context
         let recovery = context.Recovery
         let function' = recovery.Function
@@ -1512,15 +1532,6 @@ module internal BorrowForwarding =
         let graph = graphFor recovery.Boundary recovery.Graphs function'
 
         let inputRead = inputRead context pointId
-
-        // A stored value that can hold neither a view nor a callable keeps, of a callable
-        // it was computed through (a call's result is backed by the callee callable's
-        // environment), only that environment's allocation backing: no capture and no loan
-        // of it can be stored there. A Change input's retention covers that backing (CRS1);
-        // storing the callable itself, or a view, stays the capture and view rules' escape.
-        let storesOnlyBacking =
-            not (canCarryView recovery value.Type)
-            && not (recovery.CallableTypes.Contains value.Type)
 
         // Another token input a leaf was read through: a top-level token's referent backing
         // the caller retains (ruling BP-R75); only its callable escapes. A token held inside
@@ -1585,7 +1596,7 @@ module internal BorrowForwarding =
                         && (tokenCallable || not (capturedTogether source))
                         && not (retainedSource check target source)
                         && not (
-                            (not callable || storesOnlyBacking)
+                            (not callable || storesOnlyBacking recovery value)
                             && not tokenReferent
                             && retainedBacking check target source
                         )
@@ -2372,9 +2383,10 @@ module internal BorrowForwarding =
         let returnedProjection = returnedProjection context
 
         // A return or (decision FR1) a fail exit of the borrowed value itself: the export
-        // check authenticates either exit, a fail exit against the stated failure set of an
-        // explicit contract (empty: an owned payload, BP-R228) or the facts an inferred
-        // contract publishes for it (none: fail-closed, authenticateFailure).
+        // check authenticates either exit. At a fail exit it checks both the stated failure
+        // set of an explicit contract (empty: an owned payload, BP-R228) and the frame:
+        // against the published failure facts as a return, or, without any, fail-closed
+        // (authenticateFailure, BP-R233).
         let returnedDirectly borrowed =
             blocks
             |> Map.values

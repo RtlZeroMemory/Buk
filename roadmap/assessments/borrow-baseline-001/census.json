@@ -167,7 +167,7 @@
     },
     {
       "path": "tests/Buk.Tests/BorrowRelationNativeTests.fs",
-      "sha256": "a9b1e9d4fd34b81e4cadb1467af45bbac208f421fb2825e2309a1201a3b5d1d7"
+      "sha256": "0987ded656f1464f669c3c4723259a24923ab6e8fe5883adac6ea0684d78a4d0"
     },
     {
       "path": "tests/Buk.Tests/GeneratedNameTests.fs",
@@ -3182,8 +3182,8 @@
       "kind": "test-method",
       "path": "tests/Buk.Tests/BorrowRelationNativeTests.fs",
       "variant": "concrete view exchange returns old backing separately from incoming retention (mutateOld=false)",
-      "inputSha256": "a9b1e9d4fd34b81e4cadb1467af45bbac208f421fb2825e2309a1201a3b5d1d7",
-      "sourceSha256": "a9b1e9d4fd34b81e4cadb1467af45bbac208f421fb2825e2309a1201a3b5d1d7",
+      "inputSha256": "0987ded656f1464f669c3c4723259a24923ab6e8fe5883adac6ea0684d78a4d0",
+      "sourceSha256": "0987ded656f1464f669c3c4723259a24923ab6e8fe5883adac6ea0684d78a4d0",
       "header": null,
       "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~BorrowRelationNativeTests.concrete view exchange returns old backing separately from incoming retention\"",
       "route": "native",
@@ -12103,8 +12103,8 @@
       "kind": "file",
       "path": "tests/corpus/fail/borrow-precision/fn2-call-mediated-write.buk",
       "variant": "retained",
-      "inputSha256": "e454127df3d1ac9d7b4269a1cecc12983560930e2acdb9e197c013b086955087",
-      "sourceSha256": "29dac66ce46d6fa68b6d1d598f7ca46be556d92ff2a088489f9d860ad83d4bce",
+      "inputSha256": "1098a5498e6f0141499b5ff7923ecf47ab843f7aba35b8c89e806a42991a5153",
+      "sourceSha256": "a2cff6a49fc01f3a995244244a586f8d50069ff526e96ea9cc2820b19be5dca7",
       "header": {
         "stage": null,
         "deps": [
@@ -12118,7 +12118,7 @@
         "rewrite": null,
         "problems": []
       },
-      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"DisplayName~fail/borrow-precision/fn2-call-mediated-write\"",
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path tests/corpus/fail/borrow-precision/fn2-call-mediated-write.buk -Output .buk/borrow-baseline-001/replay",
       "route": "source",
       "execution": null
     },
@@ -27895,12 +27895,12 @@
       "execution": null
     },
     {
-      "id": "tests/corpus/fail/borrow-precision/r5-replace-spare-used-before.buk",
+      "id": "tests/corpus/run/borrow-precision/r5-replace-spare-used-before.buk",
       "kind": "file",
-      "path": "tests/corpus/fail/borrow-precision/r5-replace-spare-used-before.buk",
+      "path": "tests/corpus/run/borrow-precision/r5-replace-spare-used-before.buk",
       "variant": "retained",
-      "inputSha256": "ed45098afba3a5e2ca3bb844ee4a681d66af382efebbd5b4e69e49f4a86d134b",
-      "sourceSha256": "b5c664fffeb50114b0140be900befe3b12d51cae097911cc061a95aec84a3d0b",
+      "inputSha256": "601d7cf21503626d38c4230c698d76f93df1a61f648b5c3698ee9c994c0bb632",
+      "sourceSha256": "eb0bee05736794115ec8a9933f9a64ace6fb5bfa0cc50da5fac9b988468856ed",
       "header": {
         "stage": null,
         "deps": [
@@ -28654,8 +28654,8 @@
       "kind": "file",
       "path": "tests/corpus/fail/borrow-closeout/open-element-pair-field-scratch-escape.buk",
       "variant": "retained",
-      "inputSha256": "5215f5d68bbd7f70984e7c566b9d947a8f99d8832989a4c0f259f1c1587ba982",
-      "sourceSha256": "69eabf266a58b4ee2101a786eba717dc6385140e223272608c30e6c898a4b810",
+      "inputSha256": "80b4ea3534062a307be2bf22854a2d4c5c9166f9c6b007bf567efdbcbb465c22",
+      "sourceSha256": "58a5ce5ee1d9d26c4554d277d1ed3c057ab5c3f754ba5f90755aa3c78765c54c",
       "header": {
         "stage": null,
         "deps": [
@@ -29960,6 +29960,294 @@
       "execution": null
     },
     {
+      "id": "tests/corpus/fail/borrow-closeout/map-collect-scratch-claim-escape.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-closeout/map-collect-scratch-claim-escape.buk",
+      "variant": "retained",
+      "inputSha256": "a4796b9af6540f8dc0337ab8cd9e1d534d5b975ca74f4c34704fad3ac97c69d9",
+      "sourceSha256": "b28f4b5cb5d52c010e4e7f78b9a27e01da403ddb8e267bf25b6d6f7baee4dd1e",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path tests/corpus/fail/borrow-closeout/map-collect-scratch-claim-escape.buk -Output .buk/borrow-baseline-001/replay",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-closeout/open-element-enum-both-scratch-escape.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-closeout/open-element-enum-both-scratch-escape.buk",
+      "variant": "retained",
+      "inputSha256": "d53920f930d6abed6af55582f60af24af1ae4ba257c4eb5dd36ecd55ff65b10b",
+      "sourceSha256": "a983ff7e686eb692909b10d07a6afc8d18edc0a705e208b3fcca3834f3c65ff3",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path tests/corpus/fail/borrow-closeout/open-element-enum-both-scratch-escape.buk -Output .buk/borrow-baseline-001/replay",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-closeout/open-element-tuple-box-scratch-escape.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-closeout/open-element-tuple-box-scratch-escape.buk",
+      "variant": "retained",
+      "inputSha256": "0c305450204af85234aced7ec59bfb00e7142684878b1efcb776f8c3ce4d9205",
+      "sourceSha256": "f6ecbf12abc08a26c167346f32a481182dc8f2143ca1ff3ce78e41033f2c4a8c",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path tests/corpus/fail/borrow-closeout/open-element-tuple-box-scratch-escape.buk -Output .buk/borrow-baseline-001/replay",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-closeout/map-collect-captured-claim.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-closeout/map-collect-captured-claim.buk",
+      "variant": "retained",
+      "inputSha256": "1ec5b99be65258a191e84eae8db6dadcde80656594e9fa3a6f9386297dbf9601",
+      "sourceSha256": "f12e1ac928440792b6efbd941980fc3eb9bd405a30d0bb3f6b8256e79e2df8dc",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path tests/corpus/run/borrow-closeout/map-collect-captured-claim.buk -Output .buk/borrow-baseline-001/replay",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-closeout/open-element-enum-both-storage.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-closeout/open-element-enum-both-storage.buk",
+      "variant": "retained",
+      "inputSha256": "9a9b45b1f9f9654f349c24887a807d98472d3e1a447fc3c25dd12062f04493a3",
+      "sourceSha256": "44b66793474617fed9f8ba432d4077e6eaf3152f09522c0d1a791f6ffaa435ba",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path tests/corpus/run/borrow-closeout/open-element-enum-both-storage.buk -Output .buk/borrow-baseline-001/replay",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-closeout/open-element-tuple-box-storage.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-closeout/open-element-tuple-box-storage.buk",
+      "variant": "retained",
+      "inputSha256": "82e86f9a8e81f00fe6940c05f25a7ba0906b1514d8ce254ff1ef7c5c52d56a47",
+      "sourceSha256": "4322a1ff2398991906d020e8029e584765c8b1919f12ce8c5a9650eef826375d",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path tests/corpus/run/borrow-closeout/open-element-tuple-box-storage.buk -Output .buk/borrow-baseline-001/replay",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-closeout/open-element-tuple-call-scratch-escape.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-closeout/open-element-tuple-call-scratch-escape.buk",
+      "variant": "retained",
+      "inputSha256": "c190125704b8c00a99b0215f9f91d7d94e5cb8de1ff6f665ffb7e116938d36d5",
+      "sourceSha256": "5cdd0896996cb6ccf842d7ff5760d73e4866c306e51bd467e826185c825e59c7",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path tests/corpus/fail/borrow-closeout/open-element-tuple-call-scratch-escape.buk -Output .buk/borrow-baseline-001/replay",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-closeout/stored-only-backing-scratch-resource.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-closeout/stored-only-backing-scratch-resource.buk",
+      "variant": "retained",
+      "inputSha256": "efb8035e027987bf93db4b6ddac7b09c7e7625eb88f2de9e4483e68f45934fd2",
+      "sourceSha256": "c3bff15660734f72bd75e8568c068e4da72becc506b01ea56fe6fbe04f36402c",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path tests/corpus/fail/borrow-closeout/stored-only-backing-scratch-resource.buk -Output .buk/borrow-baseline-001/replay",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-closeout/stored-only-backing-stated-scratch.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-closeout/stored-only-backing-stated-scratch.buk",
+      "variant": "retained",
+      "inputSha256": "ccb48a14519fad4d39e2cd601057ff532b244886443c8da40f8c4722e6a3f329",
+      "sourceSha256": "b3020569cc3a8bb2ea443be2d15c9aac4874d5a4e29daa8ac8693b557917844e",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path tests/corpus/fail/borrow-closeout/stored-only-backing-stated-scratch.buk -Output .buk/borrow-baseline-001/replay",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-closeout/open-element-tuple-call-storage.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-closeout/open-element-tuple-call-storage.buk",
+      "variant": "retained",
+      "inputSha256": "9487017b5b66d6f3c0009f2b28d84dc4e8f8f282fe80287663cf1c77693dff04",
+      "sourceSha256": "abc59b078dc67f7c502153bb7f33a44e1c7938a352a1c987a93f481e006af6e0",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path tests/corpus/run/borrow-closeout/open-element-tuple-call-storage.buk -Output .buk/borrow-baseline-001/replay",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-closeout/stored-only-backing-callable-result.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-closeout/stored-only-backing-callable-result.buk",
+      "variant": "retained",
+      "inputSha256": "66ad458f4af6a11cc3581be7879d3fa26f336bc987b9bbe2762dac36a1eb7587",
+      "sourceSha256": "fce2dc074102f2e3f678046463a1e0ca722dbf01e4b9d7124979eba312eb550f",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path tests/corpus/run/borrow-closeout/stored-only-backing-callable-result.buk -Output .buk/borrow-baseline-001/replay",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-core/bp-r232-var-holder-box-get-is.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-core/bp-r232-var-holder-box-get-is.buk",
+      "variant": "retained",
+      "inputSha256": "3c4f1dfb74c7074e17f78d6a98df1a0bb9d43a1b0908c651852b0e39f550251d",
+      "sourceSha256": "c6b2163ed43925b2cc9311e0e03645ffa8e6ba99c256a54d6220b52485656003",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r232-var-holder-box-get-is\"",
+      "route": "source",
+      "execution": null
+    },
+    {
       "id": "tests/borrow-matrix/total-verify/tv19b-sf-imported-generic-binding-callable-write-while-bound",
       "kind": "source-path",
       "path": "tests/borrow-matrix/total-verify/tv19b-sf-imported-generic-binding-callable-write-while-bound",
@@ -30018,6 +30306,255 @@
         "problems": []
       },
       "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path tests/borrow-matrix/total-verify/tv19b-sf-imported-generic-binding-discard-while-bound -Output .buk/borrow-baseline-001/replay",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/relations/fr1-stated-result-only-fail-call-local.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/relations/fr1-stated-result-only-fail-call-local.buk",
+      "variant": "retained",
+      "inputSha256": "26f3c1e750c80704952ba77f3098b232827ee137df9b0f25bb4bf5612af9261e",
+      "sourceSha256": "f128b7a5e8d64192740aacaf3f11923b4d6f1939a6b61d0181c77c1ea20c4420",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Memory"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~fr1-stated-result-only-fail-ca\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/relations/fr1-stated-result-only-fail-local.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/relations/fr1-stated-result-only-fail-local.buk",
+      "variant": "retained",
+      "inputSha256": "11e9280e78541786dc4478f2232a83000d94e92bb9a142322b00fb99ce9cda7a",
+      "sourceSha256": "ec848665dfd9dcbed515cf3650a146d48464d041e309b5afeba3216329181484",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Memory"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~fr1-stated-result-only-fail-lo\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/relations/fr1-stated-result-only-try-generic-local.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/relations/fr1-stated-result-only-try-generic-local.buk",
+      "variant": "retained",
+      "inputSha256": "c4ceb460777459c112500c3a4d9eb55b4b8fc1970849f561313ff05acc0bada9",
+      "sourceSha256": "8ad20152ab30983badf203c5c6a1cdb2735936864035511a51be8878ac223e7e",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Memory"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~fr1-stated-result-only-try-gen\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/relations/fr1-stated-result-only-try-local.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/relations/fr1-stated-result-only-try-local.buk",
+      "variant": "retained",
+      "inputSha256": "e396c434df409f63b8014a991ebcb687e01f0edf2245523ec16ca7f6356a74ca",
+      "sourceSha256": "2c1fd838ea439817a2842f1668ea1f2993f5fda97262b7e4345f27924e6906e7",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Memory"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~fr1-stated-result-only-try-loc\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/relations/fr1-stated-result-only-try-scratch.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/relations/fr1-stated-result-only-try-scratch.buk",
+      "variant": "retained",
+      "inputSha256": "8d19d3048ef90d89d3d0e2ddbd9bbbe20204816dc08b0eae6b8f59a5ca8006e0",
+      "sourceSha256": "ceaf1d3369cbb058e110d5a420584ba22501ad17bf18d6deb5efe68ab131ddf5",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Memory"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~fr1-stated-result-only-try-scr\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/relations/never-returns-local-view-failure-explicit.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/relations/never-returns-local-view-failure-explicit.buk",
+      "variant": "retained",
+      "inputSha256": "4031b53808080e28381979423a1055f67f7a9258cb37a51c9627ff18cc24c2a2",
+      "sourceSha256": "ecb9f4c7a7401138abc8f8cbfaf36da210f2d5e3c1e003e400bad0daf8a89111",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~never-returns-local-view-failu\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-closeout/replace-span-payload-explicit-contract.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-closeout/replace-span-payload-explicit-contract.buk",
+      "variant": "retained",
+      "inputSha256": "a572ec937f9a2c6ca7fa3c9fa5be2a93c4b2d92675c29e55d2d7bba4794f7fe3",
+      "sourceSha256": "59dc1cbaee2cf2d0d98acd868357d3869dd7fb7118975e48d01b6619974a6876",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Memory"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path tests/corpus/fail/borrow-closeout/replace-span-payload-explicit-contract.buk -Output .buk/borrow-baseline-001/replay",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-closeout/replace-span-payload-put-before.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-closeout/replace-span-payload-put-before.buk",
+      "variant": "retained",
+      "inputSha256": "76cfabcf3522e146d7e8b008e90a61eb3755a7da2a670a086e0f81054e55bd70",
+      "sourceSha256": "108cf9571fde0574751c85ac3fc810cda95e391e0dc54709453f0ca4856bb81f",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Memory"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path tests/corpus/fail/borrow-closeout/replace-span-payload-put-before.buk -Output .buk/borrow-baseline-001/replay",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-closeout/replace-span-payload-stored-before.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-closeout/replace-span-payload-stored-before.buk",
+      "variant": "retained",
+      "inputSha256": "037a09e48e9a7b1310dd99d37ffa756f754d44b5cb73619d78ff545020e144db",
+      "sourceSha256": "2607c0f3672ddb590ce9a51d8c3c326711785d2535770f9ad5a5af9a41681082",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Memory"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path tests/corpus/fail/borrow-closeout/replace-span-payload-stored-before.buk -Output .buk/borrow-baseline-001/replay",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-closeout/replace-span-payload-token-write-before.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-closeout/replace-span-payload-token-write-before.buk",
+      "variant": "retained",
+      "inputSha256": "45b1002190fb1a85e6b28c8a97dd0c9b9f4418d2efb58f81ca61c11227f5aefb",
+      "sourceSha256": "07d408a2c14fb8571ab7a95308d61a030f874118ac31b0d4882b6c7f1bf46e37",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Memory"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path tests/corpus/fail/borrow-closeout/replace-span-payload-token-write-before.buk -Output .buk/borrow-baseline-001/replay",
       "route": "source",
       "execution": null
     },
@@ -46267,6 +46804,42 @@
           "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
           "distinction": "the scratch form, formerly oracle 221 on f1cee3880 too (SEM358)",
           "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/relations/fr1-stated-result-only-fail-local.buk",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+          "distinction": "a result-only stated contract fails with a view of its own local (SEM351, BP-R233)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/relations/fr1-stated-result-only-try-local.buk",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+          "distinction": "try of a payload backed by its own local (SEM351, BP-R233)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/relations/fr1-stated-result-only-fail-call-local.buk",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+          "distinction": "fail with a call result borrowing its own local (SEM351, BP-R233)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/relations/fr1-stated-result-only-try-generic-local.buk",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+          "distinction": "try through a generic callee with its own local (SEM351, BP-R233)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/relations/fr1-stated-result-only-try-scratch.buk",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+          "distinction": "try of an inner scratch List, formerly oracle 221 at 99b2ece2f (SEM351, BP-R233)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/relations/never-returns-local-view-failure-explicit.buk",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+          "distinction": "explicit never-returning body fails with its own local (SEM351, BP-R233)",
+          "reviewed": false
         }
       ],
       "partition": "programme-owned",
@@ -46487,6 +47060,42 @@
           "caseId": "tests/corpus/fail/relations/fr1-stated-result-only-fail-call-payload-scratch.buk",
           "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
           "distinction": "the scratch form, formerly oracle 221 on f1cee3880 too (SEM358)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/relations/fr1-stated-result-only-fail-local.buk",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+          "distinction": "a result-only stated contract fails with a view of its own local (SEM351, BP-R233)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/relations/fr1-stated-result-only-try-local.buk",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+          "distinction": "try of a payload backed by its own local (SEM351, BP-R233)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/relations/fr1-stated-result-only-fail-call-local.buk",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+          "distinction": "fail with a call result borrowing its own local (SEM351, BP-R233)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/relations/fr1-stated-result-only-try-generic-local.buk",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+          "distinction": "try through a generic callee with its own local (SEM351, BP-R233)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/relations/fr1-stated-result-only-try-scratch.buk",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+          "distinction": "try of an inner scratch List, formerly oracle 221 at 99b2ece2f (SEM351, BP-R233)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/relations/never-returns-local-view-failure-explicit.buk",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+          "distinction": "explicit never-returning body fails with its own local (SEM351, BP-R233)",
           "reviewed": false
         }
       ],
@@ -61441,6 +62050,42 @@
           "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
           "distinction": "the scratch form, formerly oracle 221 on f1cee3880 too (SEM358)",
           "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/relations/fr1-stated-result-only-fail-local.buk",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+          "distinction": "a result-only stated contract fails with a view of its own local (SEM351, BP-R233)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/relations/fr1-stated-result-only-try-local.buk",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+          "distinction": "try of a payload backed by its own local (SEM351, BP-R233)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/relations/fr1-stated-result-only-fail-call-local.buk",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+          "distinction": "fail with a call result borrowing its own local (SEM351, BP-R233)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/relations/fr1-stated-result-only-try-generic-local.buk",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+          "distinction": "try through a generic callee with its own local (SEM351, BP-R233)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/relations/fr1-stated-result-only-try-scratch.buk",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+          "distinction": "try of an inner scratch List, formerly oracle 221 at 99b2ece2f (SEM351, BP-R233)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/relations/never-returns-local-view-failure-explicit.buk",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+          "distinction": "explicit never-returning body fails with its own local (SEM351, BP-R233)",
+          "reviewed": false
         }
       ],
       "partition": "programme-owned",
@@ -61674,6 +62319,42 @@
           "caseId": "tests/corpus/fail/relations/fr1-stated-result-only-fail-call-payload-scratch.buk",
           "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
           "distinction": "the scratch form, formerly oracle 221 on f1cee3880 too (SEM358)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/relations/fr1-stated-result-only-fail-local.buk",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+          "distinction": "a result-only stated contract fails with a view of its own local (SEM351, BP-R233)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/relations/fr1-stated-result-only-try-local.buk",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+          "distinction": "try of a payload backed by its own local (SEM351, BP-R233)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/relations/fr1-stated-result-only-fail-call-local.buk",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+          "distinction": "fail with a call result borrowing its own local (SEM351, BP-R233)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/relations/fr1-stated-result-only-try-generic-local.buk",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+          "distinction": "try through a generic callee with its own local (SEM351, BP-R233)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/relations/fr1-stated-result-only-try-scratch.buk",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+          "distinction": "try of an inner scratch List, formerly oracle 221 at 99b2ece2f (SEM351, BP-R233)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/relations/never-returns-local-view-failure-explicit.buk",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+          "distinction": "explicit never-returning body fails with its own local (SEM351, BP-R233)",
           "reviewed": false
         }
       ],
@@ -69257,7 +69938,9 @@
       },
       "censusKind": "internal-error",
       "rowKind": "internal-error",
-      "caseRefs": [],
+      "caseRefs": [
+        "tests/corpus/fail/borrow-core/bp-r232-var-holder-box-get-is.buk"
+      ],
       "historicalPins": [],
       "contractArgument": null,
       "unsafeTwinRefs": [],
@@ -69265,8 +69948,8 @@
       "owner": "BORROW-CORE-001 TOTAL-MIR",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "Open (REPAIR). A List span MutView[Box] token passed to a call whose result reborrows it is MIR061 (fail closed, as on ffe430cce). Dropping the upstream backing loan when an overlapping lending loan is inherited (ddea82ea2) accepted a scratch use-after-free (REV-TOTAL-MIR P1-1: the old scratch Box returned through the helper into an outer List, native 42 / oracle 127), and forwarding the covered backing loan through the inherited sources did not close it, so the relaxation is reverted. A sound acceptance needs the call result to carry the backing of the token referent (the Replace-result backing rule of EXITS T2.12c at the call boundary). Probes: roadmap/assessments/borrow-core-001/members/probes/. Integrated tree (BORROW-FINAL-INTEGRATION-001, 2026-10-17): the CLOSEOUT-A `is` form of the var-holder Box.Get read is this row (MIR061; it ran only under the reverted BP-R117 (b) relaxation); probe roadmap/assessments/borrow-closeout-001/probes/var-holder-box-get-is-mir061.buk.",
-        "trigger": "BORROW-CORE-001 TOTAL-MIR",
+        "reason": "Repaired (BP-R232, EXITS-W7): no program of this row is an internal error any more. a1 (bp-r117b-rev-a1-scratch-old-into-outer) and fn2-a1-change-token are located SEM329; the list-span reborrow, exchange-bound and a1c probes run 42 natively and in oracle builds; reserve is SEM202 and scratch-escape SEM329. The var-holder `is` form failed BorrowRecovery.forwardedSources' weaken check: the Get receiver's SharedLoan on the `is`-bound payload has only a Shared sibling while its carrier holds Exclusive and Backing loans on b.Item.Some.0, so no sibling keeps the upstream BackingLoan. That reborrow is now reported as a located SEM351 (BorrowedResultEscape at the reborrow, BorrowForwarding) instead of MIR061; the problem stays set, so nothing is admitted. Its acceptance is the false-rejection row precision/is-bound-payload-reborrow-backing (BORROW-ELEMENT-BACKING-001).",
+        "trigger": "BORROW-CORE-001 EXITS (BP-R232)",
         "stdImpact": "none"
       },
       "status": "open",
@@ -70084,22 +70767,43 @@
       "censusKind": "internal-error",
       "rowKind": "internal-error",
       "caseRefs": [
-        "roadmap/assessments/borrow-core-001/probes/p17-map-collect-captured-claim.buk"
+        "roadmap/assessments/borrow-core-001/probes/p17-map-collect-captured-claim.buk",
+        "tests/corpus/run/borrow-closeout/map-collect-captured-claim.buk",
+        "tests/corpus/run/borrow-closeout/stored-only-backing-callable-result.buk"
       ],
       "historicalPins": [],
       "contractArgument": null,
-      "unsafeTwinRefs": [],
+      "unsafeTwinRefs": [
+        {
+          "caseId": "tests/corpus/fail/borrow-closeout/map-collect-scratch-claim-escape.buk",
+          "mechanism": "BORROW-CLOSEOUT-001 CLOSEOUT-B successor (BP-R196)",
+          "distinction": "the unsafe twin of the row repair; stays rejected",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-closeout/stored-only-backing-scratch-resource.buk",
+          "mechanism": "BORROW-CLOSEOUT-001 CLOSEOUT-B successor (BP-R196)",
+          "distinction": "the unsafe twin of the row repair; stays rejected",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-closeout/stored-only-backing-stated-scratch.buk",
+          "mechanism": "BORROW-CLOSEOUT-001 CLOSEOUT-B successor (BP-R196)",
+          "distinction": "the unsafe twin of the row repair; stays rejected",
+          "reviewed": false
+        }
+      ],
       "partition": "programme-owned",
       "owner": "BORROW-CLOSEOUT-001 CLOSEOUT-B successor (BP-R196)",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "Adjudicated by CLOSEOUT-A: BP-R196: the Instantiated reading is the right phase in kind. A scratch-backed twin (a Shared allocated in a scratch region, Retain()ed by the Map closure into a Collect result that leaves the region) is ACCEPTED by Production on main 6383be76b, the Sprint 2 candidate and FINAL-INT 9d4f8c57f (native 42, oracle build exit 125 BUK_RUNTIME_ORACLE_VIOLATION_V1) and rejected only by shadow-assert at Instantiated (SEM351 in Std.Kernel.CollectStep): probes roadmap/assessments/borrow-closeout-001/probes/p17-scratch-shared-retain-collect-{wrong-code,count-wrong-code}.buk. p17 itself (Shared in storage) is the false rejection of the same reading. Repair (ruling BP-R196 (b)): a template whose result type is open infers BackedBy(result, the sources its returned values flow from) so SemanticGeneric callers see the backing in Production. Earlier reason: c33-precision p17 (OWNERSHIP w3 probes): Production accepts the map-collect captured claim and it runs 42 natively and in an oracle build; BUK_VERIFY=shadow-assert fails closed at the Instantiated phase (rule:BorrowedResultEscape, SEM351), the same on ffe430cce and on the BORROW-CORE-001 integration tree, in source-path and published-artifact modes. A Production/Instantiated disagreement, fail-closed; REPAIR inside the current contract (the BP-R137 family).",
+        "reason": "Adjudicated by CLOSEOUT-A: BP-R196: the Instantiated reading is the right phase in kind. A scratch-backed twin (a Shared allocated in a scratch region, Retain()ed by the Map closure into a Collect result that leaves the region) is ACCEPTED by Production on main 6383be76b, the Sprint 2 candidate and FINAL-INT 9d4f8c57f (native 42, oracle build exit 125 BUK_RUNTIME_ORACLE_VIOLATION_V1) and rejected only by shadow-assert at Instantiated (SEM351 in Std.Kernel.CollectStep): probes roadmap/assessments/borrow-closeout-001/probes/p17-scratch-shared-retain-collect-{wrong-code,count-wrong-code}.buk. p17 itself (Shared in storage) is the false rejection of the same reading. Repair (ruling BP-R196 (b)): a template whose result type is open infers BackedBy(result, the sources its returned values flow from) so SemanticGeneric callers see the backing in Production. Earlier reason: Executed by CLOSEOUT-B: storesOnlyBacking (BorrowForwarding.incomingDependencies): a stored value that can hold neither a view nor a callable keeps, of the callable it was computed through, only the environment allocation backing, which the Change input retention covers (CRS1). The Map/Collect program ran in Production but failed closed with SEM351 at the CollectStep[MapIterator] instance under shadow-assert; it now runs 42 natively and in an oracle build under shadow-assert; the scratch-region twin stays SEM351. Ruling BP-R229: a Change callable parameter whose result (no view, no callable) is stored into a Change target is admitted in the callee; the caller carries the captures, so a scratch capture is SEM329 at the caller (stored-only-backing-* pair). Evidence: roadmap/assessments/borrow-closeout-001/closeout-b-evidence.md. Earlier reason: Adjudicated by CLOSEOUT-A: BP-R196: the Instantiated reading is the right phase in kind. A scratch-backed twin (a Shared allocated in a scratch region, Retain()ed by the Map closure into a Collect result that leaves the region) is ACCEPTED by Production on main 6383be76b, the Sprint 2 candidate and FINAL-INT 9d4f8c57f (native 42, oracle build exit 125 BUK_RUNTIME_ORACLE_VIOLATION_V1) and rejected only by shadow-assert at Instantiated (SEM351 in Std.Kernel.CollectStep): probes roadmap/assessments/borrow-closeout-001/probes/p17-scratch-shared-retain-collect-{wrong-code,count-wrong-code}.buk. p17 itself (Shared in storage) is the false rejection of the same reading. Repair (ruling BP-R196 (b)): a template whose result type is open infers BackedBy(result, the sources its returned values flow from) so SemanticGeneric callers see the backing in Production. Earlier reason: c33-precision p17 (OWNERSHIP w3 probes): Production accepts the map-collect captured claim and it runs 42 natively and in an oracle build; BUK_VERIFY=shadow-assert fails closed at the Instantiated phase (rule:BorrowedResultEscape, SEM351), the same on ffe430cce and on the BORROW-CORE-001 integration tree, in source-path and published-artifact modes. A Production/Instantiated disagreement, fail-closed; REPAIR inside the current contract (the BP-R137 family).",
         "trigger": "BORROW-CLOSEOUT-001 CLOSEOUT-B successor (BP-R196)",
         "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "owning-mechanism-adjudication"
+        "current-execution-in-ledger"
       ],
       "observations": [],
       "shrinkage": null,
@@ -70267,15 +70971,29 @@
       "rowKind": "internal-error",
       "caseRefs": [
         "roadmap/assessments/borrow-core-001/probes/replace-return-explicit-contract-mir062.buk",
-        "tests/corpus/run/borrow-precision/r5-replace-return-explicit-contract.buk"
+        "tests/corpus/fail/borrow-closeout/replace-span-payload-explicit-contract.buk",
+        "tests/corpus/run/borrow-precision/r5-replace-return-explicit-contract.buk",
+        "tests/corpus/run/borrow-precision/r5-replace-spare-used-before.buk"
       ],
       "historicalPins": [],
       "contractArgument": null,
       "unsafeTwinRefs": [
         {
-          "caseId": "tests/corpus/fail/borrow-precision/r5-replace-spare-used-before.buk",
+          "caseId": "tests/corpus/fail/borrow-closeout/replace-span-payload-stored-before.buk",
           "mechanism": "BORROW-PRECISION-001 REPAIRS (BORROW-PRECISION-REPAIRS-001)",
-          "distinction": "spare read on the path to the Replace (SEM358)",
+          "distinction": "the unsafe twin of the row repair; stays rejected",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-closeout/replace-span-payload-put-before.buk",
+          "mechanism": "BORROW-PRECISION-001 REPAIRS (BORROW-PRECISION-REPAIRS-001)",
+          "distinction": "the unsafe twin of the row repair; stays rejected",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-closeout/replace-span-payload-token-write-before.buk",
+          "mechanism": "BORROW-PRECISION-001 REPAIRS (BORROW-PRECISION-REPAIRS-001)",
+          "distinction": "the unsafe twin of the row repair; stays rejected",
           "reviewed": false
         }
       ],
@@ -70283,13 +71001,13 @@
       "owner": "BORROW-PRECISION-001 REPAIRS (BORROW-PRECISION-REPAIRS-001)",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "R5 (BP-R153, REPAIR inside today's contract; MirRelationInference.replacingParameter, BP-R175): after the CORE-INT/FINAL-INT merge the probe gave SEM358, not MIR062: the inferred relation named spare beside from as a source of the Replace result, because BP-R175 dropped a Take parameter from that upper bound only when the Replace was its single use, and spare is also closed in the None arm. The rule now asks whether any other use of the parameter can reach the Replace's block (CFG reachability, reflexive); a use on a disjoint arm cannot have put it into the referent. The probe runs 42 natively and in an oracle build in both modes; the twin that reads spare on the path to the Replace stays SEM358 (fails closed). Record: roadmap/assessments/borrow-precision-001/members/repairs.md. Earlier reason: internal: MIR062 invalid inferred relation summary (inference failed). BorrowExports.verifyResultContract compares a stated contract of an allocation-backed result (T2.12b, BP-R111); MirRelationInference resolves no facts for a returned `.Some(slot.Replace(take spare))`, so the comparison has no inference. Fails closed.",
-        "trigger": "BORROW-PRECISION-001 REPAIRS (BORROW-PRECISION-REPAIRS-001)",
+        "reason": "Executed by CLOSEOUT-B: Span-payload variant (rev-repairs-r4 P2): a Replace result of a Span payload returned under a stated contract was internal MIR062 (inference failed) on FINAL-INT. MirRelationInference.pointRead reads an element selection as its container entry (selectedEntry) and the read input itself (RootOrigin) as its entry, an upper bound; the explicit-contract program is the located SEM358, and spare reaching `from` before the Replace (AddReserved, a Put call, a token write) is the located SEM358 (BP-R231). With no store before the Replace the moved-out value is the entry element of `from`: r5-replace-spare-used-before runs 42 natively and in an oracle build (re-pinned as a run case on FINAL-INT). Evidence: roadmap/assessments/borrow-closeout-001/closeout-b-evidence.md. Earlier reason: internal: MIR062 invalid inferred relation summary (inference failed). BorrowExports.verifyResultContract compares a stated contract of an allocation-backed result (T2.12b, BP-R111); MirRelationInference resolves no facts for a returned `.Some(slot.Replace(take spare))`, so the comparison has no inference. Fails closed. Integration branch (REPAIRS R5, kept by the BP-R231 merge): R5 (BP-R153, REPAIR inside today's contract; MirRelationInference.replacingParameter, BP-R175): after the CORE-INT/FINAL-INT merge the probe gave SEM358, not MIR062: the inferred relation named spare beside from as a source of the Replace result, because BP-R175 dropped a Take parameter from that upper bound only when the Replace was its single use, and spare is also closed in the None arm. The rule now asks whether any other use of the parameter can reach the Replace's block (CFG reachability, reflexive); a use on a disjoint arm cannot have put it into the referent. The probe runs 42 natively and in an oracle build in both modes; the twin that reads spare on the path to the Replace stays SEM358 (fails closed). Record: roadmap/assessments/borrow-precision-001/members/repairs.md. Earlier reason: internal: MIR062 invalid inferred relation summary (inference failed). BorrowExports.verifyResultContract compares a stated contract of an allocation-backed result (T2.12b, BP-R111); MirRelationInference resolves no facts for a returned `.Some(slot.Replace(take spare))`, so the comparison has no inference. Fails closed. BP-R231: r5-replace-spare-used-before is accepted and runs 42 (tests/corpus/run/borrow-precision/r5-replace-spare-used-before.buk).",
+        "trigger": "BORROW-CLOSEOUT-001 CLOSEOUT-B",
         "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "member-review-pending"
+        "current-execution-in-ledger"
       ],
       "observations": [],
       "shrinkage": null,
@@ -71735,7 +72453,8 @@
         "tests/corpus/run/borrow-closeout/open-element-opt-call-storage.buk",
         "tests/corpus/run/borrow-closeout/open-element-result-inline-storage.buk",
         "tests/corpus/run/borrow-closeout/open-element-user-enum-inline-storage.buk",
-        "tests/corpus/run/borrow-closeout/open-element-struct-inline-storage.buk"
+        "tests/corpus/run/borrow-closeout/open-element-struct-inline-storage.buk",
+        "tests/corpus/run/borrow-closeout/open-element-tuple-call-storage.buk"
       ],
       "historicalPins": [],
       "contractArgument": {
@@ -71794,6 +72513,12 @@
         },
         {
           "caseId": "tests/corpus/fail/borrow-closeout/open-element-struct-inline-scratch-escape.buk",
+          "mechanism": "BORROW-PRECISION-001 CLOSEOUT-B",
+          "distinction": "the unsafe twin of the row repair; stays rejected",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-closeout/open-element-tuple-call-scratch-escape.buk",
           "mechanism": "BORROW-PRECISION-001 CLOSEOUT-B",
           "distinction": "the unsafe twin of the row repair; stays rejected",
           "reviewed": false
@@ -71977,7 +72702,9 @@
       "censusKind": "soundness",
       "rowKind": "production",
       "caseRefs": [
-        "tests/corpus/run/borrow-closeout/open-element-pair-field-storage.buk"
+        "tests/corpus/run/borrow-closeout/open-element-pair-field-storage.buk",
+        "tests/corpus/run/borrow-closeout/open-element-tuple-box-storage.buk",
+        "tests/corpus/run/borrow-closeout/open-element-enum-both-storage.buk"
       ],
       "historicalPins": [],
       "contractArgument": {
@@ -71991,19 +72718,31 @@
           "mechanism": "BORROW-PRECISION-001 CLOSEOUT-B",
           "distinction": "the unsafe twin; must be rejected",
           "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-closeout/open-element-tuple-box-scratch-escape.buk",
+          "mechanism": "BORROW-PRECISION-001 CLOSEOUT-B",
+          "distinction": "the unsafe twin of the row repair; stays rejected",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-closeout/open-element-enum-both-scratch-escape.buk",
+          "mechanism": "BORROW-PRECISION-001 CLOSEOUT-B",
+          "distinction": "the unsafe twin of the row repair; stays rejected",
+          "reviewed": false
         }
       ],
       "partition": "programme-owned",
       "owner": "BORROW-PRECISION-001 CLOSEOUT-B",
       "mechanism": {
         "verdict": "NEW",
-        "reason": "Dated 2026-10-21 (BP-R226). Open. Neither the container-path gate (MirFacts.ownsOpenTemplateType) nor an allocation-backed gate covers it: the published result contract does not cover the open-typed field. Direction (BP-R226 step 3): a gate predicate of its own over bare open types with applications decomposed through their generic definitions, enforcing that a published result contract covers every open-typed path or defers to EL1. The fail pin fails until repaired.",
+        "reason": "Executed by CLOSEOUT-B: BP-R227: a template whose result holds an open type and that calls an interface slot applying an associated relation no conformance selects (I.Next: applies(Self.ItemRelation, result.Some, self)) leaves its result undescribed for its applications (MirRelationInference.inferFrom deferredToApplications), as a result without facts of its own already was (Wrap). Pair[I.Item] { Item; Buf: List[u8] }, (I.Item, List[u8]) and a union case carrying both were accepted wrong code (pre-existing on main 6560eba58: native 42, oracle build 125) and are the located SEM351 in Production; their storage twins run 42 natively and in an oracle build; the source-free pair tests/borrow-matrix/closeout-b/sf-open-element-pair-* passes. Evidence: roadmap/assessments/borrow-closeout-001/closeout-b-evidence.md. Earlier reason: Dated 2026-10-21 (BP-R226). Open. Neither the container-path gate (MirFacts.ownsOpenTemplateType) nor an allocation-backed gate covers it: the published result contract does not cover the open-typed field. Direction (BP-R226 step 3): a gate predicate of its own over bare open types with applications decomposed through their generic definitions, enforcing that a published result contract covers every open-typed path or defers to EL1. The fail pin fails until repaired.",
         "trigger": "BORROW-CLOSEOUT-001 CLOSEOUT-B",
         "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "owning-repair"
+        "current-execution-in-ledger"
       ],
       "observations": [],
       "shrinkage": null,
@@ -72311,38 +73050,146 @@
       "historicalObservations": []
     },
     {
+      "id": "false-rejection/source-free-undescribed-template-own-backing",
+      "sourceKey": "false-rejection/source-free-undescribed-template-own-backing",
+      "sourceRecord": {
+        "sourceKey": "false-rejection/source-free-undescribed-template-own-backing",
+        "sourcePath": "roadmap/assessments/borrow-closeout-001/closeout-b-evidence.md",
+        "historicalDescription": "BP-R227 (2026-10-21): an imported template whose result is left undescribed for its applications (GatherX: Pair[I.Item] with the item of I.Next) is SEM358 at the consumer instantiation when the instance also carries a backing of its own (Buf in storage): the consumer compares the instance with the empty published contract. The same program in one package runs 42 natively and in an oracle build.",
+        "historicalTree": null,
+        "historicalDiagnosticIds": []
+      },
+      "censusKind": "false-rejection",
+      "rowKind": "production",
+      "caseRefs": [],
+      "historicalPins": [],
+      "contractArgument": {
+        "path": "language/borrowing.md",
+        "section": "Boundary relations",
+        "text": "A generic template published result relations cover every value its result can hold, including values of its open types."
+      },
+      "unsafeTwinRefs": [],
+      "partition": "programme-owned",
+      "owner": "BORROW-PRECISION-001 CLOSEOUT-B",
+      "mechanism": {
+        "verdict": "NEW",
+        "reason": "Dated 2026-10-21 (BP-R226). BP-R235: NEW. A precise reading needs a contract form that publishes the template own result facts while deferring the open-typed paths read through an unselected associated relation to each application (a mixed described/deferred contract), which .bki cannot express today. Follow-up slice roadmap/slices/BORROW-TEMPLATE-DEFERRED-PATHS-001.md. Fail closed meanwhile.",
+        "trigger": "BORROW-CLOSEOUT-001 CLOSEOUT-B",
+        "stdImpact": "none"
+      },
+      "status": "open",
+      "openGaps": [
+        "owning-repair"
+      ],
+      "observations": [],
+      "shrinkage": null,
+      "sourceInspection": {
+        "tree": null,
+        "kind": "source-inspection",
+        "actualExecution": null,
+        "baseCommit": "6765b21126ed1e81198f0a684832a659fcf8edac",
+        "sourceChanges": true,
+        "baseTree": "6379578f3a349c49b395e3f33da8e75551a1034a"
+      },
+      "applicability": {
+        "state": "pending",
+        "candidateKind": "false-rejection",
+        "censusRefs": [
+          "false-rejection/source-free-undescribed-template-own-backing"
+        ],
+        "reason": "New CLOSEOUT-B row (BP-R226).",
+        "reviewEvidence": null
+      },
+      "historicalObservations": []
+    },
+    {
+      "id": "false-rejection/slot-box-option-open-item-sem351",
+      "sourceKey": "false-rejection/slot-box-option-open-item-sem351",
+      "sourceRecord": {
+        "sourceKey": "false-rejection/slot-box-option-open-item-sem351",
+        "sourcePath": "roadmap/assessments/borrow-closeout-001/closeout-b-evidence.md",
+        "historicalDescription": "rev-closeout-b-r2 P3-1: a template returning Slot[I.Item] { S: Box[Option[I.Item]] } built from I.Next, its storage twin, is SEM351 at the instance (Box[Option[I.Item]].Create in the template body); still SEM351 after BP-R227. Probe roadmap/assessments/borrow-closeout-001/probes/slot-box-option-item-storage-sem351.buk; the scratch twin is rejected.",
+        "historicalTree": null,
+        "historicalDiagnosticIds": []
+      },
+      "censusKind": "false-rejection",
+      "rowKind": "production",
+      "caseRefs": [],
+      "historicalPins": [],
+      "contractArgument": {
+        "path": "language/borrowing.md",
+        "section": "Boundary relations",
+        "text": "A generic template published result relations cover every value its result can hold, including values of its open types."
+      },
+      "unsafeTwinRefs": [],
+      "partition": "programme-owned",
+      "owner": "BORROW-PRECISION-001 CLOSEOUT-B",
+      "mechanism": {
+        "verdict": "REPAIR",
+        "reason": "Dated 2026-10-21 (BP-R226). Precision: the Box payload of an open item read from I.Next at the instance.",
+        "trigger": "BORROW-CLOSEOUT-001 CLOSEOUT-B",
+        "stdImpact": "none"
+      },
+      "status": "open",
+      "openGaps": [
+        "owning-repair"
+      ],
+      "observations": [],
+      "shrinkage": null,
+      "sourceInspection": {
+        "tree": null,
+        "kind": "source-inspection",
+        "actualExecution": null,
+        "baseCommit": "6765b21126ed1e81198f0a684832a659fcf8edac",
+        "sourceChanges": true,
+        "baseTree": "6379578f3a349c49b395e3f33da8e75551a1034a"
+      },
+      "applicability": {
+        "state": "pending",
+        "candidateKind": "false-rejection",
+        "censusRefs": [
+          "false-rejection/slot-box-option-open-item-sem351"
+        ],
+        "reason": "New CLOSEOUT-B row (BP-R226).",
+        "reviewEvidence": null
+      },
+      "historicalObservations": []
+    },
+    {
       "id": "internal-error/struct-tuple-generic-list-MIR018",
       "sourceKey": "internal-error/struct-tuple-generic-list-MIR018",
       "sourceRecord": {
         "sourceKey": "internal-error/struct-tuple-generic-list-MIR018",
-        "sourcePath": "roadmap/assessments/borrow-closeout-001/closeout-a-evidence.md",
-        "historicalDescription": "MIR018 invalid field projection on a generic struct whose field is a tuple holding List[T] (`struct Wrap[T] { P: (List[T], i32); }`) filled inline in a generic template and destructured (rev-closeout-b-r2 P3-2, probe tupf-storage); the scratch twin is SEM351.",
+        "sourcePath": "roadmap/assessments/borrow-closeout-001/closeout-b-evidence.md",
+        "historicalDescription": "rev-closeout-b-r2 P3-2: struct Wrap[T] { P: (List[T], i32) } filled inline is internal MIR018 invalid field projection on a valid program. Probe roadmap/assessments/borrow-closeout-001/probes/struct-tuple-generic-list-mir018.buk.",
         "historicalTree": null,
-        "historicalDiagnosticIds": [
-          "MIR018"
-        ]
+        "historicalDiagnosticIds": []
       },
       "censusKind": "internal-error",
-      "rowKind": "internal-error",
+      "rowKind": "production",
       "caseRefs": [
         "tests/corpus/run/borrow-closeout/generic-struct-tuple-list-field.buk",
         "tests/corpus/run/borrow-closeout/generic-struct-tuple-list-field-concrete-use.buk"
       ],
       "historicalPins": [],
-      "contractArgument": null,
+      "contractArgument": {
+        "path": "language/borrowing.md",
+        "section": "Boundary relations",
+        "text": "A generic template published result relations cover every value its result can hold, including values of its open types."
+      },
       "unsafeTwinRefs": [
         {
           "caseId": "tests/corpus/fail/borrow-closeout/generic-struct-tuple-list-field-scratch.buk",
-          "mechanism": "BORROW-CLOSEOUT-001 CLOSEOUT-A",
+          "mechanism": "BORROW-CLOSEOUT-001 CLOSEOUT-A (routed, BP-R229 message)",
           "distinction": "the unsafe twin of the row repair; stays rejected",
           "reviewed": false
         }
       ],
       "partition": "programme-owned",
-      "owner": "BORROW-CLOSEOUT-001 CLOSEOUT-A",
+      "owner": "BORROW-CLOSEOUT-001 CLOSEOUT-A (routed, BP-R229 message)",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "Executed by CLOSEOUT-A: a generic struct with a tuple field holding List[T] (`Wrap[T] { P: (List[T], i32) }`), filled inline in a generic template and destructured, runs 42 natively and in an oracle build, Production and shadow-assert (was MIR018 invalid field projection): MirLowering.substitute materialized type applications but left structural tuples unsubstituted, so Wrap[i32].P kept the template tuple (List[T], i32) while the verifier saw (List[i32], i32); it now substitutes a tuple's elements and resolves the interned instance tuple, as for callables and applications. The scratch twin stays SEM351. Evidence: roadmap/assessments/borrow-closeout-001/closeout-a-evidence.md.",
+        "reason": "Executed by CLOSEOUT-A: a generic struct with a tuple field holding List[T] (`Wrap[T] { P: (List[T], i32) }`), filled inline in a generic template and destructured, runs 42 natively and in an oracle build, Production and shadow-assert (was MIR018 invalid field projection): MirLowering.substitute materialized type applications but left structural tuples unsubstituted, so Wrap[i32].P kept the template tuple (List[T], i32) while the verifier saw (List[i32], i32); it now substitutes a tuple's elements and resolves the interned instance tuple, as for callables and applications. The scratch twin stays SEM351. Evidence: roadmap/assessments/borrow-closeout-001/closeout-a-evidence.md. Earlier reason: Dated 2026-10-21 (BP-R226). MIR lowering of a field projection through a tuple field of a generic struct (CLOSEOUT-A area).",
         "trigger": "BORROW-CLOSEOUT-001 CLOSEOUT-A",
         "stdImpact": "none"
       },
@@ -72356,9 +73203,9 @@
         "tree": null,
         "kind": "source-inspection",
         "actualExecution": null,
-        "baseCommit": "2a8d607fd",
+        "baseCommit": "6765b21126ed1e81198f0a684832a659fcf8edac",
         "sourceChanges": true,
-        "baseTree": "a84190bd2636e41163b7803865685fa5a7530421"
+        "baseTree": "6379578f3a349c49b395e3f33da8e75551a1034a"
       },
       "applicability": {
         "state": "pending",
@@ -72366,22 +73213,158 @@
         "censusRefs": [
           "internal-error/struct-tuple-generic-list-MIR018"
         ],
-        "reason": "Closeout observation (CLOSEOUT-A).",
+        "reason": "New CLOSEOUT-B row (BP-R226).",
         "reviewEvidence": null
       },
-      "requiredVariants": [
-        {
-          "id": "acceptance-runs",
-          "caseRefs": [
-            "tests/corpus/run/borrow-closeout/generic-struct-tuple-list-field.buk",
-            "tests/corpus/run/borrow-closeout/generic-struct-tuple-list-field-concrete-use.buk"
-          ],
-          "status": "covered",
-          "reason": "The valid forms are accepted and run natively and in an oracle build; the unsafe twins stay rejected."
-        }
+      "historicalObservations": []
+    },
+    {
+      "id": "precision/element-backing-container-upper-bound",
+      "sourceKey": "precision/element-backing-container-upper-bound",
+      "sourceRecord": {
+        "sourceKey": "precision/element-backing-container-upper-bound",
+        "sourcePath": "roadmap/assessments/borrow-core-001/members/exits.md",
+        "historicalDescription": "BP-R230 (EXITS-W7): the core-soundness reviewer's s1 valid twins pv r01..r21, a02, a03, a04, c02 and nv n01..n06 (probe sets of rev-core-s1-soundness, copied to the EXITS worktree .buk/rv/s1) are rejected (SEM329, SEM351, SEM152, SEM356, SEM359): a Replace result or exchanged payload is read as backed by the whole container backing.",
+        "historicalTree": null,
+        "historicalDiagnosticIds": []
+      },
+      "censusKind": "false-rejection",
+      "rowKind": "production",
+      "caseRefs": [],
+      "historicalPins": [],
+      "contractArgument": null,
+      "unsafeTwinRefs": [],
+      "partition": "programme-owned",
+      "owner": "BORROW-ELEMENT-BACKING-001",
+      "mechanism": {
+        "verdict": "NEW",
+        "reason": "BP-R230: element backing EB is a new body fact; T2.12c reads the container backing. The fact and its fail-closed rules: roadmap/slices/BORROW-ELEMENT-BACKING-001.md.",
+        "trigger": "BORROW-CORE-001 EXITS (BP-R230)",
+        "stdImpact": "none"
+      },
+      "status": "open",
+      "openGaps": [
+        "owning-mechanism-adjudication"
       ],
-      "historicalObservations": [],
-      "presentSourceAssertions": []
+      "observations": [],
+      "shrinkage": null,
+      "sourceInspection": {
+        "tree": null,
+        "kind": "source-inspection",
+        "actualExecution": null,
+        "baseCommit": "ffe430cce",
+        "sourceChanges": true,
+        "baseTree": "a320b5da2407798f4da5297887837e041e3af476"
+      },
+      "applicability": {
+        "state": "pending",
+        "candidateKind": "false-rejection",
+        "censusRefs": [
+          "precision/element-backing-container-upper-bound"
+        ],
+        "reason": "Deferred NEW mechanism (BP-R230), open until BORROW-ELEMENT-BACKING-001.",
+        "reviewEvidence": null
+      },
+      "historicalObservations": []
+    },
+    {
+      "id": "precision/is-bound-payload-reborrow-backing",
+      "sourceKey": "precision/is-bound-payload-reborrow-backing",
+      "sourceRecord": {
+        "sourceKey": "precision/is-bound-payload-reborrow-backing",
+        "sourcePath": "roadmap/assessments/borrow-core-001/members/exits.md",
+        "historicalDescription": "BP-R232 (EXITS-W7): `if b.Item is .Some(x) { x.Get() }` on a var holder Bag { Item: Option[Box[i32]] } is a sound program (42 under the reverted BP-R117 (b) relaxation) rejected with a located SEM351, formerly MIR061.",
+        "historicalTree": null,
+        "historicalDiagnosticIds": []
+      },
+      "censusKind": "false-rejection",
+      "rowKind": "production",
+      "caseRefs": [
+        "tests/corpus/fail/borrow-core/bp-r232-var-holder-box-get-is.buk"
+      ],
+      "historicalPins": [],
+      "contractArgument": null,
+      "unsafeTwinRefs": [],
+      "partition": "programme-owned",
+      "owner": "BORROW-ELEMENT-BACKING-001",
+      "mechanism": {
+        "verdict": "NEW",
+        "reason": "BP-R230: element backing EB is a new body fact; T2.12c reads the container backing; the is-bound payload's reborrow must keep the payload's backing as a sibling loan, which needs the element/payload backing fact (both earlier relaxations were unsound or did not close it, REV-TOTAL-MIR P1-1).",
+        "trigger": "BORROW-CORE-001 EXITS (BP-R230)",
+        "stdImpact": "none"
+      },
+      "status": "open",
+      "openGaps": [
+        "owning-mechanism-adjudication"
+      ],
+      "observations": [],
+      "shrinkage": null,
+      "sourceInspection": {
+        "tree": null,
+        "kind": "source-inspection",
+        "actualExecution": null,
+        "baseCommit": "ffe430cce",
+        "sourceChanges": true,
+        "baseTree": "a320b5da2407798f4da5297887837e041e3af476"
+      },
+      "applicability": {
+        "state": "pending",
+        "candidateKind": "false-rejection",
+        "censusRefs": [
+          "precision/is-bound-payload-reborrow-backing"
+        ],
+        "reason": "Deferred NEW mechanism (BP-R230), open until BORROW-ELEMENT-BACKING-001.",
+        "reviewEvidence": null
+      },
+      "historicalObservations": []
+    },
+    {
+      "id": "diagnostic/g4b2b3-fail-change-param-aggregate-unlocated",
+      "sourceKey": "diagnostic/g4b2b3-fail-change-param-aggregate-unlocated",
+      "sourceRecord": {
+        "sourceKey": "diagnostic/g4b2b3-fail-change-param-aggregate-unlocated",
+        "sourcePath": "roadmap/assessments/borrow-final-integration-001/integration-record.md",
+        "historicalDescription": "Integration observation after the BP-R233 merge: tests/corpus/fail/memory-safety/g4b2b3-fail-change-param-aggregate.buk (and its matrix mirror) reports SEM202 at the Main declaration (13:1), not at the conflicting call `W(e.Span)`.",
+        "historicalTree": null,
+        "historicalDiagnosticIds": [
+          "SEM202"
+        ]
+      },
+      "censusKind": "diagnostic-stage",
+      "rowKind": "production",
+      "caseRefs": [],
+      "partition": "programme-owned",
+      "owner": "BORROW-DIAG-REPORT-SPANS-001",
+      "mechanism": {
+        "verdict": "REPAIR",
+        "reason": "The verdict is right (SEM202: the catch binding `e` holds the token the fail exit publishes, BP-R209/BP-R233) but the report is located at the whole Main declaration (13:1), not at `W(e.Span)`. Diagnostic quality only, carried under BP-R221 with follow-up BORROW-DIAG-REPORT-SPANS-001. Record: roadmap/assessments/borrow-final-integration-001/integration-record.md.",
+        "trigger": "BORROW-FINAL-INTEGRATION-001 BP-R233 merge",
+        "stdImpact": "none"
+      },
+      "status": "open",
+      "openGaps": [
+        "located-diagnostic"
+      ],
+      "observations": [],
+      "shrinkage": null,
+      "sourceInspection": {
+        "tree": null,
+        "kind": "source-inspection",
+        "actualExecution": null,
+        "baseCommit": "3d2333efaac6481c007d4f0335deca71827dc88e",
+        "sourceChanges": true,
+        "baseTree": "e2c9da34b8e4dd142f6eded5aa483838e6f9d3fc"
+      },
+      "applicability": {
+        "state": "pending",
+        "candidateKind": "diagnostic-stage",
+        "censusRefs": [
+          "diagnostic/g4b2b3-fail-change-param-aggregate-unlocated"
+        ],
+        "reason": "Integration observation (coordinator, after the BP-R233 merge); carried with BORROW-DIAG-REPORT-SPANS-001.",
+        "reviewEvidence": null
+      },
+      "historicalObservations": []
     }
   ],
   "evidenceAnchors": [
@@ -73084,23 +74067,23 @@
   "baselineCommit": "687f1f3037a2a1b83632aedea38258c6294467be",
   "provisionalAccounting": {
     "meaning": "Post-performance census counters, recomputed by the ledger test on every run (the block keeps its schema name). Counts are source rows, canonical cases and open links; they are not executed diagnoses. Every row stays open unless adjudicated, and open links may later converge through reviewed canonical reconciliation.",
-    "sourceRows": 624,
-    "canonicalCases": 1170,
-    "applicableOpenSourceRows": 460,
-    "linkedOpenObligationIds": 459,
+    "sourceRows": 629,
+    "canonicalCases": 1192,
+    "applicableOpenSourceRows": 465,
+    "linkedOpenObligationIds": 464,
     "nonCensusSourceRows": 164,
     "candidateSourceRowsByKind": {
       "control": 28,
-      "diagnostic-stage": 43,
+      "diagnostic-stage": 44,
       "experiment": 1,
-      "false-rejection": 131,
+      "false-rejection": 135,
       "historical": 164,
       "internal-error": 88,
       "soundness": 60,
       "unclassified": 109
     },
     "partitionCounts": {
-      "programme-owned": 191,
+      "programme-owned": 196,
       "residual": 6,
       "shrinkage": 0,
       "unassigned": 427

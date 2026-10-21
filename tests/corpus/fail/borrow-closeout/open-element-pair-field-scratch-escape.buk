@@ -1,10 +1,10 @@
 // corpus: fail
 // deps: Std.Kernel
 // expect-error: SEM351 @ 76:9
-// OPEN soundness row soundness/template-open-field-beside-allocation (BP-R226): a template returning
-// Pair[I.Item] { Item: I.Item; Buf: List[u8] } stores the iterator item directly beside an unrelated container.
-// Make returns it out of the scratch region that backs the item: accepted in Production today (native 42,
-// oracle build 125). This pin fails until the row is repaired. Valid twin: run/borrow-closeout/open-element-pair-field-storage.
+// BP-R227 (CLOSEOUT-B, row soundness/template-open-field-beside-allocation): a template returning
+// Pair[I.Item] { Item: I.Item; Buf: List[u8] } stores the item of `I.Next` (an unselected associated relation)
+// directly beside an unrelated container; its result is left to its applications, so Make's return of
+// scratch-backed claims is located. It was accepted wrong code on main 6560eba58 (native 42, oracle build 125).
 module Main;
 import Std.Kernel.{Discharge, Iterator};
 

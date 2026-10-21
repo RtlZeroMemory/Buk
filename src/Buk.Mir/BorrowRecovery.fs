@@ -248,11 +248,22 @@ module internal BorrowRecovery =
         // A capture loan inherited by a shared read (BP-CAPTURE-INHERIT) has no sibling
         // kinds: the backing of what it captured stays with the closure, whose carrier
         // liveness keeps it, so only the upstream loans it preserves are forwarded.
-        if
-            not (isCaptureGuard expansion current)
-            && upstream
-               |> List.exists (fun (issue: LoanIssue, _) -> siblingKinds |> List.exists (preserves issue.Kind) |> not)
-        then
+        let unpreserved =
+            upstream
+            |> List.filter (fun (issue: LoanIssue, _) -> siblingKinds |> List.exists (preserves issue.Kind) |> not)
+
+        if not (isCaptureGuard expansion current) && not unpreserved.IsEmpty then
+            // A reborrow that cannot keep only its referent's allocation backing (the `is`-bound
+            // payload of a var holder read through Get) is the program's rejection, located at
+            // the reborrow (BP-R232): the problem stays set, so nothing is admitted.
+            match unpreserved with
+            | (issue, _) :: _ when
+                state.BackingNotKept.IsNone
+                && unpreserved |> List.forall (fun (issue, _) -> issue.Kind = BackingLoan)
+                ->
+                state.BackingNotKept <- Some(current.Point, current.Place.Root, issue.Place.Root)
+            | _ -> ()
+
             state.Problem <- Some "MIR061 forwarded relation cannot weaken its source loan"
 
         let matching =
@@ -335,7 +346,8 @@ module internal BorrowRecovery =
             { Cache = Dictionary<LoanId * Place, Place list * Set<LoanId>>()
               Work = 0L
               NextLoan = initialNextLoan
-              Problem = initialProblem }
+              Problem = initialProblem
+              BackingNotKept = None }
 
         let expansion: SourceExpansion =
             { BorrowsSlot = borrowsSlot
@@ -425,7 +437,7 @@ module internal BorrowRecovery =
         for issue, carriers in guards do
             issues.Add(issue, ResizeArray carriers)
 
-        state.NextLoan, state.Problem
+        state.NextLoan, state.Problem, state.BackingNotKept
 
     let private graphEnvironments
         context

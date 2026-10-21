@@ -1,0 +1,13 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM351 @ 11:53
+// BP-R232: was internal MIR061 (census internal/list-span-box-token-call-MIR061). The `is`-bound payload's Get reborrow cannot keep the var holder's allocation backing, so it is rejected, located, instead of an internal error. A sound acceptance needs element/payload backing (BORROW-ELEMENT-BACKING-001).
+module Main;
+struct Bag { Item: Option[Box[i32]]; }
+export func Main(in storage: Allocator): i32
+{
+    let bx = Box[i32].Create(41, in: storage) catch { _ => trap, };
+    var b = Bag { Item: .Some(take bx) };
+    if b.Item is .Some(x) { let g = x.Get(); return g + 1; }
+    return 0;
+}

@@ -345,7 +345,13 @@ R1_TWINS = [
         ('fr1-stated-result-only-try-payload-scratch.buk', 'the scratch form, formerly oracle 221 (SEM358, BP-R228)'),
         ('fr1-stated-result-only-try-payload-heap.buk', 'the heap form through a helper, briefly MIR062 (SEM358, BP-R228)'),
         ('fr1-stated-result-only-fail-call-payload.buk', 'a result-only stated contract fails with a call result borrowing s (SEM358, BP-R228)'),
-        ('fr1-stated-result-only-fail-call-payload-scratch.buk', 'the scratch form, formerly oracle 221 on f1cee3880 too (SEM358)')]] + [
+        ('fr1-stated-result-only-fail-call-payload-scratch.buk', 'the scratch form, formerly oracle 221 on f1cee3880 too (SEM358)'),
+        ('fr1-stated-result-only-fail-local.buk', 'a result-only stated contract fails with a view of its own local (SEM351, BP-R233)'),
+        ('fr1-stated-result-only-try-local.buk', 'try of a payload backed by its own local (SEM351, BP-R233)'),
+        ('fr1-stated-result-only-fail-call-local.buk', 'fail with a call result borrowing its own local (SEM351, BP-R233)'),
+        ('fr1-stated-result-only-try-generic-local.buk', 'try through a generic callee with its own local (SEM351, BP-R233)'),
+        ('fr1-stated-result-only-try-scratch.buk', 'try of an inner scratch List, formerly oracle 221 at 99b2ece2f (SEM351, BP-R233)'),
+        ('never-returns-local-view-failure-explicit.buk', 'explicit never-returning body fails with its own local (SEM351, BP-R233)')]] + [
     {'caseId': 'tests/borrow-matrix/g2b3/sf-fr1-stated-failure-write', 'mechanism': FR1_OWNER,
      'distinction': 'source-free: the imported stated failure contract keeps the array loaned (SEM202)',
      'reviewed': False}] + [

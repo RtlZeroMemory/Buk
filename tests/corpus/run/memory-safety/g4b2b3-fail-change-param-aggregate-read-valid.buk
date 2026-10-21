@@ -1,0 +1,12 @@
+// deps: Std.Kernel
+// corpus: run
+// expect-exit: 42
+// Valid twin of fail/memory-safety/g4b2b3-fail-change-param-aggregate (FR1): the caught payload only reads its token,
+// then the holder writes through its own token (7 + 4 + 31).
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+struct Holder { Span: MutableSpan[u8]; }
+func Keep(take c: Holder): Holder { return c; }
+func Sink(take c: Holder) { W(c.Span); }
+func F(change c: Holder) fails Holder { fail Holder { Span: c.Span }; }
+export func Main(): i32 { var a: [u8; 4] = [42; 4]; var h = Holder { Span: a.AsMutableSpan() }; var n: usize = 0; F(change h) catch { e => { n = e.Span.Count(); }, }; W(h.Span); return i32.From(a[0]) + i32.Truncate(n) + 31; }

@@ -1,0 +1,13 @@
+// deps: Std.Kernel
+// corpus: fail
+// expect-error: SEM202 @ 13:162
+// expect-error: SEM202 @ 13:196
+// Unsafe twin of g4b2b3-fail-change-param-aggregate (FR1): a view of the caught payload's token is kept past the
+// catch and past a write through the holder; both are SEM202.
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+struct Holder { Span: MutableSpan[u8]; }
+func Keep(take c: Holder): Holder { return c; }
+func Sink(take c: Holder) { W(c.Span); }
+func F(change c: Holder) fails Holder { fail Holder { Span: c.Span }; }
+export func Main(): i32 { var a: [u8; 4] = [42; 4]; var b: [u8; 4] = [9; 4]; var r = b.AsSpan(); var h = Holder { Span: a.AsMutableSpan() }; F(change h) catch { e => { r = e.Span.AsSpan(); }, }; W(h.Span); return i32.Truncate(r.Count()); }

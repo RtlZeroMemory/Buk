@@ -21,6 +21,9 @@ and merges by identity, never by text:
 - Any other field changed differently on both sides (an adjudication, a disposition, a count)
   is a real conflict: it is printed, nothing is written, and the integration writer resolves
   it at its owner. Deleting an entry the other side changed is a real conflict too.
+- `--take-theirs <row id>` (repeatable) resolves the real conflicts inside that one row by taking the
+  member's value; each is printed as RESOLVED. The writer then records the row's adjudication with a
+  recorded script (for example bp-r231-census.py), never by hand.
 
 Idempotent on its own output; writes the same JSON shape the ledger uses (indent 2, UTF-8,
 trailing newline).
@@ -32,7 +35,9 @@ import sys
 CENSUS = 'roadmap/assessments/borrow-baseline-001/census.json'
 KEYS = {'sourceFiles': 'path', 'cases': 'id', 'rows': 'id', 'evidenceAnchors': 'id'}
 apply = '--apply' in sys.argv[1:]
+take_theirs = [sys.argv[i + 1] for i, arg in enumerate(sys.argv) if arg == '--take-theirs']
 conflicts = []
+resolved = []
 
 
 def stage(n):
@@ -56,6 +61,9 @@ def merge_value(path, base, ours, theirs, pin=False):
         return merge_dict(path, base if isinstance(base, dict) else {}, ours, theirs)
     if pin:
         return ours
+    if any(path.startswith(f'census.rows[{row}].') for row in take_theirs):
+        resolved.append(path)
+        return theirs
     conflicts.append((path, base, ours, theirs))
     return ours
 
@@ -128,6 +136,8 @@ if conflicts:
               f'  theirs: {json.dumps(theirs)[:300]}')
     print(f'{len(conflicts)} real conflict(s); nothing written')
     sys.exit(1)
+for path in resolved:
+    print(f'RESOLVED {path} (theirs, --take-theirs)')
 print('census merges by identity with no real conflict'
       + ('; written' if apply else ' (report only; --apply writes)'))
 if apply:

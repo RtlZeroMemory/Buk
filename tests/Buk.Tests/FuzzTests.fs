@@ -408,6 +408,42 @@ type FuzzTests() =
     //   refused while the variant keeps Pick's exclusive fact over `right`.
     // Returns the outcome counts and the problems (empty when every oracle holds).
     static member GenuineTwin(damaged: int, variants: int, seed: int) =
+        FuzzTests.ResealedTwin(
+            FuzzBki.genuineTwin (),
+            FuzzBki.genuineTwinWith (Some(NativeSupport.oracleRequest ())),
+            FuzzBki.variant,
+            FuzzBki.violationMustBeRefused,
+            damaged,
+            variants,
+            seed
+        )
+
+    // FUZZ rows L1 and L3: the FN2/CRS1 exchange twin under the same oracles. Its targeted
+    // variants retarget `prior_backed_by(result, slot)` (a Look input, a path, a non-result
+    // target), drop it (a weaker re-signed contract, FN7) and forge Change-source retentions over
+    // the write token `slot` (CRS1 refuses a write token as a source, the target itself and a
+    // path); its violation must stay refused while the variant keeps the prior payload.
+    static member ExchangeTwin(damaged: int, variants: int, seed: int) =
+        FuzzTests.ResealedTwin(
+            FuzzBki.exchangeTwinWith None,
+            FuzzBki.exchangeTwinWith (Some(NativeSupport.oracleRequest ())),
+            FuzzBki.exchangeVariant,
+            FuzzBki.exchangeViolationMustBeRefused,
+            damaged,
+            variants,
+            seed
+        )
+
+    static member private ResealedTwin
+        (
+            twin: FuzzBki.Twin,
+            oracle: FuzzBki.Twin,
+            variantOf: byte array -> int -> int -> FuzzBki.Variant,
+            mustRefuse: byte array -> FuzzBki.Variant -> bool,
+            damaged: int,
+            variants: int,
+            seed: int
+        ) =
         let counts =
             Collections.Generic.SortedDictionary<string, int>(StringComparer.Ordinal)
 
@@ -435,10 +471,6 @@ type FuzzTests() =
             child.WaitForExit()
             output.Result |> ignore
             child.ExitCode, error.Result
-
-        let twin = FuzzBki.genuineTwin ()
-
-        let oracle = FuzzBki.genuineTwinWith (Some(NativeSupport.oracleRequest ()))
 
         let link
             (library:
@@ -516,7 +548,7 @@ type FuzzTests() =
         let signer = Buk.Compiler.CompilationHost.projectionSigner ()
 
         for index in 0 .. variants - 1 do
-            let variant = FuzzBki.variant bytes seed index
+            let variant = variantOf bytes seed index
             let name = $"variant-{index}-{variant.Family}"
             count $"resealed/family/{variant.Family}"
 
@@ -555,9 +587,8 @@ type FuzzTests() =
                 | Error failure ->
                     count
                         $"""resealed/violation-refused/{FuzzBki.refusalCode failure |> Option.defaultValue "unlocated"}"""
-                | Ok _ when FuzzBki.violationMustBeRefused bytes variant ->
-                    problems.Add
-                        $"{name}: admitted the violating consumer while Pick keeps its exclusive fact over right"
+                | Ok _ when mustRefuse bytes variant ->
+                    problems.Add $"{name}: admitted the violating consumer while the variant keeps the fact it needs"
                 | Ok _ -> count "resealed/violation-admitted-weakened-contract"
 
         Map.ofSeq (counts |> Seq.map (fun pair -> pair.Key, pair.Value)), List.ofSeq problems
@@ -566,6 +597,32 @@ type FuzzTests() =
     member _.``bki-relation genuine twin admits its consumer, rejects its violation and re-sealed variants hold``() =
         let _, problems = FuzzTests.GenuineTwin(12, 12, 1)
         Assert.True(problems.IsEmpty, String.concat Environment.NewLine problems)
+
+    [<Fact; Trait("Category", "Native")>]
+    member _.``bki-relation FN2 and CRS1 exchange twin admits its consumer, rejects its violation and re-sealed variants hold``
+        ()
+        =
+        let counts, problems = FuzzTests.ExchangeTwin(12, 24, 1)
+        Assert.True(problems.IsEmpty, String.concat Environment.NewLine problems)
+        // The targeted families reached the importer: at least one forged prior payload and one
+        // forged Change-source retention were refused with a code.
+        let refused =
+            counts
+            |> Map.exists (fun key _ -> key.StartsWith("resealed/refused/", StringComparison.Ordinal))
+
+        Assert.True(refused, sprintf "%A" counts)
+
+        Assert.True(
+            counts
+            |> Map.exists (fun key _ -> key.StartsWith("resealed/family/prior-", StringComparison.Ordinal)),
+            sprintf "%A" counts
+        )
+
+        Assert.True(
+            counts
+            |> Map.exists (fun key _ -> key.StartsWith("resealed/family/crs1-", StringComparison.Ordinal)),
+            sprintf "%A" counts
+        )
 
     // F7g: BKI117 (canonical bytes) is not a fail-closed control. Every noncanonical spelling it
     // refuses (reordered or repeated sources, split source facts) normalizes to the descriptor of
@@ -641,6 +698,11 @@ type FuzzSoakTests() =
             let variants = max 12 (options.Cases / 50)
             let counts, problems = FuzzTests.GenuineTwin(budget, variants, options.Seed)
 
+            let exchangeCounts, exchangeProblems =
+                FuzzTests.ExchangeTwin(budget, variants, options.Seed)
+
+            let problems = problems @ exchangeProblems
+
             options.Output
             |> Option.iter (fun directory ->
                 File.WriteAllText(
@@ -651,6 +713,7 @@ type FuzzSoakTests() =
                            damagedCopies = budget
                            resealedVariants = variants
                            counts = counts
+                           exchangeCounts = exchangeCounts
                            problems = problems |},
                         Text.Json.JsonSerializerOptions(WriteIndented = true)
                     )
