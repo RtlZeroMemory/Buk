@@ -144,6 +144,25 @@ result reads as the token's exclusive borrow, its sound upper bound. EL1 never
 reads it by default, it refines only an identical atom, and through a further
 call it reads as the token's exclusive borrow.
 
+A generic function's result contract is decided by where its generic-typed
+values come from (decision TEMPLATE-RESULT1). When a result with borrow facts
+of its own holds a value of an open type anywhere inside it (an `Option`
+payload, a field, a tuple item, an enum case, a nested container), the compiler
+infers the source of each such value, through pattern bindings to the place
+they destructure (decision TEMPLATE-PATTERN1). If it cannot name a source, for
+example an iterator step whose relation is fixed only by the conformance or a
+call through a function value that states no relation, the template's result
+is decided at each application instead (deferred): the caller reads that
+application with the caller default, so an allocation-backed result stays
+backed by every argument that can back it, the `in` destination included
+(decision TEMPLATE-DEFER1). A callable-only result (an iterator adapter holding
+its transform) is deferred only when one of its facts runs through an
+open-typed value. An application drops a template relation only on a result
+path whose substituted type cannot hold a borrow at all (decision
+TEMPLATE-DROP1). Deferring publishes less, so callers reject more, never less;
+a precompiled consumer of a deferred template is rejected until a mixed
+contract form exists.
+
 `Disjoint` means the two named public places cannot overlap under the published
 contract. It exists so independently returned exclusive views remain usable
 through interfaces and source-free `.bki`. It is not a general proposition or
@@ -339,7 +358,13 @@ lives, and a conflicting write or move in that time is SEM202.
   scratch region's included, so a container that leaves the region is SEM351
   there). A Change input's storage, views and captures are never retained: a
   loan of them moved into another Change input stays an escape in the callee
-  (SEM351; C33, SCRATCH-CLAIM-CONTAINER-ESCAPE-001).
+  (SEM351; C33, SCRATCH-CLAIM-CONTAINER-ESCAPE-001), even where a CRS1 retention names
+  that input (decision STORE-ESCAPE1). Plain data, a stored value that can hold no
+  view, write token, callable or allocation backing (a `u8`, a fixed array of
+  scalars), is never a retention of its source, and a
+  view of loan-free elements adds no loan to a result that holds no view (a
+  `List[i32]` collected from a span iterator keeps no loan of the array)
+  (decision PLAIN-RETENTION1).
 - **It lends nothing.** Retention does not describe a borrowed result path, so
   it never creates a loan by itself; it moves the retained input's existing
   dependencies onto the container.
