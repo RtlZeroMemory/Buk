@@ -756,49 +756,35 @@ module internal BorrowCalls =
 
             signature, arguments, sources)
 
+    // The place a boundary argument names. A lent element of a fixed array (`Items(arr[i].L)`,
+    // read through its shared element view, BP-R243) names its place in the array, as an access
+    // to it does; its index is not evaluated here (BorrowAffine follows), so it covers the whole
+    // array, and a nested index reads its outer element view through the immutable local that
+    // holds it. Every other value names the place `place` gives it.
+    let private lentElementPlace (context: BorrowOriginFacts) projections (value: MirValue) =
+        let typeDefinitions = context.Boundary.Calls.Definitions
+        let blocks = context.Blocks
+
+        let through =
+            throughElementViewLocals typeDefinitions blocks (fun local -> Map.tryFind local context.Initializers)
+
+        let rec element projections (value: MirValue) =
+            elementViewIndex typeDefinitions blocks value
+            |> Option.bind (fun (operand, index) ->
+                placeWith
+                    element
+                    typeDefinitions
+                    (elementProjection (fun _ -> None) index :: projections)
+                    (through operand))
+
+        placeWith element typeDefinitions projections (through value)
+
     let rec private valueBoundaryAt (context: BorrowOriginFacts) visiting (value: MirValue) (path: string list) =
         let blocks = context.Blocks
         let snapshots = context.Snapshots
         let typeDefinitions = context.Boundary.Calls.Definitions
         let immutableInitializers = context.Initializers
-        // A lent element of a fixed array (`Items(arr[i].L)`, read through its checked
-        // element view) names its place in the array, as an access to it does. Its index
-        // is not evaluated here (BorrowAffine follows), so it covers the whole array. A
-        // nested index (`arr[i].M[j].L`) reads the outer element view from the immutable
-        // local lowering holds it in, which names that element, not storage of its own.
-        let elementView (value: MirValue) =
-            match (checkedPredecessorValue blocks value |> Option.defaultValue value).Kind with
-            | MirBinary(_, MirFixedArrayIndex, _) ->
-                match Map.tryFind value.Type typeDefinitions with
-                | Some { Kind = MirView _ } -> true
-                | _ -> false
-            | _ -> false
-
-        let rec throughElementLocals (value: MirValue) =
-            match value.Kind with
-            | MirField(receiver, field) ->
-                { value with
-                    Kind = MirField(throughElementLocals receiver, field) }
-            | MirLoadLocal local ->
-                match Map.tryFind local immutableInitializers with
-                | Some initializer when elementView initializer -> initializer
-                | _ -> value
-            | _ -> value
-
-        // Only a fixed-array index resolves here: a checked accessor's result (`GetChecked`) keeps
-        // its own call boundary.
-        let rec element projections (value: MirValue) =
-            match (checkedPredecessorValue blocks value |> Option.defaultValue value).Kind with
-            | MirBinary(operand, MirFixedArrayIndex, index) when elementView value ->
-                placeWith
-                    element
-                    typeDefinitions
-                    (elementProjection (fun _ -> None) index :: projections)
-                    (throughElementLocals operand)
-            | _ -> None
-
-        let place projections value =
-            placeWith element typeDefinitions projections (throughElementLocals value)
+        let place = lentElementPlace context
 
         let appendPath typeId names place' =
             appendProjections typeDefinitions typeId names place'.Projections

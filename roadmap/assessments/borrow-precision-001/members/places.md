@@ -167,15 +167,17 @@ probe is SEM166 on both (unrelated temporary rule). A published source-free `Ite
 call relation through its interface, which the change does not touch (argued, not executed).
 Probes: `.buk/w4/p/`, runner `.buk/w4/run.sh`.
 
-Evidence (PLACES-W4, tree after 9b4bf321f): focused corpus selection `borrow-precision`, `borrow-places`,
-`memory-safety`, `arrays` under `BUK_VERIFY=shadow-assert`: 2602/2604, TRX
-`.buk/test-results/dbc97072f4454ba987bd6a7cf676a851/k3nig_NULLPTRXDE_2026-10-21_17_06_22_net10.0.trx`. The 2:
-the new `look-indexed-element-copy-local-escape` header (free text began with `storage:`; fixed, rerun below) and
+Evidence (PLACES-W4): focused selection `BorrowBaselineLedgerTests`, `FactProducerGateTests` and the corpus slices
+`borrow-precision`, `borrow-places`, `memory-safety`, `arrays` under `BUK_VERIFY=shadow-assert`: 2724/2725, TRX
+`.buk/test-results/3498754d33f14b17945f9fc0e7d1225f/k3nig_NULLPTRXDE_2026-10-21_18_10_15_net10.0.trx`. The 1 is
 `fail/borrow-precision/r5-replace-spare-used-before`, which compiles on FINAL-INT 3cfb7c21d too (BP-R231, re-pinned
-by FINAL-INT at its CLOSEOUT-B merge; not this change). No existing pin in these slices moved. An intermediate
-candidate that also retyped handle and non-Copy elements (`View[View[T]]`, 54 failures) is not the landed rule:
-`lookElementPlace` applies only to a Copy aggregate element. Probes rerun with a cache keyed by the compiler
-hash (BP-R249): `.buk/w4/probes-final.txt`. Census: `places-census.py 7f9415bae` (idempotent).
+by FINAL-INT at its CLOSEOUT-B merge; not this change). No existing pin in these slices moved. Two intermediate
+candidates are not the landed rule: one retyped handle and non-Copy elements (`View[View[T]]`, 54 failures), and
+one resolved checked accessors in the call-result boundary (r5 path); `lookElementPlace` applies only to a Copy
+aggregate element and the boundary resolves only shared element views. The ledger and gate tests also ran in
+Production: 105/105 on the earlier tree (TRX `.buk/test-results/f235e221540d4827a2f6328ec904b84d/`). Probes rerun
+with a cache keyed by the compiler hash (BP-R249), `.buk/w4/probes-final.txt`. Census: `places-census.py 7f9415bae`
+(idempotent).
 
 ## Deviations
 

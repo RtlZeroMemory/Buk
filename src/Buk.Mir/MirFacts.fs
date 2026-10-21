@@ -2142,6 +2142,170 @@ module internal MirFacts =
             && elementAddress value)
         |> Map.ofList
 
+    // A Look pass of an indexed element (`Items(arr[i].L)`, BP-R243) reads through the
+    // element's shared view: a View-typed fixed-array index result (checked or panic-free), or
+    // the immutable local lowering holds an outer one in for a nested index (`initializer`
+    // names that local's one initializer). `elementViewIndex` is that index's array operand
+    // and index when `value` is such a view; `throughElementViewLocals` replaces the local at
+    // the base of a field or view-read chain by its initializer. Every other form names none.
+    let elementViewIndex
+        (typeDefinitions: Map<TypeId, MirTypeDefinition>)
+        (blocks: Map<BlockId, MirBlock>)
+        (value: MirValue)
+        =
+        let sharedView =
+            match Map.tryFind value.Type typeDefinitions |> Option.map _.Kind with
+            | Some(MirView _) -> true
+            | _ -> false
+
+        match (checkedPredecessorValue blocks value |> Option.defaultValue value).Kind with
+        | MirBinary(array, MirFixedArrayIndex, index) when sharedView -> Some(array, index)
+        | MirUnary _
+        | MirBinary _
+        | MirLoadLocal _
+        | MirField _
+        | MirInvokeSuccess _
+        | MirConstantParameter _
+        | MirScalarConstantRecipe _
+        | MirInt32Constant _
+        | MirFloatConstant _
+        | MirInt64Constant _
+        | MirUnsignedConstant _
+        | MirStringConstant _
+        | MirBooleanConstant _
+        | MirUnitConstant
+        | MirFunctionAddress _
+        | MirInterfaceMethodAddress _
+        | MirTransfer _
+        | MirPass _
+        | MirCall _
+        | MirCallableCall _
+        | MirClosedThunk _
+        | MirInterfaceCall _
+        | MirOpaquePack _
+        | MirErasedPack _
+        | MirAtomicOperation _
+        | MirIntegerNamed _
+        | MirFloatOperation _
+        | MirStructuredCallbackScope _
+        | MirProduct _
+        | MirFixedArrayValue _
+        | MirFixedArrayRepeat _
+        | MirSumCase _
+        | MirCaseTest _
+        | MirCasePayload _
+        | MirInvokeFailure _
+        | MirAwait _
+        | MirScratchAllocator _ -> None
+
+    let rec throughElementViewLocals
+        (typeDefinitions: Map<TypeId, MirTypeDefinition>)
+        (blocks: Map<BlockId, MirBlock>)
+        (initializer: LocalId -> MirValue option)
+        (value: MirValue)
+        =
+        let through = throughElementViewLocals typeDefinitions blocks initializer
+
+        match value.Kind with
+        | MirField(receiver, field) ->
+            { value with
+                Kind = MirField(through receiver, field) }
+        | MirUnary(MirViewRead, receiver) ->
+            { value with
+                Kind = MirUnary(MirViewRead, through receiver) }
+        | MirLoadLocal local ->
+            match initializer local with
+            | Some stored when (elementViewIndex typeDefinitions blocks stored).IsSome -> stored
+            | Some _
+            | None -> value
+        | MirUnary _
+        | MirBinary _
+        | MirInvokeSuccess _
+        | MirConstantParameter _
+        | MirScalarConstantRecipe _
+        | MirInt32Constant _
+        | MirFloatConstant _
+        | MirInt64Constant _
+        | MirUnsignedConstant _
+        | MirStringConstant _
+        | MirBooleanConstant _
+        | MirUnitConstant
+        | MirFunctionAddress _
+        | MirInterfaceMethodAddress _
+        | MirTransfer _
+        | MirPass _
+        | MirCall _
+        | MirCallableCall _
+        | MirClosedThunk _
+        | MirInterfaceCall _
+        | MirOpaquePack _
+        | MirErasedPack _
+        | MirAtomicOperation _
+        | MirIntegerNamed _
+        | MirFloatOperation _
+        | MirStructuredCallbackScope _
+        | MirProduct _
+        | MirFixedArrayValue _
+        | MirFixedArrayRepeat _
+        | MirSumCase _
+        | MirCaseTest _
+        | MirCasePayload _
+        | MirInvokeFailure _
+        | MirAwait _
+        | MirScratchAllocator _ -> value
+
+    // Whether a field or view-read chain reads through a fixed-array element's shared view
+    // (elementViewIndex), directly or through an element-address local (`isElementLocal`).
+    let rec lentElementView
+        (typeDefinitions: Map<TypeId, MirTypeDefinition>)
+        (blocks: Map<BlockId, MirBlock>)
+        (isElementLocal: LocalId -> bool)
+        (value: MirValue)
+        =
+        match value.Kind with
+        | MirField(receiver, _)
+        | MirUnary(MirViewRead, receiver) -> lentElementView typeDefinitions blocks isElementLocal receiver
+        | MirLoadLocal local ->
+            isElementLocal local
+            && (match Map.tryFind value.Type typeDefinitions |> Option.map _.Kind with
+                | Some(MirView _) -> true
+                | _ -> false)
+        | MirUnary _
+        | MirBinary _
+        | MirInvokeSuccess _ -> (elementViewIndex typeDefinitions blocks value).IsSome
+        | MirConstantParameter _
+        | MirScalarConstantRecipe _
+        | MirInt32Constant _
+        | MirFloatConstant _
+        | MirInt64Constant _
+        | MirUnsignedConstant _
+        | MirStringConstant _
+        | MirBooleanConstant _
+        | MirUnitConstant
+        | MirFunctionAddress _
+        | MirInterfaceMethodAddress _
+        | MirTransfer _
+        | MirPass _
+        | MirCall _
+        | MirCallableCall _
+        | MirClosedThunk _
+        | MirInterfaceCall _
+        | MirOpaquePack _
+        | MirErasedPack _
+        | MirAtomicOperation _
+        | MirIntegerNamed _
+        | MirFloatOperation _
+        | MirStructuredCallbackScope _
+        | MirProduct _
+        | MirFixedArrayValue _
+        | MirFixedArrayRepeat _
+        | MirSumCase _
+        | MirCaseTest _
+        | MirCasePayload _
+        | MirInvokeFailure _
+        | MirAwait _
+        | MirScratchAllocator _ -> false
+
     let blockHasCheckedIndex arrayLength (block: MirBlock) =
         let instruction =
             function

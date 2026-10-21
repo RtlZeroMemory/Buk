@@ -2839,33 +2839,21 @@ module internal MirRelationInference =
                     else
                         sourceFactsAt at
 
-                // A lent place read through an element view (`Items(arr[i].L)` lends the indexed
-                // element's view) borrows the array's place, as placeLoan reads the in-place
+                // A Look pass of an indexed element (`Items(arr[i].L)` lends the element's shared
+                // view, BP-R243) borrows the array's place, as placeLoan reads the in-place
                 // `arr[i].L.A.AsSpan()`: an array is one borrowed path.
-                let rec viewedElement (value: MirValue) =
-                    match value.Kind with
-                    | MirField(receiver, _)
-                    | MirUnary(MirViewRead, receiver) -> viewedElement receiver
-                    | MirLoadLocal _
-                    | MirInvokeSuccess _
-                    | MirBinary(_, MirFixedArrayIndex, _) when
-                        (match Map.tryFind value.Type typeDefinitions |> Option.map _.Kind with
-                         | Some(MirView _) -> true
-                         | _ -> false)
-                        ->
-                        elementStorage value
-                    | _ -> None
-
                 let argument =
-                    match kind, argument.Kind with
-                    | TransferOrigin, _ -> argument
-                    | _, MirPass(index, mode, retires, disarm, passed) ->
-                        match viewedElement passed with
-                        | Some array ->
-                            { argument with
-                                Kind = MirPass(index, mode, retires, disarm, array) }
-                        | None -> argument
-                    | _ -> argument
+                    if kind = TransferOrigin then
+                        argument
+                    else
+                        match BorrowForms.passing argument with
+                        | ValuePassing.PassedArgument(mode = Look; value = passed) ->
+                            if lentElementView typeDefinitions blocks elementAddressLocals.ContainsKey passed then
+                                elementStorage passed |> Option.defaultValue argument
+                            else
+                                argument
+                        | ValuePassing.PassedArgument(mode = (Change | Take))
+                        | ValuePassing.NoPassingForm -> argument
 
                 read { Root = ResultRoot; Path = [] } argument
                 |> Option.map (fun values ->
