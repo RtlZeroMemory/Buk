@@ -95,7 +95,8 @@ PROOF = (
 for row in census['rows']:
     if row['id'] != 'claim/C20/place-cleanup-summary':
         continue
-    if row['mechanism']['reason'] != PROOF:
+    # A later executed adjudication (the closeout's census triage) supersedes the member proof.
+    if row['mechanism']['reason'] != PROOF and not row['mechanism']['trigger'].startswith('BORROW-CLOSEOUT'):
         row['mechanism']['reason'] = PROOF
         row['mechanism']['trigger'] = 'BORROW-CORE-001 T2.10'
         row['mechanism']['stdImpact'] = 'none'
@@ -401,7 +402,25 @@ BP_R160_ROWS = [
      'stated ExclusiveBorrow(result, a), which the caller backing recovery does not follow for a view-free '
      'owner. Repair (MirRelationInference.factsAt, stored-place reading): the recovery of a view-free owner '
      'reads every access it reaches as backing, as the direct Replace reading (replacedBacking) does, so the '
-     'contract states backed_by(result, a).'),
+      'contract states backed_by(result, a).'),
+    ('soundness/derived-token-write-backing',
+     ['tests/corpus/fail/borrow-core/bp-r211-eb3-token-write-moved-out.buk',
+      'tests/corpus/fail/borrow-core/bp-r211-eb4-helper-put-write-moved-out.buk',
+      'tests/corpus/run/borrow-core/bp-r211-eb3-token-write-moved-out-storage-valid.buk',
+      'tests/corpus/run/borrow-core/bp-r211-eb4-helper-put-write-moved-out-storage-valid.buk',
+      'tests/borrow-matrix/g10b/sf-token-write-moved-out-escape',
+      'tests/borrow-matrix/g10b/sf-token-write-moved-out-valid'],
+     'BP-R211 (EXITS-W6, BP-R185 design): a temp Box written into a storage list through a token derived from it '
+     '(an own-body Replace) and moved out by a later Replace into a list that outlives the scratch region was accepted '
+     'on main ffe430cce and on the FINAL-INT tree (native 42, oracle build 127).',
+     "The element backing of a container joins every value written into it, through the container or through any "
+     "token or span derived from it, and every other input of a call or closure that receives such a token; an "
+     "unresolvable token joins (BP-R185 rule 2, BP-R211).",
+     'The allocation-backing recovery of a moved-out element followed the container load into its reaching '
+     'definitions and call retentions only; a write through a derived token is no store of the container local. '
+     'Repair (BorrowRecovery.recoverDerivedWrites, from recoverLoadedLocal): the backing recovery of a local joins '
+     'the incoming value of each payload write and token store, and the other inputs of each call or closure given '
+     'a token, whose element storage is that local or unresolved.'),
 ]
 for row_id, refs, history, contract, reason in BP_R160_ROWS:
     if row_id in existing:

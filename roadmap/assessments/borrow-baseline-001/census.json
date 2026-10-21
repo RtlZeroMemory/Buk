@@ -27397,6 +27397,162 @@
       "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r202-n05b-let-bound-replace\"",
       "route": "source",
       "execution": null
+    },
+    {
+      "id": "tests/borrow-matrix/g10b/sf-token-write-moved-out-escape",
+      "kind": "source-path",
+      "path": "tests/borrow-matrix/g10b/sf-token-write-moved-out-escape",
+      "variant": "retained",
+      "inputSha256": "ccaa4595a7d4b66de91a0457bf0f03c9b0790da17583506d51163a92bff6616c",
+      "sourceSha256": "c589dfc5c3ba510c937e8eb3adf4209c88e92f93027b191e0dd0e7f31f230c4f",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": {
+          "kind": "verdict",
+          "reject": [
+            "SEM329"
+          ],
+          "accept": null,
+          "reason": null
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 run -Path tests/borrow-matrix/g10b/sf-token-write-moved-out-escape",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/borrow-matrix/g10b/sf-token-write-moved-out-valid",
+      "kind": "source-path",
+      "path": "tests/borrow-matrix/g10b/sf-token-write-moved-out-valid",
+      "variant": "retained",
+      "inputSha256": "6372e6cecc14188e96695ade383b6b896c47ae25aa90d0a106893c0201af507d",
+      "sourceSha256": "cf75748f081b6f09336a4e71dd66d54bb4b955a0ce3f8c72305d146e2ce34b4e",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": {
+          "kind": "verdict",
+          "reject": null,
+          "accept": 42,
+          "reason": null
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 run -Path tests/borrow-matrix/g10b/sf-token-write-moved-out-valid",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-core/bp-r211-eb3-token-write-moved-out.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-core/bp-r211-eb3-token-write-moved-out.buk",
+      "variant": "retained",
+      "inputSha256": "4102d43da0f5e0a1099aac725b7793490e325514bf636ff7e0f5f5800c9268a6",
+      "sourceSha256": "0845aef1d433d48979b968658aae88cab20314cd25cb299456c7fe8012e8d0c1",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r211-eb3-token-write-moved-\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-core/bp-r211-eb4-helper-put-write-moved-out.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-core/bp-r211-eb4-helper-put-write-moved-out.buk",
+      "variant": "retained",
+      "inputSha256": "90f5cd1d20d8e87df9072c9ced236d93f127351a986e5e0cf361a9dab7e192d2",
+      "sourceSha256": "71ae545ec9be78cf559db4d9322a8f844b10c37a2d506af2374826744539b592",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r211-eb4-helper-put-write-m\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-core/bp-r211-eb3-token-write-moved-out-storage-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-core/bp-r211-eb3-token-write-moved-out-storage-valid.buk",
+      "variant": "retained",
+      "inputSha256": "f0c60201296fdd6f2c93d46ca88174e5f47233439e0b3b35285eb9bab761147a",
+      "sourceSha256": "33fd5ca6fc59e452c922ad7d371c00aa6af8b977e377e82ce305ce5aaf635a1b",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r211-eb3-token-write-moved-\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-core/bp-r211-eb4-helper-put-write-moved-out-storage-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-core/bp-r211-eb4-helper-put-write-moved-out-storage-valid.buk",
+      "variant": "retained",
+      "inputSha256": "366461fa96857eb24db99eaf4134aa9f6ab343bce4ee3652850ee638a6e7a139",
+      "sourceSha256": "ad60df726ce4bb9ed9a7898dd48451ad538c1b7e489a46cc82ae428d922e7553",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r211-eb4-helper-put-write-m\"",
+      "route": "source",
+      "execution": null
     }
   ],
   "rows": [
@@ -68458,6 +68614,66 @@
         "reviewEvidence": null
       },
       "historicalObservations": []
+    },
+    {
+      "id": "soundness/derived-token-write-backing",
+      "sourceKey": "soundness/derived-token-write-backing",
+      "sourceRecord": {
+        "sourceKey": "soundness/derived-token-write-backing",
+        "sourcePath": "roadmap/assessments/borrow-core-001/members/exits.md",
+        "historicalDescription": "BP-R211 (EXITS-W6, BP-R185 design): a temp Box written into a storage list through a token derived from it (an own-body Replace) and moved out by a later Replace into a list that outlives the scratch region was accepted on main ffe430cce and on the FINAL-INT tree (native 42, oracle build 127).",
+        "historicalTree": null,
+        "historicalDiagnosticIds": []
+      },
+      "censusKind": "soundness",
+      "rowKind": "production",
+      "caseRefs": [
+        "tests/corpus/fail/borrow-core/bp-r211-eb3-token-write-moved-out.buk",
+        "tests/corpus/fail/borrow-core/bp-r211-eb4-helper-put-write-moved-out.buk",
+        "tests/corpus/run/borrow-core/bp-r211-eb3-token-write-moved-out-storage-valid.buk",
+        "tests/corpus/run/borrow-core/bp-r211-eb4-helper-put-write-moved-out-storage-valid.buk",
+        "tests/borrow-matrix/g10b/sf-token-write-moved-out-escape",
+        "tests/borrow-matrix/g10b/sf-token-write-moved-out-valid"
+      ],
+      "historicalPins": [],
+      "contractArgument": {
+        "path": "language/borrowing.md",
+        "section": "Boundary relations",
+        "text": "The element backing of a container joins every value written into it, through the container or through any token or span derived from it, and every other input of a call or closure that receives such a token; an unresolvable token joins (BP-R185 rule 2, BP-R211)."
+      },
+      "unsafeTwinRefs": [],
+      "partition": "programme-owned",
+      "owner": "BORROW-CORE-001 EXITS",
+      "mechanism": {
+        "verdict": "REPAIR",
+        "reason": "The allocation-backing recovery of a moved-out element followed the container load into its reaching definitions and call retentions only; a write through a derived token is no store of the container local. Repair (BorrowRecovery.recoverDerivedWrites, from recoverLoadedLocal): the backing recovery of a local joins the incoming value of each payload write and token store, and the other inputs of each call or closure given a token, whose element storage is that local or unresolved.",
+        "trigger": "BORROW-CORE-001 EXITS (BP-R160)",
+        "stdImpact": "none"
+      },
+      "status": "open",
+      "openGaps": [
+        "integration-executed-observation"
+      ],
+      "observations": [],
+      "shrinkage": null,
+      "sourceInspection": {
+        "tree": null,
+        "kind": "source-inspection",
+        "actualExecution": null,
+        "baseCommit": "ffe430cce",
+        "sourceChanges": true,
+        "baseTree": "a320b5da2407798f4da5297887837e041e3af476"
+      },
+      "applicability": {
+        "state": "pending",
+        "candidateKind": "soundness",
+        "censusRefs": [
+          "soundness/derived-token-write-backing"
+        ],
+        "reason": "Member record row (BP-R160), open until the integration observes it.",
+        "reviewEvidence": null
+      },
+      "historicalObservations": []
     }
   ],
   "evidenceAnchors": [
@@ -69160,10 +69376,10 @@
   "baselineCommit": "687f1f3037a2a1b83632aedea38258c6294467be",
   "provisionalAccounting": {
     "meaning": "Post-performance census counters, recomputed by the ledger test on every run (the block keeps its schema name). Counts are source rows, canonical cases and open links; they are not executed diagnoses. Every row stays open unless adjudicated, and open links may later converge through reviewed canonical reconciliation.",
-    "sourceRows": 619,
-    "canonicalCases": 1058,
-    "applicableOpenSourceRows": 455,
-    "linkedOpenObligationIds": 454,
+    "sourceRows": 620,
+    "canonicalCases": 1064,
+    "applicableOpenSourceRows": 456,
+    "linkedOpenObligationIds": 455,
     "nonCensusSourceRows": 164,
     "candidateSourceRowsByKind": {
       "control": 28,
@@ -69172,11 +69388,11 @@
       "false-rejection": 131,
       "historical": 164,
       "internal-error": 85,
-      "soundness": 58,
+      "soundness": 59,
       "unclassified": 109
     },
     "partitionCounts": {
-      "programme-owned": 182,
+      "programme-owned": 183,
       "residual": 10,
       "shrinkage": 0,
       "unassigned": 427

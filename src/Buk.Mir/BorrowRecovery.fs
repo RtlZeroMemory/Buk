@@ -1425,7 +1425,10 @@ module internal BorrowRecovery =
                   PlaceProjection list *
                   PlaceProjection list *
                   (MirValue * PlaceProjection list * PlaceProjection list) option
-               > }
+               >
+          // The locals whose writes through derived tokens this recovery already followed,
+          // with the carrier prefix they were followed for (recoverDerivedWrites).
+          DerivedWrites: HashSet<LocalId * PlaceProjection list> }
 
     let private elementType
         (typeDefinitions: Map<TypeId, MirTypeDefinition>)
@@ -1456,6 +1459,42 @@ module internal BorrowRecovery =
         resultCall boundary graph value
         |> Option.map resultBorrowSources
         |> Option.filter (List.isEmpty >> not)
+
+    // Whether a value of a type can hold a write token (a MutView or MutableSpan, directly
+    // or in a field, payload or element) or a callable, whose captures can (BP-R211).
+    let private mayHoldWriteToken
+        (typeDefinitions: Map<TypeId, MirTypeDefinition>)
+        (fixedArrays: Map<TypeId, MirFixedArray>)
+        typeId
+        =
+        let rec holds visiting typeId =
+            not (Set.contains typeId visiting)
+            && (MirParameterPassing.writeToken typeDefinitions typeId
+                || (let visiting = Set.add typeId visiting
+
+                    match Map.tryFind typeId typeDefinitions with
+                    | Some definition ->
+                        match definition.Kind with
+                        | MirCallable _
+                        | MirOpaque _ -> true
+                        | MirBox payload
+                        | MirList payload
+                        | MirShared payload
+                        | MirWeak payload
+                        | MirAtomic payload
+                        | MirSmallList(payload, _, _)
+                        | MirSmallListIterator payload
+                        | MirOwnedArray payload
+                        | MirView payload
+                        | MirSpan payload -> holds visiting payload
+                        | _ ->
+                            definition.Fields @ (definition.Cases |> List.collect _.Fields)
+                            |> List.exists (_.Type >> holds visiting)
+                    | None ->
+                        Map.tryFind typeId fixedArrays
+                        |> Option.exists (fun array -> holds visiting array.ElementTypeId)))
+
+        holds Set.empty typeId
 
     let rec private elementStorage (recovery: BorrowValueRecovery) visiting at (value: MirValue) =
         let recoveryProblem = recovery.Facts.Problem
@@ -2135,7 +2174,8 @@ module internal BorrowRecovery =
               ElementStorageCache = Dictionary<PointId option * MirValue, (MirValue * PointId option) list option>()
               ElementDepth = 0
               Flattened = flattened
-              Expanded = HashSet(HashIdentity.Structural) }
+              Expanded = HashSet(HashIdentity.Structural)
+              DerivedWrites = HashSet(HashIdentity.Structural) }
 
         let recoveryProblem = context.Problem
         let pending = recovery.Pending
@@ -2622,6 +2662,9 @@ module internal BorrowRecovery =
                         value.Type
                         (prefix, selection, at, fallback, visiting)
                         mutationPoint
+
+            if recovery.AllocationBackingOnly then
+                recoverDerivedWrites recovery local (prefix, at, fallback, visiting)
         // A revisit of the same load along a definition cycle (a loop that narrows the
         // local) adds no origin: the first visit already follows every reaching
         // definition (FR-14).
@@ -2755,6 +2798,86 @@ module internal BorrowRecovery =
                         )
                     | None -> ()
                 | _ -> ()
+
+    // BP-R211: what the body writes into a local's storage through a token derived from it
+    // (`h.GetMutChecked(0).Replace(take t)`, `Put(token, take t)`) is no store of the local,
+    // so storesReaching never names it, yet a value moved out of that storage later can be
+    // it. The backing recovery of the local therefore joins, flow-insensitively, the
+    // incoming value of every payload write and store through a token, and every other
+    // input of each call or closure that receives a token (BorrowIssue.writeTokenRetentions'
+    // shape), whose element storage is this local or cannot be resolved (fail closed): a
+    // token stored into an aggregate, captured or returned by an unknown call is included.
+    and private recoverDerivedWrites (recovery: BorrowValueRecovery) local (prefix, at: PointId, fallback, visiting) =
+        if recovery.DerivedWrites.Add((local, prefix)) then
+            let context = recovery.Facts
+            let graph = recovery.Graph
+            let typeDefinitions = context.Boundary.Calls.Definitions
+            let holdsToken = mayHoldWriteToken typeDefinitions context.Boundary.FixedArrays
+
+            let reaches point (token: MirValue) =
+                match elementStorage recovery Set.empty (Some point) token with
+                | Some storages ->
+                    storages
+                    |> List.exists (fun (storage, _) ->
+                        place typeDefinitions [] storage
+                        |> Option.forall (fun stored -> stored.Root = local))
+                | None -> true
+
+            let push point (value: MirValue) =
+                if carriesBacking recovery value.Type then
+                    recovery.Pending.Push(value, prefix, [], Some point, fallback, Set.add (at, local, []) visiting)
+
+            // The inputs of a call or closure beside a token that reaches the local.
+            let pushInputs point (inputs: MirValue list) =
+                let tokens =
+                    inputs
+                    |> List.filter (fun input -> holdsToken input.Type && reaches point input)
+
+                if not tokens.IsEmpty then
+                    for input in inputs do
+                        if not (List.contains input tokens) then
+                            push point input
+
+            for block in graph.FunctionBody.Blocks do
+                let entries =
+                    (block.Instructions
+                     |> List.mapi (fun index instruction ->
+                         graph.PointIds[block.Id, index], Some instruction, MirInstruction.values instruction))
+                    @ [ graph.PointIds[block.Id, block.Instructions.Length],
+                        None,
+                        MirTerminator.blockValues block.Terminator ]
+
+                for point, instruction, roots in entries do
+                    match instruction with
+                    | Some(MirStoreField(token, [], incoming)) ->
+                        match Map.tryFind token graph.LocalTypes with
+                        | Some tokenType when
+                            holdsToken tokenType
+                            && reaches
+                                point
+                                { Kind = MirLoadLocal token
+                                  Type = tokenType }
+                            ->
+                            push point incoming
+                        | _ -> ()
+                    | _ -> ()
+
+                    for token, incoming in roots |> List.collect MirOperation.payloadWrites do
+                        if reaches point token then
+                            push point incoming
+
+                    for value in roots |> List.collect values do
+                        match value.Kind with
+                        | MirClosedThunk(_, captures, _, _, _) -> pushInputs point (captures |> List.map snd)
+                        | _ ->
+                            match directCall context.Boundary value with
+                            | Some(_, _, _, _, arguments) -> pushInputs point arguments
+                            | None -> ()
+
+                    if instruction.IsNone then
+                        match terminatorCall context.Boundary block.Terminator with
+                        | Some(_, _, _, _, arguments) -> pushInputs point arguments
+                        | None -> ()
 
     // The Change captures of each closure invoked at a mutation point: the callee, the
     // invoking body's destination place, and the origins the callee's parameter holds
