@@ -1,0 +1,14 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// BP-R220 source-free: the imported never-returning Fl and its forwarder G (it was MIR062 in G); the caught
+// view is read before the array is written. Unsafe twin: sf-never-returns-write.
+module Main;
+import Lib.{G, First};
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let m = G(a.AsSpan()) catch { s => s, };
+    let v = i32.From(First(m));
+    a[0] = 1;
+    return v;
+}

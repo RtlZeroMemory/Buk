@@ -109,7 +109,11 @@ paths:
   ceiling over every fail exit (a `fail` or a propagating `try`), as stated result facts are
   over every return: a payload reaching a source or backing they do not list is SEM358 at
   that exit, so a borrowed payload states its backing too
-  (`[borrows(failure, s), backed_by(failure, s)]`). A generic application completes
+  (`[borrows(failure, s), backed_by(failure, s)]`). A body with no return exit (every path
+  fails, traps or diverges) publishes the conservative signature reading of its result
+  (the ceiling), which holds vacuously: an empty contract would read as an undescribed
+  result that a caller would have to trust from a `.bki`, while the ceiling is the most
+  conservative contract, so a forged copy weakens nothing (BP-R220a). A generic application completes
   its failure facts as its result facts, by the conservative reading of the substituted
   payload type for every path its template leaves undescribed. A boundary without failure facts
   has an owned payload, so every earlier contract keeps its meaning; a caller reads the

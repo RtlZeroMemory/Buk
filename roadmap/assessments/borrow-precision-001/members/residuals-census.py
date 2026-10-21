@@ -426,6 +426,55 @@ if rows[BKI201]['owner'] != BKI201_OWNER:
     rows[BKI201]['openGaps'] = ['repair-owner-CLOSEOUT-TRUST']
     report.append('owner ' + BKI201)
 
+# BP-R220/BP-R220a (2026-10-21): a body with no return exit whose result needs a contract published an empty
+# descriptor (undescribed): its callers with borrowed arguments hit MIR061 and its forwarders MIR062 (internal errors,
+# on ffe430cce too). Repaired at the producer: MirSummaryScheduler.inferContract publishes the ceiling for it.
+NRET = 'internal-error/never-returning-result-contract-MIR062'
+NRET_REFS = [RR + 'never-returns-owned-failure-try-valid.buk', RR + 'never-returns-borrowed-arguments-valid.buk',
+             RR + 'never-returns-view-failure-try-valid.buk', RR + 'never-returns-trap-only-valid.buk',
+             RR + 'never-returns-stated-result-valid.buk', 'tests/borrow-matrix/g2b3/sf-never-returns-valid']
+NRET_TWINS = [
+    {'caseId': FR + 'never-returns-local-view-failure.buk', 'mechanism': TRIGGER,
+     'distinction': 'a never-returning body fails with a view of its own local (SEM351 at the fail)', 'reviewed': False},
+    {'caseId': FR + 'never-returns-view-failure-try-kept-write.buk', 'mechanism': TRIGGER,
+     'distinction': 'the payload propagated by try from a never-returning callee is kept past a write (SEM202)',
+     'reviewed': False},
+    {'caseId': 'tests/borrow-matrix/g2b3/sf-never-returns-write', 'mechanism': TRIGGER,
+     'distinction': 'source-free: the imported failure fact keeps the array loaned (SEM202)', 'reviewed': False}]
+if NRET not in rows:
+    row = {
+        'id': NRET, 'sourceKey': NRET,
+        'sourceRecord': {'sourceKey': NRET, 'sourcePath': RECORD,
+                         'historicalDescription': 'A function with a view result that never returns (every path '
+                                                  'fails or traps): a forwarder `return try Fl(s)` was MIR062 '
+                                                  '"relation contract was not produced" and a caller passing '
+                                                  'borrowed locals was MIR061, on ffe430cce and on this branch '
+                                                  '(rev-residuals-1 f1, BP-R220).',
+                         'historicalTree': None, 'historicalDiagnosticIds': ['MIR062', 'MIR061']},
+        'censusKind': 'internal-error', 'rowKind': 'internal-error',
+        'caseRefs': NRET_REFS, 'historicalPins': [], 'contractArgument': None, 'unsafeTwinRefs': NRET_TWINS,
+        'partition': 'programme-owned', 'owner': TRIGGER,
+        'mechanism': {'verdict': 'REPAIR',
+                      'reason': 'BP-R220a: a body with no return exit publishes the ceiling (the conservative '
+                                'signature reading, as at budget exhaustion), which holds vacuously; an empty '
+                                'descriptor is indistinguishable from an undescribed result and would have to be '
+                                'trusted from a .bki, while a forged ceiling weakens nothing. Failure facts still '
+                                'come from the fail exits (FR1). The pins run 42 natively and in oracle builds; the '
+                                'twins stay rejected. Record: ' + RECORD + '.',
+                      'trigger': 'BP-R220', 'stdImpact': 'none'},
+        'status': 'open', 'openGaps': ['contract-repair-review-pending'], 'observations': [],
+        'shrinkage': None,
+        'sourceInspection': {'tree': None, 'kind': 'source-inspection', 'actualExecution': None,
+                             'baseCommit': git('rev-parse', base).strip(), 'sourceChanges': True,
+                             'baseTree': git('rev-parse', base + '^{tree}').strip()},
+        'applicability': {'state': 'pending', 'candidateKind': 'internal-error', 'censusRefs': [NRET],
+                          'reason': 'Repaired on this branch (BP-R220); pending member review.',
+                          'reviewEvidence': None},
+        'historicalObservations': []}
+    census['rows'].append(row)
+    rows[NRET] = row
+    report.append('added row ' + NRET)
+
 # A twin's mechanism names its row's owner (the ledger's twin rule); the owners above changed.
 # A renamed row's source record keeps its historical description under the new key (source identity).
 for row in census['rows']:
