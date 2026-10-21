@@ -105,6 +105,10 @@ is re-derived from the landing's re-triage (FINAL-INT appends it below at commit
   backlog/FR-06 (a consumed callable environment as a transfer source: SEM357); IE-40 (callable failure
   facts; the KILL-clause residual).
 - **Why deferred.** NEW (BP-R221): callable types state no retention, transfer or failure facts today.
+- Also: a callable's result is read as backed by its frame-local environment, so a closure that only borrows
+  the caller's span (`|| Id(s)`) and is invoked straight into a retaining call is SEM351 (rev-exits-bpr256 r1 F2,
+  z10; its let form z10b and field store z11 were SEM351 before BP-R256): precise environment backing for
+  callable results.
 - **Needs** a ≤60-line design: callable type relation syntax (language/callables.md), coercion rules
   (BP-R224's readingless-callable rule stays the fail-closed default), `.bki` projection.
 
