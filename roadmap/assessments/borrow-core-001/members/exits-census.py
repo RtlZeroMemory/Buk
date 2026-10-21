@@ -504,18 +504,26 @@ for row_id, refs, history, contract, reason in BP_R160_ROWS:
 known_cases = {case['id'] for case in census['cases']}
 new_case_paths = sorted(({ref for _, _, refs in T212B_ROWS for ref in refs} | {MIR062_PROBE} | set(GENERIC_REPLACE_CASES)
                          | {ref for _, refs, _, _, _ in BP_R160_ROWS for ref in refs}) - known_cases)
-if new_case_paths:
+# Existing file cases this branch edited (BP-R211: re-located headers) are re-projected too.
+edited_case_paths = sorted(case['path'] for case in census['cases']
+                           if case.get('kind') == 'file' and case.get('path') in changed)
+if new_case_paths or edited_case_paths:
     import os
     os.makedirs('.buk/exits-census', exist_ok=True)
     with open('.buk/exits-census/census-paths.json', 'w', encoding='utf-8') as handle:
-        json.dump(new_case_paths, handle)
+        json.dump(new_case_paths + edited_case_paths, handle)
     subprocess.run(['pwsh', '-NoProfile', '-Command',
-                    'pwsh ./tools/borrow-matrix.ps1 census -Path ' + new_case_paths[0]
+                    'pwsh ./tools/borrow-matrix.ps1 census -Path ' + (new_case_paths + edited_case_paths)[0]
                     + ' -CensusPaths .buk/exits-census/census-paths.json'
                     + ' -Output .buk/exits-census/census-projection.json'],
                    check=True, capture_output=True)
     with open('.buk/exits-census/census-projection.json', encoding='utf-8-sig') as handle:
         projected = {case['id']: case for case in json.load(handle)['cases']}
+    for case in census['cases']:
+        fresh = projected.get(case['id']) if case.get('path') in edited_case_paths else None
+        if fresh and (case['inputSha256'], case['sourceSha256'], case['header']) != (fresh['inputSha256'], fresh['sourceSha256'], fresh['header']):
+            case['inputSha256'], case['sourceSha256'], case['header'] = fresh['inputSha256'], fresh['sourceSha256'], fresh['header']
+            report.append('re-pinned case ' + case['id'])
     for path in new_case_paths:
         fresh = projected[path]
         census['cases'].append({
