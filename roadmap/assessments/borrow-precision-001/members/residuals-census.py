@@ -503,13 +503,29 @@ adjudicate('backlog/FR-04', 'REPAIR', FR04_REASON,
            refs=[RM_ + 'carried-loan-look-list-element-stored-valid.buk',
                  RM_ + 'carried-loan-look-list-element-stored-valid-src-dropped.buk',
                  RM_ + 'carried-loan-look-view-of-views-element-stored-valid.buk',
+                 RM_ + 'carried-loan-look-list-element-stored-outer-list-valid.buk',
+                 RM_ + 'carried-loan-look-list-element-stored-generic-valid.buk',
+                 'tests/borrow-matrix/fr04/sf-copy-elements-valid',
                  FM_ + 'carried-loan-look-list-element-stored.buk', FM_ + 'carried-loan-look-view-of-views-element-stored.buk'],
            twins=[{'caseId': FM_ + 'carried-loan-look-list-element-stored-scope.buk', 'mechanism': TRIGGER,
                    'distinction': 'the viewed array ends while the Change list holds the copied view (SEM202)', 'reviewed': False},
                   {'caseId': FM_ + 'carried-loan-look-list-element-stored-callee-local.buk', 'mechanism': TRIGGER,
                    'distinction': 'a callee copies views of its own local array into its Change list (SEM351)', 'reviewed': False},
                   {'caseId': FM_ + 'carried-loan-look-list-own-storage-stored.buk', 'mechanism': TRIGGER,
-                   'distinction': "a view of the Look list's own storage stored into the Change list (SEM351)", 'reviewed': False}])
+                   'distinction': "a view of the Look list's own storage stored into the Change list (SEM351)", 'reviewed': False},
+                  {'caseId': FM_ + 'carried-loan-look-list-element-stored-outer-list.buk', 'mechanism': TRIGGER,
+                   'distinction': 'the Change list is moved into an outer list that outlives the viewed array (SEM202)', 'reviewed': False},
+                  {'caseId': FM_ + 'carried-loan-look-list-element-stored-mutable-view-after.buk', 'mechanism': TRIGGER,
+                   'distinction': 'a writable view of the array is written while the list holds the copied view (SEM202)', 'reviewed': False},
+                  {'caseId': FM_ + 'carried-loan-look-list-element-stored-generic.buk', 'mechanism': TRIGGER,
+                   'distinction': 'the copy goes through a generic CopyAll[T] instantiated at Span[u8] (SEM202)', 'reviewed': False},
+                  {'caseId': 'tests/borrow-matrix/fr04/sf-copy-elements', 'mechanism': TRIGGER,
+                   'distinction': 'the copy is a published library function (source-free, both library modes; SEM202)', 'reviewed': False}])
+
+# An unsafe twin is never one of its row's own case references (the ledger's self-twin rule).
+_fr04 = rows['backlog/FR-04']
+_fr04['caseRefs'] = [ref for ref in _fr04['caseRefs']
+                     if ref not in {twin['caseId'] for twin in _fr04.get('unsafeTwinRefs', [])}]
 
 # A twin's mechanism names its row's owner (the ledger's twin rule); the owners above changed.
 # A renamed row's source record keeps its historical description under the new key (source identity).

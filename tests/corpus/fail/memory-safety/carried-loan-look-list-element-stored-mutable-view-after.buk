@@ -1,0 +1,22 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 19:5
+// FR-04 unsafe twin: a writable view of a is formed and written while l holds the copied view (SEM202).
+module Main;
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func First(s: Span[u8]): i32 { return i32.From(Head(s)); }
+func Copy(change l: List[Span[u8]], src: List[Span[u8]])
+{
+    for x in src.AsSpan() { l.AddReserved(x); }
+}
+export func Main(in storage: Allocator): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var m = List[Span[u8]].Create(1) catch { _ => trap, };
+    m.AddReserved(a.AsSpan());
+    var l = List[Span[u8]].Create(1) catch { _ => trap, };
+    Copy(change l, m);
+    var w = a.AsMutableSpan();
+    match w.GetMutChecked(0) { .None => {}, .Some(e) => { e.Set(7); }, };
+    return match l.AsSpan().GetChecked(0) { .None => 9, .Some(s) => First(s), };
+}

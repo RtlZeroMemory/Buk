@@ -56,6 +56,10 @@ sample of it (part 2, [below](#the-s3-sample)). In the test suite:
   of what the iterator views (`accept 42`), collected views do (SEM202), and a
   claim the iterator holds keeps its scratch backing (SEM351). Run them in both
   library modes.
+- `fr04/`: FR-04 (ruling BP-R221) source-free pair: a published `Copy` that
+  stores the elements of a Look list of views into a Change list keeps each
+  element's dependencies, so a write to the viewed array while the list lives is
+  SEM202 and the valid twin runs 42. Run them in both library modes.
 - `holes.json`: the audit's holes H-01 to H-26 with their severity, owning spec
   and story slice, so a run can report by hole and by slice.
 
