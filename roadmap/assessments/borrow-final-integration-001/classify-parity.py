@@ -36,15 +36,30 @@ ATTR = {
     'source-map-points': ('A', 'source map gains the block-statement points of blocks without one '
                                '(PLANNED-SITE-ORIGIN-001, WITNESS DIAG 284cea5fb); diagnostics locations are '
                                'checked by the t3-7/t4-11d/T2.1/T3.13 rows'),
+    'diag-merge-points': ('A', 'source points/blocks added past index 0 (or removed) per function, body unchanged: '
+                               'absent at e09f8c042 and present at the DIAG merge 22169c0cc (render-at-merge, '
+                               'BP-R259b): the match subject located at its expression (DIAG-INLINE-ORIGIN-001 item 4, '
+                               '5a00448ef) and operand temporaries at their own expression (BP-R108, WITNESS 030ab1d71)'),
+    'cleanup-relabel': ('B', 'a generated Std function (runtime scope Finish / completer Await of a type application) '
+                             'renames its one CleanupId (4->3, 1->2) one-to-one, body and CleanupAuthority otherwise '
+                             'equal, suspend and register counts unchanged: absent at e34522f9f, present at the '
+                             'RELATIONS merge ab54437ab (9f8b73189, FN2 PriorBackedBy, T4.1; render-at-merge bisect '
+                             'BP-R259c); the 13 cases run 42/41 natively and in an oracle build, headers unchanged since '
+                             'main'),
+    'closure-failure-fixes': ('B', 'T3.13 closure failure text gains the Diagnostic.Fixes field (WITNESS T3.4 '
+                                   '54fcf9e63, BP-R99); nothing else moved'),
     'collect-backed-self': ('B', 'Relations: Iterator.Collect result backed_by(result, storage, self) reaches the '
                                  'Collect instances (CRS1, RESIDUALS b864212c5, kernel.buk:242)'),
     'element-place': ('B', 'body: a Look pass of a fixed-array indexed element lends the element place, no copy '
                            'temporary (BP-R248/BP-R243, PLACES 9b4bf321f, merge 58 130c8f4ca)'),
     'pinned-file-moved': ('B', 'pinned case fail/borrow-precision/call-result-span-of-indexed-element-field moved to '
                                'run/ (now accepted, BP-R248, PLACES 9b4bf321f): re-key the pin'),
-    'dense-producer-work': ('B', 'work count moved: the row hashes the build SemanticGeneric rejections '
-                                 '(semanticGenericRejectionsWithWork, EXPLAIN-BORROW-QUERY-001, BP-R128) where main '
-                                 'hashed borrowConflictsWithWork; producer and compiler work are not separable here'),
+    'dense-producer-work': ('B', 'work count moved, verdict, codes and order unchanged (asserted per row): the row '
+                                 'hashes the build SemanticGeneric rejections (semanticGenericRejectionsWithWork, '
+                                 'EXPLAIN-BORROW-QUERY-001, BP-R128) where main hashed borrowConflictsWithWork, plus '
+                                 'the BP-R109 solver charge (ruling BP-R259a)'),
+    'dense-work-zero': ('B', 'work count went to 0, verdict and codes unchanged: explained per row in KNOWN_WORK_ZERO '
+                             '(ruling BP-R259a)'),
     'dense-text': ('B', 'diagnostic/conflict text moved, ids and verdict unchanged (WITNESS T3.1-T3.5 030ab1d71 '
                         'witnesses in rendering; DIAG block-statement locations 1c2ae58a5; failureText BP-R210)'),
     'dense-wrapper': ('A', 'failure wrapper only (PackageDiagnostics with source identity, BP-R210/BP-R100)'),
@@ -57,8 +72,19 @@ ATTR = {
     'object-sections-equal': ('A', 'COFF section bytes equal after 64-hex normalization (symbol/string table order)'),
     'bki-cohort': ('A', '.bki payload: cohort projection-20|relation-2 -> projection-21|relation-3 and the hashes it '
                         'feeds (FN2 RELATIONS, .bki format step f6996d853)'),
+    'bki-rwlock-create-backed': ('B', 'Std.Sync RwLock[T].Create (type application 20ec3a73) relations owned|o -> '
+                                      'BackedBy(o/Created <- p0), BackedBy(o/NotCreated/Value <- p0): the BP-R236g '
+                                      'Std contract move of CLOSEOUT-B-W5 FIXED-4 c2694f939 (merge 63; more facts, '
+                                      'fail-closed). Mutex[T].Create publishes no relations in base or final: '
+                                      'NativeMutexStorage { Handle: i64 } carries no own facts, so the BP-R236 part-1 '
+                                      'gate (result carries own facts by the base catalog) is off; '
+                                      'NativeRwLockStorage holds a heap MutPtr, hence owned|o'),
     'bki-collect-relations': ('B', '.bki relations of Iterator.Collect and its default/conformance capsules '
                                    '(CRS1, RESIDUALS b864212c5)'),
+    'selection-identity': ('A', 'T2.1 selection / T3.13 closure text (BUK_PARITY_RENDER, BP-R259f) equal after 64-hex '
+                                'normalization: the same declarations, type applications, conformances and order; '
+                                'the relation and capsule contents behind the moved hashes are classified by the '
+                                'same case\'s .bki payload rows'),
     'hash-only': ('A', 'hash of selection/closure keys and capsule hashes; capsule hashes carry the cohort; '
                        'not field-verified (no text in the capture)'),
     'diag-text-header-stable': ('B', 'diagnostic text moved; code and primary location unchanged (corpus header '
@@ -67,6 +93,19 @@ ATTR = {
     'source-kernel': ('B', 'lib/Std.Kernel tree: kernel.buk Collect contract edit (CRS1, RESIDUALS b864212c5)'),
 }
 EXIT = [2]
+# BP-R259a: every dense row whose work count went to 0, with why the producer charges nothing there.
+KNOWN_WORK_ZERO = {
+    'fail/borrow-diagnostics/contract-generic-retention.buk':
+        '746 -> 0: the build rejects at P6 refinement (MirAdmission.verifyRefinement, MIR062 "a contract does not '
+        'refine its stated contract", CallableRelationNotRefined) inside verifyScopedRejections before '
+        'MirVerification.verifyScopedWithStructures, the only step that charges checkWork; '
+        'refinementViolations takes no work counter. Main charged 746 for borrowConflictsWithWork, which ran the '
+        'borrow solver and found no conflict (conflicts []). Admission SEM359 in both.',
+    'fail/borrow-fix-g2b1/wc07-nongeneric-control.buk':
+        '148 -> 0: the same P6 refinement rejection (MIR062, ConformanceRelationNotRefined) before the charged '
+        'per-function verification; main charged 148 for a solver run with no conflict (conflicts []). '
+        'Admission SEM356 in both.',
+}
 KNOWN_BODY = {'t1-4/run/memory-safety/for-field-forward-neighbors.buk': 'element-place'}
 KNOWN_DIAG_IDS = {
     'fail/borrow-aliases/two-live-closures.buk': 'diag-one-per-borrow',
@@ -201,6 +240,68 @@ def function_tags(fa, fb):
     return 'collect-backed-self'
 
 
+FKEY = re.compile(r'key=(F\d+);value=FunctionKey\(Declaration=StableKey\(StableKey="([^"]*)";\);Arguments=')
+
+
+def function_names(text):
+    """FunctionId -> its StableKey (declaration plus argument text, FunctionIds normalized) from the rank text."""
+    out = {}
+    for m in FKEY.finditer(text):
+        j = text.find('=KeyValuePair`2(key=', m.end())
+        out[m.group(1)] = m.group(2) + ' ' + re.sub(r'\bF\d+', 'F', text[m.end():j if j > 0 else m.end() + 400])[:160]
+    return out
+
+
+def points_by_function(node, names):
+    d = collections.defaultdict(collections.Counter)
+    for _, c in node.kids:
+        m = re.search(r'\b(F\d+)', serialize(c))
+        d[names.get(m.group(1), m.group(1))][point_key(c)] += 1
+    return d
+
+
+def deltas_at(a, b, m, na, nb, nm):
+    """Every point/block row the final added (past index 0) or removed, per function by StableKey, is already
+    added or removed in the intermediate render m."""
+    pa, pb, pm = points_by_function(a, na), points_by_function(b, nb), points_by_function(m, nm)
+    for fn in set(pa) | set(pb):
+        rem, add = pa[fn] - pb[fn], pb[fn] - pa[fn]
+        add = collections.Counter({x: n for x, n in add.items()
+                                   if not (x.startswith('MirSourcePoint(') and 'Index=0;' in x)})
+        if add - pm[fn] or rem - (pa[fn] - pm[fn]):
+            return False
+    return True
+
+
+CLEANUP = re.compile(r'CleanupId\(CleanupId=(\d+);')
+
+
+def cleanup_relabel(fa, fb):
+    """body.Functions equal per function (StableKey) up to a one-to-one CleanupId renaming inside the function."""
+    def by_key(node):
+        out = {}
+        for _, c in node.kids:
+            text = repr(norm(c))
+            m = re.search(r'StableKey="([^"]*)"', serialize(c))
+            out.setdefault(m.group(1) if m else text[:80], []).append(serialize(c))
+        return out
+    ka, kb = by_key(fa), by_key(fb)
+    if set(ka) != set(kb):
+        return False
+    moved = False
+    for k in ka:
+        for x, y in zip(sorted(ka[k]), sorted(kb[k])):
+            if x == y:
+                continue
+            if repr(norm(parse(CLEANUP.sub('CleanupId(CleanupId=0;', x)))) !=                     repr(norm(parse(CLEANUP.sub('CleanupId(CleanupId=0;', y)))):
+                return False
+            ix, iy = CLEANUP.findall(x), CLEANUP.findall(y)
+            if len(ix) != len(iy) or len(set(zip(ix, iy))) != len(set(ix)) or len(set(ix)) != len(set(iy)):
+                return False
+            moved = True
+    return moved
+
+
 def load_dir(d):
     out = {}
     if os.path.isdir(d):
@@ -210,8 +311,9 @@ def load_dir(d):
     return out
 
 
-def classify_mir(base, final):
+def classify_mir(base, final, mids=()):
     b, f = load_dir(os.path.join(base, 'render', 't4-5')), load_dir(os.path.join(final, 'render', 't4-5'))
+    mids = [(tag, load_dir(os.path.join(d, 'render', 't4-5'))) for tag, d in mids]
     rows = {}
     for k in sorted(set(b) | set(f)):
         tags = set()
@@ -233,12 +335,27 @@ def classify_mir(base, final):
                 if norm(xa[name], top=True) == norm(xb[name], top=True):
                     tags.add('numbering')
                 elif name.endswith(('.SourcePoints', '.SourceBlocks')):
-                    tags.add('source-map-points' if points_added_only(xa[name], xb[name]) else f'UNATTRIBUTED:{name}')
+                    if points_added_only(xa[name], xb[name]):
+                        tags.add('source-map-points')
+                        continue
+                    # BP-R259b/d: the first intermediate render (first-parent merge) holding every delta names it.
+                    na, nb = function_names(b[k]['text']), function_names(f[k]['text'])
+                    for tag, m in mids:
+                        if k in m and m[k]['hash'] != 'missing':
+                            xm = top_fields(parse(m[k]['text']))
+                            if name in xm and deltas_at(xa[name], xb[name], xm[name], na, nb,
+                                                        function_names(m[k]['text'])):
+                                tags.add(tag)
+                                break
+                    else:
+                        tags.add(f'UNATTRIBUTED:{name}')
                 elif name == 'body.SourceMapProof':
                     tags.add('source-map-points')  # the proof restates SourcePoints/SourceBlocks (checked above)
                 elif name == 'body.Functions':
-                    tag = KNOWN_BODY.get(k) or function_tags(xa[name], xb[name])
+                    tag = KNOWN_BODY.get(k) or function_tags(xa[name], xb[name]) or                         ('cleanup-relabel' if cleanup_relabel(xa[name], xb[name]) else None)
                     tags.add(tag or 'UNATTRIBUTED:body.Functions')
+                elif name == 'authority.CleanupAuthority' and                         norm(parse(CLEANUP.sub('CleanupId(CleanupId=0;', serialize(xa[name]))), top=True) ==                         norm(parse(CLEANUP.sub('CleanupId(CleanupId=0;', serialize(xb[name]))), top=True):
+                    tags.add('cleanup-relabel')
                 else:
                     tags.add(f'UNATTRIBUTED:{name}')
         rows[k] = sorted(tags)
@@ -283,7 +400,10 @@ def classify_dense(base, final, group):
             if x != y:
                 tags.add(KNOWN_DIAG_IDS.get(k, 'UNATTRIBUTED:diagnostic ids') if ids(x) != ids(y) else 'dense-text')
         if pa[2] != pb[2]:
-            tags.add('dense-producer-work')
+            if pb[2] == 0:
+                tags.add('dense-work-zero' if k in KNOWN_WORK_ZERO else 'UNATTRIBUTED:work->0')
+            else:
+                tags.add('dense-producer-work')
         rows[k] = sorted(tags) or ['dense-wrapper']
     return rows
 
@@ -340,6 +460,10 @@ def classify_bki(path_a, path_b, name):
     if not rem and not add:
         return ['bki-cohort']
     secs = {s for s, _ in rem} | {s for s, _ in add}
+    sync_rows = {('manifest', 'section	{relations/H}	H'), ('relations/#', 'backed|o/Q3JlYXRlZA==|p0'),
+                 ('relations/#', 'backed|o/Tm90Q3JlYXRlZA==/VmFsdWU=|p0')}
+    if name == 'std_Buk.Std.Sync.bki' and not rem and set(add) == sync_rows and sum(add.values()) == 3:
+        return ['bki-cohort', 'bki-rwlock-create-backed']
     if name in COLLECT_LIBS_RELATIONS and all('Iterator' in l or 'Collect' in l or s in ('relations/#', 'manifest')
                                               for s, l in list(rem) + list(add)):
         return ['bki-cohort', 'bki-collect-relations']
@@ -394,6 +518,15 @@ def classify_captures(base, final):
             std_obj[hashlib.sha256(open(os.path.join(ff, f), 'rb').read()).hexdigest()] = t
     bki_by_lib = {f[4:-4]: t for f, t in files.items() if f.startswith('std_') and f.endswith('.bki')}
     # hash rows (NativeOutput, ImportFacts, WireClosure)
+    render_rows = {}
+    for g in ('t2-1', 't3-13'):
+        rb, rf = load_dir(os.path.join(base, 'render', g)), load_dir(os.path.join(final, 'render', g))
+        for k in set(rb) & set(rf):
+            ta, tb = rb[k]['text'], rf[k]['text']
+            na, nb = HX64.sub('H', ta), HX64.sub('H', tb)
+            render_rows[k] = ([] if ta == tb else ['selection-identity'] if na == nb
+                              else ['closure-failure-fixes'] if ta.startswith('failure ') and
+                              re.sub(r'\n\s*Fixes = \[\]', '', nb) == na else ['UNATTRIBUTED:selection text'])
     for c, label in (('native', 'T1.11'), ('import', 'T2.1'), ('wire', 'T3.13')):
         rows = {}
         for f in sorted(os.listdir(os.path.join(cb, c))):
@@ -427,7 +560,7 @@ def classify_captures(base, final):
                 elif kind.endswith('.ll'):
                     rows[k] = llvm.get(stem + '.' + kind, ['UNATTRIBUTED:llvm'])
                 elif kind in ('selection', 'closure'):
-                    rows[k] = ['hash-only']
+                    rows[k] = render_rows.get(k, ['UNATTRIBUTED:selection without render'])
                 elif kind == 'diagnostics':
                     rows[k] = ['diag-text-header-stable']
                 else:
@@ -473,8 +606,10 @@ def main():
     ap.add_argument('--base', required=True)
     ap.add_argument('--final', required=True)
     ap.add_argument('--out', required=True)
+    ap.add_argument('--mid', action='append', default=[],
+                    help='<tag>=<dump dir> of an intermediate first-parent merge render, in chain order (BP-R259b/d)')
     args = ap.parse_args()
-    mir = classify_mir(args.base, args.final)
+    mir = classify_mir(args.base, args.final, [tuple(x.split('=', 1)) for x in args.mid])
     report = {}
     for g, label in CLASS_OF_GROUP.items():
         report[label] = summarize(label, {k: t for k, t in mir.items() if k.startswith(g + '/')})
