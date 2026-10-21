@@ -1,6 +1,6 @@
 // deps: Std.Kernel
 // expect-verdict: accept 42
-// known-failure: false-rejection SEM351 FR-03 needs a caller-side failure relation: the caller issues no argument loans into a MirInvokeFailure value, so authenticateFailure keeps every parameter-backed failure payload fail-closed (follow-up slice after the round; G2B3 HANDOFF)
+// Decision FR1: the failure payload carries the argument loans its failure facts state; runs 42.
 module Main;
 func Fl(take s: MutableSpan[u8]): i32 fails MutableSpan[u8] { fail s; }
 export func Main(): i32

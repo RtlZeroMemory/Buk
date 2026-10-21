@@ -391,7 +391,7 @@ type CompilationDriverTests() =
                     manifest
             with
             | Error(PackageDiagnostics _ as failure)
-            | Error(UserDiagnostics _ as failure) -> failwithf "expected a capacity stop, got %A" failure
+            | Error(Helpers.Diagnosed _ as failure) -> failwithf "expected a capacity stop, got %A" failure
             | Error(CompilationCapacity capacity) -> capacity
             | other -> failwithf "expected a capacity stop, got %A" other
 
@@ -594,6 +594,64 @@ type CompilationDriverTests() =
             |> List.filter (fun record -> record.Key.StartsWith("Imports:driver-reader@", StringComparison.Ordinal))
 
         Assert.Equal(2, imports.Length)
+
+    // EXPLAIN-BORROW-QUERY-001 acceptance 2 (BP-R167): `explain borrow` on a session executor kept
+    // across a revoked grant re-checks the captured authority: the explanation that succeeded under
+    // the grant is a PRJ032 source-rejection document once the grant is revoked, and equals the first
+    // once re-granted.
+    [<Fact; Trait("Category", "FFI"); Trait("Category", "ExplainBorrow")>]
+    member _.``explain borrow on a session executor kept across a revoked grant re-checks authority``() =
+        let root = Helpers.testArtifactRoot "compilation-driver-explain-authority"
+        DriverFixture.trusted root "driver-reader" |> ignore
+
+        DriverFixture.write
+            root
+            "explain-app/buk.toml"
+            "[package]\nname = \"explain-app\"\nkind = \"executable\"\nroot = \"src\"\nentry = \"src/main.buk\"\n[dependencies]\ntrusted = { path = \"../trusted\" }\n"
+
+        DriverFixture.write
+            root
+            "explain-app/src/main.buk"
+            "module Main; import Driver.Trusted.{Boundary}; view struct TestView { Value: i32; } struct Cell { Value: i32; } func Borrow(source: Cell): TestView [invalidated_by(result, reset(source))] { return TestView { Value: source.Value }; } func Reset(change source: Cell) [invalidated_by(source, reset(source))] { source.Value = 42; } export func Main(): i32 { var cell = Cell { Value: 0 }; let borrowed = Borrow(cell); Reset(change cell); return borrowed.Value; }"
+
+        let manifest = Path.Combine(root, "explain-app", "buk.toml")
+
+        let grant () =
+            Service.grantResolvedAuthority manifest [ "driver-trusted" ] |> Helpers.get
+
+        let granted = grant ()
+
+        let template, _ =
+            DriverFixture.session (BuildRequest.ofProcess ()) QueryLimits.defaults manifest
+
+        let queries = QueryExecutor()
+
+        let explain () =
+            queries.BeginRequest()
+
+            PackageCompilation.sessionFromSnapshot
+                (LibraryCompilationMemo.create 0)
+                (BuildRequest.ofProcess ())
+                queries
+                template.Snapshot
+            |> Result.bind (SemanticOperations.explainWithRepairs "borrow")
+            |> Result.map (fun report -> Service.renderSemanticExplanation true report)
+
+        let first = explain () |> Helpers.get
+        Assert.True(first.Contains "SEM202", first)
+
+        File.Delete granted
+
+        // A driver failure is the source-rejection document of the one failure route (DIAG item 3,
+        // BP-R100; compiler/services-tooling.md): it names PRJ032 and explains no borrow.
+        match explain () with
+        | Ok document ->
+            Assert.Contains("PRJ032", document)
+            Assert.DoesNotContain("SEM202", document)
+        | Error failure -> failwithf "a revoked grant is a source-rejection document, not an error: %A" failure
+
+        grant () |> ignore
+        Assert.Equal(first, explain () |> Helpers.get)
 
     // Review r1 F3, H1 (ruling R77): one numeric-policy request compiles one library for two roots
     // whose captured authority differs. Each root binds it under its own grant, and the request's

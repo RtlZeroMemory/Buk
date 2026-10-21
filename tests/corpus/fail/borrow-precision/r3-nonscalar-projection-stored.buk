@@ -1,0 +1,20 @@
+// corpus: fail
+// expect-error: SEM351 @ 18:5
+// R3 unsafe twin (rev-repairs-r1 r3u2): a non-scalar projection of the chain's result escapes Keep.
+module Main;
+view struct V { Inner: W; Value: i32; }
+view struct W { Value: i32; }
+struct Cell { Value: i32; }
+func See(source: Cell): W [borrows(result, source)] { return W { Value: source.Value }; }
+func A0M0(left: W, right: W, n: i32): W { if n <= 0 { return left; } return A0M1(right, left, n - 1); }
+func A0M1(left: W, right: W, n: i32): W { if n <= 0 { return left; } return A0M0(right, left, n - 1); }
+func Wrap2(left: W, right: W): V { return V { Inner: left, Value: right.Value }; }
+func Keep(): W
+{
+    let c = Cell { Value: 7 };
+    let d = Cell { Value: 35 };
+    let a = See(c);
+    let b = See(d);
+    return Wrap2(A0M0(a, b, 1), b).Inner;
+}
+export func Main(): i32 { let w = Keep(); return w.Value; }

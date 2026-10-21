@@ -1,0 +1,9 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM421
+// CLOSEOUT-A twin (BP-R177, BP-R180): the library exports Run over a Holder whose `suspends` callable field crosses
+// the package boundary, so the library cannot fix one execution for it and Run's published execution is Selectable.
+// The consumer's call of Run is runtime-erased Selectable dispatch: located SEM421 (was the MIR051 invariant).
+module Main;
+import Lib.{Holder, Run};
+func Answer(): i32 { return 42; }
+export func Main(): i32 { let h = Holder { Work: Answer }; return await Run(take h); }

@@ -93,6 +93,9 @@ from the coarse anchor to those spans.
     regression `tests/corpus/fail/diagnostics/undeclared-parameter-invalidation.buk`
     then becomes a `run` case, and `SEM353` remains only for contracts that cannot
     be inferred (bodyless and imported declarations).
+    Done by BORROW-PRECISION-001 T4.5: the regression is now
+    `tests/corpus/run/memory-safety/inferred-parameter-invalidation.buk`, with unsafe caller twins
+    (SEM202), a stated-contract twin (SEM353) and a source-free pair.
 13. **Source-free parity for imported places.** A consumer that writes
     `let borrowed = Borrow(box.Get()); let changed = Exclusive(box.GetMut());`
     against published `Borrow`/`Exclusive` fails with the invariant "MIR061

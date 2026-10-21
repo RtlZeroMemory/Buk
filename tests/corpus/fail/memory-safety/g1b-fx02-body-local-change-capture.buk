@@ -1,6 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel, Std.Thread
-// expect-error: SEM351 @ 16:9
+// expect-error: SEM351 @ 17:15
 // Mirror of tests/borrow-matrix/g1b/fx02-body-local-change-capture.buk (G1b).
 // WC-08: the Change-capture spelling.
 module Main;

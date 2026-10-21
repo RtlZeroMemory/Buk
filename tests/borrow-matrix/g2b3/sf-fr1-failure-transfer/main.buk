@@ -1,0 +1,13 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM202
+// FR1 source-free unsafe twin: the caught span (a transfer of the imported Fail's argument) is read
+// after its source array is written.
+module Main;
+import Lib.{Fail, First};
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let m = Fail(take a.AsMutableSpan()) catch { s => s, };
+    a[0] = 1;
+    return i32.From(First(m.AsSpan()));
+}

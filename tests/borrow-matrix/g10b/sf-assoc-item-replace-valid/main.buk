@@ -1,0 +1,30 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// BORROW-CORE-TEMPLATE-001 (BP-R175, BP-R187, BP-R191): an imported generic whose result is the associated type
+// I.Item returns slot.Replace(take r). Its template states the token's backing for the open projection, as for a
+// bare type parameter, so the application with I = Resources (Item = Resource) is accepted. The replaced
+// element lives in outer storage, so storing it in the outer list is sound.
+module Main;
+import Lib.{State, Resource, ResourcePolicy, Resources, SwapItem};
+func Run(using policy: ResourcePolicy, in storage: Allocator): List[Resource] fails AllocError
+{
+    use outer = try Shared[State].Create(State { Value: 2 }, in: storage);
+    use kept = try List[Resource].Create(0, discharge: policy);
+    try kept.Reserve(1);
+    use items = try List[Resource].Create(0, discharge: policy);
+    try items.Reserve(1);
+    items.AddReserved(Resource { State: outer.Retain() });
+    scratch 256 as temp
+    {
+        use state = try Shared[State].Create(State { Value: 40 }, in: storage);
+        let span = items.AsMutableSpan();
+        match span.GetMutChecked(0) { .None => {}, .Some(slot) => { kept.AddReserved(SwapItem[Resources](slot, Resource { State: state.Retain() })); }, };
+    }
+    return take kept;
+}
+export func Main(in storage: Allocator): i32
+{
+    let policy = ResourcePolicy.Active;
+    use kept = Run(policy: policy) catch { _ => trap, };
+    return 42;
+}

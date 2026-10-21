@@ -1,8 +1,8 @@
 // corpus: fail
 // deps: Std.Kernel, Std.Memory
-// expect-error: SEM359 @ 14:22
+// expect-error: SEM351 @ 17:9
 // BORROW-CORE-001 T2.12b (BP-R105, JOINS gate F1) a06: the same hole, masked today by the refinement's
-// atom count (SEM359); it stays rejected.
+// atom count (SEM359); it stays rejected: under FN3 class A (JOINS T4.4) SEM351 at the scratch producer.
 module Main;
 type Mk = func(a: Span[u32]): List[u32] [relation result = .SharedFrom(a)];
 func Head(s: Span[u32]): u32 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }

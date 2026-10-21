@@ -1,0 +1,23 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// BP-R211 valid twin of fail/borrow-core/bp-r211-eb3-token-write-moved-out: the written Box lives in `storage`.
+module Main;
+export func Main(in storage: Allocator): i32
+{
+    var keep = List[Box[i32]].Create(1, in: storage) catch { _ => trap, };
+    scratch 256 as temp
+    {
+        var xs = List[Box[i32]].Create(1, in: storage) catch { _ => trap, };
+        xs.AddReserved(Box[i32].Create(1, in: storage) catch { _ => trap, });
+        let t = Box[i32].Create(41, in: storage) catch { _ => trap, };
+        var h = xs.AsMutableSpan();
+        let a = match h.GetMutChecked(0) { .Some(x) => x, .None => trap, };
+        let old = a.Replace(take t);
+        let b = match h.GetMutChecked(0) { .Some(x) => x, .None => trap, };
+        let tb = b.Replace(take old);
+        keep.AddReserved(take tb);
+    }
+    let s = keep.AsSpan();
+    return s[0].Get() + 1;
+}

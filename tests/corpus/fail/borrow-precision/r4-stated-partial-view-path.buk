@@ -1,0 +1,20 @@
+// deps: Std.Kernel
+// corpus: fail
+// expect-error: SEM358 @ 9:70
+// R4n twin (rev-repairs r2 q1): Outer states borrows(result.A, a) but returns Mk(a, b), which also routes b into result.B.
+module Main;
+view struct Two { A: Span[u32]; B: Span[u32]; }
+func Head(s: Span[u32]): u32 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Mk(x: Span[u32], y: Span[u32]): Two { return Two { A: x, B: y }; }
+func Outer(a: Span[u32], b: Span[u32]): Two [borrows(result.A, a)] { return Mk(a, b); }
+export func Main(): i32
+{
+    let keep: [u32; 1] = [1];
+    var t = Mk(keep.AsSpan(), keep.AsSpan());
+    {
+        let x: [u32; 1] = [1];
+        let y: [u32; 1] = [41];
+        t = Outer(x.AsSpan(), y.AsSpan());
+    }
+    return i32.Truncate(Head(t.B) + 1);
+}

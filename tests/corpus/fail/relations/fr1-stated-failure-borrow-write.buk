@@ -1,0 +1,14 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 12:5
+// FR1 unsafe twin: the stated failure borrow of `a` is still live when `a` is written (SEM202).
+module Main;
+func First(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Fl(s: Span[u8]): Span[u8] fails Span[u8] [borrows(failure, s), backed_by(failure, s), borrows(result, s), backed_by(result, s)] { fail s; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let e = Fl(a.AsSpan()) catch { s => s, };
+    a[0] = 1;
+    return i32.From(First(e));
+}

@@ -1,6 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM351 @ 16:85
+// expect-error: SEM351 @ 16:62
 // Soundness integration (BP-R92), z1 twin: census residual/token-inside-aggregate-callee-store,
 // owner BORROW-PRECISION-001. Sound: the stored value lives in the outer storage (origin/main
 // 62e65c837: native 42, oracle 42, no violation). Rejected fail-closed: no retention reaches the

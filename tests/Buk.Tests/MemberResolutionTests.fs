@@ -48,7 +48,7 @@ type MemberResolutionTests() =
 
     static let diagnostics result =
         match result with
-        | Error(UserDiagnostics diagnostics) -> diagnostics
+        | Error(Helpers.Diagnosed diagnostics) -> diagnostics
         | other -> failwithf "expected source diagnostics, got %A" other
 
     static let onlyIds (expected: string list) (diagnostics: Diagnostic list) =

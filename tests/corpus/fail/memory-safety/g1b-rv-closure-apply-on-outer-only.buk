@@ -1,6 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel, Std.Thread
-// expect-error: SEM351 @ 31:73
+// expect-error: SEM351 @ 32:19
 // Mirror of tests/borrow-matrix/g1b/rv-closure-apply-on-outer-only.buk (G1b).
 // Review (a) p03f: a body-shaped closure reaching only Apply(outer) is no scope body.
 // Control for p03e: the body local reaches only Apply(outer), never Scope.

@@ -1,0 +1,4 @@
+module Lib;
+export type Work = func take(): i32 suspends;
+export struct Holder { Work: Work; }
+export func Run(take holder: Holder): i32 { let work = holder.Work; return await work(); }

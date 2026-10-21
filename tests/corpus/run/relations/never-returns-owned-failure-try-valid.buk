@@ -1,0 +1,14 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// BP-R220: Fl never returns (every path fails), so its result contract holds vacuously and is published as
+// the conservative signature reading; G forwards it through try (it was MIR062, an internal error).
+module Main;
+func Fl(s: Span[u8]): Span[u8] fails i32 { fail 1; }
+func G(s: Span[u8]): Span[u8] fails i32 { return try Fl(s); }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let m = G(a.AsSpan()) catch { _ => a.AsSpan(), };
+    return 42;
+}

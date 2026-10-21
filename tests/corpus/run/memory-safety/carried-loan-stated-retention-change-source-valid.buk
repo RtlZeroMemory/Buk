@@ -1,0 +1,10 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// Decision CRS1: a stated retention may name a Change input as its source; it keeps only that
+// input's allocation backing (formerly SEM201). Twin: carried-loan-stated-retention-change-source-view.
+module Main;
+import Std.Kernel.{Rejected};
+struct Holder { Last: Option[Span[u8]]; }
+func ChangeSource(change x: List[Span[u8]], change y: Span[u8]) [backed_by(x, y)] { }
+export func Main(): i32 { return 42; }

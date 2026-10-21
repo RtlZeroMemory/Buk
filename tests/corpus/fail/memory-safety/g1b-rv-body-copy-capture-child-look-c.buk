@@ -1,6 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel, Std.Thread
-// expect-error: SEM351 @ 21:36
+// expect-error: SEM351 @ 22:15
 // Mirror of tests/borrow-matrix/g1b/rv-body-copy-capture-child-look-c.buk (G1b).
 // Review (c) p06: the child Look-captures a body copy capture (body frame; fail-closed).
 module Main;

@@ -1,0 +1,13 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+// BORROW-PRECISION-001 T4.3 boundary-join gate (FN3 stage 1; record
+// roadmap/assessments/borrow-precision-001/joins-gate.md): class B neighbour, accepted today: two
+// exclusive views of one Change input on one opaque path.
+module Main;
+func Byte(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+view struct Pair { A: MutableSpan[u8]; B: MutableSpan[u8]; }
+opaque P: Pair;
+struct Two { X: [u8; 2]; Y: [u8; 2]; }
+func Make(change s: Two): P { return P { Value: Pair { A: s.X.AsMutableSpan(), B: s.Y.AsMutableSpan() } }; }
+export func Main(): i32 { var t = Two { X: [42; 2], Y: [1; 2] }; let p = Make(change t); return i32.From(Byte(p.Value.A.AsSpan())); }

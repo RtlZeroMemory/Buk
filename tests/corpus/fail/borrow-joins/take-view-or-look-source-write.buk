@@ -1,0 +1,10 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM202 @ 10:122
+// BORROW-PRECISION-001 T4.3 boundary-join gate (FN3 stage 1; record
+// roadmap/assessments/borrow-precision-001/joins-gate.md): other mixes twin: the transferred view
+// keeps its loan on x.
+module Main;
+func Byte(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Pick(take t: Span[u8], a: Span[u8], c: bool): Span[u8] { if c { return t; } return a; }
+export func Main(): i32 { var x: [u8; 2] = [42; 2]; let y: [u8; 2] = [1; 2]; let r = Pick(x.AsSpan(), y.AsSpan(), true); x[0] = 7; return i32.From(Byte(r)); }

@@ -1,0 +1,38 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM329 @ 28:5
+// CLOSEOUT-C unsafe twin of run/memory-safety/scratch-claim-container-token-look-unstored-valid:
+// the callee writes its token through a let copy (the summary's alias walk records a Change of slot), storing a claim of the scratch-backed Look Resource into the outer list, so the caller
+// keeps the claim in the referent (the callee write fact, census residual/token-allocator-or-look-claim-retained).
+module Main;
+import Std.Kernel.{Discharge};
+struct State { Value: i32; }
+@must_drop struct Resource
+{
+    State: Shared[State];
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap] { self.State.Release(); return; }
+}
+enum ResourcePolicy { Active }
+conform ResourcePolicy to Discharge[Resource]
+{
+    func Discharge(take value: Resource) [noalloc, no_panic, no_trap] { value.Close(); return; }
+}
+view struct VW { B: MutView[Resource]; }
+func Peek(slot: MutView[Resource], other: Resource): i32 { let t = slot; use old = t.Replace(Resource { State: other.State.Retain() }); return 2; }
+func Run(using policy: ResourcePolicy, in storage: Allocator): i32 fails AllocError
+{
+    use s = try Shared[State].Create(State { Value: 40 });
+    use xs = try List[Resource].Create(1, discharge: policy);
+    xs.AddReserved(Resource { State: s.Retain() });
+    var n = 0;
+    scratch 256 as temp
+    {
+        use local = try Shared[State].Create(State { Value: 2 }, in: temp);
+        use r = Resource { State: local.Retain() };
+        let span = xs.AsMutableSpan();
+        match span.GetMutChecked(0) { .None => {}, .Some(slot) => { n = Peek(slot, r); }, };
+    }
+    let v = match xs.AsSpan().GetChecked(0) { .None => 0, .Some(e) => e.State.Get().Value, };
+    return v + n;
+}
+export func Main(in storage: Allocator): i32 { let policy = ResourcePolicy.Active; return Run(policy: policy) catch { _ => 0, }; }

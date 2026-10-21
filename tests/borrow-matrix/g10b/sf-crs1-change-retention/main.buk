@@ -1,0 +1,23 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM351
+// CRS1 source-free unsafe twin: the Shared lives in the scratch region, so the list Step retains its
+// backing in leaves the region (the caller carries the Change source's backing, PastScratchRegion).
+module Main;
+import Lib.{State, Resource, ResourcePolicy, Step};
+func Run(using policy: ResourcePolicy, in storage: Allocator): List[Resource] fails AllocError
+{
+    use items = try List[Resource].Create(0, discharge: policy);
+    try items.Reserve(1);
+    scratch 256 as temp
+    {
+        use state = try Shared[State].Create(State { Value: 40 }, in: temp);
+        let ok = Step(change state, change items);
+    }
+    return take items;
+}
+export func Main(in storage: Allocator): i32
+{
+    let policy = ResourcePolicy.Active;
+    use items = Run(policy: policy) catch { _ => trap, };
+    return 42;
+}

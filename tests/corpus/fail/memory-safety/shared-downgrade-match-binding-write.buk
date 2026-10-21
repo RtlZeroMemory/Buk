@@ -1,6 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202 @ 9:1
+// expect-error: SEM202 @ 13:5
 // An immutable non-token match-arm binding is an immutable holder (D-5): writing through its token is rejected (review fix 3).
 module Main;
 

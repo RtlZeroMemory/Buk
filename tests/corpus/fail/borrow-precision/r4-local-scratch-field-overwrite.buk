@@ -1,0 +1,22 @@
+// deps: Std.Kernel, Std.Memory
+// corpus: fail
+// expect-error: SEM329 @ 18:9
+// R4n twin (rev-repairs r3 l8): q.L is overwritten with a scratch-backed List and returned from the region.
+module Main;
+struct Pair { A: Span[u32]; L: List[u32]; }
+func Head(s: Span[u32]): u32 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func P(take l: List[u32], a: Span[u32]): Pair { return Pair { A: a, L: take l }; }
+func Wrap(a: Span[u32], n: i32, in storage: Allocator): Pair
+{
+    var l = List[u32].Create(4) catch { _ => panic, };
+    l.AddReserved(41);
+    var q = P(take l, a);
+    scratch 128 as temp
+    {
+        var s = List[u32].Create(4, in: temp) catch { _ => panic, };
+        s.AddReserved(41);
+        q.L = take s;
+        return q;
+    }
+}
+export func Main(in storage: Allocator): i32 { let x: [u32; 1] = [1]; let p = Wrap(x.AsSpan(), 1); return i32.Truncate(Head(p.L.AsSpan()) + Head(p.A)); }

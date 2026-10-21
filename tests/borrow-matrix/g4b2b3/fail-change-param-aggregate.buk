@@ -1,6 +1,7 @@
 // deps: Std.Kernel
-// expect-verdict: reject SEM351
-// A failure value built around a Change parameter's held token still fails closed: no loan follows a failure (the escape check rejects it first).
+// expect-verdict: reject SEM202
+// Decision FR1 (BP-R209 P2-1): F's failure fact is published, so writing through the immutable catch binding's token
+// is SEM202 (shared token reach).
 module Main;
 func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
 struct Holder { Span: MutableSpan[u8]; }

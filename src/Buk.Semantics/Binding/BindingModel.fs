@@ -415,6 +415,95 @@ module internal BindingModel =
             | _ -> None
         | _ -> None
 
+    // Semantics after syntax errors (DIAG-003 item 1). A declaration is broken when a syntax
+    // diagnostic or a missing token lies within its range; the others parsed cleanly and are
+    // bound. A broken module header or import leaves no reliable scope, so then nothing is.
+    // The names a broken declaration would have declared (and the targets of a broken
+    // conformance) are returned so that diagnostics depending on them can be suppressed.
+    let recoverableTree (tree: SyntaxTree) =
+        let problems =
+            (tree.Diagnostics |> List.map _.Range) @ (tree.Missing |> List.map _.Range)
+
+        let broken (range: TextRange) =
+            problems
+            |> List.exists (fun problem -> range.Start <= problem.Start && problem.Start <= TextRange.finish range)
+
+        let headerBroken =
+            (tree.Imports |> List.exists (_.Range >> broken))
+            || (tree.Modules
+                |> List.exists (fun header -> header.Imports |> List.exists (_.Range >> broken)))
+            || tree.ModulePath.IsEmpty
+            || problems
+               |> List.exists (fun problem ->
+                   tree.ModulePath
+                   |> List.exists (fun token -> problem.Start <= TextRange.finish token.Range))
+
+        if headerBroken then
+            None
+        else
+            let split (range: 'declaration -> TextRange) (names: 'declaration -> Token list) values =
+                let dropped, kept = values |> List.partition (range >> broken)
+                kept, dropped |> List.collect names
+
+            let functions, functionNames =
+                tree.Functions |> split _.Range (fun value -> Option.toList value.Name)
+
+            let constants, constantNames =
+                tree.Constants |> split _.Range (fun value -> Option.toList value.Name)
+
+            let types, typeNames =
+                tree.Types |> split _.Range (fun value -> Option.toList value.Name)
+
+            let aliases, aliasNames =
+                tree.TypeAliases |> split _.Range (fun value -> Option.toList value.Name)
+
+            let interfaces, interfaceNames =
+                tree.Interfaces |> split _.Range (fun value -> Option.toList value.Name)
+
+            let conformances, conformanceNames =
+                tree.Conformances
+                |> split _.Range (fun value -> Option.toList value.Target.Name @ Option.toList value.Interface.Name)
+
+            let names =
+                functionNames
+                @ constantNames
+                @ typeNames
+                @ aliasNames
+                @ interfaceNames
+                @ conformanceNames
+                |> List.map _.Text
+                |> Set.ofList
+
+            Some(
+                { tree with
+                    Functions = functions
+                    Constants = constants
+                    Types = types
+                    TypeAliases = aliases
+                    Interfaces = interfaces
+                    Conformances = conformances
+                    ConstantInitializers = tree.ConstantInitializers |> List.filter (broken >> not)
+                    Missing = []
+                    Diagnostics = [] },
+                names
+            )
+
+    // A semantic diagnostic of a recovered tree depends on a broken region when it has no
+    // location (it may be about the whole package, such as a missing entry point) or when an
+    // identifier inside its range names a declaration the recovery dropped.
+    let dependsOnBrokenRegion (tree: SyntaxTree) (droppedNames: Set<string>) (diagnostic: Diagnostic) =
+        match diagnostic.Range with
+        | None -> true
+        | Some range ->
+            tree.Lexemes
+            |> Array.exists (function
+                | Token token ->
+                    token.Kind = Identifier
+                    && droppedNames.Contains token.Text
+                    && token.Range.Start >= range.Start
+                    && TextRange.finish token.Range <= TextRange.finish range
+                | Trivia _ -> false)
+
     let syntaxDiagnostics (tree: SyntaxTree) =
         tree.Diagnostics
         |> List.map (fun problem ->

@@ -524,7 +524,7 @@ export func Main(): i32 {{ return Check() catch {{ _ => Failed, }}; }}
         // relation to publish, so it stays an escape (SEM351); each diagnostic names its
         // own function, so the check pins only the quoted name.
         let slotMismatch = "SEM356", "'Write'"
-        let escape = "SEM351", "' escapes into"
+        let escape = "SEM351", "' escapes "
 
         let invalidSources =
             [ slotMismatch, source "i32" "self.Saved = bytes; return bytes.Count();" ""
@@ -546,7 +546,7 @@ export func Main(): i32 {{ return Check() catch {{ _ => Failed, }}; }}
             File.WriteAllText(sourcePath, invalid)
 
             match Service.build manifest (Path.Combine(root, "rejected")) with
-            | Error(UserDiagnostics diagnostics) -> RuntimeSupport.expectUserRule rule name diagnostics
+            | Error(Helpers.Diagnosed diagnostics) -> RuntimeSupport.expectUserRule rule name diagnostics
             | result -> failwithf "expected Writer source retention rejection, got %A" result
 
             match compile invalid with

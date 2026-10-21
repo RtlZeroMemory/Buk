@@ -1,0 +1,7 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM201 @ 6:1
+// FR1: `failure` names a typed failure payload; a function that does not fail has none (SEM201).
+module Main;
+func G(s: Span[u8]): Span[u8] [borrows(failure, s)] { return s; }
+export func Main(): i32 { var a: [u8; 4] = [42; 4]; return i32.Truncate(G(a.AsSpan()).Count()) + 38; }

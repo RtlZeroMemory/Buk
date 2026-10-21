@@ -143,12 +143,14 @@ module ExplainBorrowGolden =
 
         text.Replace("\r\n", "\n").Replace(escaped, "<case>").Replace(root, "<case>").Replace(forward, "<case>")
 
-    /// Every rendering of one fixture's explanation, by golden file name.
-    let renderings (fixture: Fixture) =
+    /// Every rendering of one fixture's explanation, by golden file name: `explain` produces the
+    /// report from the fixture's manifest (a fresh request, or a session that built first).
+    let renderingsWith explain (fixture: Fixture) =
         let manifestPath, root = fixture.Create()
+        let report = explain manifestPath
 
         let document json =
-            match Service.semanticExplanation "borrow" manifestPath with
+            match report with
             // The snapshot identity hashes the package's location, so it is normalized too.
             | Ok report ->
                 (Service.renderSemanticExplanation json report).Replace(report.SnapshotIdentity, "<snapshot>")
@@ -156,6 +158,21 @@ module ExplainBorrowGolden =
 
         [ fixture.Id + ".json", document true; fixture.Id + ".txt", document false ]
         |> List.map (fun (name, text) -> name, normalize root text)
+
+    /// The fresh request's renderings (the goldens).
+    let renderings fixture =
+        renderingsWith (Service.semanticExplanation "borrow") fixture
+
+    /// The renderings of `explain borrow` on one retained session after that session built
+    /// the program's instantiated MIR (acceptance 1: build then explain).
+    let renderingsAfterBuild fixture =
+        renderingsWith
+            (fun manifestPath ->
+                PackageCompilation.createSession manifestPath
+                |> Result.bind (fun (session, _) ->
+                    session.InstantiatedMir() |> ignore
+                    SemanticOperations.explainWithRepairs "borrow" session))
+            fixture
 
 [<Trait("Slice", "borrow"); Trait("Category", "ExplainBorrowGolden")>]
 type ExplainBorrowGoldenTests() =
@@ -179,3 +196,15 @@ type ExplainBorrowGoldenTests() =
             else
                 Assert.True(File.Exists path, $"missing golden {name}")
                 Assert.Equal(File.ReadAllText(path).Replace("\r\n", "\n"), actual)
+
+    [<Theory; MemberData(nameof ExplainBorrowGoldenTests.Fixtures)>]
+    member _.``explain borrow after a build in the same session matches the fresh golden``(id: string) =
+        // EXPLAIN-BORROW-QUERY-001 acceptance 1: build-then-explain on one retained session renders
+        // the same complete document as a fresh explanation.
+        let fixture =
+            ExplainBorrowGolden.fixtures |> List.find (fun fixture -> fixture.Id = id)
+
+        let directory = ExplainBorrowGolden.goldenDirectory ()
+
+        for name, actual in ExplainBorrowGolden.renderingsAfterBuild fixture do
+            Assert.Equal(File.ReadAllText(Path.Combine(directory, name)).Replace("\r\n", "\n"), actual)

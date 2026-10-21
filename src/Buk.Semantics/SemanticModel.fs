@@ -39,13 +39,15 @@ type InferredBorrowOrigin =
     /// The value supplied for a Take input (BA1): the result carries what it depends
     /// on, never a borrow of the input's storage.
     | TransferOrigin
-    /// FN2: the payload a Change token parameter's referent held at entry, moved out by
+    /// FN2: the payload a token parameter's referent held at entry (a Change token or a
+    /// directly held Look write token, BP-R134), moved out by
     /// a Replace with proven entry lineage: the result carries what that payload carried
     /// and borrows nothing of the token (`prior_backed_by`). Any derivation or mix reads
     /// as the token's exclusive borrow, its sound upper bound.
     | PriorPayloadOrigin
 
-/// Fully resolved origins that cannot normalize on one public result path.
+/// Fully resolved origins that cannot normalize on one public result path: a Look source
+/// place above a Change source place (FN3 stage 2 reduces every other Look/Change mix).
 /// Unresolved provenance and other inference failures do not establish this fact.
 type InferredRelationFailure = MixedBorrowAuthorities of BoundaryPlace
 
@@ -147,9 +149,18 @@ module InferredBorrowOrigin =
     /// owned. Independent backing and transfer sources add backing facts beside an
     /// access relation (BA1).
     /// `addressBacked` says whether the path's type holds an address, which then
-    /// backs a borrow too. A known Look/Change mix is irreducible; other missing
-    /// normalizations remain unavailable, rather than becoming a source proof.
-    let private accessRelationsOf addressBacked target (sources: (BoundaryPlace * InferredBorrowOrigin) list) =
+    /// backs a borrow too. A Look/Change mix is the mixed-authority pair, after dropping
+    /// each Look place on or under a Change place (FN3 stage 2, classes B and B0) and
+    /// widening the exclusive half to each Look place above a Change place when
+    /// `exclusiveCapable` authorises an exclusive borrow of it (B0-above, BP-R167); an
+    /// unauthorised ancestor is irreducible. Other missing normalizations remain
+    /// unavailable, rather than becoming a source proof.
+    let private accessRelationsOf
+        (exclusiveCapable: BoundaryPlace -> bool)
+        addressBacked
+        target
+        (sources: (BoundaryPlace * InferredBorrowOrigin) list)
+        =
         let transferred, others =
             sources |> List.distinct |> List.partition (snd >> (=) TransferOrigin)
 
@@ -175,7 +186,59 @@ module InferredBorrowOrigin =
                 origins
                 |> List.forall (fun (_, origin) -> origin = AccessOrigin Look || origin = AccessOrigin Change)
             then
-                Error(MixedBorrowAuthorities target)
+                // A Look/Change mix (FN3 stage 2). B0-above: a Look place above a Change place
+                // joins the exclusive half when an exclusive borrow of it is authorised; its
+                // exclusive loan covers the shared reads and the writes under it, an
+                // over-approximation of the pair. B0: a Look place on or under an exclusive place
+                // is subsumed by it. B: the remaining Look places are the shared half of the
+                // mixed-authority pair. An unauthorised Look ancestor stays irreducible.
+                let sourcesOf mode =
+                    origins
+                    |> List.filter (snd >> (=) (AccessOrigin mode))
+                    |> List.map fst
+                    |> List.distinct
+                    |> List.sort
+
+                let covers (broader: BoundaryPlace) (narrower: BoundaryPlace) =
+                    broader.Root = narrower.Root
+                    && broader.Path.Length <= narrower.Path.Length
+                    && List.take broader.Path.Length narrower.Path = broader.Path
+
+                let changeSources = sourcesOf Change
+
+                let widened =
+                    sourcesOf Look
+                    |> List.filter (fun look ->
+                        changeSources
+                        |> List.exists (fun change -> look <> change && covers look change)
+                        && exclusiveCapable look)
+
+                let exclusiveSources =
+                    let all = changeSources @ widened |> List.distinct
+                    // A place under another exclusive place folds into it (one canonical list).
+                    all
+                    |> List.filter (fun place ->
+                        not (all |> List.exists (fun other -> other <> place && covers other place)))
+                    |> List.sort
+
+                let sharedSources =
+                    sourcesOf Look
+                    |> List.filter (fun look ->
+                        not (exclusiveSources |> List.exists (fun change -> covers change look)))
+
+                if
+                    sharedSources
+                    |> List.exists (fun look -> exclusiveSources |> List.exists (covers look))
+                then
+                    Error(MixedBorrowAuthorities target)
+                elif sharedSources.IsEmpty then
+                    Ok(Some [ ExclusiveBorrow(target, exclusiveSources) ])
+                else
+                    Ok(
+                        Some
+                            [ SharedBorrow(target, sharedSources)
+                              ExclusiveBorrow(target, exclusiveSources) ]
+                    )
             else
                 Ok None
 
@@ -225,7 +288,7 @@ module InferredBorrowOrigin =
     /// FN2: a path whose only origin is one entry payload is that payload
     /// (`prior_backed_by`); mixed with any other origin, the payload reads as its token's
     /// exclusive borrow, as the token's reading was before FN2.
-    let relationsOf addressBacked target (sources: (BoundaryPlace * InferredBorrowOrigin) list) =
+    let relationsOf exclusiveCapable addressBacked target (sources: (BoundaryPlace * InferredBorrowOrigin) list) =
         match List.distinct sources with
         | [ source, PriorPayloadOrigin ] -> Ok(Some [ PriorBackedBy(target, source) ])
         | sources ->
@@ -233,13 +296,14 @@ module InferredBorrowOrigin =
             |> List.map (function
                 | source, PriorPayloadOrigin -> source, AccessOrigin Change
                 | origin -> origin)
-            |> accessRelationsOf addressBacked target
+            |> accessRelationsOf exclusiveCapable addressBacked target
 
     /// The relations a MIR body's inferred result facts give: an
     /// owned result without facts; otherwise each target's `relationsOf` over its
     /// origins, Take origins read by `transferredOn`. Known irreducibility stays
     /// distinct from unavailable normalization through the owning inference pass.
     let inferredRelations
+        (exclusiveCapable: BoundaryPlace -> bool)
         (addressBacked: BoundaryPlace -> bool)
         (pathCarries: BoundaryPlace -> bool)
         result
@@ -259,7 +323,7 @@ module InferredBorrowOrigin =
                         | Some accumulated ->
                             sources
                             |> List.map (snd >> transferredOn (pathCarries target))
-                            |> relationsOf (addressBacked target) target
+                            |> relationsOf exclusiveCapable (addressBacked target) target
                             |> Result.map (Option.map (fun added -> added @ accumulated))))
                 (Ok(Some []))
 
@@ -2187,14 +2251,10 @@ module CallableContract =
     let identityPending (classifier: BorrowClassifierOf<VirtualType>) (contract: CallableContract) =
         readingOver classifier BorrowClassifier.virtualRoot contract = ReadingUndetermined
 
-    /// Whether a callable value whose relations are `actualRelations` may stand where
-    /// `required` is expected, comparing completed EL1 readings (RE3). A required
-    /// contract that states a shared borrow of a writable result path admits nothing:
-    /// its callers would keep reading a source that an exclusive result borrows. While
-    /// the result's shape is not known (a generic result type, checked once for every
-    /// instantiation), a path the supplied value borrows exclusively counts as writable,
-    /// so a shared requirement on it is not admitted either.
-    let admits (classifier: BorrowClassifier) (required: CallableContract) actualRelations =
+    // `known`: whether the supplied relations are known (a stated reading or a body's
+    // inferred summary). Only known relations are widened over the result's borrowed paths;
+    // a readingless callable type's relations are unknown at a coercion (BP-R224).
+    let private admitsRelations known (classifier: BorrowClassifier) (required: CallableContract) actualRelations =
         let stated = RelationDescriptor.relations required.Relations
 
         let overlaps (left: BoundaryPlace) (right: BoundaryPlace) =
@@ -2203,8 +2263,11 @@ module CallableContract =
             left.Root = right.Root
             && List.take shared left.Path = List.take shared right.Path
 
+        let shape =
+            BodylessReading.sharedOnWritable classifier.BorrowShape stated required.ResultType
+
         let sharedOnWritable =
-            match BodylessReading.sharedOnWritable classifier.BorrowShape stated required.ResultType with
+            match shape with
             | Some targets -> targets
             | None ->
                 let exclusive =
@@ -2213,18 +2276,91 @@ module CallableContract =
                         | ExclusiveBorrow({ Root = ResultRoot } as target, _) -> Some target
                         | _ -> None)
 
+                // A stated mixed-authority pair names its writable place itself (FN3 stage 2):
+                // its shared half is not counted here, and refinement matches it kind for kind
+                // through the stated exclusive partner.
+                let paired target =
+                    stated
+                    |> List.exists (function
+                        | ExclusiveBorrow(partner, _) -> partner = target
+                        | _ -> false)
+
                 stated
                 |> List.choose (function
-                    | SharedBorrow({ Root = ResultRoot } as target, _) when exclusive |> List.exists (overlaps target) ->
+                    | SharedBorrow({ Root = ResultRoot } as target, _) when
+                        not (paired target) && exclusive |> List.exists (overlaps target)
+                        ->
                         Some target
                     | _ -> None)
 
+        // A borrow of a result place that is not itself a borrowed path reaches the result's
+        // views only through the borrowed paths under it, so it is that borrow of each of them:
+        // an application's contract is widened to the whole result (BodylessReading.bodyBound),
+        // a callable's reading names each path (a generic closure's instance, JOINS g02). Its
+        // backing is read the same way; the backing of a part that holds no view needs no
+        // atom, since a call through a callable value follows the result into every
+        // allocation-backed argument and capture (G10B, BorrowRecovery.undescribedBacking).
+        // Read only over a known result shape and known relations; an unknown one is
+        // unchanged.
+        let actualRelations =
+            match BodylessReading.borrowedPaths classifier.BorrowShape required.ResultType with
+            | _ when not known -> Some actualRelations
+            | None -> Some actualRelations
+            | Some paths ->
+                let under (target: BoundaryPlace) =
+                    let below =
+                        paths
+                        |> List.map fst
+                        |> List.filter (fun path ->
+                            path.Length >= target.Path.Length
+                            && List.take target.Path.Length path = target.Path)
+
+                    if below.IsEmpty || below = [ target.Path ] then
+                        [ target ]
+                    else
+                        below |> List.map (fun path -> { target with Path = path })
+
+                RelationDescriptor.relations actualRelations
+                |> List.collect (function
+                    | SharedBorrow({ Root = ResultRoot } as target, sources) ->
+                        under target |> List.map (fun place -> SharedBorrow(place, sources))
+                    | ExclusiveBorrow({ Root = ResultRoot } as target, sources) ->
+                        under target |> List.map (fun place -> ExclusiveBorrow(place, sources))
+                    | BackedBy({ Root = ResultRoot } as target, sources) ->
+                        under target |> List.map (fun place -> BackedBy(place, sources))
+                    | relation -> [ relation ])
+                |> List.distinct
+                |> RelationDescriptor.create
+                |> Result.toOption
+
+        // FN3 class A (the upper bound) needs a known result shape; an unknown one (a generic
+        // result) keeps the fact-count refinement, so no instance refuses what this admits.
+        let refine =
+            if shape.IsSome then
+                RelationDescriptor.refines
+            else
+                RelationDescriptor.refinesExact
+
         sharedOnWritable.IsEmpty
-        && RelationDescriptor.satisfies
-            (BoundarySignature.create false (Some required.Invocation) required.ParameterModes)
-            (BorrowClassifier.holdsNoView classifier false required.ParameterTypes)
-            (completed classifier required).Relations
-            actualRelations
+        && (actualRelations
+            |> Option.exists (
+                RelationDescriptor.satisfiesBy
+                    refine
+                    (BoundarySignature.create false (Some required.Invocation) required.ParameterModes)
+                    (BorrowClassifier.holdsNoView classifier false required.ParameterTypes)
+                    (BodylessReading.writableResultPlace classifier.BorrowShape required.ResultType)
+                    (completed classifier required).Relations
+            ))
+
+    /// Whether a callable value whose relations are `actualRelations` may stand where
+    /// `required` is expected, comparing completed EL1 readings (RE3). A required
+    /// contract that states a shared borrow of a writable result path admits nothing:
+    /// its callers would keep reading a source that an exclusive result borrows. While
+    /// the result's shape is not known (a generic result type, checked once for every
+    /// instantiation), a path the supplied value borrows exclusively counts as writable,
+    /// so a shared requirement on it is not admitted either.
+    let admits classifier required actualRelations =
+        admitsRelations true classifier required actualRelations
 
     /// The result paths of a callable contract that have no reading; a call or
     /// coercion through such a contract needs its facts stated (SEM357).
@@ -2264,7 +2400,11 @@ module CallableContract =
 
     let satisfies neverType (classifier: BorrowClassifier) (required: CallableContract) (actual: CallableContract) =
         let relationFactsSatisfy =
-            admits classifier required (completed classifier actual).Relations
+            admitsRelations
+                (List.isEmpty (missingReading classifier actual))
+                classifier
+                required
+                (completed classifier actual).Relations
 
         let accessFactsSatisfy =
             AccessSummary.accesses required.AccessSummary |> List.isEmpty
@@ -2725,7 +2865,7 @@ type ExecutionPatternStep =
 // PatternProjections names each non-wildcard node of an `is`/`match` pattern by its
 // subject type and path: a node below a View or MutView subject is projected as the
 // lent view of its field type (MirLowering), which no expression carries when the
-// binding is never read (MIR022, TV-18).
+// binding is never read (MIR022, TV-19).
 type ExecutionBodyDependencies =
     { Calls: ExecutionCall list
       Demands: ExecutionCall list

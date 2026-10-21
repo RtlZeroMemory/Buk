@@ -1,0 +1,28 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM358 @ 9:116
+// Scratch twin of fr1-stated-result-only-try-payload: before BP-R228 the caught view outlived the scratch
+// region (oracle build exit 221); now SEM358 at the try.
+module Main;
+func First(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Fl(s: Span[u8]): Span[u8] fails Span[u8] { if s.Count() == 0 { return s; } fail s; }
+func G(s: Span[u8], t: Span[u8]): Span[u8] fails Span[u8] [borrows(result, t), backed_by(result, t)] { let x = try Fl(s); return t; }
+func Clobber(seed: u8): u8
+{
+    var junk: [u8; 256] = [seed; 256];
+    junk[3] = seed + 1;
+    return junk[3] - junk[60];
+}
+export func Main(): i32
+{
+    var b: [u8; 4] = [7; 4];
+    var kept = b.AsSpan();
+    scratch 128 as temp
+    {
+        var l = List[u8].Create(4, in: temp) catch { _ => panic, };
+        l.AddReserved(42);
+        kept = G(l.AsSpan(), b.AsSpan()) catch { s => s, };
+    }
+    let c = Clobber(3);
+    return i32.From(First(kept)) + i32.From(c) - 1;
+}

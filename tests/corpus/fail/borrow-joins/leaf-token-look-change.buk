@@ -1,0 +1,11 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM207 @ 10:89
+// BORROW-PRECISION-001 T4.3 boundary-join gate (FN3 stage 1; record
+// roadmap/assessments/borrow-precision-001/joins-gate.md): class B leaf argument: a write token
+// passed by Look cannot be returned, so a writable leaf path never mixes a Look and a Change
+// origin.
+module Main;
+struct Impl { Arr: [u8; 2]; }
+func Pick(t: MutableSpan[u8], change s: Impl, c: bool): MutableSpan[u8] { if c { return t; } return s.Arr.AsMutableSpan(); }
+export func Main(): i32 { var x: [u8; 2] = [1; 2]; var i = Impl { Arr: [1; 2] }; var m = x.AsMutableSpan(); var p = Pick(m, change i, true); p[0] = 42; return i32.From(x[0]); }

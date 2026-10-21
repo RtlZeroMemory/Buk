@@ -1,0 +1,22 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// CRS1 source-free valid twin: the Shared lives in outer storage; Step retains its backing in items.
+module Main;
+import Lib.{State, Resource, ResourcePolicy, Step};
+func Run(using policy: ResourcePolicy, in storage: Allocator): List[Resource] fails AllocError
+{
+    use items = try List[Resource].Create(0, discharge: policy);
+    try items.Reserve(1);
+    scratch 256 as temp
+    {
+        use state = try Shared[State].Create(State { Value: 40 }, in: storage);
+        let ok = Step(change state, change items);
+    }
+    return take items;
+}
+export func Main(in storage: Allocator): i32
+{
+    let policy = ResourcePolicy.Active;
+    use items = Run(policy: policy) catch { _ => trap, };
+    return 42;
+}

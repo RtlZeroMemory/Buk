@@ -1,0 +1,20 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM174 @ 19:19
+// BP-R61 mutable-alias retention (rev-join r3 `mutviewtake`; census integration-observation/BP-R61/mutable-alias-retention):
+// the callee receives the taken owner beside a write-authority argument (MutView, MutableSpan or an aggregate
+// holding one) rooted at caller-local storage, so it may keep the owner there and the call is not its
+// disposition (FunctionSummaries/HirCallContracts retainsLocally, MirCallContracts retainedLocally).
+module Main;
+enum A { X }
+struct Holder { L: List[i32]; }
+struct Rejected { H: Holder; }
+func FA(v: i32): i32 fails A { if v == 1 { fail A.X; } return v; }
+func Make(in storage: Allocator): List[i32] { var xs = List[i32].Create(2) catch { _ => trap, }; xs.AddReserved(1); return xs; }
+func Eat(take l: List[i32]) { return; }
+func EatH(take h: Holder) { return; }
+func Id(take h: Holder): Holder { return h; }
+func Wrap(take l: List[i32]): Holder { return Holder { L: take l }; }
+func Keep2(take w: MutView[Holder], take l: List[i32]) { w.Set(take Holder { L: take l }); }
+func Save(v: i32, take l: List[i32], in storage: Allocator): i32 fails A { if v == 0 { Eat(take l); return try FA(v); } var arr: [Holder; 1] = [Holder { L: Make() }]; var m = arr.AsMutableSpan(); let w = match m.GetMutChecked(0) { .Some(x) => x, .None => trap, }; Keep2(take w, take l); return try FA(v); }
+export func Main(in storage: Allocator): i32 { let a = Save(1, Make()) catch { _ => 42, }; return a; }

@@ -131,6 +131,6 @@ type NativeAdmissionTests() =
                 $"module Main; struct Holder {{ Values: [i32; 1]; }} export func Main(): i32 {{ let values = [42]; let holder = Holder {{ Values: [42] }}; {index} return {receiver}[index]; }}"
 
         match Service.emitLlvm (Path.Combine(root, "buk.toml")) with
-        | Error(UserDiagnostics diagnostics) ->
+        | Error(Helpers.Diagnosed diagnostics) ->
             Assert.Contains(diagnostics, fun value -> value.Id = "SEM218" && value.Stage = "binding")
         | other -> failwithf "invalid index did not produce a source admission diagnostic: %A" other

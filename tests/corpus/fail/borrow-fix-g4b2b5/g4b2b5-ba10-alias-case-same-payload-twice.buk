@@ -1,8 +1,5 @@
 // corpus: fail
 // expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
 // Mirror of tests/borrow-matrix/g4b2b5/ba10-alias-case-same-payload-twice.buk.
 // G4B2B5 BA10: an alias of a payload field conflicts with a second alias of the same payload field.
 module Main;

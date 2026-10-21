@@ -1,0 +1,21 @@
+// deps: Std.Kernel, Std.Memory
+// corpus: run
+// expect-exit: 42
+// R4 (BP-R137): a direct-call forward of a Take transfer beside a lent view; the List backing travels
+// with the moved value (BorrowExports.scanLocalBacking), used inside the scratch block only.
+module Main;
+struct Pair[T] { A: Span[T]; L: List[T]; }
+func Head(s: Span[u32]): u32 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func P(take l: List[u32], a: Span[u32]): Pair[u32] { return Pair[u32] { A: a, L: take l }; }
+func Wrap(take l: List[u32], a: Span[u32]): Pair[u32] { return P(take l, a); }
+func Make(x: Span[u32]): u32
+{
+    scratch 128 as temp
+    {
+        var l = List[u32].Create(4, in: temp) catch { _ => panic, };
+        var p = Wrap(take l, x);
+        p.L.AddReserved(41);
+        return Head(p.L.AsSpan()) + Head(p.A);
+    }
+}
+export func Main(): i32 { let x: [u32; 1] = [1]; return i32.Truncate(Make(x.AsSpan())); }

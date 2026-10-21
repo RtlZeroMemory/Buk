@@ -1,0 +1,24 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM351 @ 21:9
+// BORROW-PRECISION-001 T4.3 boundary-join gate (FN3 stage 1; record
+// roadmap/assessments/borrow-precision-001/joins-gate.md): class A twin (rev-a a06): a closure
+// whose result lives in a scratch allocation, coerced to .SharedFrom(a). SEM359 today only through
+// the equal-count rule. It must stay rejected under A, which is conditional on the EXITS fix
+// T2.12b (rev-a F1).
+// FN3 stage 2 implemented (T4.4, BP-R114, class A) after EXITS T2.12b: still rejected; the closure's scratch backing is now SEM351 at its producer (the id moved, rev-a N2).
+module Main;
+type Mk = func(a: Span[u32]): List[u32] [relation result = .SharedFrom(a)];
+func Head(s: Span[u32]): u32 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Clobber(): u32 { var z: [u32; 64] = [7; 64]; var i: usize = 0; var s: u32 = 0; while i < 64 { z[i] = 7; s = s + z[i]; i = i + 1; } return s; }
+func Make(x: Span[u32], in storage: Allocator): List[u32]
+{
+    scratch 128 as temp
+    {
+        let mk: Mk = |a| List[u32].Create(4, in: temp) catch { _ => panic, };
+        var l = mk(x);
+        l.AddReserved(42);
+        return take l;
+    }
+}
+export func Main(in storage: Allocator): i32 { let x: [u32; 1] = [1]; let l = Make(x.AsSpan()); let c = Clobber(); return i32.Truncate(Head(l.AsSpan())); }

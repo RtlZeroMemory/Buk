@@ -1,0 +1,7 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM201 @ 6:1
+// FR1: only borrows and backed_by state a failure fact; an event on the failure payload is refused (SEM201).
+module Main;
+func Fl(change s: MutableSpan[u8]): i32 fails Span[u8] [invalidated_by(failure, next_change(s))] { fail s.AsSpan(); }
+export func Main(): i32 { var a: [u8; 4] = [42; 4]; return Fl(change a.AsMutableSpan()) catch { _ => 42, }; }

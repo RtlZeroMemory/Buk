@@ -298,7 +298,7 @@ module internal ProjectionCodec =
                 | 'l' -> Ok(Release place)
                 | _ -> Error(Malformed "BKI109 invalid boundary event"))
 
-    let parseRelationAtom (line: string) =
+    let private parsePlainRelationAtom (line: string) =
         let sources (value: string) =
             splitDelimited ',' maxRows "BKI140 relation source count exceeds limit" value
             |> Result.bind (
@@ -352,6 +352,15 @@ module internal ProjectionCodec =
                     | "stable" -> Ok(CrossingRequirement(place, StableAddressRequired))
                     | _ -> Error(Malformed "BKI110 invalid crossing fact"))
             | _ -> Error(Malformed "BKI111 invalid relation atom"))
+
+    // Decision FR1: `failure:<atom>` wraps one result-shaped atom of the failure payload;
+    // RelationDescriptor.create refuses a nested failure or an inner kind it does not admit.
+    let parseRelationAtom (line: string) =
+        if line.StartsWith("failure:", StringComparison.Ordinal) then
+            parsePlainRelationAtom (line.Substring "failure:".Length)
+            |> Result.map FailureRelation
+        else
+            parsePlainRelationAtom line
 
     let encodeCompilerPrimitive =
         function

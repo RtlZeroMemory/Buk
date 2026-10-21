@@ -1,0 +1,9 @@
+module Lib;
+export struct Bag[T] {
+    Item: Option[T];
+    export func F(change self, f: func(change o: Option[T]), read: func(value: T): i32): i32
+    {
+        if self.Item is .Some(x) { f(change self.Item); return read(x); }
+        return 1;
+    }
+}
