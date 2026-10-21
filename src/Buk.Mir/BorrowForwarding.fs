@@ -2174,13 +2174,16 @@ module internal BorrowForwarding =
 
         let returnedProjection = returnedProjection context
 
+        // A return or (decision FR1) a fail exit of the borrowed value itself: the export
+        // check authenticates either exit against the result or failure facts.
         let returnedDirectly borrowed =
             blocks
             |> Map.values
             |> Seq.exists (fun block ->
                 terminatorBlockAt block
                 && (match block.Terminator with
-                    | Some(MirReturn value) -> returnedProjection borrowed value
+                    | Some(MirReturn value)
+                    | Some(MirFail value) -> returnedProjection borrowed value
                     | _ -> false))
 
         let consumedByLook (borrowed: MirValue) (value: MirValue) =

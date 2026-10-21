@@ -323,6 +323,24 @@ adjudicate('backlog/FR-03', 'NEW', FR1_REASON, [], ['contract-repair-review-pend
            refs=['tests/borrow-matrix/g2b3/fr03-failure-payload-take.buk'])
 adjudicate('backlog/IE-40', 'NEW', IE40_REASON, [], ['new-mechanism-callable-failure-facts'], owner=IE40_OWNER,
            refs=['tests/borrow-matrix/g1c/ie40-scope-fail-span-read-after.buk'])
+# rev-residuals-1 r1 (BP-R209, 2026-10-18): P1-1 a stated failure contract is a ceiling over the fail exits (SEM358);
+# P2-1 `try` propagation of a borrowed failure payload is inferred through the invoke failure value.
+R1_REFS = [RR + 'fr1-stated-failure-heap-valid.buk', RR + 'fr1-try-propagated-valid.buk',
+           RR + 'fr1-try-propagated-struct-valid.buk']
+R1_TWINS = [
+    {'caseId': FR + tail, 'mechanism': FR1_OWNER, 'distinction': text, 'reviewed': False}
+    for tail, text in [
+        ('fr1-stated-failure-wrong-source.buk', 'a fail outside the stated failure source (SEM358 at the fail)'),
+        ('fr1-stated-failure-wrong-source-heap.buk',
+         'the heap form: a caught view of a freed local List, formerly accepted (oracle 221), now SEM358'),
+        ('fr1-try-propagated-kept-write.buk', 'a payload propagated by try is kept past a write of its array (SEM202)')]] + [
+    {'caseId': 'tests/borrow-matrix/g2b3/sf-fr1-stated-failure-write', 'mechanism': FR1_OWNER,
+     'distinction': 'source-free: the imported stated failure contract keeps the array loaned (SEM202)',
+     'reviewed': False}]
+for tail in ['g2b3/fr03-failure-payload-take.buk', 'g2b3/fr03-c04-p51-stringmap-failure-payload.buk']:
+    for key in rows_for(tail):
+        adjudicate(key, 'NEW', FR1_REASON, ['tests/borrow-matrix/' + tail], ['contract-repair-review-pending'],
+                   refs=R1_REFS, twins=R1_TWINS)
 QUEUE = 'plan-disposition/Precision queue: '
 SF_V11 = 'tests/borrow-matrix/g10b/sf-v11-call-result-backing'
 adjudicate(QUEUE + 'scalar nested-argument over-retention (f09/FR08)', 'REPAIR',

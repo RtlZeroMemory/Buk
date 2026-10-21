@@ -2279,7 +2279,9 @@ module internal BorrowIssue =
         | MirUnary(MirSharedRetain, owner) -> owner
         | _ -> value
 
-    // Whether a call result path holds no view (v11): its type cannot carry one.
+    // Whether a call result path holds no view (v11): its type cannot carry one. A callable
+    // is excluded too (rev-residuals-1 P3-2): its environment may hold views, which only a
+    // borrow relation describes, so it keeps the conservative reading.
     let private holdsNoView (context: LoanIssueContext) targetType (target: BoundaryPlace) =
         let typeDefinitions = context.Origins.Boundary.Calls.Definitions
 
@@ -2287,7 +2289,9 @@ module internal BorrowIssue =
         |> Option.bind (fun targetType ->
             appendProjections typeDefinitions targetType target.Path []
             |> Option.bind (typeAtPlace typeDefinitions context.Origins.Boundary.FixedArrays targetType))
-        |> Option.exists (canCarryView context.Recovery >> not)
+        |> Option.exists (fun typeId ->
+            not (canCarryView context.Recovery typeId)
+            && not (context.Recovery.CallableTypes.Contains typeId))
 
     // CRS1's required narrowing (precision/v11-call-result-backing-loan): a result path
     // that holds no view, backed by a non-transfer source that is a local of this body and
