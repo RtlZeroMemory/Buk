@@ -1053,36 +1053,6 @@ module internal MirFacts =
 
         holds Set.empty typeId
 
-    // Whether a template's result type owns elements of an open type (BP-R196, BP-R219): it
-    // holds, at any depth, an allocation-backed container (Box, List, Shared, Weak,
-    // OwnedArray, SmallList) whose payload holds an open type, reached through a type
-    // application's arguments, a struct, view struct, tuple or union field, an enum case
-    // payload (`Option[List[I.Item]]`, `Bag[I.Item] { Items: List[I.Item] }`), an inline
-    // array's element or another container (`List[List[I.Item]]`). An element of such a
-    // container is whatever an application substitutes, built by the body from sources its
-    // callers cannot see, so its value may keep that element's backing. A result that is
-    // itself open stays with its applications (P3c). Structural and uncharged (BP-R201).
-    let ownsOpenTemplateType
-        (typeParameters: Set<TypeId>)
-        (typeApplications: Map<TypeId, MirTypeApplication>)
-        (definitions: Map<TypeId, MirTypeDefinition>)
-        (fixedArrays: Map<TypeId, MirFixedArray>)
-        typeId
-        =
-        let open' = openTemplateType typeParameters typeApplications definitions
-        let held = heldTypes typeApplications definitions fixedArrays
-
-        let holdsOpen =
-            holdsOpenTemplateType typeParameters typeApplications definitions fixedArrays
-
-        let rec ownsOpen visiting typeId =
-            not (Set.contains typeId visiting)
-            && not (open' typeId)
-            && (containerPayload definitions typeId |> Option.exists holdsOpen
-                || held typeId |> List.exists (ownsOpen (Set.add typeId visiting)))
-
-        ownsOpen Set.empty typeId
-
     let boundaryDefinition (facts: MirBoundaryTypeFacts) typeId =
         Map.tryFind typeId facts.Definitions
         |> Option.orElseWith (fun () ->

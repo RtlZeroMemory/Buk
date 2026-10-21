@@ -59,6 +59,12 @@ result relation (fail/borrow-closeout/map-collect-scratch-claim-escape).
 before is then accepted: the moved-out value is `from`'s entry element, spare only enters at the Replace.
 Its re-pin waits for located fail twins of spare reaching `from` first (AddReserved, a `Put` call, a token write).
 
+## BP-R236 / BP-R236a (in progress, WIP)
+Gate: exit type in RelationTypes or AllocationBackedTypes, holds an open type, not itself open; a
+callable-only open-holding exit is undescribed (MapIterator, Filter, MapError). Part 2: an open-typed
+call value with no template-level relations makes that exit undescribed. Fact: fallible calls (`NextOf`,
+`make()` in a fallible body, `I.Next`) reach inference as `MirInvokeSuccess` of an invoke terminator.
+
 ## Handoff (CLOSEOUT-B-W3)
 Probes `.buk/cb/probes/{w,r1,sp,el}`, runner `.buk/cb/probe.sh` (fresh LABEL per build). Span s1 is
 still MIR062 (a DefinedAt range selection `projectionNames` cannot name). MIR025/MIR037 rows routed out.

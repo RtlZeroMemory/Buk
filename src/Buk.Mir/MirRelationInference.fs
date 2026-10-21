@@ -1095,30 +1095,9 @@ module internal MirRelationInference =
         let relationTypes = catalog.RelationTypes
         let viewTypes = catalog.ViewTypes
 
-        // BP-R196: a template whose result owns elements of an open type (`List[I.Item]`)
-        // is described here, as an allocation-backed result, not by its applications (P3c).
-        // So a value of an open type carries what an application substitutes: the inference
-        // names its sources, and the template's contract states the backing its instances
-        // can carry (an iterator's claim-retaining items, CRS1's Collect).
-        let openSourceTemplate =
-            recovery
-            |> Option.exists (fun (recovery: BorrowModel.BorrowRecoveryFacts) ->
-                MirFacts.ownsOpenTemplateType
-                    recovery.TypeParameters
-                    recovery.Boundary.TypeApplications
-                    typeDefinitions
-                    fixedArrays
-                    function'.ResultType)
-
-        // BP-R227: a template whose result holds an open type and that calls an interface
-        // slot applying an associated relation no conformance selects (`I.Next`:
-        // `applies(Self.ItemRelation, result.Some, self)`) cannot describe what that call's
-        // value carries: the call has no relations until a type argument fixes the
-        // conformance, and reading it as none would publish an independence its applications
-        // do not have (`Pair[I.Item] { Item: I.Item; Buf: List[u8] }`). Its result stays
-        // undescribed, so each application's contract is completed (P3c), as for a result
-        // without facts of its own. Structural checks only (BP-R201).
-        let deferredToApplications =
+        // Whether a template's type holds an open type at any depth (application arguments,
+        // fields, case payloads, tuple and inline-array elements, container payloads).
+        let holdsOpen typeId =
             recovery
             |> Option.exists (fun (recovery: BorrowModel.BorrowRecoveryFacts) ->
                 MirFacts.holdsOpenTemplateType
@@ -1126,8 +1105,48 @@ module internal MirRelationInference =
                     recovery.Boundary.TypeApplications
                     typeDefinitions
                     fixedArrays
-                    function'.ResultType
-                && BorrowCalls.callsUnselectedAssociatedRelation recovery.Boundary function')
+                    typeId)
+
+        let typeParameter typeId =
+            recovery
+            |> Option.exists (fun (recovery: BorrowModel.BorrowRecoveryFacts) ->
+                MirFacts.openTemplateType
+                    recovery.TypeParameters
+                    recovery.Boundary.TypeApplications
+                    typeDefinitions
+                    typeId)
+
+        // BP-R236 part 1: a template whose exit value carries facts of its own (the catalog's
+        // base reading: a relation, allocation-backed or callable type) and holds an open type
+        // at any depth, without being itself open (P3c), is described here, not by its
+        // applications. A value of an open type then carries what an application substitutes:
+        // the inference names its sources (an iterator's claim-retaining items, CRS1's
+        // Collect, `Pair[T] { Item: T; Buf: List[u8] }`). A value with no facts of its own
+        // (`Wrap[T] { Item: T }`, `MapIterator[Self, ...]`) stays with its applications.
+        let openTemplateExit = not (typeParameter exitType) && holdsOpen exitType
+
+        let openSourceTemplate =
+            (catalog.RelationTypes.Contains exitType
+             || catalog.AllocationBackedTypes.Contains exitType)
+            && openTemplateExit
+
+        // A callable-only exit type that holds an open type (`MapIterator[Self, ...]`): its own
+        // facts are its closure's environment, which says nothing about the open value it
+        // holds, so it publishes none and each application completes it (P3c).
+        let callableOnlyOpenExit =
+            openTemplateExit
+            && not openSourceTemplate
+            && catalog.CallableTypes.Contains exitType
+
+        // BP-R236 part 2: with the gate on, an open-typed call value whose origin yields no
+        // relations at template level (an interface slot applying an associated relation no
+        // conformance selects, `I.Next`; a call whose template-level contract names no result
+        // source, a helper template left to its applications) cannot be named here; the exit
+        // stays undescribed, so each application completes it (P3c). Set while the facts
+        // are read, across every value the body evaluates: an upper bound of the values that
+        // reach the exit.
+        let unnamedOpenOrigin = ref false
+
 
         let openSource typeId =
             openSourceTemplate
@@ -1161,15 +1180,6 @@ module internal MirRelationInference =
         // (BP-R175, BP-R187): an instance may be an allocation-backed owner, so the template
         // states the backing (typeParameterReplaceResult) rather than leaving the result to
         // P3c, which read it as owned.
-        let typeParameter typeId =
-            recovery
-            |> Option.exists (fun (recovery: BorrowModel.BorrowRecoveryFacts) ->
-                MirFacts.openTemplateType
-                    recovery.TypeParameters
-                    recovery.Boundary.TypeApplications
-                    typeDefinitions
-                    typeId)
-
         // An allocation-backed owner that holds no view and no callable: its only
         // dependencies are the allocations it lives in.
         let viewFreeOwner typeId =
@@ -2656,6 +2666,25 @@ module internal MirRelationInference =
         and factsCore at target (value: MirValue) =
             checkWork ()
 
+            if openSourceTemplate && not unnamedOpenOrigin.Value then
+                match value.Kind with
+                | MirCall _
+                | MirInterfaceCall _
+                | MirCallableCall _
+                | MirInvokeSuccess _ when holdsOpen value.Type ->
+                    match relationCall value with
+                    | None -> unnamedOpenOrigin.Value <- true
+                    | Some(signature, _, relations, _, _, additional) ->
+                        if
+                            InferredBorrowOrigin.resultOrigins signature relations |> List.isEmpty
+                            && additional
+                               |> List.forall (fun (signature, _, relations, _, _) ->
+                                   InferredBorrowOrigin.resultOrigins signature relations |> List.isEmpty)
+                        then
+                            unnamedOpenOrigin.Value <- true
+
+                | _ -> ()
+
             match relationCall value with
             | Some(signature, _, relations, _, _, additional) when
                 not (mayCarryRelation Set.empty value.Type)
@@ -3159,7 +3188,8 @@ module internal MirRelationInference =
 
         if
             inferenceDiverged
-            || exit = ResultExit && deferredToApplications
+            || openSourceTemplate && unnamedOpenOrigin.Value
+            || callableOnlyOpenExit
             || not (
                 mayCarryRelation Set.empty exitType
                 || exit = ResultExit && typeParameterReplaceResult
