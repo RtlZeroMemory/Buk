@@ -1,0 +1,18 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// S3: a nested index (`Items(arr[i].M[j].L)`) lends the inner element's place; the outer element view's
+// immutable local names that element (elementAddressLocals), not storage of its own.
+module Main;
+struct Inner { A: [i32; 2]; }
+func Items(i: Inner): Span[i32] { return i.A.AsSpan(); }
+struct Cell { L: Inner; }
+struct B { M: [Cell; 2]; }
+func Elem(arr: [B; 2], i: usize, j: usize): Span[i32] { return Items(arr[i].M[j].L); }
+export func Main(): i32
+{
+    let c = Cell { L: Inner { A: [42, 1] } };
+    var arr: [B; 2] = [B { M: [c; 2] }, B { M: [c; 2] }];
+    let s = Elem(arr, 1, 1);
+    return s[0];
+}

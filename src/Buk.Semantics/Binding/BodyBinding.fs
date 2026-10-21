@@ -4776,6 +4776,27 @@ module internal BodyBinding =
                                         |> Option.defaultValue (Ok value)
                                     | _ -> Ok value)
                                 |> Result.bind (fun value ->
+                                    // A Copy element of an indexed array place is lent as that
+                                    // place, as the in-place form and a non-indexed field are.
+                                    let value =
+                                        match mode with
+                                        | Look ->
+                                            PlaceBinding.lookElementPlace
+                                                isCopy
+                                                (fun typeId ->
+                                                    isCopy typeId
+                                                    && ((bodyTryFixedArray typeId).IsSome
+                                                        || (match tryDefinition typeId |> Option.map _.Kind with
+                                                            | Some(StructType | ViewStructType | UnionType | TupleType _) ->
+                                                                true
+                                                            | _ -> false)))
+                                                (bodyTryFixedArray >> Option.isSome)
+                                                (bodyRequestBuiltinApplication BuiltinView)
+                                                value
+                                            |> Option.defaultValue value
+                                        | Change
+                                        | Take -> value
+
                                     let value =
                                         match mode, tryDefinition value.Type with
                                         | Look, Some { Kind = ViewType payload } when payload = expectedArgumentType ->
