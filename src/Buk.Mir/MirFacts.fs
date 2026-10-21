@@ -2036,8 +2036,14 @@ module internal MirFacts =
     // The immutable locals that hold an element address: lowering a nested index
     // (`a[1][j]`) initializes one with the inner element's address and indexes through it.
     // A place rooted at one names the viewed array's storage, not the local's own, so the
-    // relation inference and the export scan read through it to its initializer.
-    let elementAddressLocals (blocks: Map<BlockId, MirBlock>) (function': MirFunction) =
+    // relation inference and the export scan read through it to its initializer. Only an
+    // element view (a View or MutView result of the index) is an address: a Copy element
+    // read (`let b = a[i]`) is a copy in the local's own storage, which a view of it borrows.
+    let elementAddressLocals
+        (typeDefinitions: Map<TypeId, MirTypeDefinition>)
+        (blocks: Map<BlockId, MirBlock>)
+        (function': MirFunction)
+        =
         let instructions = function'.Blocks |> List.collect _.Instructions
 
         let immutable =
@@ -2092,13 +2098,183 @@ module internal MirFacts =
             | MirAwait _
             | MirScratchAllocator _ -> false
 
+        let elementView (value: MirValue) =
+            match Map.tryFind value.Type typeDefinitions |> Option.map _.Kind with
+            | Some(MirView _ | MirMutView _) -> true
+            | _ -> false
+
         instructions
         |> List.choose MirInstruction.wholeDefinition
         |> List.filter (fun (local, value) ->
             Map.tryFind local writes = Some 1
             && immutable.Contains local
+            && elementView value
             && elementAddress value)
         |> Map.ofList
+
+    // A Look pass of an indexed element (`Items(arr[i].L)`, BP-R243) reads through the
+    // element's shared view: a View-typed fixed-array index result (checked or panic-free), or
+    // the immutable local lowering holds an outer one in for a nested index (`initializer`
+    // names that local's one initializer). `elementViewIndex` is that index's array operand
+    // and index when `value` is such a view; `throughElementViewLocals` replaces the local at
+    // the base of a field or view-read chain by its initializer. Every other form names none.
+    let elementViewIndex
+        (typeDefinitions: Map<TypeId, MirTypeDefinition>)
+        (blocks: Map<BlockId, MirBlock>)
+        (value: MirValue)
+        =
+        let sharedView =
+            match Map.tryFind value.Type typeDefinitions |> Option.map _.Kind with
+            | Some(MirView _) -> true
+            | _ -> false
+
+        match (checkedPredecessorValue blocks value |> Option.defaultValue value).Kind with
+        | MirBinary(array, MirFixedArrayIndex, index) when sharedView -> Some(array, index)
+        | MirUnary _
+        | MirBinary _
+        | MirLoadLocal _
+        | MirField _
+        | MirInvokeSuccess _
+        | MirConstantParameter _
+        | MirScalarConstantRecipe _
+        | MirInt32Constant _
+        | MirFloatConstant _
+        | MirInt64Constant _
+        | MirUnsignedConstant _
+        | MirStringConstant _
+        | MirBooleanConstant _
+        | MirUnitConstant
+        | MirFunctionAddress _
+        | MirInterfaceMethodAddress _
+        | MirTransfer _
+        | MirPass _
+        | MirCall _
+        | MirCallableCall _
+        | MirClosedThunk _
+        | MirInterfaceCall _
+        | MirOpaquePack _
+        | MirErasedPack _
+        | MirAtomicOperation _
+        | MirIntegerNamed _
+        | MirFloatOperation _
+        | MirStructuredCallbackScope _
+        | MirProduct _
+        | MirFixedArrayValue _
+        | MirFixedArrayRepeat _
+        | MirSumCase _
+        | MirCaseTest _
+        | MirCasePayload _
+        | MirInvokeFailure _
+        | MirAwait _
+        | MirScratchAllocator _ -> None
+
+    let rec throughElementViewLocals
+        (typeDefinitions: Map<TypeId, MirTypeDefinition>)
+        (blocks: Map<BlockId, MirBlock>)
+        (initializer: LocalId -> MirValue option)
+        (value: MirValue)
+        =
+        let through = throughElementViewLocals typeDefinitions blocks initializer
+
+        match value.Kind with
+        | MirField(receiver, field) ->
+            { value with
+                Kind = MirField(through receiver, field) }
+        | MirUnary(MirViewRead, receiver) ->
+            { value with
+                Kind = MirUnary(MirViewRead, through receiver) }
+        | MirLoadLocal local ->
+            match initializer local with
+            | Some stored when (elementViewIndex typeDefinitions blocks stored).IsSome -> stored
+            | Some _
+            | None -> value
+        | MirUnary _
+        | MirBinary _
+        | MirInvokeSuccess _
+        | MirConstantParameter _
+        | MirScalarConstantRecipe _
+        | MirInt32Constant _
+        | MirFloatConstant _
+        | MirInt64Constant _
+        | MirUnsignedConstant _
+        | MirStringConstant _
+        | MirBooleanConstant _
+        | MirUnitConstant
+        | MirFunctionAddress _
+        | MirInterfaceMethodAddress _
+        | MirTransfer _
+        | MirPass _
+        | MirCall _
+        | MirCallableCall _
+        | MirClosedThunk _
+        | MirInterfaceCall _
+        | MirOpaquePack _
+        | MirErasedPack _
+        | MirAtomicOperation _
+        | MirIntegerNamed _
+        | MirFloatOperation _
+        | MirStructuredCallbackScope _
+        | MirProduct _
+        | MirFixedArrayValue _
+        | MirFixedArrayRepeat _
+        | MirSumCase _
+        | MirCaseTest _
+        | MirCasePayload _
+        | MirInvokeFailure _
+        | MirAwait _
+        | MirScratchAllocator _ -> value
+
+    // Whether a field or view-read chain reads through a fixed-array element's shared view
+    // (elementViewIndex), directly or through an element-address local (`isElementLocal`).
+    let rec lentElementView
+        (typeDefinitions: Map<TypeId, MirTypeDefinition>)
+        (blocks: Map<BlockId, MirBlock>)
+        (isElementLocal: LocalId -> bool)
+        (value: MirValue)
+        =
+        match value.Kind with
+        | MirField(receiver, _)
+        | MirUnary(MirViewRead, receiver) -> lentElementView typeDefinitions blocks isElementLocal receiver
+        | MirLoadLocal local ->
+            isElementLocal local
+            && (match Map.tryFind value.Type typeDefinitions |> Option.map _.Kind with
+                | Some(MirView _) -> true
+                | _ -> false)
+        | MirUnary _
+        | MirBinary _
+        | MirInvokeSuccess _ -> (elementViewIndex typeDefinitions blocks value).IsSome
+        | MirConstantParameter _
+        | MirScalarConstantRecipe _
+        | MirInt32Constant _
+        | MirFloatConstant _
+        | MirInt64Constant _
+        | MirUnsignedConstant _
+        | MirStringConstant _
+        | MirBooleanConstant _
+        | MirUnitConstant
+        | MirFunctionAddress _
+        | MirInterfaceMethodAddress _
+        | MirTransfer _
+        | MirPass _
+        | MirCall _
+        | MirCallableCall _
+        | MirClosedThunk _
+        | MirInterfaceCall _
+        | MirOpaquePack _
+        | MirErasedPack _
+        | MirAtomicOperation _
+        | MirIntegerNamed _
+        | MirFloatOperation _
+        | MirStructuredCallbackScope _
+        | MirProduct _
+        | MirFixedArrayValue _
+        | MirFixedArrayRepeat _
+        | MirSumCase _
+        | MirCaseTest _
+        | MirCasePayload _
+        | MirInvokeFailure _
+        | MirAwait _
+        | MirScratchAllocator _ -> false
 
     let blockHasCheckedIndex arrayLength (block: MirBlock) =
         let instruction =

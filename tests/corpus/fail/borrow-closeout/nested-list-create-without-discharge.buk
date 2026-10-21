@@ -1,0 +1,124 @@
+// CLOSEOUT-A (census row internal-error/nested-list-create-without-discharge-MIR037): `List[List[I.Item]].Create(1)`
+// without a discharge stores Lists whose items carry an obligation; as for the concrete twin List[List[Resource]],
+// the payload needs a Discharge capability (SEM227). It was the instance internal error MIR037.
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM227 @ 90:21
+module Main;
+import Std.Kernel.{Discharge, Iterator};
+
+struct State { Value: i32; }
+
+@must_drop struct Resource
+{
+    State: Shared[State];
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap]
+    {
+        self.State.Release();
+        return;
+    }
+}
+
+enum ResourcePolicy { Active }
+conform ResourcePolicy to Discharge[Resource]
+{
+    func Discharge(take value: Resource) [noalloc, no_panic, no_trap]
+    {
+        value.Close();
+        return;
+    }
+}
+
+struct Resources
+{
+    Remaining: i32;
+    State: Shared[State];
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap]
+    {
+        self.State.Release();
+        return;
+    }
+
+    func Create(take state: Shared[State]): Resources
+    {
+        return Resources { Remaining: 2, State: take state };
+    }
+
+    func Next(change self): Option[Resource]
+    {
+        if self.Remaining <= 0 { return .None; }
+        self.Remaining = self.Remaining - 1;
+        return .Some(Resource { State: self.State.Retain() });
+    }
+}
+conform Resources to Iterator;
+
+func GatherStep[I](change iterator: I, change items: List[I.Item]): bool fails I.Error
+    requires I: Iterator + MustDrop
+{
+    return try match (await I.Next(change iterator))
+    {
+        .None => false,
+        .Some(item) => { items.AddReserved(take item); true },
+    };
+}
+
+func Gather[I, D](change iterator: I, using discharge: D, in storage: Allocator): List[I.Item] fails I.Error | AllocError
+    requires I: Iterator + MustDrop, D: Discharge[I.Item]
+{
+    var items = try List[I.Item].Create(0, discharge: discharge);
+    var more = true;
+    while more
+    {
+        try items.Reserve(1);
+        more = try await GatherStep[I](change iterator, change items);
+    }
+    return take items;
+}
+
+
+func GatherX[I, D](change iterator: I, using discharge: D, in storage: Allocator): List[List[I.Item]] fails I.Error | AllocError
+    requires I: Iterator + MustDrop, D: Discharge[I.Item]
+{
+    var items = try List[I.Item].Create(0, discharge: discharge);
+    var more = true;
+    while more
+    {
+        try items.Reserve(1);
+        more = try await GatherStep[I](change iterator, change items);
+    }
+    var outer = try List[List[I.Item]].Create(1);
+    outer.AddReserved(take items);
+    return take outer;
+}
+
+func Make(using policy: ResourcePolicy, in storage: Allocator): List[List[Resource]] fails AllocError
+{
+    use state = try Shared[State].Create(State { Value: 40 }, in: storage);
+    use source = Resources.Create(take state.Retain());
+    return try GatherX[Resources, ResourcePolicy](change source, discharge: policy);
+}
+
+func Peek(take items: List[Resource]): i32
+{
+    use list = take items;
+    return match list.AsSpan().GetChecked(0) { .None => 0, .Some(e) => e.State.Get().Value + 2, };
+}
+func First(take outer: List[List[Resource]]): i32
+{
+    use lists = take outer;
+    var total = 0;
+    for inner in lists.AsSpan() { total = total + (match inner.AsSpan().GetChecked(0) { .None => 0, .Some(e) => e.State.Get().Value + 2, }); }
+    return total;
+}
+
+func Run(using policy: ResourcePolicy, in storage: Allocator): i32 fails AllocError
+{
+    return First(take (try await Make(policy: policy)));
+}
+
+export func Main(in storage: Allocator): i32
+{
+    let policy = ResourcePolicy.Active;
+    return await Run(policy: policy) catch { _ => 0, };
+}

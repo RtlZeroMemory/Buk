@@ -107,13 +107,15 @@ paths:
   `[backed_by(failure, storage)]`). A body-bearing function's failure facts are inferred
   at its fail exits as its result facts are at its returns, and stated failure facts are a
   ceiling over every fail exit (a `fail` or a propagating `try`), as stated result facts are
-  over every return, an empty stated failure set being the owned-payload ceiling (BP-R228): a payload reaching a source or backing they do not list is SEM358 at
+  over every return, an empty stated failure set being the owned-payload ceiling (decision FAIL-EXIT1): a payload reaching a source or backing they do not list is SEM358 at
   that exit, so a borrowed payload states its backing too
-  (`[borrows(failure, s), backed_by(failure, s)]`). A body with no return exit (every path
+  (`[borrows(failure, s), backed_by(failure, s)]`). Whatever the contract states, a payload
+  that points into the function's own frame or temporary regions is also rejected at every
+  fail exit, as a result is at every return (decision FAIL-EXIT1). A body with no return exit (every path
   fails, traps or diverges) publishes the conservative signature reading of its result
   (the ceiling), which holds vacuously: an empty contract would read as an undescribed
   result that a caller would have to trust from a `.bki`, while the ceiling is the most
-  conservative contract, so a forged copy weakens nothing (BP-R220a). A generic application completes
+  conservative contract, so a forged copy weakens nothing (decision NORETURN-CEIL1). A generic application completes
   its failure facts as its result facts, by the conservative reading of the substituted
   payload type for every path its template leaves undescribed. A boundary without failure facts
   has an owned payload, so every earlier contract keeps its meaning; a caller reads the

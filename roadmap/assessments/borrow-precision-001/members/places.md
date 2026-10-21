@@ -26,7 +26,8 @@ Base `ffe430cce`. Verdict moves are reported against that base (BP-R38). Design 
 | R3 | Review P3-2 headers, P3-3 parity wording | done | `TokenReach.fs` names `reachAt`; both headers state the deferral; E4 says verdict and diagnostic parity |
 | S1 | Survivor 1 (rr21): per-definition token reach | done | rr21 exit 7 (derivation below); 4 SEM202 negatives |
 | S2 | Survivor 2: parametric type-mention reading | killed (BP-R110) | NEW-scale; see "Survivor 2" |
-| S3 | Survivor 3: call-result span of an indexed element's field | killed (BP-R110) | REPAIR in lowering; see "Survivor 3" |
+| S3 | Survivor 3: call-result span of an indexed element's field (c6x) and the method form (c6w) | done (PLACES-W4, BP-R221/BP-R243) | both run 42 native + oracle; twins SEM202 / SEM351; see "Survivor 3" |
+| S4 | BP-R248 soundness: a Look pass of a Copy indexed element lent a copy in the callee frame (dangling stack span) | done (PLACES-W4) | stack witnesses 31/7 on main 6560eba58 -> 42; census `soundness/look-indexed-element-copy-dangling-stack`; see "Survivor 3" |
 | E1 | every newly accepted program runs natively and under `BUK_RUNTIME_ORACLE=poison-quarantine-v1` | done | see "Evidence" |
 | E2 | focused selections in Production and `BUK_VERIFY=shadow-assert` | done | 2526/2526 each on `ff32bb0e0` (see "Evidence"); ledger reruns after the F13 census update |
 | E3 | corpus and the borrow-matrix sample; verdict moves against `ffe430cce` | done | 5061/5061 under `BUK_VERIFY=shadow-assert` (BP-R142); snapshot diff: 9 moves, 4 new, 2 text-only, all explained (see "Verdict moves") |
@@ -112,16 +113,74 @@ no wrong code) belongs to this survivor-2 family, related to O4. It is added by 
 not this one; it stays programme-owned and open (owner BORROW-PRECISION-SURVIVORS-001, killed as
 NEW-scale under BP-R110), and the integration writer keeps that owner when it merges both rows.
 
-## Survivor 3 (killed, BP-R110)
+## Survivor 3 (repaired by PLACES-W4; BP-R221, BP-R243, BP-R248)
 
-REPAIR in the lowering of Look arguments. MIR lowers `Items(arr[i].L)` into
-`local4 = MirField(MirInvokeSuccess(checked MirFixedArrayIndex), L)`, an immutable copy, and
-lends `local4` by address (`MirLowering`, the PassByAddress spill branch; the LLVM success slot
-of a checked index holds a loaded element). A relation-only (`placeLoan`) or export-only
-acceptance would return a span into that copy: the FR25 wrong-code trap, so such a fix is
-forbidden. The repair lends the element place (a View-typed checked index read through
-ViewRead), as the in-place `arr[i].L.A.AsSpan()` form does. The row stays programme-owned and
-open.
+Earlier (BP-R110): MIR lowered `Items(arr[i].L)` into an immutable copy of
+`MirField(MirInvokeSuccess(checked MirFixedArrayIndex), L)` and lent the copy; a relation- or
+export-only acceptance would return a span into it (FR25), so the repair had to lend the element
+place. A Copy element read `arr[i]` is typed as the element (BodyBinding, the success slot holds a
+loaded copy), and MIR lowering cannot create a `View[B]` type, so the repair starts in the binder
+(BP-R243; ownership.md: a lent Look argument "is then a loan, not a copy").
+
+One rule, the place form of the in-place `arr[i].L.A.AsSpan()`:
+- `PlaceBinding.lookElementPlace` (applied to every Look argument and receiver in
+  `BodyBinding.bindArgumentCore`): a field/index chain over a Copy element of a fixed array rooted
+  at a local is bound with each index typed `View[element]`, as `bindPlace false` binds it.
+- `MirLowering`: the HirPass lowering records that element view; `lowerOperands.addressable`
+  accepts a field or view read of a recorded view, so no copy is spilled and no observed temporary
+  is stored. A value that is not lent still reads its value by Copy sequencing.
+- `BorrowCalls.valueBoundaryAt` (call-result loans) resolves the element through
+  `argumentPlace` (unknown index: the whole array) and reads a nested index's outer view from the
+  immutable local lowering holds it in. `MirRelationInference.callBoundaryOrigins` maps a lent
+  element view onto the array through placeLoan's `elementStorage` (lifted, shared).
+- BP-R248 root cause: `MirFacts.elementAddressLocals` admitted any immutable local initialized
+  from a checked index, including a Copy copy, so placeLoan and the export scan mapped a view of a
+  copy onto the array. It now admits only element views (View/MutView index results).
+
+Accepted-unsound on main 6560eba58 (and FINAL-INT 3cfb7c21d), each fixed; native exits, the
+witness calls `Clobber` (fills its own stack frame with 7) after `Elem` returns:
+| Case | main 6560eba58 | candidate |
+| --- | --- | --- |
+| `look-indexed-element-stack-witness` (`ItemsB(arr[i])`) | accepted, exit 31 | 42 |
+| `look-indexed-element-receiver-stack-witness` (`arr[i].ItemsM()`) | accepted, exit 7 | 42 |
+| `look-indexed-element-generic-stack-witness` (`ItemsT[B](arr[i])`) | accepted, exit 7 | 42 |
+| `fail/look-indexed-element-copy-local-escape` (`let b = arr[i]; return ItemsB(b);`) | accepted, exit 7 | SEM351 |
+Base LLVM of `ItemsB(arr[i])`: `store %invoke_success, ptr %local_4` then `call ItemsB(ptr %local_4)`;
+candidate: `call ItemsB(ptr %invoke_success)`, the `array_element_address`. The heap oracle cannot
+see a stack span; the oracle builds exit as natively.
+
+S3 cells (native and oracle build):
+| Case | Base (7f9415bae) | Candidate |
+| --- | --- | --- |
+| `run/call-result-span-of-indexed-element-field` (c6x, was fail/) | SEM351 | 42 |
+| `run/call-result-span-of-indexed-element-method` (c6w) | SEM351 | 42 |
+| `run/call-result-span-of-constant-indexed-element-field` | SEM351 | 42 |
+| `run/call-result-span-of-nested-indexed-element-field` (`arr[i].M[j].L`) | SEM351 | 42 |
+| `run/look-indexed-element-copy-local-use` (non-escaping copy) | 42 | 42 |
+| `run/look-indexed-element-then-change-array` / `look-field-then-change-owner` | 42 / 42 | 42 / 42 |
+| `fail/call-result-span-of-indexed-element-write-live` | accepted (span of a copy) | SEM202 @ 15:5 |
+| `fail/call-result-span-of-indexed-element-local-array` | SEM351 | SEM351 @ 12:5 |
+| `fail/look-indexed-element-match-binding-escape` | SEM351 | SEM351 |
+| `fail/change-indexed-element-result-span` (`ItemsC(change arr[i])`) | SEM351 | SEM351 (sound limitation, unchanged) |
+A MustDrop element (`[R; 2]`, `@must_drop R`) is non-Copy: `lookElementPlace` does not apply; the
+probe is SEM166 on both (unrelated temporary rule). A published source-free `ItemsB` reads the same
+call relation through its interface, which the change does not touch (argued, not executed).
+Probes: `.buk/w4/p/`, runner `.buk/w4/run.sh`.
+
+Evidence (PLACES-W4): focused selection `BorrowBaselineLedgerTests`, `FactProducerGateTests` and the corpus slices
+`borrow-precision`, `borrow-places`, `memory-safety`, `arrays` under `BUK_VERIFY=shadow-assert`: 2724/2725, TRX
+`.buk/test-results/3498754d33f14b17945f9fc0e7d1225f/k3nig_NULLPTRXDE_2026-10-21_18_10_15_net10.0.trx`. The 1 is
+`fail/borrow-precision/r5-replace-spare-used-before`, which compiles on FINAL-INT 3cfb7c21d too (BP-R231, re-pinned
+by FINAL-INT at its CLOSEOUT-B merge; not this change). No existing pin in these slices moved. Two intermediate
+candidates are not the landed rule: one retyped handle and non-Copy elements (`View[View[T]]`, 54 failures), and
+one resolved checked accessors in the call-result boundary (r5 path); `lookElementPlace` applies only to a Copy
+aggregate element and the boundary resolves only shared element views. The ledger and gate tests also ran in
+Production on 6ccb58383: 121/121 (TRX `.buk/test-results/52a7f06377fa4bf58301fbf62f5e8fd2/k3nig_NULLPTRXDE_2026-10-21_18_18_28_net10.0.trx`).
+Each newly accepted S3 cell also runs with `Clobber` after the call (scratch probes `.buk/w4/p/w*.buk`): c6x,
+the method form, the constant and the nested index all exit 42 natively and in the oracle build, so the span
+reads the array, not a dead frame. The inferred generic `Pick(arr[0])` pin runs 42 (T = B). Probes rerun
+with a cache keyed by the compiler hash (BP-R249), `.buk/w4/probes-final.txt`. Census: `places-census.py 7f9415bae`
+(idempotent).
 
 ## Deviations
 

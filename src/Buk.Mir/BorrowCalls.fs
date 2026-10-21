@@ -709,12 +709,35 @@ module internal BorrowCalls =
 
             signature, arguments, sources)
 
+    // The place a boundary argument names. A lent element of a fixed array (`Items(arr[i].L)`,
+    // read through its shared element view, BP-R243) names its place in the array, as an access
+    // to it does; its index is not evaluated here (BorrowAffine follows), so it covers the whole
+    // array, and a nested index reads its outer element view through the immutable local that
+    // holds it. Every other value names the place `place` gives it.
+    let private lentElementPlace (context: BorrowOriginFacts) projections (value: MirValue) =
+        let typeDefinitions = context.Boundary.Calls.Definitions
+        let blocks = context.Blocks
+
+        let through =
+            throughElementViewLocals typeDefinitions blocks (fun local -> Map.tryFind local context.Initializers)
+
+        let rec element projections (value: MirValue) =
+            elementViewIndex typeDefinitions blocks value
+            |> Option.bind (fun (operand, index) ->
+                placeWith
+                    element
+                    typeDefinitions
+                    (elementProjection (fun _ -> None) index :: projections)
+                    (through operand))
+
+        placeWith element typeDefinitions projections (through value)
+
     let rec private valueBoundaryAt (context: BorrowOriginFacts) visiting (value: MirValue) (path: string list) =
         let blocks = context.Blocks
         let snapshots = context.Snapshots
         let typeDefinitions = context.Boundary.Calls.Definitions
         let immutableInitializers = context.Initializers
-        let place = place typeDefinitions
+        let place = lentElementPlace context
 
         let appendPath typeId names place' =
             appendProjections typeDefinitions typeId names place'.Projections

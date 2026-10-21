@@ -603,3 +603,155 @@ diagnostic-only move: the program stays rejected. It is reported to RESIDUALS.
 | `opaque-admission/mixed-nested-producer.buk` | rejected SEM410 | accepted 42 | rejected to accepted | JOINS B0-above (BP-R186) |
 | `relation-completion/mixed-opaque-valid.buk` | rejected SEM410 | accepted 42 | rejected to accepted | JOINS B0-above (BP-R186) |
 | `relation-completion/mixed-opaque-write.buk` | rejected SEM410 | rejected SEM202 | diagnostic IDs | JOINS B0-above (BP-R186) |
+
+**Verification on `508fa3800` (merges 48-49 and the re-pin).**
+- Selection: the merge-47 set, plus BorrowDiagnosticTests and EXITS's bounded-budget native test.
+- Results: 4458/4461 in both modes. Production: `.buk/test-results/c20fc37faf2045eaa8e206f65c716217/`.
+  shadow-assert: `4a9e03cbc5244761bb4902cd18163c22/`; this half was rerun alone after an app crash broke the first
+  wrapper's console pipe (infrastructure).
+- The three failures are all expected:
+  - the DenseParity golden (BP-R150);
+  - `r5-replace-spare-used-before`, which stays accepted under BP-R231 (re-pinned by CLOSEOUT-B s1);
+  - `g4b2b3/fail-change-param-aggregate`, adjudicated by RESIDUALS, with its pin in RESIDUALS's next commit.
+- These now pass: the size ceiling, the open-element-pair pin, the el1 pin, the Collect cases and the BP-R210
+  regression.
+- Infrastructure: the rep7 wrapper had hung since the 10:47 OOM (lld-link children stuck), and its process tree was
+  stopped.
+
+### Merges 50-52, the intake records and the final-review fixes (FINAL-INT-6)
+
+- **MERGE 50** CLOSEOUT-A `6d5786d4f` (BP-R239: `tv19b-sf-imported-generic-binding-write-while-bound` is sound, re-pinned
+  accept 42; unsafe twins callable-write SEM202 and discard SEM149) at `accbd0da8`. Census: identity merge.
+- **MERGE 51** RESIDUALS `97be3c294` (BP-R233: the stated ceiling and the frame-escape check at every fail exit; g4b2b3
+  re-pinned SEM202 with twins) at `247fef7ed`. Census: identity merge. rev-residuals-2 r4 is CLEAR on it, so the FR1/try
+  cells are citable and the FR-03 family closed by `bp-r221-census.py` item 3.
+- **MERGE 52** CLOSEOUT-B `03e206594` (FIXED-3: Span s1 MIR062 now a located SEM358; BP-R231 twins
+  `replace-span-payload-{stored,put,token-write}-before`) at `3d2333efa`. One real census conflict: row
+  `internal-error/replace-return-explicit-contract-MIR062` was adjudicated on both sides. `census-merge.py` gained
+  `--take-theirs <row>`; `bp-r231-census.py` keeps the integration branch's R5 refs and reason, and moves
+  `fail/borrow-precision/r5-replace-spare-used-before` to `run/` (accepted, 42, BP-R231), so it is no longer an unsafe twin.
+- **Verification.**
+  - rep15 (`247fef7ed`: merges 50-51): Production 4467/4469 (`.buk/test-results/703374ee6f6847b9be0a39c7c40aebd1/`),
+    shadow-assert 4466/4469 (`e55a317437a846cea9fa18365526c1c7/`). The expected failures: the DenseParity golden (BP-R150) and
+    r5 (re-pinned at merge 52). One shadow-only test race: EXITS's bounded-budget native test read `PrivateMemorySize64`
+    after the child exited. Fixed in the test (`df1907fc6`); it is not a compiler failure. tv19b matrix 5/5 ok in both
+    modes and both library modes.
+  - rep16 (`3cfb7c21d`: merge 52 and the records) surfaced three things:
+    - census drift from this writer's own edits (repaired in `0a561deba`);
+    - fuzz case 190 (below);
+    - `g10b2b-readline-scratch-inner-reader-valid` accepted to rejected (SEM358 in `LineReader.ReadLine`) after merge 52.
+      This precision regression went to CLOSEOUT-B-W4.
+    The g2b3 FR-03 matrix cases were ok in both modes and both library modes.
+- **Oracle correction (BP-R247a).** The bki-relation fixed-budget run (seed 1) reported case 190 as admitted-invalid. The two rows are an exclusive and a shared fact on the exact same receiver place, with disjoint sources. That is the ratified FN3 stage-2 class-B pair (BP-R114, borrowing.md), which `RelationDescriptor.createPlain` admits by design. `FuzzBki.violation` predated class B. It now admits that pair and still reports every other overlap. No check was removed. The regressions cover both sides: the case-190 bytes are admitted; for the receiver, a parameter and the result, a shared source overlapping the exclusive source and a shared fact on a descendant place are refused BKI201.
+- **FUZZ rows L1 and L3 (test-only, `4d4c65907`).**
+  - The descriptor stream now draws PriorBackedBy rows.
+  - The FN2/CRS1 exchange twin runs the re-sealed variant oracles: the prior payload retargeted to a Look input, a path or a non-result target; the prior payload dropped (FN7 weakening); forged Change-source retentions over a write token.
+  - `GenuineTwin` and `ExchangeTwin` share `ResealedTwin`, and the soak records both.
+  - Not covered here: L2 (Reclaimed, in the declarations section) and the borrow-program generator parts (`tools/generate-borrow-matrix.ps1`, not test-only). Both are carried to BORROW-CLOSEOUT-002 C10.
+- **Records.**
+  - Eight decision-log rows for the closeout rulings.
+  - Trusted-base §10 rows.
+  - Forgery F11-F15, parity L1-L6 and trust T5.4-10 as data.
+  - The T5.6 named limits (VC1, FN7, BP-R70) and the residual register, filled with census ids.
+  - Follow-up stubs in lanes C, H and L1.
+  - Final review: surface 2 F2/F3/F5/F6/F8-F10 and surface 3 F2/F6 (`29b898287`), with census by `final-s3-census.py`.
+- **MERGE 53** CLOSEOUT-A `e1f9df0b9` (MIR025 -> SEM166, MIR037 -> SEM227, MIR018 -> accepted 42; pins under
+  borrow-closeout). Census: identity merge.
+- **Whitespace.** Four CLOSEOUT-B `lib.buk` files ended in a blank line, which `git diff --check` refuses: the
+  `sf-open-element-{option-escape,option-valid,pair-escape}` matrix pairs and the `sf-open-element-pair-valid` probe.
+  The blank line was removed (whitespace only), and the two census cases were re-pinned by
+  `integration-census-repin.py`.
+- **rep18** (`29b898287`, the explain, driver, ledger, fuzz, projection and trust classes plus the g4b2b3 corpus):
+  452/485 in both modes (Production `.buk/test-results/697bbcd9bbc544c8aae6dcf7794af3b6/`, shadow-assert
+  `798e64cc19024a13a6a6735c271b1cfe/`). The 33 failures are the ImportFacts T2.1 goldens of the BP-R150 re-capture.
+- **MERGE 54** CLOSEOUT-TRUST `53cb0a522` (rev-final-s3 F1/F3/F4/F5/F7: BP-R244a `capsuleContractProblem` drops
+  FailureRelation like retention; forged-capsule cells for retention and FR1 failure; FN7 narrowed to result facts;
+  §10 rows; forgery F16-F19, parity L7-L10; MIR063 cells) at `b9d54cf23`. Census auto-merged; re-pin no change.
+- **rep19** (`b9d54cf23`: the rep16 focused set plus recursive-storage, fuzz, explain, driver, ImportFacts and
+  MirVerifier): 4980/5016 in both modes (Production `.buk/test-results/34f053686a4d433d8ac902117226ae98/`, shadow-assert
+  `2fb2d131b64f49749ee0d9f93aa6f3bb/`). Failures, each owned:
+  - the DenseParity golden and 33 ImportFacts T2.1 goldens (BP-R150 re-capture);
+  - `g10b2b-readline-scratch-inner-reader-valid` (merge 52, CLOSEOUT-B-W4);
+  - `run/recursive-storage/derive-generic-option`: SEM354 at 20:5, a REPAIR regression.
+- **derive-generic-option bisect.** The case runs on main `6560eba58` and at merge `c989e1308`. It fails at `277b3d507` (CLOSEOUT-B `8546f16de`, the BP-R219 container-path gate) and at every later head. One commit in that range is still untested: `07d5e40f2` (RESIDUALS `0b3fb14b8`), whose bisect build failed. The likely cause is the open-element gate: an allocating `Chain[T]` result that holds a Copy `T` taken from a parameter. The exact merge is still to be confirmed.
+- **To verify (final-review surface 4): build cache keys include compiler identity.** RESIDUALS-W6 saw a probe build in
+  a reused `BUK_CACHE_DIR` print none of a rebuilt compiler's debug output, as if served from cache. Tests use fresh
+  caches, so test evidence is unaffected.
+
+### Queue item 0: the BP-R245 cherry-pick and rep20 (FINAL-INT-7)
+
+- **CHERRY-PICK 55** RESIDUALS `73641c0b0` (BP-R245 caller-side CRS1 narrowing: a view leaf of loan-free elements
+  contributes nothing to a view-free result; F4 input payload under the empty failure ceiling is SEM358 with the
+  failure-facts advice) as `2bd025cbb` (`git cherry-pick -x`, clean; mapping `73641c0b0 -> 2bd025cbb`). The RESIDUALS
+  branch was not merged: `73641c0b0` sat on FR-04 WIP `39bf8763e`, unreviewed at the time. Census: no conflict;
+  `integration-census-repin.py 6383be76b --apply` no change. Member review: rev-residuals-2 r5 CLEAR
+  (`.buk/reviews/rev-residuals-r5-bpr245.md`).
+- **rep20** (`2bd025cbb`: the rep19 focused set plus the bp-r245, iterator and Collect corpus), both modes: 4991/5027
+  (Production `.buk/test-results/7cd622c0a26448f0b061ca75c98edf1f/`, shadow-assert
+  `.buk/test-results/c1d0251a76da42a8ad7a4cba47f808fe/`). The 36 failures are identical in both modes and identical to
+  rep19's: DenseParity and 33 ImportFacts T2.1 goldens (BP-R150), `g10b2b-readline-scratch-inner-reader-valid`
+  (CLOSEOUT-B-W4), `run/recursive-storage/derive-generic-option` (bisect open). The bp-r245 pins and
+  `fr1-stated-contract-omits-failure` (SEM358) pass. Matrix pairs `tests/borrow-matrix/bp-r245` ok 2/2 in source-path
+  and published-artifact, in Production and under shadow-assert (`.buk/rep20/matrix-*`, `.buk/bpr245/matrix-shadow-*`).
+- **No FR-04 underneath (coordinator caveat).** The reviewer's probes ran over FR-04 WIP; on this tree, without FR-04,
+  every one stays rejected, in both modes, with a fresh cache per compiler (BP-R249; `.buk/bpr245/all.sh`):
+  a10 (`fail/memory-safety/bp-r245-collect-view-items-write`, a main miscompile) SEM202; m1d (struct-of-view items,
+  StableShared) SEM202; m7w (generic Collect over View items) SEM202; the matrix pair `sf-collect-view-items-write`
+  SEM202 in both library modes.
+- **DIAG row** `diagnostic/bp-r245-collect-view-items-write-published-unlocated` (by `bp-r245-diag-census.py`): in
+  published-artifact mode that pair's SEM202 and its related spans carry no position (source-path: 12:5). REPAIR,
+  carried to BORROW-CLOSEOUT-002 C9 (BORROW-DIAG-REPORT-SPANS-001). BorrowBaselineLedger 93/93.
+
+### Merges 56-57 (JOINS, RESIDUALS FR-04), rep21 and two open soundness rows (FINAL-INT-7)
+
+- **MERGE 56** JOINS `880a6a112` (rr29 carried as a correct rejection by contract, BP-R250/BA12; no compiler change;
+  `template-look-before-change-*` pins) at `a994ff86d`. Census identity merge; `joins-rr29-census.py` unchanged;
+  re-pin no change.
+- **MERGE 57** RESIDUALS `1a266cfee` (FR-04: `BorrowRecovery.elementStorageCore` Next/Iter arms; includes BP-R245
+  `73641c0b0`, already present as `2bd025cbb`) at `523718994`. Census identity merge; `tests/borrow-matrix/README.md`
+  conflict resolved by keeping both the bp-r245 and the fr04 bullets; re-pin no change.
+- **rep21** (`523718994`: the rep20 set plus the carried-loan and borrow-joins corpus), both modes: 5005/5041
+  (Production `.buk/test-results/ea5370ef1f89435f8ce56cc6b43ecb9a/`, shadow-assert
+  `.buk/test-results/d9558eb2710c4a3dada77e598c23ddc0/`), the same 36 owned failures as rep19/rep20 in both modes.
+  Matrix `bp-r245` and `fr04` pairs ok 2/2 in source-path and published-artifact. a10, m1d and m7w stay SEM202 in both
+  modes on this head.
+- **Open soundness rows (nothing lands while either is open)**, by `integration-soundness-census.py`:
+  - `soundness/collect-lending-spans-source-mutate` (CLOSEOUT-B-W4, FIXED-4): `fail/memory-safety/collect-lending-spans-source-mutate`
+    (Collect of lending spans through a generic helper, then `source.Buf.Reserve` while the list lives). Main
+    `6560eba58` rejects it SEM351 at 28:26 (`items.AddReserved(take item)` in `GatherStep`); on `523718994` it is
+    accepted in both modes, native 42, oracle build exit 0xDDDDDDDD (poison read). The pin is red until FIXED-4.
+  - `soundness/fr04-element-read-after-in-body-write` (RESIDUALS-W7, BP-R252; rev-residuals-2 r6 P1-1): the pins
+    `carried-loan-look-list-element-stored-set-before-iter-scratch` (n6c2, SEM351 @ 13:40),
+    `-index-store-before-iter` (n6g) and `-set-before-iter` (n6h) (SEM351 @ 14:29), the base `97be3c294` positions.
+    All three are accepted on `523718994` (red until the fix); the FR-04 pins themselves pass (10/10).
+- **Weave (coordinator check).** `grants -Manifest dogfood/Weave/buk.toml` fails on `6d7992173` with two SEM356 ("'Push' does
+  not refine its contract: it retains 'frontier', 'value'"; main.buk:72 and 90); main `6560eba58` passes; bsum and Rift
+  pass. Minimal probe `.buk/weave/p/w1-frontier-push.buk`. `git bisect --first-parent 6383be76b..b5dd51761` (scratch
+  `fi2-bisect`, fresh cache per build): first bad `39704c52e` (merge RESIDUALS `b8cf1bddf`, CRS1/v11), its first parent
+  `01150ae4b` good. REPAIR, owner RESIDUALS (BP-R254).
+- **derive-generic-option bisect closed.** At `07d5e40f2` the case runs 42 (oracle 42; bukc-host probe, since that
+  commit's test project does not compile), so the first bad merge is `277b3d507` (CLOSEOUT-B `8546f16de`, BP-R219).
+- **MERGE 58** PLACES `429b6980c` (S3 REPAIR, BP-R248 `soundness/look-indexed-element-copy-dangling-stack`, BP-R243)
+  at `130c8f4ca`. Census identity merge, re-pin no change. **rep22** (rep21 set plus every `run/` corpus case, `array`
+  and `borrow-witness`), both modes: 5692/5747 (Production `.buk/test-results/ada5569529b24a25be1b1845f76d2c49/`,
+  shadow-assert `d6deb3995169428aaa59afd09684d483/`), identical sets: the 36 owned failures, the 4 red soundness pins
+  and 15 `run/io-lines/*`, all SEM358 in `Std.IO.Buffered.LineReader.ReadLine`, the diagnostic `g10b2b-readline` already
+  showed before this merge (CLOSEOUT-B-W4's item).
+- **MERGE 59** RESIDUALS `253c43d16` (BP-R252 fix) at `2159655cd`. Census: the row
+  `soundness/fr04-element-read-after-in-body-write` conflicted with this integration's own copy; `census-merge.py
+  --take-theirs` takes the member's adjudication. **rep23**, both modes: 5020/5062 (Production
+  `.buk/test-results/165467fbd93b408293af140513cd3971/`, shadow-assert `74c461da06cb4b1c874a236b658b1212/`). The five
+  BP-R252 pins pass; a10, m1d and m7w stay SEM202. New failures from this merge: `run/borrow-precision/r5-replace-spare-used-before`
+  (SEM358 @ 59:5 in `Swap`, a false rejection) and four `fail/borrow-closeout/replace-span-payload-*` (an extra
+  SEM351); owner RESIDUALS-W7.
+- **Open soundness row** `soundness/look-indexed-element-view-stored-into-change-param` (PLACES-W5, BP-R253;
+  rev-places-s3 r1): pins `fail/borrow-precision/look-indexed-element-view-stored-into-change-param` (s1, SEM351 @ 11:54)
+  and `look-indexed-element-local-view-stored-into-change-param` (t3w, SEM351 @ 14:5), main's positions; red until
+  the fix. Added by `integration-soundness-census.py`.
+- **BP-R255 (integration fixes; RESIDUALS-W7 retired).** (a) `r5-replace-spare-used-before` returns to REPAIRS's original
+  pin `fail/borrow-precision/r5-replace-spare-used-before` (SEM358 @ 59:5; header cites BP-R252/BP-R255): BP-R252's
+  flow-insensitive guard sees the Replace's own write into `from`'s element, so the BP-R231 precision gain is lost
+  (a precision loss, not a REPAIR; main has no R5). The precise exemption is BORROW-CLOSEOUT-002 C4b. Its BP-R231 unsafe
+  twins stay. (b) `fail/borrow-closeout/replace-span-payload-{put-before,token-write-before,stored-before,explicit-contract}`
+  are re-pinned SEM358 -> SEM351 @ 13:5 ("a borrowed value in 'Swap' escapes through this return, which outlives
+  'span'"), still rejected, diagnostic only. Census by `bp-r255-census.py`, then the re-pin.

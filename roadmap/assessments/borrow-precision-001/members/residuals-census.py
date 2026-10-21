@@ -345,7 +345,13 @@ R1_TWINS = [
         ('fr1-stated-result-only-try-payload-scratch.buk', 'the scratch form, formerly oracle 221 (SEM358, BP-R228)'),
         ('fr1-stated-result-only-try-payload-heap.buk', 'the heap form through a helper, briefly MIR062 (SEM358, BP-R228)'),
         ('fr1-stated-result-only-fail-call-payload.buk', 'a result-only stated contract fails with a call result borrowing s (SEM358, BP-R228)'),
-        ('fr1-stated-result-only-fail-call-payload-scratch.buk', 'the scratch form, formerly oracle 221 on f1cee3880 too (SEM358)')]] + [
+        ('fr1-stated-result-only-fail-call-payload-scratch.buk', 'the scratch form, formerly oracle 221 on f1cee3880 too (SEM358)'),
+        ('fr1-stated-result-only-fail-local.buk', 'a result-only stated contract fails with a view of its own local (SEM351, BP-R233)'),
+        ('fr1-stated-result-only-try-local.buk', 'try of a payload backed by its own local (SEM351, BP-R233)'),
+        ('fr1-stated-result-only-fail-call-local.buk', 'fail with a call result borrowing its own local (SEM351, BP-R233)'),
+        ('fr1-stated-result-only-try-generic-local.buk', 'try through a generic callee with its own local (SEM351, BP-R233)'),
+        ('fr1-stated-result-only-try-scratch.buk', 'try of an inner scratch List, formerly oracle 221 at 99b2ece2f (SEM351, BP-R233)'),
+        ('never-returns-local-view-failure-explicit.buk', 'explicit never-returning body fails with its own local (SEM351, BP-R233)')]] + [
     {'caseId': 'tests/borrow-matrix/g2b3/sf-fr1-stated-failure-write', 'mechanism': FR1_OWNER,
      'distinction': 'source-free: the imported stated failure contract keeps the array loaned (SEM202)',
      'reviewed': False}] + [
@@ -480,6 +486,142 @@ if NRET not in rows:
     census['rows'].append(row)
     rows[NRET] = row
     report.append('added row ' + NRET)
+
+# FR-04 (BP-R221, 2026-10-21): an element read through a span iterator (or a span parameter) keeps what the element
+# keeps (BorrowRecovery.iteratorStorage, recoverPayloadRead), and an input's selected element type decides its backing
+# (BorrowForwarding.incomingDependencies), so the copied views are retained into the Change list and the caller sees
+# the loan of the viewed array. REPAIR inside today's contract (no new atom).
+FM_ = 'tests/corpus/fail/memory-safety/'
+RM_ = 'tests/corpus/run/memory-safety/'
+FR04_REASON = ('REPAIR (BP-R221): an element read through a span iterator over a Look list or span keeps what the '
+               'element keeps, not the input storage; Copy retains it into the Change list and the caller keeps the '
+               'loan of `a` (located SEM202 at the write). Valid twins 42 natively and in oracle builds; twins where '
+               'the array dies first or a callee stores its own local stay rejected.')
+adjudicate('backlog/FR-04', 'REPAIR', FR04_REASON,
+           [FM_ + 'carried-loan-look-list-element-stored.buk', FM_ + 'carried-loan-look-view-of-views-element-stored.buk'],
+           ['contract-repair-review-pending'], owner=TRIGGER, partition='programme-owned',
+           refs=[RM_ + 'carried-loan-look-list-element-stored-valid.buk',
+                 RM_ + 'carried-loan-look-list-element-stored-valid-src-dropped.buk',
+                 RM_ + 'carried-loan-look-view-of-views-element-stored-valid.buk',
+                 RM_ + 'carried-loan-look-list-element-stored-outer-list-valid.buk',
+                 RM_ + 'carried-loan-look-list-element-stored-generic-valid.buk',
+                 'tests/borrow-matrix/fr04/sf-copy-elements-valid',
+                 FM_ + 'carried-loan-look-list-element-stored.buk', FM_ + 'carried-loan-look-view-of-views-element-stored.buk'],
+           twins=[{'caseId': FM_ + 'carried-loan-look-list-element-stored-scope.buk', 'mechanism': TRIGGER,
+                   'distinction': 'the viewed array ends while the Change list holds the copied view (SEM202)', 'reviewed': False},
+                  {'caseId': FM_ + 'carried-loan-look-list-element-stored-callee-local.buk', 'mechanism': TRIGGER,
+                   'distinction': 'a callee copies views of its own local array into its Change list (SEM351)', 'reviewed': False},
+                  {'caseId': FM_ + 'carried-loan-look-list-own-storage-stored.buk', 'mechanism': TRIGGER,
+                   'distinction': "a view of the Look list's own storage stored into the Change list (SEM351)", 'reviewed': False},
+                  {'caseId': FM_ + 'carried-loan-look-list-element-stored-outer-list.buk', 'mechanism': TRIGGER,
+                   'distinction': 'the Change list is moved into an outer list that outlives the viewed array (SEM202)', 'reviewed': False},
+                  {'caseId': FM_ + 'carried-loan-look-list-element-stored-mutable-view-after.buk', 'mechanism': TRIGGER,
+                   'distinction': 'a writable view of the array is written while the list holds the copied view (SEM202)', 'reviewed': False},
+                  {'caseId': FM_ + 'carried-loan-look-list-element-stored-generic.buk', 'mechanism': TRIGGER,
+                   'distinction': 'the copy goes through a generic CopyAll[T] instantiated at Span[u8] (SEM202)', 'reviewed': False},
+                  {'caseId': 'tests/borrow-matrix/fr04/sf-copy-elements', 'mechanism': TRIGGER,
+                   'distinction': 'the copy is a published library function (source-free, both library modes; SEM202)', 'reviewed': False}])
+
+# An unsafe twin is never one of its row's own case references (the ledger's self-twin rule).
+_fr04 = rows['backlog/FR-04']
+_fr04['caseRefs'] = [ref for ref in _fr04['caseRefs']
+                     if ref not in {twin['caseId'] for twin in _fr04.get('unsafeTwinRefs', [])}]
+
+# BP-R252 (rev-residuals-2 r6 P1-1, 2026-10-21): FR-04 resolved an element read of a parameter's storage to the
+# parameter's entry dependencies even after the body wrote into those elements (Set, index store), also through the
+# GetChecked arm without an iterator. BorrowRecovery.parameterElementsWritten (recoverPayloadRead) now leaves the read
+# unresolved whenever a write into the parameter's elements exists in the body (fail closed). FINAL-INT pinned the
+# first three cases under the same row id (integration-soundness-census.py); the row is updated there and created
+# with that shape here.
+R252 = 'soundness/fr04-element-read-after-in-body-write'
+R252_REFS = [FM_ + 'carried-loan-look-list-element-stored-set-before-iter-scratch.buk',
+             FM_ + 'carried-loan-look-list-element-stored-index-store-before-iter.buk',
+             FM_ + 'carried-loan-look-list-element-stored-set-before-iter.buk',
+             FM_ + 'carried-loan-look-list-element-stored-set-before-getchecked.buk',
+             FM_ + 'carried-loan-look-list-element-stored-set-before-mutable-span-iter.buk']
+if R252 not in rows:
+    row = {
+        'id': R252, 'sourceKey': R252,
+        'sourceRecord': {'sourceKey': R252,
+                         'sourcePath': 'roadmap/assessments/borrow-final-integration-001/integration-record.md',
+                         'historicalDescription': 'rev-residuals-2 r6 P1-1 (2026-10-21): FR-04 (1a266cfee) resolves a '
+                                                  "span element read to the span parameter's entry dependencies even "
+                                                  'after the body wrote into those elements (Set, index store): n6c2 '
+                                                  'reads freed scratch (oracle build 221), n6g/n6h/n6c native 1. Base '
+                                                  '97be3c294 rejects each SEM351 in Copy.',
+                         'historicalTree': None, 'historicalDiagnosticIds': ['SEM351']},
+        'censusKind': 'soundness', 'rowKind': 'production',
+        'caseRefs': [], 'historicalPins': [],
+        'contractArgument': {'path': 'language/borrowing.md', 'section': 'Boundary relations',
+                             'text': 'A generic template published result relations cover every value its result can '
+                                     'hold, including values of its open types.'},
+        'unsafeTwinRefs': [], 'partition': 'programme-owned', 'owner': 'BORROW-PRECISION-001 RESIDUALS',
+        'mechanism': {'verdict': 'REPAIR', 'reason': 'Accepted wrong code introduced inside the programme by FR-04.',
+                      'trigger': 'BORROW-FINAL-INTEGRATION-001 coordinator soundness order 2026-10-21 (BP-R252)',
+                      'stdImpact': 'none'},
+        'status': 'open', 'openGaps': ['accepted-unsound'], 'observations': [], 'shrinkage': None,
+        'sourceInspection': {'tree': None, 'kind': 'source-inspection', 'actualExecution': None,
+                             'baseCommit': git('rev-parse', base).strip(), 'sourceChanges': True,
+                             'baseTree': git('rev-parse', base + '^{tree}').strip()},
+        'applicability': {'state': 'pending', 'candidateKind': 'soundness', 'censusRefs': [R252],
+                          'reason': 'Coordinator soundness order (2026-10-21); owned by BORROW-PRECISION-001 RESIDUALS.',
+                          'reviewEvidence': None},
+        'historicalObservations': []}
+    census['rows'].append(row)
+    rows[R252] = row
+    report.append('added row ' + R252)
+R252_REASON = ('REPAIR (BP-R252): an element read of a parameter\'s storage keeps the parameter\'s carried (entry) '
+               'dependencies only when the body writes nothing into that storage\'s elements (no write through a '
+               'token derived from it: index store, token Set/Replace/Swap, GetMutChecked token, MutView or '
+               'MutableSpan passed to a call; no Change pass of it; read flow-insensitively, so loop back edges '
+               'count); otherwise the read is unresolved and fails closed (BorrowRecovery.parameterElementsWritten '
+               'in recoverPayloadRead, over BP-R211\'s derivedWriteSites). All five pins are SEM351 in Copy, located '
+               'as on base 97be3c294 (13:40, 14:29, 14:29, 14:65, 14:40); the FR-04 valid twins stay 42.')
+adjudicate(R252, 'REPAIR', R252_REASON, [], ['contract-repair-review-pending'], owner=TRIGGER,
+           partition='programme-owned', refs=R252_REFS)
+
+# BP-R254 (2026-10-21, Weave dogfood; FINAL-INT bisect to the CRS1 merge 39704c52e): CRS1's RetentionHolders took
+# every argument of a non-concrete type application with no definition as a symbolic type, builtin Copy scalars and
+# fixed arrays included, so a generic member storing a u8 into its Change input inferred a retention of the u8 (SEM356
+# at the conformance). MirSummaryScheduler.symbolicTypes now excludes them (plain data; a fixed array holds what its
+# element holds).
+R254 = 'false-rejection/bp-r254-generic-member-scalar-retention-SEM356'
+R254_REFS = [RM_ + 'bp-r254-generic-member-stores-scalar.buk', RM_ + 'bp-r254-generic-member-stores-span-valid.buk']
+R254_TWINS = [{'caseId': FM_ + 'bp-r254-generic-member-stores-span-scratch.buk', 'mechanism': TRIGGER,
+               'distinction': 'the stored value is a Span of a scratch-backed buffer: the stated retention keeps it '
+                              'past the block (SEM202, SEM329 at the block)', 'reviewed': False}]
+if R254 not in rows:
+    row = {
+        'id': R254, 'sourceKey': R254,
+        'sourceRecord': {'sourceKey': R254, 'sourcePath': RECORD,
+                         'historicalDescription': "Weave dogfood false rejection (FINAL-INT bisect to 39704c52e, the "
+                                                  "CRS1 merge): a generic Frontier[T, P] member Push(change frontier, "
+                                                  "value: u8) storing the u8 into frontier.Items[i].Value was SEM356 "
+                                                  "'retains frontier, value beyond the retention permitted'; main "
+                                                  "and 01150ae4b build it.",
+                         'historicalTree': None, 'historicalDiagnosticIds': ['SEM356']},
+        'censusKind': 'false-rejection', 'rowKind': 'production',
+        'caseRefs': [], 'historicalPins': [], 'contractArgument': None, 'unsafeTwinRefs': [],
+        'partition': 'programme-owned', 'owner': TRIGGER,
+        'mechanism': {'verdict': 'REPAIR', 'reason': 'BP-R254.', 'trigger': 'BP-R254', 'stdImpact': 'none'},
+        'status': 'open', 'openGaps': ['contract-repair-review-pending'], 'observations': [], 'shrinkage': None,
+        'sourceInspection': {'tree': None, 'kind': 'source-inspection', 'actualExecution': None,
+                             'baseCommit': git('rev-parse', base).strip(), 'sourceChanges': True,
+                             'baseTree': git('rev-parse', base + '^{tree}').strip()},
+        'applicability': {'state': 'pending', 'candidateKind': 'false-rejection', 'censusRefs': [R254],
+                          'reason': 'Repaired on this branch (BP-R254); pending member review.',
+                          'reviewEvidence': None},
+        'historicalObservations': []}
+    census['rows'].append(row)
+    rows[R254] = row
+    report.append('added row ' + R254)
+adjudicate(R254, 'REPAIR',
+           'REPAIR (BP-R254): a builtin Copy scalar (or a fixed array) argument of a non-concrete type application is '
+           'no symbolic type, so CRS1/v11 retention inference (RetentionHolders, MirSummaryScheduler.symbolicTypes) '
+           'never names a stored u8; a stored value that can carry a borrow keeps its retention (the Span twin). '
+           'The w1 probe runs 42 natively and in an oracle build; grants -Manifest dogfood/Weave/buk.toml passes.',
+           [RM_ + 'bp-r254-generic-member-stores-scalar.buk'], ['contract-repair-review-pending'], owner=TRIGGER,
+           partition='programme-owned', refs=R254_REFS, twins=R254_TWINS)
 
 # A twin's mechanism names its row's owner (the ledger's twin rule); the owners above changed.
 # A renamed row's source record keeps its historical description under the new key (source identity).

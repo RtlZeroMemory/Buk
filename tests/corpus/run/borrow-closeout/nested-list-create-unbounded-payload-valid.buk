@@ -1,0 +1,24 @@
+// CLOSEOUT-A valid twin of fail/borrow-closeout/nested-list-create-without-discharge: a template creates
+// List[List[T]] without a discharge for an unbounded T, whose arguments carry no obligation.
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+module Main;
+func Nest[T](in storage: Allocator): List[List[T]] fails AllocError
+{
+    return try List[List[T]].Create(1);
+}
+func Count(take outer: List[List[i32]]): i32
+{
+    var total = 0;
+    for inner in outer.AsSpan() { total = total + (match inner.AsSpan().GetChecked(0) { .None => 0, .Some(e) => e, }); }
+    return total;
+}
+export func Main(in storage: Allocator): i32
+{
+    var inner = List[i32].Create(1) catch { _ => trap, };
+    inner.AddReserved(42);
+    var outer = Nest[i32]() catch { _ => trap, };
+    outer.AddReserved(take inner);
+    return Count(take outer);
+}

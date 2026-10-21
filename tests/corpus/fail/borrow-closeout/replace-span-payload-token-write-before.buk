@@ -1,8 +1,8 @@
 // corpus: fail
 // deps: Std.Kernel, Std.Memory
-// expect-error: SEM358 @ 13:5
+// expect-error: SEM351 @ 13:5
 // BP-R231 fail twin: spare is written into `from`'s element through a token derived from `from` before the
-// Replace; the moved-out element may be spare, which the stated contract omits.
+// Replace; the moved-out element may be spare, which the stated contract omits. SEM358 -> SEM351 under BP-R252 (BP-R255, diagnostic only).
 module Main;
 func Head(s: Span[u32]): u32 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
 func Swap(change from: List[Span[u32]], take spare: Span[u32]): Option[Span[u32]] [backed_by(from, spare), backed_by(result, from)]

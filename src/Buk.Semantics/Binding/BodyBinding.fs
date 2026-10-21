@@ -1685,31 +1685,48 @@ module internal BodyBinding =
             let inMustDropScope =
                 DeclarationCompletion.mustDropScope declarationState header.Constraints
 
-            let requiresOwnedDisposition includeStorage typeId =
+            // Every List carries a discharge policy (a generic payload is never default-noop),
+            // so reclaiming a List of a MustDrop-scope payload discharges each remaining item at
+            // instantiation, as `Iterator.Collect`'s list on a failure edge (BF-G3, ruling A).
+            // The permission covers the List value itself (the queried root), exactly as MIR's
+            // registered-cleanup rule exempts only a storage-owner root: a List reached as a
+            // member (a field of `Bag[I.Item]`, a tuple element) or stored as another
+            // container's payload carries its payload's obligation, so the template gets the
+            // concrete twin's diagnostic (SEM166, SEM227) rather than an instance internal error.
+            let ownedDispositionQuery includeStorage policyDischargedRoot typeId =
                 OwnershipObligations.requiresCleanup
                     UnknownHasNoCleanup
                     (OwnershipObligations.isCopyScalar builtins)
-                    (fun typeId ->
-                        match bodyTryFixedArray typeId with
-                        | _ when inMustDropScope typeId -> Some OwnershipObligations.mustDropParameterShape
+                    (fun reached ->
+                        match bodyTryFixedArray reached with
+                        | _ when inMustDropScope reached -> Some OwnershipObligations.mustDropParameterShape
                         | Some array ->
                             Some(OwnershipObligations.fixedArrayCleanupShape array.Length array.ElementTypeId)
                         | None ->
-                            tryDefinition typeId
+                            tryDefinition reached
                             |> Option.map (fun definition ->
                                 match definition.Kind with
-                                // Every List carries a discharge policy (a generic payload is
-                                // never default-noop), so reclaiming a List of a MustDrop-scope
-                                // payload discharges each remaining item at instantiation, as
-                                // `Iterator.Collect`'s list on a failure edge (BF-G3, ruling A).
-                                | ListType payload when not includeStorage && inMustDropScope payload ->
+                                | ListType payload when
+                                    policyDischargedRoot
+                                    && reached = typeId
+                                    && not includeStorage
+                                    && inMustDropScope payload
+                                    ->
                                     OwnershipObligations.policyDischargedShape
                                 | _ when includeStorage ->
                                     OwnershipObligations.semanticOwnedDispositionShape definition
                                 | _ -> OwnershipObligations.semanticCleanupShape definition))
                     typeId
 
+            let requiresOwnedDisposition includeStorage typeId =
+                ownedDispositionQuery includeStorage true typeId
+
             let isMustDrop typeId = requiresOwnedDisposition false typeId
+
+            // A container payload is stored, never the queried List local: it needs a
+            // discharge exactly when it carries a cleanup obligation, with no policy permission.
+            let payloadRequiresDischarge typeId =
+                ownedDispositionQuery false false typeId
 
             // An old value may be overwritten in place when nothing reachable through its
             // owned storage needs a disposition or is a reference count, erased owner or
@@ -4759,6 +4776,27 @@ module internal BodyBinding =
                                         |> Option.defaultValue (Ok value)
                                     | _ -> Ok value)
                                 |> Result.bind (fun value ->
+                                    // A Copy element of an indexed array place is lent as that
+                                    // place, as the in-place form and a non-indexed field are.
+                                    let value =
+                                        match mode with
+                                        | Look ->
+                                            PlaceBinding.lookElementPlace
+                                                isCopy
+                                                (fun typeId ->
+                                                    isCopy typeId
+                                                    && ((bodyTryFixedArray typeId).IsSome
+                                                        || (match tryDefinition typeId |> Option.map _.Kind with
+                                                            | Some(StructType | ViewStructType | UnionType | TupleType _) ->
+                                                                true
+                                                            | _ -> false)))
+                                                (bodyTryFixedArray >> Option.isSome)
+                                                (bodyRequestBuiltinApplication BuiltinView)
+                                                value
+                                            |> Option.defaultValue value
+                                        | Change
+                                        | Take -> value
+
                                     let value =
                                         match mode, tryDefinition value.Type with
                                         | Look, Some { Kind = ViewType payload } when payload = expectedArgumentType ->
@@ -6432,7 +6470,7 @@ module internal BodyBinding =
 
                 let bindDischarge owner payloadType arguments =
                     match arguments with
-                    | [] when not (isMustDrop payloadType) ->
+                    | [] when not (payloadRequiresDischarge payloadType) ->
                         Ok
                             { Kind = BoundUnsignedConstant 0UL
                               Type = builtins.USize

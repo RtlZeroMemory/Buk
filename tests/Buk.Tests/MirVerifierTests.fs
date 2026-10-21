@@ -8139,3 +8139,116 @@ export func Main(): i32 { return GetDisjointMut() catch { _ => 0, }; }"""
         )
 
         Assert.Equal(1, relabelled)
+
+    // rev-final-s3 F5: the parameter-role seal in its other cells. An Ordinary parameter relabelled
+    // StorageDestination, and a template's allocator parameter relabelled Ordinary, are MIR063 at
+    // SemanticGeneric; an application's allocator parameter relabelled Ordinary after
+    // instantiation is MIR063 at Instantiated (the seal is extended by
+    // MirAuthority.afterInstantiation). Each forge relabels exactly one parameter, and the unforged
+    // bodies are admitted at both stages.
+    [<Fact; Trait("Category", "MIR")>]
+    member _.``a parameter role relabelled in either direction, in a template or an application, is refused by the authority seal``
+        ()
+        =
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let generic =
+            Helpers.parse
+                "module Main; func Inspect(n: i32, in storage: Allocator): i32 { return n; } func Choose[T](marker: T, in storage: Allocator): i32 { return 41; } export func Main(in storage: Allocator): i32 { return Inspect(1, in: storage) + Choose[bool](true, in: storage); }"
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+            |> Helpers.lowerHir
+            |> Hir.verify builtins
+            |> Helpers.get
+            |> Pipeline.lower builtins
+
+        // Relabels the parameters `selected` picks to `role` and counts them.
+        let relabel (selected: MirFunction -> MirParameter -> bool) role (functions: MirFunction list) =
+            let mutable count = 0
+
+            let forged =
+                functions
+                |> List.map (fun function' ->
+                    { function' with
+                        Parameters =
+                            function'.Parameters
+                            |> List.map (fun parameter ->
+                                if selected function' parameter then
+                                    count <- count + 1
+                                    { parameter with Role = role }
+                                else
+                                    parameter) })
+
+            forged, count
+
+        let mutable relabelled = []
+
+        let allocator _ (parameter: MirParameter) =
+            parameter.Type = builtins.Allocator && parameter.Role = StorageDestination
+
+        // Inspect's `n` is the one Ordinary i32 parameter outside Main.
+        let reverse (body: UncheckedMir) =
+            let forged, count =
+                relabel
+                    (fun function' parameter ->
+                        Some function'.FunctionId <> body.MainFunctionId
+                        && parameter.Type = builtins.I32
+                        && parameter.Role = Ordinary)
+                    StorageDestination
+                    body.Functions
+
+            relabelled <- ("reverse", count) :: relabelled
+            { body with Functions = forged }
+
+        let template (body: UncheckedMir) =
+            let forged, count =
+                relabel allocator Ordinary (body.FunctionTemplates |> List.map _.Function)
+
+            relabelled <- ("template", count) :: relabelled
+
+            { body with
+                FunctionTemplates =
+                    List.map2
+                        (fun template function' -> { template with Function = function' })
+                        body.FunctionTemplates
+                        forged }
+
+        // Choose[bool] is the one function with a bool parameter after instantiation.
+        let application (body: UncheckedMir) =
+            let forged, count =
+                relabel
+                    (fun function' parameter ->
+                        function'.Parameters
+                        |> List.exists (fun candidate -> candidate.Type = builtins.Bool)
+                        && allocator function' parameter)
+                    Ordinary
+                    body.Functions
+
+            relabelled <- ("application", count) :: relabelled
+            { body with Functions = forged }
+
+        Assert.Equal(Ok(), Pipeline.tryAdmitSemanticGenericUnchecked id generic)
+
+        Assert.Equal(
+            Error "MIR063 boundary event effect authority mismatch",
+            Pipeline.tryAdmitSemanticGenericUnchecked reverse generic
+        )
+
+        Assert.Equal(
+            Error "MIR063 boundary event effect authority mismatch",
+            Pipeline.tryAdmitSemanticGenericUnchecked template generic
+        )
+
+        let instantiated = generic |> Pipeline.instantiate |> Helpers.get
+
+        Assert.Equal(Ok(), Pipeline.tryAdmitInstantiatedUnchecked id instantiated |> Result.map ignore)
+
+        Assert.Equal(
+            Error "MIR063 boundary event effect authority mismatch",
+            Pipeline.tryAdmitInstantiatedUnchecked application instantiated
+            |> Result.map ignore
+        )
+
+        Assert.Equal<(string * int) list>([ "reverse", 1; "template", 1; "application", 1 ], List.rev relabelled)

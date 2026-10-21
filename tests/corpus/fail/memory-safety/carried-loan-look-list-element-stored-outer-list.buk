@@ -1,0 +1,25 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 16:5
+// FR-04 unsafe twin: l, holding the copied view of a, is moved into an outer list that outlives a (SEM202 at a's scope end).
+// Valid twin: run/memory-safety/carried-loan-look-list-element-stored-outer-list-valid.
+module Main;
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func First(s: Span[u8]): i32 { return i32.From(Head(s)); }
+func Copy(change l: List[Span[u8]], src: List[Span[u8]])
+{
+    for x in src.AsSpan() { l.AddReserved(x); }
+}
+export func Main(in storage: Allocator): i32
+{
+    var outer = List[List[Span[u8]]].Create(1) catch { _ => trap, };
+    {
+        var a: [u8; 4] = [42; 4];
+        var m = List[Span[u8]].Create(1) catch { _ => trap, };
+        m.AddReserved(a.AsSpan());
+        var l = List[Span[u8]].Create(1) catch { _ => trap, };
+        Copy(change l, m);
+        outer.AddReserved(take l);
+    }
+    return match outer.AsSpan().GetChecked(0) { .None => 9, .Some(l) => match l.AsSpan().GetChecked(0) { .None => 8, .Some(s) => First(s), }, };
+}

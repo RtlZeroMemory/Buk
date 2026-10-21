@@ -2462,13 +2462,16 @@ module internal BorrowIssue =
     // Whether a call result path holds no view (v11): its type cannot carry one. A callable
     // is excluded too (rev-residuals-1 P3-2): its environment may hold views, which only a
     // borrow relation describes, so it keeps the conservative reading.
-    let private holdsNoView (context: LoanIssueContext) targetType (target: BoundaryPlace) =
+    let private targetTypeAt (context: LoanIssueContext) targetType (target: BoundaryPlace) =
         let typeDefinitions = context.Origins.Boundary.Calls.Definitions
 
         targetType
         |> Option.bind (fun targetType ->
             appendProjections typeDefinitions targetType target.Path []
             |> Option.bind (typeAtPlace typeDefinitions context.Origins.Boundary.FixedArrays targetType))
+
+    let private holdsNoView (context: LoanIssueContext) targetType (target: BoundaryPlace) =
+        targetTypeAt context targetType target
         |> Option.exists (fun typeId ->
             not (canCarryView context.Recovery typeId)
             && not (context.Recovery.CallableTypes.Contains typeId))
@@ -2482,9 +2485,24 @@ module internal BorrowIssue =
     // check authenticates as a loan of that parameter, and the carried backing of each local
     // allocation-backed owner it recovers to. A source whose backing does not recover to
     // these and issued call results keeps its place loan (None).
-    let private resultSourceBacking (context: LoanIssueContext) pointId (argument: MirValue) (source: Place) =
+    let private resultSourceBacking
+        (context: LoanIssueContext)
+        pointId
+        tokenFreeResult
+        (argument: MirValue)
+        (source: Place)
+        =
         let recovery = context.Recovery
         let typeDefinitions = context.Origins.Boundary.Calls.Definitions
+
+        let viewOfLoanFreeElements typeId =
+            match Map.tryFind typeId typeDefinitions |> Option.map _.Kind with
+            | Some(MirView element)
+            | Some(MirMutView element)
+            | Some(MirSpan element)
+            | Some(MirMutableSpan element) -> not (canCarryLoan recovery Set.empty element)
+            | _ -> false
+
         let parameters = recovery.Function.Parameters |> List.map _.LocalId |> Set.ofList
 
         let takeParameters =
@@ -2529,6 +2547,12 @@ module internal BorrowIssue =
                             Some(BackingLocal { leaf with Projections = [] } :: places)
                         | _ when (resolvedCall context.Origins value).IsSome -> Some places
                         | _ when not (canCarryLoan recovery Set.empty value.Type) -> Some places
+                        // A view the source holds whose elements carry no loan, for a result
+                        // that holds no write token either (a zero-length token array holds no
+                        // view yet is one): it keeps nothing of what that view borrows (CRS1's
+                        // narrowing, BP-R245). A view of loan-carrying
+                        // elements (a claim's backing the result may share) keeps the place loan.
+                        | _ when tokenFreeResult && viewOfLoanFreeElements value.Type -> Some places
                         | _ -> None))
                 (Some [])
             |> Option.map List.distinct
@@ -2554,14 +2578,56 @@ module internal BorrowIssue =
             && holdsNoView context targetType target
         then
             BoundarySignature.item signature.HasReceiver sourceBoundary arguments
-            |> Option.bind (fun argument -> resultSourceBacking context pointId argument source)
+            |> Option.bind (fun argument ->
+                let tokenFreeResult =
+                    targetTypeAt context targetType target
+                    |> Option.exists (holdsWriteToken context.Origins >> not)
+
+                resultSourceBacking context pointId tokenFreeResult argument source)
         else
             None
 
-    // Every issue a carrier of `source` holds is held by `carrier` too.
-    let private retainSourceBacking (state: BorrowCollectedLoans) (source: Place) carrier =
-        for _, carriers in state.Issues |> Seq.toList do
-            if carriers |> Seq.exists (carries source) && not (carriers.Contains carrier) then
+    // Every backing a carrier of `source` holds is held by `carrier` too: a result that holds
+    // no view keeps the backing the source carries (CRS1's required narrowing, BP-R245), never
+    // a view loan the source holds of a place that holds nothing backed (a shared or exclusive
+    // loan of plain data). A view loan of a place that can hold a loan, a claim or a callable
+    // stays: the result may share what that place keeps (a captured claim's scratch backing).
+    let private retainSourceBacking (context: LoanIssueContext) (source: Place) carrier =
+        let state = context.State
+        let recovery = context.Recovery
+        let typeDefinitions = context.Origins.Boundary.Calls.Definitions
+
+        let plainData (place: Place) =
+            Map.tryFind place.Root state.LocalTypes
+            |> Option.bind (fun rootType ->
+                typeAtPlace typeDefinitions context.Origins.Boundary.FixedArrays rootType place.Projections)
+            |> Option.exists (fun typeId ->
+                not (canCarryLoan recovery Set.empty typeId)
+                && not (recovery.AllocationBackedTypes.Contains typeId)
+                && not (recovery.CallableTypes.Contains typeId))
+
+        let backing (issue: LoanIssue) =
+            state.AllocationBackingLoans.Contains issue.Loan
+            || (match issue.Kind with
+                | SharedLoan
+                | ExclusiveLoan -> not (plainData issue.Place)
+                | BackingLoan
+                | InvalidationLoan
+                | NextChangeRetentionLoan
+                | ResetInvalidationLoan
+                | ResetRetentionLoan
+                | GenerationBoundLoan
+                | RewindInvalidationLoan
+                | RewindRetentionLoan
+                | ReleaseInvalidationLoan
+                | ReleaseRetentionLoan -> true)
+
+        for issue, carriers in state.Issues |> Seq.toList do
+            if
+                backing issue
+                && carriers |> Seq.exists (carries source)
+                && not (carriers.Contains carrier)
+            then
                 carriers.Add carrier
 
     // A v11 result's backing (resultSourceBacking): the source's carried loans, a backing
@@ -2574,12 +2640,12 @@ module internal BorrowIssue =
                 parameter.LocalId = leaf.Root
                 && parameter.Type = context.Recovery.Builtins.Allocator)
 
-        retainSourceBacking context.State source carrier
+        retainSourceBacking context source carrier
 
         for leaf in leaves do
             match leaf with
             | BackingParameter leaf -> issueAs (isAllocator leaf) leaf carrier
-            | BackingLocal leaf -> retainSourceBacking context.State leaf carrier
+            | BackingLocal leaf -> retainSourceBacking context leaf carrier
 
     let private issueCallResultLoans
         (context: LoanIssueContext)

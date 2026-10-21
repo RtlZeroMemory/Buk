@@ -1057,7 +1057,10 @@ module internal BorrowExports =
     let private backedByLocal (context: ExportContext) graph at (source: MirValue) : LocalId option option =
         let work = ref 0
         let function' = context.Recovery.Function
-        let elementAddresses = elementAddressLocals context.Origins.Blocks function'
+
+        let elementAddresses =
+            elementAddressLocals context.Origins.Boundary.Calls.Definitions context.Origins.Blocks function'
+
         scanLocalBacking context graph at work elementAddresses Set.empty source
 
     // The SEM351 witness of a borrowed value that leaves by `destination`: the root of its first
@@ -1228,7 +1231,9 @@ module internal BorrowExports =
     // Failure has no result-relation slot. Recover the actual backing
     // at this exit as well as imported loan carriers: packing an entry
     // view into an error must not erase its call-only lifetime.
-    let private authenticateFailure (context: ExportContext) graph (block: MirBlock) (value: MirValue) =
+    // `inputsReported`: the stated ceiling already reported this exit (SEM358, BP-R245 F4), so
+    // only a payload backed by this function's own frame is reported here (SEM351).
+    let private authenticateFailure (context: ExportContext) graph (block: MirBlock) (value: MirValue) inputsReported =
         let origins = context.Origins
         let recovery = context.Recovery
         let function' = recovery.Function
@@ -1269,7 +1274,10 @@ module internal BorrowExports =
 
         let escape = backedByLocal context graph at value
 
-        if escape.IsSome || retainsBacking || carriesImportedLoan value then
+        if
+            escape.IsSome
+            || not inputsReported && (retainsBacking || carriesImportedLoan value)
+        then
             RecoveryProblem.setRule
                 recoveryProblem
                 { violation
@@ -1340,7 +1348,7 @@ module internal BorrowExports =
     // result contract is over each return (verifyResultContract): the facts the payload
     // reaches at that exit, read by the same inference, must be listed, or the exit is the
     // source program's violation (SEM358 at the `fail`). An exit inference cannot describe
-    // is not covered (fail closed).
+    // is not covered (fail closed). Returns whether it reported this exit.
     let private verifyStatedFailureExit (context: ExportContext) (block: MirBlock) =
         if context.ContractState = Some Explicit then
             let recovery = context.Recovery
@@ -1398,6 +1406,10 @@ module internal BorrowExports =
                         (Some(block.Id, block.Instructions.Length)))
                     "MIR062 a fail exit lies outside its function's stated failure relation"
 
+            not covered
+        else
+            false
+
     let private authenticateExits (context: ExportContext) =
         let recovery = context.Recovery
         let function' = recovery.Function
@@ -1418,19 +1430,23 @@ module internal BorrowExports =
             | Some(MirReturn _) when irreducible -> ()
             | Some(MirReturn value) -> authenticateReturn context graph block value
             | Some(MirFail value) when canCarryBorrow Set.empty value.Type ->
-                // Decision FR1: a stated contract is a ceiling over every fail exit, an empty
-                // stated failure set being the owned-payload ceiling (BP-R228). A body with
-                // failure facts authenticates each fail exit against them exactly as a return
-                // against its result facts, the failure payload standing for the result; an
-                // inferred contract without failure facts keeps every borrowed failure value
-                // fail-closed.
+                // Decision FR1: both checks run at every fail exit, whatever the contract
+                // state (BP-R233). A stated contract is a ceiling over the payload's parameter
+                // sources, an empty stated failure set being the owned-payload ceiling
+                // (BP-R228, verifyStatedFailureExit). The frame check runs as for a return: a
+                // body with failure facts authenticates each fail exit against them exactly as
+                // a return against its result facts (authenticateReturn, the failure payload
+                // standing for the result); one without them keeps every borrowed failure
+                // value backed by its own frame or an input fail-closed (authenticateFailure).
                 let failure = RelationDescriptor.failure function'.Relations
 
-                verifyStatedFailureExit context block
+                // A payload from an input outside the ceiling is that ceiling's violation
+                // (SEM358, FAIL-EXIT1); the frame check then reports only a payload of this
+                // frame or its temporaries (SEM351).
+                let outsideCeiling = verifyStatedFailureExit context block
 
                 if (RelationDescriptor.relations failure).IsEmpty then
-                    if context.ContractState <> Some Explicit then
-                        authenticateFailure context graph block value
+                    authenticateFailure context graph block value outsideCeiling
                 else
                     let failureContext =
                         { context with
