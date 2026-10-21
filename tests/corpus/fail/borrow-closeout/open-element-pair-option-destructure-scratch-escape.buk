@@ -1,0 +1,87 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM351 @ 75:9
+// BP-R236f (CLOSEOUT-B): a template that matches the payload of a Take Option[T] parameter (.Some(item))
+// into a pair result beside an unrelated List[u8] names the pattern-bound item's origin, the parameter's
+// place path; Make's return of a scratch-backed claim is located. It was accepted wrong code (oracle 125).
+// Valid twin: run/borrow-closeout/open-element-pair-option-destructure-storage.
+module Main;
+import Std.Kernel.{Discharge, Iterator};
+
+struct State { Value: i32; }
+
+@must_drop struct Resource
+{
+    State: Shared[State];
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap]
+    {
+        self.State.Release();
+        return;
+    }
+}
+
+enum ResourcePolicy { Active }
+conform ResourcePolicy to Discharge[Resource]
+{
+    func Discharge(take value: Resource) [noalloc, no_panic, no_trap]
+    {
+        value.Close();
+        return;
+    }
+}
+
+struct Resources
+{
+    Remaining: i32;
+    State: Shared[State];
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap]
+    {
+        self.State.Release();
+        return;
+    }
+
+    func Create(take state: Shared[State]): Resources
+    {
+        return Resources { Remaining: 2, State: take state };
+    }
+
+    func Next(change self): Option[Resource]
+    {
+        if self.Remaining <= 0 { return .None; }
+        self.Remaining = self.Remaining - 1;
+        return .Some(Resource { State: self.State.Retain() });
+    }
+}
+conform Resources to Iterator;
+
+@must_drop struct Pair[T] { Item: T; Buf: List[u8]; }
+func G[T](take o: Option[T], take buf: List[u8]): Pair[T]
+    requires T: MustDrop
+{
+    return match o
+    {
+        .None => panic,
+        .Some(item) => Pair[T] { Item: take item, Buf: take buf },
+    };
+}
+
+func Make(in storage: Allocator): Pair[Resource] fails AllocError
+{
+    scratch 256 as temp
+    {
+        use state = try Shared[State].Create(State { Value: 40 }, in: temp);
+        var buf = try List[u8].Create(1);
+        buf.AddReserved(2);
+        return G[Resource](take Option[Resource].Some(Resource { State: state.Retain() }), take buf);
+    }
+}
+
+func Run(in storage: Allocator): i32 fails AllocError
+{
+    return match (try await Make()) { Pair { Item: item, Buf: buf } => { use it = take item; it.State.Get().Value + i32.Truncate(buf.Count()) + 1 }, };
+}
+
+export func Main(in storage: Allocator): i32
+{
+    return await Run() catch { _ => 0, };
+}

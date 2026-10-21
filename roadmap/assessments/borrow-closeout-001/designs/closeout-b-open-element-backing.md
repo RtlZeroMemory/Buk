@@ -78,6 +78,13 @@ Its re-pin waits for located fail twins of spare reaching `from` first (AddReser
 - BP-R251a (CRS1 enforcement): a stored value that carries a Shared/Exclusive loan of a Change input
   is not admitted as that input's backing (`BorrowForwarding.lendsStorage`): lending items collected
   into a Change list are SEM351 at the instance store, as on main.
+- BP-R236f (pattern-bound origins): with the gate on, a value whose type holds an open type at any
+  depth carries what an application substitutes there (`openSource` = gate and `holdsOpen`), so a
+  `Holder[T]` or `Option[T]` parameter's field or payload keeps the parameter's place path. The store
+  recovery follows only catalog-carrying types and omitted the open part of a stored aggregate (the
+  point reading of `Pair[T] { Item: inner, Buf: buf }` named only `Buf`): a stored value's open-typed
+  parts are read from the historical reading (`Item <- h.Inner`, `Item <- o.Some`, Take), and an
+  unreadable one leaves the exit Deferred. Main accepted these escapes (oracle 125).
 
 ## Evidence
 Corpus `borrow-closeout/open-element-*`, `stored-only-backing-*`, `map-collect-*`; census via closeout-b-census.py.
