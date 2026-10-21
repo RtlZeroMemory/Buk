@@ -30739,8 +30739,8 @@
       "kind": "file",
       "path": "tests/corpus/fail/memory-safety/carried-loan-look-list-element-stored-mutable-view-after.buk",
       "variant": "retained",
-      "inputSha256": "f6a1fd56ef72cdb385c5f6cdf6ddcab19bc03e6c3f8d7cf05220ab4391d30427",
-      "sourceSha256": "cea23ee5ddb0d1f2d30767988d731a17d19b86dc94b377d7688a97c4edae7625",
+      "inputSha256": "2fa8b0bd11bc6d35cac9b3caee0775d94efa9f1ef9d064a9970528e4ff1a9c9c",
+      "sourceSha256": "a8376489a8bc2b2d1b93ad21e5341ac0133db2f16b530390a38206958497c2e6",
       "header": {
         "stage": null,
         "deps": [
