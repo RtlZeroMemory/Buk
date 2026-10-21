@@ -1,0 +1,12 @@
+module Lib;
+
+// The stated failure source t is not what the body fails with (s): the library must not publish it.
+export func Look(s: Span[u8], t: Span[u8]): i32 fails Span[u8] [borrows(failure, t), backed_by(failure, t)]
+{
+    fail s;
+}
+
+export func First(s: Span[u8]): u8
+{
+    return match s.GetChecked(0) { .None => 9, .Some(v) => v, };
+}
