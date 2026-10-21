@@ -167,7 +167,7 @@
     },
     {
       "path": "tests/Buk.Tests/BorrowRelationNativeTests.fs",
-      "sha256": "5659907fab5a35d2cc51ace7f48945d21abf0e0723bc97c74a311f3998c859a0"
+      "sha256": "0c5b5a185fac9807aafe22a5ff0bb6576ee10d5db49c44e8f8077dd49d6c7ccd"
     },
     {
       "path": "tests/Buk.Tests/GeneratedNameTests.fs",
@@ -3182,8 +3182,8 @@
       "kind": "test-method",
       "path": "tests/Buk.Tests/BorrowRelationNativeTests.fs",
       "variant": "concrete view exchange returns old backing separately from incoming retention (mutateOld=false)",
-      "inputSha256": "5659907fab5a35d2cc51ace7f48945d21abf0e0723bc97c74a311f3998c859a0",
-      "sourceSha256": "5659907fab5a35d2cc51ace7f48945d21abf0e0723bc97c74a311f3998c859a0",
+      "inputSha256": "0c5b5a185fac9807aafe22a5ff0bb6576ee10d5db49c44e8f8077dd49d6c7ccd",
+      "sourceSha256": "0c5b5a185fac9807aafe22a5ff0bb6576ee10d5db49c44e8f8077dd49d6c7ccd",
       "header": null,
       "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~BorrowRelationNativeTests.concrete view exchange returns old backing separately from incoming retention\"",
       "route": "native",
@@ -69234,7 +69234,7 @@
       "owner": "BORROW-CORE-001 EXITS",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "The allocation-backing recovery of a moved-out element followed the container load into its reaching definitions and call retentions only; a write through a derived token is no store of the container local. Repair (BorrowRecovery.recoverDerivedWrites, from recoverLoadedLocal): the backing recovery of a local joins, once per local on the whole carrier (BP-R225: finite by construction), the incoming value of each payload write and of each store of any field path through a local that may hold a token, and the other inputs of each call (read by its form, resolved or not) or closure given a token; only a direct token whose element storage resolves to another place is excluded.",
+        "reason": "The allocation-backing recovery of a moved-out element followed the container load into its reaching definitions and call retentions only; a write through a derived token is no store of the container local. Repair (BorrowRecovery.recoverDerivedWrites, from recoverLoadedLocal): the backing recovery of a local joins, once per local and query on the whole carrier (BP-R225: keyed by local, so no growing prefix restarts it; BP-R238: one join per query shared by its nested walks, an outermost pass fixed point that only grows, its body scan once per body and local in it, the query work count ending in the located capacity refusal), the incoming value of each payload write and of each store of any field path through a local that may hold a token, and the other inputs of each call (read by its form, resolved or not) or closure given a token; only a direct token whose element storage resolves to another place is excluded.",
         "trigger": "BORROW-CORE-001 EXITS (BP-R160)",
         "stdImpact": "none"
       },

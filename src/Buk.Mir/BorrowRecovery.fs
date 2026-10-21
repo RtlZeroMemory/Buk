@@ -584,7 +584,6 @@ module internal BorrowRecovery =
           Function = function'
           Graphs = graphs
           ReachingStores = Dictionary()
-          DerivedWriteInputs = Dictionary(HashIdentity.Structural)
           BorrowTypes = catalog.RelationTypes
           AllocationBackedTypes = catalog.AllocationBackedTypes
           CallableTypes = catalog.CallableTypes
@@ -1416,6 +1415,10 @@ module internal BorrowRecovery =
              >
           Computing:
               Dictionary<FunctionId * LocalId * (MirValue * PlaceProjection list * PlaceProjection list) option, bool>
+          // The body scan of each (body, local), at most once per query.
+          Inputs: Dictionary<FunctionId * LocalId, (PointId * MirValue) list>
+          // How many recoveries of the query are running, one inside another.
+          mutable Depth: int
           mutable Pass: int
           mutable Grew: bool }
 
@@ -2149,6 +2152,25 @@ module internal BorrowRecovery =
             acyclicShapes.AddOrUpdate(graph.Shape, box acyclic)
             acyclic
 
+    // The query's one work count (every nested walk of a recovery charges it, BP-R238) and its
+    // nesting depth (a coarse transfer's source and a derived-write join each nest one recovery)
+    // end in the request's capacity outcome located at the function, as the relation solve's
+    // budget does (BorrowSolve.solveMetered, T2.6): a user-visible located refusal,
+    // deterministic in the job count, never an internal error or a stack overflow.
+    let private exceedRecovery (facts: BorrowRecoveryFacts) limit maximum (observed: int) : 'T =
+        QueryWork.raiseCapacity
+            { Key = "borrow-recovery"
+              Limit = limit
+              Maximum = maximum
+              Observed = int64 observed
+              Location =
+                Some
+                    { Function = FunctionKeys.text facts.Function.StableKey
+                      SourceOffset = MirDiagnosticOrder.functionStart facts.Problem.Order } }
+
+    let private exceedRecoveryWork facts observed =
+        exceedRecovery facts "mir-work" QueryLimits.defaults.MaxMirWork observed
+
     let rec private recoverValues
         (context: BorrowRecoveryFacts)
         allocationBackingOnly
@@ -2165,6 +2187,8 @@ module internal BorrowRecovery =
             (HashSet())
             { Joined = Dictionary(HashIdentity.Structural)
               Computing = Dictionary(HashIdentity.Structural)
+              Inputs = Dictionary(HashIdentity.Structural)
+              Depth = 0
               Pass = 0
               Grew = false }
             Set.empty
@@ -2234,7 +2258,18 @@ module internal BorrowRecovery =
     // Takes a recovery's pending steps until none is left or the query's work bound is
     // reached, and returns the origins it found.
     and private runRecovery (recovery: BorrowValueRecovery) =
-        let recoveryProblem = recovery.Facts.Problem
+        let joins = recovery.DerivedJoins
+        joins.Depth <- joins.Depth + 1
+
+        try
+            if joins.Depth > QueryLimits.defaults.MaxDepth then
+                exceedRecovery recovery.Facts "recovery-depth" QueryLimits.defaults.MaxDepth joins.Depth
+
+            runRecoverySteps recovery
+        finally
+            joins.Depth <- joins.Depth - 1
+
+    and private runRecoverySteps (recovery: BorrowValueRecovery) =
         let pending = recovery.Pending
         let work = recovery.Work
         let graph = recovery.Graph
@@ -2258,8 +2293,7 @@ module internal BorrowRecovery =
                 work.Value <- work.Value + 1
 
                 if work.Value > QueryLimits.defaults.MaxMirWork then
-                    RecoveryProblem.set recoveryProblem
-                    <| Some "MIR061 borrow origin recovery exceeds the bounded work limit"
+                    exceedRecoveryWork recovery.Facts work.Value
 
                 // A terminator-produced value read its operands at that terminator, before a
                 // Take there moved them: boundary producers and the allocation backing
@@ -2277,8 +2311,7 @@ module internal BorrowRecovery =
                 recoverValue recovery value (prefix, selection, at, fallback, visiting)
 
         if pending.Count > 0 then
-            RecoveryProblem.set recoveryProblem
-            <| Some "MIR061 borrow origin recovery exceeds the bounded work limit"
+            exceedRecoveryWork recovery.Facts work.Value
 
         recovery.Found |> Seq.toList
 
@@ -2884,7 +2917,8 @@ module internal BorrowRecovery =
     // origins. A nested walk of the join's own inputs that meets the local again receives
     // what the join found so far, and the join is then taken again until such a meeting adds
     // no origin: the origins only grow, within the finite origins of the body, and the
-    // query's one work count bounds every pass (MIR061, fail closed). The key space is the
+    // query's one work count and recovery nesting depth bound every pass (the located capacity
+    // refusal, exceedRecovery). The key space is the
     // body's locals, so no growing carrier prefix can restart it (BP-R225).
     //
     // A view or token local owns no storage: what is written through it lands in its
@@ -2937,7 +2971,8 @@ module internal BorrowRecovery =
                 // The outermost join of the query takes passes until none of its joins grows:
                 // each pass recomputes every join it meets, and a join met while computed
                 // receives the previous pass's origins. The origins only grow, within the body's
-                // finite origins, and the query's one work count bounds every pass (MIR061).
+                // finite origins; the query's one work count and its recovery nesting depth bound
+                // every pass (the located capacity refusal, exceedRecovery).
                 if joins.Computing.Count = 0 then
                     let mutable settled = false
 
@@ -2979,19 +3014,17 @@ module internal BorrowRecovery =
 
     // The body scan of a local's derived-write join: the incoming value of every payload write
     // and every store through a token that may reach the local's storage, and every other input
-    // of each call or closure that receives such a token, each at its point. It reads only the
-    // body and its boundary facts, so it is taken once per body and local, for every query of
-    // the body (BorrowRecoveryFacts.DerivedWriteInputs, BP-R238).
+    // of each call or closure that receives such a token, each at its point: taken once per body
+    // and local in a query, for every pass and nested walk of it (BP-R238).
     and private derivedWriteInputs (recovery: BorrowValueRecovery) local =
-        let context = recovery.Facts
         let graph = recovery.Graph
         let key = graph.FunctionBody.FunctionId, local
 
-        match context.DerivedWriteInputs.TryGetValue key with
+        match recovery.DerivedJoins.Inputs.TryGetValue key with
         | true, inputs -> inputs
         | false, _ ->
             let inputs = scanDerivedWriteInputs recovery local
-            context.DerivedWriteInputs[key] <- inputs
+            recovery.DerivedJoins.Inputs[key] <- inputs
             inputs
 
     and private scanDerivedWriteInputs (recovery: BorrowValueRecovery) local =

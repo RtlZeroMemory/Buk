@@ -1,0 +1,35 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// BP-R238 valid twin of fail/borrow-core/bp-r238-b3-loop-backedge: the written value lives in `storage`.
+module Main;
+struct Pair { A: i32; B: Box[i32]; }
+
+export func Main(in storage: Allocator): i32
+{
+    var keep = List[Pair].Create(1, in: storage) catch { _ => trap, };
+    scratch 256 as temp
+    {
+        var xs = List[Pair].Create(1, in: storage) catch { _ => trap, };
+        xs.AddReserved(Pair { A: 0, B: Box[i32].Create(1, in: storage) catch { _ => trap, } });
+        var ys = List[Pair].Create(1, in: storage) catch { _ => trap, };
+        ys.AddReserved(Pair { A: 0, B: Box[i32].Create(1, in: storage) catch { _ => trap, } });
+        let t = Box[i32].Create(41, in: storage) catch { _ => trap, };
+        var hx = xs.AsMutableSpan();
+        var hy = ys.AsMutableSpan();
+        var a = match hy.GetMutChecked(0) { .Some(x) => x, .None => trap, };
+        var i = 0;
+        while i < 2
+        {
+            if i == 1 { let u = Box[i32].Create(41, in: storage) catch { _ => trap, }; a.B = take u; }
+            a = match hx.GetMutChecked(0) { .Some(x) => x, .None => trap, };
+            i = i + 1;
+        }
+        let b = match hx.GetMutChecked(0) { .Some(x) => x, .None => trap, };
+        let n = Pair { A: 0, B: Box[i32].Create(2, in: storage) catch { _ => trap, } };
+        let tb = b.Replace(take n);
+        keep.AddReserved(take tb);
+    }
+    let s = keep.AsSpan();
+    return s[0].B.Get() + 1;
+}

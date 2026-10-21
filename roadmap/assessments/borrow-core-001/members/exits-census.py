@@ -443,7 +443,9 @@ BP_R160_ROWS = [
      'The allocation-backing recovery of a moved-out element followed the container load into its reaching '
      'definitions and call retentions only; a write through a derived token is no store of the container local. '
      'Repair (BorrowRecovery.recoverDerivedWrites, from recoverLoadedLocal): the backing recovery of a local joins, once '
-     'per local on the whole carrier (BP-R225: finite by construction), the incoming value of each payload write and of '
+     'per local and query on the whole carrier (BP-R225: keyed by local, so no growing prefix restarts it; BP-R238: one '
+     'join per query shared by its nested walks, an outermost pass fixed point that only grows, its body scan once per '
+     'body and local in it, the query work count ending in the located capacity refusal), the incoming value of each payload write and of '
      'each store of any field path through a local that may hold a token, and the other inputs of each call (read by its '
      'form, resolved or not) or closure given a token; only a direct token whose element storage resolves to another '
      'place is excluded.'),

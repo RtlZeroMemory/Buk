@@ -20,6 +20,46 @@ open Xunit
 
 [<Trait("Slice", "borrow")>]
 type BorrowRelationNativeTests() =
+    // Builds a package with the compiler as its own process, bounded in time and in memory (4
+    // GiB) and killed on either bound, so a compile-time regression of the borrow recovery
+    // fails its test instead of exhausting the machine: the exit code, the output and the
+    // elapsed time.
+    static let boundedBuild (root: string) (bound: TimeSpan) =
+        let start =
+            Diagnostics.ProcessStartInfo(
+                Helpers.compilerPath (),
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                WorkingDirectory = root,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true
+            )
+
+        [ "build"; Path.Combine(root, "buk.toml"); "--out"; Path.Combine(root, "out") ]
+        |> List.iter start.ArgumentList.Add
+
+        let clock = Diagnostics.Stopwatch.StartNew()
+        use child = Diagnostics.Process.Start start
+        let stdout = child.StandardOutput.ReadToEndAsync()
+        let stderr = child.StandardError.ReadToEndAsync()
+        let memoryBound = 4L * 1024L * 1024L * 1024L
+        let mutable exceeded = None
+
+        while exceeded.IsNone && not (child.WaitForExit 250) do
+            child.Refresh()
+
+            if clock.Elapsed > bound then
+                exceeded <- Some $"{bound.TotalSeconds} seconds"
+            elif child.PrivateMemorySize64 > memoryBound then
+                exceeded <- Some $"{child.PrivateMemorySize64} bytes"
+
+        match exceeded with
+        | Some limit ->
+            child.Kill true
+            child.WaitForExit()
+            failwithf "the derived-write recovery exceeded %s" limit
+        | None -> child.ExitCode, stdout.Result + stderr.Result, clock.Elapsed
+
     [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Native"); Trait("Category", "Projection")>]
     member _.``artifact-only opaque shared result preserves both sources and mixed producer rejects before publication``
         ()
@@ -4531,9 +4571,9 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }
 
     // BP-R225: a closure that captures a token derived from a list and stores its argument into
     // the element's field made the derived-write join restart under every growing carrier
-    // prefix: the build reached 45 GB before its timeout. The join is keyed by local, so it is
-    // finite by construction. The compiler runs as its own process, bounded in time and memory
-    // and killed on either bound, so a regression fails here instead of exhausting the machine.
+    // prefix: the build reached 45 GB before its timeout. The join is keyed by local, so no
+    // growing prefix restarts it; its repetition per nested recovery is BP-R238's (the scaling
+    // rows below). The compiler runs bounded in time and memory (boundedBuild).
     [<Theory; Trait("Category", "BorrowCore"); Trait("Category", "Native"); Trait("Category", "MemorySafety")>]
     [<InlineData("temp")>]
     [<InlineData("storage")>]
@@ -4554,45 +4594,65 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }
 
         let root = Helpers.tempKernelSourcePackage source
 
-        let start =
-            Diagnostics.ProcessStartInfo(
-                Helpers.compilerPath (),
-                UseShellExecute = false,
-                CreateNoWindow = true,
-                WorkingDirectory = root,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true
-            )
+        let exitCode, output, _ = boundedBuild root (TimeSpan.FromMinutes 2.0)
 
-        [ "build"; Path.Combine(root, "buk.toml"); "--out"; Path.Combine(root, "out") ]
-        |> List.iter start.ArgumentList.Add
+        if written = "temp" then
+            Assert.True((exitCode <> 0), output)
+            Assert.Contains("SEM329", output)
+            Assert.Contains("'temp' goes out of scope here while 'keep'", output)
+        else
+            Assert.True((exitCode = 0), output)
 
-        use child = Diagnostics.Process.Start start
-        let stdout = child.StandardOutput.ReadToEndAsync()
-        let stderr = child.StandardError.ReadToEndAsync()
-        let deadline = DateTime.UtcNow.AddMinutes 2.0
-        let memoryBound = 4L * 1024L * 1024L * 1024L
-        let mutable exceeded = None
+    // BP-R238: the derived-write join was taken once per nested recovery, and every coarse
+    // transfer starts one, so its body scan and walk repeated at every nesting level: fifteen
+    // field stores through one token took over 300 s (main 7.4 s) and ten closures capturing
+    // the token over 300 s, at 0.12 GB, below the memory bound. The join is now taken once per
+    // query. Each row is bounded well under a minute; the storage-backed form runs 42 and the
+    // temp-backed form is rejected at the scratch block's end.
+    [<Theory; Trait("Category", "BorrowCore"); Trait("Category", "Native"); Trait("Category", "MemorySafety")>]
+    [<InlineData("stores", 15, "storage")>]
+    [<InlineData("stores", 15, "temp")>]
+    [<InlineData("closures", 10, "storage")>]
+    [<InlineData("closures", 10, "temp")>]
+    member _.``derived-write joins stay bounded as writes through one token grow``
+        (form: string, count: int, written: string)
+        =
+        let writes =
+            [ for index in 1..count ->
+                  let create =
+                      $"let u{index} = Box[i32].Create({index}, in: {written}) catch {{ _ => trap, }}; "
 
-        while exceeded.IsNone && not (child.WaitForExit 250) do
-            child.Refresh()
+                  if form = "stores" then
+                      create + $"a.B = take u{index}; "
+                  else
+                      create
+                      + $"let p{index}: func(take x: Box[i32]) = |take x| {{ a.B = take x; }}; p{index}(take u{index}); " ]
+            |> String.concat ""
 
-            if DateTime.UtcNow > deadline then
-                exceeded <- Some "two minutes"
-            elif child.PrivateMemorySize64 > memoryBound then
-                exceeded <- Some $"{child.PrivateMemorySize64} bytes"
+        let source =
+            "module Main; struct Pair { A: i32; B: Box[i32]; } "
+            + "export func Main(in storage: Allocator): i32 { var keep = List[Pair].Create(1, in: storage) catch { _ => trap, }; "
+            + "scratch 256 as temp { var xs = List[Pair].Create(1, in: storage) catch { _ => trap, }; "
+            + "xs.AddReserved(Pair { A: 0, B: Box[i32].Create(1, in: storage) catch { _ => trap, } }); "
+            + "let t = Box[i32].Create(41, in: storage) catch { _ => trap, }; var hx = xs.AsMutableSpan(); "
+            + "let a = match hx.GetMutChecked(0) { .Some(x) => x, .None => trap, }; "
+            + writes
+            + "a.B = take t; let b = match hx.GetMutChecked(0) { .Some(x) => x, .None => trap, }; "
+            + "let n = Pair { A: 0, B: Box[i32].Create(2, in: storage) catch { _ => trap, } }; "
+            + "let tb = b.Replace(take n); keep.AddReserved(take tb); } "
+            + "let s = keep.AsSpan(); return s[0].B.Get() + 1; }"
 
-        match exceeded with
-        | Some bound ->
-            child.Kill true
-            child.WaitForExit()
-            failwithf "the derived-write recovery exceeded %s" bound
-        | None ->
-            let output = stdout.Result + stderr.Result
+        let root = Helpers.tempKernelSourcePackage source
+        let exitCode, output, _ = boundedBuild root (TimeSpan.FromSeconds 60.0)
 
-            if written = "temp" then
-                Assert.True((child.ExitCode <> 0), output)
-                Assert.Contains("SEM329", output)
-                Assert.Contains("'temp' goes out of scope here while 'keep'", output)
-            else
-                Assert.True((child.ExitCode = 0), output)
+        if written = "temp" then
+            Assert.True((exitCode <> 0), output)
+            Assert.Contains("SEM329", output)
+            Assert.Contains("'temp' goes out of scope here while 'keep", output)
+        else
+            Assert.True((exitCode = 0), output)
+
+            let executable =
+                Directory.GetFiles(Path.Combine(root, "out"), "*.exe") |> Array.exactlyOne
+
+            Assert.Equal(42, Helpers.run executable)

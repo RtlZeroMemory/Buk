@@ -1,0 +1,23 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM329 @ 9:5
+// BP-R238 P3 unsafe pin (accepted on main ffe430cce, oracle build 127; rev-exits-1 f1): a MutView.Set of the whole element writes a temp-backed value into a storage list's element, moved out into `keep` past the scratch region; the element backing joins it (BP-R211, BP-R217).
+module Main;
+export func Main(in storage: Allocator): i32
+{
+    var keep = List[Box[i32]].Create(1, in: storage) catch { _ => trap, };
+    scratch 256 as temp
+    {
+        var xs = List[Box[i32]].Create(1, in: storage) catch { _ => trap, };
+        xs.AddReserved(Box[i32].Create(1, in: storage) catch { _ => trap, });
+        let t = Box[i32].Create(41, in: temp) catch { _ => trap, };
+        var h = xs.AsMutableSpan();
+        let a = match h.GetMutChecked(0) { .Some(x) => x, .None => trap, };
+        a.Set(take t);
+        let b = match h.GetMutChecked(0) { .Some(x) => x, .None => trap, };
+        let tb = b.Replace(Box[i32].Create(2, in: storage) catch { _ => trap, });
+        keep.AddReserved(take tb);
+    }
+    let s = keep.AsSpan();
+    return s[0].Get() + 1;
+}

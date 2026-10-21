@@ -1480,7 +1480,6 @@ type BorrowRelationTests() =
               Function = body
               Graphs = graphs
               ReachingStores = Dictionary()
-              DerivedWriteInputs = Dictionary(HashIdentity.Structural)
               BorrowTypes = Set.empty
               AllocationBackedTypes = Set.empty
               CallableTypes = Set.empty

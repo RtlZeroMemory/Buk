@@ -311,9 +311,6 @@ module internal BorrowModel =
                   (PointId * PointId * bool) list *
                   bool
                >
-          // The derived-write join inputs per (function, storage-owning local), at their
-          // points: BorrowRecovery's body scan, taken once per body and local (BP-R238).
-          DerivedWriteInputs: Dictionary<FunctionId * LocalId, (PointId * MirValue) list>
           BorrowTypes: Set<TypeId>
           // The types whose values carry allocation backing although they hold no
           // view (RelationInferenceCatalog.AllocationBackedTypes): their carriers move
