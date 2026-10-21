@@ -33,6 +33,10 @@ families; the oracle needs no code change, only a rerun and a recount.
 | L4 | FN3 stage-2 joins A, B and B0 | Sprint 4 JOINS (BP-R114) | on the integrated tree; stored pairs and the recount at the BP-R156 parity run |
 | L5 | Refinement/export backing rule (EXITS T2.12b, BP-R105, BP-R111) | Sprint 2 EXITS | landed on main with Sprint 2 (`6560eba58`); recount at the BP-R156 parity run |
 | L6 | Relation metering unit (BP-R109) | Sprint 2 SOLVER | landed on main with Sprint 2 (`6560eba58`); verdict-neutral, parity reruns only |
+| L7 | FR1 `.bki` relation row `failure:<atom>` | CLOSEOUT EXITS FR1 (BP-R220) | on the integrated tree; its stored pairs and corpus cases (`tests/corpus/*/relations/fr1-*`, `never-returns-*-failure-*`) are counted at the BP-R156 parity run; the `.bki` cohort step is recorded at the end of the merges |
+| L8 | BKI253 capsule result-contract cross-check | CLOSEOUT-TRUST (BP-R170, BP-R244) | on the integrated tree; consumer-side admission check, verdict-neutral for genuine libraries (a genuine capsule always covers its own result facts); parity reruns only |
+| L9 | BKI255 structural `Disjoint` places at import | CLOSEOUT-TRUST (BP-R170) | on the integrated tree; refuses only places no genuine producer publishes; parity reruns only |
+| L10 | MIR063 parameter-role seal | CLOSEOUT-TRUST (BP-R130 (c), BP-R170) | on the integrated tree; seals roles lowering copies from verified HIR, the same on both sides; parity reruns only |
 
 ## Follow-ups
 

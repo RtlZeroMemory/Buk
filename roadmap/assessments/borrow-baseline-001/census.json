@@ -24423,8 +24423,8 @@
       "kind": "test-method",
       "path": "tests/Buk.Tests/MirVerifierTests.fs",
       "variant": "an allocator parameter relabelled Ordinary is refused by the authority seal",
-      "inputSha256": "2ad23c9973dbf79f1fea641622406393cf54f5042e2b80186400f447a15ea255",
-      "sourceSha256": "2ad23c9973dbf79f1fea641622406393cf54f5042e2b80186400f447a15ea255",
+      "inputSha256": "178032d53508335fc793e09724d0a8e74cb53e8163bd171dae0da18d02b636b2",
+      "sourceSha256": "178032d53508335fc793e09724d0a8e74cb53e8163bd171dae0da18d02b636b2",
       "header": null,
       "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~MirVerifierTests.an allocator parameter relabelled Ordinary is refused by the authority seal\"",
       "route": "source",
@@ -71030,7 +71030,7 @@
       "owner": "MirAuthority (BORROW-CLOSEOUT-001 CLOSEOUT-TRUST)",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "BP-R130 (c), closed under BP-R170 (BORROW-CLOSEOUT-001 CLOSEOUT-TRUST): the phase authority now seals each function's and template's parameter roles as trusted lowering copied them from verified HIR (MirAuthority, EventEffectAuthority.ParameterRoles, extended by afterInstantiation). A local function's `in storage: Allocator` parameter relabelled Ordinary is refused at SemanticGeneric with \"MIR063 boundary event effect authority mismatch\", and the unforged body is admitted. Executed: test/tests/Buk.Tests/MirVerifierTests.fs#an allocator parameter relabelled Ordinary is refused by the authority seal passed in Production and under BUK_VERIFY=shadow-assert (TrustBoundaryTests 'an exported cleanup of a type MustDrop by its fields imports and runs' on CLOSEOUT-TRUST 47a684c62 (F:/Buk-worktrees/borrow-closeout-trust-001/.buk/test-results/48fa26e5e5674d029239f5e543f74ff3/ Production, a3579fe02d8946a2bfa02f3bfa683189/ shadow-assert)). Re-executed on the integrated tree (BP-R221): the MirVerifierTests method passed in Production and under BUK_VERIFY=shadow-assert (integrated tree 944a6624b; F:/Buk-worktrees/borrow-final-integration-001/.buk/test-results/f6fd21829f8641ce9cb2f704cad4f557/ Production, 790ce559e39748c69c823d4d7c56094e/ shadow-assert).",
+        "reason": "BP-R130 (c), closed under BP-R170 (BORROW-CLOSEOUT-001 CLOSEOUT-TRUST): the phase authority now seals each function's and template's parameter roles as trusted lowering copied them from verified HIR (MirAuthority, EventEffectAuthority.ParameterRoles, extended by afterInstantiation). A local function's `in storage: Allocator` parameter relabelled Ordinary is refused at SemanticGeneric with \"MIR063 boundary event effect authority mismatch\", and the unforged body is admitted. Executed: test/tests/Buk.Tests/MirVerifierTests.fs#an allocator parameter relabelled Ordinary is refused by the authority seal passed in Production and under BUK_VERIFY=shadow-assert, with the sibling cells \"a parameter role relabelled in either direction, in a template or an application, is refused by the authority seal\" (an Ordinary parameter relabelled StorageDestination, a template parameter, an application after instantiation: each MIR063) (rev-final-s3 F5, F7; focused selection of the CLOSEOUT-TRUST rev-final-s3 fix round, TRX in roadmap/assessments/borrow-closeout-001/members/trust.md row R7). Re-executed on the integrated tree (BP-R221): the MirVerifierTests method passed in Production and under BUK_VERIFY=shadow-assert (integrated tree 944a6624b; F:/Buk-worktrees/borrow-final-integration-001/.buk/test-results/f6fd21829f8641ce9cb2f704cad4f557/ Production, 790ce559e39748c69c823d4d7c56094e/ shadow-assert).",
         "trigger": "BORROW-CLOSEOUT-001 CLOSEOUT-TRUST",
         "stdImpact": "none"
       },
