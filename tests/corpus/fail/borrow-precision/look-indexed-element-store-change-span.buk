@@ -1,0 +1,28 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM351 @ 19:59
+// Soundness (BP-R253): `out = ItemsB(arr[i])` into a `change out: Span[i32]` parameter keeps a span of Fill's
+// copy of `arr` (accepted with exit 7 after Clobber before the fix).
+module Main;
+struct Inner { A: [i32; 2]; func Items(self): Span[i32] { return self.A.AsSpan(); } }
+struct B { L: Inner; func ItemsM(self): Span[i32] { return self.L.A.AsSpan(); } }
+func ItemsB(b: B): Span[i32] { return b.L.A.AsSpan(); }
+func Items(i: Inner): Span[i32] { return i.A.AsSpan(); }
+struct Holder { S: Span[i32]; }
+func Clobber(): i32
+{
+    var junk: [i32; 64] = [7; 64];
+    var k: usize = 0;
+    while k < 64 { junk[k] = 7; k = k + 1; }
+    return junk[3];
+}
+func Fill(change out: Span[i32], arr: [B; 2], i: usize) { out = ItemsB(arr[i]); }
+export func Main(): i32
+{
+    var arr: [B; 2] = [B { L: Inner { A: [42, 1] } }, B { L: Inner { A: [3, 4] } }];
+    var y: [i32; 1] = [0];
+    var out = y.AsSpan();
+    Fill(change out, arr, 0);
+    let c = Clobber();
+    return out[0] + c - 7;
+}

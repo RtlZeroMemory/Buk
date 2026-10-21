@@ -129,10 +129,9 @@ One rule, the place form of the in-place `arr[i].L.A.AsSpan()`:
 - `MirLowering`: the HirPass lowering records that element view; `lowerOperands.addressable`
   accepts a field or view read of a recorded view, so no copy is spilled and no observed temporary
   is stored. A value that is not lent still reads its value by Copy sequencing.
-- `BorrowCalls.valueBoundaryAt` (call-result loans) resolves the element through
-  `argumentPlace` (unknown index: the whole array) and reads a nested index's outer view from the
-  immutable local lowering holds it in. `MirRelationInference.callBoundaryOrigins` maps a lent
-  element view onto the array through placeLoan's `elementStorage` (lifted, shared).
+- `BorrowCalls.valueBoundaryAt` (call-result loans) and `MirRelationInference.callBoundaryOrigins`
+  map a lent element view onto the whole array (since BP-R253 through the one owner
+  `MirFacts.lentArgumentStorage`, below).
 - BP-R248 root cause: `MirFacts.elementAddressLocals` admitted any immutable local initialized
   from a checked index, including a Copy copy, so placeLoan and the export scan mapped a view of a
   copy onto the array. It now admits only element views (View/MutView index results).
@@ -181,6 +180,102 @@ the method form, the constant and the nested index all exit 42 natively and in t
 reads the array, not a dead frame. The inferred generic `Pick(arr[0])` pin runs 42 (T = B). Probes rerun
 with a cache keyed by the compiler hash (BP-R249), `.buk/w4/probes-final.txt`. Census: `places-census.py 7f9415bae`
 (idempotent).
+
+### BP-R253 (PLACES-W5): the store sink, one owner for the lent place
+
+Review rev-places-s3 r1 F1 (P1): after BP-R248 lent the element view, a view of an indexed element
+stored into a `change` parameter escaped a dead frame. `h.S = ItemsB(arr[i])` and its siblings were
+accepted at 429b6980c and exited 7 after `Clobber`, also under shadow-assert; main 6560eba58 rejected
+them (SEM351). BorrowForwarding's store retention read the stored argument's place with `place`, which
+names no place for the element view (`MirField`/`MirViewRead` over a View-typed `MirInvokeSuccess` or
+`MirBinary(MirFixedArrayIndex)`), so neither `storesIncomingBorrow` nor `storesDirectBorrow` fired.
+Before BP-R248 the argument was a spilled copy local, which `place` named.
+
+The repair adds one owner, `MirFacts.lentArgumentStorage`, for "the place a lent Look argument
+names". For a field or view-read chain over a shared element view, directly or through an
+element-address local, or a Look pass of one, it names the outermost array. The index is not
+evaluated, so an unknown index names the whole array. Its helpers are `isElementAddress` (the one
+element-address predicate, which `elementAddressLocals` now uses) and `elementStorage` (the array
+an element lives in). Every consumer reads it, and the hand-written copies are deleted (F4):
+- `BorrowCalls.lentElementPlace` (the call-result boundary): its element walk and the
+  `elementViewIndex`/`throughElementViewLocals` helpers are deleted.
+- `MirRelationInference.callBoundaryOrigins` reads `lentArgumentStorage`. Its local `elementStorage`
+  and the `lentElementView` helper are deleted, and `placeLoan` reads `MirFacts.elementStorage`.
+- `BorrowForwarding.storedPlace` serves `unretained.storedPlaces`, the non-borrow-carrying argument
+  of `storesBorrowedResult`, and the entry-origin input reads of `incomingDependencies` and
+  `inputRead`.
+
+Audit of every consumer of an argument's place (`place [] arg` and kin):
+| Consumer | Verdict |
+| --- | --- |
+| `BorrowCalls.valueBoundaryAt` (`lentElementPlace`) | owner: the boundary place is now the array root `{arr; []}` rather than `{arr; [Range(0, max)]}`, the place `callBoundaryOrigins` already named; behaviour-neutral (c1, c3, t1, a7, a8 and `call-result-span-of-indexed-element-write-live` unchanged) |
+| `MirRelationInference.callBoundaryOrigins` | owner |
+| `MirRelationInference.placeLoan` (in-place views) | `MirFacts.elementStorage`, the same algebra |
+| `BorrowForwarding.unretained.storedPlaces` (incoming and carried loans) | owner (`storedPlace`) |
+| `BorrowForwarding.storesBorrowedResult` (an owner argument of a borrowing call) | owner: the F1 sink |
+| `BorrowForwarding.incomingDependencies` (an entry-origin callable or allocation-backed input) | owner |
+| `BorrowForwarding.inputRead` (an entry-origin view read through a compiler-known loan) | owner |
+| `BorrowForwarding.storesDirectBorrow` (`place [] operand` of a compiler-known loan) | outside the mapping's domain: its operand is the view operand of an in-place compiler-known loan (`arr[i].L.A.AsSpan()`), not a lent Look argument; an unnamed operand is an escape (fails closed: s11 SEM351) |
+| `BorrowForwarding.forwardingSource` (`BorrowAffine.argumentPlace`) | separate, index-precise element place of a Change or checked access, not a lent view; unchanged |
+| `BorrowForwarding` retiring transfers (`place [] value` of a `MirTransfer`) | not an argument |
+| Closure captures (`captureDependencies`, `capturedTogether`) | captures name environment locals (MirClosureEnvironments), never an element-view value; unchanged. Probe c9 (`let f: func(): Span[i32] = \|\| ItemsB(arr[i]); h.S = f();`, `arr` a Look parameter): SEM351 in both modes |
+| Token stores (`tokenStore`, `ownTokenReferent`, `uncoveredSource`) | read destination places of writes; the values stored through a token go through `unretained`, so through `storedPlace`. Probe k1 (`slot.Set(take Holder { S: ItemsB(arr[i]) })`, `slot: MutView[Holder]`): SEM351 "escapes into 'slot'" in both modes |
+| `MirLowering.elementPlace` | not the same mapping: it decides at draft time what to lend, paired with the HIR, where no blocks or checked predecessors exist yet; the owner reads the form it produces; unchanged |
+| `BorrowTokenReach.elementView` | reach classification of element reads (also `GetChecked`/`GetMutChecked`), not a place; unchanged |
+| `BorrowRecovery.elementStorage` | storage recovery for spans, iterators and pointer offsets with its cache; a different question; unchanged |
+| `BorrowExports.backedByLocal` | `elementAddressLocals`, now built on `isElementAddress` |
+
+New pins, each failing before:
+- Store-sink twins (fail, census row `soundness/look-indexed-element-store-sink`):
+  - `look-indexed-element-store-change-field` (s1);
+  - `look-indexed-element-store-change-field-local-array` (t3w);
+  - `look-indexed-element-store-change-span` (s8);
+  - `look-indexed-element-store-receiver` (s3).
+  Each is SEM351, located; at 429b6980c they were accepted with exit 7 after `Clobber`.
+- Closed main miscompiles (F2), with `Clobber` witnesses, on the stack row:
+  - run, 42: `look-indexed-element-field-array-stack-witness` (e2),
+    `look-indexed-element-generic-array-stack-witness` (e5) and
+    `look-indexed-element-generic-array-method-stack-witness` (e6);
+  - fail: `look-indexed-array-row-copy-escape` (n3, SEM351) and `look-span-element-call-result-span`
+    (v1, SEM354).
+  Main 6560eba58 exits 7 on each.
+- The real aliasing pins: `look-indexed-element-change-array-aliasing` (a1) and
+  `look-field-change-owner-aliasing` (a1b). The callee writes `arr[0]` (`b`) and then reads the Look
+  `l`: 42. They are case references of the store-sink row because the owner also sets the
+  boundary place of a lent element passed next to a `change` of its array.
+
+Precision note (F3, carried to CLOSEOUT-002; sound): e7, a generic element with `requires T: Copy`,
+is SEM354, while e5 without the bound runs 42. `lookElementPlace` asks `lendsStorage`, which a Copy
+type parameter fails, so the pass stays a copy. Main accepted e7 as wrong code (exit 7). n2, the
+in-place `arr[i].M[j].L.A.AsSpan()`, is SEM354 while the call form runs 42; for spans, the in-place
+`s[i].L.A.AsSpan()` runs 42 while the call form is SEM354.
+
+Evidence (PLACES-W5, compiler c19e1ca60):
+- Probes ran one at a time through the light wrapper, with a cache keyed by the compiler hash
+  (BP-R249). The runner is `.buk/w5/run.sh`; results are in `.buk/w5/results-w5.txt` and
+  `.buk/w5/results-w5-shadow.txt`.
+- The reviewer's full set (54 probes) was rerun in Production. Against rev-places-s3's candidate
+  run, only s1, s3, s4, s5, s6, s7, s8, t3w and t3 moved, each to SEM351, as main has them. t3 is
+  t3w without `Clobber`: it ran 42 by frame luck. Every other verdict and exit is unchanged.
+- The PLACES-W4 witnesses (28) were rerun in Production, all unchanged.
+- The F1 set, the F2 pins and the stack witnesses (21 probes) were rerun under shadow-assert,
+  each with the same verdict.
+- Focused selection: the reviewer's corpus filter plus `borrow-places`, `memory-safety`,
+  `BorrowBaselineLedgerTests` and `FactProducerGateTests` (`.buk/w5/filter.txt`), 3583 tests:
+  - under `BUK_VERIFY=shadow-assert`: 3580/3583, TRX
+    `.buk/test-results/750b0dc4e78940b5934a67578539cf26/k3nig_NULLPTRXDE_2026-10-21_20_17_16_net10.0.trx`;
+  - in Production: 3580/3583, TRX
+    `.buk/test-results/2be25ea600a549ac92594c15c383e5be/k3nig_NULLPTRXDE_2026-10-21_20_27_37_net10.0.trx`.
+- The three failures in both runs are FINAL-INT's own, not this change, and none involves an
+  element view:
+  - `run/borrow-precision/r5-replace-spare-used-before` (BP-R231);
+  - `run/recursive-storage/derive-generic-option` (red from 277b3d507, CLOSEOUT-B BP-R219);
+  - `fail/memory-safety/collect-lending-spans-source-mutate`, pinned red by FINAL-INT 257640784
+    (CLOSEOUT-B FIXED-4).
+- Census: `places-census.py 2159655cd`; a second run changes nothing. The script keeps a row the
+  integration re-adjudicated after this member's run: BP-R133 re-owned
+  `integration-observation/BP-R53/x-field-loop-view-SEM351` to PLACES with the gap
+  `owning-repair-PLACES`, so its mechanism stays FINAL-INT's.
 
 ## Deviations
 

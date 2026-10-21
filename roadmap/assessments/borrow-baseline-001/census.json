@@ -31966,54 +31966,6 @@
       "execution": null
     },
     {
-      "id": "tests/corpus/fail/borrow-precision/look-indexed-element-local-view-stored-into-change-param.buk",
-      "kind": "file",
-      "path": "tests/corpus/fail/borrow-precision/look-indexed-element-local-view-stored-into-change-param.buk",
-      "variant": "retained",
-      "inputSha256": "e37ad76bce02baf84fc86033d6b832a6e9cfce365a36a26fd6fc40c25f46d959",
-      "sourceSha256": "d2f8b69f1aba1aef0295db0863730fe19bde575ff119d086965142a98a2f8be5",
-      "header": {
-        "stage": null,
-        "deps": [
-          "Std.Kernel"
-        ],
-        "verdict": null,
-        "holes": [],
-        "knownFailure": null,
-        "matrix": null,
-        "twinOf": null,
-        "rewrite": null,
-        "problems": []
-      },
-      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~look-indexed-element-local-vie\"",
-      "route": "source",
-      "execution": null
-    },
-    {
-      "id": "tests/corpus/fail/borrow-precision/look-indexed-element-view-stored-into-change-param.buk",
-      "kind": "file",
-      "path": "tests/corpus/fail/borrow-precision/look-indexed-element-view-stored-into-change-param.buk",
-      "variant": "retained",
-      "inputSha256": "63f95ed702f382ec23eb54a81120b830326afe7845d224c957fa77d4e50cb532",
-      "sourceSha256": "f1f73c4bf83f418ae463e60f973dca3d2389759bb106d23e8fb708c0721b375f",
-      "header": {
-        "stage": null,
-        "deps": [
-          "Std.Kernel"
-        ],
-        "verdict": null,
-        "holes": [],
-        "knownFailure": null,
-        "matrix": null,
-        "twinOf": null,
-        "rewrite": null,
-        "problems": []
-      },
-      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~look-indexed-element-view-stor\"",
-      "route": "source",
-      "execution": null
-    },
-    {
       "id": "tests/corpus/fail/memory-safety/bp-r254-generic-member-stores-span-scratch.buk",
       "kind": "file",
       "path": "tests/corpus/fail/memory-safety/bp-r254-generic-member-stores-span-scratch.buk",
@@ -32084,6 +32036,270 @@
         "problems": []
       },
       "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r254-generic-member-stores-\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-precision/look-indexed-element-change-array-aliasing.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-precision/look-indexed-element-change-array-aliasing.buk",
+      "variant": "retained",
+      "inputSha256": "935cc364ff5dcbf5df1dd5d49876ee6ddd50f3e102ad52f30e74aefeff36eed3",
+      "sourceSha256": "eeeda87ba1165ad2d75f77fd80b0f045b5c6878b3785bbbb043c95d785550349",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~look-indexed-element-change-ar\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-precision/look-field-change-owner-aliasing.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-precision/look-field-change-owner-aliasing.buk",
+      "variant": "retained",
+      "inputSha256": "b0ed0dc8f8df9b1c59907aa02b0e9c08630cb4367da9463b5e34d595ced8a978",
+      "sourceSha256": "3d74a712a39643d0c8774d6c5095b84a0b0eccff6d2ad76db7ce1fc526f5ed4a",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~look-field-change-owner-aliasi\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-precision/look-indexed-element-field-array-stack-witness.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-precision/look-indexed-element-field-array-stack-witness.buk",
+      "variant": "retained",
+      "inputSha256": "a0b644a7af51224adde4c3b8abc0cf13f9e590a4af054a73ba3cd33dc59d9157",
+      "sourceSha256": "7014dfbe1e9bd054805f2de48d0127f2b40b439564a4d2006a2974e0366c643d",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~look-indexed-element-field-arr\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-precision/look-indexed-element-generic-array-stack-witness.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-precision/look-indexed-element-generic-array-stack-witness.buk",
+      "variant": "retained",
+      "inputSha256": "fea68f2ed2537425147877f2080615830894c2b77aa94c5596f04ab83151893f",
+      "sourceSha256": "9081105c3ff431b80019a1e9278e85b97f9d53a3b2c68b85df51e784e7a8382b",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~look-indexed-element-generic-a\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-precision/look-indexed-element-generic-array-method-stack-witness.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-precision/look-indexed-element-generic-array-method-stack-witness.buk",
+      "variant": "retained",
+      "inputSha256": "39bdd9b72f84f9dbfe8aac23b929619a08ec1e2e48ed44585fdd13c81b37d712",
+      "sourceSha256": "3c0ad2285bf69fa527cbd95ea5bbfbb6b64db2b69a1d35cc6337835606015278",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~look-indexed-element-generic-a\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-precision/look-indexed-element-store-change-field.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-precision/look-indexed-element-store-change-field.buk",
+      "variant": "retained",
+      "inputSha256": "c535c560fd3ca359cf754c8cd09aea41c2c1ffd366c05df6bcef5f557bf50e2d",
+      "sourceSha256": "b9910a56728e710965de76c26cfc75618b1b44c6c6c74618b48bac143267791c",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~look-indexed-element-store-cha\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-precision/look-indexed-element-store-change-field-local-array.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-precision/look-indexed-element-store-change-field-local-array.buk",
+      "variant": "retained",
+      "inputSha256": "d0d5b23526279a4e00cd8b758021a9c7ff91188811adfb92cc5bd87df89dec14",
+      "sourceSha256": "6a3f053e9c24492f4a0d81bba970953bc2afee9a880a19afc11b9a444424e8f6",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~look-indexed-element-store-cha\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-precision/look-indexed-element-store-change-span.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-precision/look-indexed-element-store-change-span.buk",
+      "variant": "retained",
+      "inputSha256": "5d85a898b1ce4dbd267086932be86924d668f365f03a6e5a83941531b26502be",
+      "sourceSha256": "f6a9276491f663514e7f911be2fd1ded1da72194f155cdda4dd453dfc4c74ed6",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~look-indexed-element-store-cha\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-precision/look-indexed-element-store-receiver.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-precision/look-indexed-element-store-receiver.buk",
+      "variant": "retained",
+      "inputSha256": "2f3e8e463bedfc25d823e3dae4bcb2581d49451dd1634bea8e492c7648466318",
+      "sourceSha256": "2dc3b54cfc26aef227e898297f055013d8a34746af8d07a8fcc39be02951beab",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~look-indexed-element-store-rec\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-precision/look-indexed-array-row-copy-escape.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-precision/look-indexed-array-row-copy-escape.buk",
+      "variant": "retained",
+      "inputSha256": "dc4d3d5ea4b862444cdfda614537365daf669b684b5231ea795fd6aac414af8e",
+      "sourceSha256": "30b096901ed8b827efd06335fcd031608faa7798a2f57a54519f907fc9b04877",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~look-indexed-array-row-copy-es\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-precision/look-span-element-call-result-span.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-precision/look-span-element-call-result-span.buk",
+      "variant": "retained",
+      "inputSha256": "5686830f6fa64796df05e40dc3ce9dd0fc8568b6a7883487885079d4c012a2b0",
+      "sourceSha256": "e62142c0ddfe5f5d46be7e80df32b10bad8417d5d39cae36a51e55f7727ff511",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~look-span-element-call-result-\"",
       "route": "source",
       "execution": null
     }
@@ -75612,7 +75828,10 @@
         "tests/corpus/run/borrow-precision/look-indexed-element-stack-witness.buk",
         "tests/corpus/run/borrow-precision/look-indexed-element-receiver-stack-witness.buk",
         "tests/corpus/run/borrow-precision/look-indexed-element-generic-stack-witness.buk",
-        "tests/corpus/run/borrow-precision/look-indexed-element-copy-local-use.buk"
+        "tests/corpus/run/borrow-precision/look-indexed-element-copy-local-use.buk",
+        "tests/corpus/run/borrow-precision/look-indexed-element-field-array-stack-witness.buk",
+        "tests/corpus/run/borrow-precision/look-indexed-element-generic-array-stack-witness.buk",
+        "tests/corpus/run/borrow-precision/look-indexed-element-generic-array-method-stack-witness.buk"
       ],
       "historicalPins": [],
       "contractArgument": {
@@ -75637,6 +75856,18 @@
           "caseId": "tests/corpus/fail/borrow-precision/change-indexed-element-result-span.buk",
           "mechanism": "BORROW-PRECISION-001 PLACES (S3, BP-R248)",
           "distinction": "a Change pass of `arr[i]` returning its span (SEM351, unchanged)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/look-indexed-array-row-copy-escape.buk",
+          "mechanism": "BORROW-PRECISION-001 PLACES (S3, BP-R248)",
+          "distinction": "a span of a copied array row `let row = arr[i]` is returned (SEM351)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/look-span-element-call-result-span.buk",
+          "mechanism": "BORROW-PRECISION-001 PLACES (S3, BP-R248)",
+          "distinction": "`ItemsB(s[i])` over a span element returns a span of the callee's copy (SEM354)",
           "reviewed": false
         }
       ],
@@ -75669,64 +75900,6 @@
           "soundness/look-indexed-element-copy-dangling-stack"
         ],
         "reason": "Member record row (BP-R248), open until the integration observes it.",
-        "reviewEvidence": null
-      },
-      "historicalObservations": []
-    },
-    {
-      "id": "soundness/look-indexed-element-view-stored-into-change-param",
-      "sourceKey": "soundness/look-indexed-element-view-stored-into-change-param",
-      "sourceRecord": {
-        "sourceKey": "soundness/look-indexed-element-view-stored-into-change-param",
-        "sourcePath": "roadmap/assessments/borrow-final-integration-001/integration-record.md",
-        "historicalDescription": "rev-places-s3 r1 (2026-10-21, BP-R253): after BP-R243 (PLACES 429b6980c) a view of an indexed element of a by-value array parameter (s1) or of a local array (t3w), stored into a Change parameter, escapes Fill's dead frame: accepted in both modes, native 7 after Clobber. Main 6560eba58 rejects both SEM351.",
-        "historicalTree": null,
-        "historicalDiagnosticIds": [
-          "SEM351"
-        ]
-      },
-      "censusKind": "soundness",
-      "rowKind": "production",
-      "caseRefs": [
-        "tests/corpus/fail/borrow-precision/look-indexed-element-view-stored-into-change-param.buk",
-        "tests/corpus/fail/borrow-precision/look-indexed-element-local-view-stored-into-change-param.buk"
-      ],
-      "historicalPins": [],
-      "contractArgument": {
-        "path": "language/borrowing.md",
-        "section": "Boundary relations",
-        "text": "A generic template published result relations cover every value its result can hold, including values of its open types."
-      },
-      "unsafeTwinRefs": [],
-      "partition": "programme-owned",
-      "owner": "BORROW-PRECISION-001 PLACES",
-      "mechanism": {
-        "verdict": "REPAIR",
-        "reason": "Accepted wrong code introduced inside the programme by PLACES S3 (PlaceBinding.lookElementPlace: the element place loses the frame-local backing check for a store into a Change parameter). Owned by PLACES-W5, fixed under BP-R253. Pins SEM351 @ 11:54 and @ 14:5 (main positions). Nothing lands while it is open. Record: roadmap/assessments/borrow-final-integration-001/integration-record.md.",
-        "trigger": "BORROW-FINAL-INTEGRATION-001 coordinator soundness order 2026-10-21 (BP-R253)",
-        "stdImpact": "none"
-      },
-      "status": "open",
-      "openGaps": [
-        "accepted-unsound"
-      ],
-      "observations": [],
-      "shrinkage": null,
-      "sourceInspection": {
-        "tree": null,
-        "kind": "source-inspection",
-        "actualExecution": null,
-        "baseCommit": "2159655cd99d2f200b9b5c3c984b8ffdd5909003",
-        "sourceChanges": true,
-        "baseTree": "c89a6b7b1ac58b5858a0a52b80acf8c34ba11753"
-      },
-      "applicability": {
-        "state": "pending",
-        "candidateKind": "soundness",
-        "censusRefs": [
-          "soundness/look-indexed-element-view-stored-into-change-param"
-        ],
-        "reason": "Coordinator soundness order (2026-10-21); owned by BORROW-PRECISION-001 PLACES.",
         "reviewEvidence": null
       },
       "historicalObservations": []
@@ -75788,6 +75961,88 @@
           "false-rejection/bp-r254-generic-member-scalar-retention-SEM356"
         ],
         "reason": "Repaired on this branch (BP-R254); pending member review.",
+        "reviewEvidence": null
+      },
+      "historicalObservations": []
+    },
+    {
+      "id": "soundness/look-indexed-element-store-sink",
+      "sourceKey": "soundness/look-indexed-element-store-sink",
+      "sourceRecord": {
+        "sourceKey": "soundness/look-indexed-element-store-sink",
+        "sourcePath": "roadmap/assessments/borrow-precision-001/members/places.md",
+        "historicalDescription": "BP-R253 (PLACES-W5; review rev-places-s3 r1 F1): after BP-R248 lent the element view, `h.S = ItemsB(arr[i])` and its siblings (a local array, `arr[i].ItemsM()`, `Items(arr[i].L)`, `arr[i].L.Items()`, a constant index, a copied local array, `change out: Span[i32]`) were accepted at 429b6980c while the stored span pointed into the callee's frame: a stack clobber after the call reads 7, not 42 (the heap oracle cannot see it). Main 6560eba58 rejects them (SEM351).",
+        "historicalTree": null,
+        "historicalDiagnosticIds": []
+      },
+      "censusKind": "soundness",
+      "rowKind": "production",
+      "caseRefs": [
+        "tests/corpus/run/borrow-precision/look-indexed-element-stack-witness.buk",
+        "tests/corpus/run/borrow-precision/look-indexed-element-change-array-aliasing.buk",
+        "tests/corpus/run/borrow-precision/look-field-change-owner-aliasing.buk"
+      ],
+      "historicalPins": [],
+      "contractArgument": {
+        "path": "language/ownership.md",
+        "section": "Ownership modes (lent arguments)",
+        "text": "A view the callee derives from a lent argument borrows the caller's place; a store of it into storage that outlives the call keeps that borrow, so a view of a Look parameter or a local stored into a Change parameter escapes (SEM351)."
+      },
+      "unsafeTwinRefs": [
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/look-indexed-element-store-change-field.buk",
+          "mechanism": "BORROW-PRECISION-001 PLACES (BP-R253)",
+          "distinction": "a span of a Look parameter's indexed element is stored into a Change parameter's field (SEM351)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/look-indexed-element-store-change-field-local-array.buk",
+          "mechanism": "BORROW-PRECISION-001 PLACES (BP-R253)",
+          "distinction": "a span of a local array's indexed element is stored into a Change parameter's field (SEM351)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/look-indexed-element-store-change-span.buk",
+          "mechanism": "BORROW-PRECISION-001 PLACES (BP-R253)",
+          "distinction": "a span of an indexed element is stored into a `change out: Span[i32]` parameter (SEM351)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-precision/look-indexed-element-store-receiver.buk",
+          "mechanism": "BORROW-PRECISION-001 PLACES (BP-R253)",
+          "distinction": "the receiver form `h.S = arr[i].ItemsM()` is stored into a Change parameter (SEM351)",
+          "reviewed": false
+        }
+      ],
+      "partition": "programme-owned",
+      "owner": "BORROW-PRECISION-001 PLACES (BP-R253)",
+      "mechanism": {
+        "verdict": "REPAIR",
+        "reason": "BorrowForwarding's store retention read a stored or retained argument's place with `place`, which names no place for a lent element view, so neither storesIncomingBorrow nor storesDirectBorrow fired. Repair: one MirFacts owner, lentArgumentStorage, names the array place of a lent element view for every consumer (BorrowCalls' call boundary, MirRelationInference's call origins, BorrowForwarding's storedPlace in store retention and input reads); the hand-written copies are deleted.",
+        "trigger": "BORROW-PRECISION-001 PLACES-W5 (BP-R253)",
+        "stdImpact": "none"
+      },
+      "status": "open",
+      "openGaps": [
+        "integration-executed-observation"
+      ],
+      "observations": [],
+      "shrinkage": null,
+      "sourceInspection": {
+        "tree": null,
+        "kind": "source-inspection",
+        "actualExecution": null,
+        "baseCommit": "7f9415bae",
+        "sourceChanges": true,
+        "baseTree": null
+      },
+      "applicability": {
+        "state": "pending",
+        "candidateKind": "soundness",
+        "censusRefs": [
+          "soundness/look-indexed-element-store-sink"
+        ],
+        "reason": "Member record row (BP-R253), open until the integration observes it.",
         "reviewEvidence": null
       },
       "historicalObservations": []
@@ -76494,7 +76749,7 @@
   "provisionalAccounting": {
     "meaning": "Post-performance census counters, recomputed by the ledger test on every run (the block keeps its schema name). Counts are source rows, canonical cases and open links; they are not executed diagnoses. Every row stays open unless adjudicated, and open links may later converge through reviewed canonical reconciliation.",
     "sourceRows": 645,
-    "canonicalCases": 1247,
+    "canonicalCases": 1256,
     "applicableOpenSourceRows": 481,
     "linkedOpenObligationIds": 480,
     "nonCensusSourceRows": 164,

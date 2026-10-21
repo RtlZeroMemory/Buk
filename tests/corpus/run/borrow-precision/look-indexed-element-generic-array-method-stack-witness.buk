@@ -1,0 +1,25 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// BP-R248 closed sibling (BP-R253 F2): the method form `arr[i].Items()` over a generic array element;
+// main 6560eba58 exits 7 after Clobber, the loan reads 42.
+module Main;
+struct Inner { A: [i32; 2]; }
+interface HasItems { func Items(self): Span[i32]; }
+struct B { L: Inner; }
+conform B to HasItems { func Items(self): Span[i32] { return self.L.A.AsSpan(); } }
+func Elem[T](arr: [T; 2], i: usize): Span[i32] requires T: HasItems { return arr[i].Items(); }
+func Clobber(): i32
+{
+    var junk: [i32; 64] = [7; 64];
+    var k: usize = 0;
+    while k < 64 { junk[k] = 7; k = k + 1; }
+    return junk[3];
+}
+export func Main(): i32
+{
+    var arr: [B; 2] = [B { L: Inner { A: [42, 1] } }, B { L: Inner { A: [3, 4] } }];
+    let s = Elem[B](arr, 0);
+    let c = Clobber();
+    return s[0] + c - 7;
+}

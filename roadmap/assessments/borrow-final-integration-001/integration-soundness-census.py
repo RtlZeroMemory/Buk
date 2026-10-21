@@ -15,10 +15,9 @@ SEM351 and fails until the fix merges. Adds `soundness/fr04-element-read-after-i
 span element as the parameter's entry dependencies after an in-body write into the elements (n6c2 scratch UAF, oracle
 build 221; n6g, n6h native 1); base 97be3c294 rejects each SEM351 in Copy. Owner RESIDUALS-W7, REPAIR. Three pins
 under tests/corpus/fail/memory-safety/carried-loan-look-list-element-stored-*-before-iter*, red until the fix.
-Adds `soundness/look-indexed-element-view-stored-into-change-param` (rev-places-s3 r1, BP-R253): after PLACES
-429b6980c a view of an indexed element of a by-value array parameter (s1) or a local array (t3w) stored into a Change
-parameter escapes the callee's frame (native 7 after Clobber); main rejects both SEM351. Owner PLACES-W5, REPAIR.
-Pins under tests/corpus/fail/borrow-precision/look-indexed-element-*view-stored-into-change-param, red until the fix.
+The BP-R253 row this script once added (`soundness/look-indexed-element-view-stored-into-change-param`) is
+superseded by PLACES's `soundness/look-indexed-element-store-sink` with the same programs as pins
+(`bp-r253-dedup-census.py` removes it).
 The cases are projected through `tools/borrow-matrix.ps1 census`.
 Idempotent; recomputes the provisional accounting.
 """
@@ -89,19 +88,6 @@ add('soundness/fr04-element-read-after-in-body-write',
     'RESIDUALS-W7, fixed under BP-R252. Pins SEM351 in Copy (13:40, 14:29, 14:29); the fix may re-pin them to a '
     'located caller SEM202.',
     'BORROW-FINAL-INTEGRATION-001 coordinator soundness order 2026-10-21 (BP-R252)')
-
-BP = 'tests/corpus/fail/borrow-precision/'
-add('soundness/look-indexed-element-view-stored-into-change-param',
-    [BP + 'look-indexed-element-view-stored-into-change-param.buk',
-     BP + 'look-indexed-element-local-view-stored-into-change-param.buk'],
-    'BORROW-PRECISION-001 PLACES',
-    'rev-places-s3 r1 (2026-10-21, BP-R253): after BP-R243 (PLACES 429b6980c) a view of an indexed element of a '
-    'by-value array parameter (s1) or of a local array (t3w), stored into a Change parameter, escapes Fill\'s dead '
-    'frame: accepted in both modes, native 7 after Clobber. Main 6560eba58 rejects both SEM351.',
-    'Accepted wrong code introduced inside the programme by PLACES S3 (PlaceBinding.lookElementPlace: the element '
-    'place loses the frame-local backing check for a store into a Change parameter). Owned by PLACES-W5, fixed under '
-    'BP-R253. Pins SEM351 @ 11:54 and @ 14:5 (main positions).',
-    'BORROW-FINAL-INTEGRATION-001 coordinator soundness order 2026-10-21 (BP-R253)')
 
 # New cases through the borrow-matrix census projection.
 known = {case['id'] for case in census['cases']}

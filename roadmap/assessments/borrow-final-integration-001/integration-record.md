@@ -755,3 +755,20 @@ diagnostic-only move: the program stays rejected. It is reported to RESIDUALS.
   twins stay. (b) `fail/borrow-closeout/replace-span-payload-{put-before,token-write-before,stored-before,explicit-contract}`
   are re-pinned SEM358 -> SEM351 @ 13:5 ("a borrowed value in 'Swap' escapes through this return, which outlives
   'span'"), still rejected, diagnostic only. Census by `bp-r255-census.py`, then the re-pin.
+- **MERGE 60** EXITS `5ea82fe70` (BP-R238/BP-R238c/BP-R238d) at `9acf36615`. Real conflict in `BorrowRecovery`: BP-R252
+  had extracted BP-R211's write scan as `derivedWriteSites` (also read by `parameterElementsWritten`), and EXITS rewrote
+  the same scan as `scanDerivedWriteInputs` with `tokenMayWriteLocal` in `reaches`' fail-closed branch. One scan stays:
+  `derivedWriteSites` takes the BP-R238c branch, `derivedWriteInputs` flattens it, and `scanDerivedWriteInputs` and the
+  second `viewLocal` are gone (`tokenMayWriteLocal` moves before the scan). BP-R238c's exclusion therefore also feeds
+  BP-R252's guard. `BorrowRelationNativeTests` takes EXITS's `boundedBuild`, which carries the exited-child fix.
+- **MERGE 61** RESIDUALS `95bb35cdc` (BP-R254, Weave) at `e1490c3a6`. **rep24**, both modes: 5052/5106 (Production
+  `.buk/test-results/f1940c34e67e4262867b99358421c78d/`, shadow-assert `d634d1ad90da4e218e4cb1be656fb0df/`), identical
+  sets: the 34 BP-R150 goldens, 15 `run/io-lines/*` and `g10b2b-readline` (CLOSEOUT-B-W4), `derive-generic-option`
+  (CLOSEOUT-B), and the red pins `collect-lending-spans-source-mutate` (CLOSEOUT-B) and the two BP-R253 pins. The
+  BP-R255 pins, `bp-r238*`, `bp-r254*` and the derived-write theory pass; a10/m1d/m7w SEM202. `grants -Manifest`
+  passes for Weave, bsum and Rift.
+- **MERGE 62** PLACES `eaff65688` (BP-R253 fix: one `MirFacts.lentArgumentStorage` owner). PLACES pins the same s1 and
+  t3w programs as `fail/borrow-precision/look-indexed-element-store-change-field{,-local-array}` (identical below the
+  header) with the row `soundness/look-indexed-element-store-sink`, so the integration's two pins are removed and its
+  row folded away by `bp-r253-dedup-census.py`. The BP-R133 adjudication of
+  `integration-observation/BP-R53/x-field-loop-view-SEM351` is identical to this branch's after the merge.

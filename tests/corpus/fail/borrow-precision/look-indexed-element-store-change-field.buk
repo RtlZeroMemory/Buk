@@ -1,8 +1,8 @@
 // corpus: fail
 // deps: Std.Kernel
 // expect-error: SEM351 @ 11:54
-// BP-R253 (rev-places-s3 r1, s1): a view of an indexed element of a by-value array parameter stored into a Change parameter
-// points into Fill's dead frame. Main 6560eba58 rejects it SEM351 here; PLACES 429b6980c accepted it (native 7 after Clobber).
+// Soundness (BP-R253, census soundness/look-indexed-element-store-sink): `h.S = ItemsB(arr[i])` stores a span of a
+// Look parameter's element (Fill's own frame) into a Change parameter; it was accepted, exit 7 after Clobber.
 module Main;
 struct Inner { A: [i32; 2]; }
 struct B { L: Inner; }

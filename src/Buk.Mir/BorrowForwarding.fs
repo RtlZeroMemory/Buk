@@ -67,6 +67,21 @@ module internal BorrowForwarding =
         let recoverBorrowValues = recoverBorrowValues recovery (fun _ -> false)
         recoverBorrowValues (Set.singleton function'.FunctionId) (graphFor function') None (Some point) root
 
+    // The place a stored or retained value names (BP-R253): a lent element view
+    // (`ItemsB(arr[i])`, BP-R243) names its array's whole place, as at the call boundary
+    // (MirFacts.lentArgumentStorage); every other value names the place `place` gives it.
+    let private storedPlace (origins: BorrowOriginFacts) (value: MirValue) =
+        let typeDefinitions = origins.Boundary.Calls.Definitions
+
+        let storage =
+            lentArgumentStorage
+                typeDefinitions
+                origins.Blocks
+                (fun local -> Map.tryFind local origins.Initializers)
+                value
+
+        place typeDefinitions [] (storage |> Option.defaultValue value)
+
     let private forwardingSource context (nested: MirValue) prefix selection =
         let place =
             BorrowAffine.argumentPlace
@@ -1431,7 +1446,7 @@ module internal BorrowForwarding =
                 borrowResultValues context (Some at) operand
                 |> List.tryPick (fun (view, _, selection, viewOrigin) ->
                     if viewOrigin = EntryOrigin then
-                        place [] view
+                        storedPlace context.Origins view
                         |> Option.bind (fun source ->
                             parameterOf
                                 { source with
@@ -1521,7 +1536,6 @@ module internal BorrowForwarding =
         let recovery = context.Recovery
         let function' = recovery.Function
         let typeDefinitions = context.Origins.Boundary.Calls.Definitions
-        let place = place typeDefinitions
         let holders = lazy (tokenHolders context)
 
         let store = tokenStore context holders target throughToken destination
@@ -1599,7 +1613,7 @@ module internal BorrowForwarding =
             let heldAllocator = heldToken.IsSome && nested.Type = recovery.Builtins.Allocator
 
             if origin = EntryOrigin && (callable || allocationBacked || heldAllocator) then
-                place [] nested
+                storedPlace context.Origins nested
                 |> Option.bind (fun source ->
                     let source =
                         { source with
@@ -1722,7 +1736,7 @@ module internal BorrowForwarding =
             storedValues
             |> List.choose (fun (nested, _, selection, origin) ->
                 (if incoming = (origin = EntryOrigin) then
-                     place [] nested
+                     storedPlace origins nested
                  else
                      None)
                 |> Option.map (fun source ->
@@ -1900,7 +1914,6 @@ module internal BorrowForwarding =
     // creator has no loan of it to issue for the capture it lands in (G2c4).
     and private storesBorrowedResult (check: RetentionCheck) visited target throughToken destination pointId value =
         let context = check.Context
-        let place = place context.Origins.Boundary.Calls.Definitions
 
         // A backed result is a transfer or an allocation's backing: the recovery follows
         // the first, storesLocalAllocation checks the second.
@@ -1911,7 +1924,7 @@ module internal BorrowForwarding =
                 if canCarryBorrow context.Recovery Set.empty argument.Type then
                     unretained check visited target throughToken destination pointId argument
                 else
-                    place [] argument
+                    storedPlace context.Origins argument
                     |> Option.exists (fun source ->
                         not (ownStoreRoot context (lazy (tokenHolders context)) target destination source)))
         | None -> false

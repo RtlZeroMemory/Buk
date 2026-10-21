@@ -1,8 +1,8 @@
 // corpus: fail
 // deps: Std.Kernel
 // expect-error: SEM351 @ 14:5
-// BP-R253 (rev-places-s3 r1, t3w): a view of an indexed element of a local array stored into a Change parameter
-// points into Fill's dead frame. Main 6560eba58 rejects it SEM351 here; PLACES 429b6980c accepted it (native 7 after Clobber).
+// Soundness (BP-R253): the store-sink twin over a purely local array, `h.S = ItemsB(loc[i])`: the span outlives
+// Fill's frame (accepted with exit 7 after Clobber before the fix).
 module Main;
 struct Inner { A: [i32; 2]; }
 struct B { L: Inner; }

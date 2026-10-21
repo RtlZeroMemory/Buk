@@ -13,7 +13,9 @@ Run from the worktree root:
 4. PLACES-W4 (BP-R243, BP-R248; run with base 7f9415bae): adjudicates the survivor-3 row (repaired; its case
    moved from fail/ to run/), adds its pins and twins, and adds the soundness row
    soundness/look-indexed-element-copy-dangling-stack.
-5. Recomputes the accounting counters.
+5. PLACES-W5 (BP-R253): adds the store-sink soundness row soundness/look-indexed-element-store-sink with its
+   four twins, and pins the closed BP-R248 siblings on the stack row.
+6. Recomputes the accounting counters.
 Idempotent: a second run changes nothing.
 """
 import hashlib
@@ -181,7 +183,9 @@ def adjudicate(key, reason, twins, mechanism, pins=()):
             row['caseRefs'].append(pin)
             report.append('pin ' + row['id'] + ' ' + pin)
     add_twins(row, twins, mechanism)
-    if 'BORROW-PRECISION-001 PLACES' in row['mechanism']['reason']:
+    # A row the integration re-adjudicated after this member's run (BP-R133 re-owned the BP-R53 loop
+    # pair to PLACES with gap owning-repair-PLACES) keeps the integration's mechanism.
+    if 'BORROW-PRECISION-001 PLACES' in row['mechanism']['reason'] or 're-owned to PLACES' in row['mechanism']['reason']:
         return
     earlier = row['mechanism']['reason'].split(' Earlier reason: ')[-1]
     row['mechanism'] = {
@@ -366,6 +370,98 @@ for key, twins in [(S3_KEY, S3_TWINS), (SOUND_KEY, SOUND_TWINS)]:
             twin['mechanism'] = rows[key]['owner']
             report.append('twin mechanism ' + key + ' ' + twin['caseId'])
 
+# 6. PLACES-W5 (BP-R253): the store-sink soundness row, and the closed BP-R248 siblings pinned (F2).
+SINK_KEY = 'soundness/look-indexed-element-store-sink'
+SINK_RUN = [RUN + name + '.buk' for name in [
+    'look-indexed-element-stack-witness', 'look-indexed-element-change-array-aliasing',
+    'look-field-change-owner-aliasing']]
+SINK_TWINS = [
+    (FAIL + 'look-indexed-element-store-change-field.buk',
+     "a span of a Look parameter's indexed element is stored into a Change parameter's field (SEM351)"),
+    (FAIL + 'look-indexed-element-store-change-field-local-array.buk',
+     "a span of a local array's indexed element is stored into a Change parameter's field (SEM351)"),
+    (FAIL + 'look-indexed-element-store-change-span.buk',
+     'a span of an indexed element is stored into a `change out: Span[i32]` parameter (SEM351)'),
+    (FAIL + 'look-indexed-element-store-receiver.buk',
+     'the receiver form `h.S = arr[i].ItemsM()` is stored into a Change parameter (SEM351)')]
+SOUND_W5_RUN = [RUN + name + '.buk' for name in [
+    'look-indexed-element-field-array-stack-witness', 'look-indexed-element-generic-array-stack-witness',
+    'look-indexed-element-generic-array-method-stack-witness']]
+SOUND_W5_TWINS = [
+    (FAIL + 'look-indexed-array-row-copy-escape.buk',
+     'a span of a copied array row `let row = arr[i]` is returned (SEM351)'),
+    (FAIL + 'look-span-element-call-result-span.buk',
+     "`ItemsB(s[i])` over a span element returns a span of the callee's copy (SEM354)")]
+w5_paths = SINK_RUN + SOUND_W5_RUN + [path for path, _ in SINK_TWINS + SOUND_W5_TWINS]
+missing = [path for path in w5_paths if path not in cases]
+if missing:
+    with open('.buk/places/census-paths-w5.json', 'w', encoding='utf-8') as handle:
+        json.dump(missing, handle)
+    subprocess.run(['pwsh', '-NoProfile', '-Command',
+                    'pwsh ./tools/borrow-matrix.ps1 census -Path ' + missing[0]
+                    + ' -CensusPaths .buk/places/census-paths-w5.json -Output .buk/places/census-projection-w5.json'],
+                   check=True, capture_output=True)
+    with open('.buk/places/census-projection-w5.json', encoding='utf-8-sig') as handle:
+        fresh_w5 = {case['id']: case for case in json.load(handle)['cases']}
+    for path in missing:
+        fresh = fresh_w5[path]
+        case = {'id': path, 'kind': 'file', 'path': path, 'variant': 'retained',
+                'inputSha256': fresh['inputSha256'], 'sourceSha256': fresh['sourceSha256'], 'header': fresh['header'],
+                'reproductionCommand': 'pwsh ./tools/buk.ps1 test -Filter "Category=Corpus&DisplayName~'
+                                       + os.path.basename(path)[:-4][:30] + '"',
+                'route': 'source', 'execution': None}
+        census['cases'].append(case)
+        cases[path] = case
+        report.append('new case ' + path)
+
+for pin in SOUND_W5_RUN:
+    if pin not in rows[SOUND_KEY]['caseRefs']:
+        rows[SOUND_KEY]['caseRefs'].append(pin)
+        report.append('pin ' + SOUND_KEY + ' ' + pin)
+add_twins(rows[SOUND_KEY], SOUND_W5_TWINS, rows[SOUND_KEY]['owner'])
+
+if SINK_KEY not in rows:
+    sink = {
+        'id': SINK_KEY, 'sourceKey': SINK_KEY,
+        'sourceRecord': {
+            'sourceKey': SINK_KEY, 'sourcePath': RECORD,
+            'historicalDescription': (
+                'BP-R253 (PLACES-W5; review rev-places-s3 r1 F1): after BP-R248 lent the element view, '
+                '`h.S = ItemsB(arr[i])` and its siblings (a local array, `arr[i].ItemsM()`, `Items(arr[i].L)`, '
+                '`arr[i].L.Items()`, a constant index, a copied local array, `change out: Span[i32]`) were accepted '
+                "at 429b6980c while the stored span pointed into the callee's frame: a stack clobber after the call "
+                'reads 7, not 42 (the heap oracle cannot see it). Main 6560eba58 rejects them (SEM351).'),
+            'historicalTree': None, 'historicalDiagnosticIds': []},
+        'censusKind': 'soundness', 'rowKind': 'production',
+        'caseRefs': list(SINK_RUN), 'historicalPins': [],
+        'contractArgument': {
+            'path': 'language/ownership.md', 'section': 'Ownership modes (lent arguments)',
+            'text': ("A view the callee derives from a lent argument borrows the caller's place; a store of it "
+                     'into storage that outlives the call keeps that borrow, so a view of a Look parameter or a '
+                     'local stored into a Change parameter escapes (SEM351).')},
+        'unsafeTwinRefs': [], 'partition': 'programme-owned', 'owner': 'BORROW-PRECISION-001 PLACES (BP-R253)',
+        'mechanism': {
+            'verdict': 'REPAIR',
+            'reason': (
+                "BorrowForwarding's store retention read a stored or retained argument's place with `place`, "
+                'which names no place for a lent element view, so neither storesIncomingBorrow nor '
+                'storesDirectBorrow fired. Repair: one MirFacts owner, lentArgumentStorage, names the array place '
+                "of a lent element view for every consumer (BorrowCalls' call boundary, MirRelationInference's "
+                "call origins, BorrowForwarding's storedPlace in store retention and input reads); the "
+                'hand-written copies are deleted.'),
+            'trigger': 'BORROW-PRECISION-001 PLACES-W5 (BP-R253)', 'stdImpact': 'none'},
+        'status': 'open', 'openGaps': ['integration-executed-observation'], 'observations': [], 'shrinkage': None,
+        'sourceInspection': {'tree': None, 'kind': 'source-inspection', 'actualExecution': None,
+                             'baseCommit': '7f9415bae', 'sourceChanges': True, 'baseTree': None},
+        'applicability': {'state': 'pending', 'candidateKind': 'soundness', 'censusRefs': [SINK_KEY],
+                          'reason': 'Member record row (BP-R253), open until the integration observes it.',
+                          'reviewEvidence': None},
+        'historicalObservations': []}
+    census['rows'].append(sink)
+    rows[SINK_KEY] = sink
+    report.append('new row ' + SINK_KEY)
+add_twins(rows[SINK_KEY], SINK_TWINS, rows[SINK_KEY]['owner'])
+
 # 4. Accounting.
 accounting = census['provisionalAccounting']
 accounting['sourceRows'] = len(census['rows'])
@@ -383,4 +479,5 @@ for partition in accounting['partitionCounts']:
 
 with open(CENSUS, 'w', encoding='utf-8', newline='\n') as handle:
     json.dump(census, handle, indent=2, ensure_ascii=False)
+    handle.write('\n')
 print('\n'.join(report))

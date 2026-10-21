@@ -1,0 +1,14 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// BP-R243 aliasing pin (BP-R253 F2), the non-indexed twin: `Put(b.L, change b)` writes `b` and then reads `l`:
+// 42, not 7.
+module Main;
+struct Inner { A: [i32; 2]; }
+struct B { L: Inner; }
+func Put(l: Inner, change b: B): i32 { b.L.A[0] = 7; return l.A[0]; }
+export func Main(): i32
+{
+    var b = B { L: Inner { A: [42, 1] } };
+    return Put(b.L, change b);
+}
