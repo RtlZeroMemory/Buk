@@ -3315,6 +3315,40 @@ module internal MirRelationInference =
             then
                 Ok(undescribedOrDeferred ())
             else
+                // BP-R236g (a), BP-R257e: a result that only borrows input places while an
+                // unnamed open value was read describes what every application reads through
+                // those borrows. An application's view of an input reads the sources stored
+                // into that input (its retention, inferRetentions) with the view's own access
+                // (InferredBorrowOrigin.derive), so the template's borrow of an input names
+                // that input's retention sources with the same access: its contract then
+                // covers each application's inference (as BP-R187 does for a Replace result).
+                // Every retention whose target lies in an input counts for that input, whatever
+                // its path, so the sources of all of them are united.
+                let resolved =
+                    if openSourceTemplate && unnamedOpenOrigin.Value then
+                        let retained =
+                            inferRetentions builtins typeDefinitions (mayCarryRelation Set.empty) resolveCall function'
+                            |> List.choose (function
+                                | BackedBy(target, sources) -> Some(target.Root, sources)
+                                | _ -> None)
+                            |> List.groupBy fst
+                            |> List.map (fun (root, retained) -> root, retained |> List.collect snd |> List.distinct)
+                            |> Map.ofList
+
+                        resolved
+                        |> List.map (
+                            Option.map (fun facts ->
+                                facts
+                                @ (facts
+                                   |> List.collect (fun (target, (source: BoundaryPlace, origin)) ->
+                                       Map.tryFind source.Root retained
+                                       |> Option.defaultValue []
+                                       |> List.map (fun retainedSource -> target, (retainedSource, origin))))
+                                |> List.distinct)
+                        )
+                    else
+                        resolved
+
                 // A result path as a caller can name it: it stops at an owner, however the
                 // body built the value (through a local, a field store or a constructor), as
                 // HIR's normalizePlace cut every target (publicPath).

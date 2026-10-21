@@ -1723,6 +1723,13 @@ module internal BodyBinding =
 
             let isMustDrop typeId = requiresOwnedDisposition false typeId
 
+            // An incoming Take parameter is no registered storage-owner root: MIR exempts only
+            // such a root from its exit check (MIR055), so a parameter's disposition is asked
+            // without the policy-discharged List permission. A generic `take a: List[T]` then
+            // needs the concrete twin's disposition (SEM170) on every exit (BP-R257g).
+            let incomingRequiresDisposition typeId =
+                ownedDispositionQuery false false typeId
+
             // A container payload is stored, never the queried List local: it needs a
             // discharge exactly when it carries a cleanup obligation, with no policy permission.
             let payloadRequiresDischarge typeId =
@@ -2104,7 +2111,7 @@ module internal BodyBinding =
 
             let requiresIncomingDisposition failureEdge (parameter: BoundParameter) =
                 parameter.Mode = Take
-                && (isMustDrop parameter.Type
+                && (incomingRequiresDisposition parameter.Type
                     || (failureEdge
                         && bodyState.AmbientFailureType.IsSome
                         && not (isCopy parameter.Type)))
@@ -3508,7 +3515,7 @@ module internal BodyBinding =
                                         BodyState.validateFallthroughTakeParameters
                                             bodyTree
                                             bodyState
-                                            isMustDrop
+                                            incomingRequiresDisposition
                                             false
                                             payloads
 
@@ -13268,7 +13275,7 @@ module internal BodyBinding =
                         BodyState.validateFallthroughTakeParameters
                             bodyTree
                             bodyState
-                            isMustDrop
+                            incomingRequiresDisposition
                             header.IsCleanup
                             parameters
 

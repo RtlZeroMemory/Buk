@@ -80,6 +80,9 @@ is re-derived from the landing's re-triage (FINAL-INT appends it below at commit
   helper) and the default-body application probes `dl1`/`dl2` as corpus cases with their twins; and close the two
   internal errors that review found outside the landing's scope if BP-R257 left them as rows (CMP001 binder replay
   on a template returning `Span[I.Item]`, HIR023 on a scoped closure capturing `I.Item`).
+- Also (rev-final-ice r1 P3-1): BP-R257e unites an input's retention sources per root, not per path, so a borrow of
+  `h.A` also names what only `h.B` retains (f2-mutB SEM202, fail-closed); match the retention target path against the
+  borrowed path. The closure-capture route of the same rule is blocked by CLOSURE-ENV-CONSTRAINTS-001 (HIR023).
 
 ### C3. Template part flow (PLACES S2; stub BORROW-TEMPLATE-PART-FLOW-001; owner PLACES area)
 - **Rows.** precision parametric-tuple-swap-part-coarse, parametric-tuple-swap-fresh-part-coarse,
@@ -116,7 +119,9 @@ is re-derived from the landing's re-triage (FINAL-INT appends it below at commit
 - **Rows.** false-rejection/BB2/partial-move-reclaim (PARTIAL-MOVE: binder split, SEM422 reserved; WIP
   f63e60871 on slice/borrow-precision-ownership-001, never merged); false-rejection/BB1/fallible-take-sound-
   false-rejections (general disposition tracking: TakeConsumption summary, projected, HIR049/MIR057 refuse a
-  forged Consumed); false-rejection/keep3-aggregate-token-retention-sem174 (BP-R200).
+  forged Consumed); false-rejection/keep3-aggregate-token-retention-sem174 (BP-R200);
+  false-rejection/generic-use-policy-discharged-list-SEM164 (a generic `use` of a policy-discharged List,
+  FINAL-ICE BP-R257; probe roadmap/assessments/borrow-final-ice-001/probes/generic-use-policy-discharged-list.buk).
 - **Design.** closeout/designs/ownership-partial-move-and-disposition.md (BP-R181).
 
 ### C7. Joins class D (JOINS area)
