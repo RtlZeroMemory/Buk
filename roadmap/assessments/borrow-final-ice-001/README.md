@@ -43,6 +43,12 @@ read and the result only borrows input places, each borrow of an input also name
 retention sources (`inferRetentions`) with the same access. The exit stays Described with more facts
 (fail-closed). Nothing else reads it differently.
 
+Known difference: inference calls `inferRetentions` with its own `canHold` (`mayCarryRelation`, which
+includes the open-type gate), while the scheduler publishes retentions with `RetentionHolders`
+(scheduler-private program state). Where the two ever disagree for a shape, the template states fewer
+sources than its published retention and the application fails closed with MIR062 again; never wrong code.
+The source-write pin records a conservative rejection (the concrete function's reading), not a required one.
+
 Default-job-count variant `fwv1` (no `Look` helper; reads the span inside the scope) reaches the same
 route without the binder crash. Before the fix (`final-ice-pre`, d23d90e63): valid form and the
 source-write twin internal MIR062 in both modes. After:
@@ -68,6 +74,10 @@ source-write twin internal MIR062 in both modes. After:
 Both rows are written by `ice-census.py` (idempotent); probes under `probes/`.
 
 ## Evidence
+
+Temporary worktree left for the owner's cleanup: `F:/Buk-worktrees/final-ice-pre` (detached at d23d90e63,
+the pre-fix build).
+
 
 - Focused selection (corpus borrow-closeout, relations/, forwarded-lending, generics/, collect (the BP-R191
   Collect cases), recursive-storage, memory-safety (the Std.Thread scope cases), borrow-fix-g1c,
