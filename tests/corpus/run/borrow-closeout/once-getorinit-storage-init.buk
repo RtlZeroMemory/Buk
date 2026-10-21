@@ -1,0 +1,26 @@
+// corpus: run
+// deps: Std.Kernel, Std.Sync
+// expect-exit: 42
+// BP-R236 part 2 (CLOSEOUT-B-W5): Once[T].GetOrInit returns a View[T] that only borrows self, so an unnamed open
+// value it stores (the init callable's result) lives in self: the template stays described. An init allocating in
+// storage was a false SEM351 inside the GetOrInit instance on the branch (main runs it 42).
+// Scratch twin: fail/borrow-closeout/once-getorinit-scratch-init.
+module Main;
+import Std.Sync.{Once};
+union Error { Bad }
+struct Cell { Bytes: List[u8]; }
+func Second(): Cell fails Error { fail Error.Bad; }
+func Run(in storage: Allocator): i32 fails Error
+{
+    use once = Once[Cell].Create();
+    let init: func(): Cell fails Error = || {
+        var bytes = List[u8].Create(1) catch { _ => trap, };
+        bytes.AddReserved(1);
+        return Cell { Bytes: take bytes };
+    };
+    let first = try once.GetOrInit(init);
+    if first.Bytes.Count() != 1 { return 1; }
+    let again = try once.GetOrInit(Second);
+    return 41 + i32.Truncate(again.Bytes.Count());
+}
+export func Main(in storage: Allocator): i32 { return Run() catch { .Bad => 0, }; }

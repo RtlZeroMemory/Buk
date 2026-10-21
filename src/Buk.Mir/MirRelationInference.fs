@@ -1094,11 +1094,6 @@ module internal MirRelationInference =
             | ExitInference.Deferred
             | ExitInference.Undescribed -> None
 
-        let ofFacts facts =
-            match facts with
-            | Some facts -> ExitInference.Described facts
-            | None -> ExitInference.Undescribed
-
     let private inferFrom
         (checkWork: unit -> unit)
         (catalog: RelationInferenceCatalog)
@@ -2728,35 +2723,38 @@ module internal MirRelationInference =
                     | Some None
                     | None -> current
 
-                // BP-R236f: the store recovery follows only what its catalog can carry, so it
-                // omits an open-typed part of a stored value (a pattern-bound `inner` of a
-                // `Holder[T]` parameter, an Option payload): the historical reading names that
-                // part's origin (the scrutinee's place path), and an unreadable one defers the
-                // exit. The point reading stays the one of every part it can see.
-                if openSourceTemplate && holdsOpen value.Type then
-                    let openPart (place: BoundaryPlace) =
-                        List.length place.Path < List.length target.Path
-                        || boundaryType value.Type (List.skip target.Path.Length place.Path)
-                           |> Option.forall holdsOpen
-
-                    match factsAt None target value with
-                    | Some historical ->
-                        current
-                        |> Option.map (fun facts ->
-                            facts @ (historical |> List.filter (fst >> openPart))
-                            |> List.distinct
-                            |> List.sort)
-                    | None ->
-                        unnamedOpenOrigin.Value <- true
-                        current
-                else
-                    current
+                openStoredParts target value current
             | Some _ when at.IsSome -> factsCore at target value
             | Some source when Set.contains source.Root unresolvedFactLocals -> None
             | Some source ->
                 localRead target value source localFacts retainedFacts
                 |> Option.defaultWith (fun () -> factsCore at target value)
             | None -> factsCore at target value
+
+        // BP-R236f: the store recovery follows only what its catalog can carry, so it omits an
+        // open-typed part of a stored value (a pattern-bound `inner` of a `Holder[T]` parameter, an
+        // Option payload): the historical reading names that part's origin (the scrutinee's place
+        // path), and an unreadable one defers the exit. The point reading stays the one of every
+        // part it can see.
+        and openStoredParts target (value: MirValue) current =
+            if openSourceTemplate && holdsOpen value.Type then
+                let openPart (place: BoundaryPlace) =
+                    List.length place.Path < List.length target.Path
+                    || boundaryType value.Type (List.skip target.Path.Length place.Path)
+                       |> Option.forall holdsOpen
+
+                match factsAt None target value with
+                | Some historical ->
+                    current
+                    |> Option.map (fun facts ->
+                        facts @ (historical |> List.filter (fst >> openPart))
+                        |> List.distinct
+                        |> List.sort)
+                | None ->
+                    unnamedOpenOrigin.Value <- true
+                    current
+            else
+                current
 
         and factsCore at target (value: MirValue) =
             checkWork ()
@@ -3319,6 +3317,19 @@ module internal MirRelationInference =
 
             let resolved = returned |> List.map (fun (block, value) -> atReturn block value)
 
+            // An exit whose reading depends on an interface slot applying an associated relation no
+            // exact conformance selects (a default body returning `self.Get()` through `Self.R`) is
+            // each application's to describe (FORWARDED-LENDING-DEFAULT-ICE-001), never undescribed.
+            let undescribedOrDeferred () =
+                if
+                    recovery
+                    |> Option.exists (fun (recovery: BorrowModel.BorrowRecoveryFacts) ->
+                        BorrowCalls.callsUnselectedAssociatedRelation recovery.Boundary function')
+                then
+                    ExitInference.Deferred
+                else
+                    ExitInference.Undescribed
+
             // A result every return reads only as a Look or Change borrow of an input place (a
             // view into `change self`): an open-typed value it reaches lives in that input's
             // storage, which the caller holds, and the input's own relations (retention) state
@@ -3348,7 +3359,7 @@ module internal MirRelationInference =
                 resolved |> List.forall Option.isNone
                 || (not allowPartial && resolved |> List.exists Option.isNone)
             then
-                Ok ExitInference.Undescribed
+                Ok(undescribedOrDeferred ())
             else
                 // A result path as a caller can name it: it stops at an owner, however the
                 // body built the value (through a local, a field store or a constructor), as
@@ -3475,7 +3486,12 @@ module internal MirRelationInference =
                 elif inferredFacts.IsEmpty && callableOnly exitType then
                     Ok(ExitInference.Described [])
                 else
-                    inferred |> Result.map (Option.filter authorized >> ExitInference.ofFacts)
+                    inferred
+                    |> Result.map (
+                        Option.filter authorized
+                        >> Option.map ExitInference.Described
+                        >> Option.defaultWith undescribedOrDeferred
+                    )
 
     let inferWithWork
         (checkWork: unit -> unit)

@@ -38,6 +38,11 @@ WRAPPERS = ['opt-inline', 'opt-call', 'result-inline', 'user-enum-inline', 'stru
 DIRECT = ['pair-field', 'tuple-box', 'enum-both']
 # BP-R236f pattern-bound routes: a field of a Take Holder[T] parameter and the payload of a Take Option[T].
 DIRECT += [shape + '-' + route + '-destructure' for route in ['field', 'option'] for shape in ['pair', 'tuple', 'enum']]
+# BP-R236/BP-R236b reviewer routes (rev-closeout-b-2 pc/pe/pt/pn) and W4/W5 regressions.
+R236_RUN = [R + 'open-pair-r2-' + p + '-storage.buk' for p in ['pc', 'pe', 'pt', 'pn']] + [R + 'once-getorinit-storage-init.buk']
+R236_FAIL = [F + 'open-pair-r2-' + p + '-scratch-escape.buk' for p in ['pc', 'pe', 'pt', 'pn']] + [
+    F + 'once-getorinit-scratch-init.buk', F + 'open-pair-buffer-scratch-escape.buk', F + 'chain-view-type-drop-escape.buk',
+    F + 'lend-mutate-step-change-list.buk']
 
 # id -> (cases, unsafe twins, observed outcome)
 CLOSED = {
@@ -63,8 +68,8 @@ CLOSED = {
         'natively and in an oracle build. An open value held directly beside an unrelated container (Pair) is the '
         'open row soundness/template-open-field-beside-allocation.'),
     'soundness/template-open-field-beside-allocation': (
-        [R + 'open-element-' + shape + '-storage.buk' for shape in DIRECT],
-        [F + 'open-element-' + shape + '-scratch-escape.buk' for shape in DIRECT],
+        [R + 'open-element-' + shape + '-storage.buk' for shape in DIRECT] + R236_RUN,
+        [F + 'open-element-' + shape + '-scratch-escape.buk' for shape in DIRECT] + R236_FAIL,
         'BP-R227: a template whose result holds an open type and that calls an interface slot applying an '
         'associated relation no conformance selects (I.Next: applies(Self.ItemRelation, result.Some, self)) leaves '
         'its result undescribed for its applications (MirRelationInference.inferFrom deferredToApplications), as a '
@@ -76,7 +81,11 @@ CLOSED = {
         'local by the scrutinee place path: a field of a Take Holder[T] parameter or the payload of a Take Option[T] '
         'moved into Pair, a tuple or a union case beside a List[u8] was accepted wrong code (also on main 6560eba58: '
         'native 42, oracle build 125; the store recovery omitted the open part) and is the located SEM351 in '
-        'Production and shadow-assert; the storage twins run 42 natively and in an oracle build.'),
+        'Production and shadow-assert; the storage twins run 42 natively and in an oracle build. The reviewer routes '
+        'pc/pe/pt/pn (open-pair-r2-*), a scratch-allocated buffer (caller default follows the in allocator), a '
+        'Chain[Span[u8]] view (type-level drop only where the substituted type cannot hold a borrow) and a lending '
+        'item stored into a Change list (BP-R251a) are located; Once.GetOrInit (a result that only borrows self stays '
+        'described) runs 42 with a storage init and its scratch init is SEM329.'),
     'internal/p17-map-collect-captured-claim-shadow-instantiated': (
         [R + 'map-collect-captured-claim.buk', R + 'stored-only-backing-callable-result.buk'],
         [F + 'map-collect-scratch-claim-escape.buk', F + 'stored-only-backing-scratch-resource.buk',

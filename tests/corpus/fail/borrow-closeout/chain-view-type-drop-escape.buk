@@ -1,0 +1,29 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM351 @ 22:5
+// BP-R236d (CLOSEOUT-B-W4): an application drops a template borrow only on a result path whose
+// substituted type cannot hold one; Chain[Span[u8]] keeps it, so the view escape is located.
+// Valid twin: run/recursive-storage/derive-generic-option.
+module Main;
+
+struct Chain[T] { Head: T; Tail: Option[Box[Chain[T]]]; }
+
+func Pair[T](first: T, second: T, in storage: Allocator): Chain[T] requires T: Copy
+{
+    let tail = Box[Chain[T]].Create(Chain[T] { Head: second, Tail: .None }) catch { _ => trap, };
+    return Chain[T] { Head: first, Tail: .Some(take tail) };
+}
+
+func Make(in storage: Allocator): Chain[Span[u8]]
+{
+    var bytes = List[u8].Create(4) catch { _ => trap, };
+    bytes.AddReserved(42);
+    let bv = bytes.AsSpan();
+    return Pair[Span[u8]](bv, bv);
+}
+
+export func Main(in storage: Allocator): i32
+{
+    let chain = Make();
+    return match chain.Head.GetChecked(0) { .None => 1, .Some(value) => if value == 42 { 42 } else { 2 }, };
+}
