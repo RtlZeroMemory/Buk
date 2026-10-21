@@ -76,7 +76,7 @@ func Run(using policy: ResourcePolicy, in storage: Allocator): i32 fails AllocEr
         use first = Resources.Create(take s1.Retain());
         use second = Resources.Create(take s2.Retain());
         let s = try FillTwo[Resources](change first, change second, change items);
-        
+
         if s.Count() != 2 { return 0; }
         let a = match s.GetChecked(0) { .None => 0, .Some(e) => e.State.Get().Value, };
         let b = match s.GetChecked(1) { .None => 0, .Some(e) => e.State.Get().Value, };
