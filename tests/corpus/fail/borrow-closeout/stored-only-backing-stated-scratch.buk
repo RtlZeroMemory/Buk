@@ -1,0 +1,22 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM329 @ 14:5
+// BP-R229 unsafe twin with the stated contract backed_by(out, make): stating the backing hides nothing; the
+// scratch-allocated capture is rejected at the caller.
+module Main;
+func Fill(change out: List[Box[i32]], change make: func change(): Box[i32]) [backed_by(out, make)]
+{
+    out.AddReserved(make());
+}
+export func Main(in storage: Allocator): i32
+{
+    var keep = List[Box[i32]].Create(1, in: storage) catch { _ => trap, };
+    scratch 256 as temp
+    {
+        var xs = List[Box[i32]].Create(1, in: temp) catch { _ => trap, };
+        var make: func change(): Box[i32] = [change xs, temp] || Box[i32].Create(40 + i32.Truncate(xs.Count()), in: temp) catch { _ => trap, };
+        Fill(change keep, change make);
+    }
+    let s = keep.AsSpan();
+    return s[0].Get() + 2;
+}
