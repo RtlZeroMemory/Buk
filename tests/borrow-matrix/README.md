@@ -51,6 +51,11 @@ sample of it (part 2, [below](#the-s3-sample)). In the test suite:
   `residual/token-referent-buffer-backing`): a library callee that never writes
   its token keeps nothing in the caller's referent (`-valid`), one that writes it
   keeps the stored claim there (SEM329). Run them in both library modes.
+- `bp-r245/`: `Iterator.Collect` over a Change iterator that holds a view (ruling
+  BP-R245, CRS1's caller-side narrowing): a view-free collected list keeps no loan
+  of what the iterator views (`accept 42`), collected views do (SEM202), and a
+  claim the iterator holds keeps its scratch backing (SEM351). Run them in both
+  library modes.
 - `holes.json`: the audit's holes H-01 to H-26 with their severity, owning spec
   and story slice, so a run can report by hole and by slice.
 

@@ -1,0 +1,21 @@
+// expect-verdict: accept 42
+// BP-R245, published library iterator: Collect's view-free List[i32] keeps no loan of what the iterator views; the write to arr after Collect is valid.
+// deps: Std.Kernel
+module Main;
+import Lib.{SpanIter};
+
+func Run(in storage: Allocator): i32 fails AllocError
+{
+    var arr: [i32; 3] = [14; 3];
+    var it = SpanIter.Create(arr.AsSpan());
+    let values = try await it.Collect(in: storage);
+    arr[0] = 0;
+    var total = 0;
+    for value in take values { total = total + value; }
+    return total;
+}
+
+export func Main(in storage: Allocator): i32
+{
+    return await Run() catch { _ => 0, };
+}
