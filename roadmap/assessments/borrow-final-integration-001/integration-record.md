@@ -793,3 +793,8 @@ diagnostic-only move: the program stays rejected. It is reported to RESIDUALS.
 - **MERGE 64** EXITS `9262eeaa1` (BP-R256 fix `c862d8eb3`, `BorrowForwarding.storesBorrowedResult`): the integration's
   two same-named pins take EXITS's files (`git checkout --theirs`), and its row
   `soundness/nested-call-argument-retention-escape` takes EXITS's adjudication (`census-merge.py --take-theirs`).
+- **lend-mutate row** (`bp-r251a-census.py`): `soundness/collect-lending-spans-source-mutate` drops `accepted-unsound`
+  for `integration-executed-observation`, with the FIXED-4 fix and the rep26 evidence in its reason. The ledger closes a
+  soundness row only on an anchored executed observation that rejects its program (BP-R90), which the PRECHECK re-triage
+  executor records, so it stays open like the other fixed programme rows until then. No other programme-owned
+  soundness row carries `accepted-unsound`.

@@ -76635,13 +76635,13 @@
       "owner": "BORROW-PRECISION-001 CLOSEOUT-B",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "Accepted wrong code introduced inside the programme: main rejects it SEM351 at GatherStep's store of the iterator's span into the Change list. Owned by CLOSEOUT-B-W4, fixed in FIXED-4. Pin SEM351 @ 28:26. Nothing lands while it is open. Record: roadmap/assessments/borrow-final-integration-001/integration-record.md.",
+        "reason": "Accepted wrong code introduced inside the programme: main rejects it SEM351 at GatherStep's store of the iterator's span into the Change list. Owned by CLOSEOUT-B-W4, fixed in FIXED-4. Pin SEM351 @ 28:26. Record: roadmap/assessments/borrow-final-integration-001/integration-record.md. Fixed: CLOSEOUT-B-W5 FIXED-4 c2694f939 (BP-R251a, CRS1's escape half restored), merged at 5e1bc8cce; the pin passes SEM351 @ 28:26 in Production and shadow-assert (rep26 TRX 9d4cf9f49a8a449b9dee6b455863644b, d47ff5b9a4044f70a754e8b345325f19) and the probe re-run is SEM351 in both modes. Closure awaits the PRECHECK re-triage observation (BP-R90).",
         "trigger": "BORROW-FINAL-INTEGRATION-001 coordinator soundness order 2026-10-21",
         "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "accepted-unsound"
+        "integration-executed-observation"
       ],
       "observations": [],
       "shrinkage": null,
