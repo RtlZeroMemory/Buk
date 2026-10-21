@@ -30843,6 +30843,174 @@
       "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~el1-callable-adopted-closure-c\"",
       "route": "source",
       "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-closeout/generic-struct-list-var-mustdrop.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-closeout/generic-struct-list-var-mustdrop.buk",
+      "variant": "retained",
+      "inputSha256": "14fc519960569893a585d4fbba95f941f1d6ca04b38190c2d2117f9b6cb91250",
+      "sourceSha256": "04ce4d0edf4ec4d045223735416481dd00c626562f7ff168603c8d7debae10d3",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path tests/corpus/fail/borrow-closeout/generic-struct-list-var-mustdrop.buk -Output .buk/borrow-baseline-001/replay",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-closeout/generic-struct-tuple-list-field-scratch.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-closeout/generic-struct-tuple-list-field-scratch.buk",
+      "variant": "retained",
+      "inputSha256": "d1b218648ee34a2ab0ebc6f480d0c824f4ba8e6e35904af8658db76daee1c9b4",
+      "sourceSha256": "53b678726a0934d135d3b9d67294ac1e84ac45a9b43dad929865c6e1f370c6dd",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path tests/corpus/fail/borrow-closeout/generic-struct-tuple-list-field-scratch.buk -Output .buk/borrow-baseline-001/replay",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-closeout/nested-list-create-without-discharge.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-closeout/nested-list-create-without-discharge.buk",
+      "variant": "retained",
+      "inputSha256": "0c630d7eb0c0585943257617eea58f2b6e4bc4a47ca47363bb770ac9434c4ae2",
+      "sourceSha256": "39126676331a4c444ee96b2c76ef8f7e3125b074b4232a1984809a4bc8cc80bd",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path tests/corpus/fail/borrow-closeout/nested-list-create-without-discharge.buk -Output .buk/borrow-baseline-001/replay",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-closeout/generic-struct-list-var-mustdrop-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-closeout/generic-struct-list-var-mustdrop-valid.buk",
+      "variant": "retained",
+      "inputSha256": "d6fd66a283b106dab84bffc46f2438a55f6c77ada0c21d12bfd4e745dfc7cd42",
+      "sourceSha256": "ecb9d5a1cc13108106754eb6005f20c134a55a68023e246f226f0399d2621d80",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path tests/corpus/run/borrow-closeout/generic-struct-list-var-mustdrop-valid.buk -Output .buk/borrow-baseline-001/replay",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-closeout/generic-struct-tuple-list-field-concrete-use.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-closeout/generic-struct-tuple-list-field-concrete-use.buk",
+      "variant": "retained",
+      "inputSha256": "c6188622e924b5d4e8e90fe71b03251e645a776f116232c3a27357607410688b",
+      "sourceSha256": "802800eda96b2a3cbb426539c29e115d85e32435b914bd6f561489dbedee0bc5",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path tests/corpus/run/borrow-closeout/generic-struct-tuple-list-field-concrete-use.buk -Output .buk/borrow-baseline-001/replay",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-closeout/generic-struct-tuple-list-field.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-closeout/generic-struct-tuple-list-field.buk",
+      "variant": "retained",
+      "inputSha256": "1acb316821d0e810d412e9fe029cdf1278a0fe6a358295d847a7e3405bdd0581",
+      "sourceSha256": "cb3144253ae43ec650d5d64fd418a21faebfb3a0978a3d6ea1d441f191e81516",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path tests/corpus/run/borrow-closeout/generic-struct-tuple-list-field.buk -Output .buk/borrow-baseline-001/replay",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-closeout/nested-list-create-unbounded-payload-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-closeout/nested-list-create-unbounded-payload-valid.buk",
+      "variant": "retained",
+      "inputSha256": "49912091a049625138a0952638dec1112c06ab4b8694c505804039ab9d719970",
+      "sourceSha256": "c362bb2f47c7216a1d0d8b9be915971a0b49a2738681c738c616719aa8741ba8",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path tests/corpus/run/borrow-closeout/nested-list-create-unbounded-payload-valid.buk -Output .buk/borrow-baseline-001/replay",
+      "route": "source",
+      "execution": null
     }
   ],
   "rows": [
@@ -72968,25 +73136,34 @@
       },
       "censusKind": "internal-error",
       "rowKind": "production",
-      "caseRefs": [],
+      "caseRefs": [
+        "tests/corpus/run/borrow-closeout/generic-struct-list-var-mustdrop-valid.buk"
+      ],
       "historicalPins": [],
       "contractArgument": {
         "path": "language/borrowing.md",
         "section": "Boundary relations",
         "text": "A generic template published result relations cover every value its result can hold, including values of its open types."
       },
-      "unsafeTwinRefs": [],
+      "unsafeTwinRefs": [
+        {
+          "caseId": "tests/corpus/fail/borrow-closeout/generic-struct-list-var-mustdrop.buk",
+          "mechanism": "routed by the coordinator (BP-R226 step 4)",
+          "distinction": "the unsafe twin of the row repair; stays rejected",
+          "reviewed": false
+        }
+      ],
       "partition": "programme-owned",
       "owner": "routed by the coordinator (BP-R226 step 4)",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "Dated 2026-10-21 (BP-R226). Front-end MustDrop classification (BodyBinding requiresOwnedDisposition: a List of a MustDrop-scope payload reads as policy-discharged, so a struct holding one is not MustDrop in the template).",
-        "trigger": "BORROW-CLOSEOUT-001 CLOSEOUT-B",
+        "reason": "Executed by CLOSEOUT-A: a generic `var bag = Bag[I.Item] { Items: List[I.Item]; Count }` is located SEM166 at the template, as its concrete twin Bag[Resource] (was the instance internal error MIR025 invalid parameters): BodyBinding's policy-discharged List permission (BF-G3 ruling A) now covers only the queried List value itself, matching MIR's registered-cleanup rule that exempts only a storage-owner root, so a List reached as a struct member carries its payload's obligation. The valid twin (a policy-discharged `var items` transferred into the returned Bag) runs 42 natively and in an oracle build, Production and shadow-assert. Evidence: roadmap/assessments/borrow-closeout-001/closeout-a-evidence.md. Earlier reason: Dated 2026-10-21 (BP-R226). Front-end MustDrop classification (BodyBinding requiresOwnedDisposition: a List of a MustDrop-scope payload reads as policy-discharged, so a struct holding one is not MustDrop in the template).",
+        "trigger": "BORROW-CLOSEOUT-001 CLOSEOUT-A",
         "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "owning-repair"
+        "current-execution-in-ledger"
       ],
       "observations": [],
       "shrinkage": null,
@@ -73021,25 +73198,34 @@
       },
       "censusKind": "internal-error",
       "rowKind": "production",
-      "caseRefs": [],
+      "caseRefs": [
+        "tests/corpus/run/borrow-closeout/nested-list-create-unbounded-payload-valid.buk"
+      ],
       "historicalPins": [],
       "contractArgument": {
         "path": "language/borrowing.md",
         "section": "Boundary relations",
         "text": "A generic template published result relations cover every value its result can hold, including values of its open types."
       },
-      "unsafeTwinRefs": [],
+      "unsafeTwinRefs": [
+        {
+          "caseId": "tests/corpus/fail/borrow-closeout/nested-list-create-without-discharge.buk",
+          "mechanism": "routed by the coordinator (BP-R226 step 4)",
+          "distinction": "the unsafe twin of the row repair; stays rejected",
+          "reviewed": false
+        }
+      ],
       "partition": "programme-owned",
       "owner": "routed by the coordinator (BP-R226 step 4)",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "Dated 2026-10-21 (BP-R226). The binder must require (or reject) the discharge the instance needs.",
-        "trigger": "BORROW-CLOSEOUT-001 CLOSEOUT-B",
+        "reason": "Executed by CLOSEOUT-A: `List[List[I.Item]].Create(1)` without a discharge is located SEM227 at the template, as its concrete twin List[List[Resource]] (was the instance internal error MIR037 invalid List.Create discharge); an unbounded payload still needs none (valid twin, 42 native and oracle build): a container payload is stored, never the queried List local, so BodyBinding.bindDischarge asks the unexempted cleanup shape (payloadRequiresDischarge). Evidence: roadmap/assessments/borrow-closeout-001/closeout-a-evidence.md. Earlier reason: Dated 2026-10-21 (BP-R226). The binder must require (or reject) the discharge the instance needs.",
+        "trigger": "BORROW-CLOSEOUT-001 CLOSEOUT-A",
         "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "owning-repair"
+        "current-execution-in-ledger"
       ],
       "observations": [],
       "shrinkage": null,
@@ -73355,25 +73541,35 @@
       },
       "censusKind": "internal-error",
       "rowKind": "production",
-      "caseRefs": [],
+      "caseRefs": [
+        "tests/corpus/run/borrow-closeout/generic-struct-tuple-list-field.buk",
+        "tests/corpus/run/borrow-closeout/generic-struct-tuple-list-field-concrete-use.buk"
+      ],
       "historicalPins": [],
       "contractArgument": {
         "path": "language/borrowing.md",
         "section": "Boundary relations",
         "text": "A generic template published result relations cover every value its result can hold, including values of its open types."
       },
-      "unsafeTwinRefs": [],
+      "unsafeTwinRefs": [
+        {
+          "caseId": "tests/corpus/fail/borrow-closeout/generic-struct-tuple-list-field-scratch.buk",
+          "mechanism": "BORROW-CLOSEOUT-001 CLOSEOUT-A (routed, BP-R229 message)",
+          "distinction": "the unsafe twin of the row repair; stays rejected",
+          "reviewed": false
+        }
+      ],
       "partition": "programme-owned",
       "owner": "BORROW-CLOSEOUT-001 CLOSEOUT-A (routed, BP-R229 message)",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "Dated 2026-10-21 (BP-R226). MIR lowering of a field projection through a tuple field of a generic struct (CLOSEOUT-A area).",
-        "trigger": "BORROW-CLOSEOUT-001 CLOSEOUT-B",
+        "reason": "Executed by CLOSEOUT-A: a generic struct with a tuple field holding List[T] (`Wrap[T] { P: (List[T], i32) }`), filled inline in a generic template and destructured, runs 42 natively and in an oracle build, Production and shadow-assert (was MIR018 invalid field projection): MirLowering.substitute materialized type applications but left structural tuples unsubstituted, so Wrap[i32].P kept the template tuple (List[T], i32) while the verifier saw (List[i32], i32); it now substitutes a tuple's elements and resolves the interned instance tuple, as for callables and applications. The scratch twin stays SEM351. Evidence: roadmap/assessments/borrow-closeout-001/closeout-a-evidence.md. Earlier reason: Dated 2026-10-21 (BP-R226). MIR lowering of a field projection through a tuple field of a generic struct (CLOSEOUT-A area).",
+        "trigger": "BORROW-CLOSEOUT-001 CLOSEOUT-A",
         "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "owning-repair"
+        "current-execution-in-ledger"
       ],
       "observations": [],
       "shrinkage": null,
@@ -74728,7 +74924,7 @@
   "provisionalAccounting": {
     "meaning": "Post-performance census counters, recomputed by the ledger test on every run (the block keeps its schema name). Counts are source rows, canonical cases and open links; they are not executed diagnoses. Every row stays open unless adjudicated, and open links may later converge through reviewed canonical reconciliation.",
     "sourceRows": 638,
-    "canonicalCases": 1196,
+    "canonicalCases": 1203,
     "applicableOpenSourceRows": 474,
     "linkedOpenObligationIds": 473,
     "nonCensusSourceRows": 164,
