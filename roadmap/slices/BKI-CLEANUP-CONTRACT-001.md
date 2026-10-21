@@ -9,7 +9,7 @@
 | Unblocks | source-free consumers of libraries that export a `@cleanup` function on a type without `@must_drop` |
 | Decisions | ruling BP-R147 (RESIDUALS finding, 17 October 2026; carried under BP-R141) |
 | Profile | stdlib-core |
-| Status | queued (follow-up stub) |
+| Status | superseded: fixed by BP-R183 (`CleanupExportTrustTests` "an exported cleanup of a type MustDrop by its fields imports and runs" passes; final-review surface 3 F2); census row `integration-observation/BP-R28/export-cleanup-without-mustdrop-BKI201` stays open only for its S3 observation anchor |
 
 ## Goal
 

@@ -597,7 +597,8 @@ type CompilationDriverTests() =
 
     // EXPLAIN-BORROW-QUERY-001 acceptance 2 (BP-R167): `explain borrow` on a session executor kept
     // across a revoked grant re-checks the captured authority: the explanation that succeeded under
-    // the grant fails with PRJ032 once the grant is revoked, and equals the first once re-granted.
+    // the grant is a PRJ032 source-rejection document once the grant is revoked, and equals the first
+    // once re-granted.
     [<Fact; Trait("Category", "FFI"); Trait("Category", "ExplainBorrow")>]
     member _.``explain borrow on a session executor kept across a revoked grant re-checks authority``() =
         let root = Helpers.testArtifactRoot "compilation-driver-explain-authority"
@@ -641,9 +642,13 @@ type CompilationDriverTests() =
 
         File.Delete granted
 
+        // A driver failure is the source-rejection document of the one failure route (DIAG item 3,
+        // BP-R100; compiler/services-tooling.md): it names PRJ032 and explains no borrow.
         match explain () with
-        | Ok document -> failwithf "a revoked grant still explained the program: %s" document
-        | Error failure -> Assert.Contains("PRJ032", sprintf "%A" failure)
+        | Ok document ->
+            Assert.Contains("PRJ032", document)
+            Assert.DoesNotContain("SEM202", document)
+        | Error failure -> failwithf "a revoked grant is a source-rejection document, not an error: %A" failure
 
         grant () |> ignore
         Assert.Equal(first, explain () |> Helpers.get)

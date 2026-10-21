@@ -1,0 +1,18 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM358 @ 9:112
+// rev-residuals-1 P1-1 sibling (`try` re-propagation): the payload propagated from Fl is backed by s, not the
+// stated failure source t, so the propagating try is SEM358. Valid twin: run/relations/fr1-stated-failure-try-valid.
+module Main;
+func First(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Fl(s: Span[u8]): i32 fails Span[u8] { fail s; }
+func G(s: Span[u8], t: Span[u8]): i32 fails Span[u8] [borrows(failure, t), backed_by(failure, t)] { return try Fl(s); }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var b: [u8; 4] = [7; 4];
+    var kept = b.AsSpan();
+    let r = G(a.AsSpan(), b.AsSpan()) catch { s => { kept = s; 0 }, };
+    a[0] = 1;
+    return i32.From(First(kept)) + r;
+}

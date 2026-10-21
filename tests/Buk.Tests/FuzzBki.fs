@@ -11,6 +11,8 @@
 // damage (bytes flipped, deleted or inserted; framing broken). A decode must never throw. An
 // admitted descriptor must satisfy this file's own statement of the structural invariants and
 // must round-trip through the canonical encoding unchanged.
+// The FN2/CRS1 exchange twin (FUZZ rows L1 and L3) adds re-sealed variants that retarget a
+// published prior payload and forge Change-source retentions; the same oracles must hold.
 // Why and how:
 // Relation sections are content-addressed and signed (FN7): only a producer that can sign may
 // place bytes in a bundle, and every such byte string reaches the consumer through
@@ -62,7 +64,7 @@ module internal FuzzBki =
         |> List.sort
 
     let private atom (random: Random) =
-        match random.Next 10 with
+        match random.Next 11 with
         | 0 -> Owned(place random)
         | 1
         | 2 -> SharedBorrow(place random, sources random)
@@ -76,6 +78,9 @@ module internal FuzzBki =
                 place random,
                 pick random [| NextChange(place random); Reset(place random); Release(place random) |]
             )
+        // FN2 (FUZZ row L1): the prior payload atom, over any places; admission checks its target and
+        // source against the signature, so a drawn row is mostly refused there.
+        | 9 -> PriorBackedBy(place random, place random)
         | _ -> CrossingRequirement(place random, pick random [| SendRequired; ShareRequired; NoSuspendRequired |])
 
     let private render relations =
@@ -192,11 +197,21 @@ module internal FuzzBki =
                   yield $"disjoint places {RelationAtom.ofPlace left} and {RelationAtom.ofPlace right} overlap"
               | _ -> ()
 
+          // FN3 stage 2 class B (BP-R114, language/borrowing.md): a shared fact on the exact same
+          // place with sources disjoint from the exclusive fact's is the ratified mixed-authority
+          // pair; every other overlap of a shared fact with an exclusive one is contradictory.
           for kind, place, sources in sourced do
               if kind = "exclusive" then
                   for otherKind, other, otherSources in sourced do
                       if overlaps place other then
-                          if otherKind = "shared" then
+                          let classB =
+                              other = place
+                              && not (
+                                  otherSources
+                                  |> Set.exists (fun shared -> sources |> Set.exists (overlaps shared))
+                              )
+
+                          if otherKind = "shared" && not classB then
                               yield $"exclusive fact over {RelationAtom.ofPlace place} overlaps a shared fact"
                           elif otherKind = "exclusive" && otherSources <> sources then
                               yield $"exclusive facts over {RelationAtom.ofPlace place} name different sources"
@@ -267,28 +282,61 @@ module internal FuzzBki =
 
     // ---- The genuine twin ----
 
-    // A `picks` library built from `librarySourceText` with its consumer, which must run 42.
-    // Deletes both sources and returns the library's .bki and a compiler of source-free consumers.
+    /// A built twin: the library's .bki, its consumer and violating consumer, and a compiler of
+    /// source-free consumers against a (possibly re-sealed) copy of that .bki.
+    type Twin =
+        { Root: string
+          Artifact: BuildArtifact
+          Bki: string
+          Consumer: string
+          Violation: string
+          Compile: string -> string -> Result<SourceFreeConsumerCompilation, SourceFreeConsumerFailure> }
+
+    // A one-library twin: library `name` (module file `src/<file>.buk`) built from
+    // `librarySourceText` with its consumer, which must run 42. A Std.Kernel twin (`kernel`)
+    // builds inside a kernel package with its grant and also passes the kernel's .bki to its
+    // source-free consumers. Deletes both sources and returns the library's .bki and a compiler of
+    // source-free consumers.
     let private twinOf
+        (name: string)
+        (file: string)
+        (kernel: bool)
         (librarySourceText: string)
         (consumer: string)
         (violation: string)
         (request: BuildRequest option)
         =
-        let root = Helpers.tempSourcePackage consumer
-        let library = Path.Combine(root, "picks")
+        let root =
+            if kernel then
+                Helpers.tempKernelSourcePackage consumer
+            else
+                Helpers.tempSourcePackage consumer
+
+        let library = Path.Combine(root, name)
         Directory.CreateDirectory(Path.Combine(library, "src")) |> ignore
-        let librarySource = Path.Combine(library, "src", "pick.buk")
+        let librarySource = Path.Combine(library, "src", file + ".buk")
 
         File.WriteAllText(librarySource, librarySourceText)
 
         File.WriteAllText(
             Path.Combine(library, "buk.toml"),
-            "[package]\nname = \"picks\"\nkind = \"library\"\nroot = \"src\"\n"
+            $"[package]\nname = \"{name}\"\nkind = \"library\"\nroot = \"src\"\n"
         )
 
         let manifest = Path.Combine(root, "buk.toml")
-        File.AppendAllText(manifest, "\n[dependencies]\npicks = { path = \"picks\" }\n")
+
+        // A kernel package's manifest already ends in its [dependencies] table.
+        File.AppendAllText(
+            manifest,
+            (if kernel then "" else "\n[dependencies]\n")
+            + $"{name} = {{ path = \"{name}\" }}\n"
+        )
+
+        if kernel then
+            Service.grantResolvedAuthority manifest [ "Buk.Std.Kernel" ]
+            |> Helpers.get
+            |> ignore
+
         let output = Path.Combine(root, "out")
 
         let artifact =
@@ -300,12 +348,20 @@ module internal FuzzBki =
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
         File.Delete librarySource
         File.Delete(Path.Combine(root, "src", "main.buk"))
-        let bki = Path.Combine(output, "picks.bki")
+        let bki = Path.Combine(output, name + ".bki")
+
+        let kernelPackages =
+            if kernel then
+                [ StableKey.create "Buk.Std.Kernel" |> Helpers.get, Path.Combine(output, "Buk.Std.Kernel.bki"), true ]
+            else
+                []
 
         // A source-free consumer compiled with the twin's own request: the oracle twin's consumer
         // is built under the oracle (BP-R139), so its objects carry the instrumentation anchor.
         let compile (bkiPath: string) (source: string) =
-            let packages = [ StableKey.create "picks" |> Helpers.get, bkiPath, true ]
+            let packages =
+                (StableKey.create name |> Helpers.get, bkiPath, true) :: kernelPackages
+
             let target = Target.admittedHost () |> Helpers.get
 
             match request with
@@ -326,12 +382,12 @@ module internal FuzzBki =
                         (Buk.SourceSyntax.PackageSources.single "" "" text)
                         packages
 
-        {| Root = root
-           Artifact = artifact
-           Bki = bki
-           Consumer = consumer
-           Violation = violation
-           Compile = compile |}
+        { Root = root
+          Artifact = artifact
+          Bki = bki
+          Consumer = consumer
+          Violation = violation
+          Compile = compile }
 
     /// A real library with an any-source exclusive result and a shared view, built from source;
     /// its source-free consumer admits and runs 42, and a consumer that reads a listed source while
@@ -339,6 +395,9 @@ module internal FuzzBki =
     /// source-free consumers against it.
     let genuineTwinWith (request: BuildRequest option) =
         twinOf
+            "picks"
+            "pick"
+            false
             "module Picks.Pick; export struct Buffer { Bytes: [u8; 4]; export func First(self): u8 { return self.Bytes[0]; } export func Set(change self, value: u8) { self.Bytes[0] = value; } } export func Make(seed: u8): Buffer { return Buffer { Bytes: [seed; 4] }; } export func Pick(change left: Buffer, change right: Buffer, first: bool): MutableSpan[u8] { if first { return left.Bytes.AsMutableSpan(); } return right.Bytes.AsMutableSpan(); } export func PickView(left: Buffer, right: Buffer, first: bool): Span[u8] [relation result = .SharedFrom(left, right)] { if first { return left.Bytes.AsSpan(); } return right.Bytes.AsSpan(); }"
             "module Main; import Picks.Pick.{Buffer, Make, Pick, PickView}; export func Main(): i32 { var left = Make(1); var right = Make(2); let first = Pick(change left, change right, true); let firstCount = i32.Truncate(first.Count()); left.Set(10); right.Set(20); let seen = PickView(left, right, true); let seenCount = i32.Truncate(seen.Count()); return i32.From(left.First()) + i32.From(right.First()) + firstCount + seenCount + 4; }"
             "module Main; import Picks.Pick.{Make, Pick}; export func Main(): i32 { var left = Make(1); var right = Make(2); let picked = Pick(change left, change right, true); let peek = right.First(); if picked.Count() == 4 { return 42; } return i32.From(peek); }"
@@ -350,10 +409,39 @@ module internal FuzzBki =
     /// capsule. Its consumer runs 42; its violation reads `right` while the result is live.
     let genericTwin () =
         twinOf
+            "picks"
+            "pick"
+            false
             "module Picks.Pick; export struct Buffer { Bytes: [u8; 4]; export func First(self): u8 { return self.Bytes[0]; } export func Set(change self, value: u8) { self.Bytes[0] = value; } } export func Make(seed: u8): Buffer { return Buffer { Bytes: [seed; 4] }; } export func Pick[T](change left: Buffer, change right: Buffer, first: bool, marker: T): MutableSpan[u8] { if first { return left.Bytes.AsMutableSpan(); } return right.Bytes.AsMutableSpan(); }"
             "module Main; import Picks.Pick.{Make, Pick}; export func Main(): i32 { var left = Make(1); var right = Make(2); let picked = Pick[i32](change left, change right, true, 0); let count = i32.Truncate(picked.Count()); left.Set(10); right.Set(20); return i32.From(left.First()) + i32.From(right.First()) + count + 8; }"
             "module Main; import Picks.Pick.{Make, Pick}; export func Main(): i32 { var left = Make(1); var right = Make(2); let picked = Pick[i32](change left, change right, true, 0); let peek = right.First(); if picked.Count() == 4 { return 42; } return i32.From(peek); }"
             None
+
+    /// The retention twin of the FN7 trust cells (rev-final-s3 F1): `Keep[T]` stores its view
+    /// argument into its Change slot, so its published contract retains `s` in `slot`. Its
+    /// consumer runs 42; its violation writes the viewed array while the slot still holds it.
+    let retentionTwinWith (request: BuildRequest option) =
+        twinOf
+            "keeps"
+            "keep"
+            false
+            "module Keeps.Keep; export func Keep[T](change slot: [Span[u8]; 1], s: Span[u8], marker: T) { slot[0] = s; }"
+            "module Main; import Keeps.Keep.{Keep}; export func Main(): i32 { var a: [u8; 4] = [40; 4]; let b: [u8; 4] = [1; 4]; var slot: [Span[u8]; 1] = [b.AsSpan()]; Keep[i32](change slot, a.AsSpan(), 0); return i32.Truncate(slot[0].Count()) + 38; }"
+            "module Main; import Keeps.Keep.{Keep}; export func Main(): i32 { var a: [u8; 4] = [40; 4]; let b: [u8; 4] = [1; 4]; var slot: [Span[u8]; 1] = [b.AsSpan()]; Keep[i32](change slot, a.AsSpan(), 0); a[0] = 7; return i32.Truncate(slot[0].Count()) + 38; }"
+            request
+
+    /// The FR1 failure twin of the FN7 trust cells (rev-final-s3 F1): `Fault[T]` fails with a
+    /// view of its input, so its published contract carries the failure facts over `s`. Its
+    /// consumer runs 42; its violation writes the array while the caught view is live.
+    let failureTwinWith (request: BuildRequest option) =
+        twinOf
+            "faults"
+            "fault"
+            false
+            "module Faults.Fault; export func Fault[T](s: Span[u8], marker: T): Span[u8] fails Span[u8] { fail s; }"
+            "module Main; import Faults.Fault.{Fault}; export func Main(): i32 { var a: [u8; 4] = [42; 4]; let e = Fault[i32](a.AsSpan(), 0) catch { s => s, }; let n = i32.Truncate(e.Count()); a[0] = 1; return n + 38; }"
+            "module Main; import Faults.Fault.{Fault}; export func Main(): i32 { var a: [u8; 4] = [42; 4]; let e = Fault[i32](a.AsSpan(), 0) catch { s => s, }; a[0] = 1; return i32.Truncate(e.Count()) + 38; }"
+            request
 
     let genuineTwin () = genuineTwinWith None
 
@@ -690,6 +778,93 @@ module internal FuzzBki =
                     |> List.exists (fun source ->
                         source.Root = ParameterRoot 1
                         && (source.Path.IsEmpty || List.contains source genuineRight))
+
+    // ---- The FN2 / CRS1 exchange twin (FUZZ rows L1 and L3) ----
+    //
+    // `Stated(change slot: MutView[Span[u8]], next: Span[u8])` publishes
+    // `prior_backed_by(result, slot)` (FN2) and `backed_by(slot, next)`: its result is the old
+    // payload, backed by what `slot` held at entry. The consumer keeps `first` (the old payload's
+    // source) loaned while `old` lives and writes `second` (the incoming source): 42. The violation
+    // writes `first` while `old` is live (SEM202). The re-sealed exchange variants retarget the
+    // prior payload (a Look input, a path, a non-result target), drop it, and forge Change-source
+    // `backed_by` rows over the one Change input (a write token, so CRS1 refuses it as a source,
+    // as itself and through a path); an admitted variant must still hold every oracle.
+
+    let private exchangeProgram (write: string) =
+        "module Main; import Exchange.Api.{Stated}; export func Main(): i32 { var first: [u8; 1] = [42]; var second: [u8; 1] = [7]; var holders: [Span[u8]; 1] = [first.AsSpan()]; var slot = match holders.GetMutChecked(0) { .Some(item) => item, .None => panic, }; let old = Stated(change slot, second.AsSpan()); "
+        + write
+        + " return i32.From(old[0]); }"
+
+    let exchangeTwinWith (request: BuildRequest option) =
+        twinOf
+            "exchange"
+            "api"
+            true
+            "module Exchange.Api; export func Stated(change slot: MutView[Span[u8]], next: Span[u8]): Span[u8] [prior_backed_by(result, slot), backed_by(slot, next)] { return slot.Replace(next); }"
+            (exchangeProgram "second[0] = 1;")
+            (exchangeProgram "first[0] = 1;")
+            request
+
+    let private priorOfSlot =
+        PriorBackedBy({ Root = ResultRoot; Path = [] }, { Root = ParameterRoot 0; Path = [] })
+
+    let private relationAtoms (bytes: byte array) =
+        match ProjectionCodec.decodeRelation bytes with
+        | Ok descriptor -> Some(RelationDescriptor.relations descriptor)
+        | Error _ -> None
+
+    /// Exchange variant `index` of a run seeded `seed`: half the variants are the targeted FN2/CRS1
+    /// families over the section that carries `prior_backed_by(result, slot)`, the other half the
+    /// general families of `variant`.
+    let exchangeVariant (image: byte array) seed index =
+        let random = FuzzCore.caseRandom seed index
+
+        let stated =
+            relationSections image
+            |> List.tryFind (fun name ->
+                archiveSections image
+                |> List.find (fst >> (=) name)
+                |> snd
+                |> relationAtoms
+                |> Option.exists (List.contains priorOfSlot))
+
+        match stated with
+        | Some relation when random.Next 2 = 0 ->
+            let genuine = archiveSections image |> List.find (fst >> (=) relation) |> snd
+            let atoms = (relationAtoms genuine).Value
+            let slot = { Root = ParameterRoot 0; Path = [] }
+            let next = { Root = ParameterRoot 1; Path = [] }
+            let result = { Root = ResultRoot; Path = [] }
+            let others = atoms |> List.filter ((<>) priorOfSlot)
+
+            let family, atoms =
+                match random.Next 7 with
+                | 0 -> "prior-look-source", PriorBackedBy(result, next) :: others
+                | 1 -> "prior-path-source", PriorBackedBy(result, { slot with Path = [ "S" ] }) :: others
+                | 2 -> "prior-non-result-target", PriorBackedBy(next, slot) :: others
+                | 3 -> "prior-drop", others
+                | 4 -> "result-backed-by-token", atoms @ [ BackedBy(result, [ slot ]) ]
+                | 5 -> "crs1-target-itself", atoms @ [ BackedBy(slot, [ slot ]) ]
+                | _ -> "crs1-token-path-source", atoms @ [ BackedBy(slot, [ { slot with Path = [ "S" ] } ]) ]
+
+            { Family = family
+              Relation = relation
+              Bytes = atoms |> List.map RelationAtom.render |> canonical |> frame }
+        | _ -> variant image seed index
+
+    /// Whether the exchange violation (writing `first` while the old payload is live) must stay
+    /// refused under `variant`: when the variant replaces another section, or keeps
+    /// `prior_backed_by(result, slot)`, the fact that loans `first` to the result.
+    let exchangeViolationMustBeRefused (image: byte array) (variant: Variant) =
+        let genuine =
+            archiveSections image |> List.find (fst >> (=) variant.Relation) |> snd
+
+        match relationAtoms genuine with
+        | Some atoms when List.contains priorOfSlot atoms ->
+            match relationAtoms variant.Bytes with
+            | None -> true
+            | Some mutated -> List.contains priorOfSlot mutated
+        | _ -> true
 
     /// The diagnostic code a refusal names (BKI*, SEM*, MIR*, ...), if any.
     let refusalCode (failure: 'failure) =

@@ -1,10 +1,10 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM351 @ 11:75
-// FR1 B3 applicability (non-container sibling): a user fallible function cannot hand a moved-in borrowed value
-// back in its failure as SmallList.Add hands back its rejected value: the failure escape is rejected at the callee
-// (SEM351), so no caller reads the value after its move. The SmallList forms are fixed by the B3 arm
-// (fail/memory-safety/b3-smalllist-add-rejected-value-outlived and its Set sibling).
+// expect-error: SEM202 @ 18:5
+// FR1 B3 applicability (non-container sibling): a user fallible function hands a moved-in borrowed value back in its
+// failure as SmallList.Add does. Under FR1 the payload carries h's Take transfer (BA1), so the caught value stays backed
+// by 'a' and keeping it past 'a''s block is SEM202 there (before FR1 the callee's escape was SEM351). The SmallList
+// forms are fixed by the B3 arm (fail/memory-safety/b3-smalllist-add-rejected-value-outlived and its Set sibling).
 module Main;
 import Std.Kernel.{CapacityError, Rejected};
 struct Holder { S: Span[u8]; }

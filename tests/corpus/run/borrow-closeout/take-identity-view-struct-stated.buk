@@ -1,0 +1,16 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// CLOSEOUT-B, stated twin of take-identity-view-struct: `backed_by(result, v)` on a whole Take view-struct
+// parameter is a transfer source (BA1) and covers the per-field backing the body infers.
+module Main;
+func Byte(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+view struct Pair { A: Span[u8]; B: Span[u8]; }
+func Pass(take v: Pair): Pair [backed_by(result, v)] { return v; }
+export func Main(): i32
+{
+    var x: [u8; 2] = [41; 2];
+    var y: [u8; 2] = [1; 2];
+    let p = Pass(Pair { A: x.AsSpan(), B: y.AsSpan() });
+    return i32.From(Byte(p.A)) + i32.From(Byte(p.B));
+}

@@ -1,0 +1,10 @@
+module Lib;
+export view struct Two[T] { A: Span[u8]; B: Option[T]; }
+export func Byte(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+export func Use[T](): i32
+{
+    let x: [u8; 2] = [42; 2];
+    let f: func(Span[u8]): Two[T] = |a| Two[T] { A: a, B: Option[T].None };
+    let t = f(x.AsSpan());
+    return i32.From(Byte(t.A));
+}

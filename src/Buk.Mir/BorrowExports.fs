@@ -43,11 +43,25 @@ module internal BorrowExports =
             || (not (preciseSource typeDefinitions function' candidate)
                 && coversPlace candidate source)
 
-        let covered targetCovered inferredSources sources =
+        // A whole Take parameter named by `backed_by` is a transfer source (BA1): it composes
+        // every dependency of the supplied value, its view-struct fields' included, so it
+        // covers a backing the body reaches through one of its fields.
+        let transferSource candidate =
+            candidate.Path.IsEmpty
+            && (BoundarySignature.item function'.HasReceiver candidate function'.Parameters
+                |> Option.exists (fun parameter -> parameter.Mode = Take))
+
+        let coveredBy authenticates targetCovered inferredSources sources =
             targetCovered
             && (inferredSources
-                |> List.forall (fun source ->
-                    sources |> List.exists (fun candidate -> authenticatesSource candidate source)))
+                |> List.forall (fun source -> sources |> List.exists (fun candidate -> authenticates candidate source)))
+
+        let covered = coveredBy authenticatesSource
+
+        let backedCovered =
+            coveredBy (fun candidate source ->
+                authenticatesSource candidate source
+                || (transferSource candidate && coversPlace candidate source))
 
         inferred
         |> List.forall (fun relation ->
@@ -65,7 +79,7 @@ module internal BorrowExports =
                     | ExclusiveBorrow(target, sources), SharedBorrow(inferredTarget, inferredSources) ->
                         covered (coversPlace target inferredTarget) inferredSources sources
                     | BackedBy(target, sources), BackedBy(inferredTarget, inferredSources) ->
-                        covered (coversPlace target inferredTarget) inferredSources sources
+                        backedCovered (coversPlace target inferredTarget) inferredSources sources
                     // FN2: a prior payload is covered by the identical atom, or by an
                     // exclusive borrow of its token, whose callers keep everything the
                     // token carries live, its payload's dependencies included.
@@ -299,10 +313,11 @@ module internal BorrowExports =
                 |> Option.iter (checkCall pointId)
 
     // A body infers its contract against the admitted contracts (P6): only the
-    // returns in `live` are read, so a failing return can be named. Its recursive point
+    // returns (or, with `failure`, the fail exits) in `live` are read, so a failing exit can
+    // be named. Its recursive point
     // readers charge the bounded MIR work limit; exhaustion rejects the body (MIR061)
     // rather than publishing a partial reading.
-    let private inferReturning (context: ExportContext) (live: BlockId -> bool) =
+    let private inferReturning (context: ExportContext) (failure: bool) (live: BlockId -> bool) =
         let origins = context.Origins
         let recovery = context.Recovery
         let function' = recovery.Function
@@ -314,8 +329,26 @@ module internal BorrowExports =
             if work.Value > QueryLimits.defaults.MaxMirWork then
                 raise ExportInferenceExhausted
 
+        // Decision FR1: the failure payload's facts are read at the fail exits by the same
+        // inference (MirRelationInference FailureExit), result-shaped.
+        let infer =
+            if failure then
+                MirRelationInference.inferFailureFactsWithCatalogAndOwnerBacking
+            else
+                fun checkWork catalog builtins typeDefinitions fixedArrays resolveCall resolveOwnerBacking recovery ->
+                    MirRelationInference.inferWithCatalogAndOwnerBacking
+                        checkWork
+                        catalog
+                        builtins
+                        typeDefinitions
+                        fixedArrays
+                        resolveCall
+                        resolveOwnerBacking
+                        recovery
+                        false
+
         try
-            MirRelationInference.inferWithCatalogAndOwnerBacking
+            infer
                 checkWork
                 context.Catalog
                 recovery.Builtins
@@ -324,13 +357,13 @@ module internal BorrowExports =
                 (inferenceCall origins)
                 (BorrowCalls.initializerStorageBacking origins)
                 (Some recovery)
-                false
                 { function' with
                     Blocks =
                         function'.Blocks
                         |> List.map (fun block ->
                             match block.Terminator with
-                            | Some(MirReturn _) when not (live block.Id) ->
+                            | Some(MirReturn _)
+                            | Some(MirFail _) when not (live block.Id) ->
                                 { block with
                                     Terminator = Some MirUnreachable }
                             | _ -> block) }
@@ -430,7 +463,7 @@ module internal BorrowExports =
 
                 let witness =
                     returns
-                    |> List.tryFind (fun block -> inferReturning context ((=) block.Id) |> Result.isError)
+                    |> List.tryFind (fun block -> inferReturning context false ((=) block.Id) |> Result.isError)
                     |> Option.orElse (List.tryHead returns)
                     |> Option.map (fun block -> block.Id, block.Instructions.Length)
 
@@ -476,7 +509,7 @@ module internal BorrowExports =
         let contractState = context.ContractState
         let violation = BorrowRecoveryFacts.violation recovery
         let canCarryBorrow = canCarryBorrow recovery
-        let inferReturning = inferReturning context
+        let inferReturning = inferReturning context false
 
         let inferred = lazy (inferReturning (fun _ -> true))
 
@@ -517,8 +550,13 @@ module internal BorrowExports =
             // A callable result carries its closure's environment (RR-10). A stated contract
             // of an allocation-backed result that holds no view is compared too (BP-R111): a
             // direct caller reads it as exact, so one that omits a Take transfer or a backing
-            // would hide that backing from it (SEM358). An inferred contract is the inference
-            // this check repeats. A closure body has no direct caller (BP-R158).
+            // would hide that backing from it (SEM358). One that states no result fact but an
+            // owned one (an imported capsule's application of a template whose result depends
+            // on its type arguments, TV-11) is not read as exact: its callers follow the result
+            // into every allocation-backed argument (BorrowRecovery.undescribedBacking, the
+            // G10B caller default), which callerDefaultCovers requires of every backing the
+            // body returns. An inferred contract is the inference this check repeats. A closure
+            // body has no direct caller (BP-R158).
             let declared =
                 RelationDescriptor.relations function'.Relations
                 |> List.filter (RelationDescriptor.isRetention >> not)
@@ -580,8 +618,11 @@ module internal BorrowExports =
                 RecoveryProblem.set recoveryProblem
                 <| Some
                     $"MIR062 invalid inferred relation summary in function#{FunctionId.value function'.FunctionId}: inference failed"
+            // A stated contract's weakened source is the source program's violation (SEM358,
+            // below); only a produced contract (Verified, or an application's) is an invariant.
             | Some inferred when
-                weakensSource typeDefinitions function' declared inferred
+                contractState <> Some Explicit
+                && weakensSource typeDefinitions function' declared inferred
                 && not (authenticated inferred)
                 ->
                 RecoveryProblem.set recoveryProblem
@@ -962,7 +1003,10 @@ module internal BorrowExports =
     let private backedByLocal (context: ExportContext) graph at (source: MirValue) : LocalId option option =
         let work = ref 0
         let function' = context.Recovery.Function
-        let elementAddresses = elementAddressLocals context.Origins.Blocks function'
+
+        let elementAddresses =
+            elementAddressLocals context.Origins.Boundary.Calls.Definitions context.Origins.Blocks function'
+
         scanLocalBacking context graph at work elementAddresses Set.empty source
 
     // The SEM351 witness of a borrowed value that leaves by `destination`: the root of its first
@@ -1128,7 +1172,9 @@ module internal BorrowExports =
     // Failure has no result-relation slot. Recover the actual backing
     // at this exit as well as imported loan carriers: packing an entry
     // view into an error must not erase its call-only lifetime.
-    let private authenticateFailure (context: ExportContext) graph (block: MirBlock) (value: MirValue) =
+    // `inputsReported`: the stated ceiling already reported this exit (SEM358, BP-R245 F4), so
+    // only a payload backed by this function's own frame is reported here (SEM351).
+    let private authenticateFailure (context: ExportContext) graph (block: MirBlock) (value: MirValue) inputsReported =
         let origins = context.Origins
         let recovery = context.Recovery
         let function' = recovery.Function
@@ -1169,7 +1215,10 @@ module internal BorrowExports =
 
         let escape = backedByLocal context graph at value
 
-        if escape.IsSome || retainsBacking || carriesImportedLoan value then
+        if
+            escape.IsSome
+            || not inputsReported && (retainsBacking || carriesImportedLoan value)
+        then
             RecoveryProblem.setRule
                 recoveryProblem
                 { violation
@@ -1236,6 +1285,72 @@ module internal BorrowExports =
                     (Some(block.Id, block.Instructions.Length)))
                 "MIR061 a failure value holds a callable whose environment lives in this frame"
 
+    // Decision FR1: a stated failure contract is a ceiling over each fail exit, as a stated
+    // result contract is over each return (verifyResultContract): the facts the payload
+    // reaches at that exit, read by the same inference, must be listed, or the exit is the
+    // source program's violation (SEM358 at the `fail`). An exit inference cannot describe
+    // is not covered (fail closed). Returns whether it reported this exit.
+    let private verifyStatedFailureExit (context: ExportContext) (block: MirBlock) =
+        if context.ContractState = Some Explicit then
+            let recovery = context.Recovery
+            let function' = recovery.Function
+
+            let declared =
+                RelationDescriptor.relations (RelationDescriptor.failure function'.Relations)
+
+            let signature = functionSignature function'
+            let typeDefinitions = context.Origins.Boundary.Calls.Definitions
+
+            // A payload path that cannot carry a borrow, backed only by transfer sources,
+            // carries nothing to a caller (BA1: a transfer issues no loan, and such a path
+            // brings no dependency of the moved value), so the ceiling does not ask for it.
+            let carriesNothing (target: BoundaryPlace, sources: BoundaryPlace list) =
+                sources |> List.forall (BoundarySignature.isTransferSource signature)
+                && (function'.FailureType
+                    |> Option.bind (fun failureType ->
+                        MirRelationCatalog.boundaryTypeAt ignore typeDefinitions failureType target.Path)
+                    |> Option.exists (canCarryBorrow recovery Set.empty >> not))
+
+            let inferred =
+                inferReturning context true ((=) block.Id)
+                |> Result.toOption
+                |> Option.flatten
+                |> Option.map (
+                    List.filter (function
+                        | BackedBy(target, sources) -> not (carriesNothing (target, sources))
+                        | Owned _
+                        | SharedBorrow _
+                        | ExclusiveBorrow _
+                        | InvalidatedBy _
+                        | RetainedUntil _
+                        | GenerationBound _
+                        | PriorBackedBy _
+                        | Disjoint _
+                        | NoSuspendWhileLive _
+                        | CrossingRequirement _
+                        | FailureRelation _ -> true)
+                )
+
+            let covered =
+                inferred |> Option.exists (statedCovers typeDefinitions function' declared)
+
+            // Every source listed but a backing not stated: named as the missing backing, as
+            // for a return (statedWitness).
+            let missingBacking = inferred |> Option.exists (outsideSources declared >> not)
+
+            if not covered then
+                RecoveryProblem.setRule
+                    recovery.Problem
+                    (BorrowRecoveryFacts.violation
+                        recovery
+                        (FailOutsideStatedRelation missingBacking)
+                        (Some(block.Id, block.Instructions.Length)))
+                    "MIR062 a fail exit lies outside its function's stated failure relation"
+
+            not covered
+        else
+            false
+
     let private authenticateExits (context: ExportContext) =
         let recovery = context.Recovery
         let function' = recovery.Function
@@ -1256,7 +1371,35 @@ module internal BorrowExports =
             | Some(MirReturn _) when irreducible -> ()
             | Some(MirReturn value) -> authenticateReturn context graph block value
             | Some(MirFail value) when canCarryBorrow Set.empty value.Type ->
-                authenticateFailure context graph block value
+                // Decision FR1: both checks run at every fail exit, whatever the contract
+                // state (BP-R233). A stated contract is a ceiling over the payload's parameter
+                // sources, an empty stated failure set being the owned-payload ceiling
+                // (BP-R228, verifyStatedFailureExit). The frame check runs as for a return: a
+                // body with failure facts authenticates each fail exit against them exactly as
+                // a return against its result facts (authenticateReturn, the failure payload
+                // standing for the result); one without them keeps every borrowed failure
+                // value backed by its own frame or an input fail-closed (authenticateFailure).
+                let failure = RelationDescriptor.failure function'.Relations
+
+                // A payload from an input outside the ceiling is that ceiling's violation
+                // (SEM358, FAIL-EXIT1); the frame check then reports only a payload of this
+                // frame or its temporaries (SEM351).
+                let outsideCeiling = verifyStatedFailureExit context block
+
+                if (RelationDescriptor.relations failure).IsEmpty then
+                    authenticateFailure context graph block value outsideCeiling
+                else
+                    let failureContext =
+                        { context with
+                            Recovery =
+                                { recovery with
+                                    Function =
+                                        { function' with
+                                            Relations = failure
+                                            ResultType = value.Type } } }
+
+                    authenticateReturn failureContext graph block value
+
                 rejectFailedFrameEnvironment context block value
             | Some(MirFail value) when canCarryLoan recovery Set.empty value.Type ->
                 authenticateFailureBacking context block value

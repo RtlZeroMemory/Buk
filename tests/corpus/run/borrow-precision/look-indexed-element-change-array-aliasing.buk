@@ -1,0 +1,15 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// BP-R243 aliasing pin (BP-R253 F2): `Put(arr[i].L, change arr)` writes `arr[0]` and then reads the Look `l`;
+// the Look argument does not alias the changed array, so it reads 42, not 7.
+module Main;
+struct Inner { A: [i32; 2]; }
+struct B { L: Inner; }
+func Put(l: Inner, change arr: [B; 2]): i32 { arr[0].L.A[0] = 7; return l.A[0]; }
+export func Main(): i32
+{
+    var arr: [B; 2] = [B { L: Inner { A: [42, 1] } }, B { L: Inner { A: [3, 4] } }];
+    var i: usize = 0;
+    return Put(arr[i].L, change arr);
+}

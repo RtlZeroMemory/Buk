@@ -1,0 +1,23 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM351 @ 13:5
+// CLOSEOUT-B (rev-repairs-r4 P2): a Replace result of a Span payload returned under a stated contract. The
+// replaced element is read through recovery as `from`'s entry element (a range selection); inference reads the
+// container's entry for it, so the body's reading (an exclusive borrow of `from`) is compared with the stated
+// backed_by(result, from) and the return is located. It was an internal MIR062 (inference failed) on FINAL-INT. SEM358 -> SEM351 under BP-R252 (BP-R255, diagnostic only).
+module Main;
+func Head(s: Span[u32]): u32 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Swap(change from: List[Span[u32]], take spare: Span[u32]): Option[Span[u32]] [backed_by(from, spare), backed_by(result, from)]
+{
+    let span = from.AsMutableSpan();
+    return match span.GetMutChecked(0) { .None => .None, .Some(slot) => .Some(slot.Replace(take spare)), };
+}
+export func Main(in storage: Allocator): i32
+{
+    let x: [u32; 1] = [40];
+    let y: [u32; 1] = [2];
+    var l = List[Span[u32]].Create(2) catch { _ => panic, };
+    l.AddReserved(x.AsSpan());
+    let r = match Swap(change l, take y.AsSpan()) { .None => 0, .Some(s) => Head(s), };
+    return i32.Truncate(r + 2);
+}

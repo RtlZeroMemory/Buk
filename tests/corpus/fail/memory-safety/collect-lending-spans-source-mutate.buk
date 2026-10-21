@@ -1,0 +1,60 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM351 @ 28:26
+// Soundness regression (coordinator 2026-10-21; owner CLOSEOUT-B-W4, FIXED-4): Collect of lending spans through a generic helper,
+// then a write to the source's buffer while the list lives. Main 6560eba58 rejects it SEM351; the integrated tree accepted it.
+module Main;
+import Std.Kernel.{Iterator};
+
+struct Lender
+{
+    Buf: List[i32];
+    Remaining: i32;
+    func Next(change self): Option[Span[i32]]
+    {
+        if self.Remaining <= 0 { return .None; }
+        self.Remaining = self.Remaining - 1;
+        return .Some(self.Buf.AsSpan());
+    }
+}
+conform Lender to Iterator;
+
+func GatherStep[I](change iterator: I, change items: List[I.Item]): bool fails I.Error
+    requires I: Iterator
+{
+    return try match (await I.Next(change iterator))
+    {
+        .None => false,
+        .Some(item) => { items.AddReserved(take item); true },
+    };
+}
+
+func Gather[I](change iterator: I, in storage: Allocator): List[I.Item] fails I.Error | AllocError
+    requires I: Iterator
+{
+    var items = try List[I.Item].Create(0);
+    var more = true;
+    while more
+    {
+        try items.Reserve(1);
+        more = try await GatherStep[I](change iterator, change items);
+    }
+    return take items;
+}
+
+func Elem(s: Span[i32]): i32 { return match s.GetChecked(0) { .None => 0, .Some(v) => v, }; }
+func First(items: List[Span[i32]]): i32
+{
+    return match items.AsSpan().GetChecked(0) { .None => 0, .Some(s) => Elem(s), };
+}
+
+export func Main(in storage: Allocator): i32
+{
+    var values = List[i32].Create(1) catch { _ => trap, };
+    values.Reserve(1) catch { _ => trap, };
+    values.AddReserved(42);
+    var source = Lender { Buf: take values, Remaining: 2 };
+    let items = await Gather[Lender](change source) catch { _ => trap, };
+    source.Buf.Reserve(4096) catch { _ => trap, };
+    return First(items);
+}

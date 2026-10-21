@@ -67,6 +67,21 @@ module internal BorrowForwarding =
         let recoverBorrowValues = recoverBorrowValues recovery (fun _ -> false)
         recoverBorrowValues (Set.singleton function'.FunctionId) (graphFor function') None (Some point) root
 
+    // The place a stored or retained value names (BP-R253): a lent element view
+    // (`ItemsB(arr[i])`, BP-R243) names its array's whole place, as at the call boundary
+    // (MirFacts.lentArgumentStorage); every other value names the place `place` gives it.
+    let private storedPlace (origins: BorrowOriginFacts) (value: MirValue) =
+        let typeDefinitions = origins.Boundary.Calls.Definitions
+
+        let storage =
+            lentArgumentStorage
+                typeDefinitions
+                origins.Blocks
+                (fun local -> Map.tryFind local origins.Initializers)
+                value
+
+        place typeDefinitions [] (storage |> Option.defaultValue value)
+
     let private forwardingSource context (nested: MirValue) prefix selection =
         let place =
             BorrowAffine.argumentPlace
@@ -972,7 +987,9 @@ module internal BorrowForwarding =
     // CRS1: a Change parameter a retention into `target` names keeps there only its
     // allocation backing (an allocation-backed owner retained or moved out of it), which
     // the caller then carries in the target's container. Its storage, views and captures
-    // stay escapes: the view, capture and callable rules never read this admission.
+    // stay escapes: the view and capture rules never read this admission, and the callable
+    // rule reads it only for a stored value that can hold no view and no callable
+    // (incomingDependencies' storesOnlyBacking).
     let private retainedBacking (check: RetentionCheck) target (source: Place) =
         let typeDefinitions = check.Context.Origins.Boundary.Calls.Definitions
 
@@ -1429,13 +1446,54 @@ module internal BorrowForwarding =
                 borrowResultValues context (Some at) operand
                 |> List.tryPick (fun (view, _, selection, viewOrigin) ->
                     if viewOrigin = EntryOrigin then
-                        place [] view
+                        storedPlace context.Origins view
                         |> Option.bind (fun source ->
                             parameterOf
                                 { source with
                                     Projections = source.Projections @ selection })
                     else
                         None)))
+
+    // FR-04: the type a selection into an input's storage reaches (an element read keeps what
+    // the element keeps, not the input's own allocation); an unresolved step keeps the
+    // input's type (fail closed).
+    let private selectedElementType
+        (typeDefinitions: Map<TypeId, MirTypeDefinition>)
+        (fixedArrays: Map<TypeId, MirFixedArray>)
+        typeId
+        (selection: PlaceProjection list)
+        =
+        let step typeId projection =
+            match projection with
+            | IndexProjection _
+            | RangeProjection _
+            | AffineIndexProjection _
+            | AffineRangeProjection _ ->
+                match Map.tryFind typeId typeDefinitions |> Option.map _.Kind with
+                | Some(MirList element)
+                | Some(MirSpan element)
+                | Some(MirMutableSpan element)
+                | Some(MirOwnedArray element) -> Some element
+                | _ -> Map.tryFind typeId fixedArrays |> Option.map _.ElementTypeId
+            | FieldProjection _
+            | CaseFieldProjection _ -> typeAtPlace typeDefinitions fixedArrays typeId [ projection ]
+
+        selection
+        |> List.fold
+            (fun typeId projection -> typeId |> Option.bind (fun typeId -> step typeId projection))
+            (Some typeId)
+        |> Option.defaultValue typeId
+
+    // A stored value that can hold neither a view nor a callable keeps, of a callable
+    // it was computed through (a call's result is backed by the callee callable's
+    // environment), only that environment's allocation backing: no capture and no loan
+    // of it can be stored there. A Change input's retention covers that backing (CRS1,
+    // ruling BP-R229): the caller carries the callable's captures through the
+    // retention, so a scratch-allocated capture is rejected at the caller (SEM329).
+    // Storing the callable itself, or a view, stays the capture and view rules' escape.
+    let private storesOnlyBacking (recovery: BorrowRecoveryFacts) (value: MirValue) =
+        not (canCarryView recovery value.Type)
+        && not (recovery.CallableTypes.Contains value.Type)
 
     // Whether a value stored into a writable parameter holds a callable another
     // parameter supplied that no retention names (G2c2): it carries its caller's
@@ -1478,7 +1536,6 @@ module internal BorrowForwarding =
         let recovery = context.Recovery
         let function' = recovery.Function
         let typeDefinitions = context.Origins.Boundary.Calls.Definitions
-        let place = place typeDefinitions
         let holders = lazy (tokenHolders context)
 
         let store = tokenStore context holders target throughToken destination
@@ -1546,14 +1603,17 @@ module internal BorrowForwarding =
         |> List.choose (fun (nested: MirValue, _, selection, origin) ->
             let callable = recovery.CallableTypes.Contains nested.Type
 
-            let allocationBacked = recovery.AllocationBackedTypes.Contains nested.Type
+            let selectedType =
+                selectedElementType typeDefinitions context.Origins.Boundary.FixedArrays nested.Type selection
+
+            let allocationBacked = recovery.AllocationBackedTypes.Contains selectedType
 
             // A held token's referent keeps a parameter allocator's backing too: the caller
             // may pass a scratch allocator, and retains it nowhere there (z6).
             let heldAllocator = heldToken.IsSome && nested.Type = recovery.Builtins.Allocator
 
             if origin = EntryOrigin && (callable || allocationBacked || heldAllocator) then
-                place [] nested
+                storedPlace context.Origins nested
                 |> Option.bind (fun source ->
                     let source =
                         { source with
@@ -1582,7 +1642,11 @@ module internal BorrowForwarding =
                         not (ownStoreRoot context holders target destination source)
                         && (tokenCallable || not (capturedTogether source))
                         && not (retainedSource check target source)
-                        && not (not callable && not tokenReferent && retainedBacking check target source)
+                        && not (
+                            (not callable || storesOnlyBacking recovery value)
+                            && not tokenReferent
+                            && retainedBacking check target source
+                        )
                     then
                         parameter
                         |> Option.filter (fun _ -> not tokenReferent || tokenCallable || uncoveredSource source)
@@ -1672,7 +1736,7 @@ module internal BorrowForwarding =
             storedValues
             |> List.choose (fun (nested, _, selection, origin) ->
                 (if incoming = (origin = EntryOrigin) then
-                     place [] nested
+                     storedPlace origins nested
                  else
                      None)
                 |> Option.map (fun source ->
@@ -1850,7 +1914,6 @@ module internal BorrowForwarding =
     // creator has no loan of it to issue for the capture it lands in (G2c4).
     and private storesBorrowedResult (check: RetentionCheck) visited target throughToken destination pointId value =
         let context = check.Context
-        let place = place context.Origins.Boundary.Calls.Definitions
 
         // A backed result is a transfer or an allocation's backing: the recovery follows
         // the first, storesLocalAllocation checks the second.
@@ -1861,7 +1924,7 @@ module internal BorrowForwarding =
                 if canCarryBorrow context.Recovery Set.empty argument.Type then
                     unretained check visited target throughToken destination pointId argument
                 else
-                    place [] argument
+                    storedPlace context.Origins argument
                     |> Option.exists (fun source ->
                         not (ownStoreRoot context (lazy (tokenHolders context)) target destination source)))
         | None -> false
@@ -2365,13 +2428,19 @@ module internal BorrowForwarding =
 
         let returnedProjection = returnedProjection context
 
+        // A return or (decision FR1) a fail exit of the borrowed value itself: the export
+        // check authenticates either exit. At a fail exit it checks both the stated failure
+        // set of an explicit contract (empty: an owned payload, BP-R228) and the frame:
+        // against the published failure facts as a return, or, without any, fail-closed
+        // (authenticateFailure, BP-R233).
         let returnedDirectly borrowed =
             blocks
             |> Map.values
             |> Seq.exists (fun block ->
                 terminatorBlockAt block
                 && (match block.Terminator with
-                    | Some(MirReturn value) -> returnedProjection borrowed value
+                    | Some(MirReturn value)
+                    | Some(MirFail value) -> returnedProjection borrowed value
                     | _ -> false))
 
         let consumedByLook (borrowed: MirValue) (value: MirValue) =

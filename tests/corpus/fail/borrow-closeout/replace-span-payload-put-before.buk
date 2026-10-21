@@ -1,0 +1,23 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM351 @ 13:5
+// BP-R231 fail twin: a Put(change from, spare) call before the Replace stores spare into `from`; the
+// moved-out element may be spare, which the stated contract omits. Was MIR062. SEM358 -> SEM351 under BP-R252 (BP-R255, diagnostic only).
+module Main;
+func Head(s: Span[u32]): u32 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Put(change from: List[Span[u32]], s: Span[u32]) [backed_by(from, s)] { from.AddReserved(s); }
+func Swap(change from: List[Span[u32]], take spare: Span[u32]): Option[Span[u32]] [backed_by(from, spare), backed_by(result, from)]
+{
+    Put(change from, spare);
+    let span = from.AsMutableSpan();
+    return match span.GetMutChecked(0) { .None => .None, .Some(slot) => .Some(slot.Replace(take spare)), };
+}
+export func Main(in storage: Allocator): i32
+{
+    let x: [u32; 1] = [40];
+    let y: [u32; 1] = [2];
+    var l = List[Span[u32]].Create(2) catch { _ => panic, };
+    l.AddReserved(x.AsSpan());
+    let r = match Swap(change l, take y.AsSpan()) { .None => 0, .Some(s) => Head(s), };
+    return i32.Truncate(r + 2);
+}

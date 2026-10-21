@@ -1,0 +1,25 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM351 @ 10:61
+// BP-R248 sibling: a match binding of a Copy payload of `arr[i]` is a copy; returning its span is SEM351 (also on main).
+module Main;
+struct Inner { A: [i32; 2]; }
+struct B { L: Inner; }
+union E { One(B), Two }
+func ItemsB(b: B): Span[i32] { return b.L.A.AsSpan(); }
+func Elem(arr: [E; 2], i: usize, d: Span[i32]): Span[i32] { return match arr[i] { .One(b) => ItemsB(b), .Two => d, }; }
+func Clobber(): i32
+{
+    var junk: [i32; 32] = [7; 32];
+    var k: usize = 0;
+    while k < 32 { junk[k] = 7; k = k + 1; }
+    return junk[3];
+}
+export func Main(): i32
+{
+    let x = [0, 0];
+    var arr: [E; 2] = [E.One(B { L: Inner { A: [42, 1] } }), E.Two];
+    let s = Elem(arr, 0, x.AsSpan());
+    let c = Clobber();
+    return s[0] + c - 7;
+}

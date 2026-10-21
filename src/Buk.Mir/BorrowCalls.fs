@@ -267,7 +267,9 @@ module internal BorrowCalls =
                 | PriorBackedBy _
                 | Disjoint _
                 | NoSuspendWhileLive _
-                | CrossingRequirement _ -> false)
+                | CrossingRequirement _
+                // FR1: a failure fact describes the failure payload, never the result.
+                | FailureRelation _ -> false)
 
         let sources =
             arguments
@@ -754,12 +756,29 @@ module internal BorrowCalls =
 
             signature, arguments, sources)
 
+    // The place a boundary argument names. A lent element of a fixed array (`Items(arr[i].L)`,
+    // BP-R243) names the array's whole place (MirFacts.lentArgumentStorage, BP-R253); its
+    // index is not evaluated here (BorrowAffine follows). Every other value names the place
+    // `place` gives it.
+    let private lentElementPlace (context: BorrowOriginFacts) projections (value: MirValue) =
+        let typeDefinitions = context.Boundary.Calls.Definitions
+
+        match
+            lentArgumentStorage
+                typeDefinitions
+                context.Blocks
+                (fun local -> Map.tryFind local context.Initializers)
+                value
+        with
+        | Some storage -> place typeDefinitions [] storage
+        | None -> place typeDefinitions projections value
+
     let rec private valueBoundaryAt (context: BorrowOriginFacts) visiting (value: MirValue) (path: string list) =
         let blocks = context.Blocks
         let snapshots = context.Snapshots
         let typeDefinitions = context.Boundary.Calls.Definitions
         let immutableInitializers = context.Initializers
-        let place = place typeDefinitions
+        let place = lentElementPlace context
 
         let appendPath typeId names place' =
             appendProjections typeDefinitions typeId names place'.Projections
@@ -918,8 +937,21 @@ module internal BorrowCalls =
         let callable = callable context.Boundary.Calls
         let directCall = directCall context.Boundary
 
-        match BorrowForms.call value with
-        | ValueCall.InvokedCall predecessor ->
+        match BorrowForms.call value, BorrowForms.invokeFailure value with
+        // Decision FR1: an invoke's failure payload is the call's second exit value. A callee
+        // that states failure facts reads, for this value, as a call whose result facts are
+        // those facts (result-shaped); one that states none keeps the payload unresolved
+        // (an owned payload, as before FR1).
+        | ValueCall.NotACall, Some predecessor ->
+            invokedCall predecessor
+            |> Option.bind (fun (signature, _, relations, access, arguments) ->
+                let failure = RelationDescriptor.failure relations
+
+                if (RelationDescriptor.relations failure).IsEmpty then
+                    None
+                else
+                    Some(signature, value.Type, failure, access, arguments))
+        | ValueCall.InvokedCall predecessor, _ ->
             invokedCall predecessor
             |> Option.orElseWith (fun () ->
                 Map.tryFind predecessor blocks
@@ -928,11 +960,11 @@ module internal BorrowCalls =
                     callable target captures
                     |> Option.map (fun (receiver, _, relations, access, arguments) ->
                         receiver, arrayType, relations, access, arguments)))
-        | ValueCall.DirectCall _
-        | ValueCall.ScopeCall _
-        | ValueCall.InterfaceCall _
-        | ValueCall.CallableCall _
-        | ValueCall.NotACall -> directCall value
+        | ValueCall.DirectCall _, _
+        | ValueCall.ScopeCall _, _
+        | ValueCall.InterfaceCall _, _
+        | ValueCall.CallableCall _, _
+        | ValueCall.NotACall, None -> directCall value
 
     // A call's failure disposition is authenticated with its callee contract. Keep
     // this lookup beside resolvedCall so borrowing consumers share the same call forms.

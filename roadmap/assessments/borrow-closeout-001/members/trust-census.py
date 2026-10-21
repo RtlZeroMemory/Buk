@@ -103,6 +103,39 @@ for row in census['rows']:
         row['openGaps'] = ['current-execution-in-ledger']
         report.append('row ' + CLEANUP)
 
+# BORROW-FINAL-INTEGRATION-001 dedupe (coordinator note at the RESIDUALS f1cee3880 merge): the RESIDUALS row and
+# integration-observation/BP-R28/export-cleanup-without-mustdrop-BKI201 are one defect. The BP-R28 row stays (the
+# ledger's integration keys pin it) and carries this closure; the RESIDUALS row is removed and its probe kept as a
+# caseRef. Any applicability link to the removed row names the kept one.
+DUPLICATE_OF = 'integration-observation/BP-R28/export-cleanup-without-mustdrop-BKI201'
+rows = {row['id']: row for row in census['rows']}
+if CLEANUP in rows and DUPLICATE_OF in rows:
+    removed, kept = rows[CLEANUP], rows[DUPLICATE_OF]
+    for ref in removed['caseRefs']:
+        if ref not in kept['caseRefs']:
+            kept['caseRefs'].append(ref)
+    kept['mechanism'] = dict(removed['mechanism'])
+    kept['openGaps'] = list(removed['openGaps'])
+    census['rows'] = [row for row in census['rows'] if row['id'] != CLEANUP]
+    for row in census['rows']:
+        refs = row['applicability']['censusRefs']
+        row['applicability']['censusRefs'] = list(dict.fromkeys(DUPLICATE_OF if ref == CLEANUP else ref for ref in refs))
+    accounting = census['provisionalAccounting']
+    accounting['sourceRows'] = len(census['rows'])
+    open_rows = [row for row in census['rows']
+                 if row['applicability']['state'] != 'non-census' and row['status'] == 'open']
+    accounting['applicableOpenSourceRows'] = len(open_rows)
+    accounting['linkedOpenObligationIds'] = len({link for row in open_rows for link in row['applicability']['censusRefs']})
+    accounting['nonCensusSourceRows'] = sum(1 for row in census['rows'] if row['applicability']['state'] == 'non-census')
+    kinds = {}
+    for row in census['rows']:
+        kinds[row['censusKind']] = kinds.get(row['censusKind'], 0) + 1
+    accounting['candidateSourceRowsByKind'] = {kind: kinds.get(kind, 0)
+                                               for kind in accounting['candidateSourceRowsByKind']}
+    for partition in accounting['partitionCounts']:
+        accounting['partitionCounts'][partition] = sum(1 for row in census['rows'] if row['partition'] == partition)
+    report.append('deduplicated ' + CLEANUP + ' into ' + DUPLICATE_OF)
+
 census['provisionalAccounting']['canonicalCases'] = len(census['cases'])
 
 with open(CENSUS, 'w', encoding='utf-8', newline='\n') as handle:

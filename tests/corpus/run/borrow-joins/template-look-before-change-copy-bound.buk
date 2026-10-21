@@ -1,0 +1,10 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// BORROW-PRECISION-001 JOINS rr29 Copy-bound neighbour (BA12): with `requires T: Copy` the
+// template reads `state` into a copy beside the Change of `state`, so the template is admitted
+// and its i32 instance runs.
+module Main;
+func Step[T](old: T, change next: T) { }
+func Update[T](change state: T) requires T: Copy { Step(state, change state); }
+export func Main(): i32 { var x: i32 = 42; Update(change x); return x; }

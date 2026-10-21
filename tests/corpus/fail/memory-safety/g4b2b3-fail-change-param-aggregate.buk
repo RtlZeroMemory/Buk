@@ -1,8 +1,10 @@
 // deps: Std.Kernel
 // corpus: fail
-// expect-error: SEM351
+// expect-error: SEM202 @ 14:97
 // Mirror of tests/borrow-matrix/g4b2b3/fail-change-param-aggregate.buk.
-// A failure value built around a Change parameter's held token still fails closed: no loan follows a failure (the escape check rejects it first).
+// Decision FR1 (BP-R209 P2-1): F's fail exit is authenticated and publishes its failure fact, so the caller's catch
+// binding `e` holds the token: writing through it is SEM202 (an immutable local reaches the token only shared).
+// Twins: run/memory-safety/g4b2b3-fail-change-param-aggregate-read-valid, fail/...-kept-write.
 module Main;
 func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
 struct Holder { Span: MutableSpan[u8]; }

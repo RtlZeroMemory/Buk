@@ -2,7 +2,7 @@
 
 Run from the worktree root:
 
-    python roadmap/assessments/borrow-closeout-001/closeout-a-census.py <base>
+    python roadmap/assessments/borrow-closeout-001/closeout-a-census.py <base> [<row id>,<row id>...]
 
 <base> is the commit CLOSEOUT-A branched from (or the FINAL-INT head it merged); every census-pinned file this
 branch changed since it is re-pinned. Idempotent: rows that exist are updated, rows another branch has not
@@ -34,6 +34,34 @@ M = 'tests/borrow-matrix/'
 
 # id -> (cases, unsafe twins, observed outcome, description of a new row or None, diagnostic ids of the new row)
 CLOSED = {
+    'internal-error/generic-struct-list-var-mustdrop-MIR025': (
+        [R + 'generic-struct-list-var-mustdrop-valid.buk'],
+        [F + 'generic-struct-list-var-mustdrop.buk'],
+        'a generic `var bag = Bag[I.Item] { Items: List[I.Item]; Count }` is located SEM166 at the template, as its '
+        'concrete twin Bag[Resource] (was the instance internal error MIR025 invalid parameters): BodyBinding\'s '
+        'policy-discharged List permission (BF-G3 ruling A) now covers only the queried List value itself, matching '
+        'MIR\'s registered-cleanup rule that exempts only a storage-owner root, so a List reached as a struct member '
+        'carries its payload\'s obligation. The valid twin (a policy-discharged `var items` transferred into the '
+        'returned Bag) runs 42 natively and in an oracle build, Production and shadow-assert.', None, []),
+    'internal-error/nested-list-create-without-discharge-MIR037': (
+        [R + 'nested-list-create-unbounded-payload-valid.buk'],
+        [F + 'nested-list-create-without-discharge.buk'],
+        '`List[List[I.Item]].Create(1)` without a discharge is located SEM227 at the template, as its concrete twin '
+        'List[List[Resource]] (was the instance internal error MIR037 invalid List.Create discharge); an unbounded payload still needs none (valid twin, 42 native and oracle build): a container '
+        'payload is stored, never the queried List local, so BodyBinding.bindDischarge asks the unexempted cleanup '
+        'shape (payloadRequiresDischarge).', None, []),
+    'internal-error/struct-tuple-generic-list-MIR018': (
+        [R + 'generic-struct-tuple-list-field.buk', R + 'generic-struct-tuple-list-field-concrete-use.buk'],
+        [F + 'generic-struct-tuple-list-field-scratch.buk'],
+        'a generic struct with a tuple field holding List[T] (`Wrap[T] { P: (List[T], i32) }`), filled inline in a '
+        'generic template and destructured, runs 42 natively and in an oracle build, Production and shadow-assert '
+        '(was MIR018 invalid field projection): MirLowering.substitute materialized type applications but left '
+        'structural tuples unsubstituted, so Wrap[i32].P kept the template tuple (List[T], i32) while the verifier '
+        'saw (List[i32], i32); it now substitutes a tuple\'s elements and resolves the interned instance tuple, as '
+        'for callables and applications. The scratch twin stays SEM351.',
+        'MIR018 invalid field projection on a generic struct whose field is a tuple holding List[T] '
+        '(`struct Wrap[T] { P: (List[T], i32); }`) filled inline in a generic template and destructured '
+        '(rev-closeout-b-r2 P3-2, probe tupf-storage); the scratch twin is SEM351.', ['MIR018']),
     'internal/var-holder-field-box-get-view-MIR070': (
         [R + 'var-holder-box-get-match.buk', R + 'var-holder-box-get-is.buk', R + 'var-holder-box-get-generic.buk',
          R + 'var-holder-box-get-reassigned.buk'],
@@ -60,14 +88,21 @@ CLOSED = {
         'closed it); the scratch twin stays SEM329.', None, []),
     'internal/imported-generic-pattern-lent-view-CMP001': (
         [M + 'total-verify/tv19b-sf-imported-generic-change-receiver-unused-binding',
-         M + 'total-verify/tv19b-sf-imported-generic-change-receiver-binding-used-some'],
-        [M + 'total-verify/tv19b-sf-imported-generic-binding-write-while-bound'],
+         M + 'total-verify/tv19b-sf-imported-generic-change-receiver-binding-used-some',
+         M + 'total-verify/tv19b-sf-imported-generic-binding-write-while-bound'],
+        [M + 'total-verify/tv19b-sf-imported-generic-binding-callable-write-while-bound',
+         M + 'total-verify/tv19b-sf-imported-generic-binding-discard-while-bound'],
         'the consumer of an imported generic with an unused `is` binding through `change self` runs 42 in the '
         'source-path and published-artifact library modes (was CMP001, MIR022 on ffe430cce): ImportedGenericHir '
         'requests the template-level lent view of every imported template\'s pattern projection (the facts '
         'declaration completion demands per instance). The census note "the imported HIR names the subject by its '
         'value type" was inexact: the subject keeps MutView[Option[T]]; the binding\'s MutView[T] was never '
-        'requested at template level. The unsafe twin is SEM202 at the producer.', None, []),
+        'requested at template level. TV-19b re-adjudication (2026-10-21): the old unsafe twin (Change lend of self.Item to '
+        'Touch[T] while the `is` binding lives) is sound and accepted 42 in both library modes, native and oracle '
+        'build, Box[i32] instance too: the inferred Touch access summary neither changes nor invalidates its parameter, '
+        'exactly as the concrete twin (accepted; a clearing Touch is SEM202), and no unbounded-T helper can discard '
+        'the payload (SEM149). The real unsafe twins: a caller-supplied callable lend is SEM202 at the producer; the '
+        'discarding generic helper is SEM149 at the producer.', None, []),
     'member-observation/SOLVER/C20-named-local-callable-MIR051': (
         ['solver-evidence/production/c20-take-callable-field', R + 'selectable-callable-field-direct.buk',
          R + 'selectable-callable-field-ceiling.buk', R + 'take-function-name-argument.buk'],
@@ -119,6 +154,13 @@ def sha(path):
         return hashlib.sha256(handle.read()).hexdigest()
 
 
+# An optional second argument names the rows to process (comma-separated): a rerun on a tree that integrated
+# newer adjudications of the other rows leaves those rows as they are.
+if len(sys.argv) > 2:
+    only = set(sys.argv[2].split(','))
+    CLOSED = {key: value for key, value in CLOSED.items() if key in only}
+    ROUTED = {key: value for key, value in ROUTED.items() if key in only}
+
 with open(CENSUS, encoding='utf-8') as handle:
     census = json.load(handle)
 rows = {row['id']: row for row in census['rows']}
@@ -142,6 +184,10 @@ with open('development/test-affinity.json', encoding='utf-8') as handle:
 patterns = [rule['pattern'] for rule in affinity['rules'] if 'Category=BorrowBaselineLedger' in (rule.get('filters') or [])]
 wanted = sorted({path for cases, twins, _, _, _ in CLOSED.values() for path in cases + twins
                  if path not in case_ids and os.path.exists(path) and any(re.search(p, path) for p in patterns)})
+# Existing case entries whose inputs this branch changed are re-projected in place (a re-pinned header).
+refreshed = sorted({case['id'] for case in census['cases'] if case['kind'] != 'test-method'
+                    and any(c == case['path'] or c.startswith(case['path'] + '/') for c in changed)})
+wanted = sorted(set(wanted) | set(refreshed))
 if wanted:
     os.makedirs('.buk/census', exist_ok=True)
     with open('.buk/census/closeout-a-paths.json', 'w', encoding='utf-8') as handle:
@@ -154,6 +200,12 @@ if wanted:
     for path in wanted:
         entry = projected[path]
         assert not entry['header']['problems'], (path, entry['header']['problems'])
+        if path in case_ids:
+            existing = next(case for case in census['cases'] if case['id'] == path)
+            existing.update({'inputSha256': entry['inputSha256'], 'sourceSha256': entry['sourceSha256'],
+                             'header': entry['header']})
+            report.append('case re-projected ' + path)
+            continue
         kind = 'file' if os.path.isfile(path) else entry['kind']
         census['cases'].append({'id': path, 'kind': kind, 'path': path, 'variant': 'retained',
                                 'inputSha256': entry['inputSha256'], 'sourceSha256': entry['sourceSha256'],
@@ -201,6 +253,8 @@ for key, (cases, twins, observed, description, diagnostics) in CLOSED.items():
     for path in cases:
         if path in case_ids and path not in row['caseRefs']:
             row['caseRefs'].append(path)
+    # A case re-adjudicated as a valid case of the row is no longer its unsafe twin.
+    row['unsafeTwinRefs'] = [twin for twin in row['unsafeTwinRefs'] if twin['caseId'] not in cases]
     known = {twin['caseId'] for twin in row['unsafeTwinRefs']}
     for twin in row['unsafeTwinRefs']:
         if twin['caseId'] in twins:

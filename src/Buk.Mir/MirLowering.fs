@@ -879,6 +879,10 @@ module internal MirLowering =
                 |> Seq.tryFind iterationScopes.Contains
                 |> Option.iter (fun frame -> frame.Add local)
 
+        // The checked element views of fixed-array indexes a Look pass reads through
+        // (`arr[i].L`): a place read through one is the element's place in the array.
+        let elementViews = HashSet<MirValue>()
+
         let endStatement origin (block: BlockDraft option) =
             let frame = popScope ()
             block |> Option.iter (fun block -> endLocals origin block frame)
@@ -2099,6 +2103,9 @@ module internal MirLowering =
             let rec addressable (value: MirValue) =
                 match value.Kind with
                 | MirLoadLocal _ -> true
+                // A read through an indexed element's view is that element's place.
+                | MirUnary(MirViewRead, ({ Kind = MirInvokeSuccess _ | MirBinary _ } as view))
+                | MirField(({ Kind = MirInvokeSuccess _ | MirBinary _ } as view), _) -> elementViews.Contains view
                 | MirField(receiver, _)
                 | MirCasePayload(receiver, _, _, _) -> addressable receiver
                 | _ -> false
@@ -2157,7 +2164,7 @@ module internal MirLowering =
                                         { Kind = MirLoadLocal local
                                           Type = passed.Type }
                                     ) }
-                        | MirPass(index, Look, false, None, passed) when stores ->
+                        | MirPass(index, Look, false, None, passed) when stores && not (addressable passed) ->
                             // An unchanged operand keeps its identity: its source point and the
                             // argument facts are keyed by the value itself.
                             match materializeObservedTemporary false expression.Origin block passed with
@@ -2716,6 +2723,25 @@ module internal MirLowering =
                                       Type = address.Type }
                                 ) }
                     | _ -> passed
+
+                // A Look pass of an indexed element place (`arr[i]`, `arr[i].L`, which the
+                // binder reads through the element view) names the element's place, as
+                // the in-place `arr[i].L.A.AsSpan()` does: its element view is recorded,
+                // so `lowerOperands` lends that place instead of a copy. `place` is the
+                // HIR the value lowered from: only a fixed-array index's view counts.
+                let rec elementPlace (place: HirExpression) (value: MirValue) =
+                    match place.Kind, value.Kind with
+                    | HirField(placeReceiver, _), MirField(receiver, _)
+                    | HirUnary(HirViewRead, placeReceiver), MirUnary(MirViewRead, receiver) ->
+                        elementPlace placeReceiver receiver
+                    | HirBinary(_, HirFixedArrayIndex, _), (MirInvokeSuccess _ | MirBinary(_, MirFixedArrayIndex, _)) when
+                        isBorrowingView value.Type
+                        ->
+                        elementViews.Add value |> ignore
+                    | _ -> ()
+
+                if mode = Look then
+                    elementPlace source passed
 
                 // These HIR expressions move their result into a designated MIR local.
                 // Take must retire that fresh owner, without changing source-local authority.
@@ -5439,6 +5465,23 @@ module internal MirLowering =
             |> List.map (fun (typeId, contract) -> contract, typeId)
             |> Map.ofList
 
+        // A tuple is structural, interned by its elements: substituting a template's
+        // `(List[T], i32)` yields the instance's `(List[i32], i32)`, the type its field
+        // projections and patterns carry, exactly as an application or a callable.
+        let tuples =
+            hir.Types
+            |> List.choose (fun (definition: HirTypeDefinition) ->
+                match definition.Kind with
+                | HirTuple elements -> Some(definition.TypeId, elements)
+                | _ -> None)
+            |> Map.ofList
+
+        let tuplesByElements =
+            tuples
+            |> Map.toList
+            |> List.map (fun (typeId, elements) -> elements, typeId)
+            |> Map.ofList
+
         let substitute substitution root =
             let resolved = Dictionary<TypeId, TypeId>()
             let active = HashSet<TypeId>()
@@ -5462,6 +5505,14 @@ module internal MirLowering =
                     match
                         Map.tryFind typeId callables, Map.tryFind typeId applications, Map.tryFind typeId fixedArrays
                     with
+                    | None, None, None when tuples.ContainsKey typeId ->
+                        let elements = tuples[typeId] |> List.map value
+
+                        resolved[typeId] <-
+                            if elements = tuples[typeId] then
+                                typeId
+                            else
+                                Map.tryFind elements tuplesByElements |> Option.defaultValue typeId
                     | Some contract, _, _ ->
                         let replacement: CallableContract =
                             { contract with
@@ -5528,6 +5579,10 @@ module internal MirLowering =
                         |> List.iter (fun dependency -> pending.Push(dependency, false))
                     | None, Some application, _ ->
                         application.Arguments
+                        |> List.rev
+                        |> List.iter (fun dependency -> pending.Push(dependency, false))
+                    | None, None, None when tuples.ContainsKey typeId ->
+                        tuples[typeId]
                         |> List.rev
                         |> List.iter (fun dependency -> pending.Push(dependency, false))
                     | None, None, Some array -> pending.Push(array.ElementTypeId, false)

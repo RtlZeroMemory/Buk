@@ -1,0 +1,27 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// BP-R248 closed sibling (BP-R253 F2): `ItemsB(h.Arr[i])` over a field array lends the element of `h.Arr`;
+// Clobber reuses the callee's stack, main 6560eba58 exits 7, the loan reads 42.
+module Main;
+struct Inner { A: [i32; 2]; }
+struct B { L: Inner; }
+func ItemsB(b: B): Span[i32] { return b.L.A.AsSpan(); }
+func Items(i: Inner): Span[i32] { return i.A.AsSpan(); }
+func Clobber(): i32
+{
+    var junk: [i32; 64] = [7; 64];
+    var k: usize = 0;
+    while k < 64 { junk[k] = 7; k = k + 1; }
+    return junk[3];
+}
+struct H { Arr: [B; 2]; }
+func Elem(h: H, i: usize): Span[i32] { return ItemsB(h.Arr[i]); }
+export func Main(): i32
+{
+    let b = B { L: Inner { A: [42, 1] } };
+    var h = H { Arr: [b; 2] };
+    let s = Elem(h, 1);
+    let c = Clobber();
+    return s[0] + c - 7;
+}

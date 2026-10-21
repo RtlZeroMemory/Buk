@@ -924,6 +924,14 @@ module internal MirSourceDiagnostics =
                     "SEM358",
                     $"this return in {functionName} depends on the allocation backing of a listed source, which the function's stated result relation does not state",
                     "add `backed_by(result, <source>)` beside `borrows`, or state `.SharedFrom(<source>)` or `.ExclusiveFrom(<source>)`, which include it"
+                | FailOutsideStatedRelation false ->
+                    "SEM358",
+                    $"this fail in {functionName} borrows from a source outside the function's stated failure relation",
+                    "fail with a value from a listed source, or list this one: `borrows(failure, <source>), backed_by(failure, <source>)`"
+                | FailOutsideStatedRelation true ->
+                    "SEM358",
+                    $"this fail in {functionName} depends on the allocation backing of a listed source, which the function's stated failure relation does not state",
+                    "add `backed_by(failure, <source>)` beside `borrows(failure, <source>)`"
                 | IrreducibleResultRelation(MixedBorrowAuthorities target) ->
                     let path =
                         "result"

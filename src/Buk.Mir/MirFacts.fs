@@ -996,6 +996,93 @@ module internal MirFacts =
             && Map.tryFind typeId typeApplications
                |> Option.exists (fun application -> not application.Concrete))
 
+    let private containerPayload (definitions: Map<TypeId, MirTypeDefinition>) typeId =
+        match Map.tryFind typeId definitions |> Option.map _.Kind with
+        | Some(MirBox payload | MirList payload | MirShared payload | MirWeak payload | MirOwnedArray payload) ->
+            Some payload
+        | Some(MirSmallList(payload, _, _)) -> Some payload
+        | _ -> None
+
+    // The types a value of this type holds: an application's arguments, a container's
+    // payload, its fields and case payloads, a tuple's elements, an inline array's element.
+    let private heldTypes
+        (typeApplications: Map<TypeId, MirTypeApplication>)
+        (definitions: Map<TypeId, MirTypeDefinition>)
+        (fixedArrays: Map<TypeId, MirFixedArray>)
+        typeId
+        =
+        let arguments =
+            Map.tryFind typeId typeApplications
+            |> Option.map _.Arguments
+            |> Option.defaultValue []
+
+        let members =
+            match Map.tryFind typeId definitions with
+            | Some definition ->
+                let fields =
+                    definition.Fields @ (definition.Cases |> List.collect _.Fields)
+                    |> List.map _.Type
+
+                match definition.Kind with
+                | MirTuple elements -> elements @ fields
+                | _ -> Option.toList (containerPayload definitions typeId) @ fields
+            | None ->
+                Map.tryFind typeId fixedArrays
+                |> Option.map (fun array -> [ array.ElementTypeId ])
+                |> Option.defaultValue []
+
+        arguments @ members
+
+    // Whether a template's type is open or holds an open type at any depth, through
+    // application arguments, container payloads, fields, case payloads, tuple elements and
+    // inline-array elements (BP-R227). Structural and uncharged.
+    let holdsOpenTemplateType
+        (typeParameters: Set<TypeId>)
+        (typeApplications: Map<TypeId, MirTypeApplication>)
+        (definitions: Map<TypeId, MirTypeDefinition>)
+        (fixedArrays: Map<TypeId, MirFixedArray>)
+        typeId
+        =
+        let open' = openTemplateType typeParameters typeApplications definitions
+        let held = heldTypes typeApplications definitions fixedArrays
+
+        let rec holds visiting typeId =
+            open' typeId
+            || (not (Set.contains typeId visiting)
+                && held typeId |> List.exists (holds (Set.add typeId visiting)))
+
+        holds Set.empty typeId
+
+    // Whether a template's result type owns elements of an open type (BP-R196, BP-R219): it
+    // holds, at any depth, an allocation-backed container (Box, List, Shared, Weak,
+    // OwnedArray, SmallList) whose payload holds an open type, reached through a type
+    // application's arguments, a struct, view struct, tuple or union field, an enum case
+    // payload (`Option[List[I.Item]]`, `Bag[I.Item] { Items: List[I.Item] }`), an inline
+    // array's element or another container (`List[List[I.Item]]`). An element of such a
+    // container is whatever an application substitutes, built by the body from sources its
+    // callers cannot see, so its value may keep that element's backing. A result that is
+    // itself open stays with its applications (P3c). Structural and uncharged (BP-R201).
+    let ownsOpenTemplateType
+        (typeParameters: Set<TypeId>)
+        (typeApplications: Map<TypeId, MirTypeApplication>)
+        (definitions: Map<TypeId, MirTypeDefinition>)
+        (fixedArrays: Map<TypeId, MirFixedArray>)
+        typeId
+        =
+        let open' = openTemplateType typeParameters typeApplications definitions
+        let held = heldTypes typeApplications definitions fixedArrays
+
+        let holdsOpen =
+            holdsOpenTemplateType typeParameters typeApplications definitions fixedArrays
+
+        let rec ownsOpen visiting typeId =
+            not (Set.contains typeId visiting)
+            && not (open' typeId)
+            && (containerPayload definitions typeId |> Option.exists holdsOpen
+                || held typeId |> List.exists (ownsOpen (Set.add typeId visiting)))
+
+        ownsOpen Set.empty typeId
+
     let boundaryDefinition (facts: MirBoundaryTypeFacts) typeId =
         Map.tryFind typeId facts.Definitions
         |> Option.orElseWith (fun () ->
@@ -1976,27 +2063,21 @@ module internal MirFacts =
                 | _ -> None)
         | _ -> None
 
-    // The immutable locals that hold an element address: lowering a nested index
-    // (`a[1][j]`) initializes one with the inner element's address and indexes through it.
-    // A place rooted at one names the viewed array's storage, not the local's own, so the
-    // relation inference and the export scan read through it to its initializer.
-    let elementAddressLocals (blocks: Map<BlockId, MirBlock>) (function': MirFunction) =
-        let instructions = function'.Blocks |> List.collect _.Instructions
+    // Whether `value` is a fixed-array element address: a View or MutView result of a
+    // fixed-array index (checked or panic-free). A Copy element read (`let b = a[i]`) is a
+    // copy in its own storage, which a view of it borrows; it is no address.
+    let isElementAddress
+        (typeDefinitions: Map<TypeId, MirTypeDefinition>)
+        (blocks: Map<BlockId, MirBlock>)
+        (value: MirValue)
+        =
+        let view =
+            match Map.tryFind value.Type typeDefinitions |> Option.map _.Kind with
+            | Some(MirView _ | MirMutView _) -> true
+            | _ -> false
 
-        let immutable =
-            instructions
-            |> List.choose MirInstruction.declaration
-            |> List.choose (fun (local, mutable', _) -> if mutable' then None else Some local)
-            |> Set.ofList
-
-        let writes =
-            instructions
-            |> List.choose MirInstruction.writtenLocal
-            |> List.countBy id
-            |> Map.ofList
-
-        let elementAddress (value: MirValue) =
-            match (checkedPredecessorValue blocks value |> Option.defaultValue value).Kind with
+        view
+        && (match (checkedPredecessorValue blocks value |> Option.defaultValue value).Kind with
             | MirBinary(_, operation, _) -> operation = MirFixedArrayIndex
             | MirUnary _
             | MirConstantParameter _
@@ -2033,15 +2114,166 @@ module internal MirFacts =
             | MirInvokeSuccess _
             | MirInvokeFailure _
             | MirAwait _
-            | MirScratchAllocator _ -> false
+            | MirScratchAllocator _ -> false)
+
+    // The immutable locals that hold an element address (isElementAddress): lowering a
+    // nested index (`a[1][j]`) initializes one with the inner element's address and indexes
+    // through it. A place rooted at one names the viewed array's storage, not the local's
+    // own, so the relation inference and the export scan read through it to its initializer.
+    let elementAddressLocals
+        (typeDefinitions: Map<TypeId, MirTypeDefinition>)
+        (blocks: Map<BlockId, MirBlock>)
+        (function': MirFunction)
+        =
+        let instructions = function'.Blocks |> List.collect _.Instructions
+
+        let immutable =
+            instructions
+            |> List.choose MirInstruction.declaration
+            |> List.choose (fun (local, mutable', _) -> if mutable' then None else Some local)
+            |> Set.ofList
+
+        let writes =
+            instructions
+            |> List.choose MirInstruction.writtenLocal
+            |> List.countBy id
+            |> Map.ofList
 
         instructions
         |> List.choose MirInstruction.wholeDefinition
         |> List.filter (fun (local, value) ->
             Map.tryFind local writes = Some 1
             && immutable.Contains local
-            && elementAddress value)
+            && isElementAddress typeDefinitions blocks value)
         |> Map.ofList
+
+    // The array whose storage a fixed-array element lives in: for an index (`a[1]`), a field
+    // or view read or Look pass of one (`a[1].Z`), or an element-address local (`initializer` names a
+    // local's one immutable initializer; only an element address counts), the outermost
+    // indexed array, so a nested index (`a[i][j]`) names `a`. An array is one borrowed path
+    // (publicPath): whatever the index, the element names the array's whole place. Every
+    // other form names no element.
+    let rec elementStorage
+        (typeDefinitions: Map<TypeId, MirTypeDefinition>)
+        (blocks: Map<BlockId, MirBlock>)
+        (initializer: LocalId -> MirValue option)
+        (value: MirValue)
+        =
+        let storage = elementStorage typeDefinitions blocks initializer
+
+        match (checkedPredecessorValue blocks value |> Option.defaultValue value).Kind with
+        | MirBinary(array, MirFixedArrayIndex, _) -> Some(storage array |> Option.defaultValue array)
+        | MirField(receiver, _)
+        | MirUnary(MirViewRead, receiver)
+        | MirPass(_, Look, _, _, receiver) -> storage receiver
+        | MirLoadLocal local ->
+            initializer local
+            |> Option.filter (isElementAddress typeDefinitions blocks)
+            |> Option.bind storage
+        | MirUnary _
+        | MirBinary _
+        | MirConstantParameter _
+        | MirScalarConstantRecipe _
+        | MirInt32Constant _
+        | MirFloatConstant _
+        | MirInt64Constant _
+        | MirUnsignedConstant _
+        | MirStringConstant _
+        | MirBooleanConstant _
+        | MirUnitConstant
+        | MirFunctionAddress _
+        | MirInterfaceMethodAddress _
+        | MirTransfer _
+        | MirPass _
+        | MirCall _
+        | MirCallableCall _
+        | MirClosedThunk _
+        | MirInterfaceCall _
+        | MirOpaquePack _
+        | MirErasedPack _
+        | MirAtomicOperation _
+        | MirIntegerNamed _
+        | MirFloatOperation _
+        | MirStructuredCallbackScope _
+        | MirProduct _
+        | MirFixedArrayValue _
+        | MirFixedArrayRepeat _
+        | MirSumCase _
+        | MirCaseTest _
+        | MirCasePayload _
+        | MirInvokeSuccess _
+        | MirInvokeFailure _
+        | MirAwait _
+        | MirScratchAllocator _ -> None
+
+    // The storage a lent Look argument names (BP-R253): the one owner every consumer of an
+    // argument's place reads (call boundaries, relation inference, store retention, token
+    // stores). A Look pass of an indexed element (`Items(arr[i].L)`, BP-R243) reads through
+    // the element's shared view: a field or view-read chain over a View-typed fixed-array
+    // index result, directly or through an element-address local of a shared view type. It
+    // borrows the array's place, as the in-place `arr[i].L.A.AsSpan()` does
+    // (elementStorage): its index is not evaluated here, so it names the whole array. Every
+    // other argument names none, and its consumer reads the argument's own place. `value`
+    // is the argument or its Look pass.
+    let lentArgumentStorage
+        (typeDefinitions: Map<TypeId, MirTypeDefinition>)
+        (blocks: Map<BlockId, MirBlock>)
+        (initializer: LocalId -> MirValue option)
+        (value: MirValue)
+        =
+        let sharedView (value: MirValue) =
+            match Map.tryFind value.Type typeDefinitions |> Option.map _.Kind with
+            | Some(MirView _) -> true
+            | _ -> false
+
+        let rec lent (value: MirValue) =
+            match value.Kind with
+            | MirField(receiver, _)
+            | MirUnary(MirViewRead, receiver)
+            | MirPass(_, Look, _, _, receiver) -> lent receiver
+            | MirLoadLocal local ->
+                sharedView value
+                && initializer local |> Option.exists (isElementAddress typeDefinitions blocks)
+            | MirUnary _
+            | MirBinary _
+            | MirInvokeSuccess _ -> sharedView value && isElementAddress typeDefinitions blocks value
+            | MirConstantParameter _
+            | MirScalarConstantRecipe _
+            | MirInt32Constant _
+            | MirFloatConstant _
+            | MirInt64Constant _
+            | MirUnsignedConstant _
+            | MirStringConstant _
+            | MirBooleanConstant _
+            | MirUnitConstant
+            | MirFunctionAddress _
+            | MirInterfaceMethodAddress _
+            | MirTransfer _
+            | MirPass _
+            | MirCall _
+            | MirCallableCall _
+            | MirClosedThunk _
+            | MirInterfaceCall _
+            | MirOpaquePack _
+            | MirErasedPack _
+            | MirAtomicOperation _
+            | MirIntegerNamed _
+            | MirFloatOperation _
+            | MirStructuredCallbackScope _
+            | MirProduct _
+            | MirFixedArrayValue _
+            | MirFixedArrayRepeat _
+            | MirSumCase _
+            | MirCaseTest _
+            | MirCasePayload _
+            | MirInvokeFailure _
+            | MirAwait _
+            | MirScratchAllocator _ -> false
+
+        if lent value then
+            elementStorage typeDefinitions blocks initializer value
+        else
+            None
 
     let blockHasCheckedIndex arrayLength (block: MirBlock) =
         let instruction =

@@ -84,10 +84,23 @@ type BorrowDiagnosticTests() =
       InlineData("argument-generic-copy-bound");
       InlineData("cleanup-requirement-satisfied");
       InlineData("defer-safe-neighbor");
-      InlineData("live-borrows-ended")>]
+      InlineData("live-borrows-ended");
+      InlineData("fail-ceiling-input-payload-stated")>]
     member _.``diagnostic repair valid neighbors execute``(name: string) =
         let artifact = case name |> build |> Helpers.get
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    // BP-R245 F4 (FAIL-EXIT1): under the owned-payload ceiling a payload from an input is the
+    // ceiling's violation at the fail, whose advice names the failure facts that state it.
+    [<Fact>]
+    member _.``an input payload under the empty failure ceiling is SEM358 with the failure facts as advice``() =
+        let source = case "fail-ceiling-input-payload"
+        let diagnostics = rejected source
+        let value = diagnostic "SEM358" diagnostics
+        Assert.Contains("fail t", primary source value)
+        Assert.DoesNotContain(diagnostics, fun value -> value.Id = "SEM351")
+        let advice = String.concat " " value.Notes
+        Assert.Contains("borrows(failure, <source>), backed_by(failure, <source>)", advice)
 
     [<Theory;
       InlineData("argument-carried", "F(r, change a)", false, false, false);
@@ -665,7 +678,11 @@ func Work(take owner: Cell, change holder: Holder, value: Span[u8]) { return; }
     // C33 round 3 (BP-R75): a scratch backing retained through a write token into the
     // referent that leaves names the token and the storing call in related notes.
     [<Fact>]
-    member _.``a scratch escape retained through a write token names the token and the call``() =
+    // EXITS BP-R211 (recoverDerivedWrites) joins the element backing through the derived write
+    // token at the escaping return, so the report no longer carries the "retained through write
+    // token 'slot'" note at the Move call: it names the region and the function (a diagnostic
+    // precision loss recorded in the integration record, not a verdict change).
+    member _.``a scratch escape retained through a write token names the region and the function``() =
         let source =
             read "tests/corpus/fail/memory-safety/scratch-claim-container-token-claim-call.buk"
 
@@ -676,12 +693,12 @@ func Work(take owner: Cell, change holder: Holder, value: Span[u8]) { return; }
             value.Message
         )
 
-        Assert.Contains(
-            value.Related,
-            fun note ->
-                note.Label = "the value is retained through write token 'slot' here"
-                && (span source note.Span).StartsWith("Move", StringComparison.Ordinal)
+        Assert.Equal<string list>(
+            [ "'temp' is declared here"; "'Run' is declared here" ],
+            value.Related |> List.map _.Label
         )
+
+        Assert.StartsWith("scratch 256 as temp", span source value.Related.Head.Span)
 
     // A violation in a closure inside a local generic keeps the closure subject (round-1 P2).
     [<Fact>]

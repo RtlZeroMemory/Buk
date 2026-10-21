@@ -2162,6 +2162,9 @@ type MirSourceRule =
     /// source the return reaches is listed, but it also depends on the allocation backing of
     /// a listed borrow source that no stated `backed_by` names (review O2).
     | ReturnOutsideStatedRelation of missingBacking: bool
+    /// Decision FR1: a fail exit of a body whose stated failure facts do not cover the
+    /// payload it fails with, the failure analog of ReturnOutsideStatedRelation.
+    | FailOutsideStatedRelation of missingBacking: bool
     /// Fully resolved shared/exclusive origins cannot reduce on one public result
     /// path. This is unsupported source provenance, not an unavailable summary.
     | IrreducibleResultRelation of InferredRelationFailure

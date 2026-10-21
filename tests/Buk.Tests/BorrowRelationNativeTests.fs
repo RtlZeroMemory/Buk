@@ -1700,11 +1700,13 @@ export func Total(p: Pair): u32 { return Head(p.L.AsSpan()) + Head(p.A); }
                 // A borrow returned by a call in one call's arguments beside a Change of
                 // its source is conflicting call authority (MIR066, SEM125); a stated
                 // relation weaker than its body is rejected at its return (SEM358, P6 of
-                // decision BA6, formerly HIR053).
+                // decision BA6, formerly HIR053), and a stated failure set weaker than a fail
+                // exit at that fail (SEM358, decision FR1, BP-R228).
                 | Error problem when
                     problem.StartsWith("MIR061")
                     || problem.StartsWith("MIR066")
                     || problem.StartsWith("MIR062 a return lies outside")
+                    || problem.StartsWith("MIR062 a fail exit lies outside")
                     ->
                     ()
                 | Error problem -> failwith $"unexpected MIR conflict {problem}: {source}"

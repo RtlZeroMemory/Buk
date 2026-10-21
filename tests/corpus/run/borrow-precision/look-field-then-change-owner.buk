@@ -1,0 +1,15 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// BP-R243 pin, non-indexed twin of look-indexed-element-then-change-array: `Put(b.L, change b)` runs 42.
+module Main;
+struct Inner { A: [i32; 2]; }
+func Items(i: Inner): Span[i32] { return i.A.AsSpan(); }
+struct B { L: Inner; }
+func Put(l: Inner, change b: B) { b.L.A[1] = l.A[0]; }
+export func Main(): i32
+{
+    var b = B { L: Inner { A: [42, 1] } };
+    Put(b.L, change b);
+    return b.L.A[1];
+}
