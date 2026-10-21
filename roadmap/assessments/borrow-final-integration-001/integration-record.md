@@ -518,4 +518,6 @@ with no layout here (an associated projection such as I.Item) counts as possibly
 5. `fail/borrow-closeout/open-element-pair-field-scratch-escape`: fails by design. It is the open soundness row
    `soundness/template-open-field-beside-allocation`.
 
-Items 2-4 already fail at the CLOSEOUT-B merge `277b3d507`, before RESIDUALS `2c2c11a88`. They are reported to CLOSEOUT-B.
+Items 2 and 3 first fail at the CLOSEOUT-B merge `277b3d507` (they pass at `1b5d50fa4`) and are reported to CLOSEOUT-B.
+Item 4 already fails at `1b5d50fa4`, after RESIDUALS `0b3fb14b8` (BP-R209: fail exits checked). It is a
+diagnostic-only move: the program stays rejected. It is reported to RESIDUALS.
