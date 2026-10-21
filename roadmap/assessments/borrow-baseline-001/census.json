@@ -31916,6 +31916,54 @@
       "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~look-indexed-element-inferred-\"",
       "route": "source",
       "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/memory-safety/carried-loan-look-list-element-stored-set-before-getchecked.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/memory-safety/carried-loan-look-list-element-stored-set-before-getchecked.buk",
+      "variant": "retained",
+      "inputSha256": "60ce68acce7a59210301f99cd94ae5dd6f67fd21edc9d467f8dec5799dd3016a",
+      "sourceSha256": "53fb1fb1c747ac1a2047cdf056a79edd243fdb188a8ba37eb26f89914598b6c3",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~carried-loan-look-list-element\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/memory-safety/carried-loan-look-list-element-stored-set-before-mutable-span-iter.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/memory-safety/carried-loan-look-list-element-stored-set-before-mutable-span-iter.buk",
+      "variant": "retained",
+      "inputSha256": "6676aac6376dbc4b4b775bf994b641de821e98030344fb4886e56f00df638ae2",
+      "sourceSha256": "42aed697d5648b03eec43310970a43a8e0af4503ceeef6a642d54c34a33dfe5c",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~carried-loan-look-list-element\"",
+      "route": "source",
+      "execution": null
     }
   ],
   "rows": [
@@ -75382,7 +75430,9 @@
       "caseRefs": [
         "tests/corpus/fail/memory-safety/carried-loan-look-list-element-stored-set-before-iter-scratch.buk",
         "tests/corpus/fail/memory-safety/carried-loan-look-list-element-stored-index-store-before-iter.buk",
-        "tests/corpus/fail/memory-safety/carried-loan-look-list-element-stored-set-before-iter.buk"
+        "tests/corpus/fail/memory-safety/carried-loan-look-list-element-stored-set-before-iter.buk",
+        "tests/corpus/fail/memory-safety/carried-loan-look-list-element-stored-set-before-getchecked.buk",
+        "tests/corpus/fail/memory-safety/carried-loan-look-list-element-stored-set-before-mutable-span-iter.buk"
       ],
       "historicalPins": [],
       "contractArgument": {
@@ -75392,16 +75442,16 @@
       },
       "unsafeTwinRefs": [],
       "partition": "programme-owned",
-      "owner": "BORROW-PRECISION-001 RESIDUALS",
+      "owner": "BORROW-PRECISION-001 RESIDUALS (Sprint 4), decision CRS1",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "Accepted wrong code introduced inside the programme by FR-04 (BorrowRecovery.elementStorageCore). Owned by RESIDUALS-W7, fixed under BP-R252. Pins SEM351 in Copy (13:40, 14:29, 14:29); the fix may re-pin them to a located caller SEM202. Nothing lands while it is open. Record: roadmap/assessments/borrow-final-integration-001/integration-record.md.",
-        "trigger": "BORROW-FINAL-INTEGRATION-001 coordinator soundness order 2026-10-21 (BP-R252)",
+        "reason": "REPAIR (BP-R252): an element read of a parameter's storage keeps the parameter's carried (entry) dependencies only when the body writes nothing into that storage's elements (no write through a token derived from it: index store, token Set/Replace/Swap, GetMutChecked token, MutView or MutableSpan passed to a call; no Change pass of it; read flow-insensitively, so loop back edges count); otherwise the read is unresolved and fails closed (BorrowRecovery.parameterElementsWritten in recoverPayloadRead, over BP-R211's derivedWriteSites). All five pins are SEM351 in Copy, located as on base 97be3c294 (13:40, 14:29, 14:29, 14:65, 14:40); the FR-04 valid twins stay 42. Flipped pins: none. Record: roadmap/assessments/borrow-precision-001/members/residuals.md. Earlier reason: Accepted wrong code introduced inside the programme by FR-04.",
+        "trigger": "BORROW-PRECISION-001 RESIDUALS (Sprint 4), decision CRS1",
         "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "accepted-unsound"
+        "contract-repair-review-pending"
       ],
       "observations": [],
       "shrinkage": null,
@@ -75409,9 +75459,9 @@
         "tree": null,
         "kind": "source-inspection",
         "actualExecution": null,
-        "baseCommit": "523718994848ce06d4890f40c2b8614636a11f93",
+        "baseCommit": "ffe430cceeb7188512402b296bc410874be19c31",
         "sourceChanges": true,
-        "baseTree": "044c03e597a8eadbb99c0d2a87fca108a21833c0"
+        "baseTree": "a320b5da2407798f4da5297887837e041e3af476"
       },
       "applicability": {
         "state": "pending",
@@ -76203,7 +76253,7 @@
   "provisionalAccounting": {
     "meaning": "Post-performance census counters, recomputed by the ledger test on every run (the block keeps its schema name). Counts are source rows, canonical cases and open links; they are not executed diagnoses. Every row stays open unless adjudicated, and open links may later converge through reviewed canonical reconciliation.",
     "sourceRows": 643,
-    "canonicalCases": 1240,
+    "canonicalCases": 1242,
     "applicableOpenSourceRows": 479,
     "linkedOpenObligationIds": 478,
     "nonCensusSourceRows": 164,

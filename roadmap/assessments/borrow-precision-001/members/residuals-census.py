@@ -527,6 +527,59 @@ _fr04 = rows['backlog/FR-04']
 _fr04['caseRefs'] = [ref for ref in _fr04['caseRefs']
                      if ref not in {twin['caseId'] for twin in _fr04.get('unsafeTwinRefs', [])}]
 
+# BP-R252 (rev-residuals-2 r6 P1-1, 2026-10-21): FR-04 resolved an element read of a parameter's storage to the
+# parameter's entry dependencies even after the body wrote into those elements (Set, index store), also through the
+# GetChecked arm without an iterator. BorrowRecovery.parameterElementsWritten (recoverPayloadRead) now leaves the read
+# unresolved whenever a write into the parameter's elements exists in the body (fail closed). FINAL-INT pinned the
+# first three cases under the same row id (integration-soundness-census.py); the row is updated there and created
+# with that shape here.
+R252 = 'soundness/fr04-element-read-after-in-body-write'
+R252_REFS = [FM_ + 'carried-loan-look-list-element-stored-set-before-iter-scratch.buk',
+             FM_ + 'carried-loan-look-list-element-stored-index-store-before-iter.buk',
+             FM_ + 'carried-loan-look-list-element-stored-set-before-iter.buk',
+             FM_ + 'carried-loan-look-list-element-stored-set-before-getchecked.buk',
+             FM_ + 'carried-loan-look-list-element-stored-set-before-mutable-span-iter.buk']
+if R252 not in rows:
+    row = {
+        'id': R252, 'sourceKey': R252,
+        'sourceRecord': {'sourceKey': R252,
+                         'sourcePath': 'roadmap/assessments/borrow-final-integration-001/integration-record.md',
+                         'historicalDescription': 'rev-residuals-2 r6 P1-1 (2026-10-21): FR-04 (1a266cfee) resolves a '
+                                                  "span element read to the span parameter's entry dependencies even "
+                                                  'after the body wrote into those elements (Set, index store): n6c2 '
+                                                  'reads freed scratch (oracle build 221), n6g/n6h/n6c native 1. Base '
+                                                  '97be3c294 rejects each SEM351 in Copy.',
+                         'historicalTree': None, 'historicalDiagnosticIds': ['SEM351']},
+        'censusKind': 'soundness', 'rowKind': 'production',
+        'caseRefs': [], 'historicalPins': [],
+        'contractArgument': {'path': 'language/borrowing.md', 'section': 'Boundary relations',
+                             'text': 'A generic template published result relations cover every value its result can '
+                                     'hold, including values of its open types.'},
+        'unsafeTwinRefs': [], 'partition': 'programme-owned', 'owner': 'BORROW-PRECISION-001 RESIDUALS',
+        'mechanism': {'verdict': 'REPAIR', 'reason': 'Accepted wrong code introduced inside the programme by FR-04.',
+                      'trigger': 'BORROW-FINAL-INTEGRATION-001 coordinator soundness order 2026-10-21 (BP-R252)',
+                      'stdImpact': 'none'},
+        'status': 'open', 'openGaps': ['accepted-unsound'], 'observations': [], 'shrinkage': None,
+        'sourceInspection': {'tree': None, 'kind': 'source-inspection', 'actualExecution': None,
+                             'baseCommit': git('rev-parse', base).strip(), 'sourceChanges': True,
+                             'baseTree': git('rev-parse', base + '^{tree}').strip()},
+        'applicability': {'state': 'pending', 'candidateKind': 'soundness', 'censusRefs': [R252],
+                          'reason': 'Coordinator soundness order (2026-10-21); owned by BORROW-PRECISION-001 RESIDUALS.',
+                          'reviewEvidence': None},
+        'historicalObservations': []}
+    census['rows'].append(row)
+    rows[R252] = row
+    report.append('added row ' + R252)
+R252_REASON = ('REPAIR (BP-R252): an element read of a parameter\'s storage keeps the parameter\'s carried (entry) '
+               'dependencies only when the body writes nothing into that storage\'s elements (no write through a '
+               'token derived from it: index store, token Set/Replace/Swap, GetMutChecked token, MutView or '
+               'MutableSpan passed to a call; no Change pass of it; read flow-insensitively, so loop back edges '
+               'count); otherwise the read is unresolved and fails closed (BorrowRecovery.parameterElementsWritten '
+               'in recoverPayloadRead, over BP-R211\'s derivedWriteSites). All five pins are SEM351 in Copy, located '
+               'as on base 97be3c294 (13:40, 14:29, 14:29, 14:65, 14:40); the FR-04 valid twins stay 42.')
+adjudicate(R252, 'REPAIR', R252_REASON, [], ['contract-repair-review-pending'], owner=TRIGGER,
+           partition='programme-owned', refs=R252_REFS)
+
 # A twin's mechanism names its row's owner (the ledger's twin rule); the owners above changed.
 # A renamed row's source record keeps its historical description under the new key (source identity).
 for row in census['rows']:
