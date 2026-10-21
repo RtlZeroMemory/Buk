@@ -32012,6 +32012,80 @@
       "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~look-indexed-element-view-stor\"",
       "route": "source",
       "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/memory-safety/bp-r254-generic-member-stores-span-scratch.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/memory-safety/bp-r254-generic-member-stores-span-scratch.buk",
+      "variant": "retained",
+      "inputSha256": "f4bfc7bcd64e4a02bbc7e5e7885215ae56dc541976684b54fec5b407dfb7d649",
+      "sourceSha256": "1552eac0045d73becb9cb6cefda897107ff22538a914de1e93312bfd7a5c89e0",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Memory"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r254-generic-member-stores-\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/memory-safety/bp-r254-generic-member-stores-scalar.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/memory-safety/bp-r254-generic-member-stores-scalar.buk",
+      "variant": "retained",
+      "inputSha256": "2028517f0cfb8dd8df49404db367b70f78d2fd41f48c6eccba36333b0a8a9d3d",
+      "sourceSha256": "d0a326d3d1c2948f2bbc09c29302b7330854c49e81ada1ae6cd2405593fdd89d",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r254-generic-member-stores-\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/memory-safety/bp-r254-generic-member-stores-span-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/memory-safety/bp-r254-generic-member-stores-span-valid.buk",
+      "variant": "retained",
+      "inputSha256": "fe5a4c4537f309ae7c6785857babbb94ff9ddcc6f247f4269ff6a12655f5bf9f",
+      "sourceSha256": "451b5ba95548a3e25b6e812d673ad0d2df8b1ea3ba180134d7ad9fe0cafe5285",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Memory"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r254-generic-member-stores-\"",
+      "route": "source",
+      "execution": null
     }
   ],
   "rows": [
@@ -75656,6 +75730,67 @@
         "reviewEvidence": null
       },
       "historicalObservations": []
+    },
+    {
+      "id": "false-rejection/bp-r254-generic-member-scalar-retention-SEM356",
+      "sourceKey": "false-rejection/bp-r254-generic-member-scalar-retention-SEM356",
+      "sourceRecord": {
+        "sourceKey": "false-rejection/bp-r254-generic-member-scalar-retention-SEM356",
+        "sourcePath": "roadmap/assessments/borrow-precision-001/members/residuals.md",
+        "historicalDescription": "Weave dogfood false rejection (FINAL-INT bisect to 39704c52e, the CRS1 merge): a generic Frontier[T, P] member Push(change frontier, value: u8) storing the u8 into frontier.Items[i].Value was SEM356 'retains frontier, value beyond the retention permitted'; main and 01150ae4b build it.",
+        "historicalTree": null,
+        "historicalDiagnosticIds": [
+          "SEM356"
+        ]
+      },
+      "censusKind": "false-rejection",
+      "rowKind": "production",
+      "caseRefs": [
+        "tests/corpus/run/memory-safety/bp-r254-generic-member-stores-scalar.buk",
+        "tests/corpus/run/memory-safety/bp-r254-generic-member-stores-span-valid.buk"
+      ],
+      "historicalPins": [],
+      "contractArgument": null,
+      "unsafeTwinRefs": [
+        {
+          "caseId": "tests/corpus/fail/memory-safety/bp-r254-generic-member-stores-span-scratch.buk",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS (Sprint 4), decision CRS1",
+          "distinction": "the stored value is a Span of a scratch-backed buffer: the stated retention keeps it past the block (SEM202, SEM329 at the block)",
+          "reviewed": false
+        }
+      ],
+      "partition": "programme-owned",
+      "owner": "BORROW-PRECISION-001 RESIDUALS (Sprint 4), decision CRS1",
+      "mechanism": {
+        "verdict": "REPAIR",
+        "reason": "REPAIR (BP-R254): a builtin Copy scalar (or a fixed array) argument of a non-concrete type application is no symbolic type, so CRS1/v11 retention inference (RetentionHolders, MirSummaryScheduler.symbolicTypes) never names a stored u8; a stored value that can carry a borrow keeps its retention (the Span twin). The w1 probe runs 42 natively and in an oracle build; grants -Manifest dogfood/Weave/buk.toml passes. Flipped pins: tests/corpus/run/memory-safety/bp-r254-generic-member-stores-scalar.buk. Record: roadmap/assessments/borrow-precision-001/members/residuals.md. Earlier reason: BP-R254.",
+        "trigger": "BORROW-PRECISION-001 RESIDUALS (Sprint 4), decision CRS1",
+        "stdImpact": "none"
+      },
+      "status": "open",
+      "openGaps": [
+        "contract-repair-review-pending"
+      ],
+      "observations": [],
+      "shrinkage": null,
+      "sourceInspection": {
+        "tree": null,
+        "kind": "source-inspection",
+        "actualExecution": null,
+        "baseCommit": "ffe430cceeb7188512402b296bc410874be19c31",
+        "sourceChanges": true,
+        "baseTree": "a320b5da2407798f4da5297887837e041e3af476"
+      },
+      "applicability": {
+        "state": "pending",
+        "candidateKind": "false-rejection",
+        "censusRefs": [
+          "false-rejection/bp-r254-generic-member-scalar-retention-SEM356"
+        ],
+        "reason": "Repaired on this branch (BP-R254); pending member review.",
+        "reviewEvidence": null
+      },
+      "historicalObservations": []
     }
   ],
   "evidenceAnchors": [
@@ -76358,23 +76493,23 @@
   "baselineCommit": "687f1f3037a2a1b83632aedea38258c6294467be",
   "provisionalAccounting": {
     "meaning": "Post-performance census counters, recomputed by the ledger test on every run (the block keeps its schema name). Counts are source rows, canonical cases and open links; they are not executed diagnoses. Every row stays open unless adjudicated, and open links may later converge through reviewed canonical reconciliation.",
-    "sourceRows": 644,
-    "canonicalCases": 1244,
-    "applicableOpenSourceRows": 480,
-    "linkedOpenObligationIds": 479,
+    "sourceRows": 645,
+    "canonicalCases": 1247,
+    "applicableOpenSourceRows": 481,
+    "linkedOpenObligationIds": 480,
     "nonCensusSourceRows": 164,
     "candidateSourceRowsByKind": {
       "control": 28,
       "diagnostic-stage": 52,
       "experiment": 2,
-      "false-rejection": 136,
+      "false-rejection": 137,
       "historical": 164,
       "internal-error": 89,
       "soundness": 64,
       "unclassified": 109
     },
     "partitionCounts": {
-      "programme-owned": 194,
+      "programme-owned": 195,
       "residual": 29,
       "shrinkage": 0,
       "unassigned": 421

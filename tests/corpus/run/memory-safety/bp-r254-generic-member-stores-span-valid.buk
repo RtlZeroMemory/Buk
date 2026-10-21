@@ -1,0 +1,37 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+// BP-R254 valid twin: the stored value is a Span of a scratch-backed buffer, retained by the stated contracts of the slot and of Run;
+// frontier is read inside the scratch block, so the retention ends in time (42 natively and in an oracle build).
+module Main;
+enum Grow { Value }
+struct Frontier[T,P] { Policy: P; Item: Option[T]; Length: usize; }
+interface FrontierOps
+{
+    func Push(change frontier: Self[Span[u8]], take value: Span[u8]) [backed_by(frontier, value)];
+}
+conform[P] Frontier[_,P] to FrontierOps
+{
+    func Push(change frontier: Frontier[Span[u8],P], take value: Span[u8])
+    {
+        frontier.Item = Option[Span[u8]].Some(value);
+        frontier.Length = frontier.Length + 1;
+    }
+}
+func Run[F[_]](change frontier: F[Span[u8]], take value: Span[u8]) [backed_by(frontier, value)]
+    requires F: FrontierOps
+{
+    F.Push(change frontier, take value);
+}
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+export func Main(in storage: Allocator): i32
+{
+    var f = Frontier[Span[u8], Grow] { Policy: .Value, Item: Option[Span[u8]].None, Length: 0 };
+    scratch 128 as temp
+    {
+        var t = List[u8].Create(4, in: temp) catch { _ => panic, };
+        t.AddReserved(42);
+        Run[Frontier[_, Grow]](change f, t.AsSpan());
+        return match f.Item { .None => 9, .Some(s) => i32.From(Head(s)), };
+    }
+}
