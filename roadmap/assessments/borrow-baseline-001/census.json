@@ -32308,8 +32308,8 @@
       "kind": "file",
       "path": "tests/corpus/fail/borrow-core/bp-r256-nested-call-arg-escape-callable.buk",
       "variant": "retained",
-      "inputSha256": "f2f5ba19a559fd29f09f76c3cbf80dd44cc3b0b776490cfdbf88d455a5050313",
-      "sourceSha256": "f012336f5da6446f67e5eb7b10caa6d7ef11a2b842a5268eeddc5fcb99da6b2a",
+      "inputSha256": "be4508ddc7f6f5ec76aa98d8ff0bc24514710e0b484b947fc7fb87dfb892f238",
+      "sourceSha256": "9289b112eef31a1e9393c0e71c6a0a343ce33ed48da25ec7535026c1620a0a73",
       "header": {
         "stage": null,
         "deps": [
@@ -32404,8 +32404,8 @@
       "kind": "file",
       "path": "tests/corpus/fail/borrow-core/bp-r256-nested-call-arg-escape-look-param.buk",
       "variant": "retained",
-      "inputSha256": "ae10641d3f1ee25e813c0838f4608536828937c661ab95f58c1700497b473c9b",
-      "sourceSha256": "b29427560c4b86b9fd0826d39fd2407627aae8a1be0e45ee6efa0ed844bea2f4",
+      "inputSha256": "621dc0a8c1cca6ba208a61634ebdc5cf799a8ea1dba71eaaaca9179b18a621c7",
+      "sourceSha256": "4caa3c412750ea2c0c93567ec17cd482902d8ba1425be1db03b2dd3873ccd5bd",
       "header": {
         "stage": null,
         "deps": [

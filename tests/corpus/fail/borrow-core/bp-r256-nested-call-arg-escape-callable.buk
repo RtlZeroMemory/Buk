@@ -1,7 +1,7 @@
 // corpus: fail
 // deps: Std.Kernel
 // expect-error: SEM351 @ 19:130
-// BP-R256 main miscompile pin (rev-places-s3 r2, k-callable): `l.AddReserved(f())` with `f` a closure returning `ItemsB(b)` over the callee's local, escaped the callee's frame (accepted on main 6560eba58, native and oracle build exit 7 after Clobber).
+// BP-R256 sibling miscompile pin (EXITS-W9 sibling hunt, k-callable): `l.AddReserved(f())` with `f` a closure returning `ItemsB(b)` over the callee's local, escaped the callee's frame (accepted on base ffe430cce, native and oracle build exit 7 after Clobber).
 // The retained value is the call result under its Take pass; the retention check now reads it as the call result, as the same result held in a `let` is (SEM351).
 module Main;
 struct Inner { A: [i32; 2]; }
