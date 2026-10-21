@@ -32302,6 +32302,54 @@
       "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~look-span-element-call-result-\"",
       "route": "source",
       "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-core/bp-r256-nested-call-arg-escape-local.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-core/bp-r256-nested-call-arg-escape-local.buk",
+      "variant": "retained",
+      "inputSha256": "eaac22687f52cf083f48df71427b571eba3826159148fc0c9da35c605195ed97",
+      "sourceSha256": "fe16fa21db2b95f4742c03b0e76a3b6059c86066f9629bced42205e96801b579",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r256-nested-call-arg-escape\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-core/bp-r256-nested-call-arg-escape-non-indexed.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-core/bp-r256-nested-call-arg-escape-non-indexed.buk",
+      "variant": "retained",
+      "inputSha256": "4297e3d32d62388a1d3e497ec472f89c3c03ba7c451a40ca94a36c1f8a5d9097",
+      "sourceSha256": "08b45133c7e7b422be06c4fccb89c659deecb8315fb554b8e2a7ff2f1fd5f9a6",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r256-nested-call-arg-escape\"",
+      "route": "source",
+      "execution": null
     }
   ],
   "rows": [
@@ -76046,6 +76094,64 @@
         "reviewEvidence": null
       },
       "historicalObservations": []
+    },
+    {
+      "id": "soundness/nested-call-argument-retention-escape",
+      "sourceKey": "soundness/nested-call-argument-retention-escape",
+      "sourceRecord": {
+        "sourceKey": "soundness/nested-call-argument-retention-escape",
+        "sourcePath": "roadmap/assessments/borrow-final-integration-001/integration-record.md",
+        "historicalDescription": "rev-places-s3 r2 (2026-10-21, BP-R256; a defect on main 6560eba58 too): a borrowing call result passed directly as the argument of AddReserved on a Change List parameter (`l.AddReserved(Id(b.AsSpan()))`, `l.AddReserved(ItemsB(b))`) keeps a span of the callee's frame in the caller's list: accepted, exit 7 after Clobber. The direct and let-bound forms are SEM351.",
+        "historicalTree": null,
+        "historicalDiagnosticIds": [
+          "SEM351"
+        ]
+      },
+      "censusKind": "soundness",
+      "rowKind": "production",
+      "caseRefs": [
+        "tests/corpus/fail/borrow-core/bp-r256-nested-call-arg-escape-local.buk",
+        "tests/corpus/fail/borrow-core/bp-r256-nested-call-arg-escape-non-indexed.buk"
+      ],
+      "historicalPins": [],
+      "contractArgument": {
+        "path": "language/borrowing.md",
+        "section": "Boundary relations",
+        "text": "A value that borrows from a callee local cannot reach storage the caller keeps."
+      },
+      "unsafeTwinRefs": [],
+      "partition": "programme-owned",
+      "owner": "BORROW-CORE-001 EXITS",
+      "mechanism": {
+        "verdict": "REPAIR",
+        "reason": "Accepted wrong code on main: BorrowForwarding's retention of a nested borrowing call argument stored by a Change receiver (storesBorrowedResult reached through an argument). Owned by EXITS-W9, fixed under BP-R256 (a landing blocker). Pins SEM351 @ 17:77 and @ 17:89 at the AddReserved call, the position of the direct form. Nothing lands while it is open. Record: roadmap/assessments/borrow-final-integration-001/integration-record.md.",
+        "trigger": "BORROW-FINAL-INTEGRATION-001 coordinator soundness order 2026-10-21 (BP-R256)",
+        "stdImpact": "none"
+      },
+      "status": "open",
+      "openGaps": [
+        "accepted-unsound"
+      ],
+      "observations": [],
+      "shrinkage": null,
+      "sourceInspection": {
+        "tree": null,
+        "kind": "source-inspection",
+        "actualExecution": null,
+        "baseCommit": "a760a170bd47ac5b254f44c7a361167b47661152",
+        "sourceChanges": true,
+        "baseTree": "6fc9145dd41c32c05f6202e26817ad40d8949a80"
+      },
+      "applicability": {
+        "state": "pending",
+        "candidateKind": "soundness",
+        "censusRefs": [
+          "soundness/nested-call-argument-retention-escape"
+        ],
+        "reason": "Coordinator soundness order (2026-10-21); owned by BORROW-CORE-001 EXITS.",
+        "reviewEvidence": null
+      },
+      "historicalObservations": []
     }
   ],
   "evidenceAnchors": [
@@ -76748,10 +76854,10 @@
   "baselineCommit": "687f1f3037a2a1b83632aedea38258c6294467be",
   "provisionalAccounting": {
     "meaning": "Post-performance census counters, recomputed by the ledger test on every run (the block keeps its schema name). Counts are source rows, canonical cases and open links; they are not executed diagnoses. Every row stays open unless adjudicated, and open links may later converge through reviewed canonical reconciliation.",
-    "sourceRows": 645,
-    "canonicalCases": 1256,
-    "applicableOpenSourceRows": 481,
-    "linkedOpenObligationIds": 480,
+    "sourceRows": 646,
+    "canonicalCases": 1258,
+    "applicableOpenSourceRows": 482,
+    "linkedOpenObligationIds": 481,
     "nonCensusSourceRows": 164,
     "candidateSourceRowsByKind": {
       "control": 28,
@@ -76760,11 +76866,11 @@
       "false-rejection": 137,
       "historical": 164,
       "internal-error": 89,
-      "soundness": 64,
+      "soundness": 65,
       "unclassified": 109
     },
     "partitionCounts": {
-      "programme-owned": 195,
+      "programme-owned": 196,
       "residual": 29,
       "shrinkage": 0,
       "unassigned": 421

@@ -772,3 +772,13 @@ diagnostic-only move: the program stays rejected. It is reported to RESIDUALS.
   header) with the row `soundness/look-indexed-element-store-sink`, so the integration's two pins are removed and its
   row folded away by `bp-r253-dedup-census.py`. The BP-R133 adjudication of
   `integration-observation/BP-R53/x-field-loop-view-SEM351` is identical to this branch's after the merge.
+- **rep25** (`a760a170b`: the rep24 set plus every `run/` corpus case, `array` and `borrow-witness`), both modes: 5734/5786
+  (Production `.buk/test-results/70cebf37a9bc4b0f95fbb5a3009932a8/`, shadow-assert `9b2606dfcf0444a1afb1c54b345cdc86/`),
+  identical sets: the 34 BP-R150 goldens, 15 `run/io-lines/*` and `g10b2b-readline` (CLOSEOUT-B-W4),
+  `derive-generic-option` and the red pin `collect-lending-spans-source-mutate` (CLOSEOUT-B). PLACES's BP-R253 pins pass.
+  a10/m1d/m7w SEM202 in both modes; Weave, bsum and Rift `grants -Manifest` pass. rev-places-s3 r2 CLEAR.
+- **Open soundness row** `soundness/nested-call-argument-retention-escape` (BP-R256, a defect on main too; EXITS-W9;
+  rev-places-s3 r2): pins `fail/borrow-core/bp-r256-nested-call-arg-escape-local` (x9, `l.AddReserved(Id(b.AsSpan()))`,
+  SEM351 @ 17:77) and `-non-indexed` (x2b, `l.AddReserved(ItemsB(b))`, SEM351 @ 17:89), at the AddReserved call where
+  the direct form `l.AddReserved(b.AsSpan())` and the let-bound form are located today; both accepted now (red until the
+  fix). Added by `integration-soundness-census.py`; ledger 93/93.

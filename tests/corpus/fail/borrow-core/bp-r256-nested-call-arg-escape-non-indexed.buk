@@ -1,0 +1,24 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM351 @ 17:89
+// BP-R256 (rev-places-s3 r2, x2b; a defect on main): the non-indexed form, l.AddReserved(ItemsB(b)) over a local struct,
+// stores a span of Fill's frame into the Change List parameter (accepted, exit 7 after Clobber).
+module Main;
+struct Inner { A: [i32; 2]; }
+struct B { L: Inner; }
+func ItemsB(b: B): Span[i32] { return b.L.A.AsSpan(); }
+func Clobber(): i32
+{
+    var junk: [i32; 64] = [7; 64];
+    var k: usize = 0;
+    while k < 64 { junk[k] = 7; k = k + 1; }
+    return junk[3];
+}
+func Fill(change l: List[Span[i32]], i: usize) { var b = B { L: Inner { A: [42, 1] } }; l.AddReserved(ItemsB(b)); }
+export func Main(in storage: Allocator): i32
+{
+    var l = List[Span[i32]].Create(1) catch { _ => trap, };
+    Fill(change l, 0);
+    let c = Clobber();
+    return match l.AsSpan().GetChecked(0) { .None => 9, .Some(s) => s[0] + c - 7, };
+}
