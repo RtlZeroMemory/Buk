@@ -33120,6 +33120,70 @@
       "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r256-nested-call-arg-own-fr\"",
       "route": "source",
       "execution": null
+    },
+    {
+      "id": "roadmap/assessments/borrow-final-ice-001/probes/binder-parallel-replay-span-open-item.buk",
+      "kind": "file",
+      "path": "roadmap/assessments/borrow-final-ice-001/probes/binder-parallel-replay-span-open-item.buk",
+      "variant": "retained",
+      "inputSha256": "bedfb2e97ad0817175eb62efd98c05d90a2b3552188d2c84d6479fa8c42fbc66",
+      "sourceSha256": "d13795b08714587d1e5d547469ccfbf91b2bebeb9b80629e91c742b356002a93",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": {
+          "kind": "verdict",
+          "reject": null,
+          "accept": 42,
+          "reason": null
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": [
+          "unknown directive 'pin'"
+        ]
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path roadmap/assessments/borrow-final-ice-001/probes/binder-parallel-replay-span-open-item.buk -Output .buk/ice-census/replay",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "roadmap/assessments/borrow-final-ice-001/probes/closure-env-associated-constraint.buk",
+      "kind": "file",
+      "path": "roadmap/assessments/borrow-final-ice-001/probes/closure-env-associated-constraint.buk",
+      "variant": "retained",
+      "inputSha256": "60482eaf1133f99840f4c3ca3f56a87a87d22760bfe6cd9f20aec2400f9cf6fe",
+      "sourceSha256": "026cfe66511458515516520f3546cf24dedf7f7a2760fdc15d58f59730b1a356",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": {
+          "kind": "verdict",
+          "reject": [
+            "SEM351"
+          ],
+          "accept": null,
+          "reason": null
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": [
+          "unknown directive 'metadata'"
+        ]
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path roadmap/assessments/borrow-final-ice-001/probes/closure-env-associated-constraint.buk -Output .buk/ice-census/replay",
+      "route": "source",
+      "execution": null
     }
   ],
   "rows": [
@@ -77022,6 +77086,112 @@
         "reviewEvidence": null
       },
       "historicalObservations": []
+    },
+    {
+      "id": "internal-error/binder-parallel-replay-duplicate-type",
+      "sourceKey": "internal-error/binder-parallel-replay-duplicate-type",
+      "sourceRecord": {
+        "sourceKey": "internal-error/binder-parallel-replay-duplicate-type",
+        "sourcePath": "roadmap/assessments/borrow-final-ice-001/README.md",
+        "historicalDescription": "Reviewer rev-closeout-b-2 r4 P3-1 (fw-storage): a template FillView[I](change iterator: I, change items: List[I.Item]): Span[I.Item] fails I.Error, fresh cache, both verification modes: CMP001 System.ArgumentException \"An item with the same key has already been added. Key: TypeId 231\" at LayerMap.Add <- BinderNodes.replayCore (applyEntry) <- mergeTask.",
+        "historicalTree": null,
+        "historicalDiagnosticIds": [
+          "CMP001"
+        ]
+      },
+      "censusKind": "internal-error",
+      "rowKind": "internal-error",
+      "caseRefs": [
+        "roadmap/assessments/borrow-final-ice-001/probes/binder-parallel-replay-span-open-item.buk"
+      ],
+      "historicalPins": [],
+      "contractArgument": null,
+      "unsafeTwinRefs": [],
+      "partition": "unassigned",
+      "owner": "lane C BINDER-PARALLEL-REPLAY-001 (parallel body binding: BinderNodes.mergeTask/replayCore)",
+      "mechanism": {
+        "verdict": "REPAIR",
+        "reason": "Pre-existing outside the programme (BP-R257 (c)): identical CMP001 on landed main 6560eba58 and on FINAL-INT d23d90e63, both modes (main reproduction: F:/Buk-worktrees/cb3-bisect at 6560eba58, the probe built with bukc build --locked and a fresh BUK_CACHE_DIR); BinderNodes.fs and LayerTable.fs have no commit in 6560eba58..d23d90e63. With BUK_JOBS=1 the program binds: main SEM351 @60:23 both modes; FINAL-INT internal MIR062 before BP-R257e, native 42 and oracle build 42 after it. So the fault is the parallel merge replaying a created entry its target already holds. Fail-closed, no wrong-code twin. Follow-up: roadmap/slices/BINDER-PARALLEL-REPLAY-001.md. Record: roadmap/assessments/borrow-final-ice-001/README.md.",
+        "trigger": "BP-R257 (c) (FINAL-ICE four-cell table, 21 October 2026)",
+        "stdImpact": "none"
+      },
+      "status": "open",
+      "openGaps": [
+        "repair-owner-BINDER-PARALLEL-REPLAY-001"
+      ],
+      "observations": [],
+      "shrinkage": null,
+      "sourceInspection": {
+        "tree": null,
+        "kind": "source-inspection",
+        "actualExecution": null,
+        "baseCommit": "d23d90e630040fe444433cd970579cb091dcac00",
+        "sourceChanges": true,
+        "baseTree": "874e371a078a3a38c744fef672fb6449b3d27003"
+      },
+      "applicability": {
+        "state": "pending",
+        "candidateKind": "internal-error",
+        "censusRefs": [
+          "internal-error/binder-parallel-replay-duplicate-type"
+        ],
+        "reason": "Fail-closed internal error outside the programme (BP-R257 (c)); carried to its follow-up slice, not a closeout row.",
+        "reviewEvidence": null
+      },
+      "historicalObservations": []
+    },
+    {
+      "id": "internal-error/closure-env-associated-constraint-HIR023",
+      "sourceKey": "internal-error/closure-env-associated-constraint-HIR023",
+      "sourceRecord": {
+        "sourceKey": "internal-error/closure-env-associated-constraint-HIR023",
+        "sourcePath": "roadmap/assessments/borrow-final-ice-001/README.md",
+        "historicalDescription": "Reviewer rev-closeout-b-2 r4 P3-2 (lendc-mutate): a scoped func take() closure capturing `take item: I.Item` inside a generic body, both verification modes: HIR023 invalid generic type application metadata: associated constraint #235 slot=#120 subject=#234 interface=#11.",
+        "historicalTree": null,
+        "historicalDiagnosticIds": [
+          "HIR023"
+        ]
+      },
+      "censusKind": "internal-error",
+      "rowKind": "internal-error",
+      "caseRefs": [
+        "roadmap/assessments/borrow-final-ice-001/probes/closure-env-associated-constraint.buk"
+      ],
+      "historicalPins": [],
+      "contractArgument": null,
+      "unsafeTwinRefs": [],
+      "partition": "unassigned",
+      "owner": "lane G CLOSURE-ENV-CONSTRAINTS-001 (closure environment templates, generic application metadata)",
+      "mechanism": {
+        "verdict": "REPAIR",
+        "reason": "Pre-existing outside the programme (BP-R257 (c), BP-R257f): identical HIR023 on landed main 6560eba58 and on FINAL-INT d23d90e63, both modes (main reproduction: F:/Buk-worktrees/cb3-bisect). Suspected site (a reading, not a reproduction): ClosureBinding.environmentHeader builds the environment template with Constraints = [], so the environment parameter's .Item application carries no Iterator constraint. The programme's seven ClosureBinding.fs commits (5a00448ef, 7bbaea4bc, 2d7a6650a, 655190eaa, c2de280ba, merges 9d90febe3 and 54b959aa9) change only the capture-demand walker (CaptureDemand.NameOrigin, raiseDemand, the token-write capture mode) and capture origin ranges; environmentHeader/environmentDefinition and the HirTypes associated constraint check are byte-unchanged in the range. Fail-closed, no wrong-code twin. Follow-up: roadmap/slices/CLOSURE-ENV-CONSTRAINTS-001.md. Record: roadmap/assessments/borrow-final-ice-001/README.md.",
+        "trigger": "BP-R257 (c) (FINAL-ICE four-cell table, 21 October 2026)",
+        "stdImpact": "none"
+      },
+      "status": "open",
+      "openGaps": [
+        "repair-owner-CLOSURE-ENV-CONSTRAINTS-001"
+      ],
+      "observations": [],
+      "shrinkage": null,
+      "sourceInspection": {
+        "tree": null,
+        "kind": "source-inspection",
+        "actualExecution": null,
+        "baseCommit": "d23d90e630040fe444433cd970579cb091dcac00",
+        "sourceChanges": true,
+        "baseTree": "874e371a078a3a38c744fef672fb6449b3d27003"
+      },
+      "applicability": {
+        "state": "pending",
+        "candidateKind": "internal-error",
+        "censusRefs": [
+          "internal-error/closure-env-associated-constraint-HIR023"
+        ],
+        "reason": "Fail-closed internal error outside the programme (BP-R257 (c)); carried to its follow-up slice, not a closeout row.",
+        "reviewEvidence": null
+      },
+      "historicalObservations": []
     }
   ],
   "evidenceAnchors": [
@@ -77724,10 +77894,10 @@
   "baselineCommit": "687f1f3037a2a1b83632aedea38258c6294467be",
   "provisionalAccounting": {
     "meaning": "Post-performance census counters, recomputed by the ledger test on every run (the block keeps its schema name). Counts are source rows, canonical cases and open links; they are not executed diagnoses. Every row stays open unless adjudicated, and open links may later converge through reviewed canonical reconciliation.",
-    "sourceRows": 646,
-    "canonicalCases": 1290,
-    "applicableOpenSourceRows": 482,
-    "linkedOpenObligationIds": 481,
+    "sourceRows": 648,
+    "canonicalCases": 1292,
+    "applicableOpenSourceRows": 484,
+    "linkedOpenObligationIds": 483,
     "nonCensusSourceRows": 164,
     "candidateSourceRowsByKind": {
       "control": 28,
@@ -77735,7 +77905,7 @@
       "experiment": 2,
       "false-rejection": 137,
       "historical": 164,
-      "internal-error": 89,
+      "internal-error": 91,
       "soundness": 65,
       "unclassified": 109
     },
@@ -77743,7 +77913,7 @@
       "programme-owned": 196,
       "residual": 29,
       "shrinkage": 0,
-      "unassigned": 421
+      "unassigned": 423
     }
   }
 }
