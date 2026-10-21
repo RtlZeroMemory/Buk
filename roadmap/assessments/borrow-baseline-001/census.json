@@ -31463,8 +31463,8 @@
       "kind": "file",
       "path": "tests/corpus/fail/memory-safety/carried-loan-look-list-element-stored-index-store-before-iter.buk",
       "variant": "retained",
-      "inputSha256": "7c5bbe5e97b1e18d1079e1d15a3f176ec561ffae8ba50296148c692deca1de0a",
-      "sourceSha256": "a431dbfe0f4022652a7f24f401ee235016eb3eab91891f964fc298f79b2a5ca2",
+      "inputSha256": "8b2e04a2cbe819cee730275f5266aa7c89abd38c54528c8c8dd907b5b8483724",
+      "sourceSha256": "8ba9a19e16c42446e0181d8fa8370d7a880bfa0e433aa5e52f04e3ce22f1742a",
       "header": {
         "stage": null,
         "deps": [
@@ -31487,8 +31487,8 @@
       "kind": "file",
       "path": "tests/corpus/fail/memory-safety/carried-loan-look-list-element-stored-set-before-iter-scratch.buk",
       "variant": "retained",
-      "inputSha256": "871ac29e6658ecd26bcb720a839e73542a5ef2e4b6926747f85aab07c9fc6f19",
-      "sourceSha256": "4848442e6b78710d51caac65a38c6b711348058d364b9e4d7c8251d3811cfdf8",
+      "inputSha256": "0e6f33a9d2f7cb34a3966418622d3452de891a3975293f84868e1fe420fb85e2",
+      "sourceSha256": "dd39c67dd03c6d54222fa95243b30bb7568a09ae66458c3de92e60eabf33fdd4",
       "header": {
         "stage": null,
         "deps": [
@@ -31512,8 +31512,8 @@
       "kind": "file",
       "path": "tests/corpus/fail/memory-safety/carried-loan-look-list-element-stored-set-before-iter.buk",
       "variant": "retained",
-      "inputSha256": "85b238280d97c680bc3dd81311e8435eab8597b208b6a3f14e19fdbe985e22a5",
-      "sourceSha256": "7c3be8976aea06b314a4be4d8e01ab0ec05b5a12247c8d831a8cc1be13b63602",
+      "inputSha256": "b4c858efe442f8d131c00499589641d42f0c2720926d188b1eaf748ccbdc8620",
+      "sourceSha256": "78acf82e619e58d5535fd77732379d9e7fd050959b767c2ac25f72573a89f4a5",
       "header": {
         "stage": null,
         "deps": [
@@ -31536,8 +31536,8 @@
       "kind": "file",
       "path": "tests/corpus/fail/memory-safety/collect-lending-spans-source-mutate.buk",
       "variant": "retained",
-      "inputSha256": "89f64cd7f30c94b6fe9681eeb932e60af548ae6c12c110c625167052730162da",
-      "sourceSha256": "f3bb6615c6c7fbaee76c596c4ea9a0f9f05e05c62d5ead97d8386c910aead6e4",
+      "inputSha256": "602898b19e415567fb2a40238a0ac24f8e81640b9787ec337027a2c9fdc753d3",
+      "sourceSha256": "6874a3a7ae99a697a3a5ada0d69342e3a48a7570ab009139d3e9df4411f72f6c",
       "header": {
         "stage": null,
         "deps": [
