@@ -2251,14 +2251,10 @@ module CallableContract =
     let identityPending (classifier: BorrowClassifierOf<VirtualType>) (contract: CallableContract) =
         readingOver classifier BorrowClassifier.virtualRoot contract = ReadingUndetermined
 
-    /// Whether a callable value whose relations are `actualRelations` may stand where
-    /// `required` is expected, comparing completed EL1 readings (RE3). A required
-    /// contract that states a shared borrow of a writable result path admits nothing:
-    /// its callers would keep reading a source that an exclusive result borrows. While
-    /// the result's shape is not known (a generic result type, checked once for every
-    /// instantiation), a path the supplied value borrows exclusively counts as writable,
-    /// so a shared requirement on it is not admitted either.
-    let admits (classifier: BorrowClassifier) (required: CallableContract) actualRelations =
+    // `known`: whether the supplied relations are known (a stated reading or a body's
+    // inferred summary). Only known relations are widened over the result's borrowed paths;
+    // a readingless callable type's relations are unknown at a coercion (BP-R224).
+    let private admitsRelations known (classifier: BorrowClassifier) (required: CallableContract) actualRelations =
         let stated = RelationDescriptor.relations required.Relations
 
         let overlaps (left: BoundaryPlace) (right: BoundaryPlace) =
@@ -2304,9 +2300,11 @@ module CallableContract =
         // backing is read the same way; the backing of a part that holds no view needs no
         // atom, since a call through a callable value follows the result into every
         // allocation-backed argument and capture (G10B, BorrowRecovery.undescribedBacking).
-        // Read only over a known result shape; an unknown one is unchanged.
+        // Read only over a known result shape and known relations; an unknown one is
+        // unchanged.
         let actualRelations =
             match BodylessReading.borrowedPaths classifier.BorrowShape required.ResultType with
+            | _ when not known -> Some actualRelations
             | None -> Some actualRelations
             | Some paths ->
                 let under (target: BoundaryPlace) =
@@ -2354,6 +2352,16 @@ module CallableContract =
                     (completed classifier required).Relations
             ))
 
+    /// Whether a callable value whose relations are `actualRelations` may stand where
+    /// `required` is expected, comparing completed EL1 readings (RE3). A required
+    /// contract that states a shared borrow of a writable result path admits nothing:
+    /// its callers would keep reading a source that an exclusive result borrows. While
+    /// the result's shape is not known (a generic result type, checked once for every
+    /// instantiation), a path the supplied value borrows exclusively counts as writable,
+    /// so a shared requirement on it is not admitted either.
+    let admits classifier required actualRelations =
+        admitsRelations true classifier required actualRelations
+
     /// The result paths of a callable contract that have no reading; a call or
     /// coercion through such a contract needs its facts stated (SEM357).
     let missingReading (classifier: BorrowClassifier) (contract: CallableContract) =
@@ -2392,7 +2400,11 @@ module CallableContract =
 
     let satisfies neverType (classifier: BorrowClassifier) (required: CallableContract) (actual: CallableContract) =
         let relationFactsSatisfy =
-            admits classifier required (completed classifier actual).Relations
+            admitsRelations
+                (List.isEmpty (missingReading classifier actual))
+                classifier
+                required
+                (completed classifier actual).Relations
 
         let accessFactsSatisfy =
             AccessSummary.accesses required.AccessSummary |> List.isEmpty

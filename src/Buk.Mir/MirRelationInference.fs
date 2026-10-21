@@ -1036,6 +1036,7 @@ module internal MirRelationInference =
                     recovery.TypeParameters
                     recovery.Boundary.TypeApplications
                     typeDefinitions
+                    fixedArrays
                     function'.ResultType)
 
         let openSource typeId =
