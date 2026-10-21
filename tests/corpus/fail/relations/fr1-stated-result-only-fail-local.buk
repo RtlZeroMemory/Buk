@@ -1,0 +1,16 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM351 @ 10:149
+// BP-R233 (rev-residuals-2 r3 g1): a result-only stated contract fails with a view of its own local array; the frame check runs at every fail exit (SEM351; accepted at 99b2ece2f).
+module Main;
+func First(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Fl(s: Span[u8]): Span[u8] fails Span[u8] { if s.Count() == 0 { return s; } fail s; }
+func Sub(s: Span[u8]): Span[u8] { return s; }
+func Fg[T](take x: T): i32 fails T { fail x; }
+func G(t: Span[u8]): Span[u8] fails Span[u8] [borrows(result, t), backed_by(result, t)] { var a: [u8; 4] = [42; 4]; if t.Count() == 0 { return t; } fail a.AsSpan(); }
+export func Main(): i32
+{
+    var b: [u8; 4] = [7; 4];
+    let m = G(b.AsSpan()) catch { s => s, };
+    return i32.From(First(m)) + 35;
+}

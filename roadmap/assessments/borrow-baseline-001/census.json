@@ -30308,6 +30308,155 @@
       "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path tests/borrow-matrix/total-verify/tv19b-sf-imported-generic-binding-discard-while-bound -Output .buk/borrow-baseline-001/replay",
       "route": "source",
       "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/relations/fr1-stated-result-only-fail-call-local.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/relations/fr1-stated-result-only-fail-call-local.buk",
+      "variant": "retained",
+      "inputSha256": "26f3c1e750c80704952ba77f3098b232827ee137df9b0f25bb4bf5612af9261e",
+      "sourceSha256": "f128b7a5e8d64192740aacaf3f11923b4d6f1939a6b61d0181c77c1ea20c4420",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Memory"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~fr1-stated-result-only-fail-ca\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/relations/fr1-stated-result-only-fail-local.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/relations/fr1-stated-result-only-fail-local.buk",
+      "variant": "retained",
+      "inputSha256": "11e9280e78541786dc4478f2232a83000d94e92bb9a142322b00fb99ce9cda7a",
+      "sourceSha256": "ec848665dfd9dcbed515cf3650a146d48464d041e309b5afeba3216329181484",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Memory"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~fr1-stated-result-only-fail-lo\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/relations/fr1-stated-result-only-try-generic-local.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/relations/fr1-stated-result-only-try-generic-local.buk",
+      "variant": "retained",
+      "inputSha256": "c4ceb460777459c112500c3a4d9eb55b4b8fc1970849f561313ff05acc0bada9",
+      "sourceSha256": "8ad20152ab30983badf203c5c6a1cdb2735936864035511a51be8878ac223e7e",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Memory"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~fr1-stated-result-only-try-gen\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/relations/fr1-stated-result-only-try-local.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/relations/fr1-stated-result-only-try-local.buk",
+      "variant": "retained",
+      "inputSha256": "e396c434df409f63b8014a991ebcb687e01f0edf2245523ec16ca7f6356a74ca",
+      "sourceSha256": "2c1fd838ea439817a2842f1668ea1f2993f5fda97262b7e4345f27924e6906e7",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Memory"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~fr1-stated-result-only-try-loc\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/relations/fr1-stated-result-only-try-scratch.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/relations/fr1-stated-result-only-try-scratch.buk",
+      "variant": "retained",
+      "inputSha256": "8d19d3048ef90d89d3d0e2ddbd9bbbe20204816dc08b0eae6b8f59a5ca8006e0",
+      "sourceSha256": "ceaf1d3369cbb058e110d5a420584ba22501ad17bf18d6deb5efe68ab131ddf5",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Memory"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~fr1-stated-result-only-try-scr\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/relations/never-returns-local-view-failure-explicit.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/relations/never-returns-local-view-failure-explicit.buk",
+      "variant": "retained",
+      "inputSha256": "4031b53808080e28381979423a1055f67f7a9258cb37a51c9627ff18cc24c2a2",
+      "sourceSha256": "ecb9f4c7a7401138abc8f8cbfaf36da210f2d5e3c1e003e400bad0daf8a89111",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~never-returns-local-view-failu\"",
+      "route": "source",
+      "execution": null
     }
   ],
   "rows": [
@@ -46387,6 +46536,42 @@
           "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
           "distinction": "the scratch form, formerly oracle 221 on f1cee3880 too (SEM358)",
           "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/relations/fr1-stated-result-only-fail-local.buk",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+          "distinction": "a result-only stated contract fails with a view of its own local (SEM351, BP-R233)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/relations/fr1-stated-result-only-try-local.buk",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+          "distinction": "try of a payload backed by its own local (SEM351, BP-R233)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/relations/fr1-stated-result-only-fail-call-local.buk",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+          "distinction": "fail with a call result borrowing its own local (SEM351, BP-R233)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/relations/fr1-stated-result-only-try-generic-local.buk",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+          "distinction": "try through a generic callee with its own local (SEM351, BP-R233)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/relations/fr1-stated-result-only-try-scratch.buk",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+          "distinction": "try of an inner scratch List, formerly oracle 221 at 99b2ece2f (SEM351, BP-R233)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/relations/never-returns-local-view-failure-explicit.buk",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+          "distinction": "explicit never-returning body fails with its own local (SEM351, BP-R233)",
+          "reviewed": false
         }
       ],
       "partition": "programme-owned",
@@ -46607,6 +46792,42 @@
           "caseId": "tests/corpus/fail/relations/fr1-stated-result-only-fail-call-payload-scratch.buk",
           "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
           "distinction": "the scratch form, formerly oracle 221 on f1cee3880 too (SEM358)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/relations/fr1-stated-result-only-fail-local.buk",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+          "distinction": "a result-only stated contract fails with a view of its own local (SEM351, BP-R233)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/relations/fr1-stated-result-only-try-local.buk",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+          "distinction": "try of a payload backed by its own local (SEM351, BP-R233)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/relations/fr1-stated-result-only-fail-call-local.buk",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+          "distinction": "fail with a call result borrowing its own local (SEM351, BP-R233)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/relations/fr1-stated-result-only-try-generic-local.buk",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+          "distinction": "try through a generic callee with its own local (SEM351, BP-R233)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/relations/fr1-stated-result-only-try-scratch.buk",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+          "distinction": "try of an inner scratch List, formerly oracle 221 at 99b2ece2f (SEM351, BP-R233)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/relations/never-returns-local-view-failure-explicit.buk",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+          "distinction": "explicit never-returning body fails with its own local (SEM351, BP-R233)",
           "reviewed": false
         }
       ],
@@ -61561,6 +61782,42 @@
           "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
           "distinction": "the scratch form, formerly oracle 221 on f1cee3880 too (SEM358)",
           "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/relations/fr1-stated-result-only-fail-local.buk",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+          "distinction": "a result-only stated contract fails with a view of its own local (SEM351, BP-R233)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/relations/fr1-stated-result-only-try-local.buk",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+          "distinction": "try of a payload backed by its own local (SEM351, BP-R233)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/relations/fr1-stated-result-only-fail-call-local.buk",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+          "distinction": "fail with a call result borrowing its own local (SEM351, BP-R233)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/relations/fr1-stated-result-only-try-generic-local.buk",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+          "distinction": "try through a generic callee with its own local (SEM351, BP-R233)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/relations/fr1-stated-result-only-try-scratch.buk",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+          "distinction": "try of an inner scratch List, formerly oracle 221 at 99b2ece2f (SEM351, BP-R233)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/relations/never-returns-local-view-failure-explicit.buk",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+          "distinction": "explicit never-returning body fails with its own local (SEM351, BP-R233)",
+          "reviewed": false
         }
       ],
       "partition": "programme-owned",
@@ -61794,6 +62051,42 @@
           "caseId": "tests/corpus/fail/relations/fr1-stated-result-only-fail-call-payload-scratch.buk",
           "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
           "distinction": "the scratch form, formerly oracle 221 on f1cee3880 too (SEM358)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/relations/fr1-stated-result-only-fail-local.buk",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+          "distinction": "a result-only stated contract fails with a view of its own local (SEM351, BP-R233)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/relations/fr1-stated-result-only-try-local.buk",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+          "distinction": "try of a payload backed by its own local (SEM351, BP-R233)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/relations/fr1-stated-result-only-fail-call-local.buk",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+          "distinction": "fail with a call result borrowing its own local (SEM351, BP-R233)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/relations/fr1-stated-result-only-try-generic-local.buk",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+          "distinction": "try through a generic callee with its own local (SEM351, BP-R233)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/relations/fr1-stated-result-only-try-scratch.buk",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+          "distinction": "try of an inner scratch List, formerly oracle 221 at 99b2ece2f (SEM351, BP-R233)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/relations/never-returns-local-view-failure-explicit.buk",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+          "distinction": "explicit never-returning body fails with its own local (SEM351, BP-R233)",
           "reviewed": false
         }
       ],
@@ -73417,7 +73710,7 @@
   "provisionalAccounting": {
     "meaning": "Post-performance census counters, recomputed by the ledger test on every run (the block keeps its schema name). Counts are source rows, canonical cases and open links; they are not executed diagnoses. Every row stays open unless adjudicated, and open links may later converge through reviewed canonical reconciliation.",
     "sourceRows": 628,
-    "canonicalCases": 1175,
+    "canonicalCases": 1181,
     "applicableOpenSourceRows": 464,
     "linkedOpenObligationIds": 463,
     "nonCensusSourceRows": 164,
