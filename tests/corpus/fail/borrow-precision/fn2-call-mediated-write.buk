@@ -1,8 +1,8 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM351 @ 9:5
-// FN2 twin: a call that writes through the token before the Replace refuses the atom (two
-// uses of the token); the body is rejected at the callee, as on the base.
+// expect-error: SEM202 @ 19:5
+// FN2 twin: a call that writes through the token before the Replace refuses the atom; inference reads the
+// moved-out value as Fill's stored `next` (BP-R231), so `old` borrows `second` and the write is the conflict.
 module Main;
 func Fill(change slot: MutView[Span[u8]], next: Span[u8]) { slot.Set(next); }
 func Swap(change slot: MutView[Span[u8]], next: Span[u8], empty: Span[u8]): Span[u8] {

@@ -81,6 +81,16 @@ CLOSED = {
         'build under shadow-assert; the scratch-region twin stays SEM351. Ruling BP-R229: a Change callable parameter '
         'whose result (no view, no callable) is stored into a Change target is admitted in the callee; the caller '
         'carries the captures, so a scratch capture is SEM329 at the caller (stored-only-backing-* pair).'),
+    'internal-error/replace-return-explicit-contract-MIR062': (
+        [F + 'replace-span-payload-explicit-contract.buk'],
+        [F + 'replace-span-payload-' + shape + '-before.buk' for shape in ('stored', 'put', 'token-write')],
+        'Span-payload variant (rev-repairs-r4 P2): a Replace result of a Span payload returned under a stated '
+        'contract was internal MIR062 (inference failed) on FINAL-INT. MirRelationInference.pointRead reads an '
+        'element selection as its container entry (selectedEntry) and the read input itself (RootOrigin) as its '
+        'entry, an upper bound; the explicit-contract program is the located SEM358, and spare reaching `from` '
+        'before the Replace (AddReserved, a Put call, a token write) is the located SEM358 (BP-R231). With no store '
+        'before the Replace the moved-out value is the entry element of `from`: r5-replace-spare-used-before runs 42 '
+        'natively and in an oracle build (re-pinned as a run case on FINAL-INT).'),
     'false-rejection/shared-retain-read-as-receiver-backed': (
         [R + 'shared-retain-claim-past-receiver.buk', P + 'shared-retain-receiver-backing-sem351.buk'],
         [F + 'shared-retain-claim-scratch-escape.buk'],
@@ -163,6 +173,9 @@ for case in census['cases']:
 # A file case this script registered whose source changed since is projected again below.
 owned = {path for cases, twins, _ in CLOSED.values() for path in cases + twins}
 owned |= {path for _, cases, twins, *_ in NEW.values() for path in cases + twins}
+# Corpus pins this branch moved (BP-R231: the FN2 call-mediated write is located at the caller).
+REPINNED = {'tests/corpus/fail/borrow-precision/fn2-call-mediated-write.buk'}
+owned |= REPINNED
 drifted = {case['id'] for case in census['cases']
            if case['id'] in owned and case['kind'] == 'file' and os.path.isfile(case['path'])
            and case['sourceSha256'] != sha(case['path'])}
@@ -175,6 +188,7 @@ with open('development/test-affinity.json', encoding='utf-8') as handle:
     affinity = json.load(handle)
 patterns = [rule['pattern'] for rule in affinity['rules'] if 'Category=BorrowBaselineLedger' in (rule.get('filters') or [])]
 wanted = sorted({path for cases, twins, _ in CLOSED.values() for path in cases + twins} | {path for _, cases, twins, *_ in NEW.values() for path in cases + twins})
+wanted = sorted(set(wanted) | (REPINNED & drifted))
 wanted = sorted({path for path in wanted
                  if path not in case_ids and os.path.exists(path) and any(re.search(p, path) for p in patterns)})
 if wanted:

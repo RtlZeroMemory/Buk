@@ -2444,6 +2444,33 @@ module internal MirRelationInference =
                 BorrowRecovery.valueProducerPoint graph at value
             | _ -> at
 
+        // What one origin recovered for a point read of `value` produces, and the selection
+        // still to project onto it.
+        let recoveredProducer entry read at (value: MirValue) recovered (origin: MirValue, selection, kind) =
+            match kind with
+            // FN2: a proven-lineage token is reached only through its one Replace, so its
+            // entry value here is that Replace's moved-out payload: what the referent held
+            // at entry (priorPayloadTokens).
+            | BorrowModel.EntryOrigin when (loadedPriorToken origin).IsSome ->
+                Some [ resultRoot, ((loadedPriorToken origin).Value, PriorPayloadOrigin) ], []
+            // Recovery has selected each carried entry field. Interpret that typed value
+            // once: expanding the whole aggregate first would append its field again and
+            // retain the aggregate's authority.
+            | BorrowModel.EntryOrigin -> selectedEntry origin selection |> Option.bind (entry resultRoot), []
+            | BorrowModel.DefinedAt point ->
+                read (Some point) resultRoot origin, selection |> List.takeWhile structuralProjection
+            // The read value itself, which recovery also names at entry (an input a store
+            // changed in place): reading it again would be this read; its entry and the
+            // stores are their own origins (BP-R231).
+            | BorrowModel.RootOrigin when
+                origin = value
+                && recovered
+                   |> List.exists (fun (entered, _, _, kind) -> entered = origin && kind = BorrowModel.EntryOrigin)
+                ->
+                Some [], []
+            | BorrowModel.RootOrigin ->
+                read (Some at) resultRoot origin, selection |> List.takeWhile structuralProjection
+
         // The canonical recovery owns stores and callback completions. Interpret
         // each recovered producer with the same boundary rules as historical facts.
         let rec pointRead entry read at target (value: MirValue) =
@@ -2466,20 +2493,7 @@ module internal MirRelationInference =
                         |> List.fold
                             (fun accumulated (origin, prefix, selection, kind) ->
                                 let producer, remainingSelection =
-                                    match kind with
-                                    // FN2: a proven-lineage token is reached only through its one
-                                    // Replace, so its entry value here is that Replace's moved-out
-                                    // payload: what the referent held at entry (priorPayloadTokens).
-                                    | BorrowModel.EntryOrigin when (loadedPriorToken origin).IsSome ->
-                                        Some [ resultRoot, ((loadedPriorToken origin).Value, PriorPayloadOrigin) ], []
-                                    | BorrowModel.EntryOrigin ->
-                                        // Recovery has selected each carried entry field.
-                                        // Interpret that typed value once: expanding the
-                                        // whole aggregate first would append its field
-                                        // again and retain the aggregate's authority.
-                                        selectedEntry origin selection |> Option.bind (entry resultRoot), []
-                                    | BorrowModel.DefinedAt point -> read (Some point) resultRoot origin, selection
-                                    | BorrowModel.RootOrigin -> read (Some at) resultRoot origin, selection
+                                    recoveredProducer entry read at value recovered (origin, selection, kind)
 
                                 Option.map2
                                     (@)

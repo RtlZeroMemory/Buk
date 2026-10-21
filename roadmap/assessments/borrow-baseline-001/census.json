@@ -12107,30 +12107,6 @@
       "execution": null
     },
     {
-      "id": "tests/corpus/fail/borrow-precision/fn2-call-mediated-write.buk",
-      "kind": "file",
-      "path": "tests/corpus/fail/borrow-precision/fn2-call-mediated-write.buk",
-      "variant": "retained",
-      "inputSha256": "e454127df3d1ac9d7b4269a1cecc12983560930e2acdb9e197c013b086955087",
-      "sourceSha256": "29dac66ce46d6fa68b6d1d598f7ca46be556d92ff2a088489f9d860ad83d4bce",
-      "header": {
-        "stage": null,
-        "deps": [
-          "Std.Kernel"
-        ],
-        "verdict": null,
-        "holes": [],
-        "knownFailure": null,
-        "matrix": null,
-        "twinOf": null,
-        "rewrite": null,
-        "problems": []
-      },
-      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"DisplayName~fail/borrow-precision/fn2-call-mediated-write\"",
-      "route": "source",
-      "execution": null
-    },
-    {
       "id": "tests/corpus/fail/borrow-precision/fn2-double-replace-inferred.buk",
       "kind": "file",
       "path": "tests/corpus/fail/borrow-precision/fn2-double-replace-inferred.buk",
@@ -28155,6 +28131,130 @@
         "problems": []
       },
       "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path tests/corpus/run/borrow-closeout/stored-only-backing-callable-result.buk -Output .buk/borrow-baseline-001/replay",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-closeout/replace-span-payload-explicit-contract.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-closeout/replace-span-payload-explicit-contract.buk",
+      "variant": "retained",
+      "inputSha256": "a572ec937f9a2c6ca7fa3c9fa5be2a93c4b2d92675c29e55d2d7bba4794f7fe3",
+      "sourceSha256": "59dc1cbaee2cf2d0d98acd868357d3869dd7fb7118975e48d01b6619974a6876",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Memory"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path tests/corpus/fail/borrow-closeout/replace-span-payload-explicit-contract.buk -Output .buk/borrow-baseline-001/replay",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-closeout/replace-span-payload-put-before.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-closeout/replace-span-payload-put-before.buk",
+      "variant": "retained",
+      "inputSha256": "76cfabcf3522e146d7e8b008e90a61eb3755a7da2a670a086e0f81054e55bd70",
+      "sourceSha256": "108cf9571fde0574751c85ac3fc810cda95e391e0dc54709453f0ca4856bb81f",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Memory"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path tests/corpus/fail/borrow-closeout/replace-span-payload-put-before.buk -Output .buk/borrow-baseline-001/replay",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-closeout/replace-span-payload-stored-before.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-closeout/replace-span-payload-stored-before.buk",
+      "variant": "retained",
+      "inputSha256": "037a09e48e9a7b1310dd99d37ffa756f754d44b5cb73619d78ff545020e144db",
+      "sourceSha256": "2607c0f3672ddb590ce9a51d8c3c326711785d2535770f9ad5a5af9a41681082",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Memory"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path tests/corpus/fail/borrow-closeout/replace-span-payload-stored-before.buk -Output .buk/borrow-baseline-001/replay",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-closeout/replace-span-payload-token-write-before.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-closeout/replace-span-payload-token-write-before.buk",
+      "variant": "retained",
+      "inputSha256": "45b1002190fb1a85e6b28c8a97dd0c9b9f4418d2efb58f81ca61c11227f5aefb",
+      "sourceSha256": "07d408a2c14fb8571ab7a95308d61a030f874118ac31b0d4882b6c7f1bf46e37",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Memory"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path tests/corpus/fail/borrow-closeout/replace-span-payload-token-write-before.buk -Output .buk/borrow-baseline-001/replay",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-precision/fn2-call-mediated-write.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-precision/fn2-call-mediated-write.buk",
+      "variant": "retained",
+      "inputSha256": "1098a5498e6f0141499b5ff7923ecf47ab843f7aba35b8c89e806a42991a5153",
+      "sourceSha256": "a2cff6a49fc01f3a995244244a586f8d50069ff526e96ea9cc2820b19be5dca7",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path tests/corpus/fail/borrow-precision/fn2-call-mediated-write.buk -Output .buk/borrow-baseline-001/replay",
       "route": "source",
       "execution": null
     }
@@ -67583,23 +67683,42 @@
       "censusKind": "internal-error",
       "rowKind": "internal-error",
       "caseRefs": [
-        "roadmap/assessments/borrow-core-001/probes/replace-return-explicit-contract-mir062.buk"
+        "roadmap/assessments/borrow-core-001/probes/replace-return-explicit-contract-mir062.buk",
+        "tests/corpus/fail/borrow-closeout/replace-span-payload-explicit-contract.buk"
       ],
       "historicalPins": [],
       "contractArgument": null,
-      "unsafeTwinRefs": [],
+      "unsafeTwinRefs": [
+        {
+          "caseId": "tests/corpus/fail/borrow-closeout/replace-span-payload-stored-before.buk",
+          "mechanism": "BORROW-PRECISION-001 CLOSEOUT-A",
+          "distinction": "the unsafe twin of the row repair; stays rejected",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-closeout/replace-span-payload-put-before.buk",
+          "mechanism": "BORROW-PRECISION-001 CLOSEOUT-A",
+          "distinction": "the unsafe twin of the row repair; stays rejected",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-closeout/replace-span-payload-token-write-before.buk",
+          "mechanism": "BORROW-PRECISION-001 CLOSEOUT-A",
+          "distinction": "the unsafe twin of the row repair; stays rejected",
+          "reviewed": false
+        }
+      ],
       "partition": "programme-owned",
       "owner": "BORROW-PRECISION-001 CLOSEOUT-A",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "internal: MIR062 invalid inferred relation summary (inference failed). BorrowExports.verifyResultContract compares a stated contract of an allocation-backed result (T2.12b, BP-R111); MirRelationInference resolves no facts for a returned `.Some(slot.Replace(take spare))`, so the comparison has no inference. Fails closed.",
-        "trigger": "BORROW-PRECISION-001 CLOSEOUT-A (MIR internal errors; re-owned by the BORROW-CORE-001 integration)",
+        "reason": "Executed by CLOSEOUT-B: Span-payload variant (rev-repairs-r4 P2): a Replace result of a Span payload returned under a stated contract was internal MIR062 (inference failed) on FINAL-INT. MirRelationInference.pointRead reads an element selection as its container entry (selectedEntry) and the read input itself (RootOrigin) as its entry, an upper bound; the explicit-contract program is the located SEM358, and spare reaching `from` before the Replace (AddReserved, a Put call, a token write) is the located SEM358 (BP-R231). With no store before the Replace the moved-out value is the entry element of `from`: r5-replace-spare-used-before runs 42 natively and in an oracle build (re-pinned as a run case on FINAL-INT). Evidence: roadmap/assessments/borrow-closeout-001/closeout-b-evidence.md. Earlier reason: internal: MIR062 invalid inferred relation summary (inference failed). BorrowExports.verifyResultContract compares a stated contract of an allocation-backed result (T2.12b, BP-R111); MirRelationInference resolves no facts for a returned `.Some(slot.Replace(take spare))`, so the comparison has no inference. Fails closed.",
+        "trigger": "BORROW-CLOSEOUT-001 CLOSEOUT-B",
         "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "current-execution-in-ledger",
-        "owning-mechanism-repair"
+        "current-execution-in-ledger"
       ],
       "observations": [],
       "shrinkage": null,
@@ -70359,7 +70478,7 @@
   "provisionalAccounting": {
     "meaning": "Post-performance census counters, recomputed by the ledger test on every run (the block keeps its schema name). Counts are source rows, canonical cases and open links; they are not executed diagnoses. Every row stays open unless adjudicated, and open links may later converge through reviewed canonical reconciliation.",
     "sourceRows": 625,
-    "canonicalCases": 1089,
+    "canonicalCases": 1093,
     "applicableOpenSourceRows": 461,
     "linkedOpenObligationIds": 460,
     "nonCensusSourceRows": 164,
