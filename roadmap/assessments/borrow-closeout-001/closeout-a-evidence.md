@@ -43,3 +43,13 @@ The real unsafe twins, both rejected at the producer in both library modes and b
 its summary unknown; SEM202) and `tv19b-sf-imported-generic-binding-discard-while-bound` (the discarding generic
 helper; SEM149). The old case is re-pinned `accept 42` and moved to the row's valid cases; the census script now
 re-projects changed existing case entries.
+
+## Internal-error rows (CLOSEOUT-A-W2, 2026-10-21)
+| Row | Before | Cause and fix | Now | Cases |
+| --- | --- | --- | --- | --- |
+| internal-error/generic-struct-list-var-mustdrop-MIR025 | MIR025 invalid parameters (instance) | BodyBinding granted the policy-discharged List permission (BF-G3 ruling A) to every List the MustDrop walk reached, so `Bag[I.Item] { Items: List[I.Item] }` read as non-MustDrop in the template while its instance needs a registered cleanup. The permission now covers only the queried List value (`ownedDispositionQuery`), mirroring MIR's registered-cleanup rule, which exempts only a storage-owner root. | SEM166 at `var bag`, as the concrete twin; valid twin 42 native and oracle build | fail/borrow-closeout/generic-struct-list-var-mustdrop; run/borrow-closeout/generic-struct-list-var-mustdrop-valid |
+| internal-error/nested-list-create-without-discharge-MIR037 | MIR037 invalid List.Create discharge (instance) | `bindDischarge` asked the exempted MustDrop query of the payload `List[I.Item]`; a container payload is stored, never the queried local, so it now asks `payloadRequiresDischarge` (no policy permission). | SEM227 at the Create, as the concrete twin; unbounded-payload twin 42 native and oracle build | fail/borrow-closeout/nested-list-create-without-discharge; run/borrow-closeout/nested-list-create-unbounded-payload-valid |
+| internal-error/struct-tuple-generic-list-MIR018 (new row) | MIR018 invalid field projection | `MirLowering.substitute` materialized applications, callables and fixed arrays but left structural tuples alone, so the materialized `Wrap[i32].P` kept the template tuple `(List[T], i32)` while the verifier's definition was `(List[i32], i32)`. It now substitutes a tuple's elements and resolves the interned instance tuple. | accepted, 42 native and oracle build (Production and shadow-assert; concrete-struct form also 42); scratch twin SEM351 | run/borrow-closeout/generic-struct-tuple-list-field{,-concrete-use}; fail/borrow-closeout/generic-struct-tuple-list-field-scratch |
+
+Every probe ran through machine.ps1 one at a time, Production and `BUK_VERIFY=shadow-assert`, oracle builds with
+`BUK_RUNTIME_ORACLE=poison-quarantine-v1` in the build environment (`.buk/probes/w2*`, `w3m*`).

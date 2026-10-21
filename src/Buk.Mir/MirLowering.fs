@@ -5439,6 +5439,23 @@ module internal MirLowering =
             |> List.map (fun (typeId, contract) -> contract, typeId)
             |> Map.ofList
 
+        // A tuple is structural, interned by its elements: substituting a template's
+        // `(List[T], i32)` yields the instance's `(List[i32], i32)`, the type its field
+        // projections and patterns carry, exactly as an application or a callable.
+        let tuples =
+            hir.Types
+            |> List.choose (fun (definition: HirTypeDefinition) ->
+                match definition.Kind with
+                | HirTuple elements -> Some(definition.TypeId, elements)
+                | _ -> None)
+            |> Map.ofList
+
+        let tuplesByElements =
+            tuples
+            |> Map.toList
+            |> List.map (fun (typeId, elements) -> elements, typeId)
+            |> Map.ofList
+
         let substitute substitution root =
             let resolved = Dictionary<TypeId, TypeId>()
             let active = HashSet<TypeId>()
@@ -5462,6 +5479,14 @@ module internal MirLowering =
                     match
                         Map.tryFind typeId callables, Map.tryFind typeId applications, Map.tryFind typeId fixedArrays
                     with
+                    | None, None, None when tuples.ContainsKey typeId ->
+                        let elements = tuples[typeId] |> List.map value
+
+                        resolved[typeId] <-
+                            if elements = tuples[typeId] then
+                                typeId
+                            else
+                                Map.tryFind elements tuplesByElements |> Option.defaultValue typeId
                     | Some contract, _, _ ->
                         let replacement: CallableContract =
                             { contract with
@@ -5528,6 +5553,10 @@ module internal MirLowering =
                         |> List.iter (fun dependency -> pending.Push(dependency, false))
                     | None, Some application, _ ->
                         application.Arguments
+                        |> List.rev
+                        |> List.iter (fun dependency -> pending.Push(dependency, false))
+                    | None, None, None when tuples.ContainsKey typeId ->
+                        tuples[typeId]
                         |> List.rev
                         |> List.iter (fun dependency -> pending.Push(dependency, false))
                     | None, None, Some array -> pending.Push(array.ElementTypeId, false)
