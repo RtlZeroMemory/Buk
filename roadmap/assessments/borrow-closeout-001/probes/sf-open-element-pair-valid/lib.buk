@@ -13,4 +13,3 @@ export func GatherX[I](change iterator: I, in storage: Allocator): Pair[I.Item] 
         .Some(item) => Pair[I.Item] { Item: take item, Buf: take buf },
     };
 }
-

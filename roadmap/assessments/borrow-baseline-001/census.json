@@ -30563,7 +30563,7 @@
       "kind": "source-path",
       "path": "roadmap/assessments/borrow-closeout-001/probes/sf-open-element-pair-valid",
       "variant": "retained",
-      "inputSha256": "17d67483214842fd1b8774080989db3d8e46d7c476f11d5b12c84ccf89b795bc",
+      "inputSha256": "cf013417c43b859f5aad0f893010f25b1a76c5291ddf901a577fa33c1fce4ff9",
       "sourceSha256": "4087c6dabcf02a50323688e3258df821130024abbde349b5fec8ed1615d6a0dd",
       "header": {
         "stage": null,
@@ -30650,7 +30650,7 @@
       "kind": "source-path",
       "path": "tests/borrow-matrix/closeout-b/sf-open-element-pair-escape",
       "variant": "retained",
-      "inputSha256": "d6299f4f507714b900282c8a9e7ef3c43700ac4fd50609b8935eb377bb10298f",
+      "inputSha256": "251d3c922770f0c7db4257c91607a4e78e918bbce42c8fc371c08a1cee006ec3",
       "sourceSha256": "7b9125b79d2e78652fe98610629b25e9bff0f25db0fc2589fb3871cee167a6c3",
       "header": {
         "stage": null,

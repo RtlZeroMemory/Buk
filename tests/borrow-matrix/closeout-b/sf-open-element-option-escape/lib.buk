@@ -23,4 +23,3 @@ export func GatherX[I, D](change iterator: I, using discharge: D, in storage: Al
     }
     return .Some(take items);
 }
-

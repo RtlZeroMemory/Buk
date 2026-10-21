@@ -617,3 +617,50 @@ diagnostic-only move: the program stays rejected. It is reported to RESIDUALS.
   regression.
 - Infrastructure: the rep7 wrapper had hung since the 10:47 OOM (lld-link children stuck), and its process tree was
   stopped.
+
+### Merges 50-52, the intake records and the final-review fixes (FINAL-INT-6)
+
+- **MERGE 50** CLOSEOUT-A `6d5786d4f` (BP-R239: `tv19b-sf-imported-generic-binding-write-while-bound` is sound, re-pinned
+  accept 42; unsafe twins callable-write SEM202 and discard SEM149) at `accbd0da8`. Census: identity merge.
+- **MERGE 51** RESIDUALS `97be3c294` (BP-R233: the stated ceiling and the frame-escape check at every fail exit; g4b2b3
+  re-pinned SEM202 with twins) at `247fef7ed`. Census: identity merge. rev-residuals-2 r4 is CLEAR on it, so the FR1/try
+  cells are citable and the FR-03 family closed by `bp-r221-census.py` item 3.
+- **MERGE 52** CLOSEOUT-B `03e206594` (FIXED-3: Span s1 MIR062 now a located SEM358; BP-R231 twins
+  `replace-span-payload-{stored,put,token-write}-before`) at `3d2333efa`. One real census conflict: row
+  `internal-error/replace-return-explicit-contract-MIR062` was adjudicated on both sides. `census-merge.py` gained
+  `--take-theirs <row>`; `bp-r231-census.py` keeps the integration branch's R5 refs and reason, and moves
+  `fail/borrow-precision/r5-replace-spare-used-before` to `run/` (accepted, 42, BP-R231), so it is no longer an unsafe twin.
+- **Verification.**
+  - rep15 (`247fef7ed`: merges 50-51): Production 4467/4469 (`.buk/test-results/703374ee6f6847b9be0a39c7c40aebd1/`),
+    shadow-assert 4466/4469 (`e55a317437a846cea9fa18365526c1c7/`). The expected failures: the DenseParity golden (BP-R150) and
+    r5 (re-pinned at merge 52). One shadow-only test race: EXITS's bounded-budget native test read `PrivateMemorySize64`
+    after the child exited. Fixed in the test (`df1907fc6`); it is not a compiler failure. tv19b matrix 5/5 ok in both
+    modes and both library modes.
+  - rep16 (`3cfb7c21d`: merge 52 and the records) surfaced three things:
+    - census drift from this writer's own edits (repaired in `0a561deba`);
+    - fuzz case 190 (below);
+    - `g10b2b-readline-scratch-inner-reader-valid` accepted to rejected (SEM358 in `LineReader.ReadLine`) after merge 52.
+      This precision regression went to CLOSEOUT-B-W4.
+    The g2b3 FR-03 matrix cases were ok in both modes and both library modes.
+- **Oracle correction (BP-R247a).** The bki-relation fixed-budget run (seed 1) reported case 190 as admitted-invalid. The two rows are an exclusive and a shared fact on the exact same receiver place, with disjoint sources. That is the ratified FN3 stage-2 class-B pair (BP-R114, borrowing.md), which `RelationDescriptor.createPlain` admits by design. `FuzzBki.violation` predated class B. It now admits that pair and still reports every other overlap. No check was removed. The regressions cover both sides: the case-190 bytes are admitted; for the receiver, a parameter and the result, a shared source overlapping the exclusive source and a shared fact on a descendant place are refused BKI201.
+- **FUZZ rows L1 and L3 (test-only, `4d4c65907`).**
+  - The descriptor stream now draws PriorBackedBy rows.
+  - The FN2/CRS1 exchange twin runs the re-sealed variant oracles: the prior payload retargeted to a Look input, a path or a non-result target; the prior payload dropped (FN7 weakening); forged Change-source retentions over a write token.
+  - `GenuineTwin` and `ExchangeTwin` share `ResealedTwin`, and the soak records both.
+  - Not covered here: L2 (Reclaimed, in the declarations section) and the borrow-program generator parts (`tools/generate-borrow-matrix.ps1`, not test-only). Both are carried to BORROW-CLOSEOUT-002 C10.
+- **Records.**
+  - Eight decision-log rows for the closeout rulings.
+  - Trusted-base §10 rows.
+  - Forgery F11-F15, parity L1-L6 and trust T5.4-10 as data.
+  - The T5.6 named limits (VC1, FN7, BP-R70) and the residual register, filled with census ids.
+  - Follow-up stubs in lanes C, H and L1.
+  - Final review: surface 2 F2/F3/F5/F6/F8-F10 and surface 3 F2/F6 (`29b898287`), with census by `final-s3-census.py`.
+- **MERGE 53** CLOSEOUT-A `e1f9df0b9` (MIR025 -> SEM166, MIR037 -> SEM227, MIR018 -> accepted 42; pins under
+  borrow-closeout). Census: identity merge.
+- **Whitespace.** Four CLOSEOUT-B `lib.buk` files ended in a blank line, which `git diff --check` refuses: the
+  `sf-open-element-{option-escape,option-valid,pair-escape}` matrix pairs and the `sf-open-element-pair-valid` probe.
+  The blank line was removed (whitespace only), and the two census cases were re-pinned by
+  `integration-census-repin.py`.
+- **rep18** (`29b898287`, the explain, driver, ledger, fuzz, projection and trust classes plus the g4b2b3 corpus):
+  452/485 in both modes (Production `.buk/test-results/697bbcd9bbc544c8aae6dcf7794af3b6/`, shadow-assert
+  `798e64cc19024a13a6a6735c271b1cfe/`). The 33 failures are the ImportFacts T2.1 goldens of the BP-R150 re-capture.
