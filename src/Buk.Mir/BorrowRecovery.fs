@@ -2803,10 +2803,12 @@ module internal BorrowRecovery =
     // (`h.GetMutChecked(0).Replace(take t)`, `Put(token, take t)`) is no store of the local,
     // so storesReaching never names it, yet a value moved out of that storage later can be
     // it. The backing recovery of the local therefore joins, flow-insensitively, the
-    // incoming value of every payload write and store through a token, and every other
-    // input of each call or closure that receives a token (BorrowIssue.writeTokenRetentions'
-    // shape), whose element storage is this local or cannot be resolved (fail closed): a
-    // token stored into an aggregate, captured or returned by an unknown call is included.
+    // incoming value of every payload write and every store (of any field path) through a
+    // token, and every other input of each call or closure that receives a token
+    // (BorrowIssue.writeTokenRetentions' shape). Calls are read by their form, resolved or
+    // not, so an unknown callable or interface call joins too. Only a direct token whose
+    // element storage resolves to another place is excluded; a token stored into an
+    // aggregate or a container, captured, or returned by an unknown call joins (fail closed).
     and private recoverDerivedWrites (recovery: BorrowValueRecovery) local (prefix, at: PointId, fallback, visiting) =
         if recovery.DerivedWrites.Add((local, prefix)) then
             let context = recovery.Facts
@@ -2815,7 +2817,12 @@ module internal BorrowRecovery =
             let holdsToken = mayHoldWriteToken typeDefinitions context.Boundary.FixedArrays
 
             let reaches point (token: MirValue) =
-                match elementStorage recovery Set.empty (Some point) token with
+                match
+                    (if MirParameterPassing.writeToken typeDefinitions token.Type then
+                         elementStorage recovery Set.empty (Some point) token
+                     else
+                         None)
+                with
                 | Some storages ->
                     storages
                     |> List.exists (fun (storage, _) ->
@@ -2849,7 +2856,7 @@ module internal BorrowRecovery =
 
                 for point, instruction, roots in entries do
                     match instruction with
-                    | Some(MirStoreField(token, [], incoming)) ->
+                    | Some(MirStoreField(token, _, incoming)) ->
                         match Map.tryFind token graph.LocalTypes with
                         | Some tokenType when
                             holdsToken tokenType
@@ -2866,18 +2873,23 @@ module internal BorrowRecovery =
                         if reaches point token then
                             push point incoming
 
+                    let callInputs call =
+                        match call with
+                        | ValueCall.DirectCall(_, arguments)
+                        | ValueCall.InterfaceCall(_, _, _, arguments, _)
+                        | ValueCall.ScopeCall(_, arguments) -> pushInputs point arguments
+                        | ValueCall.CallableCall(callable, arguments) -> pushInputs point (callable :: arguments)
+                        | ValueCall.InvokedCall _
+                        | ValueCall.NotACall -> ()
+
                     for value in roots |> List.collect values do
                         match value.Kind with
                         | MirClosedThunk(_, captures, _, _, _) -> pushInputs point (captures |> List.map snd)
-                        | _ ->
-                            match directCall context.Boundary value with
-                            | Some(_, _, _, _, arguments) -> pushInputs point arguments
-                            | None -> ()
+                        | _ -> callInputs (BorrowForms.call value)
 
-                    if instruction.IsNone then
-                        match terminatorCall context.Boundary block.Terminator with
-                        | Some(_, _, _, _, arguments) -> pushInputs point arguments
-                        | None -> ()
+                    match instruction, block.Terminator with
+                    | None, Some terminator -> callInputs (BorrowForms.terminatorCall terminator)
+                    | _ -> ()
 
     // The Change captures of each closure invoked at a mutation point: the callee, the
     // invoking body's destination place, and the origins the callee's parameter holds
