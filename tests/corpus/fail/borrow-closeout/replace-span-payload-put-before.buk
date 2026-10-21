@@ -1,8 +1,8 @@
 // corpus: fail
 // deps: Std.Kernel, Std.Memory
-// expect-error: SEM358 @ 13:5
+// expect-error: SEM351 @ 13:5
 // BP-R231 fail twin: a Put(change from, spare) call before the Replace stores spare into `from`; the
-// moved-out element may be spare, which the stated contract omits. Was MIR062.
+// moved-out element may be spare, which the stated contract omits. Was MIR062. SEM358 -> SEM351 under BP-R252 (BP-R255, diagnostic only).
 module Main;
 func Head(s: Span[u32]): u32 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
 func Put(change from: List[Span[u32]], s: Span[u32]) [backed_by(from, s)] { from.AddReserved(s); }

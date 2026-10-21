@@ -748,3 +748,10 @@ diagnostic-only move: the program stays rejected. It is reported to RESIDUALS.
   rev-places-s3 r1): pins `fail/borrow-precision/look-indexed-element-view-stored-into-change-param` (s1, SEM351 @ 11:54)
   and `look-indexed-element-local-view-stored-into-change-param` (t3w, SEM351 @ 14:5), main's positions; red until
   the fix. Added by `integration-soundness-census.py`.
+- **BP-R255 (integration fixes; RESIDUALS-W7 retired).** (a) `r5-replace-spare-used-before` returns to REPAIRS's original
+  pin `fail/borrow-precision/r5-replace-spare-used-before` (SEM358 @ 59:5; header cites BP-R252/BP-R255): BP-R252's
+  flow-insensitive guard sees the Replace's own write into `from`'s element, so the BP-R231 precision gain is lost
+  (a precision loss, not a REPAIR; main has no R5). The precise exemption is BORROW-CLOSEOUT-002 C4b. Its BP-R231 unsafe
+  twins stay. (b) `fail/borrow-closeout/replace-span-payload-{put-before,token-write-before,stored-before,explicit-contract}`
+  are re-pinned SEM358 -> SEM351 @ 13:5 ("a borrowed value in 'Swap' escapes through this return, which outlives
+  'span'"), still rejected, diagnostic only. Census by `bp-r255-census.py`, then the re-pin.
