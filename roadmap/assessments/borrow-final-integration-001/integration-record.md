@@ -724,3 +724,27 @@ diagnostic-only move: the program stays rejected. It is reported to RESIDUALS.
     `carried-loan-look-list-element-stored-set-before-iter-scratch` (n6c2, SEM351 @ 13:40),
     `-index-store-before-iter` (n6g) and `-set-before-iter` (n6h) (SEM351 @ 14:29), the base `97be3c294` positions.
     All three are accepted on `523718994` (red until the fix); the FR-04 pins themselves pass (10/10).
+- **Weave (coordinator check).** `grants -Manifest dogfood/Weave/buk.toml` fails on `6d7992173` with two SEM356 ("'Push' does
+  not refine its contract: it retains 'frontier', 'value'"; main.buk:72 and 90); main `6560eba58` passes; bsum and Rift
+  pass. Minimal probe `.buk/weave/p/w1-frontier-push.buk`. `git bisect --first-parent 6383be76b..b5dd51761` (scratch
+  `fi2-bisect`, fresh cache per build): first bad `39704c52e` (merge RESIDUALS `b8cf1bddf`, CRS1/v11), its first parent
+  `01150ae4b` good. REPAIR, owner RESIDUALS (BP-R254).
+- **derive-generic-option bisect closed.** At `07d5e40f2` the case runs 42 (oracle 42; bukc-host probe, since that
+  commit's test project does not compile), so the first bad merge is `277b3d507` (CLOSEOUT-B `8546f16de`, BP-R219).
+- **MERGE 58** PLACES `429b6980c` (S3 REPAIR, BP-R248 `soundness/look-indexed-element-copy-dangling-stack`, BP-R243)
+  at `130c8f4ca`. Census identity merge, re-pin no change. **rep22** (rep21 set plus every `run/` corpus case, `array`
+  and `borrow-witness`), both modes: 5692/5747 (Production `.buk/test-results/ada5569529b24a25be1b1845f76d2c49/`,
+  shadow-assert `d6deb3995169428aaa59afd09684d483/`), identical sets: the 36 owned failures, the 4 red soundness pins
+  and 15 `run/io-lines/*`, all SEM358 in `Std.IO.Buffered.LineReader.ReadLine`, the diagnostic `g10b2b-readline` already
+  showed before this merge (CLOSEOUT-B-W4's item).
+- **MERGE 59** RESIDUALS `253c43d16` (BP-R252 fix) at `2159655cd`. Census: the row
+  `soundness/fr04-element-read-after-in-body-write` conflicted with this integration's own copy; `census-merge.py
+  --take-theirs` takes the member's adjudication. **rep23**, both modes: 5020/5062 (Production
+  `.buk/test-results/165467fbd93b408293af140513cd3971/`, shadow-assert `74c461da06cb4b1c874a236b658b1212/`). The five
+  BP-R252 pins pass; a10, m1d and m7w stay SEM202. New failures from this merge: `run/borrow-precision/r5-replace-spare-used-before`
+  (SEM358 @ 59:5 in `Swap`, a false rejection) and four `fail/borrow-closeout/replace-span-payload-*` (an extra
+  SEM351); owner RESIDUALS-W7.
+- **Open soundness row** `soundness/look-indexed-element-view-stored-into-change-param` (PLACES-W5, BP-R253;
+  rev-places-s3 r1): pins `fail/borrow-precision/look-indexed-element-view-stored-into-change-param` (s1, SEM351 @ 11:54)
+  and `look-indexed-element-local-view-stored-into-change-param` (t3w, SEM351 @ 14:5), main's positions; red until
+  the fix. Added by `integration-soundness-census.py`.

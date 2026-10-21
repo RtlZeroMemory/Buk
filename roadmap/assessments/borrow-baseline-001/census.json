@@ -31964,6 +31964,54 @@
       "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~carried-loan-look-list-element\"",
       "route": "source",
       "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-precision/look-indexed-element-local-view-stored-into-change-param.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-precision/look-indexed-element-local-view-stored-into-change-param.buk",
+      "variant": "retained",
+      "inputSha256": "e37ad76bce02baf84fc86033d6b832a6e9cfce365a36a26fd6fc40c25f46d959",
+      "sourceSha256": "d2f8b69f1aba1aef0295db0863730fe19bde575ff119d086965142a98a2f8be5",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~look-indexed-element-local-vie\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-precision/look-indexed-element-view-stored-into-change-param.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-precision/look-indexed-element-view-stored-into-change-param.buk",
+      "variant": "retained",
+      "inputSha256": "63f95ed702f382ec23eb54a81120b830326afe7845d224c957fa77d4e50cb532",
+      "sourceSha256": "f1f73c4bf83f418ae463e60f973dca3d2389759bb106d23e8fb708c0721b375f",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~look-indexed-element-view-stor\"",
+      "route": "source",
+      "execution": null
     }
   ],
   "rows": [
@@ -75550,6 +75598,64 @@
         "reviewEvidence": null
       },
       "historicalObservations": []
+    },
+    {
+      "id": "soundness/look-indexed-element-view-stored-into-change-param",
+      "sourceKey": "soundness/look-indexed-element-view-stored-into-change-param",
+      "sourceRecord": {
+        "sourceKey": "soundness/look-indexed-element-view-stored-into-change-param",
+        "sourcePath": "roadmap/assessments/borrow-final-integration-001/integration-record.md",
+        "historicalDescription": "rev-places-s3 r1 (2026-10-21, BP-R253): after BP-R243 (PLACES 429b6980c) a view of an indexed element of a by-value array parameter (s1) or of a local array (t3w), stored into a Change parameter, escapes Fill's dead frame: accepted in both modes, native 7 after Clobber. Main 6560eba58 rejects both SEM351.",
+        "historicalTree": null,
+        "historicalDiagnosticIds": [
+          "SEM351"
+        ]
+      },
+      "censusKind": "soundness",
+      "rowKind": "production",
+      "caseRefs": [
+        "tests/corpus/fail/borrow-precision/look-indexed-element-view-stored-into-change-param.buk",
+        "tests/corpus/fail/borrow-precision/look-indexed-element-local-view-stored-into-change-param.buk"
+      ],
+      "historicalPins": [],
+      "contractArgument": {
+        "path": "language/borrowing.md",
+        "section": "Boundary relations",
+        "text": "A generic template published result relations cover every value its result can hold, including values of its open types."
+      },
+      "unsafeTwinRefs": [],
+      "partition": "programme-owned",
+      "owner": "BORROW-PRECISION-001 PLACES",
+      "mechanism": {
+        "verdict": "REPAIR",
+        "reason": "Accepted wrong code introduced inside the programme by PLACES S3 (PlaceBinding.lookElementPlace: the element place loses the frame-local backing check for a store into a Change parameter). Owned by PLACES-W5, fixed under BP-R253. Pins SEM351 @ 11:54 and @ 14:5 (main positions). Nothing lands while it is open. Record: roadmap/assessments/borrow-final-integration-001/integration-record.md.",
+        "trigger": "BORROW-FINAL-INTEGRATION-001 coordinator soundness order 2026-10-21 (BP-R253)",
+        "stdImpact": "none"
+      },
+      "status": "open",
+      "openGaps": [
+        "accepted-unsound"
+      ],
+      "observations": [],
+      "shrinkage": null,
+      "sourceInspection": {
+        "tree": null,
+        "kind": "source-inspection",
+        "actualExecution": null,
+        "baseCommit": "2159655cd99d2f200b9b5c3c984b8ffdd5909003",
+        "sourceChanges": true,
+        "baseTree": "c89a6b7b1ac58b5858a0a52b80acf8c34ba11753"
+      },
+      "applicability": {
+        "state": "pending",
+        "candidateKind": "soundness",
+        "censusRefs": [
+          "soundness/look-indexed-element-view-stored-into-change-param"
+        ],
+        "reason": "Coordinator soundness order (2026-10-21); owned by BORROW-PRECISION-001 PLACES.",
+        "reviewEvidence": null
+      },
+      "historicalObservations": []
     }
   ],
   "evidenceAnchors": [
@@ -76252,10 +76358,10 @@
   "baselineCommit": "687f1f3037a2a1b83632aedea38258c6294467be",
   "provisionalAccounting": {
     "meaning": "Post-performance census counters, recomputed by the ledger test on every run (the block keeps its schema name). Counts are source rows, canonical cases and open links; they are not executed diagnoses. Every row stays open unless adjudicated, and open links may later converge through reviewed canonical reconciliation.",
-    "sourceRows": 643,
-    "canonicalCases": 1242,
-    "applicableOpenSourceRows": 479,
-    "linkedOpenObligationIds": 478,
+    "sourceRows": 644,
+    "canonicalCases": 1244,
+    "applicableOpenSourceRows": 480,
+    "linkedOpenObligationIds": 479,
     "nonCensusSourceRows": 164,
     "candidateSourceRowsByKind": {
       "control": 28,
@@ -76264,11 +76370,11 @@
       "false-rejection": 136,
       "historical": 164,
       "internal-error": 89,
-      "soundness": 63,
+      "soundness": 64,
       "unclassified": 109
     },
     "partitionCounts": {
-      "programme-owned": 193,
+      "programme-owned": 194,
       "residual": 29,
       "shrinkage": 0,
       "unassigned": 421
