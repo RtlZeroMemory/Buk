@@ -1169,7 +1169,9 @@ module internal BorrowExports =
     // Failure has no result-relation slot. Recover the actual backing
     // at this exit as well as imported loan carriers: packing an entry
     // view into an error must not erase its call-only lifetime.
-    let private authenticateFailure (context: ExportContext) graph (block: MirBlock) (value: MirValue) =
+    // `inputsReported`: the stated ceiling already reported this exit (SEM358, BP-R245 F4), so
+    // only a payload backed by this function's own frame is reported here (SEM351).
+    let private authenticateFailure (context: ExportContext) graph (block: MirBlock) (value: MirValue) inputsReported =
         let origins = context.Origins
         let recovery = context.Recovery
         let function' = recovery.Function
@@ -1210,7 +1212,10 @@ module internal BorrowExports =
 
         let escape = backedByLocal context graph at value
 
-        if escape.IsSome || retainsBacking || carriesImportedLoan value then
+        if
+            escape.IsSome
+            || not inputsReported && (retainsBacking || carriesImportedLoan value)
+        then
             RecoveryProblem.setRule
                 recoveryProblem
                 { violation
@@ -1281,7 +1286,7 @@ module internal BorrowExports =
     // result contract is over each return (verifyResultContract): the facts the payload
     // reaches at that exit, read by the same inference, must be listed, or the exit is the
     // source program's violation (SEM358 at the `fail`). An exit inference cannot describe
-    // is not covered (fail closed).
+    // is not covered (fail closed). Returns whether it reported this exit.
     let private verifyStatedFailureExit (context: ExportContext) (block: MirBlock) =
         if context.ContractState = Some Explicit then
             let recovery = context.Recovery
@@ -1339,6 +1344,10 @@ module internal BorrowExports =
                         (Some(block.Id, block.Instructions.Length)))
                     "MIR062 a fail exit lies outside its function's stated failure relation"
 
+            not covered
+        else
+            false
+
     let private authenticateExits (context: ExportContext) =
         let recovery = context.Recovery
         let function' = recovery.Function
@@ -1369,10 +1378,13 @@ module internal BorrowExports =
                 // value backed by its own frame or an input fail-closed (authenticateFailure).
                 let failure = RelationDescriptor.failure function'.Relations
 
-                verifyStatedFailureExit context block
+                // A payload from an input outside the ceiling is that ceiling's violation
+                // (SEM358, FAIL-EXIT1); the frame check then reports only a payload of this
+                // frame or its temporaries (SEM351).
+                let outsideCeiling = verifyStatedFailureExit context block
 
                 if (RelationDescriptor.relations failure).IsEmpty then
-                    authenticateFailure context graph block value
+                    authenticateFailure context graph block value outsideCeiling
                 else
                     let failureContext =
                         { context with

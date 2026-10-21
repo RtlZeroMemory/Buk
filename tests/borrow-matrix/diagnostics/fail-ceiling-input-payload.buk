@@ -1,0 +1,15 @@
+// expect-verdict: reject SEM358
+// BORROW-DIAGNOSTICS-001 / BP-R245 F4: an empty stated failure set is the owned-payload ceiling; a payload from an input is SEM358 at the fail.
+module Main;
+func F(s: Span[u8], t: Span[u8]): Span[u8] fails Span[u8] [borrows(result, s), backed_by(result, s)]
+{
+    if t.Count() > 2 { fail t; }
+    return s;
+}
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var b: [u8; 4] = [1; 4];
+    let r = F(a.AsSpan(), b.AsSpan()) catch { e => e, };
+    return i32.Truncate(r.Count()) + 38;
+}

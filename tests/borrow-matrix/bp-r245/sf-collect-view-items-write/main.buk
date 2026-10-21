@@ -1,0 +1,21 @@
+// expect-verdict: reject SEM202
+// BP-R245 twin: the library iterator's items are views of arr, so the collected list borrows arr and the write conflicts.
+// deps: Std.Kernel
+module Main;
+import Lib.{SpanIter};
+
+func Run(in storage: Allocator): i32 fails AllocError
+{
+    var arr: [i32; 3] = [14; 3];
+    var it = SpanIter.Create(arr.AsSpan());
+    let values = try await it.Collect(in: storage);
+    arr[0] = 0;
+    var total = 0;
+    for value in take values { let v: i32 = value; total = total + v; }
+    return total;
+}
+
+export func Main(in storage: Allocator): i32
+{
+    return await Run() catch { _ => 0, };
+}

@@ -1,0 +1,20 @@
+// deps: Std.Kernel
+module Lib;
+import Std.Kernel.{Iterator};
+
+export struct SpanIter
+{
+    S: Span[i32];
+    I: usize;
+
+    export func Create(s: Span[i32]): SpanIter { return SpanIter { S: s, I: 0 }; }
+
+    export func Next(change self): Option[View[i32]]
+    {
+        let at = self.I;
+        self.I = at + 1;
+        return self.S.GetChecked(at);
+    }
+}
+
+conform SpanIter to Iterator;

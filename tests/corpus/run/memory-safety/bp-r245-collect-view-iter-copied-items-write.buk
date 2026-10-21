@@ -1,0 +1,40 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// BP-R245 (CRS1's required narrowing at the caller): Iterator.Collect states backed_by(result, storage, self).
+// The collected List[i32] holds no view, so it keeps only the backing its Change iterator carries, never the
+// iterator's view of arr: writing arr after Collect is valid. Fail twin: fail/memory-safety/bp-r245-collect-view-items-write.
+module Main;
+import Std.Kernel.{Iterator};
+
+struct SpanIter
+{
+    S: Span[i32];
+    I: usize;
+
+    func Next(change self): Option[i32]
+    {
+        let at = self.I;
+        self.I = at + 1;
+        if at >= self.S.Count() { return .None; }
+        return .Some(self.S[at]);
+    }
+}
+
+conform SpanIter to Iterator;
+
+func Run(in storage: Allocator): i32 fails AllocError
+{
+    var arr: [i32; 3] = [14; 3];
+    var it = SpanIter { S: arr.AsSpan(), I: 0 };
+    let values = try await it.Collect(in: storage);
+    arr[0] = 0;
+    var total = 0;
+    for value in take values { total = total + value; }
+    return total;
+}
+
+export func Main(in storage: Allocator): i32
+{
+    return await Run() catch { _ => 0, };
+}
