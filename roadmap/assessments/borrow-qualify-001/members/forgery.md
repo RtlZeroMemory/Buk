@@ -19,11 +19,11 @@ Design note: [forgery-design.md](forgery-design.md). States: `open`, `done` (evi
 | F8 | FN7 producer-trust boundary recorded: a well-formed change of a producer-trusted conclusion under the trusted signer is not consumer-detectable | done | language/borrowing.md, "Disjointness and partitions": a well-formed change of a published conclusion under the trusted signer is not consumer-detectable (FN7 producer trust) |
 | F9 | Cannot-forge rows: each sent as QUESTION with its argument; count published | done | 0 cannot-forge rows (BP-R120 (2): builtin protocols forged through their resolved identity, and the protocol key in descriptors); no decision-log row needed |
 | F10 | Published counts: families without evidence (must be 0), cannot-forge rows | done | families without evidence: 0; cannot-forge rows: 0 |
-| F11 | Pending later sprint: `PriorBackedBy` (RELATIONS) relation atom row | pending later sprint | |
-| F12 | Pending later sprint: `Reclaimed of TypeId` (OWNERSHIP) relation atom row | pending later sprint | |
-| F13 | Pending later sprint: CRS1 Change-source `backed_by` (RESIDUALS): forged Change-source backed_by refused by the importer | pending later sprint | |
-| F14 | Pending later sprint: FN3 stage-2 joins A, B, B0 (JOINS, BP-R114) descriptor rows | pending later sprint | |
-| F15 | Pending later sprint: T2.12b refinement/export backing rule (EXITS) descriptor row | pending later sprint | |
+| F11 | `PriorBackedBy` (RELATIONS) relation atom row | pinned on the integrated tree (counted at the pre-check) | `ProjectionHostileTests` "a forged prior payload of a Look input is refused", "prior payload and subsumed source rows decode canonically or are refused" |
+| F12 | `Reclaimed of TypeId` (OWNERSHIP) relation atom row | pinned on the integrated tree (counted at the pre-check) | `MustDropUseTests` "MIR authenticates an imported Reclaimed disposition" (refused shapes MIR057) |
+| F13 | CRS1 Change-source `backed_by` (RESIDUALS): forged Change-source backed_by refused by the importer | pinned on the integrated tree (counted at the pre-check) | `ProjectionHostileTests` "an imported Change-source retention names a whole input that is not a write token" (BKI223) |
+| F14 | FN3 stage-2 joins A, B, B0 (JOINS, BP-R114) descriptor rows | pinned on the integrated tree (counted at the pre-check) | JOINS rows J1-J2 (forged-descriptor refusal per class), [joins](../../borrow-precision-001/members/joins.md) |
+| F15 | T2.12b refinement/export backing rule (EXITS) descriptor row | landed on main with Sprint 2 (`6560eba58`) | Sprint 2 record; counted at the pre-check |
 
 ## T5.3 `Disjoint` evidence (FN7)
 

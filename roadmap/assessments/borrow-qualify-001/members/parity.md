@@ -27,12 +27,12 @@ families; the oracle needs no code change, only a rerun and a recount.
 
 | Row | Fact | Owner | State |
 | --- | --- | --- | --- |
-| L1 | `.bki` relation atom `PriorBackedBy` | Sprint 4 RELATIONS | pending later sprint |
-| L2 | `.bki` relation atom `Reclaimed of TypeId` | Sprint 4 OWNERSHIP | pending later sprint |
-| L3 | CRS1, a Change-source `backed_by` | Sprint 4 RESIDUALS (BP-R101) | pending later sprint |
-| L4 | FN3 stage-2 joins A, B and B0 | Sprint 4 JOINS (BP-R114) | pending later sprint |
-| L5 | Refinement/export backing rule (EXITS T2.12b, BP-R105, BP-R111) | Sprint 2 EXITS | pending later sprint |
-| L6 | Relation metering unit (BP-R109) | Sprint 2 SOLVER | pending later sprint (verdict-neutral; parity reruns only) |
+| L1 | `.bki` relation atom `PriorBackedBy` | Sprint 4 RELATIONS | on the integrated tree; stored pairs and the recount at the BP-R156 parity run |
+| L2 | `.bki` relation atom `Reclaimed of TypeId` | Sprint 4 OWNERSHIP | on the integrated tree; stored pairs and the recount at the BP-R156 parity run |
+| L3 | CRS1, a Change-source `backed_by` | Sprint 4 RESIDUALS (BP-R101) | on the integrated tree; stored pairs and the recount at the BP-R156 parity run |
+| L4 | FN3 stage-2 joins A, B and B0 | Sprint 4 JOINS (BP-R114) | on the integrated tree; stored pairs and the recount at the BP-R156 parity run |
+| L5 | Refinement/export backing rule (EXITS T2.12b, BP-R105, BP-R111) | Sprint 2 EXITS | landed on main with Sprint 2 (`6560eba58`); recount at the BP-R156 parity run |
+| L6 | Relation metering unit (BP-R109) | Sprint 2 SOLVER | landed on main with Sprint 2 (`6560eba58`); verdict-neutral, parity reruns only |
 
 ## Follow-ups
 
