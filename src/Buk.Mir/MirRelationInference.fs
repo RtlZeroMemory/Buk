@@ -1143,8 +1143,8 @@ module internal MirRelationInference =
         // conformance selects, `I.Next`; a call whose template-level contract names no result
         // source, a helper template left to its applications) cannot be named here; the exit
         // stays undescribed, so each application completes it (P3c). Set while the facts
-        // are read, across every value the body evaluates: an upper bound of the values that
-        // reach the exit.
+        // are read (every value the readers visit, an upper bound of the values that reach the
+        // exit) and decided once every return's facts are read.
         let unnamedOpenOrigin = ref false
 
 
@@ -2666,13 +2666,36 @@ module internal MirRelationInference =
         and factsCore at target (value: MirValue) =
             checkWork ()
 
-            if openSourceTemplate && not unnamedOpenOrigin.Value then
+            if openSourceTemplate && System.Environment.GetEnvironmentVariable "BUK_CB_DEBUG" = "1" then
                 match value.Kind with
                 | MirCall _
                 | MirInterfaceCall _
                 | MirCallableCall _
-                | MirInvokeSuccess _ when holdsOpen value.Type ->
-                    match relationCall value with
+                | MirInvokeSuccess _
+                | MirAwait _ ->
+                    eprintfn "CBDBG hook fn=%d kind=%s open=%b call=%s" (FunctionId.value function'.FunctionId) ((sprintf "%A" value.Kind).Split(char 10).[0]) (holdsOpen value.Type) (match relationCall value with | None -> "none" | Some(signature, _, relations, _, _, additional) -> ((sprintf "%A/%d" (InferredBorrowOrigin.resultOrigins signature relations) additional.Length).Replace(string (char 10), " ")))
+                | _ -> ()
+
+            if openSourceTemplate && not unnamedOpenOrigin.Value then
+                // An awaited call's value is its call's (a fallible call's invoke success).
+                let rec awaited (value: MirValue) =
+                    match value.Kind with
+                    | MirAwait nested -> awaited nested
+                    | _ -> value
+
+                let call = awaited value
+
+                match call.Kind with
+                | MirCall _
+                | MirInterfaceCall _
+                | MirCallableCall _
+                | MirInvokeSuccess _ when
+                    holdsOpen call.Type
+                    // A checked primitive's success (MutableSpan.GetDisjointMut) is no call:
+                    // its view names its operand (DerivedView).
+                    && (MirFacts.checkedPredecessorValue blocks call).IsNone
+                    ->
+                    match relationCall call with
                     | None -> unnamedOpenOrigin.Value <- true
                     | Some(signature, _, relations, _, _, additional) ->
                         if
@@ -3186,9 +3209,11 @@ module internal MirRelationInference =
             typeParameter function'.ResultType
             && everyReturnReaches (replacedBacking >> Option.isSome) function'
 
+        if System.Environment.GetEnvironmentVariable "BUK_CB_DEBUG" = "1" then
+            eprintfn "CBDBG infer fn=%d key=%s exit=%A rec=%b open=%b unnamed=%b callableOnly=%b diverged=%b" (FunctionId.value function'.FunctionId) ((sprintf "%A" function'.StableKey).Replace(string (char 10), " ").Replace("  ", "")) exit recovery.IsSome openSourceTemplate unnamedOpenOrigin.Value callableOnlyOpenExit inferenceDiverged
+
         if
             inferenceDiverged
-            || openSourceTemplate && unnamedOpenOrigin.Value
             || callableOnlyOpenExit
             || not (
                 mayCarryRelation Set.empty exitType
@@ -3215,8 +3240,11 @@ module internal MirRelationInference =
 
             let resolved = returned |> List.map (fun (block, value) -> atReturn block value)
 
+            // BP-R236 part 2 is decided once every return's facts are read: an open-typed value
+            // that reached them from an unnamed origin leaves the exit undescribed (P3c).
             if
-                resolved |> List.forall Option.isNone
+                openSourceTemplate && unnamedOpenOrigin.Value
+                || resolved |> List.forall Option.isNone
                 || (not allowPartial && resolved |> List.exists Option.isNone)
             then
                 Ok None

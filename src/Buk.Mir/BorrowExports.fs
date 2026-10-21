@@ -588,17 +588,21 @@ module internal BorrowExports =
                     |> Option.map (fun (location, facts) -> location, missingBacking declared facts)
 
             match inferred.Value |> Result.toOption |> Option.flatten with
-            // A template whose result depends on its type arguments leaves it undescribed
-            // (MirSummaryScheduler): each application's body is checked against the
-            // contract its application completes (P3c). So does a template that states a
-            // contract but returns through a slot whose relation an unselected associated
-            // relation fixes (`Self.R`): only an application's conformance gives that call
-            // relations (FORWARDED-LENDING-DEFAULT-ICE-001).
+            // A template whose result inference leaves undescribed defers it to its
+            // applications (P3c): its result depends on its type arguments (a type-parameter
+            // result, a callable-only exit holding an open type) or an open-typed value reaching
+            // it has an origin no template-level reading names (BP-R236 part 2: an unselected
+            // associated relation such as `I.Next` or `Self.R`, FORWARDED-LENDING-DEFAULT-ICE-001;
+            // a readingless callable; an open application left to its own applications). The
+            // scheduler reads the same outcome (MirSummaryScheduler.inferContract), so a produced
+            // contract then states no result fact, and each application's body is checked
+            // against the contract its application completes; a stated one is checked at each
+            // application. A produced contract that states a result fact its inference does not
+            // describe is an invariant failure (below).
             | None when
                 context.Template
-                && (RelationDescriptor.relations function'.Relations
-                    |> List.forall RelationDescriptor.isRetention
-                    || BorrowCalls.callsUnselectedAssociatedRelation context.Origins.Boundary function')
+                && (contractState = Some Explicit
+                    || not (BorrowRecovery.statesResultFact function'.Relations))
                 ->
                 ()
             // A stated contract that states no result fact for an allocation-backed result
@@ -1086,6 +1090,9 @@ module internal BorrowExports =
                 |> Option.map (fun carrier -> issue, carrier))
             |> Seq.toList
 
+        if System.Environment.GetEnvironmentVariable "BUK_CB_DEBUG" = "1" then
+            eprintfn "CBDBG ret fn=%d template=%b returned=%s issues=%s" (FunctionId.value function'.FunctionId) context.Template ((sprintf "%A" returned).Replace(string (char 10), " ").Replace("  ", "")) ((sprintf "%A" (issues |> Seq.map (fun (i, c) -> i, Seq.toList c) |> Seq.toList)).Replace(string (char 10), " ").Replace("  ", ""))
+
         // A returned frame environment (G12) is named as such, whatever else escapes.
         let frameEnvironment =
             unauthenticated
@@ -1158,6 +1165,9 @@ module internal BorrowExports =
                     BorrowedResultEscape
                         { Value = Some carrier.Root
                           Destination = EscapesByReturn }
+
+            if System.Environment.GetEnvironmentVariable "BUK_CB_DEBUG" = "1" then
+                eprintfn "CBDBG escape fn=%d template=%b issue=%s carrier=%A declared=%s" (FunctionId.value function'.FunctionId) context.Template ((sprintf "%A" issue).Replace(string (char 10), " ").Replace("  ", "")) carrier ((sprintf "%A" (RelationDescriptor.relations function'.Relations)).Replace(string (char 10), " ").Replace("  ", ""))
 
             RecoveryProblem.setRule
                 recoveryProblem

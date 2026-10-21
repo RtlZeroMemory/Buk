@@ -518,6 +518,9 @@ module internal MirSummaryScheduler =
             else
                 Some []
 
+        if System.Environment.GetEnvironmentVariable "BUK_CB_DEBUG" = "1" then
+            eprintfn "CBDBG contract fn=%d template=%b result=%s" (FunctionId.value function'.FunctionId) (program.Templates.Contains function'.FunctionId) ((sprintf "%A" result).Replace(string (char 10), " ").Replace("  ", ""))
+
         let retained =
             MirRelationInference.inferRetentions
                 program.Builtins
@@ -782,6 +785,9 @@ module internal MirSummaryScheduler =
                         (substituted function'.ResultType)
                         stated
                     |> Result.map (Option.defaultValue (RelationDescriptor.withoutFailure function'.Relations))
+
+            if System.Environment.GetEnvironmentVariable "BUK_CB_DEBUG" = "1" then
+                eprintfn "CBDBG application fn=%d result=%s" (FunctionId.value function'.FunctionId) ((sprintf "%A" result).Replace(string (char 10), " ").Replace("  ", ""))
 
             // Decision FR1: the failure payload is completed the same way, by the EL1 reading
             // of the substituted failure type for every path its template's failure facts
