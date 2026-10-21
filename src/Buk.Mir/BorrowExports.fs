@@ -497,7 +497,11 @@ module internal BorrowExports =
         (inferred: Lazy<_>)
         =
         not (statesResultFact function'.Relations)
-        && (match inferred.Value |> Result.toOption |> Option.bind MirRelationInference.ExitInference.facts with
+        && (match
+                inferred.Value
+                |> Result.toOption
+                |> Option.bind MirRelationInference.ExitInference.facts
+            with
             | Some facts ->
                 facts
                 |> List.forall (function
@@ -607,7 +611,11 @@ module internal BorrowExports =
                     |> List.tryHead
                     |> Option.map (fun (location, facts) -> location, missingBacking declared facts)
 
-            match inferred.Value |> Result.toOption |> Option.bind MirRelationInference.ExitInference.facts with
+            match
+                inferred.Value
+                |> Result.toOption
+                |> Option.bind MirRelationInference.ExitInference.facts
+            with
             // A template whose result depends on its type arguments defers it to its
             // applications (resultDeferred, BP-R236b): each application's body is checked
             // against the contract its application completes (P3c).
@@ -651,8 +659,6 @@ module internal BorrowExports =
                          None)
                 with
                 | Some(location, unstatedBacking) ->
-                    if System.Environment.GetEnvironmentVariable "BUK_CB_DEBUG" = "1" then
-                        eprintfn "CBDBG stated fn=%d declared=%s inferred=%s" (FunctionId.value function'.FunctionId) ((sprintf "%A" declared).Replace(string (char 10), " ")) ((sprintf "%A" inferred).Replace(string (char 10), " "))
                     RecoveryProblem.setRule
                         recoveryProblem
                         (violation (ReturnOutsideStatedRelation unstatedBacking) (Some location))
@@ -1151,8 +1157,6 @@ module internal BorrowExports =
         | false, _ :: _, false when resultDeferred context (inferReturning context false (fun _ -> true)) -> ()
         | false, first :: _, false ->
             let issue, carrier = scratchBacking |> Option.defaultValue first
-            if System.Environment.GetEnvironmentVariable "BUK_CB_DEBUG" = "1" then
-                eprintfn "CBDBG esc fn=%d tmpl=%b issue=%s params=%s rel=%s rab=%b" (FunctionId.value function'.FunctionId) context.Template ((sprintf "%A" issue).Replace(string (char 10), " ")) ((sprintf "%A" (function'.Parameters |> List.map (fun p -> p.LocalId, p.Mode, recovery.AllocationBackedTypes.Contains p.Type, canCarryBorrow Set.empty p.Type))).Replace(string (char 10), " ")) ((sprintf "%A" function'.Relations).Replace(string (char 10), " ")) (recovery.AllocationBackedTypes.Contains function'.ResultType)
 
             // A backing that reached the returned carrier through a write token's referent
             // names that token and the call that retained it (writeTokenRetentions): the

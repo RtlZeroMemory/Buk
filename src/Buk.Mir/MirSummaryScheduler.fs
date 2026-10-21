@@ -504,9 +504,7 @@ module internal MirSummaryScheduler =
                 // Known irreducibility is not undetermined and must remain unavailable
                 // so source admission can reject the producer, never omit its sources.
                 | Ok MirRelationInference.ExitInference.Deferred
-                | Ok MirRelationInference.ExitInference.Undescribed when
-                    program.Templates.Contains function'.FunctionId
-                    ->
+                | Ok MirRelationInference.ExitInference.Undescribed when program.Templates.Contains function'.FunctionId ->
                     Some []
                 | Ok MirRelationInference.ExitInference.Deferred
                 | Ok MirRelationInference.ExitInference.Undescribed
@@ -772,21 +770,68 @@ module internal MirSummaryScheduler =
             let forwarded =
                 copyForwarded classifier typeDefinitions catalog boundLendsShared template substituted parameterTypes
 
-            // A borrow the template states of a result path whose substituted type holds no
-            // borrow is no fact of this application (a `Chain[T]` head borrowed from a Look
+            // A borrow the template states of a result path whose substituted type cannot
+            // hold one is no fact of this application (a `Chain[T]` head borrowed from a Look
             // `first: T`, at T = i32): none can be there, and its callers would otherwise keep
-            // that argument borrowed (BP-R236b).
-            let substitutedPaths =
-                BodylessReading.borrowedPaths classifier.BorrowShape (substituted function'.ResultType)
+            // that argument borrowed (BP-R236b). Type-level and fail closed: a path whose type
+            // may carry a relation (a view, a container or aggregate of one, a callable), is
+            // not resolved, or reaches a type whose borrows are not known keeps the borrow.
+            let substitutedResult = substituted function'.ResultType
 
-            let prefix (shorter: string list) (longer: string list) =
-                shorter.Length <= longer.Length && List.take shorter.Length longer = shorter
+            // The containment walk: fields, case payloads, tuple elements and the payloads of
+            // Box, List, OwnedArray, SmallList, Shared and Atomic. Every other kind (a view, an
+            // opaque or erased type, a raw or C function pointer, a callable, a Weak claim, an
+            // iterator) may hold one; so may a type without a definition (a fixed array, a type
+            // parameter, an associated projection) unless the classifier reads it as holding
+            // no borrow at all (a scalar).
+            let rec cannotHoldBorrow visiting typeId =
+                Set.contains typeId visiting
+                || not (catalog.RelationTypes.Contains typeId)
+                   && not (catalog.CallableTypes.Contains typeId)
+                   && (let visiting = Set.add typeId visiting
+
+                       match Map.tryFind typeId typeDefinitions with
+                       | None ->
+                           match classifier.BorrowShape typeId with
+                           | NoBorrow -> true
+                           | ReadOnlyBorrow
+                           | WritableBorrow
+                           | UnknownBorrow
+                           | BorrowPaths _ -> false
+                       | Some definition ->
+                           let members =
+                               definition.Fields @ (definition.Cases |> List.collect _.Fields)
+                               |> List.map _.Type
+
+                           match definition.Kind with
+                           | MirStruct
+                           | MirEnum
+                           | MirFlagsEnum
+                           | MirUnion
+                           | MirFailureSet _ -> members |> List.forall (cannotHoldBorrow visiting)
+                           | MirTuple elements -> elements @ members |> List.forall (cannotHoldBorrow visiting)
+                           | MirBox payload
+                           | MirList payload
+                           | MirOwnedArray payload
+                           | MirSmallList(payload, _, _)
+                           | MirShared payload
+                           | MirAtomic payload -> cannotHoldBorrow visiting payload
+                           | MirViewStruct
+                           | MirOpaque _
+                           | MirErasedInterface _
+                           | MirView _
+                           | MirMutView _
+                           | MirSpan _
+                           | MirMutableSpan _
+                           | MirSmallListIterator _
+                           | MirWeak _
+                           | MirRawPointer _
+                           | MirCFunctionPointer _
+                           | MirCallable _ -> false)
 
             let holdsBorrow (target: BoundaryPlace) =
-                match substitutedPaths with
-                | Some paths ->
-                    paths
-                    |> List.exists (fun (path, _) -> prefix target.Path path || prefix path target.Path)
+                match MirRelationCatalog.boundaryTypeAt ignore typeDefinitions substitutedResult target.Path with
+                | Some typeId -> not (cannotHoldBorrow Set.empty typeId)
                 | None -> true
 
             let stated =

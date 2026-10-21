@@ -1548,6 +1548,25 @@ module internal BorrowForwarding =
                         && not (retainedHeldToken context holders source))))
             |> Option.map fst
 
+        // CRS1's admission keeps a Change source's allocation backing only: a stored value
+        // that also carries a loan of that source's storage (a lending item, a Span of its
+        // buffer) is a view of it, which stays a callee escape (SEM351). An instance sees
+        // that loan; a template whose stored value comes from an unselected slot does not,
+        // and is decided at each instance (BP-R251a).
+        let storedRoots =
+            lazy
+                (borrowResultValues context (Some pointId) value
+                 |> List.choose (fun (nested, _, _, _) -> place [] nested)
+                 |> List.map _.Root
+                 |> Set.ofList)
+
+        let lendsStorage (source: Place) =
+            context.State.Issues
+            |> Seq.exists (fun (issue, carriers) ->
+                (issue.Kind = SharedLoan || issue.Kind = ExclusiveLoan)
+                && issue.Place.Root = source.Root
+                && carriers |> Seq.exists (fun carrier -> storedRoots.Value.Contains carrier.Root))
+
         recoverAllocationBacking
             recovery
             (fun _ -> false)
@@ -1599,6 +1618,7 @@ module internal BorrowForwarding =
                             (not callable || storesOnlyBacking recovery value)
                             && not tokenReferent
                             && retainedBacking check target source
+                            && not (lendsStorage source)
                         )
                     then
                         parameter
