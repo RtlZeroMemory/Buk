@@ -603,3 +603,17 @@ diagnostic-only move: the program stays rejected. It is reported to RESIDUALS.
 | `opaque-admission/mixed-nested-producer.buk` | rejected SEM410 | accepted 42 | rejected to accepted | JOINS B0-above (BP-R186) |
 | `relation-completion/mixed-opaque-valid.buk` | rejected SEM410 | accepted 42 | rejected to accepted | JOINS B0-above (BP-R186) |
 | `relation-completion/mixed-opaque-write.buk` | rejected SEM410 | rejected SEM202 | diagnostic IDs | JOINS B0-above (BP-R186) |
+
+**Verification on `508fa3800` (merges 48-49 and the re-pin).**
+- Selection: the merge-47 set, plus BorrowDiagnosticTests and EXITS's bounded-budget native test.
+- Results: 4458/4461 in both modes. Production: `.buk/test-results/c20fc37faf2045eaa8e206f65c716217/`.
+  shadow-assert: `4a9e03cbc5244761bb4902cd18163c22/`; this half was rerun alone after an app crash broke the first
+  wrapper's console pipe (infrastructure).
+- The three failures are all expected:
+  - the DenseParity golden (BP-R150);
+  - `r5-replace-spare-used-before`, which stays accepted under BP-R231 (re-pinned by CLOSEOUT-B s1);
+  - `g4b2b3/fail-change-param-aggregate`, adjudicated by RESIDUALS, with its pin in RESIDUALS's next commit.
+- These now pass: the size ceiling, the open-element-pair pin, the el1 pin, the Collect cases and the BP-R210
+  regression.
+- Infrastructure: the rep7 wrapper had hung since the 10:47 OOM (lld-link children stuck), and its process tree was
+  stopped.
