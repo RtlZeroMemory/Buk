@@ -584,6 +584,7 @@ module internal BorrowRecovery =
           Function = function'
           Graphs = graphs
           ReachingStores = Dictionary()
+          DerivedWriteInputs = Dictionary(HashIdentity.Structural)
           BorrowTypes = catalog.RelationTypes
           AllocationBackedTypes = catalog.AllocationBackedTypes
           CallableTypes = catalog.CallableTypes
@@ -1400,6 +1401,24 @@ module internal BorrowRecovery =
         (MirValue * PlaceProjection list * PlaceProjection list) option *
         Set<PointId * LocalId * PlaceProjection list>
 
+    /// The derived-write joins of one query (recoverDerivedWrites, BP-R238), shared by every
+    /// nested recovery of that query, keyed by the body, the local and the fallback a join was
+    /// recovered for: each join's origins, and the pass that computed them; the joins being
+    /// computed, with whether a nested recovery met each again meanwhile; the current pass,
+    /// and whether a join of it grew.
+    type private DerivedWriteJoins =
+        { Joined:
+            Dictionary<
+                FunctionId * LocalId * (MirValue * PlaceProjection list * PlaceProjection list) option,
+                ResizeArray<MirValue * PlaceProjection list * PlaceProjection list * RecoveredOrigin> *
+                HashSet<MirValue * PlaceProjection list * PlaceProjection list * RecoveredOrigin> *
+                int
+             >
+          Computing:
+              Dictionary<FunctionId * LocalId * (MirValue * PlaceProjection list * PlaceProjection list) option, bool>
+          mutable Pass: int
+          mutable Grew: bool }
+
     /// One recovery of the borrow values a root carries: its facts, graph and
     /// read point, the pending steps and the recovered origins, and the bounded
     /// pointer-payload storage cache.
@@ -1438,9 +1457,12 @@ module internal BorrowRecovery =
                   PlaceProjection list *
                   (MirValue * PlaceProjection list * PlaceProjection list) option
                >
-          // The locals whose writes through derived tokens this recovery already followed
-          // (recoverDerivedWrites): once per local, so the walk is finite by construction.
-          DerivedWrites: HashSet<LocalId> }
+          // The locals whose derived-write join this recovery already took (recoverDerivedWrites):
+          // once per local and recovery.
+          DerivedWrites: HashSet<LocalId>
+          // The query's derived-write joins, shared with every nested recovery (BP-R238), so
+          // each join's body scan and walk run once per query, not once per nesting level.
+          DerivedJoins: DerivedWriteJoins }
 
     let private elementType
         (typeDefinitions: Map<TypeId, MirTypeDefinition>)
@@ -2141,6 +2163,10 @@ module internal BorrowRecovery =
         =
         recoverValuesWith
             (HashSet())
+            { Joined = Dictionary(HashIdentity.Structural)
+              Computing = Dictionary(HashIdentity.Structural)
+              Pass = 0
+              Grew = false }
             Set.empty
             context
             allocationBackingOnly
@@ -2158,6 +2184,7 @@ module internal BorrowRecovery =
     // coarse transfer's source) inherits it, so a loop through that source stops.
     and private recoverValuesWith
         (flattened: HashSet<FunctionId * PointId * LocalId>)
+        (derivedJoins: DerivedWriteJoins)
         (visiting: Set<PointId * LocalId * PlaceProjection list>)
         (context: BorrowRecoveryFacts)
         allocationBackingOnly
@@ -2187,11 +2214,32 @@ module internal BorrowRecovery =
               ElementDepth = 0
               Flattened = flattened
               Expanded = HashSet(HashIdentity.Structural)
-              DerivedWrites = HashSet(HashIdentity.Structural) }
+              DerivedWrites = HashSet(HashIdentity.Structural)
+              DerivedJoins = derivedJoins }
 
-        let recoveryProblem = context.Problem
+        recovery.Pending.Push(root, [], [], at, None, visiting)
+        runRecovery recovery
+
+    // A recovery with the same facts, graph, read point and query state as `recovery`, and
+    // its own pending steps and origins: a nested walk of the same query (BP-R238).
+    and private nestedRecovery (recovery: BorrowValueRecovery) =
+        { recovery with
+            Pending = Stack<RecoveryStep>()
+            Found = ResizeArray<MirValue * PlaceProjection list * PlaceProjection list * RecoveredOrigin>()
+            ElementStorageCache = Dictionary<PointId option * MirValue, (MirValue * PointId option) list option>()
+            ElementDepth = 0
+            Expanded = HashSet(HashIdentity.Structural)
+            DerivedWrites = HashSet(HashIdentity.Structural) }
+
+    // Takes a recovery's pending steps until none is left or the query's work bound is
+    // reached, and returns the origins it found.
+    and private runRecovery (recovery: BorrowValueRecovery) =
+        let recoveryProblem = recovery.Facts.Problem
         let pending = recovery.Pending
-        pending.Push(root, [], [], at, None, visiting)
+        let work = recovery.Work
+        let graph = recovery.Graph
+        let producersOnly = recovery.ProducersOnly
+        let allocationBackingOnly = recovery.AllocationBackingOnly
 
         // `visiting` stops a cycle of reaching definitions on one path; the work
         // count bounds the paths, which may share definitions across joins. In a body
@@ -2471,6 +2519,7 @@ module internal BorrowRecovery =
         let whole =
             recoverValuesWith
                 recovery.Flattened
+                recovery.DerivedJoins
                 visiting
                 context
                 recovery.AllocationBackingOnly
@@ -2580,6 +2629,7 @@ module internal BorrowRecovery =
                 let whole =
                     recoverValuesWith
                         recovery.Flattened
+                        recovery.DerivedJoins
                         Set.empty
                         context
                         recovery.AllocationBackingOnly
@@ -2676,7 +2726,7 @@ module internal BorrowRecovery =
                         mutationPoint
 
             if recovery.AllocationBackingOnly then
-                recoverDerivedWrites recovery local (at, selection, fallback, visiting)
+                recoverDerivedWrites recovery local fallback
         // A revisit of the same load along a definition cycle (a loop that narrows the
         // local) adds no origin: the first visit already follows every reaching
         // definition (FR-14).
@@ -2825,31 +2875,135 @@ module internal BorrowRecovery =
     // into an aggregate or a container, captured, returned by an unknown call, or resolved
     // through another view joins (fail closed).
     //
-    // The join is taken once per local and lands on the whole carrier (the empty prefix),
-    // which every carrier path of the local includes: the key space is the body's locals,
-    // so no growing carrier prefix can restart it (BP-R225). Its steps carry the load on
-    // `visiting`, as the load's reaching definitions do, so a nested walk (a coarse
-    // transfer's source) that meets the same load again stops there.
+    // The join lands on the whole carrier (the empty prefix), which every carrier path of
+    // the local includes. It is computed once per query (BP-R238), not once per recovery: a
+    // nested walk (a coarse transfer's source, a growth cut) starts a recovery of its own,
+    // and a per-recovery join repeated the body scan and its walk at every nesting level,
+    // exponentially in the number of writes. Each (body, local, fallback) is joined once in
+    // a nested recovery of the query (joinDerivedWrites) and every requester receives its
+    // origins. A nested walk of the join's own inputs that meets the local again receives
+    // what the join found so far, and the join is then taken again until such a meeting adds
+    // no origin: the origins only grow, within the finite origins of the body, and the
+    // query's one work count bounds every pass (MIR061, fail closed). The key space is the
+    // body's locals, so no growing carrier prefix can restart it (BP-R225).
     //
     // A view or token local owns no storage: what is written through it lands in its
     // referent's owner, whose own recovery (or, for a parameter's referent, the boundary's
     // write-token retentions) joins it, so a view local joins nothing here.
-    and private recoverDerivedWrites (recovery: BorrowValueRecovery) local (at, selection, fallback, visiting) =
+    and private recoverDerivedWrites (recovery: BorrowValueRecovery) local fallback =
+        let graph = recovery.Graph
+
+        if not (viewLocal recovery local) && recovery.DerivedWrites.Add local then
+            let joins = recovery.DerivedJoins
+            let key = graph.FunctionBody.FunctionId, local, fallback
+
+            let replay () =
+                match joins.Joined.TryGetValue key with
+                | true, (entries, _, _) ->
+                    for entry in List.ofSeq entries do
+                        recovery.Found.Add entry
+                | false, _ -> ()
+
+            // One computation of the join in the current pass: its origins only grow.
+            let compute () =
+                let entries, known, previous =
+                    match joins.Joined.TryGetValue key with
+                    | true, (entries, known, _) -> entries, known, true
+                    | false, _ ->
+                        ResizeArray<MirValue * PlaceProjection list * PlaceProjection list * RecoveredOrigin>(),
+                        HashSet(HashIdentity.Structural),
+                        false
+
+                joins.Computing[key] <- false
+                let added = joinDerivedWrites recovery local fallback |> List.filter known.Add
+                entries.AddRange added
+                joins.Joined[key] <- (entries, known, joins.Pass)
+                let met = joins.Computing[key]
+                joins.Computing.Remove key |> ignore
+
+                // A requester of this pass that met the join while it was computed, or one of
+                // an earlier pass, received fewer origins than it has now.
+                if not added.IsEmpty && (previous || met) then
+                    joins.Grew <- true
+
+            match joins.Computing.TryGetValue key, joins.Joined.TryGetValue key with
+            // Met again while it is computed (a nested walk of its own inputs reaching the local):
+            // what the join found by the previous pass lands here.
+            | (true, _), _ ->
+                joins.Computing[key] <- true
+                replay ()
+            | (false, _), (true, (_, _, pass)) when pass = joins.Pass -> replay ()
+            | _ ->
+                // The outermost join of the query takes passes until none of its joins grows:
+                // each pass recomputes every join it meets, and a join met while computed
+                // receives the previous pass's origins. The origins only grow, within the body's
+                // finite origins, and the query's one work count bounds every pass (MIR061).
+                if joins.Computing.Count = 0 then
+                    let mutable settled = false
+
+                    while not settled do
+                        joins.Grew <- false
+                        compute ()
+
+                        settled <- not joins.Grew || recovery.Work.Value > QueryLimits.defaults.MaxMirWork
+
+                        if not settled then
+                            joins.Pass <- joins.Pass + 1
+                else
+                    compute ()
+
+                replay ()
+
+    // Whether a local is a view or token, which owns no storage of its own.
+    and private viewLocal (recovery: BorrowValueRecovery) local =
+        Map.tryFind local recovery.Graph.LocalTypes
+        |> Option.bind (fun typeId -> Map.tryFind typeId recovery.Facts.Boundary.Calls.Definitions)
+        |> Option.exists (fun definition ->
+            let view = MirParameterPassing.borrowView definition
+            view = BorrowLeaf true || view = BorrowLeaf false)
+
+    // One pass of a local's derived-write join (recoverDerivedWrites): each joined input, at
+    // its own point, is pushed into a nested recovery of the query, whose origins land on the
+    // requesting recovery's whole carrier. The nested walk starts without the requester's
+    // `visiting`, so its origins do not depend on which recovery took the join first, and
+    // every later requester of the query receives the same origins.
+    and private joinDerivedWrites (requester: BorrowValueRecovery) local fallback =
+        let recovery = nestedRecovery requester
+        recovery.DerivedWrites.Add local |> ignore
+
+        for point, (value: MirValue) in derivedWriteInputs recovery local do
+            if carriesBacking recovery value.Type then
+                recovery.Pending.Push(value, [], [], Some point, fallback, Set.empty)
+
+        runRecovery recovery
+
+    // The body scan of a local's derived-write join: the incoming value of every payload write
+    // and every store through a token that may reach the local's storage, and every other input
+    // of each call or closure that receives such a token, each at its point. It reads only the
+    // body and its boundary facts, so it is taken once per body and local, for every query of
+    // the body (BorrowRecoveryFacts.DerivedWriteInputs, BP-R238).
+    and private derivedWriteInputs (recovery: BorrowValueRecovery) local =
+        let context = recovery.Facts
+        let graph = recovery.Graph
+        let key = graph.FunctionBody.FunctionId, local
+
+        match context.DerivedWriteInputs.TryGetValue key with
+        | true, inputs -> inputs
+        | false, _ ->
+            let inputs = scanDerivedWriteInputs recovery local
+            context.DerivedWriteInputs[key] <- inputs
+            inputs
+
+    and private scanDerivedWriteInputs (recovery: BorrowValueRecovery) local =
         let context = recovery.Facts
         let graph = recovery.Graph
         let typeDefinitions = context.Boundary.Calls.Definitions
+        let viewLocal = viewLocal recovery
+        let inputs = ResizeArray<PointId * MirValue>()
 
-        let viewLocal local =
-            Map.tryFind local graph.LocalTypes
-            |> Option.bind (fun typeId -> Map.tryFind typeId typeDefinitions)
-            |> Option.exists (fun definition ->
-                let view = MirParameterPassing.borrowView definition
-                view = BorrowLeaf true || view = BorrowLeaf false)
-
-        if not (viewLocal local) && recovery.DerivedWrites.Add local then
+        do
             let holdsToken = mayHoldWriteToken typeDefinitions context.Boundary.FixedArrays
             let typeAtPlace = typeAtPlace typeDefinitions context.Boundary.FixedArrays
-            let visiting = Set.add (at, local, selection) visiting
 
             // Whether a token may write this local's storage: unless its element storage resolves
             // to another storage-owning local, it may (fail closed). A storage named through a view
@@ -2868,9 +3022,7 @@ module internal BorrowRecovery =
                         |> Option.forall (fun stored -> stored.Root = local || viewLocal stored.Root))
                 | None -> true
 
-            let push point (value: MirValue) =
-                if carriesBacking recovery value.Type then
-                    recovery.Pending.Push(value, [], [], Some point, fallback, visiting)
+            let push point (value: MirValue) = inputs.Add(point, value)
 
             // The inputs of a call or closure beside a token that may reach the local.
             let pushInputs point (inputs: MirValue list) =
@@ -2943,6 +3095,8 @@ module internal BorrowRecovery =
                     match instruction, block.Terminator with
                     | None, Some terminator -> callInputs (BorrowForms.terminatorCall terminator)
                     | _ -> ()
+
+        List.ofSeq inputs
 
     // The Change captures of each closure invoked at a mutation point: the callee, the
     // invoking body's destination place, and the origins the callee's parameter holds
