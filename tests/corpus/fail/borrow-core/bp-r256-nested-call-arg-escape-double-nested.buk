@@ -1,0 +1,23 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM351 @ 16:67
+// BP-R256 closed-form pin (review rev-exits-bpr256-r1 F1, probe y9): `l.AddReserved(Id(Id(a.AsSpan())))`, a nested call over the callee's local array, escaped the callee's frame (base 33ebfce4d: accepted, native + oracle 7 after Clobber).
+// The retained value is the call result under its Take pass; the retention check reads it as the call result, as the same result held in a `let` is (SEM351).
+module Main;
+func Id(s: Span[i32]): Span[i32] { return s; }
+struct Holder { S: Span[i32]; }
+func Clobber(): i32
+{
+    var junk: [i32; 64] = [7; 64];
+    var k: usize = 0;
+    while k < 64 { junk[k] = 7; k = k + 1; }
+    return junk[3];
+}
+func Fill(change l: List[Span[i32]]) { var a: [i32; 2] = [42, 1]; l.AddReserved(Id(Id(a.AsSpan()))); }
+export func Main(in storage: Allocator): i32
+{
+    var l = List[Span[i32]].Create(1) catch { _ => trap, };
+    Fill(change l);
+    let c = Clobber();
+    return match l.AsSpan().GetChecked(0) { .None => 9, .Some(s) => s[0] + c - 7, };
+}

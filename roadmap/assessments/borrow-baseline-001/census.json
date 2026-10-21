@@ -183,7 +183,7 @@
     },
     {
       "path": "language/borrowing.md",
-      "sha256": "92442d7d5469a3b060564d16bb3422026f55aecc4c6ff71a0c4a5b932b0e51c8"
+      "sha256": "503286653ed342f0e7376561749c148382bb25428b37f9957749e04cfcdc408c"
     },
     {
       "path": "language/ownership.md",
@@ -33118,6 +33118,198 @@
         "problems": []
       },
       "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r256-nested-call-arg-own-fr\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-core/bp-r256-nested-call-arg-escape-aggregate.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-core/bp-r256-nested-call-arg-escape-aggregate.buk",
+      "variant": "retained",
+      "inputSha256": "554c99f2b497b1dc82e18f937119b94473b7a1a79193cfe3afd33b5ef5355380",
+      "sourceSha256": "37da72ec7f23792a47c97909becc8ff5fafb12f7665be6ddd00ca4d7dd8ddedb",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r256-nested-call-arg-escape\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-core/bp-r256-nested-call-arg-escape-callable-array.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-core/bp-r256-nested-call-arg-escape-callable-array.buk",
+      "variant": "retained",
+      "inputSha256": "e3b556460dc2aa09af3cc5960be1a5e07ed6d1fbcf7236afbf137ddb86e01acd",
+      "sourceSha256": "9fa46e7a18c0f029371b05852727c508d93886891942ed2bc35886d7ed19aed8",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r256-nested-call-arg-escape\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-core/bp-r256-nested-call-arg-escape-change-param-element.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-core/bp-r256-nested-call-arg-escape-change-param-element.buk",
+      "variant": "retained",
+      "inputSha256": "06d9a9e245a803bc7714b2bbb733a1a0e1a430d2877d197fa5d4e88e070fda5f",
+      "sourceSha256": "a5c7bc35ecaf033a2feacb0e8c08a0232894c6e8c878e0af303ab86b56db256d",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r256-nested-call-arg-escape\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-core/bp-r256-nested-call-arg-escape-double-nested.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-core/bp-r256-nested-call-arg-escape-double-nested.buk",
+      "variant": "retained",
+      "inputSha256": "2cf0cc0342cace3c2fc0f9f961c009adee6b46e796109514262d0a561313772f",
+      "sourceSha256": "d56de8bdc416cb71a02fd088c65bf6533350a37d6dabcfe40768dc5c48fb2de9",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r256-nested-call-arg-escape\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-core/bp-r256-nested-call-arg-escape-generic-explicit.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-core/bp-r256-nested-call-arg-escape-generic-explicit.buk",
+      "variant": "retained",
+      "inputSha256": "6bf1a533cfdefa0f80320332301906ff744d3a49613229e69d63520f1a746bd8",
+      "sourceSha256": "4300c515e4df57ce4a1afc173416029d60cb4d3482bb2bf0c7acef10d2f06248",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r256-nested-call-arg-escape\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-core/bp-r256-nested-call-arg-escape-generic.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-core/bp-r256-nested-call-arg-escape-generic.buk",
+      "variant": "retained",
+      "inputSha256": "bc9465833d70bcc508f7e18d0de989b3431f909cfc7d9965be46a79a6efab558",
+      "sourceSha256": "bfcbeb5272a0f9ab72a4040c3bcfa12e32cf9e2c66c2cea786773b31c28b2087",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r256-nested-call-arg-escape\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-core/bp-r256-nested-call-arg-escape-method-result.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-core/bp-r256-nested-call-arg-escape-method-result.buk",
+      "variant": "retained",
+      "inputSha256": "02fdd10f127c981df76838a02945bf7a53539aeae0ea7c770b452173c0d25b0f",
+      "sourceSha256": "3dee09215d1faa8e84c03da30de4dd7ae78aa29008a7b98e0ea9cdb63c4ad935",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r256-nested-call-arg-escape\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-core/bp-r256-nested-call-arg-escape-try.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-core/bp-r256-nested-call-arg-escape-try.buk",
+      "variant": "retained",
+      "inputSha256": "c8b1abd4aeea1a1ef62b974150a6571cd0cc960baa6cbab5312f3edc595f3a13",
+      "sourceSha256": "789566083cc503468bb9b15f270a804c28d0efb97b48a4b7120219c1f2396ad7",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r256-nested-call-arg-escape\"",
       "route": "source",
       "execution": null
     }
@@ -76966,7 +77158,7 @@
       "sourceRecord": {
         "sourceKey": "soundness/nested-call-argument-retention-escape",
         "sourcePath": "roadmap/assessments/borrow-core-001/members/exits.md",
-        "historicalDescription": "BP-R256 (rev-places-s3 r2, \"Defect outside this surface\"): a borrowing call result passed directly as the argument of a Change receiver's retaining method (`l.AddReserved(Id(b.AsSpan()))`, `l.AddReserved(ItemsB(b))`, `ItemsB(loc[i])`, `ItemsB(arr[i])`, a Look struct parameter, a closure result) escaped the callee's frame: accepted on main 6560eba58 in Production and shadow-assert, native and oracle build exit 7 after a stack Clobber; the `let` form and the in-place `.AsSpan()` argument were SEM351.",
+        "historicalDescription": "BP-R256 (rev-places-s3 r2, \"Defect outside this surface\"): a borrowing call result passed directly as the argument of a Change receiver's retaining method (`l.AddReserved(Id(b.AsSpan()))`, `l.AddReserved(ItemsB(b))`, `ItemsB(loc[i])`, `ItemsB(arr[i])`, a Look struct parameter, a closure result) escaped the callee's frame: accepted on main 6560eba58 in Production and shadow-assert, native and oracle build exit 7 after a stack Clobber; the `let` form and the in-place `.AsSpan()` argument were SEM351. Review rev-exits-bpr256-r1 F1: the fix also closed a method-call result `w.Sp()`, `Id(Id(a.AsSpan()))`, generic `IdT(...)` and `IdT[Span[i32]](Id(...))`, `try IdF(...)`, a closure over a local array and an aggregate `Make(a.AsSpan())` into `List[Holder]` (base 33ebfce4d: accepted, native and oracle 7 after Clobber), and `ItemsB(arr[0])` with `change arr` (base accepted; its caller twin writing `arr[0]` while the list is live read 7).",
         "historicalTree": null,
         "historicalDiagnosticIds": []
       },
@@ -76979,6 +77171,14 @@
         "tests/corpus/fail/borrow-core/bp-r256-nested-call-arg-escape-non-indexed.buk",
         "tests/corpus/fail/borrow-core/bp-r256-nested-call-arg-escape-look-param.buk",
         "tests/corpus/fail/borrow-core/bp-r256-nested-call-arg-escape-callable.buk",
+        "tests/corpus/fail/borrow-core/bp-r256-nested-call-arg-escape-method-result.buk",
+        "tests/corpus/fail/borrow-core/bp-r256-nested-call-arg-escape-double-nested.buk",
+        "tests/corpus/fail/borrow-core/bp-r256-nested-call-arg-escape-generic.buk",
+        "tests/corpus/fail/borrow-core/bp-r256-nested-call-arg-escape-generic-explicit.buk",
+        "tests/corpus/fail/borrow-core/bp-r256-nested-call-arg-escape-try.buk",
+        "tests/corpus/fail/borrow-core/bp-r256-nested-call-arg-escape-callable-array.buk",
+        "tests/corpus/fail/borrow-core/bp-r256-nested-call-arg-escape-aggregate.buk",
+        "tests/corpus/fail/borrow-core/bp-r256-nested-call-arg-escape-change-param-element.buk",
         "tests/corpus/run/borrow-core/bp-r256-nested-call-arg-caller-span-valid.buk",
         "tests/corpus/run/borrow-core/bp-r256-nested-call-arg-own-frame-valid.buk",
         "tests/corpus/run/borrow-core/bp-r256-nested-call-arg-generic-put-caller-span-valid.buk"
@@ -77725,7 +77925,7 @@
   "provisionalAccounting": {
     "meaning": "Post-performance census counters, recomputed by the ledger test on every run (the block keeps its schema name). Counts are source rows, canonical cases and open links; they are not executed diagnoses. Every row stays open unless adjudicated, and open links may later converge through reviewed canonical reconciliation.",
     "sourceRows": 646,
-    "canonicalCases": 1290,
+    "canonicalCases": 1298,
     "applicableOpenSourceRows": 482,
     "linkedOpenObligationIds": 481,
     "nonCensusSourceRows": 164,

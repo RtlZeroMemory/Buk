@@ -456,6 +456,14 @@ BP_R160_ROWS = [
       'tests/corpus/fail/borrow-core/bp-r256-nested-call-arg-escape-non-indexed.buk',
       'tests/corpus/fail/borrow-core/bp-r256-nested-call-arg-escape-look-param.buk',
       'tests/corpus/fail/borrow-core/bp-r256-nested-call-arg-escape-callable.buk',
+      'tests/corpus/fail/borrow-core/bp-r256-nested-call-arg-escape-method-result.buk',
+      'tests/corpus/fail/borrow-core/bp-r256-nested-call-arg-escape-double-nested.buk',
+      'tests/corpus/fail/borrow-core/bp-r256-nested-call-arg-escape-generic.buk',
+      'tests/corpus/fail/borrow-core/bp-r256-nested-call-arg-escape-generic-explicit.buk',
+      'tests/corpus/fail/borrow-core/bp-r256-nested-call-arg-escape-try.buk',
+      'tests/corpus/fail/borrow-core/bp-r256-nested-call-arg-escape-callable-array.buk',
+      'tests/corpus/fail/borrow-core/bp-r256-nested-call-arg-escape-aggregate.buk',
+      'tests/corpus/fail/borrow-core/bp-r256-nested-call-arg-escape-change-param-element.buk',
       'tests/corpus/run/borrow-core/bp-r256-nested-call-arg-caller-span-valid.buk',
       'tests/corpus/run/borrow-core/bp-r256-nested-call-arg-own-frame-valid.buk',
       'tests/corpus/run/borrow-core/bp-r256-nested-call-arg-generic-put-caller-span-valid.buk'],
@@ -463,7 +471,11 @@ BP_R160_ROWS = [
      "argument of a Change receiver's retaining method (`l.AddReserved(Id(b.AsSpan()))`, `l.AddReserved(ItemsB(b))`, "
      "`ItemsB(loc[i])`, `ItemsB(arr[i])`, a Look struct parameter, a closure result) escaped the callee's frame: accepted "
      'on main 6560eba58 in Production and shadow-assert, native and oracle build exit 7 after a stack Clobber; the `let` '
-     'form and the in-place `.AsSpan()` argument were SEM351.',
+     'form and the in-place `.AsSpan()` argument were SEM351. Review rev-exits-bpr256-r1 F1: the fix also closed a '
+     "method-call result `w.Sp()`, `Id(Id(a.AsSpan()))`, generic `IdT(...)` and `IdT[Span[i32]](Id(...))`, `try IdF(...)`, "
+     "a closure over a local array and an aggregate `Make(a.AsSpan())` into `List[Holder]` (base 33ebfce4d: accepted, "
+     "native and oracle 7 after Clobber), and `ItemsB(arr[0])` with `change arr` (base accepted; its caller twin writing "
+     "`arr[0]` while the list is live read 7).",
      'A value a call retains into a Change input keeps what it borrows past the call; a borrowing call result keeps '
      'what the call borrows, whether it is held in a local first or passed on directly (G2c3, BP-R256).',
      'BorrowForwarding.storesBorrowedResult resolved the stored value as a call (BorrowCalls.resolvedCall), but a '
@@ -474,10 +486,11 @@ BP_R160_ROWS = [
 ]
 for row_id, refs, history, contract, reason in BP_R160_ROWS:
     if row_id in existing:
-        # The BP-R211 row, refined after it was added (BP-R217: more pins, a wider repair), keeps its
-        # record in step with this table.
+        # The BP-R211 row, refined after it was added (BP-R217: more pins, a wider repair), and the BP-R256
+        # row (review rev-exits-bpr256-r1 F1: the closed base miscompiles pinned) keep their records in step
+        # with this table.
         for row in census['rows']:
-            if row['id'] == row_id == 'soundness/derived-token-write-backing' and (row['caseRefs'], row['mechanism']['reason']) != (refs, reason):
+            if row['id'] == row_id and row_id in ('soundness/derived-token-write-backing', 'soundness/nested-call-argument-retention-escape') and (row['caseRefs'], row['mechanism']['reason']) != (refs, reason):
                 row['caseRefs'] = refs
                 row['sourceRecord']['historicalDescription'] = history
                 row['contractArgument']['text'] = contract
