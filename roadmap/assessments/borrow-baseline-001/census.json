@@ -31457,6 +31457,103 @@
       "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~carried-loan-look-list-element\"",
       "route": "source",
       "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/memory-safety/carried-loan-look-list-element-stored-index-store-before-iter.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/memory-safety/carried-loan-look-list-element-stored-index-store-before-iter.buk",
+      "variant": "retained",
+      "inputSha256": "7c5bbe5e97b1e18d1079e1d15a3f176ec561ffae8ba50296148c692deca1de0a",
+      "sourceSha256": "a431dbfe0f4022652a7f24f401ee235016eb3eab91891f964fc298f79b2a5ca2",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~carried-loan-look-list-element\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/memory-safety/carried-loan-look-list-element-stored-set-before-iter-scratch.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/memory-safety/carried-loan-look-list-element-stored-set-before-iter-scratch.buk",
+      "variant": "retained",
+      "inputSha256": "871ac29e6658ecd26bcb720a839e73542a5ef2e4b6926747f85aab07c9fc6f19",
+      "sourceSha256": "4848442e6b78710d51caac65a38c6b711348058d364b9e4d7c8251d3811cfdf8",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Memory"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~carried-loan-look-list-element\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/memory-safety/carried-loan-look-list-element-stored-set-before-iter.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/memory-safety/carried-loan-look-list-element-stored-set-before-iter.buk",
+      "variant": "retained",
+      "inputSha256": "85b238280d97c680bc3dd81311e8435eab8597b208b6a3f14e19fdbe985e22a5",
+      "sourceSha256": "7c3be8976aea06b314a4be4d8e01ab0ec05b5a12247c8d831a8cc1be13b63602",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~carried-loan-look-list-element\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/memory-safety/collect-lending-spans-source-mutate.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/memory-safety/collect-lending-spans-source-mutate.buk",
+      "variant": "retained",
+      "inputSha256": "89f64cd7f30c94b6fe9681eeb932e60af548ae6c12c110c625167052730162da",
+      "sourceSha256": "f3bb6615c6c7fbaee76c596c4ea9a0f9f05e05c62d5ead97d8386c910aead6e4",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~collect-lending-spans-source-m\"",
+      "route": "source",
+      "execution": null
     }
   ],
   "rows": [
@@ -74831,6 +74928,122 @@
         "reviewEvidence": null
       },
       "historicalObservations": []
+    },
+    {
+      "id": "soundness/collect-lending-spans-source-mutate",
+      "sourceKey": "soundness/collect-lending-spans-source-mutate",
+      "sourceRecord": {
+        "sourceKey": "soundness/collect-lending-spans-source-mutate",
+        "sourcePath": "roadmap/assessments/borrow-final-integration-001/integration-record.md",
+        "historicalDescription": "Coordinator finding (2026-10-21, reviewer probe rev-closeout-b-1 lend-mutate): Collect of lending spans through a generic helper, then a write to the source's buffer while the list lives, is accepted on the integrated tree (native 42, oracle poison read); main 6560eba58 rejects it SEM351.",
+        "historicalTree": null,
+        "historicalDiagnosticIds": [
+          "SEM351"
+        ]
+      },
+      "censusKind": "soundness",
+      "rowKind": "production",
+      "caseRefs": [
+        "tests/corpus/fail/memory-safety/collect-lending-spans-source-mutate.buk"
+      ],
+      "historicalPins": [],
+      "contractArgument": {
+        "path": "language/borrowing.md",
+        "section": "Boundary relations",
+        "text": "A generic template published result relations cover every value its result can hold, including values of its open types."
+      },
+      "unsafeTwinRefs": [],
+      "partition": "programme-owned",
+      "owner": "BORROW-PRECISION-001 CLOSEOUT-B",
+      "mechanism": {
+        "verdict": "REPAIR",
+        "reason": "Accepted wrong code introduced inside the programme: main rejects it SEM351 at GatherStep's store of the iterator's span into the Change list. Owned by CLOSEOUT-B-W4, fixed in FIXED-4. Pin SEM351 @ 28:26. Nothing lands while it is open. Record: roadmap/assessments/borrow-final-integration-001/integration-record.md.",
+        "trigger": "BORROW-FINAL-INTEGRATION-001 coordinator soundness order 2026-10-21",
+        "stdImpact": "none"
+      },
+      "status": "open",
+      "openGaps": [
+        "accepted-unsound"
+      ],
+      "observations": [],
+      "shrinkage": null,
+      "sourceInspection": {
+        "tree": null,
+        "kind": "source-inspection",
+        "actualExecution": null,
+        "baseCommit": "523718994848ce06d4890f40c2b8614636a11f93",
+        "sourceChanges": true,
+        "baseTree": "044c03e597a8eadbb99c0d2a87fca108a21833c0"
+      },
+      "applicability": {
+        "state": "pending",
+        "candidateKind": "soundness",
+        "censusRefs": [
+          "soundness/collect-lending-spans-source-mutate"
+        ],
+        "reason": "Coordinator soundness order (2026-10-21); owned by BORROW-PRECISION-001 CLOSEOUT-B.",
+        "reviewEvidence": null
+      },
+      "historicalObservations": []
+    },
+    {
+      "id": "soundness/fr04-element-read-after-in-body-write",
+      "sourceKey": "soundness/fr04-element-read-after-in-body-write",
+      "sourceRecord": {
+        "sourceKey": "soundness/fr04-element-read-after-in-body-write",
+        "sourcePath": "roadmap/assessments/borrow-final-integration-001/integration-record.md",
+        "historicalDescription": "rev-residuals-2 r6 P1-1 (2026-10-21): FR-04 (1a266cfee) resolves a span element read to the span parameter's entry dependencies even after the body wrote into those elements (Set, index store): n6c2 reads freed scratch (oracle build 221), n6g/n6h/n6c native 1. Base 97be3c294 rejects each SEM351 in Copy.",
+        "historicalTree": null,
+        "historicalDiagnosticIds": [
+          "SEM351"
+        ]
+      },
+      "censusKind": "soundness",
+      "rowKind": "production",
+      "caseRefs": [
+        "tests/corpus/fail/memory-safety/carried-loan-look-list-element-stored-set-before-iter-scratch.buk",
+        "tests/corpus/fail/memory-safety/carried-loan-look-list-element-stored-index-store-before-iter.buk",
+        "tests/corpus/fail/memory-safety/carried-loan-look-list-element-stored-set-before-iter.buk"
+      ],
+      "historicalPins": [],
+      "contractArgument": {
+        "path": "language/borrowing.md",
+        "section": "Boundary relations",
+        "text": "A generic template published result relations cover every value its result can hold, including values of its open types."
+      },
+      "unsafeTwinRefs": [],
+      "partition": "programme-owned",
+      "owner": "BORROW-PRECISION-001 RESIDUALS",
+      "mechanism": {
+        "verdict": "REPAIR",
+        "reason": "Accepted wrong code introduced inside the programme by FR-04 (BorrowRecovery.elementStorageCore). Owned by RESIDUALS-W7, fixed under BP-R252. Pins SEM351 in Copy (13:40, 14:29, 14:29); the fix may re-pin them to a located caller SEM202. Nothing lands while it is open. Record: roadmap/assessments/borrow-final-integration-001/integration-record.md.",
+        "trigger": "BORROW-FINAL-INTEGRATION-001 coordinator soundness order 2026-10-21 (BP-R252)",
+        "stdImpact": "none"
+      },
+      "status": "open",
+      "openGaps": [
+        "accepted-unsound"
+      ],
+      "observations": [],
+      "shrinkage": null,
+      "sourceInspection": {
+        "tree": null,
+        "kind": "source-inspection",
+        "actualExecution": null,
+        "baseCommit": "523718994848ce06d4890f40c2b8614636a11f93",
+        "sourceChanges": true,
+        "baseTree": "044c03e597a8eadbb99c0d2a87fca108a21833c0"
+      },
+      "applicability": {
+        "state": "pending",
+        "candidateKind": "soundness",
+        "censusRefs": [
+          "soundness/fr04-element-read-after-in-body-write"
+        ],
+        "reason": "Coordinator soundness order (2026-10-21); owned by BORROW-PRECISION-001 RESIDUALS.",
+        "reviewEvidence": null
+      },
+      "historicalObservations": []
     }
   ],
   "evidenceAnchors": [
@@ -75533,10 +75746,10 @@
   "baselineCommit": "687f1f3037a2a1b83632aedea38258c6294467be",
   "provisionalAccounting": {
     "meaning": "Post-performance census counters, recomputed by the ledger test on every run (the block keeps its schema name). Counts are source rows, canonical cases and open links; they are not executed diagnoses. Every row stays open unless adjudicated, and open links may later converge through reviewed canonical reconciliation.",
-    "sourceRows": 640,
-    "canonicalCases": 1221,
-    "applicableOpenSourceRows": 476,
-    "linkedOpenObligationIds": 475,
+    "sourceRows": 642,
+    "canonicalCases": 1225,
+    "applicableOpenSourceRows": 478,
+    "linkedOpenObligationIds": 477,
     "nonCensusSourceRows": 164,
     "candidateSourceRowsByKind": {
       "control": 28,
@@ -75545,11 +75758,11 @@
       "false-rejection": 136,
       "historical": 164,
       "internal-error": 89,
-      "soundness": 60,
+      "soundness": 62,
       "unclassified": 109
     },
     "partitionCounts": {
-      "programme-owned": 190,
+      "programme-owned": 192,
       "residual": 29,
       "shrinkage": 0,
       "unassigned": 421

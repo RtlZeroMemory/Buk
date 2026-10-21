@@ -701,3 +701,26 @@ diagnostic-only move: the program stays rejected. It is reported to RESIDUALS.
 - **DIAG row** `diagnostic/bp-r245-collect-view-items-write-published-unlocated` (by `bp-r245-diag-census.py`): in
   published-artifact mode that pair's SEM202 and its related spans carry no position (source-path: 12:5). REPAIR,
   carried to BORROW-CLOSEOUT-002 C9 (BORROW-DIAG-REPORT-SPANS-001). BorrowBaselineLedger 93/93.
+
+### Merges 56-57 (JOINS, RESIDUALS FR-04), rep21 and two open soundness rows (FINAL-INT-7)
+
+- **MERGE 56** JOINS `880a6a112` (rr29 carried as a correct rejection by contract, BP-R250/BA12; no compiler change;
+  `template-look-before-change-*` pins) at `a994ff86d`. Census identity merge; `joins-rr29-census.py` unchanged;
+  re-pin no change.
+- **MERGE 57** RESIDUALS `1a266cfee` (FR-04: `BorrowRecovery.elementStorageCore` Next/Iter arms; includes BP-R245
+  `73641c0b0`, already present as `2bd025cbb`) at `523718994`. Census identity merge; `tests/borrow-matrix/README.md`
+  conflict resolved by keeping both the bp-r245 and the fr04 bullets; re-pin no change.
+- **rep21** (`523718994`: the rep20 set plus the carried-loan and borrow-joins corpus), both modes: 5005/5041
+  (Production `.buk/test-results/ea5370ef1f89435f8ce56cc6b43ecb9a/`, shadow-assert
+  `.buk/test-results/d9558eb2710c4a3dada77e598c23ddc0/`), the same 36 owned failures as rep19/rep20 in both modes.
+  Matrix `bp-r245` and `fr04` pairs ok 2/2 in source-path and published-artifact. a10, m1d and m7w stay SEM202 in both
+  modes on this head.
+- **Open soundness rows (nothing lands while either is open)**, by `integration-soundness-census.py`:
+  - `soundness/collect-lending-spans-source-mutate` (CLOSEOUT-B-W4, FIXED-4): `fail/memory-safety/collect-lending-spans-source-mutate`
+    (Collect of lending spans through a generic helper, then `source.Buf.Reserve` while the list lives). Main
+    `6560eba58` rejects it SEM351 at 28:26 (`items.AddReserved(take item)` in `GatherStep`); on `523718994` it is
+    accepted in both modes, native 42, oracle build exit 0xDDDDDDDD (poison read). The pin is red until FIXED-4.
+  - `soundness/fr04-element-read-after-in-body-write` (RESIDUALS-W7, BP-R252; rev-residuals-2 r6 P1-1): the pins
+    `carried-loan-look-list-element-stored-set-before-iter-scratch` (n6c2, SEM351 @ 13:40),
+    `-index-store-before-iter` (n6g) and `-set-before-iter` (n6h) (SEM351 @ 14:29), the base `97be3c294` positions.
+    All three are accepted on `523718994` (red until the fix); the FR-04 pins themselves pass (10/10).
