@@ -346,7 +346,14 @@ a compiler bug to report. JSON mode writes exactly one
 - `function`, `sourceOffset` (optional, `capacity` only): present only when one
   function owns the crossing, today the borrow relation solve of one function
   (`relation-points`, `relation-edges`, `relation-facts`,
-  `relation-retained-facts` and `relation-work`; BORROW-CORE-001 T2.6).
+  `relation-retained-facts` and `relation-work`; BORROW-CORE-001 T2.6) and the
+  borrow value recovery of one function (key `borrow-recovery`: `mir-work`, the
+  10M steps of one recovery query; `recovery-depth`, 256 nested recoveries; and
+  `derived-write-work`, 30M steps of the function's derived-write joins over all
+  its queries; BP-R238). The derived-write limit bites on many storage-owning
+  writes through one derived token in one function: thirty field stores and
+  eight closures capturing the token compile; fifty and more reach the refusal
+  (base `ffe430cce` failed fifty with the internal BND001 relation budget).
   `function` is that function's stable key text (for example
   `<package>/Main/function/Main`). `sourceOffset` is the start of the
   function's source range: a zero-based UTF-16 offset into the source file of

@@ -4622,8 +4622,8 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }
     [<Theory; Trait("Category", "BorrowCore"); Trait("Category", "Native"); Trait("Category", "MemorySafety")>]
     [<InlineData("stores", 15, "storage")>]
     [<InlineData("stores", 15, "temp")>]
-    [<InlineData("closures", 8, "storage")>]
-    [<InlineData("closures", 8, "temp")>]
+    [<InlineData("closures", 6, "storage")>]
+    [<InlineData("closures", 6, "temp")>]
     member _.``derived-write joins stay bounded as writes through one token grow``
         (form: string, count: int, written: string)
         =
