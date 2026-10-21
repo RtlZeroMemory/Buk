@@ -377,6 +377,51 @@ type FuzzTests() =
         Assert.Equal(None, FuzzBki.checkBytes (framed "exclusive|o|p0,p1"))
         Assert.True((ProjectionCodec.decodeRelation (framed "exclusive|o|p0,p1")) |> Result.isOk)
 
+    // FN3 stage 2 class B (BP-R114, language/borrowing.md): a shared borrow beside an exclusive
+    // one on the exact same place with disjoint sources is the ratified mixed-authority pair, so
+    // the oracle admits it as the production decoder does (BP-R247a, an oracle correction of the
+    // bki-relation fixed-budget case 190; no check removed). Every other overlap stays invalid:
+    // a shared source overlapping an exclusive source, and a shared fact on a descendant place.
+    [<Fact>]
+    member _.``bki-relation admits the class-B mixed-authority pair and refuses every other overlap``() =
+        let framed (rows: string list) =
+            Text.Encoding.UTF8.GetBytes((rows |> String.concat "\n") + "\n")
+
+        let p index path =
+            { Root = ParameterRoot index
+              Path = path }
+
+        for root in [ ReceiverRoot; ParameterRoot 0; ResultRoot ] do
+            let target path = { Root = root; Path = path }
+            let exclusive = ExclusiveBorrow(target [], [ p 1 [] ])
+            Assert.True((FuzzBki.violation [ exclusive; SharedBorrow(target [], [ p 2 [] ]) ]).IsNone)
+            Assert.True((FuzzBki.violation [ exclusive; SharedBorrow(target [], [ p 1 [ "S" ] ]) ]).IsSome)
+            Assert.True((FuzzBki.violation [ exclusive; SharedBorrow(target [ "S" ], [ p 2 [] ]) ]).IsSome)
+
+            let render relations =
+                relations |> List.map RelationAtom.render |> framed
+
+            Assert.True(
+                ProjectionCodec.decodeRelation (render [ exclusive; SharedBorrow(target [], [ p 2 [] ]) ])
+                |> Result.isOk
+            )
+
+            for refused in
+                [ [ exclusive; SharedBorrow(target [], [ p 1 [ "S" ] ]) ]
+                  [ exclusive; SharedBorrow(target [ "S" ], [ p 2 [] ]) ] ] do
+                match ProjectionCodec.decodeRelation (render refused) with
+                | Error problem -> Assert.Contains("BKI201", $"%A{problem}")
+                | Ok _ -> failwithf "an overlapping exclusive and shared pair was admitted: %A" refused
+
+        // The exact rows of the fixed-budget case 190 (seed 1): the class-B pair over the receiver.
+        let case190 =
+            framed
+                [ "exclusive|r|o/Q291bnQ=/Qnl0ZXM="
+                  "shared|r|e/Qnl0ZXM=/Qnl0ZXM=,p1/Q291bnQ=/Q291bnQ=,p2" ]
+
+        Assert.Equal(None, FuzzBki.checkBytes case190)
+        Assert.True(ProjectionCodec.decodeRelation case190 |> Result.isOk)
+
     // Finding bki-relation seed 1 case 9 (BP-R64): one damaged byte made the row reader throw
     // DecoderFallbackException instead of refusing the section as BKI104.
     [<Fact>]

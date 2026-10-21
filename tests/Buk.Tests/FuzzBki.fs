@@ -197,11 +197,21 @@ module internal FuzzBki =
                   yield $"disjoint places {RelationAtom.ofPlace left} and {RelationAtom.ofPlace right} overlap"
               | _ -> ()
 
+          // FN3 stage 2 class B (BP-R114, language/borrowing.md): a shared fact on the exact same
+          // place with sources disjoint from the exclusive fact's is the ratified mixed-authority
+          // pair; every other overlap of a shared fact with an exclusive one is contradictory.
           for kind, place, sources in sourced do
               if kind = "exclusive" then
                   for otherKind, other, otherSources in sourced do
                       if overlaps place other then
-                          if otherKind = "shared" then
+                          let classB =
+                              other = place
+                              && not (
+                                  otherSources
+                                  |> Set.exists (fun shared -> sources |> Set.exists (overlaps shared))
+                              )
+
+                          if otherKind = "shared" && not classB then
                               yield $"exclusive fact over {RelationAtom.ofPlace place} overlaps a shared fact"
                           elif otherKind = "exclusive" && otherSources <> sources then
                               yield $"exclusive facts over {RelationAtom.ofPlace place} name different sources"

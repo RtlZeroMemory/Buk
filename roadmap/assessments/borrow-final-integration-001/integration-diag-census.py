@@ -38,7 +38,8 @@ if KEY not in rows:
                                                    'declaration (13:1), not at the conflicting call `W(e.Span)`.'),
                          'historicalTree': None, 'historicalDiagnosticIds': ['SEM202']},
         'censusKind': 'diagnostic-stage', 'rowKind': 'production',
-        'caseRefs': [],  # the case is not a census case; the description names it 'historicalPins': [], 'contractArgument': None, 'unsafeTwinRefs': [],
+        # The case is not a census case; the description names it.
+        'caseRefs': [], 'historicalPins': [], 'contractArgument': None, 'unsafeTwinRefs': [],
         'partition': 'programme-owned', 'owner': OWNER,
         'mechanism': {'verdict': 'REPAIR',
                       'reason': ('The verdict is right (SEM202: the catch binding `e` holds the token the fail exit '
@@ -56,6 +57,12 @@ if KEY not in rows:
                           'reviewEvidence': None},
         'historicalObservations': []})
     report.append('added row ' + KEY)
+# Repairs a row the first version of this script wrote without these members.
+for member, empty in [('historicalPins', []), ('contractArgument', None), ('unsafeTwinRefs', [])]:
+    row = next(row for row in census['rows'] if row['id'] == KEY)
+    if member not in row:
+        row[member] = empty
+        report.append('member ' + member + ' ' + KEY)
 
 accounting = census['provisionalAccounting']
 accounting['sourceRows'] = len(census['rows'])
