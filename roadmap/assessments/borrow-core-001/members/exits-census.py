@@ -408,22 +408,57 @@ BP_R160_ROWS = [
       'tests/corpus/fail/borrow-core/bp-r211-eb4-helper-put-write-moved-out.buk',
       'tests/corpus/run/borrow-core/bp-r211-eb3-token-write-moved-out-storage-valid.buk',
       'tests/corpus/run/borrow-core/bp-r211-eb4-helper-put-write-moved-out-storage-valid.buk',
+      'tests/corpus/fail/borrow-core/bp-r211-g2-field-store-through-token.buk',
+      'tests/corpus/run/borrow-core/bp-r211-g2-field-store-through-token-storage-valid.buk',
+      'tests/corpus/fail/borrow-core/bp-r211-s1-nested-field-store-through-token.buk',
+      'tests/corpus/run/borrow-core/bp-r211-s1-nested-field-store-through-token-storage-valid.buk',
+      'tests/corpus/fail/borrow-core/bp-r211-s2-tuple-element-store-through-token.buk',
+      'tests/corpus/run/borrow-core/bp-r211-s2-tuple-element-store-through-token-storage-valid.buk',
+      'tests/corpus/fail/borrow-core/bp-r211-s3-inline-array-element-store-through-token.buk',
+      'tests/corpus/run/borrow-core/bp-r211-s3-inline-array-element-store-through-token-storage-valid.buk',
+      'tests/corpus/fail/borrow-core/bp-r211-s5-split-span-replace.buk',
+      'tests/corpus/run/borrow-core/bp-r211-s5-split-span-replace-storage-valid.buk',
+      'tests/corpus/fail/borrow-core/bp-r211-s6-helper-look-field-store.buk',
+      'tests/corpus/run/borrow-core/bp-r211-s6-helper-look-field-store-storage-valid.buk',
+      'tests/corpus/fail/borrow-core/bp-r211-s6b-helper-change-field-store.buk',
+      'tests/corpus/run/borrow-core/bp-r211-s6b-helper-change-field-store-storage-valid.buk',
+      'tests/corpus/fail/borrow-core/bp-r211-s6c-helper-nested-field-store.buk',
+      'tests/corpus/run/borrow-core/bp-r211-s6c-helper-nested-field-store-storage-valid.buk',
+      'tests/corpus/fail/borrow-core/bp-r211-s6d-helper-span-field-store.buk',
+      'tests/corpus/run/borrow-core/bp-r211-s6d-helper-span-field-store-storage-valid.buk',
+      'tests/corpus/fail/borrow-core/bp-r211-s7-closure-field-store.buk',
+      'tests/corpus/run/borrow-core/bp-r211-s7-closure-field-store-storage-valid.buk',
       'tests/borrow-matrix/g10b/sf-token-write-moved-out-escape',
-      'tests/borrow-matrix/g10b/sf-token-write-moved-out-valid'],
-     'BP-R211 (EXITS-W6, BP-R185 design): a temp Box written into a storage list through a token derived from it '
-     '(an own-body Replace) and moved out by a later Replace into a list that outlives the scratch region was accepted '
-     'on main ffe430cce and on the FINAL-INT tree (native 42, oracle build 127).',
+      'tests/borrow-matrix/g10b/sf-token-write-moved-out-valid',
+      'tests/borrow-matrix/g10b/sf-token-field-store-escape',
+      'tests/borrow-matrix/g10b/sf-token-field-store-valid'],
+     'BP-R211 (EXITS-W6, BP-R185 design) and BP-R217 (EXITS-W7): a temp value written into a storage list element through a '
+     'token derived from it (an own-body Replace, a field, nested-field, tuple-element or inline-array-element store, a helper '
+     'given the MutView by Look or Change or the MutableSpan, a closure capturing the token) and moved out by a later Replace '
+     'into a list that outlives the scratch region was accepted on main ffe430cce (native 42, oracle build 127; the split-span '
+     'form was internal MIR061 there).',
      "The element backing of a container joins every value written into it, through the container or through any "
      "token or span derived from it, and every other input of a call or closure that receives such a token; an "
-     "unresolvable token joins (BP-R185 rule 2, BP-R211).",
+     "unresolvable token joins (BP-R185 rule 2, BP-R211, BP-R217).",
      'The allocation-backing recovery of a moved-out element followed the container load into its reaching '
      'definitions and call retentions only; a write through a derived token is no store of the container local. '
-     'Repair (BorrowRecovery.recoverDerivedWrites, from recoverLoadedLocal): the backing recovery of a local joins '
-     'the incoming value of each payload write and token store, and the other inputs of each call or closure given '
-     'a token, whose element storage is that local or unresolved.'),
+     'Repair (BorrowRecovery.recoverDerivedWrites, from recoverLoadedLocal): the backing recovery of a local joins, once '
+     'per local on the whole carrier (BP-R225: finite by construction), the incoming value of each payload write and of '
+     'each store of any field path through a local that may hold a token, and the other inputs of each call (read by its '
+     'form, resolved or not) or closure given a token; only a direct token whose element storage resolves to another '
+     'place is excluded.'),
 ]
 for row_id, refs, history, contract, reason in BP_R160_ROWS:
     if row_id in existing:
+        # The BP-R211 row, refined after it was added (BP-R217: more pins, a wider repair), keeps its
+        # record in step with this table.
+        for row in census['rows']:
+            if row['id'] == row_id == 'soundness/derived-token-write-backing' and (row['caseRefs'], row['mechanism']['reason']) != (refs, reason):
+                row['caseRefs'] = refs
+                row['sourceRecord']['historicalDescription'] = history
+                row['contractArgument']['text'] = contract
+                row['mechanism']['reason'] = reason
+                report.append('refreshed row ' + row_id)
         continue
     census['rows'].append({
         'id': row_id,

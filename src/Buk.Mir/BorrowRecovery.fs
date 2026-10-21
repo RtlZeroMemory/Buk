@@ -1426,9 +1426,9 @@ module internal BorrowRecovery =
                   PlaceProjection list *
                   (MirValue * PlaceProjection list * PlaceProjection list) option
                >
-          // The locals whose writes through derived tokens this recovery already followed,
-          // with the carrier prefix they were followed for (recoverDerivedWrites).
-          DerivedWrites: HashSet<LocalId * PlaceProjection list> }
+          // The locals whose writes through derived tokens this recovery already followed
+          // (recoverDerivedWrites): once per local, so the walk is finite by construction.
+          DerivedWrites: HashSet<LocalId> }
 
     let private elementType
         (typeDefinitions: Map<TypeId, MirTypeDefinition>)
@@ -2664,7 +2664,7 @@ module internal BorrowRecovery =
                         mutationPoint
 
             if recovery.AllocationBackingOnly then
-                recoverDerivedWrites recovery local (prefix, at, fallback, visiting)
+                recoverDerivedWrites recovery local (fallback, visiting)
         // A revisit of the same load along a definition cycle (a loop that narrows the
         // local) adds no origin: the first visit already follows every reaching
         // definition (FR-14).
@@ -2809,8 +2809,12 @@ module internal BorrowRecovery =
     // not, so an unknown callable or interface call joins too. Only a direct token whose
     // element storage resolves to another place is excluded; a token stored into an
     // aggregate or a container, captured, or returned by an unknown call joins (fail closed).
-    and private recoverDerivedWrites (recovery: BorrowValueRecovery) local (prefix, at: PointId, fallback, visiting) =
-        if recovery.DerivedWrites.Add((local, prefix)) then
+    //
+    // The join is taken once per local and lands on the whole carrier (the empty prefix),
+    // which every carrier path of the local includes: the key space is the body's locals,
+    // so no growing carrier prefix can restart it (BP-R225).
+    and private recoverDerivedWrites (recovery: BorrowValueRecovery) local (fallback, visiting) =
+        if recovery.DerivedWrites.Add local then
             let context = recovery.Facts
             let graph = recovery.Graph
             let typeDefinitions = context.Boundary.Calls.Definitions
@@ -2832,7 +2836,7 @@ module internal BorrowRecovery =
 
             let push point (value: MirValue) =
                 if carriesBacking recovery value.Type then
-                    recovery.Pending.Push(value, prefix, [], Some point, fallback, Set.add (at, local, []) visiting)
+                    recovery.Pending.Push(value, [], [], Some point, fallback, visiting)
 
             // The inputs of a call or closure beside a token that reaches the local.
             let pushInputs point (inputs: MirValue list) =
