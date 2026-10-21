@@ -1723,17 +1723,17 @@ module internal BodyBinding =
 
             let isMustDrop typeId = requiresOwnedDisposition false typeId
 
-            // An incoming Take parameter is no registered storage-owner root: MIR exempts only
-            // such a root from its exit check (MIR055), so a parameter's disposition is asked
-            // without the policy-discharged List permission. A generic `take a: List[T]` then
-            // needs the concrete twin's disposition (SEM170) on every exit (BP-R257g).
-            let incomingRequiresDisposition typeId =
-                ownedDispositionQuery false false typeId
-
             // A container payload is stored, never the queried List local: it needs a
             // discharge exactly when it carries a cleanup obligation, with no policy permission.
             let payloadRequiresDischarge typeId =
                 ownedDispositionQuery false false typeId
+
+            // An incoming Take parameter is no registered storage-owner root either: MIR exempts
+            // only such a root from its exit and cancellation checks (MIR055), so a parameter's
+            // disposition is the same unexempted query as a stored payload's. A generic
+            // `take a: List[T]` then needs the concrete twin's disposition (SEM170) on every
+            // exit edge, a suspension included (BP-R257g, BP-R257h).
+            let incomingRequiresDisposition typeId = payloadRequiresDischarge typeId
 
             // An old value may be overwritten in place when nothing reachable through its
             // owned storage needs a disposition or is a reference count, erased owner or
@@ -2193,8 +2193,8 @@ module internal BodyBinding =
             let exitEdgeDiagnostics edge range =
                 // A NoSuspend value may not be held across a suspension at all, registered or
                 // not: MIR reports it there (SEM349), which is that site's one report.
-                let cancellationObliged typeId =
-                    isMustDrop typeId
+                let cancellationObliged requiresDisposition typeId =
+                    requiresDisposition typeId
                     && not (bodyCrossingFacts typeId |> Set.contains NoSuspendRequired)
 
                 let owners =
@@ -2203,7 +2203,7 @@ module internal BodyBinding =
                         let obliged =
                             match edge with
                             | PatternBinding.PanicEdge -> requiresConsistentOwnership local
-                            | PatternBinding.CancellationEdge -> cancellationObliged local.Type
+                            | PatternBinding.CancellationEdge -> cancellationObliged isMustDrop local.Type
 
                         if obliged then
                             Some(PatternBinding.exitEdgeDiagnostic edge bodyTree range name local.Origin)
@@ -2220,7 +2220,8 @@ module internal BodyBinding =
                             && PatternBinding.pendingParameter bodyState parameter
                             && (match edge with
                                 | PatternBinding.PanicEdge -> true
-                                | PatternBinding.CancellationEdge -> cancellationObliged parameter.Type))
+                                | PatternBinding.CancellationEdge ->
+                                    cancellationObliged incomingRequiresDisposition parameter.Type))
                         |> Seq.map (fun parameter ->
                             PatternBinding.exitEdgeDiagnostic
                                 edge

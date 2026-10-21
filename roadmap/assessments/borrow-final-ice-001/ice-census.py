@@ -80,6 +80,26 @@ ROWS = [
         'trigger': 'BP-R257g (FINAL-ICE MIR055 triage, 22 October 2026)',
         'applicability': 'Pre-existing false rejection of a programme-changed permission; carried to BORROW-CLOSEOUT-002 C6.',
     },
+    {
+        'key': 'diagnostic/generic-return-take-list-without-visible-take-SEM120',
+        'case': PROBES + 'generic-return-take-list-without-visible-take.buk',
+        'ids': ['SEM120'],
+        'kind': 'diagnostic-stage', 'rowKind': 'production', 'partition': 'programme-owned',
+        'owner': 'BORROW-CLOSEOUT-002 C6 (BodyBinding visible-take checks asking isMustDrop with the BF-G3 root permission)',
+        'description': ('BP-R257h review F3 (rev-places-s3): `func Pass[T](take a: List[T]): List[T] requires T: MustDrop '
+                        '{ return a; }` is accepted (native 42) in both verification modes, while the concrete twin '
+                        '`func Pass(take a: List[Resource]): List[Resource] { return a; }` is SEM170 + SEM120 (the visible '
+                        '`take` rule).'),
+        'reason': ('Pre-existing (main 6560eba58 accepts it too): the visible-take checks of BodyBinding read the value '
+                   'type through isMustDrop, whose BF-G3 policy-discharged List root permission treats a generic '
+                   'List[T] (T: MustDrop) as needing no visible transfer. The ownership is moved correctly (it runs 42); '
+                   'what is missing is the language rule that the move is visible. Repair: the visible-take checks ask '
+                   'the unexempted query (incomingRequiresDisposition) for a Take parameter. Not fixed now (BP-R257h). '
+                   'Record: ' + RECORD + '.'),
+        'gap': 'language-rule-BORROW-CLOSEOUT-002-C6',
+        'trigger': 'BP-R257h (review rev-places-s3 F3, 22 October 2026)',
+        'applicability': 'Pre-existing missing language-rule diagnostic of a programme-changed permission; carried to BORROW-CLOSEOUT-002 C6.',
+    },
 ]
 
 

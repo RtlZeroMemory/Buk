@@ -1,0 +1,35 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM120
+// Census probe diagnostic/generic-return-take-list-without-visible-take-SEM120 (BP-R257h F3; BORROW-CLOSEOUT-002 C6):
+// a generic body returns its Take List[T] (T: MustDrop) without the visible `take`; accepted (native 42) on main
+// 6560eba58 and on this branch in both modes, while the concrete twin is SEM170 + SEM120.
+module Main;
+import Std.Kernel.{Discharge};
+
+struct State { Value: i32; }
+@must_drop struct Resource
+{
+    State: Shared[State];
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap] { self.State.Release(); return; }
+}
+enum ResourcePolicy { Active }
+conform ResourcePolicy to Discharge[Resource]
+{
+    func Discharge(take value: Resource) [noalloc, no_panic, no_trap] { value.Close(); return; }
+}
+func Pass[T](take a: List[T]): List[T] requires T: MustDrop { return a; }
+
+func Run(using policy: ResourcePolicy, in storage: Allocator): i32 fails AllocError
+{
+    use a = try List[Resource].Create(1, discharge: policy);
+    try a.Reserve(1);
+    use state = try Shared[State].Create(State { Value: 40 }, in: storage);
+    a.AddReserved(Resource { State: state.Retain() });
+    use b = Pass[Resource](take a);
+    return match b.AsSpan().GetChecked(0) { .None => 0, .Some(e) => e.State.Get().Value + 2, };
+}
+export func Main(in storage: Allocator): i32
+{
+    let policy = ResourcePolicy.Active;
+    return await Run(policy: policy) catch { _ => 0, };
+}
