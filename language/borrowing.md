@@ -107,7 +107,7 @@ paths:
   `[backed_by(failure, storage)]`). A body-bearing function's failure facts are inferred
   at its fail exits as its result facts are at its returns, and stated failure facts are a
   ceiling over every fail exit (a `fail` or a propagating `try`), as stated result facts are
-  over every return: a payload reaching a source or backing they do not list is SEM358 at
+  over every return, an empty stated failure set being the owned-payload ceiling (BP-R228): a payload reaching a source or backing they do not list is SEM358 at
   that exit, so a borrowed payload states its backing too
   (`[borrows(failure, s), backed_by(failure, s)]`). A body with no return exit (every path
   fails, traps or diverges) publishes the conservative signature reading of its result
