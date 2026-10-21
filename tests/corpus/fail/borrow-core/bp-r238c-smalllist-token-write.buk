@@ -1,0 +1,26 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM329 @ 13:5
+// BP-R238c unsafe pin: a token into a SmallList element writes a temp-backed Box into storage-owned memory moved out into `keep`; the derived-write join must still join it (the type-containment exclusion keeps the local, or fails closed on the reinterpretation).
+module Main;
+import Std.Kernel.{CapacityError, Rejected};
+struct Pair { A: i32; B: Box[i32]; }
+func Put(change sl: SmallList[Pair, 2], take p: Pair) fails Rejected[Pair, CapacityError] { try sl.Add(take p); }
+
+export func Main(in storage: Allocator): i32
+{
+    var keep = List[Pair].Create(1, in: storage) catch { _ => trap, };
+    scratch 256 as temp
+    {
+        var sl = SmallList[Pair, 2].Create(); let p0 = Pair { A: 0, B: Box[i32].Create(1, in: storage) catch { _ => trap, } }; Put(change sl, take p0) catch { _ => trap, }; var h = sl.AsMutableSpan();
+        let t = Box[i32].Create(41, in: temp) catch { _ => trap, };
+        let a = match h.GetMutChecked(0) { .Some(x) => x, .None => trap, };
+        a.B = take t;
+        let b = match h.GetMutChecked(0) { .Some(x) => x, .None => trap, };
+        let n = Pair { A: 0, B: Box[i32].Create(1, in: storage) catch { _ => trap, } };
+        let tb = b.Replace(take n);
+        keep.AddReserved(take tb);
+    }
+    let s = keep.AsSpan();
+    return s[0].B.Get() + 1;
+}

@@ -1,0 +1,24 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM329 @ 11:5
+// BP-R238c unsafe pin: a token into a list held in a tuple writes a temp-backed Box into storage-owned memory moved out into `keep`; the derived-write join must still join it (the type-containment exclusion keeps the local, or fails closed on the reinterpretation).
+module Main;
+struct Pair { A: i32; B: Box[i32]; }
+
+export func Main(in storage: Allocator): i32
+{
+    var keep = List[Pair].Create(1, in: storage) catch { _ => trap, };
+    scratch 256 as temp
+    {
+        var xs = List[Pair].Create(1, in: storage) catch { _ => trap, }; xs.AddReserved(Pair { A: 0, B: Box[i32].Create(1, in: storage) catch { _ => trap, } }); var tu = (0, take xs); var h = tu.1.AsMutableSpan();
+        let t = Box[i32].Create(41, in: temp) catch { _ => trap, };
+        let a = match h.GetMutChecked(0) { .Some(x) => x, .None => trap, };
+        a.B = take t;
+        let b = match h.GetMutChecked(0) { .Some(x) => x, .None => trap, };
+        let n = Pair { A: 0, B: Box[i32].Create(1, in: storage) catch { _ => trap, } };
+        let tb = b.Replace(take n);
+        keep.AddReserved(take tb);
+    }
+    let s = keep.AsSpan();
+    return s[0].B.Get() + 1;
+}

@@ -1533,6 +1533,149 @@ module internal BorrowRecovery =
 
         holds Set.empty typeId
 
+    // Whether a value of `typeId` may own storage that holds a value of `target` (BP-R238): its
+    // own storage (fields, cases, tuple items, fixed-array elements) and the storage its owners
+    // own (Box, List, OwnedArray, SmallList, Shared, Atomic payloads). A view, a span, a weak
+    // reference, a callable, an opaque or erased type, a raw pointer and a type parameter of
+    // the body may (fail closed), and so does every type when the target is not a defined,
+    // concrete owner type: a scalar target can be reached by reinterpreting any storage.
+    //
+    // With `throughViews`, a view, span or weak reference reaches what its referent may own
+    // (whether a value of the type can name storage holding the target at all), instead of
+    // answering that it may.
+    let private mayOwnTypeWith
+        throughViews
+        (typeDefinitions: Map<TypeId, MirTypeDefinition>)
+        (fixedArrays: Map<TypeId, MirFixedArray>)
+        (typeParameters: Set<TypeId>)
+        (opaqueType: TypeId -> bool)
+        target
+        typeId
+        =
+        let concreteTarget =
+            not (Set.contains target typeParameters)
+            && (Map.tryFind target typeDefinitions
+                |> Option.exists (fun definition ->
+                    match definition.Kind with
+                    | MirStruct
+                    | MirEnum
+                    | MirUnion
+                    | MirTuple _
+                    | MirBox _
+                    | MirList _
+                    | MirOwnedArray _ -> true
+                    | _ -> false))
+
+        let rec owns visiting typeId =
+            typeId = target
+            || (not (Set.contains typeId visiting)
+                && (let visiting = Set.add typeId visiting
+
+                    if Set.contains typeId typeParameters || opaqueType typeId then
+                        true
+                    else
+                        match Map.tryFind typeId typeDefinitions with
+                        | Some definition ->
+                            match definition.Kind with
+                            | MirView payload
+                            | MirMutView payload
+                            | MirSpan payload
+                            | MirMutableSpan payload
+                            | MirWeak payload when throughViews -> owns visiting payload
+                            | MirViewStruct when throughViews ->
+                                definition.Fields |> List.exists (_.Type >> owns visiting)
+                            | MirViewStruct
+                            | MirView _
+                            | MirMutView _
+                            | MirSpan _
+                            | MirMutableSpan _
+                            | MirWeak _
+                            | MirCallable _
+                            | MirOpaque _
+                            | MirErasedInterface _
+                            | MirRawPointer _
+                            | MirCFunctionPointer _ -> true
+                            | MirBox payload
+                            | MirList payload
+                            | MirShared payload
+                            | MirAtomic payload
+                            | MirOwnedArray payload
+                            | MirSmallList(payload, _, _)
+                            | MirSmallListIterator payload -> owns visiting payload
+                            | MirTuple items -> items |> List.exists (owns visiting)
+                            | MirFailureSet members ->
+                                members |> List.exists (owns visiting)
+                                || definition.Fields @ (definition.Cases |> List.collect _.Fields)
+                                   |> List.exists (_.Type >> owns visiting)
+                            | MirStruct
+                            | MirEnum
+                            | MirFlagsEnum
+                            | MirUnion ->
+                                definition.Fields @ (definition.Cases |> List.collect _.Fields)
+                                |> List.exists (_.Type >> owns visiting)
+                        | None ->
+                            Map.tryFind typeId fixedArrays
+                            |> Option.exists (fun array -> owns visiting array.ElementTypeId)))
+
+        not concreteTarget || owns Set.empty typeId
+
+    let private mayOwnType typeDefinitions fixedArrays typeParameters opaqueType target typeId =
+        mayOwnTypeWith false typeDefinitions fixedArrays typeParameters opaqueType target typeId
+
+    // Whether a type holds, anywhere a value of it can reach (through owners and views), a raw
+    // or C function pointer, a callable, an opaque or erased value, or a type parameter: a
+    // value of it may name any storage under any type (BP-R238c).
+    let private mayHoldUnknownReference
+        (typeDefinitions: Map<TypeId, MirTypeDefinition>)
+        (fixedArrays: Map<TypeId, MirFixedArray>)
+        (typeParameters: Set<TypeId>)
+        (opaqueType: TypeId -> bool)
+        typeId
+        =
+        let rec holds visiting typeId =
+            not (Set.contains typeId visiting)
+            && (let visiting = Set.add typeId visiting
+
+                Set.contains typeId typeParameters
+                || opaqueType typeId
+                || match Map.tryFind typeId typeDefinitions with
+                   | Some definition ->
+                       match definition.Kind with
+                       | MirRawPointer _
+                       | MirCFunctionPointer _
+                       | MirCallable _
+                       | MirOpaque _
+                       | MirErasedInterface _ -> true
+                       | MirBox payload
+                       | MirList payload
+                       | MirShared payload
+                       | MirAtomic payload
+                       | MirOwnedArray payload
+                       | MirSmallList(payload, _, _)
+                       | MirSmallListIterator payload
+                       | MirView payload
+                       | MirMutView payload
+                       | MirSpan payload
+                       | MirMutableSpan payload
+                       | MirWeak payload -> holds visiting payload
+                       | MirTuple items -> items |> List.exists (holds visiting)
+                       | MirFailureSet members ->
+                           members |> List.exists (holds visiting)
+                           || definition.Fields @ (definition.Cases |> List.collect _.Fields)
+                              |> List.exists (_.Type >> holds visiting)
+                       | MirViewStruct
+                       | MirStruct
+                       | MirEnum
+                       | MirFlagsEnum
+                       | MirUnion ->
+                           definition.Fields @ (definition.Cases |> List.collect _.Fields)
+                           |> List.exists (_.Type >> holds visiting)
+                   | None ->
+                       Map.tryFind typeId fixedArrays
+                       |> Option.exists (fun array -> holds visiting array.ElementTypeId))
+
+        holds Set.empty typeId
+
     let rec private elementStorage (recovery: BorrowValueRecovery) visiting at (value: MirValue) =
         let recoveryProblem = recovery.Facts.Problem
         let elementStorageCache = recovery.ElementStorageCache
@@ -3041,19 +3184,105 @@ module internal BorrowRecovery =
             // Whether a token may write this local's storage: unless its element storage resolves
             // to another storage-owning local, it may (fail closed). A storage named through a view
             // (`a[0]` through `a: MutView[[T; N]]`) may be this local's, so a view root reaches.
+            let opaqueType typeId =
+                typeId = context.Builtins.Allocator || typeId = context.Builtins.StringView
+
+            let unknownReference =
+                mayHoldUnknownReference typeDefinitions context.Boundary.FixedArrays context.TypeParameters opaqueType
+
+            // Whether a token over `element` may have been made in this body from storage of another
+            // type: its provenance involves a value that may hold a raw or C function pointer, a
+            // callable or an opaque value; a foreign, callable, interface or unresolved call; a call
+            // with an argument that cannot reach `element` (a call that may change the element
+            // type, as an unsafe reinterpretation does); or a view whose definition is unknown,
+            // incoming or mutated (BP-R238c). Such a token may view any storage as `element`.
+            let rawOrigin element point (token: MirValue) =
+                let seen = HashSet(HashIdentity.Structural)
+                let storesReaching = storesReaching context
+
+                let reachesElement (argument: MirValue) =
+                    let scalar =
+                        not (Map.containsKey argument.Type typeDefinitions)
+                        && not (Map.containsKey argument.Type context.Boundary.FixedArrays)
+                        && not (Set.contains argument.Type context.TypeParameters)
+
+                    scalar
+                    || mayOwnTypeWith
+                        true
+                        typeDefinitions
+                        context.Boundary.FixedArrays
+                        context.TypeParameters
+                        opaqueType
+                        element
+                        argument.Type
+
+                let rec raw at (value: MirValue) =
+                    let value =
+                        checkedPredecessorValue graph.BlocksById value |> Option.defaultValue value
+
+                    values value
+                    |> List.exists (fun part ->
+                        unknownReference part.Type
+                        || (match BorrowForms.call part with
+                            | ValueCall.DirectCall(target, arguments) ->
+                                Map.tryFind target context.Boundary.Calls.Imports
+                                |> Option.exists (fun callee -> callee.Ffi.IsSome)
+                                || not (List.forall reachesElement arguments)
+                            | ValueCall.ScopeCall(_, arguments) -> not (List.forall reachesElement arguments)
+                            | ValueCall.InvokedCall _
+                            | ValueCall.CallableCall _
+                            | ValueCall.InterfaceCall _ -> true
+                            | ValueCall.NotACall -> false)
+                        || (match part.Kind, at with
+                            // A loaded value that can carry no view (an owner, a scalar) contributes
+                            // no view to the token; one that can is followed.
+                            | MirLoadLocal _, _ when
+                                not (canCarryView context part.Type || context.CallableTypes.Contains part.Type)
+                                ->
+                                false
+                            | MirLoadLocal loaded, Some point ->
+                                seen.Add((point, loaded))
+                                && (let definitions, unknown, incoming, mutations, _ =
+                                        storesReaching graph point loaded []
+
+                                    unknown
+                                    || incoming
+                                    || not mutations.IsEmpty
+                                    || definitions
+                                       |> List.exists (fun (definitionPoint, initializer, _) ->
+                                           raw (Some definitionPoint) initializer))
+                            | MirLoadLocal _, None -> true
+                            | _ -> false))
+
+                raw (Some point) token
+
+            // A direct token of a known, pointer-free provenance whose element type the local's
+            // type cannot own writes no storage of the local (mayOwnType, BP-R238c). It applies only
+            // where the token's element storage is not resolved (`reaches`' fail-closed branch).
+            let ownsElement point (token: MirValue) =
+                match Map.tryFind token.Type typeDefinitions, Map.tryFind local graph.LocalTypes with
+                | Some { Kind = MirMutView element | MirMutableSpan element }, Some localType ->
+                    mayOwnType
+                        typeDefinitions
+                        context.Boundary.FixedArrays
+                        context.TypeParameters
+                        opaqueType
+                        element
+                        localType
+                    || rawOrigin element point token
+                | _ -> true
+
             let reaches point (token: MirValue) =
-                match
-                    (if MirParameterPassing.writeToken typeDefinitions token.Type then
-                         elementStorage recovery Set.empty (Some point) token
-                     else
-                         None)
-                with
-                | Some storages ->
-                    storages
-                    |> List.exists (fun (storage, _) ->
-                        place typeDefinitions [] storage
-                        |> Option.forall (fun stored -> stored.Root = local || viewLocal stored.Root))
-                | None -> true
+                if not (MirParameterPassing.writeToken typeDefinitions token.Type) then
+                    true
+                else
+                    match elementStorage recovery Set.empty (Some point) token with
+                    | Some storages ->
+                        storages
+                        |> List.exists (fun (storage, _) ->
+                            place typeDefinitions [] storage
+                            |> Option.forall (fun stored -> stored.Root = local || viewLocal stored.Root))
+                    | None -> ownsElement point token
 
             let push point (value: MirValue) = inputs.Add(point, value)
 

@@ -4599,7 +4599,8 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }
         if written = "temp" then
             Assert.True((exitCode <> 0), output)
             Assert.Contains("SEM329", output)
-            Assert.Contains("'temp' goes out of scope here while 'keep'", output)
+            // The superset join of BP-R238 may name a carrier path of 'keep' (`'keep.B'`).
+            Assert.Contains("'temp' goes out of scope here while 'keep", output)
         else
             Assert.True((exitCode = 0), output)
 
