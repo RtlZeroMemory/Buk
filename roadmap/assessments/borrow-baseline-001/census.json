@@ -3063,8 +3063,8 @@
       "kind": "file",
       "path": "roadmap/assessments/borrow-re-review-2026-09-probes/rr29-template-look-before-change.buk",
       "variant": "retained",
-      "inputSha256": "ecbb14f8bbac9a584e6e2161158c9600efb56d47e605e484e48060a74a1be6ec",
-      "sourceSha256": "322dc37ee4ee4eb2c11f8e79119ed6ada2803039b49bc021e4a1743d3fcdf491",
+      "inputSha256": "c97c3290195a78b9a87bd293869a5379b5da10be6bb85f4e3cbd83e73069670c",
+      "sourceSha256": "2721013ccbc95c3e980ab28039c8c3f4372437da0e3990dd65df60500e110a17",
       "header": {
         "stage": null,
         "deps": [
@@ -3072,8 +3072,10 @@
         ],
         "verdict": {
           "kind": "verdict",
-          "reject": null,
-          "accept": 42,
+          "reject": [
+            "SEM125"
+          ],
+          "accept": null,
           "reason": null
         },
         "holes": [],
@@ -31011,6 +31013,78 @@
       "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path tests/corpus/run/borrow-closeout/nested-list-create-unbounded-payload-valid.buk -Output .buk/borrow-baseline-001/replay",
       "route": "source",
       "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-joins/template-look-before-change-copy-bound.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-joins/template-look-before-change-copy-bound.buk",
+      "variant": "retained",
+      "inputSha256": "592f1bc43f333566d96428f530e8b39779881e6e9bc701435962ce907e943430",
+      "sourceSha256": "0624f701da20d673df771ed4e9a44bbd311e08f67b2e06dd3d27b5e3878e778b",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~template-look-before-change-co\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-joins/template-look-before-change-concrete-i32.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-joins/template-look-before-change-concrete-i32.buk",
+      "variant": "retained",
+      "inputSha256": "57d185a1fe0de4d22b8807898eb72423aae69ae26c869e5377fb7ec717e77ac4",
+      "sourceSha256": "ce09eece62814a6fb0afdf9255c376e990bd53f995cc7845708e15719ff7d52d",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~template-look-before-change-co\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-joins/template-look-before-change-instantiated.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-joins/template-look-before-change-instantiated.buk",
+      "variant": "retained",
+      "inputSha256": "2ac56dbc0bd92a6ba64fc048d17788d28cb3fd0713198b33db1f7abde5655e47",
+      "sourceSha256": "b61fc2076d2bc416d19f40468c89cc65592f32dfa580ac5ebdca5ad4a62292dc",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~template-look-before-change-in\"",
+      "route": "source",
+      "execution": null
     }
   ],
   "rows": [
@@ -56723,24 +56797,36 @@
       "rowKind": "historical-candidate",
       "caseRefs": [
         "roadmap/assessments/borrow-re-review-2026-09-probes/rr29-template-look-before-change.buk",
-        "roadmap/assessments/borrow-qualification-001/reconciled/rr29-template-look-before-change.buk"
+        "roadmap/assessments/borrow-qualification-001/reconciled/rr29-template-look-before-change.buk",
+        "tests/corpus/run/borrow-joins/template-look-before-change-copy-bound.buk",
+        "tests/corpus/run/borrow-joins/template-look-before-change-concrete-i32.buk"
       ],
       "historicalPins": [],
-      "contractArgument": null,
-      "unsafeTwinRefs": [],
-      "partition": "unassigned",
-      "owner": "BORROW-BASELINE-001 T1.1 / INT historical reconciliation",
+      "contractArgument": {
+        "path": "language/generics-interfaces.md",
+        "section": "Bounds (BA12)",
+        "text": "BA12 supersedes historical BA9(14): an unbounded template must satisfy borrowing and authority rules before any instance exists.",
+        "argument": "Deferring the Look to instances would put post-instantiation borrow errors in a consumer's code, which BA12 rules out; the rejection is the stated contract, not a false rejection."
+      },
+      "unsafeTwinRefs": [
+        {
+          "caseId": "tests/corpus/fail/borrow-joins/template-look-before-change-instantiated.buk",
+          "mechanism": "BORROW-PRECISION-JOINS-001 (BA12 template checking / ArgumentAuthority)",
+          "distinction": "the unbounded template instantiated with i32 is still SEM125 at the template",
+          "reviewed": false
+        }
+      ],
+      "partition": "programme-owned",
+      "owner": "BORROW-PRECISION-JOINS-001 (BA12 template checking / ArgumentAuthority)",
       "mechanism": {
-        "verdict": "unresolved",
-        "reason": "Historical provenance is not a newly diagnosed case; re-derive applicable contract and owner before census adjudication.",
-        "trigger": "post-performance re-anchor and evidence adjudication",
-        "stdImpact": "not yet adjudicated"
+        "verdict": "REPAIR",
+        "reason": "BP-R250 (BP-R221 condition): an oracle correction, a correct rejection by contract. BA12 (owner-ratified 2026-09-28) supersedes BA9(14) and withdraws PP-16: an unbounded template must satisfy the argument rule before any instance exists, so rr29 is SEM125 at the template. The repair is the reclassification: the probe header expects reject SEM125; no compiler change; the SEM125 note keeps the `requires T: Copy` hint. The Copy-bound neighbour and the concrete i32 twin run 42; the instantiated unbounded template is SEM125 at the template's call. Executed at JOINS-W4 (Production and BUK_VERIFY=shadow-assert). Earlier reason: Historical provenance is not a newly diagnosed case; re-derive applicable contract and owner before census adjudication.",
+        "trigger": "BORROW-PRECISION-JOINS-001 BP-R250",
+        "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "historical-applicability",
-        "current-applicability",
-        "current-execution"
+        "current-execution-in-ledger"
       ],
       "observations": [],
       "shrinkage": null,
@@ -74924,7 +75010,7 @@
   "provisionalAccounting": {
     "meaning": "Post-performance census counters, recomputed by the ledger test on every run (the block keeps its schema name). Counts are source rows, canonical cases and open links; they are not executed diagnoses. Every row stays open unless adjudicated, and open links may later converge through reviewed canonical reconciliation.",
     "sourceRows": 638,
-    "canonicalCases": 1203,
+    "canonicalCases": 1206,
     "applicableOpenSourceRows": 474,
     "linkedOpenObligationIds": 473,
     "nonCensusSourceRows": 164,
@@ -74939,10 +75025,10 @@
       "unclassified": 109
     },
     "partitionCounts": {
-      "programme-owned": 186,
+      "programme-owned": 187,
       "residual": 29,
       "shrinkage": 0,
-      "unassigned": 423
+      "unassigned": 422
     }
   }
 }
