@@ -33405,6 +33405,37 @@
       "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path roadmap/assessments/borrow-final-ice-001/probes/generic-use-policy-discharged-list.buk -Output .buk/ice-census/replay",
       "route": "source",
       "execution": null
+    },
+    {
+      "id": "roadmap/assessments/borrow-final-ice-001/probes/generic-return-take-list-without-visible-take.buk",
+      "kind": "file",
+      "path": "roadmap/assessments/borrow-final-ice-001/probes/generic-return-take-list-without-visible-take.buk",
+      "variant": "retained",
+      "inputSha256": "4e639f99283f7d90c07ad9c96acad240a41f809c731d197e66c22519958d36ff",
+      "sourceSha256": "664218e39dfbc82b2462d01fe9626aa8e3f8f21238673b5593792388c5aef1b8",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": {
+          "kind": "verdict",
+          "reject": [
+            "SEM120"
+          ],
+          "accept": null,
+          "reason": null
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path roadmap/assessments/borrow-final-ice-001/probes/generic-return-take-list-without-visible-take.buk -Output .buk/ice-census/replay",
+      "route": "source",
+      "execution": null
     }
   ],
   "rows": [
@@ -77474,6 +77505,59 @@
         "reviewEvidence": null
       },
       "historicalObservations": []
+    },
+    {
+      "id": "diagnostic/generic-return-take-list-without-visible-take-SEM120",
+      "sourceKey": "diagnostic/generic-return-take-list-without-visible-take-SEM120",
+      "sourceRecord": {
+        "sourceKey": "diagnostic/generic-return-take-list-without-visible-take-SEM120",
+        "sourcePath": "roadmap/assessments/borrow-final-ice-001/README.md",
+        "historicalDescription": "BP-R257h review F3 (rev-places-s3): `func Pass[T](take a: List[T]): List[T] requires T: MustDrop { return a; }` is accepted (native 42) in both verification modes, while the concrete twin `func Pass(take a: List[Resource]): List[Resource] { return a; }` is SEM170 + SEM120 (the visible `take` rule).",
+        "historicalTree": null,
+        "historicalDiagnosticIds": [
+          "SEM120"
+        ]
+      },
+      "censusKind": "diagnostic-stage",
+      "rowKind": "production",
+      "caseRefs": [
+        "roadmap/assessments/borrow-final-ice-001/probes/generic-return-take-list-without-visible-take.buk"
+      ],
+      "historicalPins": [],
+      "contractArgument": null,
+      "unsafeTwinRefs": [],
+      "partition": "programme-owned",
+      "owner": "BORROW-CLOSEOUT-002 C6 (BodyBinding visible-take checks asking isMustDrop with the BF-G3 root permission)",
+      "mechanism": {
+        "verdict": "REPAIR",
+        "reason": "Pre-existing (main 6560eba58 accepts it too): the visible-take checks of BodyBinding read the value type through isMustDrop, whose BF-G3 policy-discharged List root permission treats a generic List[T] (T: MustDrop) as needing no visible transfer. The ownership is moved correctly (it runs 42); what is missing is the language rule that the move is visible. Repair: the visible-take checks ask the unexempted query (incomingRequiresDisposition) for a Take parameter. Not fixed now (BP-R257h). Record: roadmap/assessments/borrow-final-ice-001/README.md.",
+        "trigger": "BP-R257h (review rev-places-s3 F3, 22 October 2026)",
+        "stdImpact": "none"
+      },
+      "status": "open",
+      "openGaps": [
+        "language-rule-BORROW-CLOSEOUT-002-C6"
+      ],
+      "observations": [],
+      "shrinkage": null,
+      "sourceInspection": {
+        "tree": null,
+        "kind": "source-inspection",
+        "actualExecution": null,
+        "baseCommit": "14f1ec260acde106e2cae993b64258d34f3fe54e",
+        "sourceChanges": true,
+        "baseTree": "5f65b802904a38c4b9388a38ee2eff948935eb1a"
+      },
+      "applicability": {
+        "state": "pending",
+        "candidateKind": "diagnostic-stage",
+        "censusRefs": [
+          "diagnostic/generic-return-take-list-without-visible-take-SEM120"
+        ],
+        "reason": "Pre-existing missing language-rule diagnostic of a programme-changed permission; carried to BORROW-CLOSEOUT-002 C6.",
+        "reviewEvidence": null
+      },
+      "historicalObservations": []
     }
   ],
   "evidenceAnchors": [
@@ -78176,14 +78260,14 @@
   "baselineCommit": "687f1f3037a2a1b83632aedea38258c6294467be",
   "provisionalAccounting": {
     "meaning": "Post-performance census counters, recomputed by the ledger test on every run (the block keeps its schema name). Counts are source rows, canonical cases and open links; they are not executed diagnoses. Every row stays open unless adjudicated, and open links may later converge through reviewed canonical reconciliation.",
-    "sourceRows": 649,
-    "canonicalCases": 1301,
-    "applicableOpenSourceRows": 485,
-    "linkedOpenObligationIds": 484,
+    "sourceRows": 650,
+    "canonicalCases": 1302,
+    "applicableOpenSourceRows": 486,
+    "linkedOpenObligationIds": 485,
     "nonCensusSourceRows": 164,
     "candidateSourceRowsByKind": {
       "control": 28,
-      "diagnostic-stage": 52,
+      "diagnostic-stage": 53,
       "experiment": 2,
       "false-rejection": 138,
       "historical": 164,
@@ -78192,7 +78276,7 @@
       "unclassified": 109
     },
     "partitionCounts": {
-      "programme-owned": 197,
+      "programme-owned": 198,
       "residual": 29,
       "shrinkage": 0,
       "unassigned": 423

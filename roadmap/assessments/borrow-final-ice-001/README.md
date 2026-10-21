@@ -158,6 +158,37 @@ with two expectations the 19 new pins pass in both modes (shadow-assert TRX
 diff 0 moves against the BP-R257e state (the GetOrInit move against d23d90e63 remains the only one);
 `grants -Manifest` passes for Weave, bsum and Rift.
 
+## BP-R257h: the suspension edge of a generic Take `List[T]` (review rev-places-s3 F1-F3)
+
+F1 (fixed): the cancellation edge (`exitEdgeDiagnostics`, `cancellationObliged`) still asked `isMustDrop` for
+parameters, so a generic `take a: List[T]` live at an `await` was accepted (q16: 42, on main 6560eba58 and
+d23d90e63) while its concrete twin q16c is SEM170 "still live at this suspension". `cancellationObliged` now
+takes the disposition query: locals keep `isMustDrop` (the registered storage-owner root), parameters ask
+`incomingRequiresDisposition`; the NoSuspendRequired exclusion stays. Pins (both modes):
+`fail/ownership-ice/generic-take-list-live-at-suspension` (SEM170 @18:5), its concrete twin
+`fail/ownership-ice/concrete-take-list-live-at-suspension` (SEM170 @17:5), and
+`run/ownership-ice/generic-take-list-transferred-before-suspension` (the list moved into a local by a
+returning helper before the await, returned after it: native 42, oracle build 42). Std builds and grants
+pass with the change (no Std generic async body holds a Take `List[T]` across an await).
+
+F2: `incomingRequiresDisposition` is now defined as `payloadRequiresDischarge`, one named query: neither a
+stored payload nor an incoming parameter is a registered storage-owner root.
+
+F3 (recorded, not fixed): the visible-take checks read `isMustDrop`, so a generic `return a;` of a Take
+`List[T]` without `take` is accepted (42) where the concrete twin is SEM170 + SEM120. Census row
+`diagnostic/generic-return-take-list-without-visible-take-SEM120` (programme-owned, REPAIR, for
+BORROW-CLOSEOUT-002 C6), probe `probes/generic-return-take-list-without-visible-take.buk`.
+
+Reviewer q-probes (q1-q16 and twins, copied from rev-places-s3) on this head, both modes: q16 now SEM170 @14:5
+as q16c; every other generic/concrete pair agrees except q1 (generic `use` of a policy-discharged List,
+SEM164; the C6 false-rejection row above) and the q15 family (SEM118/SEM124 binding errors in both forms).
+
+Evidence (code ae88a0895): the focused selection of BP-R257g, shadow-assert 3730/3743 (TRX
+`.buk/test-results/117a667734b74b6c8ba24fe44a8c8be2/`) and Production 3730/3743 (TRX
+`.buk/test-results/398ed5af1a9444769087acf44e181914/`); the 13 are the ReplayConsumer cases (BP-R234a), and the
+three new pins pass. Std builds and grants pass; Std contract diff 0 moves against BP-R257g; `grants -Manifest`
+passes for Weave, bsum and Rift.
+
 ## BP-R257 (c): rows, not fixes
 
 - ICE-1 CMP001: `internal-error/binder-parallel-replay-duplicate-type`, unassigned, lane C,

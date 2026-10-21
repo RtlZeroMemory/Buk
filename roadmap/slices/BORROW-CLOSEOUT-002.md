@@ -121,7 +121,8 @@ is re-derived from the landing's re-triage (FINAL-INT appends it below at commit
   false-rejections (general disposition tracking: TakeConsumption summary, projected, HIR049/MIR057 refuse a
   forged Consumed); false-rejection/keep3-aggregate-token-retention-sem174 (BP-R200);
   false-rejection/generic-use-policy-discharged-list-SEM164 (a generic `use` of a policy-discharged List,
-  FINAL-ICE BP-R257; probe roadmap/assessments/borrow-final-ice-001/probes/generic-use-policy-discharged-list.buk).
+  FINAL-ICE BP-R257; probe roadmap/assessments/borrow-final-ice-001/probes/generic-use-policy-discharged-list.buk); diagnostic/generic-return-take-list-without-visible-take-SEM120
+  (a generic return of a `take` List parameter without a visible `take`, FINAL-ICE BP-R257h).
 - **Design.** closeout/designs/ownership-partial-move-and-disposition.md (BP-R181).
 
 ### C7. Joins class D (JOINS area)
