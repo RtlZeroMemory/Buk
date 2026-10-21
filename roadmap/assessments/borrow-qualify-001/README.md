@@ -64,18 +64,18 @@ register must agree (Sprint-1 ledger test); counts are filled from the final run
 | Residual | Verdict | Follow-up | Ruling | Census rows | State |
 | --- | --- | --- | --- | --- | --- |
 | Element-level backing for containers; payload reborrow backing at `is` | NEW | [BORROW-ELEMENT-BACKING-001](../../slices/BORROW-ELEMENT-BACKING-001.md) | BP-R230, BP-R232 | precision/element-backing-container-upper-bound, precision/is-bound-payload-reborrow-backing, (count) | open |
-| A precompiled library's generic function whose result holds a generic-iterator element publishes no contract (valid source-free `Pair` use rejected) | NEW | BORROW-TEMPLATE-DEFERRED-PATHS-001 (stub owed) | BP-R235, BP-R236 | (rows) | open |
-| Write-token overwrite (rr23, BA16b) | NEW | BORROW-TOKEN-OVERWRITE-001 (stub owed) | BP-R221 | (rows) | open |
-| Template part flow (PLACES S2, only if carried) | NEW | BORROW-TEMPLATE-PART-FLOW-001 (stub owed if carried) | BP-R221 | (rows) | open |
-| Callable retention: a closure's retention into its environment (FR-05), a consumed environment as transfer source (FR-06) | NEW | callable retention facts (stub owed) | BP-R221 | (rows) | open |
-| OWNERSHIP BB1/BB2 remainders and Keep3 | NEW | [PARTIAL-MOVE-RECLAIM-001](../../slices/PARTIAL-MOVE-RECLAIM-001.md), [FALLIBLE-JOIN-DISPOSITION-001](../../slices/FALLIBLE-JOIN-DISPOSITION-001.md) (to confirm) | BP-R200, BP-R221 | (rows) | open |
-| Boundary joins class D | NEW | (stub owed) | BP-R114, BP-R221 | (rows) | open |
-| Nested-token retention z1, z2, z4 (CLOSEOUT-C) | NEW | (stub owed) | BP-R221 | (rows) | open |
-| `explain borrow` E13 | NEW | [EXPLAIN-BORROW-QUERY-001](../../slices/EXPLAIN-BORROW-QUERY-001.md) (to confirm) | BP-R221 | (rows) | open |
-| Diagnostic wording rows; BorrowDiagnosticTests token and call naming (BP-R211 report names region and function only) | NEW | [BORROW-DIAGNOSTICS-001](../../slices/BORROW-DIAGNOSTICS-001.md) (to confirm) | BP-R221 | (rows) | open |
-| Failure-set parser defect (L1) | REPAIR (lane L1) | (stub owed) | | (rows) | open |
-| Replay consumer breaks on any Std edit | NEW (tooling) | library-versioned replay collections (stub owed) | BP-R234a | none | open |
-| Closure failing with a borrow (IE-40) | NEW | (existing KILL clause) | BP-R221 | (rows) | open |
+| A precompiled library's generic function whose result holds a generic-iterator element publishes no contract (valid source-free `Pair` use rejected) | NEW | [BORROW-TEMPLATE-DEFERRED-PATHS-001](../../slices/BORROW-TEMPLATE-DEFERRED-PATHS-001.md) | BP-R235, BP-R236 | false-rejection/source-free-undescribed-template-own-backing | open |
+| Write-token overwrite (rr23, BA16b) | NEW | [BORROW-TOKEN-OVERWRITE-001](../../slices/BORROW-TOKEN-OVERWRITE-001.md) | BP-R221 | (rows) | open |
+| Template part flow (PLACES S2; carried by the coordinator, no writer started) | REPAIR (carried; rows stay programme-owned) | [BORROW-TEMPLATE-PART-FLOW-001](../../slices/BORROW-TEMPLATE-PART-FLOW-001.md) | BP-R221 | (rows) | open |
+| Callable retention: a closure's retention into its environment (FR-05), a consumed environment as transfer source (FR-06) | NEW | [BORROW-CALLABLE-RETENTION-001](../../slices/BORROW-CALLABLE-RETENTION-001.md) | BP-R221 | (rows) | open |
+| OWNERSHIP BB1/BB2 remainders and Keep3 | NEW | [PARTIAL-MOVE-RECLAIM-001](../../slices/PARTIAL-MOVE-RECLAIM-001.md) (BB2 and Keep3, part B); BB1 remainder row `false-rejection/BB1/fallible-take-sound-false-rejections` | BP-R200, BP-R221 | (rows) | open |
+| Boundary joins class D | NEW | [BORROW-TOKEN-REFERENT-RETENTION-001](../../slices/BORROW-TOKEN-REFERENT-RETENTION-001.md) | BP-R114, BP-R221 | (rows) | open |
+| Nested-token retention z1, z2, z4 (CLOSEOUT-C) | NEW | [BORROW-TOKEN-REFERENT-RETENTION-001](../../slices/BORROW-TOKEN-REFERENT-RETENTION-001.md) | BP-R221 | (rows) | open |
+| `explain borrow` E13 | NEW | Sprint 3 gate timing run (E13 is a measurement, BP-R141) | BP-R221 | (rows) | open |
+| Diagnostic wording rows; BorrowDiagnosticTests token and call naming (BP-R211 report names region and function only); g4b2b3 SEM202 located at the Main declaration | REPAIR (diagnostics; no verdict) | [BORROW-DIAG-REPORT-SPANS-001](../../slices/BORROW-DIAG-REPORT-SPANS-001.md), [DIAG-INLINE-ORIGIN-001](../../slices/DIAG-INLINE-ORIGIN-001.md) | BP-R221 | (rows) | open |
+| Failure-set parser defect (L1) | REPAIR (lane L1) | [FAILS-SET-PARSER-001](../../slices/FAILS-SET-PARSER-001.md) | | (rows) | open |
+| Replay consumer breaks on any Std edit | NEW (tooling) | [BORROW-REPLAY-VERSIONED-001](../../slices/BORROW-REPLAY-VERSIONED-001.md) | BP-R234a | none | open |
+| Closure failing with a borrow (IE-40) | NEW | [BORROW-CALLABLE-RETENTION-001](../../slices/BORROW-CALLABLE-RETENTION-001.md) | BP-R221 | (rows) | open |
 | Source-free cleanup export without `@must_drop` (BKI201) | REPAIR | [BKI-CLEANUP-CONTRACT-001](../../slices/BKI-CLEANUP-CONTRACT-001.md) | BP-R147 | internal-error/cleanup-export-without-must-drop-BKI201 | open (named limit above; an internal error, so its carry needs the coordinator's ruling) |
 
 ## Deferred facilities

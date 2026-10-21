@@ -73121,6 +73121,54 @@
         "reviewEvidence": null
       },
       "historicalObservations": []
+    },
+    {
+      "id": "diagnostic/g4b2b3-fail-change-param-aggregate-unlocated",
+      "sourceKey": "diagnostic/g4b2b3-fail-change-param-aggregate-unlocated",
+      "sourceRecord": {
+        "sourceKey": "diagnostic/g4b2b3-fail-change-param-aggregate-unlocated",
+        "sourcePath": "roadmap/assessments/borrow-final-integration-001/integration-record.md",
+        "historicalDescription": "Integration observation after the BP-R233 merge: tests/corpus/fail/memory-safety/g4b2b3-fail-change-param-aggregate.buk (and its matrix mirror) reports SEM202 at the Main declaration (13:1), not at the conflicting call `W(e.Span)`.",
+        "historicalTree": null,
+        "historicalDiagnosticIds": [
+          "SEM202"
+        ]
+      },
+      "censusKind": "diagnostic-stage",
+      "rowKind": "production",
+      "caseRefs": [],
+      "partition": "programme-owned",
+      "owner": "BORROW-DIAG-REPORT-SPANS-001",
+      "mechanism": {
+        "verdict": "REPAIR",
+        "reason": "The verdict is right (SEM202: the catch binding `e` holds the token the fail exit publishes, BP-R209/BP-R233) but the report is located at the whole Main declaration (13:1), not at `W(e.Span)`. Diagnostic quality only, carried under BP-R221 with follow-up BORROW-DIAG-REPORT-SPANS-001. Record: roadmap/assessments/borrow-final-integration-001/integration-record.md.",
+        "trigger": "BORROW-FINAL-INTEGRATION-001 BP-R233 merge",
+        "stdImpact": "none"
+      },
+      "status": "open",
+      "openGaps": [
+        "located-diagnostic"
+      ],
+      "observations": [],
+      "shrinkage": null,
+      "sourceInspection": {
+        "tree": null,
+        "kind": "source-inspection",
+        "actualExecution": null,
+        "baseCommit": "3d2333efaac6481c007d4f0335deca71827dc88e",
+        "sourceChanges": true,
+        "baseTree": "e2c9da34b8e4dd142f6eded5aa483838e6f9d3fc"
+      },
+      "applicability": {
+        "state": "pending",
+        "candidateKind": "diagnostic-stage",
+        "censusRefs": [
+          "diagnostic/g4b2b3-fail-change-param-aggregate-unlocated"
+        ],
+        "reason": "Integration observation (coordinator, after the BP-R233 merge); carried with BORROW-DIAG-REPORT-SPANS-001.",
+        "reviewEvidence": null
+      },
+      "historicalObservations": []
     }
   ],
   "evidenceAnchors": [
@@ -73823,14 +73871,14 @@
   "baselineCommit": "687f1f3037a2a1b83632aedea38258c6294467be",
   "provisionalAccounting": {
     "meaning": "Post-performance census counters, recomputed by the ledger test on every run (the block keeps its schema name). Counts are source rows, canonical cases and open links; they are not executed diagnoses. Every row stays open unless adjudicated, and open links may later converge through reviewed canonical reconciliation.",
-    "sourceRows": 628,
+    "sourceRows": 629,
     "canonicalCases": 1185,
-    "applicableOpenSourceRows": 464,
-    "linkedOpenObligationIds": 463,
+    "applicableOpenSourceRows": 465,
+    "linkedOpenObligationIds": 464,
     "nonCensusSourceRows": 164,
     "candidateSourceRowsByKind": {
       "control": 28,
-      "diagnostic-stage": 43,
+      "diagnostic-stage": 44,
       "experiment": 1,
       "false-rejection": 135,
       "historical": 164,
@@ -73839,7 +73887,7 @@
       "unclassified": 109
     },
     "partitionCounts": {
-      "programme-owned": 195,
+      "programme-owned": 196,
       "residual": 6,
       "shrinkage": 0,
       "unassigned": 427
