@@ -23,7 +23,10 @@ open Buk.Semantics
 type internal BorrowRecoveryProblem =
     { mutable Problem: string option
       mutable Rule: MirRuleViolation option
-      Order: MirPointOrder }
+      Order: MirPointOrder
+      // The recovery steps the function's derived-write joins took, over all its queries
+      // (BorrowRecovery's per-function join budget, BP-R238d).
+      mutable JoinWork: int64 }
 
 [<RequireQualifiedAccess>]
 module internal RecoveryProblem =
@@ -31,7 +34,8 @@ module internal RecoveryProblem =
     let create order : BorrowRecoveryProblem =
         { Problem = None
           Rule = None
-          Order = order }
+          Order = order
+          JoinWork = 0L }
 
     /// Records an invariant problem, or clears the problem, unless a user-caused rule is
     /// already recorded.

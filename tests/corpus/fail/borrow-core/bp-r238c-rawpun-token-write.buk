@@ -1,0 +1,28 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM329 @ 15:5
+// BP-R238c unsafe pin: a token made by an unsafe reinterpretation (`MutView.FromRaw(h.AsPointer().Reinterpret[Pair]())` over a List[Other]) writes a temp-backed Box into storage-owned memory moved out into `keep`; the derived-write join must still join it (the type-containment exclusion keeps the local, or fails closed on the reinterpretation).
+module Main;
+struct Pair { A: i32; B: Box[i32]; }
+struct Other { X: i64; Y: Box[i32]; }
+unsafe func Pun(h: MutableSpan[Other]): MutView[Pair]
+{
+    unsafe "the caller proves Pair and Other share the Box at offset 8" { return MutView.FromRaw(h.AsPointer().Reinterpret[Pair]()); }
+}
+export func Main(in storage: Allocator): i32
+{
+    var keep = List[Other].Create(1, in: storage) catch { _ => trap, };
+    scratch 256 as temp
+    {
+        var ys = List[Other].Create(1, in: storage) catch { _ => trap, }; ys.AddReserved(Other { X: 0, Y: Box[i32].Create(1, in: storage) catch { _ => trap, } }); var h = ys.AsMutableSpan();
+        let t = Box[i32].Create(41, in: temp) catch { _ => trap, };
+        let a = unsafe "the list holds one Other" { Pun(h) };
+        let old = a.B.Replace(take t);
+        let b = match h.GetMutChecked(0) { .Some(x) => x, .None => trap, };
+        let n = Other { X: 0, Y: Box[i32].Create(2, in: storage) catch { _ => trap, } };
+        let tb = b.Replace(take n);
+        keep.AddReserved(take tb);
+    }
+    let s = keep.AsSpan();
+    return s[0].Y.Get() + 1;
+}
