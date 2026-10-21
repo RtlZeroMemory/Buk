@@ -183,7 +183,7 @@
     },
     {
       "path": "language/borrowing.md",
-      "sha256": "05c4f58ee4b9bfd3ae71512f952b58061fb37a96ac07b78a3c87cc783a1446db"
+      "sha256": "9794d88e61394c70e60ee046cdfed40208d35b9bf7833bb55d2245faaaaa725e"
     },
     {
       "path": "language/ownership.md",
@@ -28888,6 +28888,234 @@
         "problems": []
       },
       "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path tests/corpus/run/borrow-closeout/open-element-user-enum-inline-storage.buk -Output .buk/borrow-baseline-001/replay",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/borrow-matrix/g2b3/sf-never-returns-valid",
+      "kind": "source-path",
+      "path": "tests/borrow-matrix/g2b3/sf-never-returns-valid",
+      "variant": "retained",
+      "inputSha256": "be5cb73bb7d0e0232455934e3601dc7c866fbc9cccc153e95e08eb6b7cbb73bf",
+      "sourceSha256": "9fa79a8ebd9a52bffc6e27dcc9a5d7f44c99133689f332f236a6ebd40f9fb425",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": {
+          "kind": "verdict",
+          "reject": null,
+          "accept": 42,
+          "reason": null
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path tests/borrow-matrix/g2b3/sf-never-returns-valid -Output .buk/residuals-census/replay",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/borrow-matrix/g2b3/sf-never-returns-write",
+      "kind": "source-path",
+      "path": "tests/borrow-matrix/g2b3/sf-never-returns-write",
+      "variant": "retained",
+      "inputSha256": "c273282bf79fdd809b9211ee203231e245f2ac87865a6e5911bdb38eb59108f3",
+      "sourceSha256": "e58dd734ba55d71f3dff696778a8aa757c832a9650434bc132b94bf1025c0984",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": {
+          "kind": "verdict",
+          "reject": [
+            "SEM202"
+          ],
+          "accept": null,
+          "reason": null
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path tests/borrow-matrix/g2b3/sf-never-returns-write -Output .buk/residuals-census/replay",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/relations/never-returns-local-view-failure.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/relations/never-returns-local-view-failure.buk",
+      "variant": "retained",
+      "inputSha256": "5ae86b6ed6f695d78f8922ce30ecafe39cdd724d9f8b8f2455848fb5fe2fa099",
+      "sourceSha256": "64b36f82fbdfbfcb53e10bef351f478fd1e6bda230608de5d5aa613527348e91",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~never-returns-local-view-failu\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/relations/never-returns-view-failure-try-kept-write.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/relations/never-returns-view-failure-try-kept-write.buk",
+      "variant": "retained",
+      "inputSha256": "fbb98db5a416bc27d4dedaf8aaa3e11e9957f1733c80201cbf34291102b861f0",
+      "sourceSha256": "7ea138ee89b189a8a97aa078a18d3e5e5aa1b8f3c17ae225b86f3e702fc948bb",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~never-returns-view-failure-try\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/relations/never-returns-borrowed-arguments-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/relations/never-returns-borrowed-arguments-valid.buk",
+      "variant": "retained",
+      "inputSha256": "de24689408b90a263ca1e600475c399fa15dedd8fd6740076ee60f5116d4b270",
+      "sourceSha256": "29b0c44258bb7c28c2a5fbdd23dd7727ef1835b5f3c6ab7b986a127c46ee51d0",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~never-returns-borrowed-argumen\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/relations/never-returns-owned-failure-try-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/relations/never-returns-owned-failure-try-valid.buk",
+      "variant": "retained",
+      "inputSha256": "9e5f44d36979918526eea9ab6744e0f16979c2ca9de00482a560d55429ac6b57",
+      "sourceSha256": "3b6ab813dc0c910d03ddecca67b8a147b22942626fe8b41e9754cc9e72860734",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~never-returns-owned-failure-tr\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/relations/never-returns-stated-result-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/relations/never-returns-stated-result-valid.buk",
+      "variant": "retained",
+      "inputSha256": "341cdfc5521f771c2e2a68b6cd6fc2db268d041fcffa9174320eb8076a768d04",
+      "sourceSha256": "79c448275f435451723b09c134f59ac57b3ab944ff6b963edafe16297e054a48",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~never-returns-stated-result-va\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/relations/never-returns-trap-only-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/relations/never-returns-trap-only-valid.buk",
+      "variant": "retained",
+      "inputSha256": "0eae0a2ee6eeb13b3c681a19a7b4c8590d2ba6ca1faa67d9b317d944e1cf5991",
+      "sourceSha256": "4c4736a494a563fbb929d80468af10c7d9c3913f1a4fc34bf994ae69cd22d1fa",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~never-returns-trap-only-valid\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/relations/never-returns-view-failure-try-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/relations/never-returns-view-failure-try-valid.buk",
+      "variant": "retained",
+      "inputSha256": "7ddb3b46b294bb7f8b803410624a909b03ca684abd4b37c1492e6366223e1bd2",
+      "sourceSha256": "fbbb254b4145595b70e8701dce4a7964f4ab6c044ac48deaf9e246255204416d",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~never-returns-view-failure-try\"",
       "route": "source",
       "execution": null
     }
@@ -70702,6 +70930,84 @@
         "reviewEvidence": null
       },
       "historicalObservations": []
+    },
+    {
+      "id": "internal-error/never-returning-result-contract-MIR062",
+      "sourceKey": "internal-error/never-returning-result-contract-MIR062",
+      "sourceRecord": {
+        "sourceKey": "internal-error/never-returning-result-contract-MIR062",
+        "sourcePath": "roadmap/assessments/borrow-precision-001/members/residuals.md",
+        "historicalDescription": "A function with a view result that never returns (every path fails or traps): a forwarder `return try Fl(s)` was MIR062 \"relation contract was not produced\" and a caller passing borrowed locals was MIR061, on ffe430cce and on this branch (rev-residuals-1 f1, BP-R220).",
+        "historicalTree": null,
+        "historicalDiagnosticIds": [
+          "MIR062",
+          "MIR061"
+        ]
+      },
+      "censusKind": "internal-error",
+      "rowKind": "internal-error",
+      "caseRefs": [
+        "tests/corpus/run/relations/never-returns-owned-failure-try-valid.buk",
+        "tests/corpus/run/relations/never-returns-borrowed-arguments-valid.buk",
+        "tests/corpus/run/relations/never-returns-view-failure-try-valid.buk",
+        "tests/corpus/run/relations/never-returns-trap-only-valid.buk",
+        "tests/corpus/run/relations/never-returns-stated-result-valid.buk",
+        "tests/borrow-matrix/g2b3/sf-never-returns-valid"
+      ],
+      "historicalPins": [],
+      "contractArgument": null,
+      "unsafeTwinRefs": [
+        {
+          "caseId": "tests/corpus/fail/relations/never-returns-local-view-failure.buk",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS (Sprint 4), decision CRS1",
+          "distinction": "a never-returning body fails with a view of its own local (SEM351 at the fail)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/relations/never-returns-view-failure-try-kept-write.buk",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS (Sprint 4), decision CRS1",
+          "distinction": "the payload propagated by try from a never-returning callee is kept past a write (SEM202)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/borrow-matrix/g2b3/sf-never-returns-write",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS (Sprint 4), decision CRS1",
+          "distinction": "source-free: the imported failure fact keeps the array loaned (SEM202)",
+          "reviewed": false
+        }
+      ],
+      "partition": "programme-owned",
+      "owner": "BORROW-PRECISION-001 RESIDUALS (Sprint 4), decision CRS1",
+      "mechanism": {
+        "verdict": "REPAIR",
+        "reason": "BP-R220a: a body with no return exit publishes the ceiling (the conservative signature reading, as at budget exhaustion), which holds vacuously; an empty descriptor is indistinguishable from an undescribed result and would have to be trusted from a .bki, while a forged ceiling weakens nothing. Failure facts still come from the fail exits (FR1). The pins run 42 natively and in oracle builds; the twins stay rejected. Record: roadmap/assessments/borrow-precision-001/members/residuals.md.",
+        "trigger": "BP-R220",
+        "stdImpact": "none"
+      },
+      "status": "open",
+      "openGaps": [
+        "contract-repair-review-pending"
+      ],
+      "observations": [],
+      "shrinkage": null,
+      "sourceInspection": {
+        "tree": null,
+        "kind": "source-inspection",
+        "actualExecution": null,
+        "baseCommit": "ffe430cceeb7188512402b296bc410874be19c31",
+        "sourceChanges": true,
+        "baseTree": "a320b5da2407798f4da5297887837e041e3af476"
+      },
+      "applicability": {
+        "state": "pending",
+        "candidateKind": "internal-error",
+        "censusRefs": [
+          "internal-error/never-returning-result-contract-MIR062"
+        ],
+        "reason": "Repaired on this branch (BP-R220); pending member review.",
+        "reviewEvidence": null
+      },
+      "historicalObservations": []
     }
   ],
   "evidenceAnchors": [
@@ -71404,10 +71710,10 @@
   "baselineCommit": "687f1f3037a2a1b83632aedea38258c6294467be",
   "provisionalAccounting": {
     "meaning": "Post-performance census counters, recomputed by the ledger test on every run (the block keeps its schema name). Counts are source rows, canonical cases and open links; they are not executed diagnoses. Every row stays open unless adjudicated, and open links may later converge through reviewed canonical reconciliation.",
-    "sourceRows": 621,
-    "canonicalCases": 1118,
-    "applicableOpenSourceRows": 457,
-    "linkedOpenObligationIds": 456,
+    "sourceRows": 622,
+    "canonicalCases": 1127,
+    "applicableOpenSourceRows": 458,
+    "linkedOpenObligationIds": 457,
     "nonCensusSourceRows": 164,
     "candidateSourceRowsByKind": {
       "control": 28,
@@ -71415,12 +71721,12 @@
       "experiment": 1,
       "false-rejection": 131,
       "historical": 164,
-      "internal-error": 86,
+      "internal-error": 87,
       "soundness": 59,
       "unclassified": 109
     },
     "partitionCounts": {
-      "programme-owned": 188,
+      "programme-owned": 189,
       "residual": 6,
       "shrinkage": 0,
       "unassigned": 427

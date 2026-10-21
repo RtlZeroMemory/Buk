@@ -1,0 +1,15 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// BP-R220: a caller passes borrowed locals to a function that never returns a view result
+// (it was MIR061 in the caller, an internal error).
+module Main;
+func First(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Fl(s: Span[u8], t: Span[u8]): Span[u8] fails i32 { fail 1; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var b: [u8; 4] = [7; 4];
+    let m = Fl(a.AsSpan(), b.AsSpan()) catch { _ => a.AsSpan(), };
+    return i32.From(First(m));
+}

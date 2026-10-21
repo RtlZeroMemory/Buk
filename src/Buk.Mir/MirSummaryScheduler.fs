@@ -279,13 +279,18 @@ module internal MirSummaryScheduler =
           Recovery = recoveryWith copy
           RecoveryPrivate = fun () -> recoveryWith (MirFacts.copyQueries builtins typeDefinitions fixedArrays copyBound) }
 
-    // A body's result needs a relation contract when it can carry a borrow or its
-    // allocation backing depends on an input, and some path returns it.
+    // Whether a body's result type needs a relation contract: it can carry a borrow or
+    // its allocation backing depends on an input.
+    let private resultNeedsContract (program: RelationProgram) (function': MirFunction) =
+        function'.ResultType = program.Builtins.StringView
+        || program.Catalog.RelationTypes.Contains function'.ResultType
+        || program.Catalog.AllocationBackedTypes.Contains function'.ResultType
+        || program.Catalog.CallableTypes.Contains function'.ResultType
+
+    // A body's result needs an inferred relation contract when its type needs one and
+    // some path returns it.
     let private describesResult (program: RelationProgram) (function': MirFunction) =
-        (function'.ResultType = program.Builtins.StringView
-         || program.Catalog.RelationTypes.Contains function'.ResultType
-         || program.Catalog.AllocationBackedTypes.Contains function'.ResultType
-         || program.Catalog.CallableTypes.Contains function'.ResultType)
+        resultNeedsContract program function'
         && function'.Blocks
            |> List.exists (fun block ->
                match block.Terminator with
@@ -377,6 +382,73 @@ module internal MirSummaryScheduler =
             |> Option.defaultValue atoms
         | None -> atoms
 
+    // A signature's EL1 reading for every result path `stated` leaves undescribed, a
+    // missing reading loaned conservatively (RE1), with `stated` kept; the reading's
+    // sources name each borrowed field path of a source beside it (a view-struct field is
+    // its own precise source; a transfer source carries every dependency of its whole
+    // value, BA1). `forwarded` reads an input whose value the result can only copy
+    // (copyForwarded). None when the reading adds nothing.
+    let private completedReading
+        (classifier: BorrowClassifier)
+        (function': MirFunction)
+        (forwarded: BodylessSource -> BodylessSource list)
+        (parameterTypes: TypeId list)
+        resultType
+        stated
+        =
+        let withFieldPaths (sources: BodylessSource list) =
+            sources
+            |> List.collect (fun source ->
+                match source.Authority with
+                | TransferSource _ -> [ source ]
+                | SharedSource
+                | ExclusiveSource
+                | WriteTokenSource ->
+                    let fields =
+                        BoundarySignature.item function'.HasReceiver source.Place parameterTypes
+                        |> Option.bind (BodylessReading.borrowedPaths classifier.BorrowShape)
+                        |> Option.defaultValue []
+                        |> List.choose (fun (path, _) ->
+                            if path.IsEmpty then
+                                None
+                            else
+                                Some
+                                    { source with
+                                        Place = { source.Place with Path = path } })
+
+                    source :: fields)
+
+        let sources =
+            BorrowClassifier.parameterSources
+                classifier
+                function'.HasReceiver
+                (function'.Parameters |> List.map _.Mode)
+                parameterTypes
+            |> Option.map (withFieldPaths >> List.collect forwarded >> List.distinct)
+
+        match BorrowClassifier.conservativeReading classifier sources stated resultType with
+        | [] -> Ok None
+        | added ->
+            match BodylessReading.bodyBound (sources |> Option.defaultValue []) added with
+            | None -> Error "reading is not canonical"
+            | Some bound ->
+                stated @ bound
+                |> RelationDescriptor.create
+                |> Result.map Some
+                |> Result.mapError (fun _ -> "reading is not canonical")
+
+    // The ceiling of a member whose component exhausted its budget: the conservative
+    // reading of its own signature (decision 2 of BA6), checked like a stated contract.
+    let private ceiling (program: RelationProgram) (function': MirFunction) =
+        completedReading
+            program.Classifier
+            function'
+            List.singleton
+            (function'.Parameters |> List.map _.Type)
+            function'.ResultType
+            []
+        |> Result.map (Option.defaultValue RelationDescriptor.independent)
+
     // One body's contract, read against the current contracts through the export check's
     // call reading: its result relations (a conformance member's adopted from its slot)
     // and its retention. A template whose result inference cannot describe (it depends on
@@ -433,6 +505,16 @@ module internal MirSummaryScheduler =
                 | Ok None when program.Templates.Contains function'.FunctionId -> Some []
                 | Ok inferred -> inferred
                 | Error _ -> None
+            elif resultNeedsContract program function' then
+                // BP-R220: a body with no return exit (every path fails, traps or diverges)
+                // never hands its result to a caller, so any contract holds of it vacuously.
+                // It publishes the conservative signature reading (the ceiling), which every
+                // caller reads like any stated contract; an empty one would read as an
+                // undescribed result, which callers refuse for borrowed arguments (MIR061)
+                // and forwarding bodies cannot infer through (MIR062).
+                ceiling program function'
+                |> Result.toOption
+                |> Option.map RelationDescriptor.relations
             else
                 Some []
 
@@ -556,61 +638,6 @@ module internal MirSummaryScheduler =
             |> Result.defaultWith (fun _ -> invalidOp "invalid owned result contract")
         else
             RelationDescriptor.independent
-
-    // A signature's EL1 reading for every result path `stated` leaves undescribed, a
-    // missing reading loaned conservatively (RE1), with `stated` kept; the reading's
-    // sources name each borrowed field path of a source beside it (a view-struct field is
-    // its own precise source; a transfer source carries every dependency of its whole
-    // value, BA1). `forwarded` reads an input whose value the result can only copy
-    // (copyForwarded). None when the reading adds nothing.
-    let private completedReading
-        (classifier: BorrowClassifier)
-        (function': MirFunction)
-        (forwarded: BodylessSource -> BodylessSource list)
-        (parameterTypes: TypeId list)
-        resultType
-        stated
-        =
-        let withFieldPaths (sources: BodylessSource list) =
-            sources
-            |> List.collect (fun source ->
-                match source.Authority with
-                | TransferSource _ -> [ source ]
-                | SharedSource
-                | ExclusiveSource
-                | WriteTokenSource ->
-                    let fields =
-                        BoundarySignature.item function'.HasReceiver source.Place parameterTypes
-                        |> Option.bind (BodylessReading.borrowedPaths classifier.BorrowShape)
-                        |> Option.defaultValue []
-                        |> List.choose (fun (path, _) ->
-                            if path.IsEmpty then
-                                None
-                            else
-                                Some
-                                    { source with
-                                        Place = { source.Place with Path = path } })
-
-                    source :: fields)
-
-        let sources =
-            BorrowClassifier.parameterSources
-                classifier
-                function'.HasReceiver
-                (function'.Parameters |> List.map _.Mode)
-                parameterTypes
-            |> Option.map (withFieldPaths >> List.collect forwarded >> List.distinct)
-
-        match BorrowClassifier.conservativeReading classifier sources stated resultType with
-        | [] -> Ok None
-        | added ->
-            match BodylessReading.bodyBound (sources |> Option.defaultValue []) added with
-            | None -> Error "reading is not canonical"
-            | Some bound ->
-                stated @ bound
-                |> RelationDescriptor.create
-                |> Result.map Some
-                |> Result.mapError (fun _ -> "reading is not canonical")
 
     // P3c, the forwarded dependency of a Copy value of parameter type: a Change input
     // whose template type is a `requires T: Copy` parameter and whose substituted type is
@@ -801,18 +828,6 @@ module internal MirSummaryScheduler =
         1
         + places function'.ResultType
         + (function'.Parameters |> List.sumBy (fun parameter -> 1 + places parameter.Type))
-
-    // The ceiling of a member whose component exhausted its budget: the conservative
-    // reading of its own signature (decision 2 of BA6), checked like a stated contract.
-    let private ceiling (program: RelationProgram) (function': MirFunction) =
-        completedReading
-            program.Classifier
-            function'
-            List.singleton
-            (function'.Parameters |> List.map _.Type)
-            function'.ResultType
-            []
-        |> Result.map (Option.defaultValue RelationDescriptor.independent)
 
     // P3b support: the contract of the calls a member returns, mapped onto the member's
     // boundary through their arguments; Some only when every place maps (HirRelations'
