@@ -1997,12 +1997,7 @@ module internal BorrowRecovery =
                         (block.Instructions |> List.collect MirInstruction.values)
                         @ MirTerminator.blockValues block.Terminator
                         |> List.collect values
-                        |> List.exists (fun value ->
-                            match value.Kind with
-                            | MirPass(_, Change, _, _, passed) ->
-                                place typeDefinitions [] passed
-                                |> Option.exists (fun passed -> passed.Root = root)
-                            | _ -> false))
+                        |> List.exists (fun value -> MirValue.changePassRoot value = Some(Some root)))
 
                 let written = changePassed || not (derivedWriteSites recovery root).IsEmpty
                 recovery.ParameterElementWrites[root] <- written
