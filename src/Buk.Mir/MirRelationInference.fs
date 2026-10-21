@@ -263,9 +263,11 @@ module internal MirRelationInference =
     let private changeWriteFlows typeDefinitions function' =
         changeWriteFlowsWith true typeDefinitions function'
 
-    // A call's retentions as flows (root local of the target argument, source argument).
-    let private callFlows (signature: BoundarySignature, relations, arguments: MirValue list) =
+    // A call's retentions as flows (root local of the target argument, source argument),
+    // of those whose source `keeps` admits.
+    let private callFlowsWhere keeps (signature: BoundarySignature, relations, arguments: MirValue list) =
         RelationDescriptor.retentions signature relations
+        |> List.filter (fun (_, source) -> keeps signature source)
         |> List.choose (fun (target, source) ->
             Option.map2
                 (fun targetArgument sourceArgument ->
@@ -273,6 +275,8 @@ module internal MirRelationInference =
                 (BoundarySignature.item signature.HasReceiver target arguments)
                 (BoundarySignature.item signature.HasReceiver source arguments)
             |> Option.flatten)
+
+    let private callFlows call = callFlowsWhere (fun _ _ -> true) call
 
     // A body may store any of its captures into a capture it holds by Change, so each
     // Change capture's root local receives every other capture (of those `sources`
@@ -434,6 +438,15 @@ module internal MirRelationInference =
                   | Some _
                   | None -> () ]
 
+    // Which retention flows a walk yields: every one, only those store recovery cannot see
+    // (hidden), or only the call retentions whose source keeps its allocation backing alone
+    // (a Change source, CRS1: BoundarySignature.isBackingOnlyRetentionSource).
+    [<RequireQualifiedAccess>]
+    type private RetentionFlowSelection =
+        | All
+        | Hidden
+        | BackingOnlyCalls
+
     // Retention flows (CARRIED-LOAN-CONTAINERS-001, BA8): the values a body stores into
     // a local other than by the local's whole stores, as (root local, stored value):
     // field stores, container mutators (MirFacts.mutatorRetention), calls whose
@@ -442,7 +455,7 @@ module internal MirRelationInference =
     // into each other. `canHold` says whether a type's values can carry what a flow
     // moves; a capture flows only between captures whose types can.
     let private partialRetentionFlowsAt
-        (hiddenOnly: bool)
+        (selection: RetentionFlowSelection)
         (graph: MirFunctionGraph)
         (builtins: BuiltinTypes)
         (typeDefinitions: Map<TypeId, MirTypeDefinition>)
@@ -451,14 +464,28 @@ module internal MirRelationInference =
         (function': MirFunction)
         =
         let elementRoot = elementRootOf typeDefinitions function'
-        let closureFlows = closureFlows typeDefinitions canHold resolveCall
         let uncalled = uncalledClosures function'
+        let backingOnlyCalls = selection = RetentionFlowSelection.BackingOnlyCalls
+        let hiddenOnly = selection <> RetentionFlowSelection.All
+
+        let closureFlows value =
+            if backingOnlyCalls then
+                []
+            else
+                closureFlows typeDefinitions canHold resolveCall value
+
+        let callFlows call =
+            if backingOnlyCalls then
+                callFlowsWhere BoundarySignature.isBackingOnlyRetentionSource call
+            else
+                callFlows call
 
         let payloadFlows roots =
-            [ for receiver, incoming in roots |> List.collect MirOperation.payloadWrites do
-                  match rootLocal receiver with
-                  | Some local -> yield elementRoot local, incoming
-                  | None -> () ]
+            [ if not backingOnlyCalls then
+                  for receiver, incoming in roots |> List.collect MirOperation.payloadWrites do
+                      match rootLocal receiver with
+                      | Some local -> yield elementRoot local, incoming
+                      | None -> () ]
 
         [ for block in function'.Blocks do
               for index, instruction in block.Instructions |> List.indexed do
@@ -483,14 +510,15 @@ module internal MirRelationInference =
                         | MirSuspendPoint _ -> ()
                         yield! payloadFlows (MirInstruction.values instruction)
 
-                        yield!
-                            deferredCaptures instruction
-                            |> List.map (fun (local, mode, typeId, _) ->
-                                Some local,
-                                mode,
-                                { Kind = MirLoadLocal local
-                                  Type = typeId })
-                            |> captureFlows canHold (fun _ _ -> true)
+                        if not backingOnlyCalls then
+                            yield!
+                                deferredCaptures instruction
+                                |> List.map (fun (local, mode, typeId, _) ->
+                                    Some local,
+                                    mode,
+                                    { Kind = MirLoadLocal local
+                                      Type = typeId })
+                                |> captureFlows canHold (fun _ _ -> true)
 
                         for value in MirInstruction.values instruction |> List.collect callValues do
                             if
@@ -553,7 +581,7 @@ module internal MirRelationInference =
               yield! flows |> List.map (fun (local, value) -> point, local, value) ]
 
     let private partialRetentionFlows graph builtins typeDefinitions canHold resolveCall function' =
-        partialRetentionFlowsAt false graph builtins typeDefinitions canHold resolveCall function'
+        partialRetentionFlowsAt RetentionFlowSelection.All graph builtins typeDefinitions canHold resolveCall function'
         |> List.map (fun (_, local, value) -> local, value)
 
     // The flow-insensitive retention inputs of a body (BA8), the ceiling the
@@ -841,7 +869,14 @@ module internal MirRelationInference =
                  @ partialRetentionFlows graph builtins typeDefinitions canHold resolveCall function')
 
         let partial =
-            partialRetentionFlowsAt false graph builtins typeDefinitions canHold resolveCall function'
+            partialRetentionFlowsAt
+                RetentionFlowSelection.All
+                graph
+                builtins
+                typeDefinitions
+                canHold
+                resolveCall
+                function'
 
         let changedAt =
             retentionChangedAt graph (partial |> List.map (fun (point, local, _) -> point, local) |> Set.ofList)
@@ -1060,10 +1095,34 @@ module internal MirRelationInference =
         let relationTypes = catalog.RelationTypes
         let viewTypes = catalog.ViewTypes
 
+        // BP-R196: a template whose result owns elements of an open type (`List[I.Item]`)
+        // is described here, as an allocation-backed result, not by its applications (P3c).
+        // So a value of an open type carries what an application substitutes: the inference
+        // names its sources, and the template's contract states the backing its instances
+        // can carry (an iterator's claim-retaining items, CRS1's Collect).
+        let openSourceTemplate =
+            recovery
+            |> Option.exists (fun (recovery: BorrowModel.BorrowRecoveryFacts) ->
+                MirFacts.ownsOpenTemplateType
+                    recovery.TypeParameters
+                    recovery.Boundary.TypeApplications
+                    typeDefinitions
+                    function'.ResultType)
+
+        let openSource typeId =
+            openSourceTemplate
+            && recovery
+               |> Option.exists (fun (recovery: BorrowModel.BorrowRecoveryFacts) ->
+                   MirFacts.openTemplateType
+                       recovery.TypeParameters
+                       recovery.Boundary.TypeApplications
+                       typeDefinitions
+                       typeId)
+
         // A callable carries its closure's capture dependencies (RR-10), so a value
         // that can hold one carries relations like a view.
         let mayCarryRelation _ typeId =
-            MirRelationCatalog.carriesRelations catalog typeId
+            MirRelationCatalog.carriesRelations catalog typeId || openSource typeId
 
         let payloadObservation (value: MirValue) =
             mayCarryRelation Set.empty value.Type
@@ -1711,7 +1770,7 @@ module internal MirRelationInference =
 
         let hiddenFlows =
             partialRetentionFlowsAt
-                true
+                RetentionFlowSelection.Hidden
                 graph
                 builtins
                 typeDefinitions
@@ -1723,6 +1782,27 @@ module internal MirRelationInference =
             |> Set.ofList
 
         let hiddenFlow local (value: MirValue) = hiddenFlows.Contains(local, value)
+
+        // A call retention of a Change source keeps only its allocation backing (CRS1), as
+        // the loan check reads it (BorrowIssue.retentionKeeps): what it adds to the target
+        // is that source's backing, never a borrow of it.
+        let backingOnlyFlows =
+            partialRetentionFlowsAt
+                RetentionFlowSelection.BackingOnlyCalls
+                graph
+                builtins
+                typeDefinitions
+                (mayCarryRelation Set.empty)
+                resolveCall
+                function'
+            |> List.map (fun (_, local, value) -> local, value)
+            |> Set.ofList
+
+        let retainedAs local (value: MirValue) (origins: (BoundaryPlace * InferredBorrowOrigin) list) =
+            if backingOnlyFlows.Contains(local, value) then
+                origins |> List.map (fun (source, _) -> source, BackingOrigin)
+            else
+                origins
 
         let mutable retainedSourceFacts =
             Map.empty<LocalId, (BoundaryPlace * InferredBorrowOrigin) list>
@@ -1901,7 +1981,11 @@ module internal MirRelationInference =
             for local, value in inPlaceFlows do
                 checkWork ()
 
-                match joinedOrigin value |> Option.bind (joinInto retainedOrigins local) with
+                match
+                    joinedOrigin value
+                    |> Option.map (retainedAs local value)
+                    |> Option.bind (joinInto retainedOrigins local)
+                with
                 | Some table ->
                     retainedOrigins <- table
                     joinedChanged <- true
@@ -2921,7 +3005,7 @@ module internal MirRelationInference =
 
                 match
                     sourceFacts root value
-                    |> Option.bind (List.map snd >> joinInto retainedSourceFacts local)
+                    |> Option.bind (List.map snd >> retainedAs local value >> joinInto retainedSourceFacts local)
                 with
                 | Some table ->
                     retainedSourceFacts <- table
@@ -2965,7 +3049,10 @@ module internal MirRelationInference =
             for local, value in inPlaceFlows do
                 checkWork ()
 
-                match facts root value |> Option.bind (List.map snd >> joinInto retainedFacts local) with
+                match
+                    facts root value
+                    |> Option.bind (List.map snd >> retainedAs local value >> joinInto retainedFacts local)
+                with
                 | Some table ->
                     retainedFacts <- table
                     localFactsChanged <- true
@@ -2974,7 +3061,7 @@ module internal MirRelationInference =
                 if hiddenFlow local value then
                     match
                         facts root value
-                        |> Option.bind (List.map snd >> joinInto retainedHiddenFacts local)
+                        |> Option.bind (List.map snd >> retainedAs local value >> joinInto retainedHiddenFacts local)
                     with
                     | Some table ->
                         retainedHiddenFacts <- table

@@ -1,7 +1,8 @@
 // Probe, not a corpus case (BP-R196, CLOSEOUT-A p17w): the p17u escape read through items.Count(). Production
 // accepts it on main and on Sprint 2 alike (native 42, oracle build 125 VIOLATION); shadow-assert fails at
 // Instantiated (the shadow-assert internal error). Census row soundness/template-open-item-backing-production (CLOSEOUT-B, BP-R196(b)).
-// expect-verdict: unsupported current Production wrong code (BP-R196); the repaired verdict is a located rejection
+// expect-verdict: reject SEM351
+// Repaired (CLOSEOUT-B, BP-R196): SEM351 at the return in both verification modes.
 // deps: Std.Kernel
 module Main;
 import Std.Kernel.{Discharge, Iterator, MapIterator};

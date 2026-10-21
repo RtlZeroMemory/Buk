@@ -43,11 +43,25 @@ module internal BorrowExports =
             || (not (preciseSource typeDefinitions function' candidate)
                 && coversPlace candidate source)
 
-        let covered targetCovered inferredSources sources =
+        // A whole Take parameter named by `backed_by` is a transfer source (BA1): it composes
+        // every dependency of the supplied value, its view-struct fields' included, so it
+        // covers a backing the body reaches through one of its fields.
+        let transferSource candidate =
+            candidate.Path.IsEmpty
+            && (BoundarySignature.item function'.HasReceiver candidate function'.Parameters
+                |> Option.exists (fun parameter -> parameter.Mode = Take))
+
+        let coveredBy authenticates targetCovered inferredSources sources =
             targetCovered
             && (inferredSources
-                |> List.forall (fun source ->
-                    sources |> List.exists (fun candidate -> authenticatesSource candidate source)))
+                |> List.forall (fun source -> sources |> List.exists (fun candidate -> authenticates candidate source)))
+
+        let covered = coveredBy authenticatesSource
+
+        let backedCovered =
+            coveredBy (fun candidate source ->
+                authenticatesSource candidate source
+                || (transferSource candidate && coversPlace candidate source))
 
         inferred
         |> List.forall (fun relation ->
@@ -65,7 +79,7 @@ module internal BorrowExports =
                     | ExclusiveBorrow(target, sources), SharedBorrow(inferredTarget, inferredSources) ->
                         covered (coversPlace target inferredTarget) inferredSources sources
                     | BackedBy(target, sources), BackedBy(inferredTarget, inferredSources) ->
-                        covered (coversPlace target inferredTarget) inferredSources sources
+                        backedCovered (coversPlace target inferredTarget) inferredSources sources
                     // FN2: a prior payload is covered by the identical atom, or by an
                     // exclusive borrow of its token, whose callers keep everything the
                     // token carries live, its payload's dependencies included.
@@ -517,8 +531,13 @@ module internal BorrowExports =
             // A callable result carries its closure's environment (RR-10). A stated contract
             // of an allocation-backed result that holds no view is compared too (BP-R111): a
             // direct caller reads it as exact, so one that omits a Take transfer or a backing
-            // would hide that backing from it (SEM358). An inferred contract is the inference
-            // this check repeats. A closure body has no direct caller (BP-R158).
+            // would hide that backing from it (SEM358). One that states no result fact but an
+            // owned one (an imported capsule's application of a template whose result depends
+            // on its type arguments, TV-11) is not read as exact: its callers follow the result
+            // into every allocation-backed argument (BorrowRecovery.undescribedBacking, the
+            // G10B caller default), which callerDefaultCovers requires of every backing the
+            // body returns. An inferred contract is the inference this check repeats. A closure
+            // body has no direct caller (BP-R158).
             let declared =
                 RelationDescriptor.relations function'.Relations
                 |> List.filter (RelationDescriptor.isRetention >> not)
@@ -580,8 +599,11 @@ module internal BorrowExports =
                 RecoveryProblem.set recoveryProblem
                 <| Some
                     $"MIR062 invalid inferred relation summary in function#{FunctionId.value function'.FunctionId}: inference failed"
+            // A stated contract's weakened source is the source program's violation (SEM358,
+            // below); only a produced contract (Verified, or an application's) is an invariant.
             | Some inferred when
-                weakensSource typeDefinitions function' declared inferred
+                contractState <> Some Explicit
+                && weakensSource typeDefinitions function' declared inferred
                 && not (authenticated inferred)
                 ->
                 RecoveryProblem.set recoveryProblem

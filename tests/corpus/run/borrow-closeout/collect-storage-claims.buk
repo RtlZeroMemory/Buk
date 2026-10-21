@@ -1,0 +1,75 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// BP-R196 (CLOSEOUT-B), valid twin of fail/borrow-closeout/collect-scratch-claims-escape; it was a false SEM358
+// at Std.Kernel.CollectIntoList (BP-R191) before the template stated its iterator's backing.
+module Main;
+import Std.Kernel.{Discharge, Iterator};
+
+struct State { Value: i32; }
+
+@must_drop struct Resource
+{
+    State: Shared[State];
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap]
+    {
+        self.State.Release();
+        return;
+    }
+}
+
+enum ResourcePolicy { Active }
+conform ResourcePolicy to Discharge[Resource]
+{
+    func Discharge(take value: Resource) [noalloc, no_panic, no_trap]
+    {
+        value.Close();
+        return;
+    }
+}
+
+struct Resources
+{
+    Remaining: i32;
+    State: Shared[State];
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap]
+    {
+        self.State.Release();
+        return;
+    }
+
+    func Create(take state: Shared[State]): Resources
+    {
+        return Resources { Remaining: 2, State: take state };
+    }
+
+    func Next(change self): Option[Resource]
+    {
+        if self.Remaining <= 0 { return .None; }
+        self.Remaining = self.Remaining - 1;
+        return .Some(Resource { State: self.State.Retain() });
+    }
+}
+conform Resources to Iterator;
+
+func Make(using policy: ResourcePolicy, in storage: Allocator): List[Resource] fails AllocError
+{
+    scratch 256 as temp
+    {
+        use state = try Shared[State].Create(State { Value: 40 }, in: storage);
+        use source = Resources.Create(take state.Retain());
+        return try source.Collect(in: storage);
+    }
+}
+
+func Run(using policy: ResourcePolicy, in storage: Allocator): i32 fails AllocError
+{
+    use items = try await Make(policy: policy);
+    return match items.AsSpan().GetChecked(0) { .None => 0, .Some(e) => e.State.Get().Value + 2, };
+}
+
+export func Main(in storage: Allocator): i32
+{
+    let policy = ResourcePolicy.Active;
+    return await Run(policy: policy) catch { _ => 0, };
+}

@@ -24435,8 +24435,8 @@
       "kind": "file",
       "path": "roadmap/assessments/borrow-closeout-001/probes/shared-retain-receiver-backing-sem351.buk",
       "variant": "retained",
-      "inputSha256": "051508ce48f676649481ab87cdd97467630e673d6595c2d383742aebd804b9cc",
-      "sourceSha256": "289c9ca8881e066a2c126831ec690d112b301ad2e6894a52f98fd2e60454cd99",
+      "inputSha256": "87b7eabc137d36c1dfa9d5c998faea705c336ee85540544a7c35224254dda790",
+      "sourceSha256": "077dfbc9f64a788025b6b6abffe59f43af45bc116980b0db5949dd64e1d0a26b",
       "header": {
         "stage": null,
         "deps": [
@@ -24444,10 +24444,8 @@
         ],
         "verdict": {
           "kind": "verdict",
-          "reject": [
-            "SEM351"
-          ],
-          "accept": null,
+          "reject": null,
+          "accept": 42,
           "reason": null
         },
         "holes": [],
@@ -26734,18 +26732,20 @@
       "kind": "file",
       "path": "roadmap/assessments/borrow-core-001/probes/p17u-scratch-shared-retain-collect.buk",
       "variant": "retained",
-      "inputSha256": "16e7b9e29558019f1c11d4b303b425d86fbea9575e50155887f823eaa916139f",
-      "sourceSha256": "bb92e69e192597d067ead7ae7d024addf3af624d9eee9e16cc2df7119ca5ed99",
+      "inputSha256": "deec1e736aa4fe4bb164334b0b4722ecd44e2329a88d7f8f3e7924b0d700116d",
+      "sourceSha256": "2dc6e63c06539b1ec8f6d990016a8744d9fd2e2a525be50a22bdcba45febef65",
       "header": {
         "stage": null,
         "deps": [
           "Std.Kernel"
         ],
         "verdict": {
-          "kind": "unsupported",
-          "reject": null,
+          "kind": "verdict",
+          "reject": [
+            "SEM351"
+          ],
           "accept": null,
-          "reason": "current Production wrong code (BP-R196); the repaired verdict is a located rejection"
+          "reason": null
         },
         "holes": [],
         "knownFailure": null,
@@ -26763,18 +26763,20 @@
       "kind": "file",
       "path": "roadmap/assessments/borrow-core-001/probes/p17w-scratch-shared-retain-collect-count.buk",
       "variant": "retained",
-      "inputSha256": "4fa65baa6a00373c8d6375b94501fd27cc804389eccf2dcb0802e7f3640afcbb",
-      "sourceSha256": "c1a8cbcc78cbcb25d31c65d7ca407212772440b625981dcc6f12e471ba826a4d",
+      "inputSha256": "12f899f9a635cd8caf427a0097bd8a259826bbcfd17b993f3327cb483a3fa9d3",
+      "sourceSha256": "68c2749207b859a7b5a13f31683d9c73f999eb9083bded2518b1bdde44a4a1d3",
       "header": {
         "stage": null,
         "deps": [
           "Std.Kernel"
         ],
         "verdict": {
-          "kind": "unsupported",
-          "reject": null,
+          "kind": "verdict",
+          "reject": [
+            "SEM351"
+          ],
           "accept": null,
-          "reason": "current Production wrong code (BP-R196); the repaired verdict is a located rejection"
+          "reason": null
         },
         "holes": [],
         "knownFailure": null,
@@ -27963,6 +27965,212 @@
         "problems": []
       },
       "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~r5-replace-return-explicit-con\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "roadmap/assessments/borrow-closeout-001/probes/p17-scratch-shared-retain-collect-count-wrong-code.buk",
+      "kind": "file",
+      "path": "roadmap/assessments/borrow-closeout-001/probes/p17-scratch-shared-retain-collect-count-wrong-code.buk",
+      "variant": "retained",
+      "inputSha256": "2eb9c093bb84f4f000a446f3273be2748b2e3f904edcf874733f588e59c23357",
+      "sourceSha256": "bb0040a8c0e87ccf06a63e1eeb6db9cba0135b9f5e7fb4c8fa01b813169b6575",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": {
+          "kind": "verdict",
+          "reject": [
+            "SEM351"
+          ],
+          "accept": null,
+          "reason": null
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path roadmap/assessments/borrow-closeout-001/probes/p17-scratch-shared-retain-collect-count-wrong-code.buk -Output .buk/borrow-baseline-001/replay",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "roadmap/assessments/borrow-closeout-001/probes/p17-scratch-shared-retain-collect-wrong-code.buk",
+      "kind": "file",
+      "path": "roadmap/assessments/borrow-closeout-001/probes/p17-scratch-shared-retain-collect-wrong-code.buk",
+      "variant": "retained",
+      "inputSha256": "bad007eaaef0b09799af167e74f449037b8af5d0670eb8465b6e0b278f1437e3",
+      "sourceSha256": "9f6e191a72d8c030df23052878045aa10ac0338c0c4327d51dee79764282e4e5",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": {
+          "kind": "verdict",
+          "reject": [
+            "SEM351"
+          ],
+          "accept": null,
+          "reason": null
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path roadmap/assessments/borrow-closeout-001/probes/p17-scratch-shared-retain-collect-wrong-code.buk -Output .buk/borrow-baseline-001/replay",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-closeout/collect-scratch-claims-escape.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-closeout/collect-scratch-claims-escape.buk",
+      "variant": "retained",
+      "inputSha256": "2197a1e3346623abb6d92969283482b0ee21b1de010a0d83382b3aa66311583f",
+      "sourceSha256": "49a5f90b0a683a88145c0dd14efceaa1fbcbde9ad2f507a471652117eb6e9824",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path tests/corpus/fail/borrow-closeout/collect-scratch-claims-escape.buk -Output .buk/borrow-baseline-001/replay",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-closeout/open-element-template-scratch-escape.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-closeout/open-element-template-scratch-escape.buk",
+      "variant": "retained",
+      "inputSha256": "6db0fa5c74a670d9f064376d5297003bc19ca31fab06315d9503733b5368467c",
+      "sourceSha256": "8dce4f6ac5698b00a447153bae4889b9812dac41f4e82af56a6db99c980636c8",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path tests/corpus/fail/borrow-closeout/open-element-template-scratch-escape.buk -Output .buk/borrow-baseline-001/replay",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-closeout/shared-retain-claim-scratch-escape.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-closeout/shared-retain-claim-scratch-escape.buk",
+      "variant": "retained",
+      "inputSha256": "761188ea16e03c7e2c1b331e4bdf8ec75ace9f33dcd251fd8d65d74ce642b45c",
+      "sourceSha256": "4618acd9d7f0302109ddffb012870b3b6b46ee9473be57ac1e114b1b027e7cd4",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path tests/corpus/fail/borrow-closeout/shared-retain-claim-scratch-escape.buk -Output .buk/borrow-baseline-001/replay",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-closeout/collect-storage-claims.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-closeout/collect-storage-claims.buk",
+      "variant": "retained",
+      "inputSha256": "c21208b09789ccf377982570ab464fab74953b445dbfb1151ca0faac2381fb8c",
+      "sourceSha256": "0c5738f70e52a69683feac124ff7a1eaad8d9fc4c083d8af986f1df45a07a779",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path tests/corpus/run/borrow-closeout/collect-storage-claims.buk -Output .buk/borrow-baseline-001/replay",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-closeout/open-element-template-storage.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-closeout/open-element-template-storage.buk",
+      "variant": "retained",
+      "inputSha256": "061fc77e48594e94ab0f1d0ebd8888368b4bb6da0e148f547792f65f99f889ef",
+      "sourceSha256": "4a9959c05733b4a71689cd79097a9e5161f72d2312fe684a5f0cc8aa6465339f",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path tests/corpus/run/borrow-closeout/open-element-template-storage.buk -Output .buk/borrow-baseline-001/replay",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-closeout/shared-retain-claim-past-receiver.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-closeout/shared-retain-claim-past-receiver.buk",
+      "variant": "retained",
+      "inputSha256": "f0cf6cf9e6d175264d618c8cfd8f19e0367c4a2831116185a5d2baa3dabcb734",
+      "sourceSha256": "11526f3ce7fafedd4bf538ba6b0fb45fda79669824159ef0a9e3fdc4286adaa8",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path tests/corpus/run/borrow-closeout/shared-retain-claim-past-receiver.buk -Output .buk/borrow-baseline-001/replay",
       "route": "source",
       "execution": null
     }
@@ -68521,7 +68729,8 @@
       "censusKind": "false-rejection",
       "rowKind": "production",
       "caseRefs": [
-        "roadmap/assessments/borrow-closeout-001/probes/shared-retain-receiver-backing-sem351.buk"
+        "roadmap/assessments/borrow-closeout-001/probes/shared-retain-receiver-backing-sem351.buk",
+        "tests/corpus/run/borrow-closeout/shared-retain-claim-past-receiver.buk"
       ],
       "historicalPins": [],
       "contractArgument": {
@@ -68529,19 +68738,25 @@
         "section": "Boundary relations",
         "text": "A retained Shared claim is an owned value: its result is not backed by the receiver it was retained from, so returning it past the receiver's scope is valid."
       },
-      "unsafeTwinRefs": [],
+      "unsafeTwinRefs": [
+        {
+          "caseId": "tests/corpus/fail/borrow-closeout/shared-retain-claim-scratch-escape.buk",
+          "mechanism": "BORROW-PRECISION-001 CLOSEOUT-B",
+          "distinction": "the unsafe twin of the row repair; stays rejected",
+          "reviewed": false
+        }
+      ],
       "partition": "programme-owned",
       "owner": "BORROW-PRECISION-001 CLOSEOUT-B",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "Shared.Retain (StorageBinding BoundSharedRetain, ReceiverResult) is read as backed by its receiver although a retained claim is owned; `return source.One()` past `use source` is SEM351 from source and source-free (CLOSEOUT-TRUST probe bki201-inline, reported under BP-R183). Precision row for CLOSEOUT-B.",
-        "trigger": "BORROW-FINAL-INTEGRATION-001 (coordinator order after CLOSEOUT-TRUST 47a684c62)",
+        "reason": "Executed by CLOSEOUT-B: a retained Shared claim returned past its receiver local runs 42 natively and in an oracle build in both verification modes on FINAL-INT 6765b2112 and on CLOSEOUT-B (SEM351 on main 6560eba58): a no-view result backed by a local source keeps the backing the source carries, not a loan of its place (BorrowIssue.resultSourceBacking, v11). The scratch-backed twin stays SEM351. Evidence: roadmap/assessments/borrow-closeout-001/closeout-b-evidence.md. Earlier reason: Shared.Retain (StorageBinding BoundSharedRetain, ReceiverResult) is read as backed by its receiver although a retained claim is owned; `return source.One()` past `use source` is SEM351 from source and source-free (CLOSEOUT-TRUST probe bki201-inline, reported under BP-R183). Precision row for CLOSEOUT-B.",
+        "trigger": "BORROW-CLOSEOUT-001 CLOSEOUT-B",
         "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "owning-repair-CLOSEOUT-B",
-        "unsafe-twin"
+        "current-execution-in-ledger"
       ],
       "observations": [],
       "shrinkage": null,
@@ -69079,7 +69294,9 @@
       "rowKind": "production",
       "caseRefs": [
         "roadmap/assessments/borrow-core-001/probes/p17u-scratch-shared-retain-collect.buk",
-        "roadmap/assessments/borrow-core-001/probes/p17w-scratch-shared-retain-collect-count.buk"
+        "roadmap/assessments/borrow-core-001/probes/p17w-scratch-shared-retain-collect-count.buk",
+        "tests/corpus/run/borrow-closeout/open-element-template-storage.buk",
+        "tests/corpus/run/borrow-closeout/collect-storage-claims.buk"
       ],
       "historicalPins": [],
       "contractArgument": {
@@ -69087,18 +69304,43 @@
         "section": "Boundary relations",
         "text": "A generic template's published result backing includes the backing its item type's values carry, even when the item type (I.Item) is opaque at SemanticGeneric (BP-R196(b))."
       },
-      "unsafeTwinRefs": [],
+      "unsafeTwinRefs": [
+        {
+          "caseId": "tests/corpus/fail/borrow-closeout/open-element-template-scratch-escape.buk",
+          "mechanism": "BORROW-PRECISION-001 CLOSEOUT-B",
+          "distinction": "the unsafe twin of the row repair; stays rejected",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-closeout/collect-scratch-claims-escape.buk",
+          "mechanism": "BORROW-PRECISION-001 CLOSEOUT-B",
+          "distinction": "the unsafe twin of the row repair; stays rejected",
+          "reviewed": false
+        },
+        {
+          "caseId": "roadmap/assessments/borrow-closeout-001/probes/p17-scratch-shared-retain-collect-wrong-code.buk",
+          "mechanism": "BORROW-PRECISION-001 CLOSEOUT-B",
+          "distinction": "the unsafe twin of the row repair; stays rejected",
+          "reviewed": false
+        },
+        {
+          "caseId": "roadmap/assessments/borrow-closeout-001/probes/p17-scratch-shared-retain-collect-count-wrong-code.buk",
+          "mechanism": "BORROW-PRECISION-001 CLOSEOUT-B",
+          "distinction": "the unsafe twin of the row repair; stays rejected",
+          "reviewed": false
+        }
+      ],
       "partition": "programme-owned",
       "owner": "BORROW-PRECISION-001 CLOSEOUT-B",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "The hole is pre-existing on main (p17w); Sprint 2 makes one instance (p17u) newly reachable. The CollectIntoList/CollectStep templates see I.Item as opaque at SemanticGeneric, so their published backing omits the item's captured backing, and Production accepts the escape; under shadow-assert the Instantiated check fails closed with an internal error. p17w: main and Sprint 2 alike accept it (wrong code). p17u: main fails closed with an unrelated earlier HIR054 internal error; Sprint 2 removes that error, so p17u is accepted as wrong code through the same hole. Observed on the Sprint 2 candidate in Production, native and oracle build (exit 125, oracle violation), and fail-closed under shadow-assert (.buk/int3-probes2). Repair: generalize TEMPLATE's open-type rule (MirFacts.openTemplateType) to an opaque item's backing (BP-R196(b)), landing on FINAL-INT before the programme's final landing.",
-        "trigger": "BORROW-PRECISION-001 CLOSEOUT-B (BP-R196)",
+        "reason": "Executed by CLOSEOUT-B: BP-R196 (b): a template whose result owns elements of an open type (`List[I.Item]`, MirFacts.ownsOpenTemplateType) is inferred with values of its open types carrying what an application substitutes (MirRelationInference.inferFrom openSource), so Std.Kernel.CollectIntoList states backed_by(result, iterator, storage); a call retention of a Change source joins as backing only (CRS1, as BorrowIssue.retentionKeeps reads it). A user Collect-like template over a scratch-backed iterator was accepted wrong code with the rule off (native 42, oracle build 125) and is the located SEM351 in Production and shadow-assert; Std Collect over scratch claims is SEM351; the p17u/p17w and both p17 wrong-code probes are SEM351 in both modes; the storage twins run 42 natively and in an oracle build in both modes. Evidence: roadmap/assessments/borrow-closeout-001/closeout-b-evidence.md. Earlier reason: The hole is pre-existing on main (p17w); Sprint 2 makes one instance (p17u) newly reachable. The CollectIntoList/CollectStep templates see I.Item as opaque at SemanticGeneric, so their published backing omits the item's captured backing, and Production accepts the escape; under shadow-assert the Instantiated check fails closed with an internal error. p17w: main and Sprint 2 alike accept it (wrong code). p17u: main fails closed with an unrelated earlier HIR054 internal error; Sprint 2 removes that error, so p17u is accepted as wrong code through the same hole. Observed on the Sprint 2 candidate in Production, native and oracle build (exit 125, oracle violation), and fail-closed under shadow-assert (.buk/int3-probes2). Repair: generalize TEMPLATE's open-type rule (MirFacts.openTemplateType) to an opaque item's backing (BP-R196(b)), landing on FINAL-INT before the programme's final landing.",
+        "trigger": "BORROW-CLOSEOUT-001 CLOSEOUT-B",
         "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "owning-mechanism-adjudication"
+        "current-execution-in-ledger"
       ],
       "observations": [],
       "shrinkage": null,
@@ -69955,7 +70197,7 @@
   "provisionalAccounting": {
     "meaning": "Post-performance census counters, recomputed by the ledger test on every run (the block keeps its schema name). Counts are source rows, canonical cases and open links; they are not executed diagnoses. Every row stays open unless adjudicated, and open links may later converge through reviewed canonical reconciliation.",
     "sourceRows": 618,
-    "canonicalCases": 1081,
+    "canonicalCases": 1089,
     "applicableOpenSourceRows": 454,
     "linkedOpenObligationIds": 453,
     "nonCensusSourceRows": 164,

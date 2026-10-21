@@ -1,0 +1,15 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM358
+// CLOSEOUT-B, unsafe twin of run/borrow-closeout/take-identity-view-struct-stated: the stated transfer source
+// covers only its own parameter's fields; a field taken from another parameter lies outside the contract.
+module Main;
+func Byte(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+view struct Pair { A: Span[u8]; B: Span[u8]; }
+func Mix(take v: Pair, w: Pair): Pair [backed_by(result, v)] { return Pair { A: v.A, B: w.B }; }
+export func Main(): i32
+{
+    let x: [u8; 2] = [42; 2];
+    let p = Mix(Pair { A: x.AsSpan(), B: x.AsSpan() }, Pair { A: x.AsSpan(), B: x.AsSpan() });
+    return i32.From(Byte(p.A));
+}
