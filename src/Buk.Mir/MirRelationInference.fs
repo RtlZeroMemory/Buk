@@ -2743,7 +2743,9 @@ module internal MirRelationInference =
                     | Some historical ->
                         current
                         |> Option.map (fun facts ->
-                            facts @ (historical |> List.filter (fst >> openPart)) |> List.distinct |> List.sort)
+                            facts @ (historical |> List.filter (fst >> openPart))
+                            |> List.distinct
+                            |> List.sort)
                     | None ->
                         unnamedOpenOrigin.Value <- true
                         current
@@ -3317,9 +3319,30 @@ module internal MirRelationInference =
 
             let resolved = returned |> List.map (fun (block, value) -> atReturn block value)
 
+            // A result every return reads only as a Look or Change borrow of an input place (a
+            // view into `change self`): an open-typed value it reaches lives in that input's
+            // storage, which the caller holds, and the input's own relations (retention) state
+            // what backs it. Such a result owns no open-typed value (Once.GetOrInit's View[T]).
+            let borrowsOnlyInputPlaces =
+                resolved
+                |> List.forall (
+                    Option.exists (fun facts ->
+                        not (List.isEmpty facts)
+                        && facts
+                           |> List.forall (fun (_, (source: BoundaryPlace, origin)) ->
+                               source.Root <> ResultRoot
+                               && match origin with
+                                  | AccessOrigin(Look | Change) -> true
+                                  | AccessOrigin Take
+                                  | BackingOrigin
+                                  | TransferOrigin
+                                  | PriorPayloadOrigin -> false))
+                )
+
             // BP-R236 part 2 is decided once every return's facts are read: an open-typed value
-            // that reached them from an unnamed origin leaves the exit undescribed (P3c).
-            if openSourceTemplate && unnamedOpenOrigin.Value then
+            // that reached them from an unnamed origin leaves the exit undescribed (P3c), unless
+            // the result only borrows input places.
+            if openSourceTemplate && unnamedOpenOrigin.Value && not borrowsOnlyInputPlaces then
                 Ok ExitInference.Deferred
             elif
                 resolved |> List.forall Option.isNone
