@@ -6,7 +6,7 @@
 // retention source of `items` (both iterators, the retentions of the input united), as each application reads
 // them (was internal MIR062 at FillTwo[Resources] on d23d90e63).
 // A write to the second iterator while the span lives is rejected because the contract names it as a Look
-// source: the conservative reading the concrete function publishes, not a required rejection.
+// input (the conservative reading the concrete function publishes), not a required rejection.
 module Main;
 import Std.Kernel.{Discharge, Iterator};
 

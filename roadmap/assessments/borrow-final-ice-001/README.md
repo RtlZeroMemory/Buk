@@ -78,6 +78,15 @@ both modes, before and after the grouping it is as below):
 | fail/borrow-closeout/open-span-two-source-retention-escape | SEM351 @72:5 |
 | fail/borrow-closeout/open-span-two-source-retention-source-write | SEM202 @80:9 (conservative, as above) |
 
+After the grouping: the same focused selection, shadow-assert 3376/3390 (TRX
+`.buk/test-results/1869e541c60f4a3b8def213302a5c8b2/`) and Production 3376/3390 (TRX
+`.buk/test-results/d3a6b53056f14d17adfa3293438f0b86/`): the 13 ReplayConsumer cases above plus the new
+source-write pin, whose comment line `// source: ...` the corpus parser read as a header directive. The
+comment was reworded; the ten open-span pins then pass in both modes (shadow-assert TRX
+`.buk/test-results/780f76c19f9f4fd3b505483b53e4b546/`, Production TRX
+`.buk/test-results/29382a8acd7e4a49ab687ce017691242/`, 10/10 each). Std contract diff after the grouping:
+the same single move (GetOrInit) against d23d90e63, none against the first version of the fix.
+
 A holder struct whose two fields each retain a different source is not expressible with these MustDrop
 items: a generic `@must_drop struct Holder[T] { A: List[T]; B: List[T]; }` cannot consume its lists in its
 cleanup (`use` of a `List[T]` is SEM164 even under `requires T: MustDrop`; without it SEM095). Leaving them
