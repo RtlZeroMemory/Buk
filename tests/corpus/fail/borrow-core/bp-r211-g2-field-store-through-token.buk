@@ -1,0 +1,27 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM329 @ 12:5
+// BP-R211 unsafe pin (accepted on main ffe430cce, oracle build 127): a field store `a.B = take t` through a token derived from a storage list; a later Replace moves the
+// element out into `keep`, which outlives the scratch region. The element backing joins every write
+// through a token derived from the list (BP-R211, BP-R217), so `temp` stays in `keep`.
+module Main;
+struct Pair { A: i32; B: Box[i32]; }
+export func Main(in storage: Allocator): i32
+{
+    var keep = List[Pair].Create(1, in: storage) catch { _ => trap, };
+    scratch 256 as temp
+    {
+        var xs = List[Pair].Create(1, in: storage) catch { _ => trap, };
+        xs.AddReserved(Pair { A: 0, B: Box[i32].Create(1, in: storage) catch { _ => trap, } });
+        let t = Box[i32].Create(41, in: temp) catch { _ => trap, };
+        var h = xs.AsMutableSpan();
+        let a = match h.GetMutChecked(0) { .Some(x) => x, .None => trap, };
+        a.B = take t;
+        let b = match h.GetMutChecked(0) { .Some(x) => x, .None => trap, };
+        let n = Pair { A: 0, B: Box[i32].Create(2, in: storage) catch { _ => trap, } };
+        let tb = b.Replace(take n);
+        keep.AddReserved(take tb);
+    }
+    let s = keep.AsSpan();
+    return s[0].B.Get() + 1;
+}

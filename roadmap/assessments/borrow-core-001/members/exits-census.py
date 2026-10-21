@@ -95,7 +95,8 @@ PROOF = (
 for row in census['rows']:
     if row['id'] != 'claim/C20/place-cleanup-summary':
         continue
-    if row['mechanism']['reason'] != PROOF:
+    # A later executed adjudication (the closeout's census triage) supersedes the member proof.
+    if row['mechanism']['reason'] != PROOF and not row['mechanism']['trigger'].startswith('BORROW-CLOSEOUT'):
         row['mechanism']['reason'] = PROOF
         row['mechanism']['trigger'] = 'BORROW-CORE-001 T2.10'
         row['mechanism']['stdImpact'] = 'none'
@@ -401,10 +402,63 @@ BP_R160_ROWS = [
      'stated ExclusiveBorrow(result, a), which the caller backing recovery does not follow for a view-free '
      'owner. Repair (MirRelationInference.factsAt, stored-place reading): the recovery of a view-free owner '
      'reads every access it reaches as backing, as the direct Replace reading (replacedBacking) does, so the '
-     'contract states backed_by(result, a).'),
+      'contract states backed_by(result, a).'),
+    ('soundness/derived-token-write-backing',
+     ['tests/corpus/fail/borrow-core/bp-r211-eb3-token-write-moved-out.buk',
+      'tests/corpus/fail/borrow-core/bp-r211-eb4-helper-put-write-moved-out.buk',
+      'tests/corpus/run/borrow-core/bp-r211-eb3-token-write-moved-out-storage-valid.buk',
+      'tests/corpus/run/borrow-core/bp-r211-eb4-helper-put-write-moved-out-storage-valid.buk',
+      'tests/corpus/fail/borrow-core/bp-r211-g2-field-store-through-token.buk',
+      'tests/corpus/run/borrow-core/bp-r211-g2-field-store-through-token-storage-valid.buk',
+      'tests/corpus/fail/borrow-core/bp-r211-s1-nested-field-store-through-token.buk',
+      'tests/corpus/run/borrow-core/bp-r211-s1-nested-field-store-through-token-storage-valid.buk',
+      'tests/corpus/fail/borrow-core/bp-r211-s2-tuple-element-store-through-token.buk',
+      'tests/corpus/run/borrow-core/bp-r211-s2-tuple-element-store-through-token-storage-valid.buk',
+      'tests/corpus/fail/borrow-core/bp-r211-s3-inline-array-element-store-through-token.buk',
+      'tests/corpus/run/borrow-core/bp-r211-s3-inline-array-element-store-through-token-storage-valid.buk',
+      'tests/corpus/fail/borrow-core/bp-r211-s5-split-span-replace.buk',
+      'tests/corpus/run/borrow-core/bp-r211-s5-split-span-replace-storage-valid.buk',
+      'tests/corpus/fail/borrow-core/bp-r211-s6-helper-look-field-store.buk',
+      'tests/corpus/run/borrow-core/bp-r211-s6-helper-look-field-store-storage-valid.buk',
+      'tests/corpus/fail/borrow-core/bp-r211-s6b-helper-change-field-store.buk',
+      'tests/corpus/run/borrow-core/bp-r211-s6b-helper-change-field-store-storage-valid.buk',
+      'tests/corpus/fail/borrow-core/bp-r211-s6c-helper-nested-field-store.buk',
+      'tests/corpus/run/borrow-core/bp-r211-s6c-helper-nested-field-store-storage-valid.buk',
+      'tests/corpus/fail/borrow-core/bp-r211-s6d-helper-span-field-store.buk',
+      'tests/corpus/run/borrow-core/bp-r211-s6d-helper-span-field-store-storage-valid.buk',
+      'tests/corpus/fail/borrow-core/bp-r211-s7-closure-field-store.buk',
+      'tests/corpus/run/borrow-core/bp-r211-s7-closure-field-store-storage-valid.buk',
+      'tests/borrow-matrix/g10b/sf-token-write-moved-out-escape',
+      'tests/borrow-matrix/g10b/sf-token-write-moved-out-valid',
+      'tests/borrow-matrix/g10b/sf-token-field-store-escape',
+      'tests/borrow-matrix/g10b/sf-token-field-store-valid'],
+     'BP-R211 (EXITS-W6, BP-R185 design) and BP-R217 (EXITS-W7): a temp value written into a storage list element through a '
+     'token derived from it (an own-body Replace, a field, nested-field, tuple-element or inline-array-element store, a helper '
+     'given the MutView by Look or Change or the MutableSpan, a closure capturing the token) and moved out by a later Replace '
+     'into a list that outlives the scratch region was accepted on main ffe430cce (native 42, oracle build 127; the split-span '
+     'form was internal MIR061 there).',
+     "The element backing of a container joins every value written into it, through the container or through any "
+     "token or span derived from it, and every other input of a call or closure that receives such a token; an "
+     "unresolvable token joins (BP-R185 rule 2, BP-R211, BP-R217).",
+     'The allocation-backing recovery of a moved-out element followed the container load into its reaching '
+     'definitions and call retentions only; a write through a derived token is no store of the container local. '
+     'Repair (BorrowRecovery.recoverDerivedWrites, from recoverLoadedLocal): the backing recovery of a local joins, once '
+     'per local on the whole carrier (BP-R225: finite by construction), the incoming value of each payload write and of '
+     'each store of any field path through a local that may hold a token, and the other inputs of each call (read by its '
+     'form, resolved or not) or closure given a token; only a direct token whose element storage resolves to another '
+     'place is excluded.'),
 ]
 for row_id, refs, history, contract, reason in BP_R160_ROWS:
     if row_id in existing:
+        # The BP-R211 row, refined after it was added (BP-R217: more pins, a wider repair), keeps its
+        # record in step with this table.
+        for row in census['rows']:
+            if row['id'] == row_id == 'soundness/derived-token-write-backing' and (row['caseRefs'], row['mechanism']['reason']) != (refs, reason):
+                row['caseRefs'] = refs
+                row['sourceRecord']['historicalDescription'] = history
+                row['contractArgument']['text'] = contract
+                row['mechanism']['reason'] = reason
+                report.append('refreshed row ' + row_id)
         continue
     census['rows'].append({
         'id': row_id,
@@ -450,18 +504,26 @@ for row_id, refs, history, contract, reason in BP_R160_ROWS:
 known_cases = {case['id'] for case in census['cases']}
 new_case_paths = sorted(({ref for _, _, refs in T212B_ROWS for ref in refs} | {MIR062_PROBE} | set(GENERIC_REPLACE_CASES)
                          | {ref for _, refs, _, _, _ in BP_R160_ROWS for ref in refs}) - known_cases)
-if new_case_paths:
+# Existing file cases this branch edited (BP-R211: re-located headers) are re-projected too.
+edited_case_paths = sorted(case['path'] for case in census['cases']
+                           if case.get('kind') == 'file' and case.get('path') in changed)
+if new_case_paths or edited_case_paths:
     import os
     os.makedirs('.buk/exits-census', exist_ok=True)
     with open('.buk/exits-census/census-paths.json', 'w', encoding='utf-8') as handle:
-        json.dump(new_case_paths, handle)
+        json.dump(new_case_paths + edited_case_paths, handle)
     subprocess.run(['pwsh', '-NoProfile', '-Command',
-                    'pwsh ./tools/borrow-matrix.ps1 census -Path ' + new_case_paths[0]
+                    'pwsh ./tools/borrow-matrix.ps1 census -Path ' + (new_case_paths + edited_case_paths)[0]
                     + ' -CensusPaths .buk/exits-census/census-paths.json'
                     + ' -Output .buk/exits-census/census-projection.json'],
                    check=True, capture_output=True)
     with open('.buk/exits-census/census-projection.json', encoding='utf-8-sig') as handle:
         projected = {case['id']: case for case in json.load(handle)['cases']}
+    for case in census['cases']:
+        fresh = projected.get(case['id']) if case.get('path') in edited_case_paths else None
+        if fresh and (case['inputSha256'], case['sourceSha256'], case['header']) != (fresh['inputSha256'], fresh['sourceSha256'], fresh['header']):
+            case['inputSha256'], case['sourceSha256'], case['header'] = fresh['inputSha256'], fresh['sourceSha256'], fresh['header']
+            report.append('re-pinned case ' + case['id'])
     for path in new_case_paths:
         fresh = projected[path]
         census['cases'].append({

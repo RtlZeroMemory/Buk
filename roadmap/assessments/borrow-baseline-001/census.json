@@ -167,7 +167,7 @@
     },
     {
       "path": "tests/Buk.Tests/BorrowRelationNativeTests.fs",
-      "sha256": "ce6c1754cd0ed12564447d05d91570c3021ea2c74e44940de35570d0ea1cee60"
+      "sha256": "a9b1e9d4fd34b81e4cadb1467af45bbac208f421fb2825e2309a1201a3b5d1d7"
     },
     {
       "path": "tests/Buk.Tests/GeneratedNameTests.fs",
@@ -3182,8 +3182,8 @@
       "kind": "test-method",
       "path": "tests/Buk.Tests/BorrowRelationNativeTests.fs",
       "variant": "concrete view exchange returns old backing separately from incoming retention (mutateOld=false)",
-      "inputSha256": "ce6c1754cd0ed12564447d05d91570c3021ea2c74e44940de35570d0ea1cee60",
-      "sourceSha256": "ce6c1754cd0ed12564447d05d91570c3021ea2c74e44940de35570d0ea1cee60",
+      "inputSha256": "a9b1e9d4fd34b81e4cadb1467af45bbac208f421fb2825e2309a1201a3b5d1d7",
+      "sourceSha256": "a9b1e9d4fd34b81e4cadb1467af45bbac208f421fb2825e2309a1201a3b5d1d7",
       "header": null,
       "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~BorrowRelationNativeTests.concrete view exchange returns old backing separately from incoming retention\"",
       "route": "native",
@@ -8985,8 +8985,8 @@
       "kind": "file",
       "path": "tests/corpus/fail/memory-safety/scratch-claim-container-token-aggregate-nested-token.buk",
       "variant": "retained",
-      "inputSha256": "12db7d12d8285be6c92b7b2585a6928a5b780096a6e285262cc2e22b38068718",
-      "sourceSha256": "abfc3afc6fcb59a16b77b67011b785b539ae0713e045484d16df2efa4b038a54",
+      "inputSha256": "79e930a886a59e9edfecb2f28f1ddc4d9d63cb13801323d2638d72471db71e66",
+      "sourceSha256": "fb0d7269f2fd2ac261f712fd12b06585b602d6fd4ce0a0b413ab1225763b9aa4",
       "header": {
         "stage": null,
         "deps": [
@@ -9009,8 +9009,8 @@
       "kind": "file",
       "path": "tests/corpus/fail/memory-safety/scratch-claim-container-token-aggregate-nested-token-outer.buk",
       "variant": "retained",
-      "inputSha256": "70fea153ee0145963c111b3f6694c844081ab8251193ea8a3e0cc8231a996e2d",
-      "sourceSha256": "83e5e25efbf508dfe1ef4952998082fecc058603f3a7bf4b829c65e4c72edbe0",
+      "inputSha256": "01ad4abf9b8c78e10ef082107bd185cf3a5a508f15c6805ba8f2c80fed5f0a6b",
+      "sourceSha256": "12656ff1e0b68c460463ac7fafaf27e03c5d7d72a1cd25ddc113fbd252be418a",
       "header": {
         "stage": null,
         "deps": [
@@ -9033,8 +9033,8 @@
       "kind": "file",
       "path": "tests/corpus/fail/memory-safety/scratch-claim-container-token-nested-token-referent.buk",
       "variant": "retained",
-      "inputSha256": "d2e48b4bb2c2e8fa8178f9a97a44b5657627fa6a7e2a9365ff68cf9458c7f953",
-      "sourceSha256": "7e0596a26ab82ba89201d5837d7ab447b9a776b7baf26b02c598a13ba3998ee4",
+      "inputSha256": "ca0d58804c17ff81e5969690125a7b08d0af8a461e836e1f7e8c66fc24d7fa38",
+      "sourceSha256": "358753653e355ed34db5bc9773ee4fbd82b3d6da65c24703c67f7379b5dfafb7",
       "header": {
         "stage": null,
         "deps": [
@@ -9057,8 +9057,8 @@
       "kind": "file",
       "path": "tests/corpus/fail/memory-safety/scratch-claim-container-token-nested-token-referent-outer.buk",
       "variant": "retained",
-      "inputSha256": "4a9e308249ea322f2bfc8b1324b5626e0e947754556e1e7426d55b8a264ece00",
-      "sourceSha256": "bcd83da50ffb98447a69df21177afeee3fb03fe76c71fde4b04d1edae6cbcb3f",
+      "inputSha256": "f5f6ccfb38643841400944171e389f7535a19933c0b086448fb1c0e0118a5a0a",
+      "sourceSha256": "148d193ee7ce4151cb447197ba473767f277ed95d26be97ee041487eb439c6dd",
       "header": {
         "stage": null,
         "deps": [
@@ -29262,6 +29262,702 @@
         "problems": []
       },
       "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~fr1-stated-result-and-failure-\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/borrow-matrix/g10b/sf-token-write-moved-out-escape",
+      "kind": "source-path",
+      "path": "tests/borrow-matrix/g10b/sf-token-write-moved-out-escape",
+      "variant": "retained",
+      "inputSha256": "ccaa4595a7d4b66de91a0457bf0f03c9b0790da17583506d51163a92bff6616c",
+      "sourceSha256": "c589dfc5c3ba510c937e8eb3adf4209c88e92f93027b191e0dd0e7f31f230c4f",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": {
+          "kind": "verdict",
+          "reject": [
+            "SEM329"
+          ],
+          "accept": null,
+          "reason": null
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 run -Path tests/borrow-matrix/g10b/sf-token-write-moved-out-escape",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/borrow-matrix/g10b/sf-token-write-moved-out-valid",
+      "kind": "source-path",
+      "path": "tests/borrow-matrix/g10b/sf-token-write-moved-out-valid",
+      "variant": "retained",
+      "inputSha256": "6372e6cecc14188e96695ade383b6b896c47ae25aa90d0a106893c0201af507d",
+      "sourceSha256": "cf75748f081b6f09336a4e71dd66d54bb4b955a0ce3f8c72305d146e2ce34b4e",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": {
+          "kind": "verdict",
+          "reject": null,
+          "accept": 42,
+          "reason": null
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 run -Path tests/borrow-matrix/g10b/sf-token-write-moved-out-valid",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-core/bp-r211-eb3-token-write-moved-out.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-core/bp-r211-eb3-token-write-moved-out.buk",
+      "variant": "retained",
+      "inputSha256": "4102d43da0f5e0a1099aac725b7793490e325514bf636ff7e0f5f5800c9268a6",
+      "sourceSha256": "0845aef1d433d48979b968658aae88cab20314cd25cb299456c7fe8012e8d0c1",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r211-eb3-token-write-moved-\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-core/bp-r211-eb4-helper-put-write-moved-out.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-core/bp-r211-eb4-helper-put-write-moved-out.buk",
+      "variant": "retained",
+      "inputSha256": "90f5cd1d20d8e87df9072c9ced236d93f127351a986e5e0cf361a9dab7e192d2",
+      "sourceSha256": "71ae545ec9be78cf559db4d9322a8f844b10c37a2d506af2374826744539b592",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r211-eb4-helper-put-write-m\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-core/bp-r211-eb3-token-write-moved-out-storage-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-core/bp-r211-eb3-token-write-moved-out-storage-valid.buk",
+      "variant": "retained",
+      "inputSha256": "f0c60201296fdd6f2c93d46ca88174e5f47233439e0b3b35285eb9bab761147a",
+      "sourceSha256": "33fd5ca6fc59e452c922ad7d371c00aa6af8b977e377e82ce305ce5aaf635a1b",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r211-eb3-token-write-moved-\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-core/bp-r211-eb4-helper-put-write-moved-out-storage-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-core/bp-r211-eb4-helper-put-write-moved-out-storage-valid.buk",
+      "variant": "retained",
+      "inputSha256": "366461fa96857eb24db99eaf4134aa9f6ab343bce4ee3652850ee638a6e7a139",
+      "sourceSha256": "ad60df726ce4bb9ed9a7898dd48451ad538c1b7e489a46cc82ae428d922e7553",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r211-eb4-helper-put-write-m\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/borrow-matrix/g10b/sf-token-field-store-escape",
+      "kind": "source-path",
+      "path": "tests/borrow-matrix/g10b/sf-token-field-store-escape",
+      "variant": "retained",
+      "inputSha256": "66dbee1990bc8ae1d4147559ea3df04f894a4a2ebdc3f77df03d6247d7a893cd",
+      "sourceSha256": "e8fc8496ae467ea11f437fe772295b8cbbb3c08dc70cc05009fdb6348e73d672",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": {
+          "kind": "verdict",
+          "reject": [
+            "SEM329"
+          ],
+          "accept": null,
+          "reason": null
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 run -Path tests/borrow-matrix/g10b/sf-token-field-store-escape",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/borrow-matrix/g10b/sf-token-field-store-valid",
+      "kind": "source-path",
+      "path": "tests/borrow-matrix/g10b/sf-token-field-store-valid",
+      "variant": "retained",
+      "inputSha256": "b969799cea7881815f323ecb0285fede3067ffd8f3ba466a49c1aec5ce175f0e",
+      "sourceSha256": "9726ceaaecff51d0560ed8279fd857df466bf12f9682f7f8152acfbe7b7f66b2",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": {
+          "kind": "verdict",
+          "reject": null,
+          "accept": 42,
+          "reason": null
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 run -Path tests/borrow-matrix/g10b/sf-token-field-store-valid",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-core/bp-r211-g2-field-store-through-token.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-core/bp-r211-g2-field-store-through-token.buk",
+      "variant": "retained",
+      "inputSha256": "b0521a63468b54f3f649f2032eaf46304a4987fe290bb66d64fe112798574565",
+      "sourceSha256": "fbfadd7f170d92bb4b93a8dbf8b4730b1beeca3158427a07a447cf5f191f5718",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r211-g2-field-store-through\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-core/bp-r211-s1-nested-field-store-through-token.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-core/bp-r211-s1-nested-field-store-through-token.buk",
+      "variant": "retained",
+      "inputSha256": "a565af2706690eab8c59b7e49dfdb69cb57f3d1f6180843f3ebefab3e058d8b7",
+      "sourceSha256": "367fd8deb1c8bc6c8e346341c6c3e11c1a4032665a518fd58dbe06e227778b2a",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r211-s1-nested-field-store-\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-core/bp-r211-s2-tuple-element-store-through-token.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-core/bp-r211-s2-tuple-element-store-through-token.buk",
+      "variant": "retained",
+      "inputSha256": "2a0ae974e88e57aa9a1119d2c84bc7225b7ce891f9dfcdc463847bb613fbc83b",
+      "sourceSha256": "d44d7ae7985117183138fd06f1bdf5e466abd01919d158548d4717f706d0d148",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r211-s2-tuple-element-store\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-core/bp-r211-s3-inline-array-element-store-through-token.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-core/bp-r211-s3-inline-array-element-store-through-token.buk",
+      "variant": "retained",
+      "inputSha256": "06c742a535b815ce45dd5b5e7dca84fd45955478c9fa34d8bf8003498aacf7c9",
+      "sourceSha256": "63247146445d988b99542a89a20265d88972b69fbfca7590a71d226a3b095946",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r211-s3-inline-array-elemen\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-core/bp-r211-s5-split-span-replace.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-core/bp-r211-s5-split-span-replace.buk",
+      "variant": "retained",
+      "inputSha256": "e4065863ea32650e76f4337bd3fa07e7cd006771b864a45b7568c87958092201",
+      "sourceSha256": "7be21b1152a1a750260aac7c2aea862c9434a5aee0228ed16b72c8d9507f78e3",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r211-s5-split-span-replace\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-core/bp-r211-s6-helper-look-field-store.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-core/bp-r211-s6-helper-look-field-store.buk",
+      "variant": "retained",
+      "inputSha256": "9560e45d9f307cfe3d61d603d55d186c200befb58ba38ca70514ab5b78be6605",
+      "sourceSha256": "4c1fc054a9a5fa4c7684a5b7ef418ebfee4512117f7c8c19b988b26a987ece21",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r211-s6-helper-look-field-s\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-core/bp-r211-s6b-helper-change-field-store.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-core/bp-r211-s6b-helper-change-field-store.buk",
+      "variant": "retained",
+      "inputSha256": "15beb5c0cacd2b48d8d32a0b026f970831c71ae7d9faa30f8239fa3ccf2beebb",
+      "sourceSha256": "7920de5fd78502ea2642b6b0bf555f2ead0718a4a90f9cbdd3116ac51d66e576",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r211-s6b-helper-change-fiel\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-core/bp-r211-s6c-helper-nested-field-store.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-core/bp-r211-s6c-helper-nested-field-store.buk",
+      "variant": "retained",
+      "inputSha256": "d3176489a0c224362a6391a5285c75f7b19f013fd420a4277bec1dcd08a186b6",
+      "sourceSha256": "8b3f8f3f6980d53ed90069f12ebc49032b626e7f3c9273d538d54c9cb19323aa",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r211-s6c-helper-nested-fiel\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-core/bp-r211-s6d-helper-span-field-store.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-core/bp-r211-s6d-helper-span-field-store.buk",
+      "variant": "retained",
+      "inputSha256": "51a8b37961c42fa5c81ed31dcd5270ebbe786ed9faa401fc7ee6a53b19b231ef",
+      "sourceSha256": "2bbebe71ed82805af178b020e2bcf7b966343110831c82647ad2f795051f8b59",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r211-s6d-helper-span-field-\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-core/bp-r211-s7-closure-field-store.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-core/bp-r211-s7-closure-field-store.buk",
+      "variant": "retained",
+      "inputSha256": "3e34ac46cb404688b143dcd462579ba4ee7a9e2ceee3b3486fcbb809e393e3a0",
+      "sourceSha256": "99165b9a03b53f9f5908d9027118705b18731549124b0a7bf9619e6e6a846e5b",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r211-s7-closure-field-store\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-core/bp-r211-g2-field-store-through-token-storage-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-core/bp-r211-g2-field-store-through-token-storage-valid.buk",
+      "variant": "retained",
+      "inputSha256": "250fc2a2a40b2a46c9cc3c20add6abee18c33be0ffd516b1918d318af5b629bd",
+      "sourceSha256": "cd5b41a10994e92b814e4be4d27e4499b9012e0d09b750c1442c1423a05df14c",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r211-g2-field-store-through\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-core/bp-r211-s1-nested-field-store-through-token-storage-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-core/bp-r211-s1-nested-field-store-through-token-storage-valid.buk",
+      "variant": "retained",
+      "inputSha256": "563645c2638d6df1584588fbd4e27f32c513982dd3338a1d859cc629adfa3640",
+      "sourceSha256": "a08fc9c92d324f43f7128dc49b731cbbc721f0a4a5f6b7087f761c13eb9ae80e",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r211-s1-nested-field-store-\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-core/bp-r211-s2-tuple-element-store-through-token-storage-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-core/bp-r211-s2-tuple-element-store-through-token-storage-valid.buk",
+      "variant": "retained",
+      "inputSha256": "6093cc3bb65d1a40555949f34bf149e531a27aaf248d5cdd232118f8c73c90ca",
+      "sourceSha256": "8c70b6221226ef5d313e0dcb1ae7cf79abf46e12a8efb962d20b4814db078a06",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r211-s2-tuple-element-store\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-core/bp-r211-s3-inline-array-element-store-through-token-storage-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-core/bp-r211-s3-inline-array-element-store-through-token-storage-valid.buk",
+      "variant": "retained",
+      "inputSha256": "cce085c54a99af92c709c599b21f327d8218d61a4a7c5cdf465fb63f2b31a54e",
+      "sourceSha256": "163d55cbb0411f3523f50daccb3bbe372ac00b9eea73aa5cc9849e0d5eec43f4",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r211-s3-inline-array-elemen\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-core/bp-r211-s5-split-span-replace-storage-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-core/bp-r211-s5-split-span-replace-storage-valid.buk",
+      "variant": "retained",
+      "inputSha256": "2ac0a5aedb079befd52c10d47b30ec9b494abd5905b29ed5743b02b4dc2e6403",
+      "sourceSha256": "cf5fc6d9ec059160832615fc388102f6eaf8e139755a970f615560972249f86b",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r211-s5-split-span-replace-\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-core/bp-r211-s6-helper-look-field-store-storage-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-core/bp-r211-s6-helper-look-field-store-storage-valid.buk",
+      "variant": "retained",
+      "inputSha256": "080de4cf6248b416bea38ad14eaef15a76b82afcb1f415ab8f3da410d39a49b3",
+      "sourceSha256": "a3d66457856f073138997750bce44eccf2f37141cfd44543955bb7794a64c8f3",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r211-s6-helper-look-field-s\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-core/bp-r211-s6b-helper-change-field-store-storage-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-core/bp-r211-s6b-helper-change-field-store-storage-valid.buk",
+      "variant": "retained",
+      "inputSha256": "651eaca76382cf18d3cc733b7ef1f1fa4c13e3256bbddbe58b0e7c1d94979612",
+      "sourceSha256": "0be9f14ee8097bf10a23673ab9868544350e0d31f61f32912434d27eabd9934e",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r211-s6b-helper-change-fiel\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-core/bp-r211-s6c-helper-nested-field-store-storage-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-core/bp-r211-s6c-helper-nested-field-store-storage-valid.buk",
+      "variant": "retained",
+      "inputSha256": "e53b2db63667eea54a0a8485fa6e706e9e1584feb27c9bf6b353cd745b85f2f0",
+      "sourceSha256": "cf0b9c1ccc293d743d18620edeb6b795bdd2b06b653ae20d604b3fc4b50ced1f",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r211-s6c-helper-nested-fiel\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-core/bp-r211-s6d-helper-span-field-store-storage-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-core/bp-r211-s6d-helper-span-field-store-storage-valid.buk",
+      "variant": "retained",
+      "inputSha256": "8f8dea263b9b38877645e772e8244475595959fac107ea065276a9ac3c7dd30d",
+      "sourceSha256": "40f0ade4aecf548a3a99970c38a45dc5e5c4f847144141bdb05d3b77a88344d4",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r211-s6d-helper-span-field-\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-core/bp-r211-s7-closure-field-store-storage-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-core/bp-r211-s7-closure-field-store-storage-valid.buk",
+      "variant": "retained",
+      "inputSha256": "01fef6f2bff4b10098df0ea79a354316b4faabbb214fbee244f8ccf329af05a0",
+      "sourceSha256": "e5d06b56802ad362830fb86e842a19b6e74bd1ca144033720557a3632ea283ca",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r211-s7-closure-field-store\"",
       "route": "source",
       "execution": null
     }
@@ -71278,6 +71974,88 @@
         "reviewEvidence": null
       },
       "historicalObservations": []
+    },
+    {
+      "id": "soundness/derived-token-write-backing",
+      "sourceKey": "soundness/derived-token-write-backing",
+      "sourceRecord": {
+        "sourceKey": "soundness/derived-token-write-backing",
+        "sourcePath": "roadmap/assessments/borrow-core-001/members/exits.md",
+        "historicalDescription": "BP-R211 (EXITS-W6, BP-R185 design) and BP-R217 (EXITS-W7): a temp value written into a storage list element through a token derived from it (an own-body Replace, a field, nested-field, tuple-element or inline-array-element store, a helper given the MutView by Look or Change or the MutableSpan, a closure capturing the token) and moved out by a later Replace into a list that outlives the scratch region was accepted on main ffe430cce (native 42, oracle build 127; the split-span form was internal MIR061 there).",
+        "historicalTree": null,
+        "historicalDiagnosticIds": []
+      },
+      "censusKind": "soundness",
+      "rowKind": "production",
+      "caseRefs": [
+        "tests/corpus/fail/borrow-core/bp-r211-eb3-token-write-moved-out.buk",
+        "tests/corpus/fail/borrow-core/bp-r211-eb4-helper-put-write-moved-out.buk",
+        "tests/corpus/run/borrow-core/bp-r211-eb3-token-write-moved-out-storage-valid.buk",
+        "tests/corpus/run/borrow-core/bp-r211-eb4-helper-put-write-moved-out-storage-valid.buk",
+        "tests/corpus/fail/borrow-core/bp-r211-g2-field-store-through-token.buk",
+        "tests/corpus/run/borrow-core/bp-r211-g2-field-store-through-token-storage-valid.buk",
+        "tests/corpus/fail/borrow-core/bp-r211-s1-nested-field-store-through-token.buk",
+        "tests/corpus/run/borrow-core/bp-r211-s1-nested-field-store-through-token-storage-valid.buk",
+        "tests/corpus/fail/borrow-core/bp-r211-s2-tuple-element-store-through-token.buk",
+        "tests/corpus/run/borrow-core/bp-r211-s2-tuple-element-store-through-token-storage-valid.buk",
+        "tests/corpus/fail/borrow-core/bp-r211-s3-inline-array-element-store-through-token.buk",
+        "tests/corpus/run/borrow-core/bp-r211-s3-inline-array-element-store-through-token-storage-valid.buk",
+        "tests/corpus/fail/borrow-core/bp-r211-s5-split-span-replace.buk",
+        "tests/corpus/run/borrow-core/bp-r211-s5-split-span-replace-storage-valid.buk",
+        "tests/corpus/fail/borrow-core/bp-r211-s6-helper-look-field-store.buk",
+        "tests/corpus/run/borrow-core/bp-r211-s6-helper-look-field-store-storage-valid.buk",
+        "tests/corpus/fail/borrow-core/bp-r211-s6b-helper-change-field-store.buk",
+        "tests/corpus/run/borrow-core/bp-r211-s6b-helper-change-field-store-storage-valid.buk",
+        "tests/corpus/fail/borrow-core/bp-r211-s6c-helper-nested-field-store.buk",
+        "tests/corpus/run/borrow-core/bp-r211-s6c-helper-nested-field-store-storage-valid.buk",
+        "tests/corpus/fail/borrow-core/bp-r211-s6d-helper-span-field-store.buk",
+        "tests/corpus/run/borrow-core/bp-r211-s6d-helper-span-field-store-storage-valid.buk",
+        "tests/corpus/fail/borrow-core/bp-r211-s7-closure-field-store.buk",
+        "tests/corpus/run/borrow-core/bp-r211-s7-closure-field-store-storage-valid.buk",
+        "tests/borrow-matrix/g10b/sf-token-write-moved-out-escape",
+        "tests/borrow-matrix/g10b/sf-token-write-moved-out-valid",
+        "tests/borrow-matrix/g10b/sf-token-field-store-escape",
+        "tests/borrow-matrix/g10b/sf-token-field-store-valid"
+      ],
+      "historicalPins": [],
+      "contractArgument": {
+        "path": "language/borrowing.md",
+        "section": "Boundary relations",
+        "text": "The element backing of a container joins every value written into it, through the container or through any token or span derived from it, and every other input of a call or closure that receives such a token; an unresolvable token joins (BP-R185 rule 2, BP-R211, BP-R217)."
+      },
+      "unsafeTwinRefs": [],
+      "partition": "programme-owned",
+      "owner": "BORROW-CORE-001 EXITS",
+      "mechanism": {
+        "verdict": "REPAIR",
+        "reason": "The allocation-backing recovery of a moved-out element followed the container load into its reaching definitions and call retentions only; a write through a derived token is no store of the container local. Repair (BorrowRecovery.recoverDerivedWrites, from recoverLoadedLocal): the backing recovery of a local joins, once per local on the whole carrier (BP-R225: finite by construction), the incoming value of each payload write and of each store of any field path through a local that may hold a token, and the other inputs of each call (read by its form, resolved or not) or closure given a token; only a direct token whose element storage resolves to another place is excluded.",
+        "trigger": "BORROW-CORE-001 EXITS (BP-R160)",
+        "stdImpact": "none"
+      },
+      "status": "open",
+      "openGaps": [
+        "integration-executed-observation"
+      ],
+      "observations": [],
+      "shrinkage": null,
+      "sourceInspection": {
+        "tree": null,
+        "kind": "source-inspection",
+        "actualExecution": null,
+        "baseCommit": "ffe430cce",
+        "sourceChanges": true,
+        "baseTree": "a320b5da2407798f4da5297887837e041e3af476"
+      },
+      "applicability": {
+        "state": "pending",
+        "candidateKind": "soundness",
+        "censusRefs": [
+          "soundness/derived-token-write-backing"
+        ],
+        "reason": "Member record row (BP-R160), open until the integration observes it.",
+        "reviewEvidence": null
+      },
+      "historicalObservations": []
     }
   ],
   "evidenceAnchors": [
@@ -71980,10 +72758,10 @@
   "baselineCommit": "687f1f3037a2a1b83632aedea38258c6294467be",
   "provisionalAccounting": {
     "meaning": "Post-performance census counters, recomputed by the ledger test on every run (the block keeps its schema name). Counts are source rows, canonical cases and open links; they are not executed diagnoses. Every row stays open unless adjudicated, and open links may later converge through reviewed canonical reconciliation.",
-    "sourceRows": 622,
-    "canonicalCases": 1133,
-    "applicableOpenSourceRows": 458,
-    "linkedOpenObligationIds": 457,
+    "sourceRows": 623,
+    "canonicalCases": 1161,
+    "applicableOpenSourceRows": 459,
+    "linkedOpenObligationIds": 458,
     "nonCensusSourceRows": 164,
     "candidateSourceRowsByKind": {
       "control": 28,
@@ -71992,11 +72770,11 @@
       "false-rejection": 131,
       "historical": 164,
       "internal-error": 87,
-      "soundness": 59,
+      "soundness": 60,
       "unclassified": 109
     },
     "partitionCounts": {
-      "programme-owned": 189,
+      "programme-owned": 190,
       "residual": 6,
       "shrinkage": 0,
       "unassigned": 427

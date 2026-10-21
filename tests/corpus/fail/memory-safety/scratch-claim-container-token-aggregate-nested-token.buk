@@ -1,6 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM351 @ 18:85
+// expect-error: SEM351 @ 18:62
 // Soundness integration (BP-R92), z1: the taken aggregate Agg holds a token A whose referent VW
 // holds tokens B (the outer array) and D (a holder whose Box lives in scratch region 'temp'); Mv
 // replaces the holder out of g.A.D and stores it through g.A.B. origin/main 62e65c837 and the
