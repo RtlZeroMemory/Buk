@@ -1180,7 +1180,7 @@ module internal BorrowExports =
                     recovery.Problem
                     (BorrowRecoveryFacts.violation
                         recovery
-                        (ReturnOutsideStatedRelation missingBacking)
+                        (FailOutsideStatedRelation missingBacking)
                         (Some(block.Id, block.Instructions.Length)))
                     "MIR062 a fail exit lies outside its function's stated failure relation"
 
