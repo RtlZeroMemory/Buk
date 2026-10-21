@@ -183,7 +183,9 @@ def adjudicate(key, reason, twins, mechanism, pins=()):
             row['caseRefs'].append(pin)
             report.append('pin ' + row['id'] + ' ' + pin)
     add_twins(row, twins, mechanism)
-    if 'BORROW-PRECISION-001 PLACES' in row['mechanism']['reason']:
+    # A row the integration re-adjudicated after this member's run (BP-R133 re-owned the BP-R53 loop
+    # pair to PLACES with gap owning-repair-PLACES) keeps the integration's mechanism.
+    if 'BORROW-PRECISION-001 PLACES' in row['mechanism']['reason'] or 're-owned to PLACES' in row['mechanism']['reason']:
         return
     earlier = row['mechanism']['reason'].split(' Earlier reason: ')[-1]
     row['mechanism'] = {
@@ -477,4 +479,5 @@ for partition in accounting['partitionCounts']:
 
 with open(CENSUS, 'w', encoding='utf-8', newline='\n') as handle:
     json.dump(census, handle, indent=2, ensure_ascii=False)
+    handle.write('\n')
 print('\n'.join(report))

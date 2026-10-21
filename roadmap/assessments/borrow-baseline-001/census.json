@@ -70628,13 +70628,13 @@
       "owner": "BORROW-PRECISION-001 PLACES (FIELD-STORE-LOAN-001)",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "Repaired by FIELD-STORE-LOAN-001 (BORROW-PRECISION-001 PLACES): a field store into a local holder is no longer an escape (BorrowForwarding.rejectEscapingStores); its loans live on the holder's field place (BorrowIssue.collectLoans), so the read-first loop runs 89 (5 + 42 + 42) natively and under the oracle; pinned by tests/Buk.Tests/BorrowBaselineLedgerTests.fs#BP-R22 census probes retain today's internal error and false rejections. Earlier reason: A loop view stored in a local struct field (h.S = list.AsSpan()) and later passed through Pass(h.S) is rejected SEM351 \"escapes into storage\" at the store although the value never leaves Main.",
-        "trigger": "BORROW-PRECISION-001 (Sprint 4, member PLACES; record roadmap/assessments/borrow-precision-001/members/places.md)",
+        "reason": "Same class as the BP-R115 x-field cell (rejectEscapingStores before the solve); re-owned to PLACES (FIELD-STORE-LOAN-001) by BP-R133. Flipped pins: none. Record: roadmap/assessments/borrow-precision-001/members/residuals.md. Earlier reason: A loop view stored in a local struct field (h.S = list.AsSpan()) and later passed through Pass(h.S) is rejected SEM351 \"escapes into storage\" at the store although the value never leaves Main.",
+        "trigger": "BORROW-PRECISION-001 RESIDUALS (Sprint 4), decision CRS1",
         "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "current-execution-in-ledger"
+        "owning-repair-PLACES"
       ],
       "observations": [],
       "shrinkage": null,
