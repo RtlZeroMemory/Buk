@@ -1,0 +1,92 @@
+# BORROW-FINAL-ICE-001: the two reviewer internal errors (BP-R257)
+
+Writer FINAL-ICE, branch `slice/borrow-final-ice-001`, created at FINAL-INT `d23d90e63`. Source: reviewer
+rev-closeout-b-2 r4 (`sprint4-precision/reviews/rev-closeout-b-r4.md`) P3-1 and P3-2. Rulings: BP-R257,
+BP-R257e, BP-R257f, BP-R249 (fresh `BUK_CACHE_DIR` per compiler build), BP-R233 (rerun earlier probe sets).
+
+Every probe ran one at a time (`timeout 120` per compile, `tools/machine.ps1 -Class light`) with
+`bukc build --locked`, natively and, when accepted, in a `BUK_RUNTIME_ORACLE=poison-quarantine-v1` build.
+"Main" is landed main `6560eba58` (`F:/Buk-worktrees/cb3-bisect`, its own verified build and grants).
+
+## Four-cell table (default job count)
+
+| Probe | FINAL-INT Production | FINAL-INT shadow-assert | main Production | main shadow-assert |
+| --- | --- | --- | --- | --- |
+| ICE-1 fw-storage | CMP001 dup key TypeId 231 | same | same | same |
+| ICE-1 fw-temp | CMP001 dup key TypeId 231 | same | same | same |
+| ICE-2 lendc-mutate | HIR023 associated constraint #235 slot=#120 subject=#234 interface=#11 | same | same | same |
+| control fx-temp | SEM329 @75:5 | same | SEM351 @60:23 | same |
+
+The CMP001 is `LayerMap.Add` <- `BinderNodes.replayCore` (`applyEntry`) <- `mergeTask`: a parallel body
+merge. With `BUK_JOBS=1` it disappears:
+
+| BUK_JOBS=1, both modes | main 6560eba58 | FINAL-INT before BP-R257e | FINAL-INT after BP-R257e |
+| --- | --- | --- | --- |
+| fw-storage (valid) | SEM351 @60:23 | internal MIR062 (FillView[Resources]) | native 42, oracle build 42 |
+| fw-temp (scratch item) | SEM351 @60:23 | SEM329 @75:5 | SEM329 @75:5 |
+
+## BP-R257 (a): the MIR062 behind ICE-1 (fixed)
+
+Programme-introduced: main gives a user diagnostic, FINAL-INT an internal error. The template
+`FillView[I](change iterator: I, change items: List[I.Item]): Span[I.Item]` stores `I.Next`'s item
+(an unnamed open origin) into `items` and returns `items.AsSpan()`. BP-R236g (a) keeps it Described:
+`SharedBorrow(result, [items])`, `BackedBy(result, [items])`, retention `BackedBy(items, [iterator])`.
+Each application (and the concrete twin) reads the view of `items` with every source stored there,
+derived as the view's access (`InferredBorrowOrigin.derive`: the retained backing of `iterator`
+becomes a Look): `SharedBorrow(result, [iterator, items])`, `BackedBy(result, [iterator, items])`.
+The application's completed contract did not cover its own reading, so `verifyResultContract` failed
+(MIR062). The template's reading was the narrow side (the deliberate derivation table is the owner of
+the instance reading; BP-R187 is the precedent: a template contract covers each application).
+
+Fix (one owner, `MirRelationInference.inferFrom`, the R236g (a) branch): when an unnamed open value was
+read and the result only borrows input places, each borrow of an input also names that input's
+retention sources (`inferRetentions`) with the same access. The exit stays Described with more facts
+(fail-closed). Nothing else reads it differently.
+
+Default-job-count variant `fwv1` (no `Look` helper; reads the span inside the scope) reaches the same
+route without the binder crash. Before the fix (`final-ice-pre`, d23d90e63): valid form and the
+source-write twin internal MIR062 in both modes. After:
+
+| Pin (both modes) | Verdict |
+| --- | --- |
+| run/borrow-closeout/open-span-input-retention-storage | native 42, oracle build 42 |
+| fail/borrow-closeout/open-span-input-retention-scratch-item | SEM329 @79:29 |
+| fail/borrow-closeout/open-span-input-retention-items-write | SEM202 @79:13 |
+| fail/borrow-closeout/open-span-input-retention-escape | SEM351 @74:5 |
+| fail/borrow-closeout/open-span-input-retention-source-write | SEM202 @80:9 (the concrete function's reading) |
+
+## BP-R257 (c): rows, not fixes
+
+- ICE-1 CMP001: `internal-error/binder-parallel-replay-duplicate-type`, unassigned, lane C,
+  [BINDER-PARALLEL-REPLAY-001](../../slices/BINDER-PARALLEL-REPLAY-001.md). `BinderNodes.fs` and
+  `LayerTable.fs` have no commit in 6560eba58..d23d90e63.
+- ICE-2 HIR023: `internal-error/closure-env-associated-constraint-HIR023`, unassigned, lane G,
+  [CLOSURE-ENV-CONSTRAINTS-001](../../slices/CLOSURE-ENV-CONSTRAINTS-001.md). Suspected site (a reading):
+  `ClosureBinding.environmentHeader` (`Constraints = []`). The seven programme commits to
+  `ClosureBinding.fs` touch only the capture-demand walker and capture origins (BP-R257f).
+
+Both rows are written by `ice-census.py` (idempotent); probes under `probes/`.
+
+## Evidence
+
+- Focused selection (corpus borrow-closeout, relations/, forwarded-lending, generics/, collect (the BP-R191
+  Collect cases), recursive-storage, memory-safety (the Std.Thread scope cases), borrow-fix-g1c,
+  callable-env-drop, borrow-fix-g5b, borrow-core/; BorrowBaselineLedgerTests, BorrowBaselineReplayConsumerTests,
+  NativeConcurrencyTests): shadow-assert 3372/3385, TRX `.buk/test-results/1e1027cc9f1e4517ba1877f5fe44d4a1/`;
+  Production 3372/3385, TRX `.buk/test-results/537f2406c65848be9db5e4e6014d78ae/`. The 13 are
+  BorrowBaselineReplayConsumerTests "collection input drift", identical on d23d90e63 before the fix
+  (13/21 failed, TRX `F:/Buk-worktrees/final-ice-pre/.buk/test-results/8e095eec6f314992a12cf6b4cda267a6/`;
+  BP-R234a, re-captured at BP-R150).
+- Std contract diff (`bukc explain borrow --json` of all 20 Std packages, d23d90e63 vs this fix): 1115 public
+  subjects, one move, no fact lost. `Once[T].GetOrInit` (Std.Sync application) gains `ParameterRoot 0` (`init`)
+  in `SharedBorrow(result, [self, init])` and `BackedBy(result, [self, init])`; its retention
+  `BackedBy(self, [init])` is unchanged. Argument: the view of `self` reads what `init`'s result stored there,
+  as each application reads it; more facts, fail-closed. once-getorinit-storage-init runs 42; oi-storage 42/42,
+  oi-temp SEM329 @18:13 (unchanged).
+- `grants -Manifest` passes for dogfood/Weave, dogfood/bsum and dogfood/Rift.
+- BP-R233: the reviewer's 72 probes (rev-closeout-b-1 `.buk/rv/p`) rerun in both modes after the fix. Against
+  the reviewer's recorded r4 (or earlier) results, the only moves are s1-copied-into-from-before (MIR062 ->
+  SEM351 @9:5), s5-stored-via-alias-into-from (MIR062 -> SEM351 @10:5) and s4-view-alias-before (SEM358 ->
+  SEM351 @10:5); all three give the same verdict on d23d90e63 before the fix (FINAL-INT merges, not this
+  change). oi-*, fx-temp (SEM329 @75:5) and dl1-3 (SEM202, SEM351, 42) are identical before and after. fw-*/fv-*
+  still CMP001 at the default job count (ICE-1 row). lendc-mutate still HIR023 (ICE-2 row).
