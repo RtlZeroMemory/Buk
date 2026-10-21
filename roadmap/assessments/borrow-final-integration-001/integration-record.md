@@ -803,6 +803,19 @@ diagnostic-only move: the program stays rejected. It is reported to RESIDUALS.
   `.buk/test-results/7876df3c8ab74a98abc0fac30049bc0e/`, shadow-assert `3602520954fe4ecf8864c82cdb35b517/`). The 34
   failures are the DenseParity golden and 33 ImportFacts T2.1 goldens (BP-R150 re-capture). The bp-r256 pins pass;
   a10/m1d/m7w SEM202 and lend-mutate SEM351 in both modes.
+- **MERGE 65** EXITS `f5a7b9c98` (EXITS-W10: BP-R256 review r1 F1/F2 pins, eight new
+  `bp-r256-nested-call-arg-escape-*` corpus cases, tests and records only) at `883eebeb0`. Git merged the census
+  textually; `census-merge.py` over the three synthesized index stages (`--take-theirs
+  soundness/nested-call-argument-retention-escape`) reports no real conflict and is byte-identical to the textual
+  result; integration re-pin: no change. `Category=BorrowBaselineLedger|(Category=Corpus&DisplayName~bp-r256)`, both
+  modes: 110/110 (Production `.buk/test-results/4709444dd3074f5fa72c99bd7e4ab1b9/`, shadow-assert
+  `23a21542725b4563b59d7576afbd0a45/`; script `.buk/m65-both.ps1`, logs `.buk/m65/`).
+- **PerfParity census for BP-R150** (pp28, 883eebeb0): `Category=PerfParity` plus the 13 ReplayConsumer tests, both
+  modes: 439/478, the same 39 red in both modes (Production `77343a4e9eda4e76997fc99ddee730a2`, shadow-assert
+  `007b3af5f392413b8362bfb9647007e4`; lists `.buk/pp28/{prod,shadow}-failed.txt`); also red outside PerfParity: the
+  33 ImportFacts T2.1 and 27 WireClosure T3.13 goldens. All are the BP-R150 capture list. The BP-R258 render hook
+  (`e92c1fa8a`, `tests/Buk.Tests/ParityRender.fs`, off unless `BUK_PARITY_RENDER` is set) and `classify-parity.py`
+  (`014e4ad48`) classify every moved golden field by field against the base `6560eba58` render before any capture.
 
 ### Pre-freeze records (FINAL-INT-7)
 
