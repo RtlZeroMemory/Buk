@@ -183,7 +183,11 @@ Reviewer q-probes (q1-q16 and twins, copied from rev-places-s3) on this head, bo
 as q16c; every other generic/concrete pair agrees except q1 (generic `use` of a policy-discharged List,
 SEM164; the C6 false-rejection row above) and the q15 family (SEM118/SEM124 binding errors in both forms).
 
-EVIDENCE_H
+Evidence (code ae88a0895): the focused selection of BP-R257g, shadow-assert 3730/3743 (TRX
+`.buk/test-results/117a667734b74b6c8ba24fe44a8c8be2/`) and Production 3730/3743 (TRX
+`.buk/test-results/398ed5af1a9444769087acf44e181914/`); the 13 are the ReplayConsumer cases (BP-R234a), and the
+three new pins pass. Std builds and grants pass; Std contract diff 0 moves against BP-R257g; `grants -Manifest`
+passes for Weave, bsum and Rift.
 
 ## BP-R257 (c): rows, not fixes
 
