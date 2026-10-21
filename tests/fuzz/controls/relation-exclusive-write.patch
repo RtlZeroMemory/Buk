@@ -1,0 +1,18 @@
+diff --git a/src/Buk.Mir/Relations.fs b/src/Buk.Mir/Relations.fs
+index c7f665eaa..1b985c7c3 100644
+--- a/src/Buk.Mir/Relations.fs
++++ b/src/Buk.Mir/Relations.fs
+@@ -1046,13 +1046,12 @@ module Relations =
+                         && (match access.Kind with
+                             | ReadAccess -> active' || (kind = ExclusiveLoan && not reserved')
+                             | WriteAccess ->
+                                 reserved'
+                                 || active'
+                                 || kind = SharedLoan
+-                                || kind = ExclusiveLoan
+                                 || kind = InvalidationLoan
+                                 || kind = NextChangeRetentionLoan
+                             | WriteThroughAccess carrier ->
+                                 // The carrier's exclusive authority (the loan itself or an
+                                 // established alias of it) authorizes the write only while it
+                                 // holds at the write (BORROW-CORE-001 T2.2, C05): a reservation

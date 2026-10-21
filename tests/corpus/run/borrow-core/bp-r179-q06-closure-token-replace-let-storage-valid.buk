@@ -1,0 +1,22 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// BP-R179 valid twin of fail/borrow-core/bp-r179-q06-closure-token-replace-let: the list and its element live in `storage`.
+module Main;
+export func Main(in storage: Allocator): i32
+{
+    var keep = List[Box[i32]].Create(1, in: storage) catch { _ => trap, };
+    scratch 256 as temp
+    {
+        var xs = List[Box[i32]].Create(1, in: storage) catch { _ => trap, };
+        xs.AddReserved(Box[i32].Create(1, in: storage) catch { _ => trap, });
+        let e = Box[i32].Create(40, in: storage) catch { _ => trap, };
+        var h = xs.AsMutableSpan();
+        let a = match h.GetMutChecked(0) { .Some(x) => x, .None => trap, };
+        let f: scoped func take(): Box[i32] = [take e, a] || a.Replace(take e);
+        let r = f();
+        keep.AddReserved(take r);
+    }
+    let s = keep.AsSpan();
+    return s[0].Get() + 41;
+}

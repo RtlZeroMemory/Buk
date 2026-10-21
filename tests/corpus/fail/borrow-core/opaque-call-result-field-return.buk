@@ -1,0 +1,14 @@
+// BP-R113 (JOINS probe bl1): `return Make(change s, a).Value.B;` through an opaque over a view struct was MIR056 in
+// Leaf: the fresh-token projection decomposed the opaque level without its retirement. A level the pattern owner
+// cannot decompose is now read in place from the statement temporary. Since BP-R186 (JOINS B0-above) Make is admitted and Leaf is SEM354.
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM354 @ 13:59
+module Main;
+func Byte(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+view struct Pair { A: Span[u8]; B: MutableSpan[u8]; }
+opaque P: Pair;
+struct Impl { Arr: [u8; 2]; }
+func Make(change s: Impl, a: Span[u8]): P { return P { Value: Pair { A: a, B: s.Arr.AsMutableSpan() } }; }
+func Leaf(change s: Impl, a: Span[u8]): MutableSpan[u8] { return Make(change s, a).Value.B; }
+export func Main(): i32 { var x: [u8; 2] = [42; 2]; var i = Impl { Arr: [1; 2] }; var r = Leaf(change i, x.AsSpan()); r[0] = 2; return i32.From(x[0]) + i32.From(i.Arr[0]) - 2; }

@@ -1,0 +1,118 @@
+{
+  "schemaVersion": "buk.fuzz-record.v1",
+  "command": "pwsh ./tools/buk.ps1 fuzz -Control relation-authority-liveness -Seed 1 -Cases 10000 -Seconds 300",
+  "head": "5506ef6b435fafe2d62b0d38bfadd4471bfd942d",
+  "tree": "c734809807d09b3e0122302f31f29d20b168609d",
+  "trackedContentDigest": "283196cd35a72d011bff7d41894b14924235483889dcae8a65f78f1d2e6b39c9",
+  "startedUtc": "2026-10-16T14:07:01.1876890Z",
+  "budgets": {
+    "seed": 1,
+    "cases": 10000,
+    "seconds": 300
+  },
+  "control": {
+    "name": "relation-authority-liveness",
+    "kind": "fuzz",
+    "removes": "the T2.2 (C05) `authorityHolds` conjunct of `authorizedByCarrier` in the WriteThroughAccess arm of Relations.solve: a carrier write is then authorized by a dead alias or a merely reserved Change reservation",
+    "image": {
+      "patch": "tests/fuzz/controls/relation-authority-liveness.patch",
+      "patchSha256": "b189607c10d2000c2ef0503e59efb775f0d0637144606bc18ec5df4cf26af9ca",
+      "sourceTree": "c734809807d09b3e0122302f31f29d20b168609d",
+      "directory": "F:\\Buk-worktrees\\borrow-core-fuzz-001\\.buk\\fuzz\\images\\relation-authority-liveness-36fd09a4f5f9d78a",
+      "compiler": "F:\\Buk-worktrees\\borrow-core-fuzz-001\\.buk\\fuzz\\images\\relation-authority-liveness-36fd09a4f5f9d78a\\src\\Buk.Compiler\\bin\\Release\\net10.0\\win-x64\\bukc-host.exe",
+      "compilerSha256": "f4e92359320c6901c8529bb6a8ab50dc6b7923ab6ce4e54dedfa02b1a10b3f4d",
+      "testAssemblySha256": "11af78a180a1f1a69620769e0120d16736b88bf837967a47f84964733aa8064f"
+    }
+  },
+  "target": "relation",
+  "run": {
+    "casesBudget": 10000,
+    "completed": 745,
+    "control": "relation-authority-liveness",
+    "coverage": {
+      "access=InvalidateAccess": 123,
+      "access=MoveAccess": 117,
+      "access=ReadAccess": 225,
+      "access=ScopeEndAccess": 125,
+      "access=WriteAccess": 219,
+      "access=WriteThrough": 342,
+      "loans=0": 164,
+      "loans=1": 185,
+      "loans=2": 211,
+      "loans=3": 185,
+      "mutation=hostile": 88,
+      "mutation=unmodeled": 124,
+      "points=1": 140,
+      "points=2": 114,
+      "points=3": 126,
+      "points=4": 133,
+      "points=5": 114,
+      "points=6": 118,
+      "reservations=0": 468,
+      "reservations=1": 145,
+      "reservations=2": 132,
+      "sameAuthority": 128,
+      "shape=c05-dead-alias": 23,
+      "shape=c05-reserved": 12
+    },
+    "findings": [
+      {
+        "case": 744,
+        "detail": "reference rejects (loan 0 conflicts with WriteThroughAccess { Root = LocalId 9\n                     Projections = [] } at 0); solver accepts",
+        "kind": "verdict"
+      }
+    ],
+    "firstFinding": 744,
+    "schemaVersion": "buk.fuzz-run.v1",
+    "seconds": 0.4267447,
+    "secondsBudget": 300,
+    "seed": 1,
+    "target": "relation"
+  },
+  "production": {
+    "casesBudget": 745,
+    "completed": 745,
+    "control": null,
+    "coverage": {
+      "access=InvalidateAccess": 123,
+      "access=MoveAccess": 117,
+      "access=ReadAccess": 225,
+      "access=ScopeEndAccess": 125,
+      "access=WriteAccess": 219,
+      "access=WriteThrough": 342,
+      "loans=0": 164,
+      "loans=1": 185,
+      "loans=2": 211,
+      "loans=3": 185,
+      "mutation=hostile": 88,
+      "mutation=unmodeled": 124,
+      "points=1": 140,
+      "points=2": 114,
+      "points=3": 126,
+      "points=4": 133,
+      "points=5": 114,
+      "points=6": 118,
+      "reservations=0": 468,
+      "reservations=1": 145,
+      "reservations=2": 132,
+      "sameAuthority": 128,
+      "shape=c05-dead-alias": 23,
+      "shape=c05-reserved": 12
+    },
+    "findings": [],
+    "firstFinding": null,
+    "schemaVersion": "buk.fuzz-run.v1",
+    "seconds": 0.369464,
+    "secondsBudget": 300,
+    "seed": 1,
+    "target": "relation"
+  },
+  "detection": {
+    "case": 744,
+    "kind": "verdict",
+    "detail": "reference rejects (loan 0 conflicts with WriteThroughAccess { Root = LocalId 9\n                     Projections = [] } at 0); solver accepts",
+    "casesBudget": 10000
+  },
+  "verdict": "detected",
+  "finishedUtc": "2026-10-16T14:10:21.8422878Z"
+}

@@ -1,12 +1,14 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM351 @ 17:46
+// expect-error: SEM174 @ 20:29
 // Soundness integration (BP-R85): the Keep3 shape of run/control/fallible-take-mutable-alias-open-row
 // (FALLIBLE-JOIN-DISPOSITION-001's BP-R61 open row), split out because SCRATCH-CLAIM-CONTAINER-ESCAPE-001
 // rejects it fail-closed: a write token inside a taken aggregate (VH) is not visible to the callee,
 // so Keep3's store of a Take input's allocation backing is SEM351. Sound as written (the owner is
 // outer-allocated, exit 42 on origin/main 62e65c837). Census residual/token-inside-aggregate-callee-store
 // (owner BORROW-PRECISION-001); the unsafe twin is fail/memory-safety/scratch-claim-container-token-aggregate-scratch.
+// Since the BP-R61 closeout (OWNERSHIP) the binder's retention rule reads the write token inside VH first: SEM174
+// at SaveViewStruct (no false Committed(Keep3)); the SEM351 store check is no longer reached for this program.
 module Main;
 enum A { X }
 struct Holder { L: List[i32]; }

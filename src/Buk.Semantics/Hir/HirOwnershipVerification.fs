@@ -90,26 +90,41 @@ module internal HirOwnershipVerification =
         | HirTransfer(_, _, nested) -> constructedCase nested
         | _ -> None
 
-    // Each arm of a match (a value `if`'s two included) starts from the facts after the
-    // subject, never from another arm's (FR1 C10); the facts of the arms that continue are
-    // joined, and a match no arm continues from leaves none.
-    let private armFacts effects after (arms: HirMatchArm list) =
-        arms
-        |> List.choose (fun arm ->
-            let guarded = arm.Condition |> Option.fold effects after
-            let reached = effects guarded arm.Value
+    // Whether a pattern matches every value of its type, so the false edge of an `is` test
+    // of a case pattern with such payloads excludes that case.
+    let rec private irrefutable (pattern: HirPattern) =
+        match pattern with
+        | HirWildcard
+        | HirBinding _ -> true
+        | HirProductPattern(_, fields) -> fields |> List.forall (snd >> irrefutable)
+        | HirScalarPattern _
+        | HirBooleanPattern _
+        | HirCasePattern _
+        | HirAlternativePattern _ -> false
 
-            if HirFacts.expressionStops arm.Value then
-                None
-            else
-                Some reached)
-        |> function
-            | [] -> Set.empty
-            | first :: rest -> List.fold Set.intersect first rest
+    // The case an `is` test of a case pattern proves on one of its edges: the tested case on
+    // the true edge, and on the false edge of an irrefutable test the other case of a
+    // two-case union (OwnershipObligations.emptyCaseComplement).
+    let private knownEmptyCase (typeDefinitions: Map<TypeId, HirTypeDefinition>) holds union caseId payload =
+        if holds then
+            Some caseId
+        elif List.forall irrefutable payload then
+            Map.tryFind union typeDefinitions
+            |> Option.bind (fun definition ->
+                OwnershipObligations.emptyCaseComplement (definition.Cases |> List.map _.CaseId) caseId)
+        else
+            None
 
-    let verifyEmptyCaseUpdatesWithFacts (context: HirBodyVerificationContext) statements =
+    // A field update under the facts `after` its operands: HIR044 when it discards an old
+    // value the facts do not prove an empty case, else the facts after it (its root's facts
+    // removed, and the constructed case it stores added).
+    let private emptyCaseFieldUpdate
+        (context: HirBodyVerificationContext)
+        (after: Set<(LocalId * FieldId list) * CaseId>)
+        (target: HirExpression)
+        value
+        =
         let builtins = context.Builtins
-        let exactCleanupOwners = context.ExactCleanupOwners
         let fixedArrays = context.FixedArrays
         let typeDefinitions = context.TypeDefinitions
 
@@ -122,25 +137,94 @@ module internal HirOwnershipVerification =
                     (builtins, fixedArrays, typeDefinitions, context.CopyBoundTypes)
                     typeId)
 
+        let destination = emptyCasePlace target
+        // Indexed stores retain an address. Replacement obligations
+        // belong to that address's payload, not to the MutView itself.
+        let storedType =
+            match target.Kind, Map.tryFind target.Type typeDefinitions with
+            | HirBinary(_, HirFixedArrayIndex, _), Some { Kind = HirMutView payload } -> payload
+            | _ -> target.Type
+
+        let oldEmpty =
+            destination
+            |> Option.exists (fun destination ->
+                Map.tryFind storedType typeDefinitions
+                |> Option.exists (fun definition ->
+                    definition.Cases
+                    |> List.exists (fun case -> case.Fields.IsEmpty && after.Contains(destination, case.CaseId))))
+
+        if not (canImplicitlyRetire storedType) && not oldEmpty then
+            Error "HIR044 field update discarding an obligation requires a proven empty active case"
+        elif
+            not (dispositionCopy storedType)
+            && context.ExactCleanupOwners.Contains storedType
+        then
+            Error "HIR044 field update cannot discard an independent cleanup owner"
+        else
+            let updated =
+                destination
+                |> Option.map (fun (local, _) -> invalidateEmptyCases local after)
+                |> Option.defaultValue Set.empty
+
+            match destination, constructedCase value with
+            | Some destination, Some caseId -> Ok(Some(Set.add (destination, caseId) updated))
+            | _ -> Ok(Some updated)
+
+    // Whether a statement registers an action its scope runs at every exit: a `defer`, or the
+    // cleanup of a `use` (OwnershipObligations.EmptyCaseLoopFrames; BoundFlow twin).
+    let private registersExitAction statement =
+        match statement with
+        | HirDefer _
+        | HirUse _ -> true
+        | HirLocalDeclaration _
+        | HirAssignment _
+        | HirFieldAssignment _
+        | HirExpressionStatement _
+        | HirReturn _
+        | HirIf _
+        | HirWhile _
+        | HirLoop _
+        | HirBreak _
+        | HirContinue _
+        | HirAwaitFor _
+        | HirBlock _ -> false
+
+    /// The binder's SEM203 twin (BoundFlow.unprovenEmptyCaseUpdates), derived again from HIR
+    /// with the same rules (OwnershipObligations.emptyCaseComplement and emptyCaseLoop):
+    /// known cases from `is` tests (true edges of `if` conditions and match guards, and the
+    /// other case of a two-case union on the false edge of an irrefutable test), an arm after a guarded arm
+    /// also from that guard's false edge, blocks keeping their facts unless they register a `defer`
+    /// or `use` (EmptyCaseLoopFrames) and loops joined at a
+    /// fixpoint of their back edges and at their `break`s (EMPTY-CASE-EVIDENCE-001). An update
+    /// the facts do not prove is HIR044.
+    let verifyEmptyCaseUpdatesWithFacts (context: HirBodyVerificationContext) statements =
+        let typeDefinitions = context.TypeDefinitions
         let place = emptyCasePlace
         let invalidate = invalidateEmptyCases
+        let join = OwnershipObligations.emptyCaseJoin
         let changesEnvironment = changesCallableEnvironment typeDefinitions
 
-        // A field update inside a value block is checked like any other; the first
-        // such problem is reported after the walk.
+        // A field update inside a value block, or in a loop pass, is checked like any other;
+        // the first such problem is reported after the walk.
         let mutable blockProblem = None
+
+        let record problem =
+            if blockProblem.IsNone then
+                blockProblem <- Some problem
+
+        let loops =
+            OwnershipObligations.EmptyCaseLoopFrames<(LocalId * FieldId list) * CaseId>()
 
         let rec effects facts (value: HirExpression) =
             match value.Kind with
             | HirBlockValue(statements, tail) ->
-                match sequence facts statements with
-                | Ok(Some after) -> effects after tail
-                | Ok None -> Set.empty
-                | Error problem ->
-                    if blockProblem.IsNone then
-                        blockProblem <- Some problem
-
-                    Set.empty
+                loops.ScopeValue(fun () ->
+                    match sequence facts statements with
+                    | Ok(Some after) -> effects after tail
+                    | Ok None -> Set.empty
+                    | Error problem ->
+                        record problem
+                        Set.empty)
             | HirCallableCall(callable, _, _, _) when changesEnvironment callable.Type -> Set.empty
             | HirPass(_, Take, _, _, nested) when changesEnvironment nested.Type -> Set.empty
             | HirCatch(value, _, handler, _) ->
@@ -150,7 +234,12 @@ module internal HirOwnershipVerification =
                     after
                 else
                     Set.intersect after (effects after handler)
-            | HirMatch(subject, _, arms, _) -> armFacts effects (effects facts subject) arms
+            | HirMatch(subject, _, arms, _) ->
+                // Each arm starts from the facts after the subject, never from another arm's
+                // (FR1 C10), and an arm after a guarded arm also from that guard's false edge.
+                arms
+                |> List.map (fun (arm: HirMatchArm) -> arm.Condition, arm.Value)
+                |> OwnershipObligations.emptyCaseArms refine effects expressionStops (effects facts subject)
             | HirPass(_, Change, _, _, _) -> Set.empty
             | HirPass(_, Take, true, _, changed)
             | HirTransfer(true, _, changed) ->
@@ -171,78 +260,77 @@ module internal HirOwnershipVerification =
             | false, HirBinary(left, HirOr, right) -> refine false (refine false facts left) right
             | true, HirBinary(left, HirOr, right) ->
                 Set.intersect (refine true facts left) (refine true (refine false facts left) right)
-            | truth, HirIs(subject, _, HirCasePattern(_, caseId, _), _, negated) when truth <> negated ->
+            | truth, HirIs(subject, _, HirCasePattern(union, caseId, payload), _, negated) ->
                 let facts = effects facts condition
 
-                place subject
-                |> Option.map (fun path -> Set.add (path, caseId) facts)
+                Option.map2
+                    (fun path caseId -> Set.add (path, caseId) facts)
+                    (place subject)
+                    (knownEmptyCase typeDefinitions (truth <> negated) union caseId payload)
                 |> Option.defaultValue facts
             | _ -> effects facts condition
+
+        // A loop's facts after it (OwnershipObligations.emptyCaseLoop). A problem in any pass
+        // is one in the last pass, whose facts are fewer.
+        and loopFacts (condition: HirExpression option) body facts =
+            OwnershipObligations.emptyCaseLoop
+                loops
+                ignore
+                (fun head -> condition |> Option.map (refine true head) |> Option.defaultValue head)
+                (fun head -> condition |> Option.map (refine false head))
+                (passStatements body)
+                facts
+            |> Some
+
+        // A loop pass's statements; a problem is kept for the end of the walk.
+        and passStatements body start =
+            match sequence start body with
+            | Ok ended -> ended
+            | Error problem ->
+                record problem
+                None
 
         // A statement sequence is one fold with the facts as its state (T1.10: constant
         // stack per statement); a statement that cannot continue ends it with no facts.
         and sequence facts statements =
             // One statement: the facts after it, or None when control stops there.
             let next facts statement =
+                if registersExitAction statement then
+                    loops.RegisterExitAction()
+
                 match statement with
                 | HirFieldAssignment(target, value, _) ->
-                    let after = effects (effects facts target) value
-                    let destination = place target
-                    // Indexed stores retain an address. Replacement obligations
-                    // belong to that address's payload, not to the MutView itself.
-                    let storedType =
-                        match target.Kind, Map.tryFind target.Type typeDefinitions with
-                        | HirBinary(_, HirFixedArrayIndex, _), Some { Kind = HirMutView payload } -> payload
-                        | _ -> target.Type
-
-                    let oldEmpty =
-                        destination
-                        |> Option.exists (fun destination ->
-                            Map.tryFind storedType typeDefinitions
-                            |> Option.exists (fun definition ->
-                                definition.Cases
-                                |> List.exists (fun case ->
-                                    case.Fields.IsEmpty && after.Contains(destination, case.CaseId))))
-
-                    if not (canImplicitlyRetire storedType) && not oldEmpty then
-                        Error "HIR044 field update discarding an obligation requires a proven empty active case"
-                    elif not (dispositionCopy storedType) && exactCleanupOwners.Contains storedType then
-                        Error "HIR044 field update cannot discard an independent cleanup owner"
-                    else
-                        let updated =
-                            destination
-                            |> Option.map (fun (local, _) -> invalidate local after)
-                            |> Option.defaultValue Set.empty
-
-                        match destination, constructedCase value with
-                        | Some destination, Some caseId -> Ok(Some(Set.add (destination, caseId) updated))
-                        | _ -> Ok(Some updated)
+                    emptyCaseFieldUpdate context (effects (effects facts target) value) target value
                 | HirIf(condition, yes, no, _) ->
-                    sequence (refine true facts condition) yes
+                    loops.ScopeOutcome(fun () -> sequence (refine true facts condition) yes)
                     |> Result.bind (fun yes ->
-                        sequence (refine false facts condition) no
-                        |> Result.map (fun no ->
-                            match yes, no with
-                            | Some yes, Some no -> Some(Set.intersect yes no)
-                            | Some facts, None
-                            | None, Some facts -> Some facts
-                            | None, None -> None))
-                | HirBlock(body, _) -> sequence facts body |> Result.map (Option.map (fun _ -> Set.empty))
-                | HirAwaitFor(body, _)
-                | HirWhile(_, body, _)
-                | HirLoop(body, _) -> sequence Set.empty body |> Result.map (fun _ -> Some Set.empty)
+                        loops.ScopeOutcome(fun () -> sequence (refine false facts condition) no)
+                        |> Result.map (fun no -> join [ yes; no ]))
+                | HirBlock(body, _) -> loops.ScopeOutcome(fun () -> sequence facts body)
+                | HirWhile(condition, body, _) -> Ok(loopFacts (Some condition) body facts)
+                | HirLoop(body, _) -> Ok(loopFacts None body facts)
+                | HirAwaitFor(body, _) ->
+                    // Each iteration awaits, which removes every fact.
+                    loops.Pass (passStatements body) Set.empty |> ignore
+                    Ok(Some Set.empty)
                 | HirLocalDeclaration(local, _, value, _)
                 | HirAssignment(local, value, _)
                 | HirUse(_, local, _, value, _) ->
                     let after = effects facts value |> invalidate local
                     if expressionStops value then Ok None else Ok(Some after)
+                | HirDefer _ -> Ok(Some facts)
                 | HirExpressionStatement(value, _) ->
                     let after = effects facts value
                     if expressionStops value then Ok None else Ok(Some after)
-                | HirReturn _
-                | HirBreak _
-                | HirContinue _ -> Ok None
-                | _ -> Ok(Some facts)
+                | HirBreak _ ->
+                    loops.Break facts
+                    Ok None
+                | HirContinue _ ->
+                    loops.Continue facts
+                    Ok None
+                | HirReturn(_, value, _) ->
+                    effects facts value |> ignore
+                    Ok None
 
             // A stopped (None) or failed outcome is kept for the remaining statements.
             statements

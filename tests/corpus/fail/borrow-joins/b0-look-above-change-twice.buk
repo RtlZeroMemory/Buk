@@ -1,10 +1,10 @@
 // corpus: fail
 // deps: Std.Kernel, Std.Memory
 // expect-error: SEM202 @ 15:91
-// expect-error: SEM202 @ 15:133
-// expect-error: SEM202 @ 15:156
-// expect-error: SEM202 @ 15:191
 // BORROW-PRECISION-001 JOINS closeout (BP-R167): B0-above. Unsafe twin: a second exclusive loan of o while p lives.
+// Integrated tree (BORROW-FINAL-INTEGRATION-001): DIAG item 23 reports one SEM202 per borrow, so the
+// four conflicting uses of the second exclusive loan of o fold into the first one; the case still pins
+// the rejection at its first use.
 module Main;
 func Byte(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
 struct Two { X: [u8; 2]; Y: [u8; 2]; }

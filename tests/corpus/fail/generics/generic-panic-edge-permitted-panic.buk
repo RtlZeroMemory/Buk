@@ -1,0 +1,11 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM170 @ 10:77
+// GENERIC-PANIC-EDGE-001 (BB3): a `requires T: MustDrop` generic is checked at its definition under
+// MP1 on every edge. `value` is a permitted unknown-cleanup root still live where `panic` leaves the
+// body, so the definition is the located SEM170, before any instantiation (never MIR055). Run twin:
+// run/generics/generic-panic-edge-permitted-transfer.
+module Main;
+@must_drop struct Cell { Value: i32; @cleanup func Close(take self) { return; } }
+func Pass[T](flag: bool, take value: T): T requires T: MustDrop { if flag { panic; } return take value; }
+export func Main(): i32 { use c = Pass(false, Cell { Value: 42 }); return c.Value; }

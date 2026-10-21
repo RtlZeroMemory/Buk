@@ -331,7 +331,8 @@ type QueryTests() =
                 { Key = (if transient then "child-stage" else "phase")
                   Limit = "mir-work"
                   Maximum = 3
-                  Observed = 4L },
+                  Observed = 4L
+                  Location = None },
                 capacity
             )
         | other -> failwithf "expected first scoped work crossing, got %A" other
@@ -383,7 +384,8 @@ type QueryTests() =
                 { Key = "terminal"
                   Limit = "mir-work"
                   Maximum = 1
-                  Observed = 2L },
+                  Observed = 2L
+                  Location = None },
                 capacity
             )
         | other -> failwithf "expected terminal work crossing, got %A" other
@@ -1505,11 +1507,10 @@ type QueryTests() =
 
         let built =
             match result with
-            | Error(UserDiagnostics diagnostics) ->
+            | Error(Helpers.DiagnosedIn(sources, diagnostics)) ->
                 Assert.True(rejected)
                 let diagnostic = Assert.Single diagnostics
                 Assert.Equal("SEM150", diagnostic.Id)
-                let sources = Service.rootDiagnosticSource manifest
                 let file = Diagnostics.lookup sources diagnostic.FileId.Value |> Option.get
                 Assert.Equal((5, 117), Text.lineAndColumn diagnostic.Range.Value.Start file.Content)
 
@@ -1642,10 +1643,11 @@ type QueryTests() =
             Assert.Contains("MirGeneric", capacity.Key)
         | other -> failwithf "expected materialization capacity, got %A" other
 
-        Service.explainBorrow manifest |> Helpers.get |> ignore
+        Service.semanticExplanation "borrow" manifest |> Helpers.get |> ignore
 
         match
-            Service.explainBorrowRequest
+            Service.semanticExplanationRequest
+                "borrow"
                 manifest
                 CancellationToken.None
                 { QueryLimits.defaults with
@@ -1653,13 +1655,16 @@ type QueryTests() =
         with
         | Error(CompilationCapacity capacity) ->
             Assert.Equal("mir-work", capacity.Limit)
-            // The borrow explanation lowers Echo first, whose relation inference now
-            // charges mir-work (BORROW-PRECISION-CLOSEOUT-001), so it stops there.
-            Assert.StartsWith("MirGeneric:", capacity.Key)
+            // The borrow explanation's semantic request first computes the package interface,
+            // which lowers Echo, whose relation inference charges mir-work
+            // (BORROW-PRECISION-CLOSEOUT-001), so it stops there (the deleted text route
+            // started at MirGeneric; EXPLAIN-BORROW-QUERY-001).
+            Assert.StartsWith("PackageInterface:", capacity.Key)
         | other -> failwithf "expected lowering capacity, got %A" other
 
         // Without an export whose lowering infers relations, lowering charges no mir-work,
-        // so the first charge, and the stop, is the direct borrow diagnostic itself.
+        // so the first charge, and the stop, is the explanation's own SemanticGeneric
+        // verification (EXPLAIN-BORROW-QUERY-001: the build's producer, inside the explanation).
         let plain =
             Path.Combine(
                 Helpers.tempSourcePackage
@@ -1667,10 +1672,11 @@ type QueryTests() =
                 "buk.toml"
             )
 
-        Service.explainBorrow plain |> Helpers.get |> ignore
+        Service.semanticExplanation "borrow" plain |> Helpers.get |> ignore
 
         match
-            Service.explainBorrowRequest
+            Service.semanticExplanationRequest
+                "borrow"
                 plain
                 CancellationToken.None
                 { QueryLimits.defaults with
@@ -1678,8 +1684,8 @@ type QueryTests() =
         with
         | Error(CompilationCapacity capacity) ->
             Assert.Equal("mir-work", capacity.Limit)
-            Assert.StartsWith("BorrowDiagnostics:", capacity.Key)
-        | other -> failwithf "expected direct borrow diagnostic capacity, got %A" other
+            Assert.StartsWith("SemanticExplanation:borrow", capacity.Key)
+        | other -> failwithf "expected borrow explanation capacity, got %A" other
 
         let queries = QueryExecutor()
         let key = QueryKey.create<int> "materialization-abort"
@@ -1923,7 +1929,12 @@ type QueryTests() =
         Assert.Equal(0, exhausted.Statistics().CacheEntries)
 
         for explain in
-            [ (fun check -> Buk.Mir.Pipeline.borrowConflictsWithWork check generic |> ignore)
+            [ (fun check ->
+                  Buk.Mir.Pipeline.semanticGenericRejectionsWithWork
+                      Production
+                      (Buk.Mir.MirWork.unmetered check check)
+                      generic
+                  |> ignore)
               (fun check ->
                   Buk.Mir.Pipeline.suspensionConflictsWithWork Production check check generic
                   |> ignore) ] do

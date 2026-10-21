@@ -1,0 +1,10 @@
+// CLOSEOUT-A (BP-R177, c20p): a function name passed with an explicit `take` is a fresh value; the binder no longer
+// retires it as a binding (it was the infrastructure CMP001 KeyNotFoundException 'Answer').
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+module Main;
+type Work = func take(): i32 suspends;
+func Run(take work: Work): i32 { return await work(); }
+func Answer(): i32 suspends { return 42; }
+export func Main(): i32 { return await Run(take Answer); }

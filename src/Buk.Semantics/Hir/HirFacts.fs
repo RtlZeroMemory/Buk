@@ -208,6 +208,33 @@ module internal HirFacts =
         | HirAlternativePattern members -> members |> List.tryHead |> Option.map patternLocals |> Option.defaultValue []
         | _ -> []
 
+    // Each non-wildcard node of a pattern as its subject type and path
+    // (ExecutionBodyDependencies.PatternProjections); BoundFlow.patternProjectionPaths
+    // walks the bound pattern the same way.
+    let patternProjectionPaths subjectType pattern =
+        let rec paths reversedSteps pattern =
+            let here = [ subjectType, List.rev reversedSteps ]
+
+            match pattern with
+            | HirWildcard -> []
+            | HirBinding _
+            | HirScalarPattern _
+            | HirBooleanPattern _ -> here
+            | HirCasePattern(_, caseId, payload) ->
+                here
+                @ (payload
+                   |> List.indexed
+                   |> List.collect (fun (index, child) ->
+                       paths (ExecutionPatternStep.CasePayload(caseId, index) :: reversedSteps) child))
+            | HirProductPattern(_, fields) ->
+                here
+                @ (fields
+                   |> List.collect (fun (fieldId, child) ->
+                       paths (ExecutionPatternStep.ProductField fieldId :: reversedSteps) child))
+            | HirAlternativePattern members -> members |> List.collect (paths reversedSteps)
+
+        paths [] pattern
+
     let rec negatedPatternLocalsInExpression (expression: HirExpression) =
         let nested =
             HirExpression.children expression
@@ -511,6 +538,16 @@ module internal HirFacts =
                     | _ -> None)
                 |> List.distinct
           Types = bodyTypes body
+          PatternProjections =
+            values
+            |> List.collect (fun value ->
+                match value.Kind with
+                | HirIs(subject, _, pattern, _, _) -> patternProjectionPaths subject.Type pattern
+                | HirMatch(subject, _, arms, _) ->
+                    arms
+                    |> List.collect (fun arm -> patternProjectionPaths subject.Type arm.Pattern)
+                | _ -> [])
+            |> List.distinct
           Intrinsic =
             if hostEntry then
                 Direct

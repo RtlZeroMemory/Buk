@@ -1,0 +1,17 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM358 @ 8:128
+// rev-residuals-1 P1-1 sibling: each fail exit is checked; the first fails with the stated t, the second with s,
+// which is SEM358 at the second fail. Valid twin: run/relations/fr1-stated-failure-two-exits-valid.
+module Main;
+func First(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Fl(s: Span[u8], t: Span[u8], k: bool): i32 fails Span[u8] [borrows(failure, t), backed_by(failure, t)] { if k { fail t; } fail s; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var b: [u8; 4] = [7; 4];
+    var kept = b.AsSpan();
+    let r = Fl(a.AsSpan(), b.AsSpan(), false) catch { s => { kept = s; 0 }, };
+    a[0] = 1;
+    return i32.From(First(kept)) + r;
+}

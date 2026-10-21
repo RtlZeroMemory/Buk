@@ -1138,6 +1138,7 @@
         "src/Buk.Compiler/FfiBindgen.fs",
         "src/Buk.Compiler/SemanticServices.fs",
         "src/Buk.Compiler/SemanticExplanations.fs",
+        "src/Buk.Compiler/DiagnosticExplanations.fs",
         "src/Buk.Compiler/ImportAdmission.fs",
         "src/Buk.Compiler/SingleFlightLru.fs",
         "src/Buk.Compiler/CompilationHost.fs",

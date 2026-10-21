@@ -1,0 +1,22 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM329 @ 13:5
+// BP-R202 unsafe pin (core-soundness r2 P2-1, variant n05x: the same function without [noalloc]).
+// The result is the owner moved out of the temp-backed list's element; inference reads it as
+// backed_by(result, a), and the caller follows the view argument into its referent's backing,
+// so storing it in `keep` past the region is rejected (main accepted it: oracle 0xDDDDDDDA).
+module Main;
+func Leak(a: MutView[Box[i32]], take e: Box[i32]): Box[i32] { return a.Replace(take e); }
+export func Main(in storage: Allocator): i32
+{
+    var keep = List[Box[i32]].Create(1, in: storage) catch { _ => trap, };
+    scratch 256 as temp
+    {
+        var xs = List[Box[i32]].Create(1, in: temp) catch { _ => trap, };
+        xs.AddReserved(Box[i32].Create(1, in: temp) catch { _ => trap, });
+        let e = Box[i32].Create(40, in: storage) catch { _ => trap, };
+        var h = xs.AsMutableSpan(); let a = match h.GetMutChecked(0) { .Some(x) => x, .None => trap, }; keep.AddReserved(Leak(a, take e));
+    }
+    let s = keep.AsSpan();
+    return s[0].Get() + 41;
+}

@@ -46,23 +46,38 @@ module internal ForeignExpressionBinding =
 
     // Construct only after the driver records the admitted reconstruction site. The site belongs
     // to the module that declares the enclosing function (the primary module for a synthesized
-    // declaration), the module its lowered body and projected capsule carry.
-    let reconstructionEvidence (tree: SyntaxTree) (header: FunctionHeader) range reason =
+    // declaration), the module its lowered body and projected capsule carry. It names the
+    // function whose body holds it, the one HIR verification checks
+    // (CLOSURE-RAW-VIEW-EVIDENCE-001): inside a closure or defer (`generatedBody`, its steps),
+    // the generated thunk, which carries no caller obligation; otherwise the declaration,
+    // whose `unsafe` attribute asserts the caller's proof classes.
+    let reconstructionEvidence
+        (tree: SyntaxTree)
+        (header: FunctionHeader)
+        (generatedBody: GeneratedStep list option)
+        range
+        reason
+        =
+        let owner, callerObligation =
+            match generatedBody with
+            | Some steps -> GeneratedNames.name steps, false
+            | None ->
+                header.Name,
+                header.Syntax.Attributes
+                |> List.exists (fun attribute -> attribute.Text = "unsafe")
+
         { Site =
             UnsafeSiteId.create
                 (if SyntheticOrigin.isSynthetic header.Syntax.Range then
                      tree.ModulePath |> List.map _.Text |> String.concat "."
                  else
                      PackageModules.nameAt tree header.Syntax.Range)
-                header.Name
+                owner
                 RawViewReconstruction
                 range
           Reason = reason
           AssertedProofClasses =
-            if
-                header.Syntax.Attributes
-                |> List.exists (fun attribute -> attribute.Text = "unsafe")
-            then
+            if callerObligation then
                 Set.ofList [ ProvenanceProof; AlignmentProof; ExtentProof; InitializationProof ]
             else
                 Set.empty }

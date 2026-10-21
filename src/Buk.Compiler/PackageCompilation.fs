@@ -1119,9 +1119,11 @@ module internal PackageCompilation =
                     // root's. Attribute its diagnostics here (or the authority gap that caused
                     // them); failures of its dependencies were already attributed by their
                     // own compileDependency call.
+                    // A leaf library's own failure arrives localized with its own sources (its
+                    // member paths); a dependency's keeps the sources it was attributed with.
                     let attribute =
                         function
-                        | UserDiagnostics diagnostics ->
+                        | CompilerFailure.OwnDiagnostics snapshot.Sources diagnostics ->
                             PackageDiagnostics(
                                 Diagnostics.packageSources snapshot.Sources,
                                 FfiBindgen.explainWithCaptured authorities snapshot diagnostics

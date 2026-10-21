@@ -1,6 +1,6 @@
 // deps: Std.Kernel
-// expect-verdict: reject SEM351
-// A field store of an aggregate around a held token lends it to the stored-into local; rejected as SEM351, as its direct twin `o.In.Span`/`c = h.Span` overwrite forms are on base (parity, backlog).
+// expect-verdict: reject SEM202
+// A field store of an aggregate around a held token lends it to the stored-into local, which carries its loan on `o.In` (FIELD-STORE-LOAN-001): the later write through `h.Span` is SEM202 (it was SEM351 at the field store).
 module Main;
 func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
 struct Holder { Span: MutableSpan[u8]; }

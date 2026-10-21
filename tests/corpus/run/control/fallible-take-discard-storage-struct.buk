@@ -1,0 +1,18 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// FALLIBLE-TAKE-RECLAIM-001 (BB1): an obligation-free aggregate that owns storage (`Plain { L }`) is a
+// genuine storage owner; its `_ = p;` discard is Reclaimed(Plain).
+module Main;
+enum A { X }
+@must_drop struct Holder
+{
+    L: List[i32];
+    func Create(take l: List[i32]): Holder { return Holder { L: take l }; }
+    @cleanup func Close(take self) { return; }
+}
+struct Plain { L: List[i32]; }
+func FA(v: i32): i32 fails A { if v == 1 { fail A.X; } return v; }
+func Make(in storage: Allocator): List[i32] { var xs = List[i32].Create(2) catch { _ => trap, }; xs.AddReserved(1); return xs; }
+func Q(v: i32, take p: Plain): i32 fails A { _ = p; return try FA(v); }
+export func Main(in storage: Allocator): i32 { return Q(1, Plain { L: Make() }) catch { _ => 42, }; }

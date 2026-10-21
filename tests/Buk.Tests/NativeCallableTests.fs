@@ -427,7 +427,7 @@ export func Main(): i32 {
         match Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out")) with
         | Ok artifact when not loan -> Assert.Equal(42, Helpers.run artifact.ExecutablePath)
         | Ok _ -> failwith "outer Change bypassed a live callable loan"
-        | Error(UserDiagnostics diagnostics) when loan ->
+        | Error(Helpers.Diagnosed diagnostics) when loan ->
             Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM202")
         | Error failure -> failwithf "unexpected callable loan result: %A" failure
 
@@ -1184,12 +1184,12 @@ path = "vendor/counter{extension}"
 
         if capturedPayload then
             match result with
-            | Error(UserDiagnostics diagnostics) ->
+            | Error(Helpers.Diagnosed diagnostics) ->
                 Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM299")
             | value -> failwithf "expected scoped callback escape diagnostic, got %A" value
         elif discard then
             match result with
-            | Error(UserDiagnostics diagnostics) ->
+            | Error(Helpers.Diagnosed diagnostics) ->
                 Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM175")
             | value -> failwithf "expected resource discard diagnostic, got %A" value
         else
@@ -1214,7 +1214,7 @@ path = "vendor/counter{extension}"
             Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
 
         match result with
-        | Error(UserDiagnostics diagnostics) when diagnostic.StartsWith("SEM") ->
+        | Error(Helpers.Diagnosed diagnostics) when diagnostic.StartsWith("SEM") ->
             Assert.Contains(diagnostics, fun problem -> problem.Id = diagnostic)
         | _ -> Assert.Contains(diagnostic, sprintf "%A" result)
 
@@ -1403,7 +1403,7 @@ path = "vendor/counter{extension}"
             File.WriteAllText(Path.Combine(root, "src", "main.buk"), source)
 
             match Service.build manifest (Path.Combine(root, $"rejected-{index}")) with
-            | Error(UserDiagnostics diagnostics) ->
+            | Error(Helpers.Diagnosed diagnostics) ->
                 Assert.Contains(
                     diagnostics,
                     fun diagnostic ->

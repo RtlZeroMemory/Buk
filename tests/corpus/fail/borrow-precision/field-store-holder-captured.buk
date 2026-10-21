@@ -1,0 +1,15 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM351 @ 13:5
+// FIELD-STORE-LOAN-001 escape twin: such a holder is captured by a returned closure (SEM351).
+module Main;
+struct Holder { S: Span[u8]; }
+func Make(): func(): usize
+{
+    let a: [u8; 2] = [42; 2];
+    let b: [u8; 1] = [7; 1];
+    var h = Holder { S: b.AsSpan() };
+    h.S = a.AsSpan();
+    return || h.S.Count();
+}
+export func Main(): i32 { let f = Make(); return i32.Truncate(f()); }

@@ -931,7 +931,8 @@ module internal SourceFreeDependencies =
                                      | CommittedContract key -> Some key
                                      | ReturnedContract
                                      | TransferredContract _
-                                     | InvokedContract _ -> None))))
+                                     | InvokedContract _
+                                     | ReclaimedContract _ -> None))))
                   for application in capsule.PrivateTypeApplications do
                       yield application.TypeKey
                       yield application.TemplateKey
@@ -1142,7 +1143,8 @@ module internal SourceFreeDependencies =
                                            | DischargedContract key
                                            | EnvironmentDischargedContract key
                                            | CommittedContract key
-                                           | InvokedContract key -> Some key
+                                           | InvokedContract key
+                                           | ReclaimedContract key -> Some key
                                            | ReturnedContract -> None)))
                                 @ (function'.Constraints
                                    |> List.collect (fun constraint' ->
@@ -1175,7 +1177,8 @@ module internal SourceFreeDependencies =
                                                   | DischargedContract key
                                                   | EnvironmentDischargedContract key
                                                   | CommittedContract key
-                                                  | InvokedContract key -> Some key
+                                                  | InvokedContract key
+                                                  | ReclaimedContract key -> Some key
                                                   | ReturnedContract -> None)))))
 
                         prerequisites
@@ -1335,10 +1338,22 @@ module internal SourceFreeDependencies =
                             (Projection.typeApplications dependency.Bundle)
                             contracts
 
+                    let invalidDisjoint =
+                        Projection.disjointPlaceMismatch
+                            (fun hash -> Map.tryFind hash descriptors)
+                            (Projection.declarations dependency.Bundle)
+                            (Projection.typeApplications dependency.Bundle)
+                            contracts
+
                     match invalidConformance with
                     | Some problem -> Error problem
                     | None when invalidCallable ->
                         Error(VerificationFailed "BKI223 imported relation/signature mismatch")
+                    | None when invalidDisjoint.IsSome ->
+                        Error(
+                            VerificationFailed
+                                $"BKI255 imported Disjoint names a place outside the exclusive results of {StableKey.value invalidDisjoint.Value}"
+                        )
                     | None ->
                         loadedGenerics.Value
                         |> Result.bind (fun (genericAuthorities, generics) ->
@@ -1570,7 +1585,8 @@ module internal SourceFreeDependencies =
                                                       | DischargedContract key
                                                       | EnvironmentDischargedContract key
                                                       | CommittedContract key
-                                                      | InvokedContract key -> Some key)) ]
+                                                      | InvokedContract key
+                                                      | ReclaimedContract key -> Some key)) ]
                                     | InterfaceDeclaration interface' ->
                                         [ yield interface'.SelfTypeKey
                                           yield! interface'.GenericParameters |> List.map snd

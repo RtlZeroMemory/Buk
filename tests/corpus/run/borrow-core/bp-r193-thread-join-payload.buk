@@ -1,0 +1,61 @@
+// corpus: run
+// deps: Std.Kernel, Std.Sync, Std.Thread
+// expect-exit: 42
+// BP-R193 pin: ThreadHandle[Resource, Unit].Join is an Explicit Std application whose contract states no
+// result fact and whose body reading is undetermined; BorrowExports leaves it to the caller default
+// instead of the MIR062 internal error (the ThreadCaptureCleanupNativeTests join case, as a corpus run).
+module Main;
+import Std.Sync.{LoadOrder, RmwOrder};
+import Std.Thread.{Spawn};
+
+struct State { Count: Atomic[i32]; }
+
+@must_drop struct Resource
+{
+    State: Shared[State];
+
+    func Create(state: Shared[State]): Resource
+    {
+        return Resource { State: state.Retain() };
+    }
+
+    @cleanup func Close(take self)
+    {
+        let previous = self.State.Get().Count.FetchAdd(1, RmwOrder.SeqCst);
+        self.State.Release();
+        return;
+    }
+}
+
+func Consume(take resource: Resource): i32
+{
+    resource.Close();
+    return 0;
+}
+
+func Run(in storage: Allocator): i32 fails AllocError
+{
+    use state = try Shared[State].Create(State { Count: Atomic[i32].Create(0) });
+    use resource = Resource.Create(state);
+    let joined = match Spawn([take resource] || take resource, in: storage) {
+        .Started(thread) => match thread.Join() {
+            .Completed(value) => Consume(take value),
+            .Failed(error) => 0,
+            .Panicked(report) => 0,
+        },
+        .NotStarted(failure) => Discard(take failure.Work),
+    };
+    if state.Get().Count.Load(LoadOrder.SeqCst) == 1 { return 42; }
+    return joined;
+}
+
+export func Main(in storage: Allocator): i32
+{
+    return Run() catch { _ => 0, };
+}
+
+func Discard[T, E](must_drop func take work(): T fails E): i32 requires T: MustDrop
+{
+    use rejected = take work;
+    return 0;
+}

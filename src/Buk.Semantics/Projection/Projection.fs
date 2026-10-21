@@ -307,7 +307,7 @@ module Projection =
     /// Whether an imported function or interface method publishes relations its signature's
     /// authority does not admit (RelationDescriptor.validateSignature): a source that cannot
     /// lend with the stated authority, a transfer or retention from the wrong mode, or a
-    /// prior payload (FN2) of anything but one whole Change write token. `descriptors` reads
+    /// prior payload (FN2) of anything but one whole Change or Look write token. `descriptors` reads
     /// a relation companion; a directly held write token (MutView, MutableSpan) lends
     /// exclusive referent authority by Look. The importer refuses such a bundle (BKI223).
     let relationSignatureMismatch
@@ -325,7 +325,14 @@ module Projection =
                 | BuiltinTypeIdentity.MutableSpan -> true
                 | _ -> false)
 
-        let mismatch hasReceiver (parameters: ParameterContract list) (hashes: ContentHash list) =
+        // Decision FR1: a failure fact names a typed failure payload, so a boundary without a
+        // failure type states none.
+        let mismatch
+            hasReceiver
+            (parameters: ParameterContract list)
+            (failure: StableKey option)
+            (hashes: ContentHash list)
+            =
             let atoms =
                 hashes
                 |> List.collect (fun hash ->
@@ -335,6 +342,14 @@ module Projection =
 
             match RelationDescriptor.create atoms with
             | Error _ -> true
+            | Ok descriptor when
+                failure.IsNone
+                && RelationDescriptor.relations descriptor
+                   |> List.exists (function
+                       | FailureRelation _ -> true
+                       | _ -> false)
+                ->
+                true
             | Ok descriptor ->
                 RelationDescriptor.validateSignature
                     hasReceiver
@@ -347,11 +362,68 @@ module Projection =
         contracts
         |> List.exists (fun contract ->
             match contract.Shape with
-            | FunctionDeclaration callable -> mismatch callable.HasReceiver callable.Parameters contract.Relations
+            | FunctionDeclaration callable ->
+                mismatch callable.HasReceiver callable.Parameters callable.FailureType contract.Relations
             | InterfaceDeclaration interface' ->
                 interface'.Methods
-                |> List.exists (fun method' -> mismatch method'.HasReceiver method'.Parameters method'.Relations)
+                |> List.exists (fun method' ->
+                    mismatch method'.HasReceiver method'.Parameters method'.FailureType method'.Relations)
             | _ -> false)
+
+    /// The first function declaration whose published `Disjoint` names a place that is not one of
+    /// its own exclusive result paths (row F3s, BP-R170): each place is result-rooted, has a
+    /// non-empty path of non-empty field names that exists in the declared result type, and is
+    /// the target of an exclusive borrow in the same contract, which is what a consumer's loans
+    /// read it against. The importer refuses such a bundle (BKI255).
+    let disjointPlaceMismatch
+        (descriptors: ContentHash -> RelationDescriptor option)
+        (declarations: DeclarationContract list)
+        (typeApplications: TypeApplicationContract list)
+        (contracts: DeclarationContract list)
+        =
+        contracts
+        |> List.tryPick (fun contract ->
+            match contract.Shape with
+            | FunctionDeclaration callable ->
+                let atoms =
+                    contract.Relations
+                    |> List.collect (fun hash ->
+                        descriptors hash
+                        |> Option.map RelationDescriptor.relations
+                        |> Option.defaultValue [])
+
+                let exclusiveTargets =
+                    atoms
+                    |> List.choose (function
+                        | ExclusiveBorrow(target, _) -> Some target
+                        | _ -> None)
+                    |> Set.ofList
+
+                let places =
+                    atoms
+                    |> List.collect (function
+                        | Disjoint(left, right) -> [ left; right ]
+                        | _ -> [])
+
+                let validPlace (place: BoundaryPlace) =
+                    place.Root = ResultRoot
+                    && not place.Path.IsEmpty
+                    && place.Path |> List.forall (String.IsNullOrEmpty >> not)
+                    && exclusiveTargets.Contains place
+
+                if
+                    places |> List.forall validPlace
+                    && (places.IsEmpty
+                        || ProjectionIndexVerify.validResultPlacePaths
+                            declarations
+                            typeApplications
+                            callable.ResultType
+                            places)
+                then
+                    None
+                else
+                    Some contract.DeclarationKey
+            | _ -> None)
 
     let rehashGenericCapsule = ProjectionCompanions.rehashGenericCapsule
     let executableGenericCapsule = ProjectionCompanions.executableGenericCapsule

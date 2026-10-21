@@ -1,6 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel, Std.Thread
-// expect-error: SEM351 @ 17:1
+// expect-error: SEM351 @ 19:11
 // Mirror of tests/borrow-matrix/g1b/helper-forward-span-of-parent-array.buk (G1b).
 // The forwarding respelling with a caller-owned array: Inner's child Look-captures its
 // by-value span parameter, i.e. the address of Inner's own parameter slot, which dies when

@@ -1167,7 +1167,7 @@ export func Main(): i32 {{ return Run() catch {{ .Bad => 42, }}; }}
                                 "bounds-exit" ]
                       then
                           match tryBuildTool fixture ($"operand-{shape}-{panics}") source with
-                          | Error(UserDiagnostics diagnostics) ->
+                          | Error(Helpers.Diagnosed diagnostics) ->
                               Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM173")
                           | Error problem -> failwithf "unexpected owning argument rejection for %s: %A" shape problem
                           | Ok _ -> failwithf "unentered owning argument was accepted for %s" shape

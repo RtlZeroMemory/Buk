@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "subject": "borrow",
+  "snapshotIdentity": "<snapshot>",
+  "fileIdentity": "<case>\\src\\main.buk",
+  "publicContractHash": null,
+  "explanations": [
+    {
+      "subjectIdentity": "<snapshot>:SEM019:src/main.buk:46:4",
+      "name": "SEM019",
+      "truth": [
+        {
+          "kind": "source-rejection",
+          "subject": "<snapshot>:SEM019:src/main.buk:46:4",
+          "properties": [
+            {
+              "item1": "diagnostic",
+              "item2": "SEM019"
+            },
+            {
+              "item1": "owner",
+              "item2": "binding"
+            },
+            {
+              "item1": "category",
+              "item2": "Semantic"
+            }
+          ]
+        }
+      ],
+      "cause": "stored value has the wrong type: expected \u0027i32\u0027, found \u0027bool\u0027",
+      "witnesses": [
+        {
+          "role": "primary",
+          "file": "src/main.buk",
+          "range": {
+            "start": 46,
+            "length": 4
+          }
+        }
+      ],
+      "consequence": "The source is rejected by the named compiler stage.",
+      "unsupportedReason": "The diagnostic owner did not supply a verified public contract or an equivalent repair."
+    }
+  ],
+  "diagnostics": [
+    {
+      "id": "SEM019",
+      "file": "src/main.buk",
+      "severity": "error",
+      "category": "Semantic",
+      "stage": "binding",
+      "range": {
+        "start": 46,
+        "length": 4
+      },
+      "message": "stored value has the wrong type: expected \u0027i32\u0027, found \u0027bool\u0027",
+      "related": [],
+      "notes": []
+    }
+  ],
+  "repairs": [],
+  "unsupportedReason": "Source rejection prevented a verified public contract; no repair equivalence was proven."
+}

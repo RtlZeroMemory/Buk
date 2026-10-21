@@ -166,10 +166,7 @@ type BorrowBaselineContractTests() =
             match Service.semanticReport "check" manifest with
             | Ok report -> report
             | Error failure ->
-                File.WriteAllText(
-                    Path.Combine(root, "service-failure.json"),
-                    Program.failureDocument (fun () -> Service.rootDiagnosticSource manifest) failure
-                )
+                File.WriteAllText(Path.Combine(root, "service-failure.json"), Program.failureDocument failure)
 
                 failwith "the service route failed; its complete failure is retained privately"
 

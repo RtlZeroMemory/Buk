@@ -1,0 +1,8 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM203 @ 7:48
+// GENERIC-PANIC-EDGE-001 (BB3, MS-VW1): a `MutableSpan[T]` element write of an unproven `T` keeps the
+// located SEM203 for every instantiation.
+module Main;
+func Put[T](span: MutableSpan[T], take v: T) { span[0] = take v; }
+export func Main(): i32 { var a = [1, 2]; Put(a.AsMutableSpan(), 42); return a[0]; }

@@ -1,0 +1,28 @@
+# T2.5 zero-reference search: git grep -n -w <name> -- src tests (M1 tree)
+# Generic words (Backings, Marks, Backing) are omitted: their remaining hits are unrelated
+# identifiers (BorrowConflict.Backings, LLVM layout fields, comments). The two OriginId/RegionId
+# hits are a string list asserting explanation output never prints private ids.
+DisjointPlaces: 0
+PlaceBackings: 0
+Invalidations: 0
+RegionChildren: 0
+BackingsAfterMarks: 0
+Rewinds: 0
+OriginId: 1
+    tests/Buk.Tests/SemanticExplanationTests.fs:1285:            for privateId in [ "LoanId"; "OriginId"; "RegionId"; "PointId" ] do
+RegionId: 1
+    tests/Buk.Tests/SemanticExplanationTests.fs:1285:            for privateId in [ "LoanId"; "OriginId"; "RegionId"; "PointId" ] do
+GenerationId: 0
+MarkId: 0
+BackingInvalidation: 0
+ArenaMark: 0
+ArenaRewind: 0
+DuplicateBacking: 0
+InvalidMark: 0
+DuplicateMark: 0
+CyclicRegion: 0
+MultipleRegionParents: 0
+InvalidGeneration: 0
+ContradictoryDisjoint: 0
+InvalidatedLiveBacking: 0
+provenDisjoint: 0

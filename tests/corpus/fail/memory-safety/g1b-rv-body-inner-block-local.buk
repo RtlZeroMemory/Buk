@@ -1,6 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel, Std.Thread
-// expect-error: SEM351 @ 22:13
+// expect-error: SEM351 @ 23:19
 // Mirror of tests/borrow-matrix/g1b/rv-body-inner-block-local.buk (G1b).
 // Review (c) p07: a body local of an inner block.
 module Main;

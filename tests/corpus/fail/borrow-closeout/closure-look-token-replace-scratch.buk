@@ -1,0 +1,37 @@
+// CLOSEOUT-A unsafe twin (h3): the replacement's Shared lives in the scratch region 'temp' and the list keeps it after
+// the region ends; rejected as the direct (closure-free) form is.
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM329 @ 27:5
+module Main;
+import Std.Kernel.{Discharge};
+struct State { Value: i32; }
+@must_drop struct Resource
+{
+    State: Shared[State];
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap] { self.State.Release(); return; }
+}
+enum ResourcePolicy { Active }
+conform ResourcePolicy to Discharge[Resource]
+{
+    func Discharge(take value: Resource) [noalloc, no_panic, no_trap] { value.Close(); return; }
+}
+view struct VW { B: MutView[Resource]; }
+func Peek(slot: MutView[Resource], other: Resource): i32 { var f: func change() = || { use old = slot.Replace(Resource { State: other.State.Retain() }); }; f(); return 2; }
+func Run(using policy: ResourcePolicy, in storage: Allocator): i32 fails AllocError
+{
+    use s = try Shared[State].Create(State { Value: 40 });
+    use xs = try List[Resource].Create(1, discharge: policy);
+    xs.AddReserved(Resource { State: s.Retain() });
+    var n = 0;
+    scratch 256 as temp
+    {
+        use local = try Shared[State].Create(State { Value: 2 }, in: temp);
+        use r = Resource { State: local.Retain() };
+        let span = xs.AsMutableSpan();
+        match span.GetMutChecked(0) { .None => {}, .Some(slot) => { n = Peek(slot, r); }, };
+    }
+    let v = match xs.AsSpan().GetChecked(0) { .None => 0, .Some(e) => e.State.Get().Value, };
+    return v + n;
+}
+export func Main(in storage: Allocator): i32 { let policy = ResourcePolicy.Active; return Run(policy: policy) catch { _ => 0, }; }

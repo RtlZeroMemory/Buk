@@ -38,6 +38,7 @@
     <Compile Include="SourceParseTests.fs" />
     <Compile Include="PackageTests.fs" />
     <Compile Include="CompilerCliTests.fs" />
+    <Compile Include="DiagnosticExplanationTests.fs" />
     <Compile Include="RequestInputTests.fs" />
     <Compile Include="BlockClosureTests.fs" />
     <Compile Include="GenericCallbackContextTests.fs" />
@@ -129,6 +130,7 @@
     <Compile Include="CapsuleDispatchTests.fs" />
     <Compile Include="CallableIdentityTests.fs" />
     <Compile Include="BorrowDiagnosticTests.fs" />
+    <Compile Include="ExplainBorrowGoldenTests.fs" />
     <Compile Include="DiagnosticSelectionTests.fs" />
     <Compile Include="GenericCopyBoundTests.fs" />
     <Compile Include="NativeStdTests.fs" />
@@ -151,11 +153,13 @@
     <Compile Include="ProjectionHostileTests.fs" />
     <Compile Include="ProjectionExecutionTests.fs" />
     <Compile Include="ProjectionConcurrencyTests.fs" />
+    <Compile Include="PrimitiveForgeryBreadthTests.fs" />
     <Compile Include="ModulePackageTests.fs" />
     <Compile Include="ModuleNamespaceTests.fs" />
     <Compile Include="MemberResolutionTests.fs" />
     <Compile Include="CorpusTests.fs" />
     <Compile Include="BorrowBaselineContractTests.fs" />
+    <Compile Include="WitnessDiagnosticTests.fs" />
     <Compile Include="ModeParityTests.fs" />
     <Compile Include="CompileHostTests.fs" />
     <Compile Include="NativeOutputParityTests.fs" />
@@ -182,6 +186,7 @@
     <Compile Include="ScalarsGeneratorTests.fs" />
     <Compile Include="BorrowMatrixArtifact.fs" />
     <Compile Include="BorrowMatrixToolTests.fs" />
+    <Compile Include="BorrowParityTests.fs" />
     <Compile Include="BorrowBaselineLedgerTests.fs" />
     <Compile Include="BorrowBaselineReplayTests.fs" />
     <Compile Include="CompilerClientTests.fs" />
@@ -191,5 +196,11 @@
     <Compile Include="MirQueryFamilyTests.fs" />
     <Compile Include="BodyReuseParityTests.fs" />
     <Compile Include="HostTests.fs" />
+    <Compile Include="FuzzCore.fs" />
+    <Compile Include="FuzzReference.fs" />
+    <Compile Include="FuzzRelation.fs" />
+    <Compile Include="FuzzBki.fs" />
+    <Compile Include="FuzzTests.fs" />
+    <Compile Include="TrustBoundaryTests.fs" />
   </ItemGroup>
 </Project>

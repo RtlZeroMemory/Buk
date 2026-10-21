@@ -1126,8 +1126,10 @@ module internal MirValueVerification =
                     | _ -> Error "MIR070 invalid StringView.AsBytes"
                 | MirUnary(MirBoxGet, operand) ->
                     match Map.tryFind operand.Type typeDefinitions, Map.tryFind value.Type typeDefinitions with
+                    // A Box behind a MutView (a borrowing pattern's binding over a mutable
+                    // holder, BA10) is observed in place, as HIR verifies it.
                     | Some { Kind = MirBox payload }, Some { Kind = MirView viewed } when payload = viewed ->
-                        verify operand
+                        verifyObserved operand
                     | _ -> Error "MIR070 invalid Box.Get address construction"
                 | MirUnary(MirBoxGetMut, operand) ->
                     match Map.tryFind operand.Type typeDefinitions, Map.tryFind value.Type typeDefinitions with
@@ -1172,13 +1174,17 @@ module internal MirValueVerification =
                     | Some { Kind = MirShared payload }, Some { Kind = MirView viewed } when payload = viewed ->
                         verify operand
                     | _ -> Error "MIR081 invalid Shared.Get address construction"
+                // Retain and Downgrade observe their owner: one behind a write token (the field view
+                // of a token's referent, `b.State.Retain()`) stays in place, as HIR's does
+                // (SPAN-INDEX-VIEW-COPY-001, TV-15); no owner value leaves the view. Get through a
+                // token is MutView.Get (Copy payloads, SEM039), never MirSharedGet.
                 | MirUnary((MirSharedRetain | MirSharedDowngrade as operation), operand) ->
                     match Map.tryFind operand.Type typeDefinitions, Map.tryFind value.Type typeDefinitions with
                     | Some { Kind = MirShared payload }, Some result when
                         (operation = MirSharedRetain && result.Kind = MirShared payload)
                         || (operation = MirSharedDowngrade && result.Kind = MirWeak payload)
                         ->
-                        verify operand
+                        verifyObserved operand
                     | _ -> Error "MIR081 invalid Shared ownership operation"
                 | MirUnary((MirSharedRelease | MirWeakRelease as operation), operand) when value.Type = builtins.Unit ->
                     match operation, Map.tryFind operand.Type typeDefinitions with

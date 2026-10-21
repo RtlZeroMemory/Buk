@@ -1,0 +1,133 @@
+// corpus: run
+// deps: Std.Kernel, Std.Sync
+// expect-exit: 42
+// BP-R88: the NativeConcurrencyTests Collect program (native discharge counting on the success and
+// failure paths), accepted again under CRS1.
+// Decision CRS1: a Change input is a retention source for its allocation backing only, so the
+// claim the item keeps of a Change input's Shared may be retained in another Change input; the
+// caller's container then carries that input's backing. Unsafe twins (scratch-backed claim) stay
+// SEM351: scratch-claim-container-collect (c1), -loop (c3), -change-shared-helper.
+module Main;
+import Std.Kernel.{Discharge, From, Iterator};
+import Std.Sync.{LoadOrder, RmwOrder};
+
+struct State { Closed: Atomic[i32]; }
+
+@must_drop struct Resource
+{
+    State: Shared[State];
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap]
+    {
+        self.State.Get().Closed.FetchAdd(1, RmwOrder.SeqCst);
+        self.State.Release();
+        return;
+    }
+}
+
+enum ResourcePolicy { Active }
+conform ResourcePolicy to Discharge[Resource]
+{
+    func Discharge(take value: Resource) [noalloc, no_panic, no_trap]
+    {
+        value.Close();
+        return;
+    }
+}
+
+struct Resources
+{
+    Remaining: i32;
+    State: Shared[State];
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap]
+    {
+        self.State.Release();
+        return;
+    }
+
+    func Create(take state: Shared[State]): Resources
+    {
+        return Resources { Remaining: 2, State: take state };
+    }
+
+    func Next(change self): Option[Resource]
+    {
+        if self.Remaining <= 0 { return .None; }
+        self.Remaining = self.Remaining - 1;
+        return .Some(Resource { State: self.State.Retain() });
+    }
+}
+conform Resources to Iterator;
+
+enum IterationError { Failed }
+conform IterationError to From[AllocError]
+{
+    func From(take value: AllocError): IterationError { return .Failed; }
+}
+
+@must_drop struct FailingResources
+{
+    Remaining: i32;
+    State: Shared[State];
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap]
+    {
+        self.State.Release();
+        return;
+    }
+
+    func Create(take state: Shared[State]): FailingResources
+    {
+        return FailingResources { Remaining: 1, State: take state };
+    }
+
+    func Next(change self): Option[Resource] fails IterationError
+    {
+        if self.Remaining <= 0 { fail .Failed; }
+        self.Remaining = self.Remaining - 1;
+        return .Some(Resource { State: self.State.Retain() });
+    }
+}
+conform FailingResources to Iterator
+{
+    type Error = IterationError;
+}
+
+func Materialize(take source: Resources, using policy: ResourcePolicy, in storage: Allocator): i32 fails AllocError
+{
+    use owned = take source;
+    use values = try await owned.Collect(in: storage);
+    return 42;
+}
+
+func Run(using policy: ResourcePolicy, in storage: Allocator): i32 fails AllocError
+{
+    use state = try Shared[State].Create(State { Closed: Atomic[i32].Create(0) });
+    let result = try await Materialize(take Resources.Create(take state.Retain()), in: storage);
+    let closed = state.Get().Closed.Load(LoadOrder.SeqCst);
+    if result == 42 and closed == 2 { return 42; }
+    return 0;
+}
+
+func TryFailure(take source: FailingResources, using policy: ResourcePolicy, in storage: Allocator): i32 fails IterationError
+{
+    use owned = take source;
+    use values = try owned.Collect(in: storage);
+    return 0;
+}
+
+func RunFailure(using policy: ResourcePolicy, in storage: Allocator): i32 fails AllocError
+{
+    use state = try Shared[State].Create(State { Closed: Atomic[i32].Create(0) });
+    let result = await TryFailure(take FailingResources.Create(take state.Retain()), in: storage) catch { .Failed => 7, };
+    let closed = state.Get().Closed.Load(LoadOrder.SeqCst);
+    if result == 7 and closed == 1 { return 42; }
+    return 0;
+}
+
+export func Main(in storage: Allocator): i32
+{
+    let policy = ResourcePolicy.Active;
+    let failure = await RunFailure(policy: policy) catch { _ => 0, };
+    let success = await Run(policy: policy) catch { _ => 0, };
+    if failure == 42 and success == 42 { return 42; }
+    return 0;
+}

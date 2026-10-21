@@ -1,0 +1,10 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM351
+// Unsafe twin (BP-R205): a caught token lent from a frame-local array cannot be returned out of that frame. Mirror: tests/corpus/fail/memory-safety/fr1-g4b2d-guard-consumer-failure-return-escape.buk.
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+func W9(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(9); } }
+struct Holder { Span: MutableSpan[u8]; }
+func F(change c: Holder) fails MutableSpan[u8] { fail c.Span; }
+func G(): MutableSpan[u8] { var a: [u8; 1] = [42]; var c = Holder { Span: a.AsMutableSpan() }; F(change c) catch { e => { return e; }, }; return c.Span; }
+export func Main(): i32 { var s = G(); W9(s); return 0; }

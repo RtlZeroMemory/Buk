@@ -3,7 +3,9 @@
 // a MutableSpan) was reached through shared access to a containing value.
 // What it does:
 // Closes a body's downgraded locals over its stores and answers the reach of any value,
-// through a layer's view of its values (a step) and of its locals (a holder). It also
+// through a layer's view of its values (a step) and of its locals (a holder): read in
+// place with the flow-insensitive facts (reach), or at a use whose reaching definitions
+// the layer knows (reachAt, MIR's per-definition reading). It also
 // closes the carriers, the locals that hold a write token the caller still owns, and
 // answers whether a value that leaves the function (an escape use) reads one, whether a
 // failure value is an aggregate around a token read in place, and whether a store into a
@@ -13,7 +15,10 @@
 // parameter, an immutable local or a View or Span is a shared downgrade that no alias,
 // generic, callable or `.bki` can undo (language/borrowing.md, OD2b). MIR
 // (BorrowTokenReach) and HIR (HirTokenReach) adapt their values to one step view, so
-// both verifiers decide the downgrade by this algorithm (BORROW-OWNERS-003, D-1).
+// both verifiers decide the downgrade by this algorithm (BORROW-OWNERS-003, D-1). Only
+// MIR has reaching definitions: HIR leaves each leaf that reads a reassigned local to MIR
+// (reachOmitting, decision TOKEN-REACH-DEFER1) and decides the rest of every write with the
+// flow-insensitive reach.
 
 namespace Buk.Base
 
@@ -148,28 +153,44 @@ module TokenReach =
         |> Option.map TokenReach.Shared
         |> Option.defaultValue TokenReach.Direct
 
-    let rec private reachWith
+    // The reach of a value's leaves, with the locals `omitted` names left out: an omitted
+    // local contributes neither write authority nor a downgrade (another verifier decides
+    // it). None when every leaf the value reads is omitted.
+    let rec private reachLeaves
+        (omitted: 'Local -> bool)
         (body: TokenReachBody<'Local, 'Value>)
         (downgraded: Map<'Local, SharedTokenSource>)
         moves
         (value: 'Value)
         =
         match body.Step value with
+        | ReachStep.Local local when omitted local -> None
         | ReachStep.Local local ->
             match Map.tryFind local downgraded with
-            | Some source -> TokenReach.Shared source
+            | Some source -> Some(TokenReach.Shared source)
             | None ->
                 match body.Holder local with
-                | TokenHolder.LookHolder -> TokenReach.Shared SharedTokenSource.LookParameter
-                | TokenHolder.ImmutableHolder when not moves -> TokenReach.Shared SharedTokenSource.ImmutableLocal
+                | TokenHolder.LookHolder -> Some(TokenReach.Shared SharedTokenSource.LookParameter)
+                | TokenHolder.ImmutableHolder when not moves -> Some(TokenReach.Shared SharedTokenSource.ImmutableLocal)
                 | TokenHolder.ImmutableHolder
                 | TokenHolder.LentHolder
-                | TokenHolder.UniqueHolder -> TokenReach.Direct
-        | ReachStep.Through inner -> reachWith body downgraded moves inner
-        | ReachStep.RetiringTransfer inner -> reachWith body downgraded true inner
-        | ReachStep.Join values -> values |> List.map (reachWith body downgraded moves) |> strongest
-        | ReachStep.SharedViewRead -> TokenReach.Shared SharedTokenSource.SharedView
-        | ReachStep.Fresh -> TokenReach.Direct
+                | TokenHolder.UniqueHolder -> Some TokenReach.Direct
+        | ReachStep.Through inner -> reachLeaves omitted body downgraded moves inner
+        | ReachStep.RetiringTransfer inner -> reachLeaves omitted body downgraded true inner
+        // A join of no values reads nothing shared (Direct); a join whose every leaf is
+        // omitted contributes nothing.
+        | ReachStep.Join [] -> Some TokenReach.Direct
+        | ReachStep.Join values ->
+            match values |> List.choose (reachLeaves omitted body downgraded moves) with
+            | [] -> None
+            | reaches -> Some(strongest reaches)
+        | ReachStep.SharedViewRead -> Some(TokenReach.Shared SharedTokenSource.SharedView)
+        | ReachStep.Fresh -> Some TokenReach.Direct
+
+    let private reachWith (body: TokenReachBody<'Local, 'Value>) downgraded moves (value: 'Value) =
+        match reachLeaves (fun _ -> false) body downgraded moves value with
+        | Some reach -> reach
+        | None -> invalidOp "a reach that omits no local reads at least one leaf"
 
     // The source of the first carrier a value reads.
     let rec private carried (body: TokenReachBody<'Local, 'Value>) (carriers: Map<'Local, SharedTokenSource>) value =
@@ -323,6 +344,73 @@ module TokenReach =
         else
             carried body facts.Carriers value
 
+    // The reach of a use whose own locals are read through the definitions that reach the
+    // use (BORROW-PRECISION-SURVIVORS-001): `definitions` gives every value stored in a
+    // local on the paths into the use, or None when the paths hold an unknown value (a
+    // mutation, a field store, an entry value), which keeps the local's flow-insensitive
+    // fact, as does a value that is not one of the local's recorded stores. The
+    // definitions' own reads use the flow-insensitive facts. A merge of several
+    // definitions keeps the strongest shared source, so a path that may hold a downgraded
+    // token stays shared.
+    let rec private reachAtUse<'Local, 'Value when 'Local: comparison and 'Value: equality>
+        (body: TokenReachBody<'Local, 'Value>)
+        (downgraded: Map<'Local, SharedTokenSource>)
+        (definitions: 'Local -> 'Value list option)
+        moves
+        (value: 'Value)
+        =
+        match body.Step value with
+        | ReachStep.Local local when body.Holder local = TokenHolder.UniqueHolder ->
+            let recorded stored =
+                body.Stores
+                |> List.filter (fun store -> store.Local = local && store.Value = stored)
+
+            match definitions local with
+            // The reading refines the flow-insensitive fact and never coarsens it: every
+            // reaching value must be one of the local's recorded stores. A value the body
+            // omits (a Copy store, whose destination storage is fresh) keeps the local's
+            // own fact.
+            // An empty list is no reading: it keeps the local's fact, never a vacuous Direct.
+            | Some values when not values.IsEmpty && values |> List.forall (recorded >> List.isEmpty >> not) ->
+                // A definition keeps its own store's retirement evidence (TokenReachStore.Moves).
+                let moved stored =
+                    moves || recorded stored |> List.exists _.Moves
+
+                values
+                |> List.map (fun stored -> reachWith body downgraded (moved stored) stored)
+                |> strongest
+            | Some _
+            | None -> reachWith body downgraded moves value
+        | ReachStep.Through inner -> reachAtUse body downgraded definitions moves inner
+        | ReachStep.RetiringTransfer inner -> reachAtUse body downgraded definitions true inner
+        | ReachStep.Join values -> values |> List.map (reachAtUse body downgraded definitions moves) |> strongest
+        | ReachStep.Local _
+        | ReachStep.SharedViewRead
+        | ReachStep.Fresh -> reachWith body downgraded moves value
+
+    /// The reach of a value read in place at a use whose reaching definitions are known
+    /// (`definitions`, see reachAtUse): a `var` that held a direct token keeps its write
+    /// authority for the uses its direct value reaches, even when a later store downgrades it.
+    let reachAt<'Local, 'Value when 'Local: comparison and 'Value: equality>
+        (body: TokenReachBody<'Local, 'Value>)
+        (facts: TokenReachFacts<'Local>)
+        (definitions: 'Local -> 'Value list option)
+        (value: 'Value)
+        =
+        reachAtUse body facts.Downgraded definitions false value
+
     /// The reach of a value read in place (a pass, a capture, a split or a store through it).
     let reach (body: TokenReachBody<'Local, 'Value>) (facts: TokenReachFacts<'Local>) (value: 'Value) =
         reachWith body facts.Downgraded false value
+
+    /// The reach of a value read in place with the leaves that read a local `omitted` names
+    /// left out (decision TOKEN-REACH-DEFER1: HIR defers a reassigned local to MIR): the
+    /// other leaves decide it as `reach` does, so a downgraded sibling leaf stays Shared.
+    /// None when every leaf is omitted.
+    let reachOmitting
+        (omitted: 'Local -> bool)
+        (body: TokenReachBody<'Local, 'Value>)
+        (facts: TokenReachFacts<'Local>)
+        (value: 'Value)
+        =
+        reachLeaves omitted body facts.Downgraded false value

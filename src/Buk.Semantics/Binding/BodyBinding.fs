@@ -401,14 +401,20 @@ module internal BodyBinding =
             // declaration names, so an unshadowed qualifier with a builtin spelling resolves
             // to exactly that builtin type. Static intrinsic arms dispatch on this resolved
             // identity; a lexical value of the same name keeps ordinary receiver binding.
+            // A generic parameter shadows a builtin qualifier like a local does (decision D11):
+            // `C.Size.From(x)` with a parameter `C` names C's associated `Size`.
+            let unshadowedQualifier (name: Token) =
+                BodyState.unshadowedName bodyState name
+                && not (substitution.ContainsKey name.Text)
+
             let tryBuiltinQualifier (name: Token) =
-                if BodyState.unshadowedName bodyState name then
+                if unshadowedQualifier name then
                     BuiltinTypeIdentity.tryParse name.Text
                 else
                     None
 
             let tryBuiltinQualifiedName (qualifier: Token) (name: Token) =
-                if BodyState.unshadowedName bodyState qualifier then
+                if unshadowedQualifier qualifier then
                     BuiltinTypeIdentity.tryParse $"{qualifier.Text}.{name.Text}"
                 else
                     None
@@ -1037,7 +1043,15 @@ module internal BodyBinding =
                     bodyState.ActiveUnsafeReason
                 |> Result.map (fun operation ->
                     bodyRecordUnsafeOperation operation
-                    create (ForeignExpressionBinding.reconstructionEvidence bodyTree header range operation.Reason))
+
+                    create (
+                        ForeignExpressionBinding.reconstructionEvidence
+                            bodyTree
+                            header
+                            bodyState.GeneratedBody
+                            range
+                            operation.Reason
+                    ))
 
             // A member call on a concrete owner selects among its inherent and conformance members
             // (decisions MR1-MR3); an owner with no such member falls back to the generic owner route.
@@ -1671,31 +1685,48 @@ module internal BodyBinding =
             let inMustDropScope =
                 DeclarationCompletion.mustDropScope declarationState header.Constraints
 
-            let requiresOwnedDisposition includeStorage typeId =
+            // Every List carries a discharge policy (a generic payload is never default-noop),
+            // so reclaiming a List of a MustDrop-scope payload discharges each remaining item at
+            // instantiation, as `Iterator.Collect`'s list on a failure edge (BF-G3, ruling A).
+            // The permission covers the List value itself (the queried root), exactly as MIR's
+            // registered-cleanup rule exempts only a storage-owner root: a List reached as a
+            // member (a field of `Bag[I.Item]`, a tuple element) or stored as another
+            // container's payload carries its payload's obligation, so the template gets the
+            // concrete twin's diagnostic (SEM166, SEM227) rather than an instance internal error.
+            let ownedDispositionQuery includeStorage policyDischargedRoot typeId =
                 OwnershipObligations.requiresCleanup
                     UnknownHasNoCleanup
                     (OwnershipObligations.isCopyScalar builtins)
-                    (fun typeId ->
-                        match bodyTryFixedArray typeId with
-                        | _ when inMustDropScope typeId -> Some OwnershipObligations.mustDropParameterShape
+                    (fun reached ->
+                        match bodyTryFixedArray reached with
+                        | _ when inMustDropScope reached -> Some OwnershipObligations.mustDropParameterShape
                         | Some array ->
                             Some(OwnershipObligations.fixedArrayCleanupShape array.Length array.ElementTypeId)
                         | None ->
-                            tryDefinition typeId
+                            tryDefinition reached
                             |> Option.map (fun definition ->
                                 match definition.Kind with
-                                // Every List carries a discharge policy (a generic payload is
-                                // never default-noop), so reclaiming a List of a MustDrop-scope
-                                // payload discharges each remaining item at instantiation, as
-                                // `Iterator.Collect`'s list on a failure edge (BF-G3, ruling A).
-                                | ListType payload when not includeStorage && inMustDropScope payload ->
+                                | ListType payload when
+                                    policyDischargedRoot
+                                    && reached = typeId
+                                    && not includeStorage
+                                    && inMustDropScope payload
+                                    ->
                                     OwnershipObligations.policyDischargedShape
                                 | _ when includeStorage ->
                                     OwnershipObligations.semanticOwnedDispositionShape definition
                                 | _ -> OwnershipObligations.semanticCleanupShape definition))
                     typeId
 
+            let requiresOwnedDisposition includeStorage typeId =
+                ownedDispositionQuery includeStorage true typeId
+
             let isMustDrop typeId = requiresOwnedDisposition false typeId
+
+            // A container payload is stored, never the queried List local: it needs a
+            // discharge exactly when it carries a cleanup obligation, with no policy permission.
+            let payloadRequiresDischarge typeId =
+                ownedDispositionQuery false false typeId
 
             // An old value may be overwritten in place when nothing reachable through its
             // owned storage needs a disposition or is a reference count, erased owner or
@@ -2925,13 +2956,15 @@ module internal BodyBinding =
             // payloads into the bindings where the pattern matches: the subject is retired
             // there (MIR retires it on the matched edge), so a later use is SEM117 and a
             // second decomposition in a loop is SEM123. A borrowed subject lends its
-            // payloads and keeps its owner.
+            // payloads and keeps its owner. The subject is a local, never a held place, so a
+            // write-token payload moves out of it too: the reborrow of a held token (OD2b)
+            // does not apply, and HIR and MIR retire the local on that edge (h27, TV-17).
             let rec matchedOwners (condition: BoundExpression) =
                 match PlaceBinding.conditionPattern condition with
                 | Choice1Of2(subject, pattern, _) ->
                     if
                         PatternBinding.decomposes pattern
-                        && ownedPatternBinding pattern
+                        && nonCopyPatternBinding pattern
                         && not (borrowedBound subject)
                         && not (isCopy subject.Type)
                         && completeOwnerPattern false true subject.Type pattern
@@ -3065,11 +3098,11 @@ module internal BodyBinding =
             // body's flow facts do not prove would discard an old value with an obligation
             // (SEM203), where the HIR verifier fails closed (HIR044, FR1 C10).
             let reportUnprovenEmptyCaseUpdates statements =
-                let emptyCase typeId caseId =
+                let caseShapes typeId =
                     tryDefinition typeId
-                    |> Option.exists (fun definition ->
-                        definition.Cases
-                        |> List.exists (fun case -> case.CaseId = caseId && case.Fields.IsEmpty))
+                    |> Option.map (fun definition ->
+                        definition.Cases |> List.map (fun case -> case.CaseId, case.Fields.IsEmpty))
+                    |> Option.defaultValue []
 
                 let changesEnvironment typeId =
                     match tryDefinition typeId with
@@ -3079,7 +3112,7 @@ module internal BodyBinding =
                 for range, typeId in
                     BoundFlow.unprovenEmptyCaseUpdates
                         (canImplicitlyRetire >> not)
-                        emptyCase
+                        caseShapes
                         changesEnvironment
                         statements do
                     bodyState.Errors.Add(
@@ -3087,7 +3120,7 @@ module internal BodyBinding =
                             "SEM203"
                             bodyTree
                             range
-                            $"assignment would discard the old {describeType typeId} value, whose cleanup is a semantic or unproven obligation; prove the field holds an empty case here (an `is` test of it in an enclosing `if`, with no loop, block or call that can change the field between the test and the update), move the old value out first, or use a replacement method that returns it"
+                            $"assignment would discard the old {describeType typeId} value, whose cleanup is a semantic or unproven obligation; prove the field holds an empty case here (an `is` test of it in an enclosing `if` or match guard, or the false edge of a test that excludes every case with fields, with no store, move or call that can change the field between the test and the update), move the old value out first, or use a replacement method that returns it"
                     )
 
             let completeBodyStatements name resultType range statements =
@@ -3217,6 +3250,7 @@ module internal BodyBinding =
                                     { Span = origin
                                       Label = "the expected type is declared here" })
                                 |> Option.toList
+                            Fixes = []
                             Notes = [ help ] })
 
             // The environment check where a trusted concurrency surface retypes the closed work of
@@ -3378,8 +3412,15 @@ module internal BodyBinding =
 
                             let bodyParameters = List.ofSeq parameters @ payloads
 
+                            // The thunk's steps name the body before it binds: its unsafe
+                            // evidence names the thunk (CLOSURE-RAW-VIEW-EVIDENCE-001).
+                            let closureSteps =
+                                GeneratedNames.closure bodyState.GeneratedOrigins closureRange
+                                |> generatedSteps bodyState bodyTree closureRange (ClosureStep 0)
+
                             BodyState.enterClosureBody
                                 bodyState
+                                closureSteps
                                 expectedFailureType
                                 inferFailureType
                                 resultType
@@ -3554,6 +3595,7 @@ module internal BodyBinding =
                                             localId
                                             demand.Mode
                                             demand.Witness
+                                            demand.NameOrigin
                                             demand.Nested)
 
                                     payloads |> List.iter parameters.Add
@@ -3632,9 +3674,7 @@ module internal BodyBinding =
 
                                 let generated =
                                     { Declaration = header.FunctionId
-                                      Steps =
-                                        GeneratedNames.closure bodyState.GeneratedOrigins closureRange
-                                        |> generatedSteps bodyState bodyTree closureRange (ClosureStep 0) }
+                                      Steps = closureSteps }
 
                                 generatedFunctions.Add(functionId, generated)
 
@@ -4781,6 +4821,7 @@ module internal BodyBinding =
                                                       bodyTree
                                                       range
                                                       $"argument {index + 1} to '{name.Text}' has the wrong type: {typeMismatch expectedArgumentType value.Type}" with
+                                                    Fixes = []
                                                     Notes = callablePermissionNotes expectedArgumentType value.Type }
                                         elif
                                             mode = Take && not (isCopy expectedArgumentType) && borrowedJoinValue value
@@ -5432,6 +5473,7 @@ module internal BodyBinding =
                                         bodyRecordCanonicalFix
                                             { Id = "CAN004"
                                               Range = range
+                                              Applicability = MachineApplicable
                                               Replacement = ""
                                               Message = "generic arguments are uniquely inferable and may be omitted"
                                               Facts =
@@ -6407,7 +6449,7 @@ module internal BodyBinding =
 
                 let bindDischarge owner payloadType arguments =
                     match arguments with
-                    | [] when not (isMustDrop payloadType) ->
+                    | [] when not (payloadRequiresDischarge payloadType) ->
                         Ok
                             { Kind = BoundUnsignedConstant 0UL
                               Type = builtins.USize
@@ -7553,6 +7595,7 @@ module internal BodyBinding =
                                 bodyRecordCanonicalFix
                                     { Id = "CAN020"
                                       Range = TextRange.create range.Start "try".Length
+                                      Applicability = MachineApplicable
                                       Replacement = ""
                                       Message = "try has no native failure edge or Result transition"
                                       Facts = [ "proof", "visible-contract-infallible" ] }
@@ -9075,6 +9118,32 @@ module internal BodyBinding =
                                         (MemberBinding.SolvedMethodArguments >> resolve >> Result.map fst)
                                         (fun _ _ -> arguments)
                                 )
+                // A static call on an associated type of a generic parameter (`C.Size.From(x)`,
+                // decision D11): the parameter shadows a builtin qualifier, and the projection
+                // is resolved as a type like the parameter itself.
+                | CallExpression(MemberExpression((MemberExpression(NameExpression parameterName, Some _, _) as subjectSyntax),
+                                                  Some methodName,
+                                                  _),
+                                 arguments,
+                                 _) when
+                    substitution.ContainsKey parameterName.Text
+                    && BodyState.unshadowedName bodyState parameterName
+                    ->
+                    match bodyResolveTypeExpression (BodyState.constantScope bodyState) subjectSyntax with
+                    | Error problem -> Error problem
+                    | Ok subjectType ->
+                        let resolve =
+                            bodyResolveInterfaceSlot (BodyState.constantScope bodyState) None subjectType methodName
+
+                        resolve MemberBinding.InferMethodArguments
+                        |> Result.bind (
+                            bindSelectedInterfaceCall
+                                None
+                                methodName
+                                subjectType
+                                (MemberBinding.SolvedMethodArguments >> resolve >> Result.map fst)
+                                (fun _ _ -> arguments)
+                        )
                 | CallExpression(MemberExpression((NameExpression typeName as subjectSyntax), Some methodName, _),
                                  arguments,
                                  _) when
@@ -9242,7 +9311,18 @@ module internal BodyBinding =
                                  | _ -> false)
                                 ->
                                 let payload = patternOwnerType receiver.Type
-                                PlaceBinding.readView receiver payload, true
+
+                                // A token reached through a field of its container is shared
+                                // unless that access is mutable (language/ownership.md: a token
+                                // reached through Look access cannot be upgraded); a directly
+                                // held token or an indexed place view keeps exclusive authority.
+                                let exclusive =
+                                    match receiverSyntax with
+                                    | MemberExpression(_, Some _, _) ->
+                                        PlaceBinding.mutableReceiver bodyState tryDefinition receiverSyntax receiver
+                                    | _ -> true
+
+                                PlaceBinding.readView receiver payload, exclusive
                             | None ->
                                 receiver, PlaceBinding.mutableReceiver bodyState tryDefinition receiverSyntax receiver
 
@@ -11338,6 +11418,7 @@ module internal BodyBinding =
 
                             Error
                                 { diagnostic diagnosticId bodyTree range message with
+                                    Fixes = []
                                     Notes = callablePermissionNotes expectedTransferType value.Type }
                         elif
                             not (isCopy expectedTransferType)
@@ -12072,6 +12153,7 @@ module internal BodyBinding =
                                   bodyTree
                                   range
                                   $"assignment to '{name.Text}' has the wrong type: {typeMismatch local.Type value.Type}" with
+                                Fixes = []
                                 Notes = callablePermissionNotes local.Type value.Type }
 
                         None
@@ -12974,9 +13056,17 @@ module internal BodyBinding =
                     let beforeUses = bodyState.ArmedUses
                     let beforeErrors = bodyState.Errors.Count
                     let outerDefer = bodyState.InDeferActions
+                    let outerGenerated = bodyState.GeneratedBody
+                    // The actions bind as the defer thunk's body (its unsafe evidence names it).
+                    let deferSteps =
+                        GeneratedNames.deferAt bodyState.GeneratedOrigins range
+                        |> generatedSteps bodyState bodyTree range (DeferStep 0)
+
                     bodyState.InDeferActions <- true
+                    bodyState.GeneratedBody <- Some deferSteps
                     let boundActions = bindNestedStatements loopDepth actions
                     bodyState.InDeferActions <- outerDefer
+                    bodyState.GeneratedBody <- outerGenerated
                     let actionsFailed = bodyState.Errors.Count > beforeErrors
 
                     let demands =
@@ -13060,9 +13150,7 @@ module internal BodyBinding =
 
                         let generated =
                             { Declaration = header.FunctionId
-                              Steps =
-                                GeneratedNames.deferAt bodyState.GeneratedOrigins range
-                                |> generatedSteps bodyState bodyTree range (DeferStep 0) }
+                              Steps = deferSteps }
 
                         generatedFunctions.Add(functionId, generated)
 
@@ -13137,6 +13225,7 @@ module internal BodyBinding =
                         bodyRecordCanonicalFix
                             { Id = "CAN002"
                               Range = range
+                              Applicability = MachineApplicable
                               Replacement = ""
                               Message = "terminal Unit return is identical to lexical fallthrough"
                               Facts = [ "proof", "unit-fallthrough"; "function", header.Name ] }

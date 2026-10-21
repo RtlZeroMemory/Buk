@@ -1032,6 +1032,7 @@ module internal MirFlowVerification =
 
                 let boundaryProblem, boundaryWitnesses =
                     verifyBoundaryLoansObserved
+                        checkWork
                         context.BorrowReads.Contract
                         context.BorrowReads.Body
                         context.BoundaryLoans.Value
@@ -1903,13 +1904,24 @@ module internal MirFlowVerification =
                             && not (dependsOnOtherCasePayload receiver caseId factReceiver))
                         |> Set.add (receiver, caseId)
 
+                    // The false edge excludes the tested case; of a two-case union it proves the
+                    // other case (OwnershipObligations.emptyCaseComplement, the rule SEM203 and
+                    // HIR044 apply to the same `is` test, EMPTY-CASE-EVIDENCE-001).
                     let factsWhenCaseFalse facts receiver caseId =
-                        facts
-                        |> Set.filter (fun (factReceiver, factCase) ->
-                            not (
-                                (factReceiver = receiver && factCase = caseId)
-                                || dependsOnCasePayload receiver caseId factReceiver
-                            ))
+                        let excluded =
+                            facts
+                            |> Set.filter (fun (factReceiver, factCase) ->
+                                not (
+                                    (factReceiver = receiver && factCase = caseId)
+                                    || dependsOnCasePayload receiver caseId factReceiver
+                                ))
+
+                        Map.tryFind receiver.Type typeDefinitions
+                        |> Option.filter (fun definition -> definition.Kind = MirUnion)
+                        |> Option.bind (fun definition ->
+                            OwnershipObligations.emptyCaseComplement (definition.Cases |> List.map _.CaseId) caseId)
+                        |> Option.map (factsWhenCaseTrue excluded receiver)
+                        |> Option.defaultValue excluded
 
                     let validAggregateRetirement facts index local ownerType =
                         match aggregateRetirementShape block index local ownerType with
@@ -2573,20 +2585,27 @@ module internal MirFlowVerification =
 
                         // An owner in `available` but outside `excluded` (the block's
                         // protected owners) escapes the exit.
-                        let hasUnresolvedOwner facts failureEdge (available: Set<LocalId>) (excluded: Set<LocalId>) =
-                            validatingExits
-                            && not function'.IsCleanup
-                            && ((function'.Parameters
-                                 |> List.exists (fun parameter ->
-                                     parameter.Mode = Take
-                                     && (isMustDrop parameter.Type
-                                         || (failureEdge
-                                             && function'.FailureType.IsSome
-                                             && not (contextualCopy parameter.Type)))
-                                     && not (resolvedByCopyOnlyCase facts parameter.LocalId)
-                                     && available.Contains parameter.LocalId
-                                     && not (excluded.Contains parameter.LocalId)))
-                                || (firstUnresolvedOwner facts available excluded).IsSome)
+                        // The first owner an exit leaves unresolved: a Take parameter, then a
+                        // local owner. SEM352 names it (DIAG-003 item 11).
+                        let unresolvedOwner facts failureEdge (available: Set<LocalId>) (excluded: Set<LocalId>) =
+                            if validatingExits && not function'.IsCleanup then
+                                function'.Parameters
+                                |> List.tryFind (fun parameter ->
+                                    parameter.Mode = Take
+                                    && (isMustDrop parameter.Type
+                                        || (failureEdge
+                                            && function'.FailureType.IsSome
+                                            && not (contextualCopy parameter.Type)))
+                                    && not (resolvedByCopyOnlyCase facts parameter.LocalId)
+                                    && available.Contains parameter.LocalId
+                                    && not (excluded.Contains parameter.LocalId))
+                                |> Option.map _.LocalId
+                                |> Option.orElseWith (fun () -> firstUnresolvedOwner facts available excluded)
+                            else
+                                None
+
+                        let hasUnresolvedOwner facts failureEdge available excluded =
+                            (unresolvedOwner facts failureEdge available excluded).IsSome
 
                         match block.Terminator with
                         | Some(MirReturn value) when value.Type = function'.ResultType ->
@@ -2620,7 +2639,7 @@ module internal MirFlowVerification =
                                     { Rule = FallibleTakeOwnerEscape
                                       FunctionId = function'.FunctionId
                                       Location = Some(block.Id, block.Instructions.Length)
-                                      SourceLocal = None }
+                                      SourceLocal = unresolvedOwner facts true nextAvailable (protectedOwners block.Id) }
                                     "MIR057 fallible Take owner escapes failure"
                             | Ok(), Ok _ -> ()
                             | Error value, _

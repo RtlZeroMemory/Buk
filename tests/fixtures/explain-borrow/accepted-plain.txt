@@ -1,0 +1,8 @@
+borrow: snapshot <snapshot>
+file: <case>\src\main.buk
+locations: zero-based UTF-16 offsets, start:length
+Main (test/Main/function/Main)
+  cause: verified public declaration contract
+  consequence: Consumers must satisfy this normalized public contract.
+  unknown: The public contract does not retain the private operation that introduced an inferred fact.
+unknown: Private operation history is unavailable except for reported borrow and execution witnesses; repairs are limited to authenticated canonical candidates.

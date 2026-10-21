@@ -1,0 +1,42 @@
+// deps: Std.Kernel
+module Main;
+import Std.Kernel.{Discharge};
+struct State { Value: i32; }
+@must_drop struct Resource
+{
+    State: Shared[State];
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap] { self.State.Release(); return; }
+    func Read(self): i32 { return self.State.Get().Value; }
+}
+struct Resources
+{
+    State: Shared[State];
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap] { self.State.Release(); return; }
+    func Create(take state: Shared[State]): Resources { return Resources { State: take state }; }
+    func One(change self): Resource { return Resource { State: self.State.Retain() }; }
+}
+enum ResourcePolicy { Active }
+conform ResourcePolicy to Discharge[Resource]
+{
+    func Discharge(take value: Resource) [noalloc, no_panic, no_trap] { value.Close(); return; }
+}
+func Make(take r: Resources, in storage: Allocator): Resources [backed_by(result, storage)]
+{
+    return take r;
+}
+func Run(using policy: ResourcePolicy, in storage: Allocator): i32 fails AllocError
+{
+    use items = try List[Resource].Create(1, discharge: policy);
+    scratch 256 as temp
+    {
+        use state = try Shared[State].Create(State { Value: 42 }, in: temp);
+        use made = Make(take Resources.Create(take state.Retain()));
+        items.AddReserved(made.One());
+    }
+    return 0;
+}
+export func Main(in storage: Allocator): i32
+{
+    let policy = ResourcePolicy.Active;
+    return Run(policy: policy) catch { _ => 0, };
+}

@@ -1,0 +1,40 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// The source-path twin of tests/borrow-matrix/total-verify/tv11-sf-iterator-generic-count (TV-11).
+module Main;
+import Std.Kernel.{Iterator};
+
+struct Nums
+{
+    Remaining: i32;
+    func Next(change self): Option[i32]
+    {
+        if self.Remaining <= 0 { return .None; }
+        self.Remaining = self.Remaining - 1;
+        return .Some(self.Remaining);
+    }
+}
+conform Nums to Iterator;
+
+export func Main(in storage: Allocator): i32
+{
+    var n = Nums { Remaining: 42 };
+    return Count[Nums](change n);
+}
+
+func Count[I](change iterator: I): i32 fails I.Error
+    requires I: Iterator
+{
+    var n = 0;
+    var more = true;
+    while more
+    {
+        more = try match (await I.Next(change iterator))
+        {
+            .None => false,
+            .Some(_) => { n = n + 1; true },
+        };
+    }
+    return n;
+}

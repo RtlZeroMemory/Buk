@@ -1,0 +1,15 @@
+// CLOSEOUT-A (census row internal/var-holder-field-box-get-view-MIR070, rev-total-verify P3-5 h1): a var holder's
+// Option[Box] field matched and read through Get() was the internal error MIR070 "invalid Copy read through View":
+// MirValueVerification checked Box.Get's MutView-held operand as a value read; it is observed in place, as HIR does.
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+module Main;
+struct Bag { Item: Option[Box[i32]]; }
+export func Main(in storage: Allocator): i32
+{
+    let bx = Box[i32].Create(41, in: storage) catch { _ => trap, };
+    var b = Bag { Item: .Some(take bx) };
+    let v = match b.Item { .Some(x) => x.Get() + 0, .None => 0, };
+    return v + 1;
+}

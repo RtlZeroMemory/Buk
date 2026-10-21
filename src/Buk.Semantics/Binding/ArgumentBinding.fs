@@ -199,15 +199,9 @@ module internal ArgumentBinding =
                     BodyState.transferAuthority tree state token.Range local
                     |> Result.map (fun () -> ArgumentPass(Take, true))
             | MemberExpression _ -> Ok ArgumentFieldTake
-            | _ ->
-                Ok(
-                    ArgumentPass(
-                        Take,
-                        (match operand with
-                         | NameExpression _ -> true
-                         | _ -> false)
-                    )
-                )
+            // A name that is no binding (a function, a constant) is a fresh value: `take`
+            // passes it without retiring anything (it was the CMP001 KeyNotFound of c20p).
+            | _ -> Ok(ArgumentPass(Take, false))
         | Take, None ->
             match operand with
             | MemberExpression _ when
@@ -312,9 +306,15 @@ module internal ArgumentBinding =
     let retireExplicit (state: BodyBindingState) expectedMode syntax value =
         match expectedMode, passing syntax with
         | Take, (Some Take, operand) ->
-            match rootLocal operand with
-            | Some token ->
-                let local = state.Locals[token.Text]
+            let local =
+                rootLocal operand
+                |> Option.bind (fun token ->
+                    match state.Locals.TryGetValue token.Text with
+                    | true, local -> Some local
+                    | _ -> None)
+
+            match local with
+            | Some local ->
                 local.Available <- false
                 local.Retirements <- local.Retirements + 1
                 state.ArmedUses <- Map.remove local.Id state.ArmedUses

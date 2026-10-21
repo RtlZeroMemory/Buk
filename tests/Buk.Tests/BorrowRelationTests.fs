@@ -24,7 +24,6 @@ type BorrowRelationTests() =
 
     let point value = PointId.create value
     let loan value = LoanId.create value
-    let origin value = OriginId.create value
 
     // The refinement boundary of the relation tests: a receiver and parameters, all by Look.
     let lookSignature = BoundarySignature.create true None [ Look; Look; Look; Look ]
@@ -37,7 +36,7 @@ type BorrowRelationTests() =
         { Root = LocalId.create local
           Projections = projections }
 
-    let input points edges loans uses kills reservations accesses backings placeBackings invalidations =
+    let input points edges loans uses kills reservations accesses =
         { Points = List.map point points
           Edges = edges |> List.map (fun (source, target) -> point source, point target)
           Loans = loans
@@ -45,7 +44,6 @@ type BorrowRelationTests() =
           LoanKills = kills
           ChangeReservations = reservations
           Accesses = accesses
-          DisjointPlaces = []
           AffineFacts = []
           DisjointLoans = []
           SameAuthorityLoans = []
@@ -57,13 +55,6 @@ type BorrowRelationTests() =
           CrossingDemands = []
           SuspensionResumePolicy = SameExecutionContextSameNativeThread
           SuspensionDemands = []
-          Backings = backings
-          PlaceBackings = placeBackings
-          Invalidations = invalidations
-          RegionChildren = []
-          Marks = []
-          BackingsAfterMarks = []
-          Rewinds = []
           SyntheticPoints = Set.empty }
 
     let codegenReadySource source =
@@ -196,7 +187,7 @@ type BorrowRelationTests() =
 
             let pause = program.Functions[pauseId]
             let before = program.Crossing.Queries
-            let full = MirBorrow.verifyBoundaryLoans program None Set.empty pause
+            let full = MirBorrow.verifyBoundaryLoans ignore program None Set.empty pause
             Assert.Equal(None, fst full)
             Assert.True(program.Crossing.Queries > before)
             let warmed = program.Crossing.Queries
@@ -204,6 +195,7 @@ type BorrowRelationTests() =
 
             let repeated =
                 MirBorrow.verifyBoundaryLoansObserved
+                    ignore
                     (fun target _ -> reads.Add target)
                     (fun target _ -> reads.Add target)
                     program
@@ -1777,12 +1769,10 @@ type BorrowRelationTests() =
                 [ 0; 1 ]
                 [ 0, 1 ]
                 [ { Loan = loan 10
-                    Origin = origin 10
                     Place = place 10 [ AffineIndexProjection left ]
                     Kind = ExclusiveLoan
                     Point = point 0 }
                   { Loan = loan 11
-                    Origin = origin 11
                     Place = place 10 [ AffineIndexProjection right ]
                     Kind = ExclusiveLoan
                     Point = point 0 } ]
@@ -1790,12 +1780,9 @@ type BorrowRelationTests() =
                 []
                 []
                 []
-                []
-                []
-                []
 
         let cutoffSolution =
-            Relations.solve
+            RelationSolve.admitted
                 { cutoffInput with
                     AffineFacts = [ point 0, AffineCutoff; point 1, AffineCutoff ] }
 
@@ -1810,7 +1797,6 @@ type BorrowRelationTests() =
                 []
                 [ for index in 0..1499 ->
                       { Loan = loan index
-                        Origin = origin index
                         Place = place index []
                         Kind = SharedLoan
                         Point = point 0 } ]
@@ -1818,23 +1804,55 @@ type BorrowRelationTests() =
                 []
                 []
                 []
+
+        // A typed refusal, never an exception (BORROW-CORE-001 T2.6).
+        Assert.Equal(
+            Error
+                { Limit = "relation-retained-facts"
+                  Maximum = 2097152L
+                  Observed = 2250000L },
+            Relations.solve hostile |> Result.map ignore
+        )
+
+    [<Fact; Trait("Category", "BorrowCore")>]
+    member _.``relation solver refuses work past the budget as a typed capacity``() =
+        let shared count =
+            input
+                [ 0 ]
+                []
+                [ for index in 0 .. count - 1 ->
+                      { Loan = loan index
+                        Place = place index []
+                        Kind = SharedLoan
+                        Point = point 0 } ]
+                []
                 []
                 []
                 []
 
-        let problem =
-            Assert.Throws<System.InvalidOperationException>(fun () -> Relations.solve hostile |> ignore)
+        // The largest admitted width of this shape stays inside the work budget (8388608).
+        match Relations.solve (shared 4095) with
+        | Ok solved -> Assert.Equal(8386564, solved.Telemetry.WorklistOperations)
+        | Error capacity -> failwithf "expected an admitted solve, got %A" capacity
 
-        Assert.Equal("BND001 relation solving exceeds the admitted input/fact budget", problem.Message)
+        // One loan more crosses it during the solve: the first charge past the maximum is the
+        // typed refusal, never an escaping exception (BORROW-CORE-001 T2.6, review F1).
+        Assert.Equal(
+            Error
+                { Limit = "relation-work"
+                  Maximum = 8388608L
+                  Observed = 8388609L },
+            Relations.solve (shared 4096) |> Result.map ignore
+        )
 
     [<Fact; Trait("Category", "BorrowCore")>]
     member _.``crossing evidence is closed and requirements fail closed``() =
         let owner = place 1 []
         let at = point 0
-        let baseInput = input [ 0 ] [] [] [] [] [] [] [] [] []
+        let baseInput = input [ 0 ] [] [] [] [] [] []
 
         let accepted =
-            Relations.solve
+            RelationSolve.admitted
                 { baseInput with
                     CrossingEvidence =
                         [ { Place = owner; Fact = ShareRequired }
@@ -1847,7 +1865,7 @@ type BorrowRelationTests() =
         Assert.Empty accepted.Errors
 
         let forged =
-            Relations.solve
+            RelationSolve.admitted
                 { baseInput with
                     CrossingEvidence =
                         [ { Place = owner; Fact = SendRequired }
@@ -1870,7 +1888,6 @@ type BorrowRelationTests() =
                 [ 0; 1; 2; 3 ]
                 [ 0, 1; 1, 2; 2, 1; 2, 3 ]
                 [ { Loan = borrowed
-                    Origin = origin 1
                     Place = root
                     Kind = SharedLoan
                     Point = point 0 } ]
@@ -1880,10 +1897,7 @@ type BorrowRelationTests() =
                 [ { Point = point 3
                     Place = root
                     Kind = WriteAccess } ]
-                []
-                []
-                []
-            |> Relations.solve
+            |> RelationSolve.admitted
 
         Assert.Empty solved.Errors
         Assert.Contains((borrowed, point 1), solved.LoanStates.Value.LiveLoans)
@@ -1898,12 +1912,10 @@ type BorrowRelationTests() =
                 [ 0; 1; 2; 3; 4 ]
                 edges
                 [ { Loan = loan 1
-                    Origin = origin 1
                     Place = root
                     Kind = ExclusiveLoan
                     Point = point 1 }
                   { Loan = loan 2
-                    Origin = origin 2
                     Place = root
                     Kind = ExclusiveLoan
                     Point = point 2 } ]
@@ -1911,10 +1923,7 @@ type BorrowRelationTests() =
                 []
                 []
                 []
-                []
-                []
-                []
-            |> Relations.solve
+            |> RelationSolve.admitted
 
         Assert.Empty((solve [ 0, 1; 0, 2; 1, 3; 2, 3; 3, 4 ]).Errors)
 
@@ -1936,7 +1945,6 @@ type BorrowRelationTests() =
                 [ 0; 1; 2 ]
                 [ 0, 1; 1, 2 ]
                 [ { Loan = borrowed
-                    Origin = origin 1
                     Place = root
                     Kind = kind
                     Point = point 0 } ]
@@ -1946,10 +1954,7 @@ type BorrowRelationTests() =
                 [ { Point = point 1
                     Place = root
                     Kind = access } ]
-                []
-                []
-                []
-            |> Relations.solve
+            |> RelationSolve.admitted
 
         Assert.Empty((solve BackingLoan WriteAccess).Errors)
         Assert.NotEmpty((solve BackingLoan MoveAccess).Errors)
@@ -1961,12 +1966,10 @@ type BorrowRelationTests() =
                 [ 0; 1 ]
                 [ 0, 1 ]
                 [ { Loan = loan 1
-                    Origin = origin 1
                     Place = root
                     Kind = ExclusiveLoan
                     Point = point 0 }
                   { Loan = loan 2
-                    Origin = origin 2
                     Place = root
                     Kind = InvalidationLoan
                     Point = point 0 } ]
@@ -1974,10 +1977,7 @@ type BorrowRelationTests() =
                 []
                 []
                 []
-                []
-                []
-                []
-            |> Relations.solve
+            |> RelationSolve.admitted
 
         Assert.Empty composite.Errors
 
@@ -1994,7 +1994,6 @@ type BorrowRelationTests() =
 
         let issue id source kind =
             { Loan = loan id
-              Origin = origin id
               Place = source
               Kind = kind
               Point = point 0 }
@@ -2011,14 +2010,11 @@ type BorrowRelationTests() =
                     [ { Point = point 1
                         Place = writtenField
                         Kind = WriteThroughAccess accessCarrier } ]
-                    []
-                    []
-                    []
 
             { relationInput with
                 LoanCarriers = carriers
                 SameAuthorityLoans = sameAuthority }
-            |> Relations.solve
+            |> RelationSolve.admitted
 
         let solve issues carriers sameAuthority =
             solveWith carrier issues carriers sameAuthority
@@ -2190,7 +2186,6 @@ type BorrowRelationTests() =
                 [ 0; 1 ]
                 [ 0, 1 ]
                 [ { Loan = loan 1
-                    Origin = origin 1
                     Place = left
                     Kind = SharedLoan
                     Point = point 0 } ]
@@ -2200,10 +2195,7 @@ type BorrowRelationTests() =
                 [ { Point = point 1
                     Place = right
                     Kind = WriteAccess } ]
-                []
-                []
-                []
-            |> Relations.solve
+            |> RelationSolve.admitted
 
         Assert.Empty solved.Errors
 
@@ -2338,12 +2330,10 @@ type BorrowRelationTests() =
                 [ 0; 1 ]
                 [ 0, 1 ]
                 [ { Loan = left
-                    Origin = origin 1
                     Place = root
                     Kind = ExclusiveLoan
                     Point = point 0 }
                   { Loan = right
-                    Origin = origin 2
                     Place = root
                     Kind = ExclusiveLoan
                     Point = point 0 } ]
@@ -2351,12 +2341,9 @@ type BorrowRelationTests() =
                 []
                 []
                 []
-                []
-                []
-                []
 
         Assert.Contains(
-            conservative |> Relations.solve |> _.Errors,
+            conservative |> RelationSolve.admitted |> _.Errors,
             fun error ->
                 match error with
                 | ConflictingLoans _ -> true
@@ -2364,7 +2351,7 @@ type BorrowRelationTests() =
         )
 
         Assert.Empty(
-            Relations.solve
+            RelationSolve.admitted
                 { conservative with
                     DisjointLoans = [ left, right ] }
             |> _.Errors
@@ -2374,7 +2361,7 @@ type BorrowRelationTests() =
 
         Assert.Contains(
             ContradictoryDisjointLoan(left, forged),
-            Relations.solve
+            RelationSolve.admitted
                 { conservative with
                     DisjointLoans = [ left, forged ] }
             |> _.Errors
@@ -2391,12 +2378,10 @@ type BorrowRelationTests() =
                 [ 0; 1; 2 ]
                 [ 0, 1; 1, 2 ]
                 [ { Loan = source
-                    Origin = origin 1
                     Place = root
                     Kind = ExclusiveLoan
                     Point = point 0 }
                   { Loan = reissued
-                    Origin = origin 2
                     Place = root
                     Kind = ExclusiveLoan
                     Point = point 1 } ]
@@ -2404,12 +2389,9 @@ type BorrowRelationTests() =
                 []
                 []
                 []
-                []
-                []
-                []
 
         Assert.Contains(
-            twins |> Relations.solve |> _.Errors,
+            twins |> RelationSolve.admitted |> _.Errors,
             fun error ->
                 match error with
                 | ConflictingLoans _ -> true
@@ -2420,7 +2402,7 @@ type BorrowRelationTests() =
             { twins with
                 SameAuthorityLoans = [ source, reissued ] }
 
-        Assert.Empty(Relations.solve sameAuthority |> _.Errors)
+        Assert.Empty(RelationSolve.admitted sameAuthority |> _.Errors)
 
         let unrelated = loan 3
 
@@ -2429,13 +2411,12 @@ type BorrowRelationTests() =
                 Loans =
                     sameAuthority.Loans
                     @ [ { Loan = unrelated
-                          Origin = origin 3
                           Place = root
                           Kind = ExclusiveLoan
                           Point = point 1 } ]
                 LoanUses = sameAuthority.LoanUses @ [ unrelated, point 2 ] }
 
-        let conflicts = Relations.solve thirdLoan |> _.Errors
+        let conflicts = RelationSolve.admitted thirdLoan |> _.Errors
 
         Assert.Contains(
             conflicts,
@@ -2455,7 +2436,7 @@ type BorrowRelationTests() =
         )
 
         Assert.Contains(
-            Relations.solve
+            RelationSolve.admitted
                 { sameAuthority with
                     Accesses =
                         [ { Point = point 1
@@ -2470,7 +2451,7 @@ type BorrowRelationTests() =
 
         Assert.Contains(
             UnknownLoan(loan 99),
-            Relations.solve
+            RelationSolve.admitted
                 { twins with
                     SameAuthorityLoans = [ source, loan 99 ] }
             |> _.Errors
@@ -2488,7 +2469,6 @@ type BorrowRelationTests() =
                 [ 0; 1; 2; 3 ]
                 [ 0, 1; 1, 2; 2, 3 ]
                 [ { Loan = view
-                    Origin = origin 1
                     Place = owner
                     Kind = SharedLoan
                     Point = point 0 } ]
@@ -2498,9 +2478,6 @@ type BorrowRelationTests() =
                 [ { Point = point 2
                     Place = owner
                     Kind = MoveAccess } ]
-                []
-                []
-                []
 
         let claim value place created discharged =
             { Claim = SharedClaimId.create value
@@ -2510,7 +2487,7 @@ type BorrowRelationTests() =
               DischargedAt = discharged |> Option.map point }
 
         Assert.Empty(
-            Relations.solve
+            RelationSolve.admitted
                 { relationInput with
                     SharedStrongClaims = [ claim 1 owner 0 (Some 2); claim 2 sibling 1 None ]
                     SharedLoanBackings = [ view, backing ] }
@@ -2518,7 +2495,7 @@ type BorrowRelationTests() =
         )
 
         Assert.Contains(
-            Relations.solve
+            RelationSolve.admitted
                 { relationInput with
                     SharedStrongClaims = [ claim 1 owner 0 (Some 2); claim 2 sibling 1 (Some 1) ]
                     SharedLoanBackings = [ view, backing ] }
@@ -2560,7 +2537,6 @@ type BorrowRelationTests() =
                  else
                      [ 0, 1; 1, 2; 2, 3; 3, 4 ])
                 [ { Loan = borrowed
-                    Origin = origin 1
                     Place = physical
                     Kind = BackingLoan
                     Point = point 0 } ]
@@ -2570,9 +2546,6 @@ type BorrowRelationTests() =
                 [ { Point = point 3
                     Place = physical
                     Kind = if scenario = "write" then InvalidateAccess else MoveAccess } ]
-                []
-                []
-                []
 
         let retained =
             claim
@@ -2584,7 +2557,7 @@ type BorrowRelationTests() =
                  else None)
 
         let result =
-            Relations.solve
+            RelationSolve.admitted
                 { relationInput with
                     SharedStrongClaims =
                         [ claim 1 owner 0 (Some 3)
@@ -2620,14 +2593,10 @@ type BorrowRelationTests() =
                   [ 0; 1; 2 ]
                   [ 0, 1; 1, 2 ]
                   [ { Loan = backingLoan
-                      Origin = origin 1
                       Place = owner
                       Kind = BackingLoan
                       Point = point 0 } ]
                   [ backingLoan, point 2 ]
-                  []
-                  []
-                  []
                   []
                   []
                   [] with
@@ -2646,21 +2615,21 @@ type BorrowRelationTests() =
               DischargedAt = discharged |> Option.map point }
 
         let retained =
-            Relations.solve
+            RelationSolve.admitted
                 { relationInput with
                     SharedStrongClaims = [ claim None ] }
 
         Assert.Empty retained.Errors
 
         let released =
-            Relations.solve
+            RelationSolve.admitted
                 { relationInput with
                     SharedStrongClaims = [ claim (Some 0) ] }
 
         Assert.Contains(MissingRetainedSuspensionBacking(at, viewCarrier), released.Errors)
 
         let raw =
-            Relations.solve
+            RelationSolve.admitted
                 { relationInput with
                     SharedStrongClaims = []
                     SharedLoanBackings = [] }
@@ -2673,7 +2642,7 @@ type BorrowRelationTests() =
         let at = point 0
 
         let relationInput =
-            { input [ 0 ] [] [] [] [] [] [] [] [] [] with
+            { input [ 0 ] [] [] [] [] [] [] with
                 SuspensionDemands =
                     [ { Point = at
                         Place = local
@@ -2682,10 +2651,10 @@ type BorrowRelationTests() =
                         Place = local
                         Requirement = ContextRequirement ThreadLocalRequired } ] }
 
-        Assert.Empty((Relations.solve relationInput).Errors)
+        Assert.Empty((RelationSolve.admitted relationInput).Errors)
 
         let migrating =
-            Relations.solve
+            RelationSolve.admitted
                 { relationInput with
                     SuspensionResumePolicy = MayRelocateExecutionContext }
 
@@ -2868,46 +2837,11 @@ type BorrowRelationTests() =
                   { Point = point 2
                     Place = root
                     Kind = ReadAccess } ]
-                []
-                []
-                []
-            |> Relations.solve
+            |> RelationSolve.admitted
 
         Assert.Contains((change, point 1), solved.LoanStates.Value.ReservedChanges)
         Assert.Contains((change, point 2), solved.LoanStates.Value.ActiveChanges)
         Assert.True(solved.Errors = [ ConflictingAccess(point 2, change, ReadAccess) ])
-
-    [<Fact; Trait("Category", "BorrowCore")>]
-    member _.``live backing rejects arena generation invalidation``() =
-        let root = place 1 []
-        let borrowed = loan 1
-        let backing = BackingId.create 1
-        let region = RegionId.create 1
-        let generation = GenerationId.create 7
-
-        let solved =
-            input
-                [ 0; 1 ]
-                [ 0, 1 ]
-                [ { Loan = borrowed
-                    Origin = origin 1
-                    Place = root
-                    Kind = SharedLoan
-                    Point = point 0 } ]
-                [ borrowed, point 1 ]
-                []
-                []
-                []
-                [ { Backing = backing
-                    Region = region
-                    Generation = generation } ]
-                [ root, backing ]
-                [ { Region = region
-                    Generation = generation
-                    Point = point 1 } ]
-            |> Relations.solve
-
-        Assert.True(solved.Errors = [ InvalidatedLiveBacking(point 1, borrowed, backing) ])
 
     [<Fact; Trait("Category", "BorrowCore")>]
     member _.``boundary descriptors normalize finite sources and reject movable self references``() =
@@ -3421,8 +3355,12 @@ type BorrowRelationTests() =
             Helpers.tempSourcePackage
                 "module Main; struct Cell { Value: i32; } func Lend(values: Span[Cell]): Span[Cell] { return values.Prefix(1); } export func Main(): i32 { return 42; }"
 
+        // The relation facts of the semantic `borrow` operation (the deleted text route printed the
+        // same normalized relations, EXPLAIN-BORROW-QUERY-001).
         let explanation =
-            Service.explainBorrow (Path.Combine(root, "buk.toml")) |> Helpers.get
+            (Service.semanticReport "borrow" (Path.Combine(root, "buk.toml")) |> Helpers.get).Facts
+            |> List.collect (fun fact -> fact.Properties |> List.map snd)
+            |> String.concat "\n"
 
         Assert.Contains("inferred presentation:", explanation)
         Assert.Contains("result = .SharedFrom(parameter[0])", explanation)
@@ -4244,7 +4182,6 @@ type BorrowRelationTests() =
                 [ 0; 1 ]
                 [ 0, 1 ]
                 [ { Loan = exclusive
-                    Origin = origin 1
                     Place = root
                     Kind = ExclusiveLoan
                     Point = point 0 } ]
@@ -4256,10 +4193,7 @@ type BorrowRelationTests() =
                     ActivatedAt = None
                     CompletedAt = None } ]
                 []
-                []
-                []
-                []
-            |> Relations.solve
+            |> RelationSolve.admitted
 
         Assert.Contains(
             conflict.Errors,
@@ -4282,15 +4216,12 @@ type BorrowRelationTests() =
                     ActivatedAt = Some(point 1)
                     CompletedAt = Some(point 2) } ]
                 []
-                []
-                []
-                []
-            |> Relations.solve
+            |> RelationSolve.admitted
 
         Assert.Contains(CompletionWithoutActivation change, badCompletion.Errors)
 
     [<Fact; Trait("Category", "BorrowCore")>]
-    member _.``dead uses and every backing source fail closed deterministically``() =
+    member _.``dead uses fail closed``() =
         let root = place 1 []
         let borrowed = loan 1
 
@@ -4299,7 +4230,6 @@ type BorrowRelationTests() =
                 [ 0; 1; 2 ]
                 [ 0, 1; 1, 2 ]
                 [ { Loan = borrowed
-                    Origin = origin 1
                     Place = root
                     Kind = SharedLoan
                     Point = point 0 } ]
@@ -4307,179 +4237,9 @@ type BorrowRelationTests() =
                 [ borrowed, point 1 ]
                 []
                 []
-                []
-                []
-                []
-            |> Relations.solve
+            |> RelationSolve.admitted
 
         Assert.Contains(DeadLoanUse(borrowed, point 2), dead.Errors)
-
-        let first = BackingId.create 1
-        let second = BackingId.create 2
-        let region = RegionId.create 1
-        let generation = GenerationId.create 1
-
-        let solveMultiBacking placeBackings =
-            input
-                [ 0; 1 ]
-                [ 0, 1 ]
-                [ { Loan = borrowed
-                    Origin = origin 1
-                    Place = root
-                    Kind = SharedLoan
-                    Point = point 0 } ]
-                [ borrowed, point 1 ]
-                []
-                []
-                []
-                [ { Backing = first
-                    Region = RegionId.create 2
-                    Generation = generation }
-                  { Backing = second
-                    Region = region
-                    Generation = generation } ]
-                placeBackings
-                [ { Region = region
-                    Generation = generation
-                    Point = point 1 } ]
-            |> Relations.solve
-
-        let multiBacking = solveMultiBacking [ root, first; root, second ]
-        let reversedBacking = solveMultiBacking [ root, second; root, first ]
-        Assert.Contains(InvalidatedLiveBacking(point 1, borrowed, second), multiBacking.Errors)
-        // The whole solution, its on-demand loan states forced.
-        let solution (solved: RelationSolution) =
-            solved.LoanStates.Value, solved.ConflictWitnesses, solved.Errors, solved.Telemetry
-
-        Assert.Equal(solution multiBacking, solution reversedBacking)
-
-        let duplicateFacts =
-            [ { Backing = first
-                Region = region
-                Generation = generation }
-              { Backing = first
-                Region = RegionId.create 2
-                Generation = generation } ]
-
-        let solveDuplicate facts =
-            input [ 0 ] [] [] [] [] [] [] facts [] [] |> Relations.solve
-
-        let forward = solveDuplicate duplicateFacts
-        let reverse = solveDuplicate (List.rev duplicateFacts)
-        Assert.Contains(DuplicateBacking first, forward.Errors)
-        Assert.Equal(solution forward, solution reverse)
-
-    [<Fact; Trait("Category", "BorrowCore")>]
-    member _.``arena reset and rewind invalidate descendant generation backing``() =
-        let root = place 1 []
-        let borrowed = loan 1
-        let parent = RegionId.create 1
-        let child = RegionId.create 2
-        let generation = GenerationId.create 1
-        let childGeneration = GenerationId.create 2
-        let backing = BackingId.create 1
-        let parentBacking = BackingId.create 2
-        let mark = MarkId.create 1
-
-        let baseInput =
-            input
-                [ 0; 1 ]
-                [ 0, 1 ]
-                [ { Loan = borrowed
-                    Origin = origin 1
-                    Place = root
-                    Kind = SharedLoan
-                    Point = point 0 } ]
-                [ borrowed, point 1 ]
-                []
-                []
-                []
-                [ { Backing = parentBacking
-                    Region = parent
-                    Generation = generation }
-                  { Backing = backing
-                    Region = child
-                    Generation = childGeneration } ]
-                [ root, backing ]
-                []
-
-        let reset =
-            { baseInput with
-                RegionChildren = [ child, parent ]
-                Marks =
-                    [ { Mark = mark
-                        Region = parent
-                        Generation = generation } ]
-                Invalidations =
-                    [ { Region = parent
-                        Generation = generation
-                        Point = point 1 } ] }
-            |> Relations.solve
-
-        Assert.Contains(InvalidatedLiveBacking(point 1, borrowed, backing), reset.Errors)
-
-        let rewind =
-            { baseInput with
-                RegionChildren = [ child, parent ]
-                Marks =
-                    [ { Mark = mark
-                        Region = parent
-                        Generation = generation } ]
-                BackingsAfterMarks = [ parentBacking, mark ]
-                Rewinds = [ { Mark = mark; Point = point 1 } ] }
-            |> Relations.solve
-
-        Assert.Contains(InvalidatedLiveBacking(point 1, borrowed, backing), rewind.Errors)
-
-        let cycle =
-            { baseInput with
-                RegionChildren = [ child, parent; parent, child ] }
-            |> Relations.solve
-
-        Assert.Contains(CyclicRegion parent, cycle.Errors)
-        Assert.Contains(CyclicRegion child, cycle.Errors)
-
-        let forgedGeneration = GenerationId.create 99
-
-        let stale =
-            { baseInput with
-                RegionChildren = [ child, parent ]
-                Marks =
-                    [ { Mark = mark
-                        Region = parent
-                        Generation = generation } ]
-                BackingsAfterMarks = [ parentBacking, mark ]
-                Invalidations =
-                    [ { Region = parent
-                        Generation = generation
-                        Point = point 0 }
-                      { Region = parent
-                        Generation = forgedGeneration
-                        Point = point 0 } ]
-                Rewinds = [ { Mark = mark; Point = point 1 } ] }
-            |> Relations.solve
-
-        Assert.Contains(InvalidGeneration(parent, forgedGeneration), stale.Errors)
-        Assert.Contains(InvalidMark mark, stale.Errors)
-
-        let unrelated = RegionId.create 3
-        let unrelatedBacking = BackingId.create 3
-
-        let malformed =
-            { baseInput with
-                Backings =
-                    { Backing = unrelatedBacking
-                      Region = unrelated
-                      Generation = generation }
-                    :: baseInput.Backings
-                Marks =
-                    [ { Mark = mark
-                        Region = parent
-                        Generation = generation } ]
-                BackingsAfterMarks = [ unrelatedBacking, mark ] }
-            |> Relations.solve
-
-        Assert.Contains(InvalidMark mark, malformed.Errors)
 
     [<Fact; Trait("Category", "BorrowCore")>]
     member _.``malformed relation identities fail closed``() =
@@ -4491,12 +4251,10 @@ type BorrowRelationTests() =
                 [ 0; 1 ]
                 []
                 [ { Loan = duplicate
-                    Origin = origin 1
                     Place = root
                     Kind = SharedLoan
                     Point = point 0 }
                   { Loan = duplicate
-                    Origin = origin 2
                     Place = root
                     Kind = ExclusiveLoan
                     Point = point 0 } ]
@@ -4504,35 +4262,28 @@ type BorrowRelationTests() =
                 []
                 []
                 []
-                []
-                []
-                []
-            |> Relations.solve
+            |> RelationSolve.admitted
 
         Assert.Contains(DuplicateLoan duplicate, solved.Errors)
         Assert.Contains(UnknownLoan(loan 9), solved.Errors)
 
     [<Theory; InlineData(false); InlineData(true); Trait("Category", "BorrowCore")>]
-    member _.``C04 raw duplicate loan with access throws today's exact exception``(reservation: bool) =
+    member _.``C04 raw duplicate loan with access is DuplicateLoan and never throws``(reservation: bool) =
         let root = place 1 []
 
         let shared =
             { Loan = loan 1
-              Origin = origin 1
               Place = root
               Kind = SharedLoan
               Point = point 0 }
 
         let duplicate =
-            { input [ 0; 1 ] [ 0, 1 ] [ shared ] [] [] [] [] [] [] [] with
+            { input [ 0; 1 ] [ 0, 1 ] [ shared ] [] [] [] [] with
                 Loans =
                     if reservation then
                         [ shared ]
                     else
-                        [ shared
-                          { shared with
-                              Origin = origin 2
-                              Kind = ExclusiveLoan } ]
+                        [ shared; { shared with Kind = ExclusiveLoan } ]
                 ChangeReservations =
                     if reservation then
                         [ { Loan = loan 1
@@ -4543,19 +4294,33 @@ type BorrowRelationTests() =
                     else
                         [] }
 
-        Assert.Equal<RelationError list>([ DuplicateLoan(loan 1) ], (Relations.solve duplicate).Errors)
+        Assert.Equal<RelationError list>([ DuplicateLoan(loan 1) ], (RelationSolve.admitted duplicate).Errors)
 
-        let error =
-            Assert.Throws<KeyNotFoundException>(fun () ->
-                Relations.solve
-                    { duplicate with
-                        Accesses =
-                            [ { Point = point 1
-                                Place = root
-                                Kind = ReadAccess } ] }
-                |> ignore)
+        // A duplicate id has no kind or live set, so no loan loop reads it: an access over
+        // its place reports the duplicate and nothing else (BORROW-CORE-001 T2.1).
+        let accessed =
+            RelationSolve.admitted
+                { duplicate with
+                    Accesses =
+                        [ { Point = point 1
+                            Place = root
+                            Kind = ReadAccess } ] }
 
-        Assert.Equal("The given key 'LoanId 1' was not present in the dictionary.", error.Message)
+        Assert.Equal<RelationError list>([ DuplicateLoan(loan 1) ], accessed.Errors)
+        Assert.Empty accessed.ConflictWitnesses
+        Assert.Empty accessed.LoanStates.Value.LiveLoans
+
+        // A third copy and an access at an alien point stay data too.
+        let tripled =
+            RelationSolve.admitted
+                { duplicate with
+                    Loans = duplicate.Loans @ [ { shared with Kind = ExclusiveLoan } ]
+                    Accesses =
+                        [ { Point = point 7
+                            Place = root
+                            Kind = WriteAccess } ] }
+
+        Assert.Equal<RelationError list>([ DuplicateLoan(loan 1); InvalidPoint(point 7) ], tripled.Errors)
 
         let distinct =
             if reservation then
@@ -4571,7 +4336,7 @@ type BorrowRelationTests() =
                               Loan = loan 2 } ] }
 
         let control =
-            Relations.solve
+            RelationSolve.admitted
                 { distinct with
                     Accesses =
                         [ { Point = point 1
@@ -4581,13 +4346,12 @@ type BorrowRelationTests() =
         Assert.DoesNotContain(DuplicateLoan(loan 1), control.Errors)
 
     [<Theory; InlineData(false); InlineData(true); Trait("Category", "BorrowCore")>]
-    member _.``C05 raw dead alias authorizes write through today's contract gap``(killAtWrite: bool) =
+    member _.``C05 raw dead alias authorizes no write through``(killAtWrite: bool) =
         let root = place 1 []
         let carrier = place 9 []
 
         let issue id =
             { Loan = loan id
-              Origin = origin id
               Place = root
               Kind = ExclusiveLoan
               Point = point 0 }
@@ -4602,26 +4366,29 @@ type BorrowRelationTests() =
                   []
                   [ { Point = point 1
                       Place = root
-                      Kind = WriteThroughAccess carrier } ]
-                  []
-                  []
-                  [] with
+                      Kind = WriteThroughAccess carrier } ] with
                 SameAuthorityLoans = [ loan 1, loan 2 ]
                 LoanCarriers = [ loan 2, carrier ] }
 
-        let solved = Relations.solve raw
-        Assert.Empty solved.Errors
+        let solved = RelationSolve.admitted raw
         Assert.Contains((loan 1, point 1), solved.LoanStates.Value.LiveLoans)
 
-        // The authority (loan 2) is dead at the write in both twins. Used and killed at the
-        // write (killAtWrite), its use there keeps it live from its issue up to the write
-        // (COINCIDENT-USE-LIVENESS-001); that use is the write through its carrier, which
-        // BORROW-CORE-001 T2.2 lets authorize the write. Used only before the write, it is
-        // the dead alias T2.2 rejects.
+        // The authority (loan 2) is not live at the write in either twin. Used and killed at
+        // the write (killAtWrite), its use there precedes its kill (COINCIDENT-USE-LIVENESS-001):
+        // that use is the write through its carrier, which it authorizes (BORROW-CORE-001
+        // T2.2). Used only before the write, it is a dead alias and authorizes nothing.
         Assert.DoesNotContain((loan 2, point 1), solved.LoanStates.Value.LiveLoans)
         Assert.Contains((loan 2, point 0), solved.LoanStates.Value.LiveLoans)
 
-        let unrelated = Relations.solve { raw with SameAuthorityLoans = [] }
+        if killAtWrite then
+            Assert.Empty solved.Errors
+        else
+            Assert.Equal<RelationError list>(
+                [ ConflictingAccess(point 1, loan 1, WriteThroughAccess carrier) ],
+                solved.Errors
+            )
+
+        let unrelated = RelationSolve.admitted { raw with SameAuthorityLoans = [] }
 
         if killAtWrite then
             Assert.Equal<RelationError list>(
@@ -4634,7 +4401,7 @@ type BorrowRelationTests() =
             Assert.Contains(ConflictingLoans(point 0, loan 1, loan 2), unrelated.Errors)
 
         let liveSelf =
-            Relations.solve
+            RelationSolve.admitted
                 { raw with
                     Loans = [ issue 1 ]
                     LoanUses = [ loan 1, point 1 ]
@@ -4645,13 +4412,52 @@ type BorrowRelationTests() =
         Assert.Empty liveSelf.Errors
         Assert.Contains((loan 1, point 1), liveSelf.LoanStates.Value.LiveLoans)
 
+    // BORROW-CORE-001 T2.2 (BP-R17): a Change reservation authorizes a write through its
+    // carrier only while active, never while it is only reserved; its use at the write is
+    // no grace (C07). An active reservation authorizes the write for itself and its alias.
+    [<Theory; InlineData("reserved-only"); InlineData("active"); Trait("Category", "BorrowCore")>]
+    member _.``C05 raw reserved but not active authority authorizes no write through``(shape: string) =
+        let root = place 1 []
+        let carrier = place 9 []
+
+        let raw =
+            { input
+                  [ 0; 1; 2; 3 ]
+                  [ 0, 1; 1, 2; 2, 3 ]
+                  [ { Loan = loan 1
+                      Place = root
+                      Kind = ExclusiveLoan
+                      Point = point 0 } ]
+                  [ loan 1, point 3; loan 2, point 1 ]
+                  []
+                  [ { Loan = loan 2
+                      Place = root
+                      ReservedAt = point 0
+                      ActivatedAt = Some(point (if shape = "active" then 1 else 2))
+                      CompletedAt = None } ]
+                  [ { Point = point 1
+                      Place = root
+                      Kind = WriteThroughAccess carrier } ] with
+                SameAuthorityLoans = [ loan 1, loan 2 ]
+                LoanCarriers = [ loan 2, carrier ] }
+
+        let solved = RelationSolve.admitted raw
+
+        if shape = "active" then
+            Assert.Empty solved.Errors
+        else
+            Assert.Equal<RelationError list>(
+                [ ConflictingAccess(point 1, loan 1, WriteThroughAccess carrier)
+                  ConflictingAccess(point 1, loan 2, WriteThroughAccess carrier) ],
+                solved.Errors
+            )
+
     [<Fact; Trait("Category", "BorrowCore")>]
     member _.``C06 raw use at its own kill point keeps the loan live there unlike a use after the kill``() =
         let root = place 1 []
 
         let issued =
             { Loan = loan 7
-              Origin = origin 7
               Place = root
               Kind = SharedLoan
               Point = point 0 }
@@ -4667,20 +4473,17 @@ type BorrowRelationTests() =
                 [ { Point = point 1
                     Place = root
                     Kind = WriteAccess } ]
-                []
-                []
-                []
 
         // One point is one instruction: its uses, then its kill, then its own accesses
         // (COINCIDENT-USE-LIVENESS-001). The use at p1 keeps the loan live from its issue up
         // to p1; the kill at p1 ends it before p1's own write, as a store that ends the loan
         // its target held does.
-        let coincident = Relations.solve raw
+        let coincident = RelationSolve.admitted raw
         Assert.Empty coincident.Errors
         Assert.Equal<(LoanId * PointId) list>([ loan 7, point 0 ], coincident.LoanStates.Value.LiveLoans)
 
         let after =
-            Relations.solve
+            RelationSolve.admitted
                 { raw with
                     Points = [ point 0; point 1; point 2 ]
                     Edges = [ point 0, point 1; point 1, point 2 ]
@@ -4704,7 +4507,6 @@ type BorrowRelationTests() =
 
         let issued =
             { Loan = loan 2
-              Origin = origin 2
               Place = root
               Kind = ExclusiveLoan
               Point = point 0 }
@@ -4723,8 +4525,8 @@ type BorrowRelationTests() =
             | _ -> [ loan 2, point 2 ], [ loan 2, point 2 ], []
 
         let solved =
-            input [ 0; 1; 2; 3 ] [ 0, 1; 1, 2; 2, 3 ] [ issued ] uses kills [] accesses [] [] []
-            |> Relations.solve
+            input [ 0; 1; 2; 3 ] [ 0, 1; 1, 2; 2, 3 ] [ issued ] uses kills [] accesses
+            |> RelationSolve.admitted
 
         let conflict = ConflictingAccess(point 1, loan 2, WriteAccess)
 
@@ -4770,7 +4572,6 @@ type BorrowRelationTests() =
                 [ 0; 1; 2; 3 ]
                 [ 0, 1; 1, 2; 2, 3; 3, 1 ]
                 [ { Loan = loan 4
-                    Origin = origin 4
                     Place = root
                     Kind = ExclusiveLoan
                     Point = point issuePoint } ]
@@ -4783,10 +4584,7 @@ type BorrowRelationTests() =
                   { Point = point 3
                     Place = root
                     Kind = WriteAccess } ]
-                []
-                []
-                []
-            |> Relations.solve
+            |> RelationSolve.admitted
 
         if issueAtKill then
             Assert.Empty solved.Errors
@@ -4835,7 +4633,6 @@ type BorrowRelationTests() =
 
         let issue id kind loanPlace =
             { Loan = loan id
-              Origin = origin id
               Place = loanPlace
               Kind = kind
               Point = point 0 }
@@ -4885,17 +4682,14 @@ type BorrowRelationTests() =
                   reservations
                   [ { Point = point 1
                       Place = written
-                      Kind = WriteThroughAccess viaCarrier } ]
-                  []
-                  []
-                  [] with
+                      Kind = WriteThroughAccess viaCarrier } ] with
                 DisjointLoans =
                     match shape with
                     | "not-disjoint" -> []
                     | "forged" -> [ loan 2, loan 99 ]
                     | _ -> [ loan 2, loan 1 ]
                 LoanCarriers = [ loan 1, remainder; loan 2, item ] }
-            |> Relations.solve
+            |> RelationSolve.admitted
 
         let conflict = ConflictingAccess(point 1, loan 1, WriteThroughAccess viaCarrier)
 
@@ -4930,13 +4724,12 @@ type BorrowRelationTests() =
               ActivatedAt = Some(point 1)
               CompletedAt = None }
 
-        let raw =
-            input [ 0; 1 ] [ 0, 1 ] [] [ loan 5, point 0 ] [] [ reservation ] [] [] [] []
+        let raw = input [ 0; 1 ] [ 0, 1 ] [] [ loan 5, point 0 ] [] [ reservation ] []
 
-        Assert.Empty((Relations.solve raw).Errors)
+        Assert.Empty((RelationSolve.admitted raw).Errors)
 
         let killed =
-            Relations.solve
+            RelationSolve.admitted
                 { raw with
                     Points = [ point 0; point 1; point 2 ]
                     Edges = [ point 0, point 1; point 1, point 2 ]
@@ -4947,6 +4740,124 @@ type BorrowRelationTests() =
             [ ActivationWithoutReservation(loan 5); DeadLoanUse(loan 5, point 1) ],
             killed.Errors
         )
+
+    // T2.3 (C07): after a valid activation, a reservation used at its own kill point is a
+    // DeadLoanUse, while an ordinary loan used at its own kill point is live up to it (C06).
+    [<Theory; InlineData(true); InlineData(false); Trait("Category", "BorrowCore")>]
+    member _.``C07 raw reservation used at its kill point after activation is dead unlike a loan``(reservation: bool) =
+        let root = place 1 []
+
+        let raw =
+            input
+                [ 0; 1; 2; 3 ]
+                [ 0, 1; 1, 2; 2, 3 ]
+                (if reservation then
+                     []
+                 else
+                     [ { Loan = loan 5
+                         Place = root
+                         Kind = ExclusiveLoan
+                         Point = point 0 } ])
+                [ loan 5, point 2 ]
+                [ loan 5, point 2 ]
+                (if reservation then
+                     [ { Loan = loan 5
+                         Place = root
+                         ReservedAt = point 0
+                         ActivatedAt = Some(point 1)
+                         CompletedAt = None } ]
+                 else
+                     [])
+                []
+
+        let solved = RelationSolve.admitted raw
+
+        if reservation then
+            Assert.Equal<RelationError list>([ DeadLoanUse(loan 5, point 2) ], solved.Errors)
+            Assert.Contains((loan 5, point 1), solved.LoanStates.Value.ActiveChanges)
+        else
+            Assert.Empty solved.Errors
+            Assert.Contains((loan 5, point 1), solved.LoanStates.Value.LiveLoans)
+            Assert.DoesNotContain((loan 5, point 2), solved.LoanStates.Value.LiveLoans)
+
+    // T2.4: the diagnostic tails read one reverse point map. A conflict at a point outside the
+    // function's point map (only a forged raw input has one) never throws: it is a rule
+    // without a location, which diagnostics place at the enclosing function (BP-R17.5). The
+    // diagnostics do not depend on the order of the input lists.
+    [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "MIR")>]
+    member _.``boundary solve tails locate an absent point at the function and keep a total order``() =
+        let bound =
+            Helpers.bind "module Main; export func Main(): i32 { let a = 41; return a + 1; }"
+            |> Helpers.get
+
+        let builtins = Helpers.builtins bound.Module.Context
+        let hir = Hir.lower bound |> Hir.verify builtins |> Helpers.get
+
+        let body =
+            (MirLowering.lower builtins hir
+             |> MirSummaryScheduler.produceWithWork ignore builtins)
+                .Body
+
+        let function' = body.Functions |> List.head
+        let order = MirDiagnosticOrder.pointOrder body function'
+        let entry = function'.Blocks.Head.Id
+        let pointIds = Dictionary<BlockId * int, PointId>()
+        pointIds[(entry, 0)] <- point 0
+        pointIds[(entry, 1)] <- point 1
+        let root = place 1 []
+
+        let issue id at =
+            { Loan = loan id
+              Place = root
+              Kind = SharedLoan
+              Point = point at }
+
+        let write at =
+            { Point = point at
+              Place = root
+              Kind = WriteAccess }
+
+        let solve (loans: LoanIssue list) accesses =
+            let issues =
+                ResizeArray(loans |> List.map (fun issue -> issue, ResizeArray [ root ]))
+
+            { input [ 0; 1; 99 ] [ 0, 1; 1, 99 ] loans [ loan 1, point 99; loan 2, point 99 ] [] [] accesses with
+                Points = [ point 0; point 1; point 99 ] }
+            |> BorrowSolve.solveBoundaryLoans
+                ignore
+                order
+                function'
+                pointIds
+                issues
+                (ResizeArray())
+                Set.empty
+                (lazy (Dictionary<LoanId * PointId, Place>() :> IReadOnlyDictionary<_, _>))
+
+        // Only the absent point conflicts: no structured conflict, one unlocated rule.
+        let absentProblem, absent = solve [ issue 1 0 ] [ write 99 ]
+        Assert.Equal(Some "MIR061 conflicting imported boundary relation", absentProblem)
+        Assert.Empty absent.Borrows
+
+        Assert.Equal<MirSourceRule list>([ UnwitnessedBorrowConflict ], absent.Rules |> List.map _.Rule)
+        Assert.Equal(None, absent.Rules.Head.Location)
+
+        // Located conflicts at one point and the absent one: reordering the inputs changes nothing.
+        let forward = solve [ issue 1 0; issue 2 0 ] [ write 1; write 99 ]
+        let reversed = solve [ issue 2 0; issue 1 0 ] [ write 99; write 1 ]
+        Assert.Equal(sprintf "%A" forward, sprintf "%A" reversed)
+        Assert.Equal(sprintf "%A" forward, sprintf "%A" (solve [ issue 1 0; issue 2 0 ] [ write 1; write 99 ]))
+
+        let _, located = forward
+
+        let conflictLoans =
+            located.Borrows
+            |> List.choose (fun conflict ->
+                match conflict.Error with
+                | ConflictingAccess(_, candidate, _) -> Some candidate
+                | _ -> None)
+
+        Assert.Equal<LoanId list>([ loan 1; loan 2 ], conflictLoans)
+        Assert.Contains(located.Rules, fun rule -> rule.Rule = UnwitnessedBorrowConflict && rule.Location.IsNone)
 
     [<Fact; Trait("Category", "BorrowCore")>]
     member _.``C09 raw maximal point loan product pins work and shape without a time gate``() =
@@ -4960,7 +4871,6 @@ type BorrowRelationTests() =
                 [ for value in 0 .. pointCount - 2 -> value, value + 1 ]
                 [ for value in 0 .. loanCount - 1 ->
                       { Loan = loan (100 + value)
-                        Origin = origin (100 + value)
                         Place = root
                         Kind = SharedLoan
                         Point = point (value * 512) } ]
@@ -4968,11 +4878,8 @@ type BorrowRelationTests() =
                 []
                 []
                 []
-                []
-                []
-                []
 
-        let solved = Relations.solve raw
+        let solved = RelationSolve.admitted raw
         Assert.Empty solved.Errors
         Assert.Equal(64, solved.LoanStates.Value.LiveLoans.Length)
         Assert.Equal(4293728, solved.Telemetry.WorklistOperations)
@@ -4980,16 +4887,21 @@ type BorrowRelationTests() =
 
         let aboveCeiling =
             { raw with
-                Loans =
-                    { raw.Loans.Head with
-                        Loan = loan 999
-                        Origin = origin 999 }
-                    :: raw.Loans }
+                Loans = { raw.Loans.Head with Loan = loan 999 } :: raw.Loans }
 
-        let refusal =
-            Assert.Throws<InvalidOperationException>(fun () -> Relations.solve aboveCeiling |> ignore)
+        // Exactly at the retained-fact cap (32768 x 64) the solve is admitted, as before; one
+        // loan over it is the typed refusal (T2.6).
+        Assert.Equal(
+            Error
+                { Limit = "relation-retained-facts"
+                  Maximum = 2097152L
+                  Observed = 2129920L },
+            Relations.solve aboveCeiling |> Result.map ignore
+        )
 
-        Assert.Equal("BND001 relation solving exceeds the admitted input/fact budget", refusal.Message)
+        // The metered work tracks the dense traffic (T2.7, C09): every coexisting pair reads
+        // three 512-word point sets, so the charge exceeds the popcount worklist by at least that.
+        Assert.True(solved.Work - int64 solved.Telemetry.WorklistOperations >= 2016L * 3L * 512L)
 
     [<Theory; InlineData("index"); InlineData("result"); Trait("Category", "HIR")>]
     member _.``S03 suffix HIR rejects forged index and result identities``(mutation: string) =
@@ -5238,8 +5150,12 @@ export func Main(): i32 {{
             |> Pipeline.lower builtins
             |> Pipeline.tryAdmitSemanticGenericUnchecked id
 
+        // Decision FR1: the member's failure payload now infers its borrow of the offered bytes
+        // (a FailureRelation), which the Writer.Write slot (an owned failure payload) does not
+        // state, so the conformance is refused as a contract that does not refine its slot
+        // (MIR062; before FR1 the failure escape itself, MIR061).
         match result with
-        | Error problem -> Assert.Contains("MIR061", problem)
+        | Error problem -> Assert.Contains("MIR062", problem)
         | Ok _ -> failwith "Writer error envelope retained call-only offered backing"
 
     // Boundary-loan catalogs are derived once per body (WARM-BUILD-001). Verifying each
@@ -5359,10 +5275,15 @@ export func Main(): i32 {{
                 |> Set.ofList
 
             let expected =
-                MirBorrow.verifyBoundaryLoans (program ()) body.CanonicalDisjointFunctionId mutableLocals function'
+                MirBorrow.verifyBoundaryLoans
+                    ignore
+                    (program ())
+                    body.CanonicalDisjointFunctionId
+                    mutableLocals
+                    function'
 
             let actual =
-                MirBorrow.verifyBoundaryLoans shared body.CanonicalDisjointFunctionId mutableLocals function'
+                MirBorrow.verifyBoundaryLoans ignore shared body.CanonicalDisjointFunctionId mutableLocals function'
 
             Assert.Equal(expected, actual)
 
@@ -6998,8 +6919,9 @@ export func Main(): i32 {{
 
     // CARRIED-LOAN-CONTAINERS-001: retention is `BackedBy` with a Change input as its
     // target, read once (RelationDescriptor.retentions). It lends nothing, names whole
-    // Take or Look inputs (never a Change input or a Look write token), is an upper
-    // bound in refinement, and an unstated slot or callable contract reads none.
+    // Take or Look inputs, or another Change input for its allocation backing only
+    // (CRS1), never a write token passed by Look or Change or the target itself, is an
+    // upper bound in refinement, and an unstated slot or callable contract reads none.
     [<Fact; Trait("Category", "BorrowCore")>]
     member _.``a Change input retains the inputs its contract names``() =
         let receiver = { Root = ReceiverRoot; Path = [] }
@@ -7036,10 +6958,30 @@ export func Main(): i32 {{
         Assert.Empty(RelationDescriptor.lending signature retaining |> RelationDescriptor.relations)
         Assert.Empty(RelationDescriptor.validateSignature true modes tokens retaining)
 
-        // Invalid: a Take target, a Change source, a write-token source, a path target.
+        // CRS1: another Change input is a retention source of allocation backing only.
+        let changeSource = create [ BackedBy(receiver, [ parameter 3 ]) ]
+        Assert.Empty(RelationDescriptor.validateSignature true modes tokens changeSource)
+
+        Assert.Equal<(BoundaryPlace * BoundaryPlace) list>(
+            [ receiver, parameter 3 ],
+            RelationDescriptor.retentions signature changeSource
+        )
+
+        Assert.True(BoundarySignature.isBackingOnlyRetentionSource signature (parameter 3))
+        Assert.False(BoundarySignature.isBackingOnlyRetentionSource signature (parameter 1))
+
+        // A forged Change-source retention: a Change write token as its source (an
+        // importer reads it through this same validation).
+        Assert.Contains(
+            BoundaryAuthorityMismatch(parameter 3),
+            RelationDescriptor.validateSignature true modes [ false; false; false; true; true ] changeSource
+        )
+
+        // Invalid: a Take target, the target itself as its source, a write-token source, a
+        // path target.
         for invalid, culprit in
             [ BackedBy(parameter 0, [ parameter 1 ]), parameter 0
-              BackedBy(receiver, [ parameter 3 ]), parameter 3
+              BackedBy(receiver, [ receiver ]), receiver
               BackedBy(receiver, [ parameter 2 ]), parameter 2
               BackedBy({ receiver with Path = [ "Items" ] }, [ parameter 0 ]), { receiver with Path = [ "Items" ] } ] do
             Assert.Contains(
@@ -7385,4 +7327,82 @@ export func Main(): i32 {{
         Assert.Equal(
             ReadingAdds [],
             BodylessReading.read classifier.BorrowShape sources (RelationDescriptor.relations prior) 2
+        )
+
+    [<Fact; Trait("Category", "BorrowCore")>]
+    member _.``one conformance member rule reads an empty slot with only the Owned carve-out``() =
+        // VERIFIER-CONFORMANCE-EMPTY-SLOT-001: P6, the MIR verifier and BKI202 all apply
+        // RelationDescriptor.refinesConformanceSlot. Against an empty slot reading (a generic
+        // Self result) a member's Owned fact refines; a backing the slot does not state does not,
+        // unless it is a transfer from a Take input whose type holds no view.
+        let signature = BoundarySignature.create true None [ Look; Take ]
+        let parameterTypes = [ "Receiver"; "Plain" ]
+        let plainHoldsNoView typeName = typeName = "Plain"
+
+        let result =
+            { Root = ResultRoot
+              Path = [ "Some"; "State" ] }
+
+        let receiver =
+            { Root = ReceiverRoot
+              Path = [ "State" ] }
+
+        let take = { Root = ParameterRoot 0; Path = [] }
+
+        let descriptor relations =
+            RelationDescriptor.create relations |> Helpers.get
+
+        let empty = descriptor []
+
+        let refines holdsNoView expected actual =
+            RelationDescriptor.refinesConformanceSlot
+                signature
+                true
+                parameterTypes
+                holdsNoView
+                (fun _ -> false)
+                expected
+                expected
+                actual
+
+        Assert.True(refines plainHoldsNoView empty empty)
+        Assert.True(refines plainHoldsNoView empty (descriptor [ Owned { Root = ResultRoot; Path = [] } ]))
+        Assert.False(refines plainHoldsNoView empty (descriptor [ BackedBy(result, [ receiver ]) ]))
+        Assert.True(refines plainHoldsNoView empty (descriptor [ BackedBy(result, [ take ]) ]))
+        Assert.False(refines (fun _ -> false) empty (descriptor [ BackedBy(result, [ take ]) ]))
+
+        // BA11 (BORROW-PRECISION-001 T4.1): the slot's completion at the conformance also meets
+        // it; a backing that neither reading states still does not.
+        let completed = descriptor [ BackedBy(result, [ receiver ]) ]
+
+        let refinesSlot actual =
+            RelationDescriptor.refinesConformanceSlot
+                signature
+                true
+                parameterTypes
+                (fun _ -> false)
+                (fun _ -> false)
+                empty
+                completed
+                actual
+
+        Assert.True(refinesSlot (descriptor [ BackedBy(result, [ receiver ]) ]))
+        Assert.False(refinesSlot (descriptor [ BackedBy(result, [ take ]) ]))
+
+        Assert.False(
+            refines
+                plainHoldsNoView
+                empty
+                (descriptor [ Owned { Root = ResultRoot; Path = [] }; BackedBy(result, [ receiver ]) ])
+        )
+
+        // A stated slot reading stays exact: the carve-out applies to the empty reading only.
+        let stated = descriptor [ BackedBy(result, [ receiver ]) ]
+        Assert.True(refines plainHoldsNoView stated stated)
+
+        Assert.False(
+            refines
+                plainHoldsNoView
+                stated
+                (descriptor [ Owned { Root = ResultRoot; Path = [] }; BackedBy(result, [ receiver ]) ])
         )

@@ -1,0 +1,18 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// Valid twin of fail/relations/fr1-stated-result-only-try-payload (BP-R228): G states the propagated payload's
+// failure facts beside its result facts, and the caller reads the caught view before writing the array.
+module Main;
+func First(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Fl(s: Span[u8]): Span[u8] fails Span[u8] { if s.Count() == 0 { return s; } fail s; }
+func G(s: Span[u8], t: Span[u8]): Span[u8] fails Span[u8] [borrows(result, t), backed_by(result, t), borrows(failure, s), backed_by(failure, s)] { let x = try Fl(s); return t; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var b: [u8; 4] = [7; 4];
+    let m = G(a.AsSpan(), b.AsSpan()) catch { s => s, };
+    let v = i32.From(First(m));
+    a[0] = 1;
+    return v;
+}

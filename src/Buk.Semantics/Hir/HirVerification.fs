@@ -434,6 +434,7 @@ module HirVerification =
                     body.HasReceiver
                     (body.Parameters |> List.map _.Type)
                     body.ResultType
+                    body.FailureType
                     body.Relations
             )
 

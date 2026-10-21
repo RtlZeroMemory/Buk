@@ -1,0 +1,16 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM351 @ 14:5
+// FIELD-STORE-LOAN-001 escape twin: such a holder is added to a Change list parameter (SEM351).
+module Main;
+import Std.Kernel.{Rejected};
+struct Holder { S: Span[u8]; }
+func Put(change out: List[Holder])
+{
+    let a: [u8; 2] = [42; 2];
+    let b: [u8; 1] = [7; 1];
+    var h = Holder { S: b.AsSpan() };
+    h.S = a.AsSpan();
+    out.Add(take h) catch { _ => trap, };
+}
+export func Main(in storage: Allocator): i32 { var l = List[Holder].Create(2) catch { _ => trap, }; Put(change l); return i32.Truncate(l.Count()) + 41; }

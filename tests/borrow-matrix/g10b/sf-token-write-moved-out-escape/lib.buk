@@ -1,0 +1,2 @@
+module Lib;
+export func Put(a: MutView[Box[i32]], take e: Box[i32]): Box[i32] { return a.Replace(take e); }

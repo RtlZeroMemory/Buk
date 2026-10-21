@@ -1,6 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel, Std.Thread
-// expect-error: SEM351 @ 23:13
+// expect-error: SEM351 @ 24:19
 // Mirror of tests/borrow-matrix/g1b/rv-nested-direct-inner-local.buk (G1b).
 // Review (c) p01: an inner body spawns on the OUTER scope a child that borrows the inner
 // body's own local, which dies when the inner body returns (wrong code on the base, exit 0).

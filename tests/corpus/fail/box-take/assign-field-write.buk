@@ -1,8 +1,8 @@
 // corpus: fail
 // deps: Std.Kernel, Std.Memory
-// expect-error: SEM351 @ 15:5
+// expect-error: SEM202 @ 16:5
 // Twin of tests/borrow-matrix/box-take/assign-field-write.buk.
-// BOX-TAKE-PAYLOAD-001: Storing the IntoInner result into a local view struct's field is SEM351 under the local field-store rule, as `v.A = s` is for a Span local (BorrowForwarding.unretained); before the fix it ran and read the written source (review F1).
+// BOX-TAKE-PAYLOAD-001, FIELD-STORE-LOAN-001: the IntoInner result stored into a local view struct's field keeps `a`'s loan on `v.A`, read after the write: SEM202 at `a[0] = 7` (claim C14; before BOX-TAKE-PAYLOAD-001 it ran and read the written source).
 module Main;
 func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
 view struct V { A: Span[u8]; N: i32; }

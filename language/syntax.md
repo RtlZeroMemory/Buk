@@ -212,9 +212,10 @@ runtime dispatch. Bare ordinary interface parameters and returns are rejected,
 while `using name: Interface` remains the dedicated lexical capability form.
 
 Public borrow/backing contracts use only the finite fact algebra (`borrows`,
-`backed_by`, `invalidated_by`, `retained_until`, `generation_bound`,
-`no_suspend_while_live`, and crossing requirements) over receiver, parameters,
-result, fields, and sum payloads. A body may infer a reducible contract or pin it
+`backed_by`, `prior_backed_by` (decision FN2), `invalidated_by`, `retained_until`,
+`generation_bound`, `no_suspend_while_live`, and crossing requirements) over
+receiver, parameters, result, the typed failure payload `failure` (decision FR1),
+fields, and sum payloads. A body may infer a reducible contract or pin it
 explicitly; a bodyless/interface/foreign declaration must supply enough facts.
 Associated `relation Name = ...;` descriptors carry the same compile-time-only
 algebra through generic interfaces without lifetime variables.

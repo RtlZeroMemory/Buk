@@ -1,0 +1,76 @@
+{
+  "schemaVersion": "buk.fuzz-record.v1",
+  "command": "pwsh ./tools/buk.ps1 fuzz -Control bki-relation-boundary-admission -Seed 1 -Cases 2000 -Seconds 300",
+  "head": "5506ef6b435fafe2d62b0d38bfadd4471bfd942d",
+  "tree": "c734809807d09b3e0122302f31f29d20b168609d",
+  "trackedContentDigest": "283196cd35a72d011bff7d41894b14924235483889dcae8a65f78f1d2e6b39c9",
+  "startedUtc": "2026-10-16T14:10:27.6278449Z",
+  "budgets": {
+    "seed": 1,
+    "cases": 2000,
+    "seconds": 300
+  },
+  "control": {
+    "name": "bki-relation-boundary-admission",
+    "kind": "fuzz",
+    "removes": "the RelationDescriptor.create admission that decodeRelation reports as BKI201",
+    "image": {
+      "patch": "tests/fuzz/controls/bki-relation-boundary-admission.patch",
+      "patchSha256": "20f54da552736dcf97bca205f369005bb32c610452d039ec8dc831d40b19e520",
+      "sourceTree": "c734809807d09b3e0122302f31f29d20b168609d",
+      "directory": "F:\\Buk-worktrees\\borrow-core-fuzz-001\\.buk\\fuzz\\images\\bki-relation-boundary-admission-83bd788cc177cccf",
+      "compiler": "F:\\Buk-worktrees\\borrow-core-fuzz-001\\.buk\\fuzz\\images\\bki-relation-boundary-admission-83bd788cc177cccf\\src\\Buk.Compiler\\bin\\Release\\net10.0\\win-x64\\bukc-host.exe",
+      "compilerSha256": "f4e92359320c6901c8529bb6a8ab50dc6b7923ab6ce4e54dedfa02b1a10b3f4d",
+      "testAssemblySha256": "5a010c3d3e2c01b6dbfd05e1f720591aca19a953a4764e27ef4aa253d245f639"
+    }
+  },
+  "target": "bki-relation",
+  "run": {
+    "casesBudget": 2000,
+    "completed": 1,
+    "control": "bki-relation-boundary-admission",
+    "coverage": {
+      "atom=exclusive": 2,
+      "atom=shared": 1,
+      "hostile=exclusive-beside-shared": 1
+    },
+    "findings": [
+      {
+        "case": 0,
+        "detail": "exclusive fact over e overlaps a shared fact",
+        "kind": "admitted-invalid"
+      }
+    ],
+    "firstFinding": 0,
+    "schemaVersion": "buk.fuzz-run.v1",
+    "seconds": 0.0536696,
+    "secondsBudget": 300,
+    "seed": 1,
+    "target": "bki-relation"
+  },
+  "production": {
+    "casesBudget": 1,
+    "completed": 1,
+    "control": null,
+    "coverage": {
+      "atom=exclusive": 2,
+      "atom=shared": 1,
+      "hostile=exclusive-beside-shared": 1
+    },
+    "findings": [],
+    "firstFinding": null,
+    "schemaVersion": "buk.fuzz-run.v1",
+    "seconds": 0.0402201,
+    "secondsBudget": 300,
+    "seed": 1,
+    "target": "bki-relation"
+  },
+  "detection": {
+    "case": 0,
+    "kind": "admitted-invalid",
+    "detail": "exclusive fact over e overlaps a shared fact",
+    "casesBudget": 2000
+  },
+  "verdict": "detected",
+  "finishedUtc": "2026-10-16T14:13:54.1605365Z"
+}

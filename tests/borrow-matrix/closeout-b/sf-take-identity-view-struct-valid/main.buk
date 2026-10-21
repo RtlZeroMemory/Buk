@@ -1,0 +1,8 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// CLOSEOUT-B, source-free pair of corpus run/borrow-closeout/take-identity-view-struct: the generic Take identity
+// is the library's capsule, applied to the library's view struct in the consumer (was MIR061).
+module Main;
+import Lib.{Pair, Id, Byte};
+func Make(a: Span[u8], b: Span[u8]): Pair { return Id[Pair](Pair { A: a, B: b }); }
+export func Main(): i32 { let x: [u8; 2] = [41; 2]; let y: [u8; 2] = [1; 2]; let p = Make(x.AsSpan(), y.AsSpan()); return i32.From(Byte(p.A)) + i32.From(Byte(p.B)); }

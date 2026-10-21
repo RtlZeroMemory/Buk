@@ -236,6 +236,7 @@ module internal MemberBinding =
                       tree
                       name.Range
                       $"member '{name.Text}' of '{ownerName}' is ambiguous: it is provided by {listed}" with
+                    Fixes = []
                     Notes = notes }
 
     let partialOwnedFunction tree actualOwner (name: Token) (available: seq<FunctionHeader>) =

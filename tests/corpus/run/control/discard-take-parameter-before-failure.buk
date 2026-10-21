@@ -1,0 +1,14 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// FALLIBLE-TAKE-RECLAIM-001 (BB1, ratified BP-R94; formerly the FR1 C2 SEM174 cell): the explicit
+// `_ = l;` discard reclaims the storage owner where its statement ends, before the later failure point,
+// so `Q` publishes `Reclaimed(List[i32])`. Unsafe twins: fail/control/fallible-take-discard-after-failure
+// (the discard after the failure point) and fail/control/fallible-take-let-move-unreclaimed (a named-local
+// move keeps the owner alive).
+module Main;
+enum A { X }
+func FA(v: i32): i32 fails A { if v == 1 { fail A.X; } return v; }
+func Make(in storage: Allocator): List[i32] { var xs = List[i32].Create(2) catch { _ => trap, }; xs.AddReserved(1); return xs; }
+func Q(v: i32, take l: List[i32]): i32 fails A { _ = l; return try FA(v); }
+export func Main(in storage: Allocator): i32 { return Q(42, Make()) catch { _ => 0, }; }

@@ -170,6 +170,7 @@ module internal HirTypes =
                   Range = None
                   Message = "associated constant metadata contains an invalid scalar recipe"
                   Related = []
+                  Fixes = []
                   Notes = [] }
 
         let catalog = SemanticTypeCatalog.create [] [] program.TypeConstructors
@@ -361,6 +362,7 @@ module internal HirTypes =
                   Range = None
                   Message = "associated constant requires missing semantic reconstruction facts"
                   Related = []
+                  Fixes = []
                   Notes = [] }
 
             None
@@ -782,6 +784,7 @@ module internal HirTypes =
                   Range = None
                   Message = message
                   Related = []
+                  Fixes = []
                   Notes = [] }
 
         let constantIdentity typeId term =
@@ -1171,6 +1174,7 @@ module internal HirTypes =
         hasReceiver
         parameterTypes
         resultType
+        (failureType: TypeId option)
         descriptor
         =
         let validBoundaryPath =
@@ -1178,19 +1182,26 @@ module internal HirTypes =
 
         let offset = if hasReceiver then 1 else 0
 
-        let rootType place =
+        let rootType exitType place =
             match place.Root with
             | ReceiverRoot when hasReceiver -> List.tryHead parameterTypes
             | ParameterRoot index when index >= 0 -> List.tryItem (index + offset) parameterTypes
-            | ResultRoot -> Some resultType
+            | ResultRoot -> exitType
             | _ -> None
 
+        let valid exitType relation =
+            RelationDescriptor.places relation
+            |> List.forall (fun place ->
+                rootType exitType place
+                |> Option.exists (fun typeId -> validBoundaryPath typeId place.Path))
+
+        // Decision FR1: a failure fact's paths resolve in the failure type; a function
+        // without one states no failure fact.
         descriptor
         |> RelationDescriptor.relations
-        |> List.collect RelationDescriptor.places
-        |> List.forall (fun place ->
-            rootType place
-            |> Option.exists (fun typeId -> validBoundaryPath typeId place.Path))
+        |> List.forall (function
+            | FailureRelation inner -> failureType.IsSome && valid failureType inner
+            | relation -> valid (Some resultType) relation)
 
 
     let isBoxWithFacts (typeDefinitions: Map<TypeId, HirTypeDefinition>) typeId =
@@ -1412,6 +1423,26 @@ module internal HirTypes =
 
     // `copyBound` is the body's proven Copy bound (decision GC4); every other type
     // parameter has no shape and is not Copy. A concrete context passes CopyBounds.concrete.
+    /// Whether a value of a type can carry write authority into storage it does not own
+    /// (OwnershipObligations.carriesWriteAuthority, the binder's FunctionSummaries twin).
+    let carriesWriteAuthorityWithFacts
+        (
+            builtins: BuiltinTypes,
+            fixedArrays: Map<TypeId, HirFixedArray>,
+            typeDefinitions: Map<TypeId, HirTypeDefinition>
+        )
+        root
+        =
+        OwnershipObligations.carriesWriteAuthority
+            (OwnershipObligations.isCopyScalar builtins)
+            (fun typeId ->
+                match Map.tryFind typeId typeDefinitions with
+                | Some definition -> Some(HirTypeDefinition.writeAuthorityShape definition)
+                | None ->
+                    Map.tryFind typeId fixedArrays
+                    |> Option.map (fun array -> OwnershipObligations.WriteAuthorityMembers [ array.ElementTypeId ]))
+            root
+
     let dispositionCopyUnderWithFacts
         (
             builtins: BuiltinTypes,
@@ -2646,6 +2677,7 @@ module internal HirTypes =
                           Range = None
                           Message = "dependent extent is not a declared usize constant identity"
                           Related = []
+                          Fixes = []
                           Notes = [] }
 
         let declaredTypeDefinitions =

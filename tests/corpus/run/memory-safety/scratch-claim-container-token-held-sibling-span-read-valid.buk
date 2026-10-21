@@ -1,0 +1,25 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// CLOSEOUT-C valid twin of fail/memory-safety/scratch-claim-container-token-held-sibling-span (and
+// -span-local): the same Take aggregate holding a token beside a span of a scratch list, whose callee
+// only reads the span and writes a scalar-free value through the token. A sibling view stored through
+// the token is SEM351, as a view input stored through a top-level token is.
+module Main;
+struct HS { N: i32; }
+struct VS { V: MutView[HS]; S: Span[i32]; }
+func Mv(take vh: VS): i32 { return match vh { VS { V: v, S: s } => { let n = match s.GetChecked(0) { .None => 0, .Some(x) => x, }; v.Set(HS { N: n }); n }, }; }
+export func Main(in storage: Allocator): i32
+{
+    var arr: [HS; 1] = [HS { N: 0 }];
+    var got = 0;
+    scratch 512 as temp
+    {
+        var xs = List[i32].Create(1, in: temp) catch { _ => trap, };
+        xs.AddReserved(41);
+        var m = arr.AsMutableSpan();
+        let v = match m.GetMutChecked(0) { .Some(p) => p, .None => trap, };
+        got = Mv(take VS { V: v, S: xs.AsSpan() });
+    }
+    return arr[0].N + got - 40;
+}

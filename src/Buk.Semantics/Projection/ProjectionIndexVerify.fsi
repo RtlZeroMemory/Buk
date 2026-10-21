@@ -75,6 +75,11 @@ module internal ProjectionIndexVerify =
         BoundaryPlace list ->
             bool
 
+    /// Whether every result-rooted place's path names fields of `resultType`; any other root
+    /// is invalid.
+    val validResultPlacePaths:
+        DeclarationContract list -> TypeApplicationContract list -> StableKey -> BoundaryPlace list -> bool
+
     val validLockOrderPathsIndexed:
         Map<StableKey, DeclarationContract> ->
         Map<StableKey, TypeApplicationContract> ->

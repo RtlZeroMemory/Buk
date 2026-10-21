@@ -1,0 +1,1012 @@
+{
+ "backlog/DQ-01": [
+  "roadmap/assessments/borrow-backlog-2026-09-probes/dg01-duplicate-sem202.buk",
+  "roadmap/assessments/borrow-backlog-2026-09-probes/i20-closure-returns-captured-mutablespan.buk",
+  "roadmap/assessments/borrow-backlog-2026-09-probes/w16-list-span-loan.buk",
+  "tests/borrow-matrix/g7/dg01-one-report-per-write.buk",
+  "tests/corpus/fail/borrow-fix-g7/dg01-one-report-per-write.buk"
+ ],
+ "backlog/DQ-02": [],
+ "backlog/DQ-03": [
+  "roadmap/assessments/borrow-backlog-2026-09-probes/d06-read-conflict-wording.buk",
+  "tests/borrow-matrix/g7/d06-read-under-exclusive-view.buk",
+  "tests/corpus/fail/borrow-fix-g7/d06-read-under-exclusive-view.buk"
+ ],
+ "backlog/DQ-04": [],
+ "backlog/DQ-05": [
+  "roadmap/assessments/borrow-backlog-2026-09-probes/vt06-sem351-conditional-reassign.buk"
+ ],
+ "backlog/DQ-06": [],
+ "backlog/DQ-07": [],
+ "backlog/DQ-08": [],
+ "backlog/DQ-09": [],
+ "backlog/DQ-10": [],
+ "backlog/DQ-11": [
+  "roadmap/assessments/borrow-backlog-2026-09-probes/ra04-closure-look-token-split.buk",
+  "tests/corpus/fail/relations/ras2-closure-look-token-split.buk"
+ ],
+ "backlog/DQ-12": [
+  "roadmap/assessments/borrow-closeout-001/probes/dq12-nested-defer.buk"
+ ],
+ "backlog/DQ-13": [
+  "roadmap/assessments/borrow-backlog-2026-09-probes/d12-nested-take-change-then-view.buk"
+ ],
+ "backlog/DQ-14": [
+  "roadmap/assessments/borrow-closeout-001/probes/dq14-pick-take-and-look.buk"
+ ],
+ "backlog/DQ-15": [],
+ "backlog/DQ-16": [
+  "tests/corpus/fail/memory-safety/owned-array-move-live-mutspan-read.buk",
+  "tests/corpus/fail/memory-safety/shared-downgrade-look-option-mutview-write.buk"
+ ],
+ "backlog/DQ-17": [],
+ "backlog/DQ-18": [],
+ "backlog/DQ-19": [],
+ "backlog/DQ-20": [],
+ "backlog/FR-01": [
+  "roadmap/assessments/borrow-backlog-2026-09-probes/f20-keep-view-and-take-view.buk"
+ ],
+ "backlog/FR-02": [
+  "roadmap/assessments/borrow-backlog-2026-09-probes/f02-keep-change-elem-inline-view.buk"
+ ],
+ "backlog/FR-03": [
+  "roadmap/assessments/borrow-backlog-2026-09-probes/f03-failure-payload-take.buk",
+  "tests/borrow-matrix/g1c/ie40-scope-fail-span-escape.buk",
+  "tests/borrow-matrix/g1c/ie40-scope-fail-span-read-after.buk",
+  "tests/borrow-matrix/g2b3/fr03-c04-p51-stringmap-failure-payload.buk",
+  "tests/borrow-matrix/g2b3/fr03-failure-payload-take.buk",
+  "tests/corpus/fail/memory-safety/carried-loan-std-stringmap-add-failure-payload.buk"
+ ],
+ "backlog/FR-04": [
+  "tests/corpus/fail/memory-safety/carried-loan-look-list-element-stored.buk",
+  "tests/corpus/fail/memory-safety/carried-loan-look-view-of-views-element-stored.buk"
+ ],
+ "backlog/FR-05": [
+  "tests/corpus/fail/memory-safety/carried-loan-closure-environment-retains.buk"
+ ],
+ "backlog/FR-06": [
+  "tests/corpus/fail/memory-safety/take-transfer-callable-environment.buk"
+ ],
+ "backlog/FR-07": [
+  "roadmap/assessments/borrow-backlog-2026-09-probes/f08-closure-reassign-ends-capture.buk"
+ ],
+ "backlog/FR-08": [
+  "roadmap/assessments/borrow-backlog-2026-09-probes/f09-carried-loan-consumed-by-nested-call.buk",
+  "tests/borrow-matrix/g11/fr08-sequenced-shared-loan-before-entry-valid.buk",
+  "tests/corpus/run/memory-safety/g11-fr08-sequenced-shared-loan-before-entry-valid.buk"
+ ],
+ "backlog/FR-09": [
+  "roadmap/assessments/borrow-backlog-2026-09-probes/f12-take-of-borrowing-result.buk"
+ ],
+ "backlog/FR-10": [
+  "roadmap/assessments/borrow-backlog-2026-09-probes/f13-fallible-copy-bound-take.buk"
+ ],
+ "backlog/FR-11": [
+  "roadmap/assessments/borrow-backlog-2026-09-probes/f18-take-range-slice-temporary.buk",
+  "tests/borrow-matrix/g6b/f18-take-element-rejected.buk",
+  "tests/borrow-matrix/g6b/f18-take-range-slice-local.buk",
+  "tests/borrow-matrix/g6b/f18-take-range-slice-temporary.buk",
+  "tests/borrow-matrix/g6b/f18-take-slice-backing-rejected.buk",
+  "tests/corpus/fail/borrow-fix-g6b/f18-take-element-rejected.buk",
+  "tests/corpus/fail/borrow-fix-g6b/f18-take-slice-backing-rejected.buk",
+  "tests/corpus/run/borrow-fix-g6b/f18-take-range-slice-local.buk",
+  "tests/corpus/run/borrow-fix-g6b/f18-take-range-slice-temporary.buk"
+ ],
+ "backlog/FR-12": [
+  "roadmap/assessments/borrow-backlog-2026-09-probes/f19a-grouped-receiver-intoiter.buk",
+  "tests/borrow-matrix/g6b/f19a-grouped-receiver-intoiter.buk",
+  "tests/borrow-matrix/g6b/f19a-grouped-take-retires.buk",
+  "tests/corpus/fail/borrow-fix-g6b/f19a-grouped-take-retires.buk",
+  "tests/corpus/run/borrow-fix-g6b/f19a-grouped-receiver-intoiter.buk"
+ ],
+ "backlog/FR-13": [
+  "roadmap/assessments/borrow-backlog-2026-09-probes/vt04-owned-array-field-asmutablespan.buk",
+  "tests/borrow-matrix/g6b/vt04-change-param-field-mutation.buk",
+  "tests/borrow-matrix/g6b/vt04-field-span-returned.buk",
+  "tests/borrow-matrix/g6b/vt04-list-field-mut-write.buk",
+  "tests/borrow-matrix/g6b/vt04-look-parameter-rejected.buk",
+  "tests/borrow-matrix/g6b/vt04-owned-array-field-asmutablespan.buk",
+  "tests/borrow-matrix/g6b/vt04-span-outlives-owner-rejected.buk",
+  "tests/borrow-matrix/g6b/vt04-two-field-spans-rejected.buk",
+  "tests/borrow-matrix/g6b/vt04-view-item-fixed-array-rejected.buk",
+  "tests/borrow-matrix/g6b/vt04-view-item-rejected.buk",
+  "tests/borrow-matrix/g6b/vt04-view-item-smalllist-add-rejected.buk",
+  "tests/borrow-matrix/g6b/vt04-view-item-smalllist-clear-rejected.buk",
+  "tests/corpus/fail/borrow-fix-g6b/vt04-look-parameter-rejected.buk",
+  "tests/corpus/fail/borrow-fix-g6b/vt04-span-outlives-owner-rejected.buk",
+  "tests/corpus/fail/borrow-fix-g6b/vt04-two-field-spans-rejected.buk",
+  "tests/corpus/fail/borrow-fix-g6b/vt04-view-item-fixed-array-rejected.buk",
+  "tests/corpus/fail/borrow-fix-g6b/vt04-view-item-rejected.buk",
+  "tests/corpus/fail/borrow-fix-g6b/vt04-view-item-smalllist-add-rejected.buk",
+  "tests/corpus/fail/borrow-fix-g6b/vt04-view-item-smalllist-clear-rejected.buk",
+  "tests/corpus/run/borrow-fix-g6b/vt04-change-param-field-mutation.buk",
+  "tests/corpus/run/borrow-fix-g6b/vt04-field-span-returned.buk",
+  "tests/corpus/run/borrow-fix-g6b/vt04-list-field-mut-write.buk",
+  "tests/corpus/run/borrow-fix-g6b/vt04-owned-array-field-asmutablespan.buk"
+ ],
+ "backlog/FR-14": [
+  "roadmap/assessments/borrow-backlog-2026-09-probes/ri02-narrow-loop.buk",
+  "tests/borrow-matrix/g2a/fr14-loop-narrow-keeps-loan.buk",
+  "tests/borrow-matrix/g2a/fr14-loop-other-narrowed.buk",
+  "tests/borrow-matrix/g2a/fr14-loop-other-source.buk",
+  "tests/corpus/fail/relations/g2a-fr14-loop-narrow-keeps-loan.buk",
+  "tests/corpus/fail/relations/g2a-fr14-loop-other-source.buk"
+ ],
+ "backlog/FR-15": [
+  "roadmap/assessments/borrow-backlog-2026-09-probes/ra01-opaque-slot-result.buk"
+ ],
+ "backlog/FR-16": [
+  "roadmap/assessments/borrow-backlog-2026-09-probes/ra03-union-payload-callable.buk"
+ ],
+ "backlog/FR-17": [
+  "roadmap/assessments/borrow-backlog-2026-09-probes/vw01-slot-set.buk",
+  "roadmap/assessments/borrow-backlog-2026-09-probes/vw02-span-index-write-look.buk",
+  "roadmap/assessments/borrow-backlog-2026-09-probes/vw03-let-token-write.buk",
+  "roadmap/assessments/borrow-backlog-2026-09-probes/vw04-span-read-index.buk",
+  "roadmap/assessments/borrow-backlog-2026-09-probes/vw05-slot-get.buk"
+ ],
+ "backlog/FR-18": [
+  "roadmap/assessments/borrow-backlog-2026-09-probes/f11-slot-backed-by-take.buk"
+ ],
+ "backlog/FR-19": [
+  "roadmap/assessments/borrow-backlog-2026-09-probes/f05-retention-pattern-binding.buk"
+ ],
+ "backlog/FR-20": [
+  "roadmap/assessments/borrow-backlog-2026-09-probes/f07-container-reassign-ends-retention.buk"
+ ],
+ "backlog/FR-21": [
+  "roadmap/assessments/borrow-backlog-2026-09-probes/f14-child-captures-local-closure-change.buk"
+ ],
+ "backlog/FR-22": [
+  "roadmap/assessments/borrow-backlog-2026-09-probes/vt05-array-of-view-structs-empty-callee.buk"
+ ],
+ "backlog/FR-23": [],
+ "backlog/FR-24": [],
+ "backlog/FR-25": [
+  "roadmap/assessments/borrow-backlog-2026-09-probes/i13-field-of-elem-asspan.buk",
+  "tests/corpus/run/relations/g2a-bl-i13-field-of-elem-asspan.buk"
+ ],
+ "backlog/FR-26": [],
+ "backlog/FR-27": [
+  "tests/borrow-matrix/g3b4/fr27-consumer-aggregate-field.buk",
+  "tests/borrow-matrix/g3b4/fr27-consumer-assignment.buk",
+  "tests/borrow-matrix/g3b4/fr27-consumer-capture-result.buk",
+  "tests/borrow-matrix/g3b4/fr27-consumer-case-payload.buk",
+  "tests/borrow-matrix/g3b4/fr27-consumer-inside-closure.buk",
+  "tests/borrow-matrix/g3b4/fr27-consumer-take-closure-source.buk",
+  "tests/borrow-matrix/g3b4/fr27-consumer-tuple.buk",
+  "tests/borrow-matrix/g3b4/fr27-consumers-mixed.buk",
+  "tests/borrow-matrix/g3b4/fr27-fail-exits.buk",
+  "tests/borrow-matrix/g3b4/fr27-generic-may-panic-mustdrop.buk",
+  "tests/borrow-matrix/g3b4/fr27-generic-two-mustdrop.buk",
+  "tests/borrow-matrix/g3b4/fr27-move-only-replace.buk",
+  "tests/borrow-matrix/g3b4/fr27-move-only-two-moves.buk",
+  "tests/borrow-matrix/g3b4/fr27-moved-mustdrop-closes-once.buk",
+  "tests/borrow-matrix/g3b4/fr27-moved-mustdrop-may-panic.buk",
+  "tests/borrow-matrix/g3b4/fr27-nested-scope-and-loop.buk",
+  "tests/borrow-matrix/g3b4/fr27-return-moved-mustdrop.buk",
+  "tests/borrow-matrix/g3b4/fr27-return-take-with.buk",
+  "tests/borrow-matrix/g3b4/fr27-reuse-after-update.buk",
+  "tests/borrow-matrix/g3b4/fr27-two-moves-local.buk",
+  "tests/borrow-matrix/g3b4/fr27-two-moves-take-param.buk",
+  "tests/borrow-matrix/g3b4/md-replace-all-no-cleanup.buk",
+  "tests/borrow-matrix/g3b4/md-replace-mustdrop-field.buk",
+  "tests/borrow-matrix/g3b4/md-replace-nested-mustdrop.buk",
+  "tests/corpus/fail/memory-safety/g3b4-fr27-moved-mustdrop-may-panic.buk",
+  "tests/corpus/fail/memory-safety/g3b4-fr27-reuse-after-update.buk",
+  "tests/corpus/fail/memory-safety/g3b4-md-replace-all-no-cleanup.buk",
+  "tests/corpus/fail/memory-safety/g3b4-md-replace-mustdrop-field.buk",
+  "tests/corpus/fail/memory-safety/g3b4-md-replace-nested-mustdrop.buk",
+  "tests/corpus/fail/ownership-ice/with-update-two-move-only-fields.buk",
+  "tests/corpus/run/memory-safety/g3b4-fr27-consumer-aggregate-field.buk",
+  "tests/corpus/run/memory-safety/g3b4-fr27-consumer-assignment.buk",
+  "tests/corpus/run/memory-safety/g3b4-fr27-consumer-capture-result.buk",
+  "tests/corpus/run/memory-safety/g3b4-fr27-consumer-case-payload.buk",
+  "tests/corpus/run/memory-safety/g3b4-fr27-consumer-inside-closure.buk",
+  "tests/corpus/run/memory-safety/g3b4-fr27-consumer-take-closure-source.buk",
+  "tests/corpus/run/memory-safety/g3b4-fr27-consumer-tuple.buk",
+  "tests/corpus/run/memory-safety/g3b4-fr27-consumers-mixed.buk",
+  "tests/corpus/run/memory-safety/g3b4-fr27-fail-exits.buk",
+  "tests/corpus/run/memory-safety/g3b4-fr27-generic-two-mustdrop.buk",
+  "tests/corpus/run/memory-safety/g3b4-fr27-move-only-replace.buk",
+  "tests/corpus/run/memory-safety/g3b4-fr27-move-only-two-moves.buk",
+  "tests/corpus/run/memory-safety/g3b4-fr27-moved-mustdrop-closes-once.buk",
+  "tests/corpus/run/memory-safety/g3b4-fr27-nested-scope-and-loop.buk",
+  "tests/corpus/run/memory-safety/g3b4-fr27-return-moved-mustdrop.buk",
+  "tests/corpus/run/memory-safety/g3b4-fr27-return-take-with.buk",
+  "tests/corpus/run/memory-safety/g3b4-fr27-two-moves-local.buk",
+  "tests/corpus/run/memory-safety/g3b4-fr27-two-moves-take-param.buk"
+ ],
+ "backlog/FR-28": [],
+ "backlog/FR-29": [],
+ "backlog/IE-01": [
+  "roadmap/assessments/borrow-backlog-2026-09-probes/i07a-bump-elem-of-field-u8.buk",
+  "roadmap/assessments/borrow-backlog-2026-09-probes/i07b-bump-elem-of-field-struct.buk",
+  "roadmap/assessments/borrow-backlog-2026-09-probes/i12b-bump-field-of-elem-panicking.buk",
+  "tests/corpus/run/ownership-ice/change-element-of-field-struct.buk",
+  "tests/corpus/run/ownership-ice/change-element-of-field-u8.buk",
+  "tests/corpus/run/ownership-ice/change-element-of-local-panicking.buk",
+  "tests/corpus/run/ownership-ice/change-field-of-element-panicking.buk"
+ ],
+ "backlog/IE-02a": [
+  "roadmap/assessments/borrow-backlog-2026-09-probes/i11b-from-elem-field-arg.buk",
+  "roadmap/assessments/borrow-backlog-2026-09-probes/i12a-outer-bump-scalar.buk",
+  "roadmap/assessments/borrow-backlog-2026-09-probes/i21-arr-elem-assign-then-read.buk"
+ ],
+ "backlog/IE-02b": [
+  "roadmap/assessments/borrow-backlog-2026-09-probes/i23-plain-struct-mutview-write.buk"
+ ],
+ "backlog/IE-03": [
+  "roadmap/assessments/borrow-backlog-2026-09-probes/i13-field-of-elem-asspan.buk",
+  "tests/corpus/run/borrow-precision/fr25-mutable-span-of-element-field.buk",
+  "tests/corpus/run/borrow-precision/fr25-span-of-element-field.buk",
+  "tests/corpus/run/borrow-precision/fr25-span-of-nested-array-element.buk"
+ ],
+ "backlog/IE-04": [
+  "roadmap/assessments/borrow-backlog-2026-09-probes/i11a-generic-h06.buk",
+  "tests/borrow-matrix/g5/ie04-generic-copy-element-overwrite.buk",
+  "tests/borrow-matrix/g5/ie04-generic-copy-field-overwrite.buk",
+  "tests/borrow-matrix/g5/ie04-generic-copy-span-field-retained-escape.buk",
+  "tests/borrow-matrix/g5/ie04-generic-copy-span-field-retained.buk",
+  "tests/borrow-matrix/g5/ie04-generic-non-copy-overwrite-rejected.buk",
+  "tests/borrow-matrix/g5c/ie04-take-failure-copy-bound-box-rejected.buk",
+  "tests/borrow-matrix/g5c/ie04-take-failure-copy-bound-failing-call.buk",
+  "tests/borrow-matrix/g5c/ie04-take-failure-copy-bound-forward.buk",
+  "tests/borrow-matrix/g5c/ie04-take-failure-copy-bound-generic-application.buk",
+  "tests/borrow-matrix/g5c/ie04-take-failure-copy-bound-member.buk",
+  "tests/borrow-matrix/g5c/ie04-take-failure-copy-bound-struct.buk",
+  "tests/borrow-matrix/g5c/ie04-take-failure-copy-bound.buk",
+  "tests/borrow-matrix/g5c/ie04-take-failure-interface-abstract-rejected.buk",
+  "tests/borrow-matrix/g5c/ie04-take-failure-unbounded-rejected.buk",
+  "tests/borrow-matrix/g5c/sf1-lib-copy-bound-take-failure/main.buk",
+  "tests/borrow-matrix/g5c/sf2-lib-unbounded-take-failure/main.buk",
+  "tests/borrow-matrix/g5c/sf3-lib-copy-bound-member/main.buk",
+  "tests/borrow-matrix/g5c/sf4-lib-generic-application/main.buk",
+  "tests/corpus/fail/borrow-fix-g5/ie04-generic-copy-span-field-retained-escape.buk",
+  "tests/corpus/fail/borrow-fix-g5/ie04-generic-non-copy-overwrite-rejected.buk",
+  "tests/corpus/fail/borrow-fix-g5c/ie04-take-failure-copy-bound-box-rejected.buk",
+  "tests/corpus/fail/borrow-fix-g5c/ie04-take-failure-interface-abstract-rejected.buk",
+  "tests/corpus/fail/borrow-fix-g5c/ie04-take-failure-unbounded-rejected.buk",
+  "tests/corpus/run/borrow-fix-g5/ie04-generic-copy-element-overwrite.buk",
+  "tests/corpus/run/borrow-fix-g5/ie04-generic-copy-field-overwrite.buk",
+  "tests/corpus/run/borrow-fix-g5/ie04-generic-copy-span-field-retained.buk",
+  "tests/corpus/run/borrow-fix-g5c/ie04-take-failure-copy-bound-failing-call.buk",
+  "tests/corpus/run/borrow-fix-g5c/ie04-take-failure-copy-bound-forward.buk",
+  "tests/corpus/run/borrow-fix-g5c/ie04-take-failure-copy-bound-generic-application.buk",
+  "tests/corpus/run/borrow-fix-g5c/ie04-take-failure-copy-bound-member.buk",
+  "tests/corpus/run/borrow-fix-g5c/ie04-take-failure-copy-bound-struct.buk",
+  "tests/corpus/run/borrow-fix-g5c/ie04-take-failure-copy-bound.buk",
+  "tests/corpus/run/generics/copy-bound-take-parameter.buk"
+ ],
+ "backlog/IE-05": [
+  "roadmap/assessments/borrow-backlog-2026-09-probes/i03a-move-only-let-then-use.buk",
+  "roadmap/assessments/borrow-backlog-2026-09-probes/vt01-mutablespan-use-after-move.buk"
+ ],
+ "backlog/IE-06": [
+  "roadmap/assessments/borrow-backlog-2026-09-probes/vt02b-match-select-look-field-token.buk",
+  "roadmap/assessments/borrow-backlog-2026-09-probes/vt03-mutview-field-of-view-match.buk"
+ ],
+ "backlog/IE-07": [
+  "tests/corpus/run/memory-safety/generic-let-copy-copy-type.buk"
+ ],
+ "backlog/IE-08": [
+  "roadmap/assessments/borrow-backlog-2026-09-probes/i03b-look-tuple-take.buk",
+  "roadmap/assessments/borrow-backlog-2026-09-probes/i03c-partial-take-with.buk",
+  "roadmap/assessments/borrow-backlog-2026-09-probes/i16-generic-tuple-destructure.buk",
+  "roadmap/assessments/borrow-backlog-2026-09-probes/i23b-owned-tuple-token-pattern.buk",
+  "roadmap/assessments/borrow-backlog-2026-09-probes/tl01-tuple-let-move-only.buk",
+  "tests/corpus/fail/ownership-ice/tuple-let-from-owned-field.buk",
+  "tests/corpus/fail/ownership-ice/tuple-let-look-take.buk",
+  "tests/corpus/fail/ownership-ice/tuple-let-must-drop.buk",
+  "tests/corpus/fail/ownership-ice/tuple-let-use-after-move.buk",
+  "tests/corpus/run/ownership-ice/tuple-let-generic-look.buk",
+  "tests/corpus/run/ownership-ice/tuple-let-move-only.buk",
+  "tests/corpus/run/ownership-ice/tuple-let-mutable-span-element.buk",
+  "tests/corpus/run/ownership-ice/with-update-move-only-field.buk"
+ ],
+ "backlog/IE-09": [
+  "roadmap/assessments/borrow-backlog-2026-09-probes/i01-take-capture-look-param.buk"
+ ],
+ "backlog/IE-10": [
+  "roadmap/assessments/borrow-backlog-2026-09-probes/ce01-expr-closure-moves-change-capture.buk"
+ ],
+ "backlog/IE-11": [
+  "roadmap/assessments/borrow-backlog-2026-09-probes/i06a-closure-ceiling.buk",
+  "tests/borrow-matrix/g6a/closure-noalloc-ceiling.buk",
+  "tests/borrow-matrix/g6a/i06a-closure-no-panic-ceiling-valid.buk",
+  "tests/borrow-matrix/g6a/i06a-closure-no-panic-ceiling.buk",
+  "tests/borrow-matrix/g6a/ie11-declared-no-panic-and-noalloc-once.buk",
+  "tests/corpus/fail/borrow-fix-g6a/closure-noalloc-ceiling.buk",
+  "tests/corpus/fail/borrow-fix-g6a/i06a-closure-no-panic-ceiling.buk",
+  "tests/corpus/fail/borrow-fix-g6a/ie11-declared-no-panic-and-noalloc-once.buk",
+  "tests/corpus/run/borrow-fix-g6a/i06a-closure-no-panic-ceiling-valid.buk"
+ ],
+ "backlog/IE-12": [
+  "roadmap/assessments/borrow-backlog-2026-09-probes/gp01-pass-mustdrop-panic.buk",
+  "roadmap/assessments/borrow-backlog-2026-09-probes/gp02-drop-unbounded-mustdrop.buk",
+  "tests/borrow-matrix/g3/ie12-generic-drop-unbounded.buk",
+  "tests/borrow-matrix/g3/ie12-generic-pass-panic.buk",
+  "tests/borrow-matrix/g3/unit-fallthrough-take-mustdrop.buk",
+  "tests/corpus/fail/memory-safety/g3-unit-fallthrough-take-mustdrop.buk"
+ ],
+ "backlog/IE-13": [
+  "roadmap/assessments/borrow-backlog-2026-09-probes/md01-mustdrop-inline-take.buk",
+  "roadmap/assessments/borrow-backlog-2026-09-probes/md02-mustdrop-temp-field.buk",
+  "tests/borrow-matrix/g3b1/obs-inline-take-binary-closes-once.buk",
+  "tests/borrow-matrix/g3b1/obs-temp-field-read-closes-once.buk",
+  "tests/corpus/fail/memory-safety/g3b1-obs-temp-field-read-closes-once.buk",
+  "tests/corpus/run/memory-safety/g3b1-obs-inline-take-binary-closes-once.buk"
+ ],
+ "backlog/IE-14": [
+  "roadmap/assessments/borrow-backlog-2026-09-probes/ib01-is-borrowed-owner.buk",
+  "roadmap/assessments/borrow-backlog-2026-09-probes/il01-is-loop-retire.buk",
+  "tests/borrow-matrix/cleanup/w1-look-param-is-owner-asspan.buk",
+  "tests/borrow-matrix/cleanup/w3-look-param-is-owner-unused.buk",
+  "tests/borrow-matrix/cleanup/y3-look-holder-is-list-unused.buk",
+  "tests/borrow-matrix/cleanup/y4-look-holder-is-list-asspan.buk",
+  "tests/borrow-matrix/cleanup/z1-look-holder-is-owner-unused.buk",
+  "tests/borrow-matrix/cleanup/z2-look-holder-is-owner-look-pass.buk",
+  "tests/borrow-matrix/cleanup/z3-look-holder-is-owner-asspan.buk",
+  "tests/borrow-matrix/cleanup/z4-look-holder-is-owner-asspan-let.buk",
+  "tests/borrow-matrix/cleanup/z5-let-holder-is-owner-asspan.buk",
+  "tests/borrow-matrix/cleanup/z6-look-holder-match-owner-asspan.buk",
+  "tests/borrow-matrix/cleanup/z7-look-holder-is-owner-count.buk",
+  "tests/borrow-matrix/cleanup/z8-look-holder-is-owner-take-out.buk",
+  "tests/borrow-matrix/cleanup/z9-look-holder-is-owner-return.buk",
+  "tests/borrow-matrix/g4b/il01-is-loop-retire.buk",
+  "tests/corpus/fail/borrow-cleanup/z8-look-holder-is-owner-take-out.buk",
+  "tests/corpus/fail/borrow-cleanup/z9-look-holder-is-owner-return.buk",
+  "tests/corpus/fail/memory-safety/g4b-il01-is-loop-retire.buk",
+  "tests/corpus/run/borrow-cleanup/w1-look-param-is-owner-asspan.buk",
+  "tests/corpus/run/borrow-cleanup/w3-look-param-is-owner-unused.buk",
+  "tests/corpus/run/borrow-cleanup/y3-look-holder-is-list-unused.buk",
+  "tests/corpus/run/borrow-cleanup/y4-look-holder-is-list-asspan.buk",
+  "tests/corpus/run/borrow-cleanup/z1-look-holder-is-owner-unused.buk",
+  "tests/corpus/run/borrow-cleanup/z2-look-holder-is-owner-look-pass.buk",
+  "tests/corpus/run/borrow-cleanup/z3-look-holder-is-owner-asspan.buk",
+  "tests/corpus/run/borrow-cleanup/z4-look-holder-is-owner-asspan-let.buk",
+  "tests/corpus/run/borrow-cleanup/z5-let-holder-is-owner-asspan.buk",
+  "tests/corpus/run/borrow-cleanup/z6-look-holder-match-owner-asspan.buk",
+  "tests/corpus/run/borrow-cleanup/z7-look-holder-is-owner-count.buk"
+ ],
+ "backlog/IE-15": [
+  "roadmap/assessments/borrow-backlog-2026-09-probes/er03-catch-subject-join.buk"
+ ],
+ "backlog/IE-16": [
+  "roadmap/assessments/borrow-backlog-2026-09-probes/rr01-raw-reconstruction.buk",
+  "tests/borrow-matrix/g5b/ie16-raw-view-missing-extent.buk",
+  "tests/borrow-matrix/g5b/raw-span-missing-extent.buk",
+  "tests/borrow-matrix/g5b/raw-span-proven-extent.buk",
+  "tests/borrow-matrix/g5b/raw-view-dead-backing.buk",
+  "tests/borrow-matrix/g5b/raw-view-missing-alignment.buk",
+  "tests/borrow-matrix/g5b/raw-view-missing-provenance.buk",
+  "tests/borrow-matrix/g5b/raw-view-unsafe-func-asserted.buk",
+  "tests/corpus/fail/borrow-fix-g5b/ie16-raw-view-missing-extent.buk",
+  "tests/corpus/fail/borrow-fix-g5b/raw-span-missing-extent.buk",
+  "tests/corpus/fail/borrow-fix-g5b/raw-view-missing-alignment.buk",
+  "tests/corpus/fail/borrow-fix-g5b/raw-view-missing-provenance.buk",
+  "tests/corpus/run/borrow-fix-g5b/raw-span-proven-extent.buk"
+ ],
+ "backlog/IE-17": [
+  "roadmap/assessments/borrow-backlog-2026-09-probes/i10a-subview-span-of-spans.buk",
+  "roadmap/assessments/borrow-backlog-2026-09-probes/i24-var-retained-returned-by-field.buk",
+  "roadmap/assessments/borrow-backlog-2026-09-probes/ri01-narrow.buk",
+  "roadmap/assessments/borrow-backlog-2026-09-probes/ri05-select-two-params.buk",
+  "roadmap/assessments/borrow-backlog-2026-09-probes/ri06-direct-shared.buk",
+  "roadmap/assessments/borrow-backlog-2026-09-probes/ri08-var-reassign-return.buk",
+  "roadmap/assessments/borrow-backlog-2026-09-probes/vt09-forward-exclusive-change-range.buk",
+  "roadmap/assessments/borrow-backlog-2026-09-probes/vt09-forward-exclusive-change.buk",
+  "tests/borrow-matrix/g2a/bl-i10a-subview-span-of-spans.buk",
+  "tests/borrow-matrix/g2a/bl-ri06-direct-shared.buk",
+  "tests/borrow-matrix/g2a/ie17-local-reassigned-return-field.buk",
+  "tests/borrow-matrix/g2a/ie17-take-param-reassigned-return-field.buk",
+  "tests/borrow-matrix/g2a/r3-forward-exclusive-through-change-range.buk",
+  "tests/borrow-matrix/g2a/r3-forward-exclusive-through-change-split.buk",
+  "tests/borrow-matrix/g2a/r3-narrow-var-in-loop.buk",
+  "tests/borrow-matrix/g2a/r3-narrow-var-in-place.buk",
+  "tests/borrow-matrix/g2a/r3-retained-field-narrowed-keeps-retained-loan.buk",
+  "tests/borrow-matrix/g2a/r3-retained-var-returned-by-field.buk",
+  "tests/borrow-matrix/g2a/r3-select-between-two-parameters.buk",
+  "tests/borrow-matrix/g2a/r3-shared-get-inferred-relation.buk",
+  "tests/borrow-matrix/g2a/r3-shared-get-stated-relation.buk",
+  "tests/borrow-matrix/g2a/r3-subview-of-span-of-spans-keeps-loan.buk",
+  "tests/borrow-matrix/g2a/r3-subview-of-span-of-spans.buk",
+  "tests/borrow-matrix/g2a/r3-var-reassigned-then-returned.buk",
+  "tests/borrow-matrix/g2a/sg-i01d-shared-get-inferred-twin.buk",
+  "tests/corpus/fail/relations/g2a-ie17-local-reassigned-return-field.buk",
+  "tests/corpus/fail/relations/g2a-ie17-take-param-reassigned-return-field.buk",
+  "tests/corpus/fail/relations/g2a-sg-i01d-shared-get-inferred-twin.buk",
+  "tests/corpus/fail/relations/retained-field-narrowed-keeps-retained-loan.buk",
+  "tests/corpus/fail/relations/subview-of-span-of-spans-keeps-loan.buk",
+  "tests/corpus/run/relations/forward-exclusive-through-change-range.buk",
+  "tests/corpus/run/relations/forward-exclusive-through-change-split.buk",
+  "tests/corpus/run/relations/g2a-bl-i10a-subview-span-of-spans.buk",
+  "tests/corpus/run/relations/g2a-bl-ri06-direct-shared.buk",
+  "tests/corpus/run/relations/narrow-var-in-loop.buk",
+  "tests/corpus/run/relations/narrow-var-in-place.buk",
+  "tests/corpus/run/relations/retained-var-returned-by-field.buk",
+  "tests/corpus/run/relations/select-between-two-parameters.buk",
+  "tests/corpus/run/relations/shared-get-inferred-relation.buk",
+  "tests/corpus/run/relations/shared-get-stated-relation.buk",
+  "tests/corpus/run/relations/subview-of-span-of-spans.buk",
+  "tests/corpus/run/relations/var-reassigned-then-returned.buk"
+ ],
+ "backlog/IE-18": [
+  "roadmap/assessments/borrow-backlog-2026-09-probes/i10c-return-splitatmut-tuple.buk",
+  "tests/borrow-matrix/g2a/r3-return-split-halves-tuple.buk",
+  "tests/borrow-matrix/g2a/r3-tuple-of-view-returned-whole.buk",
+  "tests/borrow-matrix/g2a/r3-view-struct-returned-whole.buk",
+  "tests/corpus/run/relations/return-split-halves-tuple.buk",
+  "tests/corpus/run/relations/tuple-of-view-returned-whole.buk",
+  "tests/corpus/run/relations/view-struct-returned-whole.buk"
+ ],
+ "backlog/IE-19": [
+  "roadmap/assessments/borrow-backlog-2026-09-probes/i22-nested-subslice.buk",
+  "tests/borrow-matrix/g2a/r3-nested-exclusive-subslice.buk",
+  "tests/corpus/run/relations/nested-exclusive-subslice.buk"
+ ],
+ "backlog/IE-20": [
+  "roadmap/assessments/borrow-backlog-2026-09-probes/ra02b-generic-shared-on-writable.buk",
+  "tests/borrow-matrix/g2a/bl-ra02b-generic-shared-on-writable.buk",
+  "tests/borrow-matrix/g2a/r3-generic-callable-exclusive-as-shared.buk",
+  "tests/borrow-matrix/g2a/r3-generic-callable-exclusive-to-exclusive.buk",
+  "tests/borrow-matrix/g2a/r3-generic-callable-shared-to-shared.buk",
+  "tests/corpus/fail/relations/g2a-bl-ra02b-generic-shared-on-writable.buk",
+  "tests/corpus/fail/relations/generic-callable-exclusive-as-shared.buk",
+  "tests/corpus/fail/relations/ras2-generic-closure-shared-on-writable.buk",
+  "tests/corpus/fail/relations/ras2-generic-forward-shared-on-writable.buk",
+  "tests/corpus/run/relations/generic-callable-exclusive-to-exclusive.buk",
+  "tests/corpus/run/relations/generic-callable-shared-to-shared.buk"
+ ],
+ "backlog/IE-21": [
+  "roadmap/assessments/borrow-backlog-2026-09-probes/i11c-iface-access-clause-generic.buk",
+  "tests/borrow-matrix/g6c/m2-iface-access-generic-result.buk",
+  "tests/borrow-matrix/g6c/m2-iface-access-generic-unit.buk",
+  "tests/corpus/run/borrow-fix-g6c/m2-iface-access-generic-result.buk",
+  "tests/corpus/run/borrow-fix-g6c/m2-iface-access-generic-unit.buk"
+ ],
+ "backlog/IE-22": [
+  "roadmap/assessments/borrow-backlog-2026-09-probes/i08-copy-bound-field-read-view-generic.buk"
+ ],
+ "backlog/IE-23": [
+  "roadmap/assessments/borrow-backlog-2026-09-probes/s1a-p18-generic-conformance-refinement.buk"
+ ],
+ "backlog/IE-24": [
+  "roadmap/assessments/borrow-backlog-2026-09-probes/i19-owned-list-func-direct-arg.buk"
+ ],
+ "backlog/IE-25": [
+  "roadmap/assessments/borrow-backlog-2026-09-probes/i05-cleanup-splitatmut.buk"
+ ],
+ "backlog/IE-26": [
+  "roadmap/assessments/borrow-backlog-2026-09-probes/vt10-live-view-beside-change.buk"
+ ],
+ "backlog/IE-27": [
+  "roadmap/assessments/borrow-backlog-2026-09-probes/vt08-split-half-conditional-move.buk",
+  "roadmap/assessments/borrow-backlog-2026-09-probes/vt11-use-after-pattern-retired.buk"
+ ],
+ "backlog/IE-28": [
+  "roadmap/assessments/borrow-backlog-2026-09-probes/ra05-pinned-shared-returns-writable.buk",
+  "roadmap/assessments/borrow-backlog-2026-09-probes/ri03-narrow-view-struct-field.buk",
+  "roadmap/assessments/borrow-backlog-2026-09-probes/ri07-closure-mutated-carrier.buk"
+ ],
+ "backlog/IE-29": [],
+ "backlog/IE-30": [],
+ "backlog/IE-31": [
+  "tests/borrow-matrix/g1c/ie31-change-callable-field-capture-read.buk",
+  "tests/borrow-matrix/g1c/ie31-change-callable-field-pass.buk",
+  "tests/borrow-matrix/g1c/ie31-runtime-spawn-captured-view-parent-write.buk",
+  "tests/borrow-matrix/g1c/ie31-runtime-spawn-change-capture-parent-write.buk",
+  "tests/borrow-matrix/g1c2/field-change-nested.buk",
+  "tests/borrow-matrix/g1c2/field-change-reassign-escape.buk",
+  "tests/borrow-matrix/g1c2/field-change-state.buk",
+  "tests/borrow-matrix/g1c2/field-look-coerced.buk",
+  "tests/borrow-matrix/g1c2/field-take-coerced-scoped.buk",
+  "tests/borrow-matrix/g1c2/index-write-mustdrop-param.buk",
+  "tests/borrow-matrix/g1c2/match-arm-local-coerced.buk",
+  "tests/corpus/fail/borrow-fix-g1c2/field-change-reassign-escape.buk",
+  "tests/corpus/fail/borrow-fix-g1c2/ie31-runtime-spawn-change-capture-parent-write.buk",
+  "tests/corpus/fail/borrow-fix-g1c2/index-write-mustdrop-param.buk",
+  "tests/corpus/run/borrow-fix-g1c2/field-change-nested.buk",
+  "tests/corpus/run/borrow-fix-g1c2/field-change-state.buk",
+  "tests/corpus/run/borrow-fix-g1c2/field-look-coerced.buk",
+  "tests/corpus/run/borrow-fix-g1c2/field-take-coerced-scoped.buk",
+  "tests/corpus/run/borrow-fix-g1c2/ie31-change-callable-field-pass.buk",
+  "tests/corpus/run/borrow-typed-edges/match-arm-local-coerced.buk"
+ ],
+ "backlog/IE-32": [],
+ "backlog/IE-33": [
+  "roadmap/assessments/borrow-closeout-001/probes/ie33-let-tuple-field.buk",
+  "roadmap/assessments/borrow-closeout-001/probes/ie33-let-outer-field-move.buk"
+ ],
+ "backlog/IE-34": [
+  "roadmap/assessments/borrow-closeout-001/probes/ie34-elem-field-of-field-read.buk"
+ ],
+ "backlog/IE-35": [
+  "tests/borrow-matrix/g3b4/w03p-param-with-replace-all.buk",
+  "tests/corpus/fail/memory-safety/g3b4-w03p-param-with-replace-all.buk"
+ ],
+ "backlog/IE-36": [
+  "tests/borrow-matrix/g3/ie36-generic-let.buk"
+ ],
+ "backlog/IE-37": [
+  "tests/borrow-matrix/g3b1/obs-look-arg-temp-closes-once.buk",
+  "tests/borrow-matrix/g3c/generic-discard-storage.buk",
+  "tests/corpus/fail/memory-safety/g3b1-obs-look-arg-temp-closes-once.buk",
+  "tests/corpus/fail/memory-safety/g3c-generic-discard-storage.buk",
+  "tests/corpus/run/borrow-core/mustdrop-generic-take-discard.buk"
+ ],
+ "backlog/IE-38": [
+  "tests/borrow-matrix/g5/ie38-guard-closure-captures-param-payload.buk",
+  "tests/borrow-matrix/g5/ie38-guard-closure-captures-payload-miss.buk",
+  "tests/borrow-matrix/g5/ie38-guard-closure-captures-payload.buk",
+  "tests/borrow-matrix/g5/ie38-guard-closure-for-span-element.buk",
+  "tests/borrow-matrix/g5b/ie38-guard-closure-for-span-values.buk",
+  "tests/corpus/run/borrow-fix-g5/ie38-guard-closure-captures-param-payload.buk",
+  "tests/corpus/run/borrow-fix-g5/ie38-guard-closure-captures-payload-miss.buk",
+  "tests/corpus/run/borrow-fix-g5/ie38-guard-closure-captures-payload.buk",
+  "tests/corpus/run/borrow-fix-g5b/ie38-guard-closure-for-span-values.buk"
+ ],
+ "backlog/IE-39": [
+  "tests/borrow-matrix/g1c/ie39-return-take-callable-write-under-view.buk",
+  "tests/borrow-matrix/g1c/ie39-return-take-callable.buk",
+  "tests/borrow-matrix/g1c2/call-result-coerced-panicking.buk",
+  "tests/borrow-matrix/g1c2/call-result-coerced-scoped.buk",
+  "tests/borrow-matrix/g1c2/callable-call-nopanic-result-coerced.buk",
+  "tests/borrow-matrix/g1c2/callable-call-result-coerced.buk",
+  "tests/borrow-matrix/g1c2/catch-result-coerced.buk",
+  "tests/borrow-matrix/g1c2/iface-bounded-result-coerced.buk",
+  "tests/borrow-matrix/g1c2/iface-direct-result-coerced.buk",
+  "tests/borrow-matrix/g1c2/match-arm-call-coerced.buk",
+  "tests/corpus/fail/borrow-fix-g1c2/ie39-return-take-callable-write-under-view.buk",
+  "tests/corpus/run/borrow-fix-g1c2/call-result-coerced-panicking.buk",
+  "tests/corpus/run/borrow-fix-g1c2/call-result-coerced-scoped.buk",
+  "tests/corpus/run/borrow-fix-g1c2/callable-call-nopanic-result-coerced.buk",
+  "tests/corpus/run/borrow-fix-g1c2/callable-call-result-coerced.buk",
+  "tests/corpus/run/borrow-fix-g1c2/ie39-return-take-callable.buk",
+  "tests/corpus/run/borrow-fix-g1c2/iface-direct-result-coerced.buk",
+  "tests/corpus/run/borrow-typed-edges/catch-result-coerced.buk",
+  "tests/corpus/run/borrow-typed-edges/iface-bounded-result-coerced.buk",
+  "tests/corpus/run/borrow-typed-edges/match-arm-call-coerced.buk"
+ ],
+ "backlog/IE-40": [
+  "tests/borrow-matrix/g1c/ie40-scope-fail-span-escape.buk",
+  "tests/borrow-matrix/g1c/ie40-scope-fail-span-read-after.buk"
+ ],
+ "backlog/OOS-01": [],
+ "backlog/OOS-02": [
+  "roadmap/assessments/borrow-backlog-2026-09-probes/i11c-iface-access-clause-generic.buk",
+  "tests/borrow-matrix/g6b/oos02-access-after-failure-understated.buk",
+  "tests/borrow-matrix/g6b/oos02-access-after-failure.buk",
+  "tests/borrow-matrix/g6b/oos02-access-after-result-understated.buk",
+  "tests/borrow-matrix/g6b/oos02-access-after-result.buk",
+  "tests/borrow-matrix/g6c/m2-iface-access-generic-result.buk",
+  "tests/corpus/fail/borrow-fix-g6b/oos02-access-after-failure-understated.buk",
+  "tests/corpus/fail/borrow-fix-g6b/oos02-access-after-result-understated.buk",
+  "tests/corpus/run/borrow-fix-g6b/oos02-access-after-failure.buk",
+  "tests/corpus/run/borrow-fix-g6b/oos02-access-after-result.buk",
+  "tests/corpus/run/borrow-fix-g6c/m2-iface-access-generic-result.buk"
+ ],
+ "backlog/OOS-03": [
+  "roadmap/assessments/borrow-backlog-2026-09-probes/i18-llvm-ownedarray-stringview-nostd.buk"
+ ],
+ "backlog/OOS-04": [],
+ "backlog/OOS-05": [],
+ "backlog/OOS-06": [],
+ "backlog/OOS-07": [],
+ "backlog/OOS-08": [],
+ "backlog/OOS-09": [],
+ "backlog/OOS-10": [],
+ "backlog/PP-01": [],
+ "backlog/PP-02": [],
+ "backlog/PP-03": [],
+ "backlog/PP-04": [],
+ "backlog/PP-05": [],
+ "backlog/PP-06": [],
+ "backlog/PP-07": [],
+ "backlog/PP-08": [],
+ "backlog/PP-09": [],
+ "backlog/PP-10": [],
+ "backlog/PP-11": [],
+ "backlog/PP-12": [],
+ "backlog/PP-13": [],
+ "backlog/PP-14": [],
+ "backlog/PP-15": [
+  "tests/borrow-matrix/g9/rr02a-is-binding-twice-let-holder.buk",
+  "tests/corpus/fail/memory-safety/g9-rr02a-is-binding-twice-let-holder.buk"
+ ],
+ "backlog/PP-16": [],
+ "backlog/PP-17": [],
+ "backlog/PP-18": [],
+ "backlog/WC-01": [
+  "tests/corpus/fail/memory-safety/moved-token-let-live-view.buk",
+  "tests/corpus/fail/memory-safety/moved-token-closure-live-view.buk",
+  "tests/corpus/fail/memory-safety/moved-token-getmut-live-view.buk",
+  "tests/corpus/fail/memory-safety/moved-token-into-struct-live-view.buk"
+ ],
+ "backlog/WC-02": [
+  "tests/corpus/fail/memory-safety/shared-downgrade-look-holder-callable.buk",
+  "tests/corpus/fail/memory-safety/shared-downgrade-look-holder-closure.buk",
+  "tests/corpus/fail/memory-safety/shared-downgrade-look-holder-exclusive-slice.buk",
+  "tests/corpus/fail/memory-safety/shared-downgrade-look-holder-field-disjoint.buk",
+  "tests/corpus/fail/memory-safety/shared-downgrade-look-holder-field-getmut.buk",
+  "tests/corpus/fail/memory-safety/shared-downgrade-look-holder-let-alias-disjoint.buk",
+  "tests/corpus/fail/memory-safety/shared-downgrade-look-holder-let-alias.buk",
+  "tests/corpus/fail/memory-safety/shared-downgrade-look-holder-local-getmut.buk",
+  "tests/corpus/fail/memory-safety/shared-downgrade-look-holder-local-split.buk",
+  "tests/corpus/fail/memory-safety/shared-downgrade-look-holder-match-join.buk",
+  "tests/corpus/fail/memory-safety/shared-downgrade-look-holder-pass.buk",
+  "tests/corpus/fail/memory-safety/shared-downgrade-look-holder-read-only-callee.buk",
+  "tests/corpus/fail/memory-safety/shared-downgrade-look-holder-var-alias-disjoint.buk",
+  "tests/corpus/fail/memory-safety/shared-downgrade-look-holder-var-alias-pass.buk",
+  "tests/corpus/fail/memory-safety/shared-downgrade-look-holder-var-alias-split.buk",
+  "tests/corpus/fail/memory-safety/shared-downgrade-look-mutview-alias-pass.buk",
+  "tests/corpus/fail/memory-safety/shared-downgrade-look-mutview-field-write.buk",
+  "tests/corpus/fail/memory-safety/shared-downgrade-look-mutview-let-alias-write.buk",
+  "tests/corpus/fail/memory-safety/shared-downgrade-look-mutview-pass.buk",
+  "tests/corpus/fail/memory-safety/shared-downgrade-look-option-mutview-write.buk",
+  "tests/corpus/fail/memory-safety/shared-downgrade-look-tuple-pattern.buk"
+ ],
+ "backlog/WC-03": [
+  "roadmap/assessments/borrow-backlog-2026-09-probes/w05-thread-scope-take-capture-callable.buk"
+ ],
+ "backlog/WC-04": [
+  "roadmap/assessments/borrow-backlog-2026-09-probes/i15-box-mustdrop-payload.buk",
+  "tests/corpus/fail/ownership-ice/box-must-drop-payload-discard.buk",
+  "tests/corpus/fail/ownership-ice/box-must-drop-payload-let.buk",
+  "tests/corpus/run/ownership-ice/box-plain-payload.buk"
+ ],
+ "backlog/WC-05": [
+  "roadmap/assessments/borrow-backlog-2026-09-probes/er02-box2-leak.buk"
+ ],
+ "backlog/WC-06": [
+  "tests/corpus/fail/memory-safety/generic-let-copy-token-twice.buk",
+  "tests/corpus/fail/memory-safety/concrete-let-alias-token-twice.buk"
+ ],
+ "backlog/WC-07": [
+  "roadmap/assessments/borrow-backlog-2026-09-probes/s1a-p19-generic-conformance-refinement.buk"
+ ],
+ "backlog/WC-08": [
+  "roadmap/assessments/borrow-backlog-2026-09-probes/fx01-scope-child-body-local-look.buk",
+  "roadmap/assessments/borrow-backlog-2026-09-probes/fx02-scope-child-body-local-change.buk",
+  "tests/borrow-matrix/g1b/fx01-body-local-look-capture.buk",
+  "tests/borrow-matrix/g1b/fx01-n-parent-local-look.buk",
+  "tests/borrow-matrix/g1b/fx02-body-local-change-capture.buk",
+  "tests/borrow-matrix/g1b/fx02-n-parent-local-change.buk",
+  "tests/borrow-matrix/g1b/loop-body-local-look-capture.buk",
+  "tests/borrow-matrix/g1b/named-work-body-local.buk",
+  "tests/borrow-matrix/g1b/nested-inner-body-local-on-outer-scope.buk",
+  "tests/borrow-matrix/g1b/scope-closure-outside-scope.buk",
+  "tests/borrow-matrix/g1b/take-span-of-body-local.buk",
+  "tests/corpus/fail/memory-safety/g1b-fx01-body-local-look-capture.buk",
+  "tests/corpus/fail/memory-safety/g1b-fx02-body-local-change-capture.buk",
+  "tests/corpus/fail/memory-safety/g1b-loop-body-local-look-capture.buk",
+  "tests/corpus/fail/memory-safety/g1b-named-work-body-local.buk",
+  "tests/corpus/fail/memory-safety/g1b-nested-inner-body-local-on-outer-scope.buk",
+  "tests/corpus/fail/memory-safety/g1b-scope-closure-outside-scope.buk",
+  "tests/corpus/fail/memory-safety/g1b-take-span-of-body-local.buk",
+  "tests/corpus/run/memory-safety/g1a-scope-child-body-view-write-after-scope.buk",
+  "tests/corpus/run/memory-safety/g1b-fx01-n-parent-local-look.buk",
+  "tests/corpus/run/memory-safety/g1b-fx02-n-parent-local-change.buk"
+ ],
+ "backlog/WC-09": [
+  "roadmap/assessments/borrow-backlog-2026-09-probes/fx03-generic-box-mustdrop.buk",
+  "tests/borrow-matrix/g3/wc09-generic-box-let.buk",
+  "tests/borrow-matrix/g3/wc09-generic-box-no-cleanup.buk",
+  "tests/borrow-matrix/g3/wc09-generic-box-option-no-cleanup.buk",
+  "tests/borrow-matrix/g3/wc09-generic-box-union-no-cleanup.buk",
+  "tests/borrow-matrix/g3/wc09-generic-shared-no-cleanup.buk",
+  "tests/borrow-matrix/g3/wc09-generic-shared-struct-holding-no-cleanup.buk",
+  "tests/borrow-matrix/g3/wc09-generic-struct-box-field.buk"
+ ],
+ "backlog/WC-10": [
+  "roadmap/assessments/borrow-backlog-2026-09-probes/fx04-change-closure-span-after.buk",
+  "roadmap/assessments/borrow-backlog-2026-09-probes/fx05-scope-body-write-span-after.buk",
+  "tests/borrow-matrix/g1a/a01-inline-change-closure-beside-look-closure.buk",
+  "tests/borrow-matrix/g1a/a01-p09-closure-literal-live-view.buk",
+  "tests/borrow-matrix/g1a/fx04-change-closure-span-after.buk",
+  "tests/borrow-matrix/g1a/fx05-scope-body-write-span-after.buk",
+  "tests/corpus/fail/memory-safety/g1a-change-closure-change-capture-view-live-after-call.buk",
+  "tests/corpus/fail/memory-safety/g1a-closure-literal-change-capture-stored-closure-live.buk",
+  "tests/corpus/fail/memory-safety/g1a-closure-literal-live-view.buk",
+  "tests/corpus/fail/memory-safety/g1a-inline-change-closure-beside-look-closure.buk",
+  "tests/corpus/fail/memory-safety/g1a-scope-body-change-capture-view-live-after-scope.buk",
+  "tests/corpus/fail/memory-safety/g1a-take-closure-change-capture-view-live-after-call.buk",
+  "tests/corpus/fail/memory-safety/g1a-take-closure-take-captured-carrier-change-capture.buk",
+  "tests/corpus/run/memory-safety/g1a-take-closure-change-capture-view-dead-before-call.buk"
+ ],
+ "backlog/WC-11": [
+  "roadmap/assessments/borrow-backlog-2026-09-probes/fx06-scope-child-body-view-body-write.buk",
+  "roadmap/assessments/borrow-backlog-2026-09-probes/fx07-scope-two-children-same-root.buk",
+  "tests/borrow-matrix/g1a/fx06-scope-child-body-view-body-write.buk",
+  "tests/borrow-matrix/g1a/fx07-scope-two-children-same-root.buk",
+  "tests/corpus/fail/memory-safety/g1a-scope-child-body-view-body-write-no-later-use.buk",
+  "tests/corpus/fail/memory-safety/g1a-scope-two-children-look-then-change-same-root.buk",
+  "tests/corpus/run/memory-safety/g1a-scope-child-body-view-write-after-scope.buk",
+  "tests/corpus/run/memory-safety/g1a-scope-two-children-look-same-root.buk"
+ ],
+ "backlog/WC-12": [
+  "roadmap/assessments/borrow-backlog-2026-09-probes/fx08-field-into-aggregate-literal.buk",
+  "tests/borrow-matrix/g4a/fx08-field-into-aggregate-literal-valid.buk",
+  "tests/corpus/run/borrow-fix-g4a/fx08-field-into-aggregate-literal-valid.buk"
+ ],
+ "backlog/WC-13": [
+  "roadmap/assessments/borrow-backlog-2026-09-probes/fx09-owned-array-into-option-view.buk",
+  "tests/borrow-matrix/g4b/y0-fx09-owned-array-into-option-view.buk",
+  "tests/borrow-matrix/g4b/y1-option-drop-read.buk",
+  "tests/borrow-matrix/g4b/y10-option-drop-after-view.buk",
+  "tests/borrow-matrix/g4b/y11-option-scope-end-read.buk",
+  "tests/borrow-matrix/g4b/y12-struct-drop-read.buk",
+  "tests/borrow-matrix/g4b/y13-option-is-take-read.buk",
+  "tests/borrow-matrix/g4b/y14-option-in-struct-drop-read.buk",
+  "tests/borrow-matrix/g4b/y15-struct-change-call-drop-read.buk",
+  "tests/borrow-matrix/g4b/y16-option-conditional-store-drop-read.buk",
+  "tests/borrow-matrix/g4b/y17-option-change-call-drop-read.buk",
+  "tests/borrow-matrix/g4b/y18-option-field-drop-read.buk",
+  "tests/borrow-matrix/g4b/y2-call-wrap-drop-read.buk",
+  "tests/borrow-matrix/g4b/y22-option-reassign-straight.buk",
+  "tests/borrow-matrix/g4b/y3-fixed-array-drop-read.buk",
+  "tests/borrow-matrix/g4b/y4-tuple-drop-read.buk",
+  "tests/borrow-matrix/g4b/y5-option-struct-drop-read.buk",
+  "tests/borrow-matrix/g4b/y6-option-match-take-drop-read.buk",
+  "tests/borrow-matrix/g4b/y7-option-read-beside-view.buk",
+  "tests/borrow-matrix/g4b/y8-option-overwrite-read.buk",
+  "tests/borrow-matrix/g4b/y9-user-union-drop-read.buk",
+  "tests/borrow-matrix/g4b/yq1-construct-then-field-overwrite.buk",
+  "tests/borrow-matrix/g4b/yq3-direct-field-store-then-overwrite.buk",
+  "tests/borrow-matrix/g4b/yw01-struct-option-drop.buk",
+  "tests/borrow-matrix/g4b/yw02-option-moved-on-drop.buk",
+  "tests/borrow-matrix/g4b/yw03-field-assign-overwrite.buk",
+  "tests/borrow-matrix/g4b/yw04-temporary-option-drop.buk",
+  "tests/borrow-matrix/g4b/yw05-is-not-drop.buk",
+  "tests/borrow-matrix/g4b/yx02-struct-moved-on-drop.buk",
+  "tests/borrow-matrix/g4b/yx03-struct-field-assign-overwrite.buk",
+  "tests/borrow-matrix/g4b/yx04-temporary-struct-drop.buk",
+  "tests/borrow-matrix/g4b2a/c1-change-closure-replaces-then-read.buk",
+  "tests/borrow-matrix/g4b2a/c2-option-closure-clears-then-read.buk",
+  "tests/borrow-matrix/g4b2a/c3-change-closure-view-read-before-call.buk",
+  "tests/borrow-matrix/g4b2a/c4-change-closure-after-last-use.buk",
+  "tests/borrow-matrix/g4b2a/i1-for-take-view-live.buk",
+  "tests/borrow-matrix/g4b2a/i2-intoiter-drop-then-read.buk",
+  "tests/borrow-matrix/g4b2a/m1-mutview-store-then-replace.buk",
+  "tests/borrow-matrix/g4b2a/m2-mutview-store-then-drop.buk",
+  "tests/borrow-matrix/g4b2a/m3-mutview-store-view-live.buk",
+  "tests/borrow-matrix/g4b2a/m4-mutview-store-after-last-use.buk",
+  "tests/borrow-matrix/g4b2a/n1-overwrite-after-last-use.buk",
+  "tests/borrow-matrix/g4b2a/n10-create-holder-live-view.buk",
+  "tests/borrow-matrix/g4b2a/n11-change-pass-drop-then-read.buk",
+  "tests/borrow-matrix/g4b2a/n12-call-wrap-after-last-use.buk",
+  "tests/borrow-matrix/g4b2a/n13-swap-after-last-use.buk",
+  "tests/borrow-matrix/g4b2a/n14-nested-holder-view-live.buk",
+  "tests/borrow-matrix/g4b2a/n2-holder-live-view-read.buk",
+  "tests/borrow-matrix/g4b2a/n3-change-pass-drop-after-last-use.buk",
+  "tests/borrow-matrix/g4b2a/n4-change-pass-replaces-then-read.buk",
+  "tests/borrow-matrix/g4b2a/n5-fixed-array-after-last-use.buk",
+  "tests/borrow-matrix/g4b2a/n6-temporary-after-last-use.buk",
+  "tests/borrow-matrix/g4b2a/n7-moved-on-after-last-use.buk",
+  "tests/borrow-matrix/g4b2a/n8-is-not-after-last-use.buk",
+  "tests/borrow-matrix/g4b2a/n9-call-wrap-live-view.buk",
+  "tests/borrow-matrix/g4b2b1/for-take-holder-field-then-read.buk",
+  "tests/borrow-matrix/g4b2b1/for-take-read-last-in-loop-valid.buk",
+  "tests/borrow-matrix/g4b2b1/for-take-realloc-then-read.buk",
+  "tests/borrow-matrix/g4b2b1/for-take-view-generic-call-then-read.buk",
+  "tests/borrow-matrix/g4b2b1/for-take-view-in-struct-read-in-loop-valid.buk",
+  "tests/borrow-matrix/g4b2b1/for-take-view-in-struct-then-read.buk",
+  "tests/borrow-matrix/g4b2b1/for-take-view-live-valid.buk",
+  "tests/borrow-matrix/g4b2b1/intoiter-block-end-then-read.buk",
+  "tests/borrow-matrix/g4b2b1/intoiter-change-pass-user-fn-then-read.buk",
+  "tests/borrow-matrix/g4b2b1/intoiter-for-take-then-read.buk",
+  "tests/borrow-matrix/g4b2b1/intoiter-in-holder-literal-then-drop.buk",
+  "tests/borrow-matrix/g4b2b1/intoiter-moved-into-holder-then-drop.buk",
+  "tests/borrow-matrix/g4b2b1/intoiter-next-view-live-valid.buk",
+  "tests/borrow-matrix/g4b2b1/intoiter-read-then-move-valid.buk",
+  "tests/borrow-matrix/g4b2b1/intoiter-read-then-reassign-valid.buk",
+  "tests/borrow-matrix/g4b2b1/intoiter-reassign-then-read.buk",
+  "tests/borrow-matrix/g4b2b1/intoiter-take-nongeneric-then-read.buk",
+  "tests/borrow-matrix/g4b2b1/intoiter-while-next-then-drop-then-read.buk",
+  "tests/borrow-matrix/g4b2b1/intoiter-while-next-then-read-valid.buk",
+  "tests/borrow-matrix/g4b2b1/list-for-take-then-read.buk",
+  "tests/borrow-matrix/g4b2b1/list-for-take-view-live-valid.buk",
+  "tests/borrow-matrix/g4b2b1/list-intoiter-drop-then-read.buk",
+  "tests/borrow-matrix/g4b2b1/mustdrop-for-take-view-after-next.buk",
+  "tests/borrow-matrix/g4b2b1/sf-intoiter-drop-then-read/main.buk",
+  "tests/borrow-matrix/g4b2b1/smalllist-intoiter-drop-then-read.buk",
+  "tests/borrow-matrix/g4b2b2/generic-for-take-view-before-loop-valid.buk",
+  "tests/borrow-matrix/g4b2b2/generic-for-take-view-live.buk",
+  "tests/borrow-matrix/g4b2b2/intoiter-alias-for-take-then-read.buk",
+  "tests/borrow-matrix/g4b2b2/intoiter-chain-eat-then-read.buk",
+  "tests/borrow-matrix/g4b2b2/intoiter-chain-read-then-eat-valid.buk",
+  "tests/borrow-matrix/g4b2b2/intoiter-for-take-read-in-loop-valid.buk",
+  "tests/borrow-matrix/g4b2b2/list-intoiter-change-pass-then-read.buk",
+  "tests/borrow-matrix/g4b2b2/list-intoiter-next-view-live-valid.buk",
+  "tests/borrow-matrix/g4b2b2/list-intoiter-reassign-then-read.buk",
+  "tests/borrow-matrix/g4b2b2/list-mustdrop-for-take-view-in-loop.buk",
+  "tests/borrow-matrix/g4b2b2/mustdrop-change-pass-next-then-read.buk",
+  "tests/borrow-matrix/g4b2b2/mustdrop-for-take-view-before-loop-valid.buk",
+  "tests/borrow-matrix/g4b2b2/mustdrop-intoiter-chain-next-then-read.buk",
+  "tests/borrow-matrix/g4b2b2/mustdrop-next-discarded-then-read.buk",
+  "tests/borrow-matrix/g4b2b2/mustdrop-while-body-read-before-next.buk",
+  "tests/borrow-matrix/g4b2b2/mustdrop-while-next-view-after-drain.buk",
+  "tests/corpus/fail/borrow-fix-g4b2a/g4b2a-c1-change-closure-replaces-then-read.buk",
+  "tests/corpus/fail/borrow-fix-g4b2a/g4b2a-c2-option-closure-clears-then-read.buk",
+  "tests/corpus/fail/borrow-fix-g4b2a/g4b2a-c3-change-closure-view-read-before-call.buk",
+  "tests/corpus/fail/borrow-fix-g4b2a/g4b2a-m1-mutview-store-then-replace.buk",
+  "tests/corpus/fail/borrow-fix-g4b2a/g4b2a-m2-mutview-store-then-drop.buk",
+  "tests/corpus/fail/borrow-fix-g4b2a/g4b2a-m3-mutview-store-view-live.buk",
+  "tests/corpus/fail/borrow-fix-g4b2a/g4b2a-n11-change-pass-drop-then-read.buk",
+  "tests/corpus/fail/borrow-fix-g4b2a/g4b2a-n14-nested-holder-view-live.buk",
+  "tests/corpus/fail/borrow-fix-g4b2a/g4b2a-n4-change-pass-replaces-then-read.buk",
+  "tests/corpus/fail/borrow-fix-g4b2a/g4b2a-n9-call-wrap-live-view.buk",
+  "tests/corpus/fail/borrow-fix-g4b2b1/g4b2b1-for-take-holder-field-then-read.buk",
+  "tests/corpus/fail/borrow-fix-g4b2b1/g4b2b1-for-take-realloc-then-read.buk",
+  "tests/corpus/fail/borrow-fix-g4b2b1/g4b2b1-for-take-view-generic-call-then-read.buk",
+  "tests/corpus/fail/borrow-fix-g4b2b1/g4b2b1-for-take-view-in-struct-then-read.buk",
+  "tests/corpus/fail/borrow-fix-g4b2b1/g4b2b1-g4b2a-i1-for-take-then-read.buk",
+  "tests/corpus/fail/borrow-fix-g4b2b1/g4b2b1-g4b2a-i2-intoiter-drop-then-read.buk",
+  "tests/corpus/fail/borrow-fix-g4b2b1/g4b2b1-intoiter-block-end-then-read.buk",
+  "tests/corpus/fail/borrow-fix-g4b2b1/g4b2b1-intoiter-change-pass-user-fn-then-read.buk",
+  "tests/corpus/fail/borrow-fix-g4b2b1/g4b2b1-intoiter-in-holder-literal-then-drop.buk",
+  "tests/corpus/fail/borrow-fix-g4b2b1/g4b2b1-intoiter-moved-into-holder-then-drop.buk",
+  "tests/corpus/fail/borrow-fix-g4b2b1/g4b2b1-intoiter-reassign-then-read.buk",
+  "tests/corpus/fail/borrow-fix-g4b2b1/g4b2b1-intoiter-take-nongeneric-then-read.buk",
+  "tests/corpus/fail/borrow-fix-g4b2b1/g4b2b1-intoiter-while-next-then-drop-then-read.buk",
+  "tests/corpus/fail/borrow-fix-g4b2b1/g4b2b1-list-for-take-then-read.buk",
+  "tests/corpus/fail/borrow-fix-g4b2b1/g4b2b1-list-intoiter-drop-then-read.buk",
+  "tests/corpus/fail/borrow-fix-g4b2b2/g4b2b2-generic-for-take-view-live.buk",
+  "tests/corpus/fail/borrow-fix-g4b2b2/g4b2b2-intoiter-alias-for-take-then-read.buk",
+  "tests/corpus/fail/borrow-fix-g4b2b2/g4b2b2-intoiter-chain-eat-then-read.buk",
+  "tests/corpus/fail/borrow-fix-g4b2b2/g4b2b2-intoiter-for-take-then-read.buk",
+  "tests/corpus/fail/borrow-fix-g4b2b2/g4b2b2-list-intoiter-change-pass-then-read.buk",
+  "tests/corpus/fail/borrow-fix-g4b2b2/g4b2b2-list-intoiter-reassign-then-read.buk",
+  "tests/corpus/fail/borrow-fix-g4b2b2/g4b2b2-list-mustdrop-for-take-view-in-loop.buk",
+  "tests/corpus/fail/borrow-fix-g4b2b2/g4b2b2-mustdrop-change-pass-next-then-read.buk",
+  "tests/corpus/fail/borrow-fix-g4b2b2/g4b2b2-mustdrop-for-take-view-after-next.buk",
+  "tests/corpus/fail/borrow-fix-g4b2b2/g4b2b2-mustdrop-intoiter-chain-next-then-read.buk",
+  "tests/corpus/fail/borrow-fix-g4b2b2/g4b2b2-mustdrop-next-discarded-then-read.buk",
+  "tests/corpus/fail/borrow-fix-g4b2b2/g4b2b2-mustdrop-while-body-read-before-next.buk",
+  "tests/corpus/fail/borrow-fix-g4b2b2/g4b2b2-mustdrop-while-next-view-after-drain.buk",
+  "tests/corpus/fail/memory-safety/g4b-y0-fx09-owned-array-into-option-view.buk",
+  "tests/corpus/fail/memory-safety/g4b-y1-option-drop-read.buk",
+  "tests/corpus/fail/memory-safety/g4b-y12-struct-drop-read.buk",
+  "tests/corpus/fail/memory-safety/g4b-y13-option-is-take-read.buk",
+  "tests/corpus/fail/memory-safety/g4b-y14-option-in-struct-drop-read.buk",
+  "tests/corpus/fail/memory-safety/g4b-y16-option-conditional-store-drop-read.buk",
+  "tests/corpus/fail/memory-safety/g4b-y18-option-field-drop-read.buk",
+  "tests/corpus/fail/memory-safety/g4b-y2-call-wrap-drop-read.buk",
+  "tests/corpus/fail/memory-safety/g4b-y4-tuple-drop-read.buk",
+  "tests/corpus/fail/memory-safety/g4b-y5-option-struct-drop-read.buk",
+  "tests/corpus/fail/memory-safety/g4b-y6-option-match-take-drop-read.buk",
+  "tests/corpus/fail/memory-safety/g4b-y8-option-overwrite-read.buk",
+  "tests/corpus/fail/memory-safety/g4b-y9-user-union-drop-read.buk",
+  "tests/corpus/run/borrow-fix-g4b2a/g4b2a-c4-change-closure-after-last-use.buk",
+  "tests/corpus/run/borrow-fix-g4b2a/g4b2a-m4-mutview-store-after-last-use.buk",
+  "tests/corpus/run/borrow-fix-g4b2a/g4b2a-n1-overwrite-after-last-use.buk",
+  "tests/corpus/run/borrow-fix-g4b2a/g4b2a-n10-create-holder-live-view.buk",
+  "tests/corpus/run/borrow-fix-g4b2a/g4b2a-n12-call-wrap-after-last-use.buk",
+  "tests/corpus/run/borrow-fix-g4b2a/g4b2a-n13-swap-after-last-use.buk",
+  "tests/corpus/run/borrow-fix-g4b2a/g4b2a-n2-holder-live-view-read.buk",
+  "tests/corpus/run/borrow-fix-g4b2a/g4b2a-n3-change-pass-drop-after-last-use.buk",
+  "tests/corpus/run/borrow-fix-g4b2a/g4b2a-n5-fixed-array-after-last-use.buk",
+  "tests/corpus/run/borrow-fix-g4b2a/g4b2a-n6-temporary-after-last-use.buk",
+  "tests/corpus/run/borrow-fix-g4b2a/g4b2a-n7-moved-on-after-last-use.buk",
+  "tests/corpus/run/borrow-fix-g4b2a/g4b2a-n8-is-not-after-last-use.buk",
+  "tests/corpus/run/borrow-fix-g4b2b1/g4b2b1-for-take-read-last-in-loop-valid.buk",
+  "tests/corpus/run/borrow-fix-g4b2b1/g4b2b1-for-take-view-in-struct-read-in-loop-valid.buk",
+  "tests/corpus/run/borrow-fix-g4b2b1/g4b2b1-for-take-view-live-valid.buk",
+  "tests/corpus/run/borrow-fix-g4b2b1/g4b2b1-intoiter-next-view-live-valid.buk",
+  "tests/corpus/run/borrow-fix-g4b2b1/g4b2b1-intoiter-read-then-move-valid.buk",
+  "tests/corpus/run/borrow-fix-g4b2b1/g4b2b1-intoiter-read-then-reassign-valid.buk",
+  "tests/corpus/run/borrow-fix-g4b2b1/g4b2b1-intoiter-while-next-then-read-valid.buk",
+  "tests/corpus/run/borrow-fix-g4b2b1/g4b2b1-smalllist-intoiter-drop-then-read.buk",
+  "tests/corpus/run/borrow-fix-g4b2b2/g4b2b2-generic-for-take-view-before-loop-valid.buk",
+  "tests/corpus/run/borrow-fix-g4b2b2/g4b2b2-intoiter-chain-read-then-eat-valid.buk",
+  "tests/corpus/run/borrow-fix-g4b2b2/g4b2b2-intoiter-for-take-read-in-loop-valid.buk",
+  "tests/corpus/run/borrow-fix-g4b2b2/g4b2b2-list-for-take-view-live-valid.buk",
+  "tests/corpus/run/borrow-fix-g4b2b2/g4b2b2-list-intoiter-next-view-live-valid.buk",
+  "tests/corpus/run/borrow-fix-g4b2b2/g4b2b2-mustdrop-for-take-view-before-loop-valid.buk",
+  "tests/corpus/run/memory-safety/g4b-y10-option-drop-after-view.buk",
+  "tests/corpus/run/memory-safety/g4b-y11-option-scope-end-read.buk",
+  "tests/corpus/run/memory-safety/g4b-y22-option-reassign-straight.buk",
+  "tests/corpus/run/memory-safety/g4b-y7-option-read-beside-view.buk"
+ ],
+ "backlog/WC-14": [
+  "tests/borrow-matrix/g1a/wc14-runtime-scope-change-capture-view-live.buk",
+  "tests/borrow-matrix/g1a/wc14-runtime-scope-view-dead-valid.buk",
+  "tests/corpus/fail/memory-safety/g1a-runtime-scope-change-capture-view-live.buk",
+  "tests/corpus/run/memory-safety/g1a-runtime-scope-change-capture-view-dead.buk"
+ ],
+ "backlog/WC-15": [
+  "tests/borrow-matrix/g2a/wc15-n01-change-pass-permutes-fields-shared.buk",
+  "tests/borrow-matrix/g2a/wc15-n02-change-pass-permutes-fields-exclusive.buk",
+  "tests/borrow-matrix/g2a/wc15-n03-change-pass-param-permutes-fields.buk",
+  "tests/borrow-matrix/g2a/wc15-n04-closure-permutes-fields.buk",
+  "tests/borrow-matrix/g2a/wc15-n05-inbody-permute-then-return-field.buk",
+  "tests/borrow-matrix/g2a/wc15-o01-change-pass-copies-field.buk",
+  "tests/borrow-matrix/g2a/wc15-o02-defer-permutes-fields.buk",
+  "tests/borrow-matrix/g2a/wc15-o03-nested-field-change-pass.buk",
+  "tests/borrow-matrix/g2a/wc15-o04-method-receiver-shift.buk",
+  "tests/borrow-matrix/g2a/wc15-q22-getter-after-change-pass.buk",
+  "tests/corpus/fail/borrow-precision/carrier-change-rearranges-field-live.buk",
+  "tests/corpus/fail/relations/g2a-wc15-n01-change-pass-permutes-fields-shared.buk",
+  "tests/corpus/fail/relations/g2a-wc15-n02-change-pass-permutes-fields-exclusive.buk",
+  "tests/corpus/fail/relations/g2a-wc15-n03-change-pass-param-permutes-fields.buk",
+  "tests/corpus/fail/relations/g2a-wc15-n04-closure-permutes-fields.buk",
+  "tests/corpus/fail/relations/g2a-wc15-n05-inbody-permute-then-return-field.buk",
+  "tests/corpus/fail/relations/g2a-wc15-o01-change-pass-copies-field.buk",
+  "tests/corpus/fail/relations/g2a-wc15-o02-defer-permutes-fields.buk",
+  "tests/corpus/fail/relations/g2a-wc15-o03-nested-field-change-pass.buk",
+  "tests/corpus/fail/relations/g2a-wc15-o04-method-receiver-shift.buk",
+  "tests/corpus/fail/relations/g2a-wc15-q22-getter-after-change-pass.buk",
+  "tests/corpus/run/borrow-precision/carrier-change-rearranges-field.buk"
+ ],
+ "backlog/WC-16": [
+  "tests/borrow-matrix/g4a/rr01h-field-store-token-var-holder-wc16.buk",
+  "tests/borrow-matrix/g9/rr01h-change-holder-valid.buk",
+  "tests/borrow-matrix/g9/rr01h-field-store-token-var-holder-wc16.buk",
+  "tests/corpus/fail/borrow-fix-g4a/rr01h-field-store-token-var-holder-wc16.buk",
+  "tests/corpus/fail/memory-safety/g9-rr01h-field-store-token-var-holder-wc16.buk",
+  "tests/corpus/run/memory-safety/g9-rr01h-change-holder-valid.buk"
+ ],
+ "backlog/WC-17": [
+  "tests/borrow-matrix/g1c/wc17-one-handle.buk",
+  "tests/borrow-matrix/g1c/wc17-two-handles-change-disjoint.buk",
+  "tests/borrow-matrix/g1c/wc17-two-handles-look.buk",
+  "tests/corpus/run/borrow-fix-g1c/structured-child-one-handle.buk",
+  "tests/corpus/run/borrow-fix-g1c/structured-child-two-handles-change-disjoint.buk",
+  "tests/corpus/run/borrow-fix-g1c/structured-child-two-handles-look.buk"
+ ],
+ "backlog/WC-18": [
+  "tests/borrow-matrix/g1c/mir046-add-of-call-taking-fallible-result.buk",
+  "tests/borrow-matrix/g1c/wc18-generic-consume-empty-body.buk",
+  "tests/borrow-matrix/g1c/wc18-generic-consume.buk",
+  "tests/borrow-matrix/g1c/wc18-generic-count-events.buk",
+  "tests/borrow-matrix/g1c/wc18-generic-fallible-take-fail.buk",
+  "tests/borrow-matrix/g1c/wc18-generic-use-list-exit-paths.buk",
+  "tests/borrow-matrix/g1c/wc18-nongeneric-fallible-take-fail.buk",
+  "tests/borrow-matrix/g5b/wc18-generic-use-list-materialized-only.buk",
+  "tests/borrow-matrix/g5b/wc18-two-instantiations.buk",
+  "tests/corpus/run/borrow-fix-g1c/generic-consume-outcome.buk",
+  "tests/corpus/run/borrow-fix-g1c/generic-use-list-exit-paths.buk",
+  "tests/corpus/run/borrow-fix-g1c/generic-use-list-fail-exit.buk",
+  "tests/corpus/run/borrow-fix-g5b/wc18-generic-use-list-materialized-only.buk",
+  "tests/corpus/run/memory-safety/g3b1-g1c-mir046-add-of-call-taking-fallible-result.buk"
+ ],
+ "backlog/WC-19": [
+  "tests/borrow-matrix/s5/box-create-take-live-span.buk"
+ ],
+ "diagnostic/sf-default-body-application-unlocated": [
+  "tests/borrow-matrix/total-verify/tv4-sf-default-stated-violated",
+  "tests/borrow-matrix/total-verify/tv4-sf-default-stated-violated#published-artifact"
+ ],
+ "internal/closure-await-nonsuspends-HIR079": [
+  "tests/corpus/fail/callable-execution/direct-closure-suspending-slot.buk",
+  "tests/corpus/fail/callable-execution/direct-function-suspending-slot.buk",
+  "tests/corpus/fail/callable-execution/suspending-closure-block-body.buk",
+  "tests/corpus/fail/callable-execution/suspending-closure-direct-slot.buk",
+  "tests/corpus/fail/callable-execution/suspending-closure-erased-receiver.buk",
+  "tests/corpus/fail/callable-execution/suspending-thread-scope-body.buk"
+ ],
+ "internal/imported-generic-pattern-lent-view-CMP001": [
+  "roadmap/assessments/borrow-core-001/members/tv19b-imported-generic-change-receiver-unused-binding-CMP001",
+  "roadmap/assessments/borrow-core-001/members/tv19b-imported-generic-change-receiver-unused-binding-CMP001#published-artifact"
+ ],
+ "internal/opaque-call-result-field-return-MIR056": [
+  "tests/corpus/fail/borrow-core/opaque-call-result-field-return.buk",
+  "tests/corpus/run/borrow-core/view-struct-call-result-token-field.buk"
+ ],
+ "internal/view-replace-allocation-backed-holder-MIR062": [
+  "roadmap/assessments/borrow-core-001/members/tv20-one-token-exchange-MIR062.buk",
+  "roadmap/assessments/borrow-core-001/members/tv20-one-token-exchange-scratch-MIR062.buk",
+  "roadmap/assessments/borrow-core-001/members/tv20-two-token-bound-exchange-MIR062.buk",
+  "roadmap/assessments/borrow-core-001/members/tv20-two-token-nested-exchange-MIR062.buk",
+  "roadmap/assessments/borrow-core-001/members/tv20-two-token-nested-exchange-scratch-MIR062.buk"
+ ],
+ "member-observation/SOLVER/C20-named-local-callable-MIR051": [
+  "tests/fixtures/borrow-baseline/c20-take-callable-field.buk"
+ ],
+ "soundness/era1-n9-list-token-for-take": [
+  "tests/corpus/fail/view-write-landing/list-token-for-take-set-outlived.buk",
+  "tests/corpus/fail/view-write-landing/list-token-iterator-next-set-outlived.buk",
+  "tests/corpus/fail/view-write-landing/smalllist-token-add-for-take-set-outlived.buk",
+  "tests/corpus/fail/view-write-landing/smalllist-token-set-for-take-set-outlived.buk"
+ ]
+}

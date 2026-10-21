@@ -1,6 +1,5 @@
 // deps: Std.Kernel, Std.Memory
 // expect-verdict: accept 42
-// known-failure: false-rejection SEM351 a local view struct's field store of a carried loan is SEM351 for every source (`v.A = s` with a Span local too); IntoInner follows that rule
 // BOX-TAKE-PAYLOAD-001: Storing the IntoInner result into a local view struct's field and reading it before the source is written is valid.
 module Main;
 func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }

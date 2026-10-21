@@ -1,5 +1,5 @@
 // deps: Std.Kernel
-// expect-verdict: unsupported current internal error HIR004 (malformed statement), pinned by BP-R49
+// expect-verdict: accept 42
 // BP-R49: reduced from the C33 writer's wt-look (line 53): a struct-literal argument to Replace through a
 // MutView token fails consumer verification with HIR004 (pre-existing at the C33 base). Owner: Sprint 2
 // TOTAL-VERIFY. Asserted as today's internal failure, never as a known-failure mark.

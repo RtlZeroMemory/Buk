@@ -1,0 +1,33 @@
+module Lib;
+
+export struct State { Value: i32; }
+
+@must_drop export struct Resource
+{
+    State: Shared[State];
+    @cleanup export func Close(take self) [noalloc, no_panic, no_trap]
+    {
+        self.State.Release();
+        return;
+    }
+}
+
+// v11: One's result holds no view; its inferred contract keeps only the allocation backing of
+// `self` (a claim of the Shared that `self` owns), projected into the interface.
+@must_drop export struct Resources
+{
+    State: Shared[State];
+    @cleanup export func Close(take self) [noalloc, no_panic, no_trap]
+    {
+        self.State.Release();
+        return;
+    }
+    export func Create(take state: Shared[State]): Resources
+    {
+        return Resources { State: take state };
+    }
+    export func One(change self): Resource
+    {
+        return Resource { State: self.State.Retain() };
+    }
+}

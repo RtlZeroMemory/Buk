@@ -1,0 +1,13 @@
+// CLOSEOUT-A (census row member-observation/SOLVER/C20-named-local-callable-MIR051, BP-R177): a `suspends` callable
+// carried in a struct field, read into a local and invoked. Specialization refines the callable type through the
+// aggregate read (MirAsync.prepareSpecialization: aggregate-only slots); it was the CodegenReady MIR051 invariant.
+// The only producer is Direct, so the call is Direct.
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+module Main;
+type Work = func take(): i32 suspends;
+struct Holder { Work: Work; }
+func Run(take holder: Holder): i32 { let work = holder.Work; return await work(); }
+func Answer(): i32 { return 42; }
+export func Main(): i32 { let h = Holder { Work: Answer }; return await Run(take h); }

@@ -1,0 +1,22 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM202 @ 17:5
+// FR1 application failure contract (P3c): the view handed back in StringMap[Span[u8]].Add's failure cannot be kept past
+// the block of the array it borrows.
+module Main;
+import Std.Kernel.{Rejected};
+import Std.Memory.Collections.{StringMap, StringMapEntry};
+import Std.Memory.Text.{String};
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+export func Main(in storage: Allocator): i32
+{
+    let b: [u8; 4] = [1; 4];
+    var kept: Span[u8] = b.AsSpan();
+    var map = StringMap[Span[u8]].Create(1) catch { _ => trap, };
+    map.Add(String.ToOwned("k") catch { _ => trap, }, b.AsSpan()) catch { _ => {}, };
+    {
+        let a: [u8; 4] = [42; 4];
+        map.Add(String.ToOwned("k") catch { _ => trap, }, a.AsSpan()) catch { e => { kept = match e { Rejected { Value: entry, Error: _ } => entry.Value, }; }, };
+    }
+    return i32.From(Head(kept));
+}

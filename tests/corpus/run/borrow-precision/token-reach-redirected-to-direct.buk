@@ -1,0 +1,17 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 7
+// BORROW-PRECISION-SURVIVORS-001 survivor 1: cur first holds a token read through Look `h`, then a direct token, which the write reads.
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+struct Holder { Span: MutableSpan[u8]; }
+func F(h: Holder, change own: [u8; 4], c: bool): u8 { var cur = h.Span; let r = ReadS(cur.AsSpan()); cur = own.AsMutableSpan(); W(cur); return r; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var b: [u8; 4] = [42; 4];
+    let h = Holder { Span: a.AsMutableSpan() };
+    let r = F(h, change b, false);
+    return i32.From(r) - 42 + i32.From(b[0]);
+}

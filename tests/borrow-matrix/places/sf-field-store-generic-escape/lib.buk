@@ -1,0 +1,4 @@
+module Lib;
+export struct Holder { S: Span[u8]; }
+export func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+export func Leak[T](take keep: T, s: Span[u8]): Holder { let z: [u8; 1] = [9; 1]; var h = Holder { S: s }; h.S = z.AsSpan(); return h; }

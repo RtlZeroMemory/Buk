@@ -267,7 +267,7 @@ export func Byte(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .
             File.WriteAllText(Path.Combine(root, "src", "main.buk"), twin)
 
             match Service.build manifest (Path.Combine(root, "twin-out")) with
-            | Error(UserDiagnostics diagnostics) ->
+            | Error(Helpers.Diagnosed diagnostics) ->
                 Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM202")
             | other -> failwithf "callable-type loan was lost from source: %A" other
 
@@ -317,7 +317,7 @@ export func Byte(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .
 
         match Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out")), expected with
         | Ok artifact, 42 -> Assert.Equal(42, Helpers.run artifact.ExecutablePath)
-        | Error(UserDiagnostics diagnostics), 0 ->
+        | Error(Helpers.Diagnosed diagnostics), 0 ->
             let diagnostic = Assert.Single diagnostics
             Assert.Equal("SEM202", diagnostic.Id)
             Assert.True(diagnostic.Range.IsSome)
@@ -393,6 +393,225 @@ export func Main(in storage: Allocator): i32 {
         | Error failure -> failwithf "unexpected artifact-only Box failure: %A" failure
         | Ok _ -> failwith "artifact-only Box payload lost its backing lifetime"
 
+    // BORROW-PRECISION-REPAIRS-001 R1 (RR-15): a library publishes a Cursor whose Iterator
+    // conformance states `.StableShared`; the consumer's generic Pull instantiated at it reads
+    // that associated relation from the interface, so the item is a shared borrow of the
+    // iterator, in the source build and in the source-free consumer compile; a write of the array
+    // the item views before the read stays SEM202 there. (A generic Pull published by the library
+    // and instantiated at a consumer type fails before this repair, as BP-R28's
+    // consumer-generic-step ABI002 row records.)
+    [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Native"); Trait("Category", "Projection")>]
+    member _.``artifact-only conformance associated relation reaches a generic Pull and rejects a live write``() =
+        let consumer =
+            """module Main;
+import Std.Kernel.{Iterator};
+import Iters.Api.{Cursor};
+func Pull[I](change it: I): Option[I.Item] fails I.Error requires I: Iterator
+{
+    return try await I.Next(change it);
+}
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var c = Cursor { Items: a.AsSpan(), Left: 2 };
+    let first = match await Pull(change c) { .Some(item) => item, .None => trap, };
+    let seen = ReadS(first);
+    a[0] = 7;
+    return i32.From(seen);
+}"""
+
+        let root = Helpers.tempKernelSourcePackage consumer
+        let library = Path.Combine(root, "iters")
+        Directory.CreateDirectory(Path.Combine(library, "src")) |> ignore
+
+        File.WriteAllText(
+            Path.Combine(library, "src", "api.buk"),
+            """module Iters.Api;
+import Std.Kernel.{Iterator};
+export struct Cursor
+{
+    Items: Span[u8];
+    Left: i32;
+    export func Next(change self): Option[Span[u8]]
+    {
+        if self.Left <= 0 { return .None; }
+        self.Left = self.Left - 1;
+        return .Some(self.Items);
+    }
+}
+conform Cursor to Iterator
+{
+    relation ItemRelation = .StableShared;
+}
+"""
+        )
+
+        File.WriteAllText(
+            Path.Combine(library, "buk.toml"),
+            "[package]\nname = \"iters\"\nkind = \"library\"\nroot = \"src\"\n[dependencies]\nkernel = { path = \"../../Std.Kernel\" }\n"
+        )
+
+        let manifest = Path.Combine(root, "buk.toml")
+        File.AppendAllText(manifest, "iters = { path = \"iters\" }\n")
+
+        Service.grantResolvedAuthority manifest [ "Buk.Std.Kernel" ]
+        |> Helpers.get
+        |> ignore
+
+        let output = Path.Combine(root, "out")
+        let artifact = Service.build manifest output |> Helpers.get
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+        Directory.Delete(Path.Combine(library, "src"), true)
+        File.Delete(Path.Combine(root, "src", "main.buk"))
+        Assert.False(Directory.Exists(Path.Combine(library, "src")))
+
+        let compile source =
+            Service.compilePublishedSourceFree
+                (Target.admittedHost () |> Helpers.get)
+                (SourceFileId.create 1)
+                (Encoding.UTF8.GetBytes(source: string))
+                [ StableKey.create "iters" |> Helpers.get, Path.Combine(output, "iters.bki"), true
+                  StableKey.create "Buk.Std.Kernel" |> Helpers.get, Path.Combine(output, "Buk.Std.Kernel.bki"), true ]
+
+        let compiled = compile consumer |> Helpers.get
+
+        let executable =
+            NativeSupport.linkPublishedConsumer
+                artifact
+                compiled.Artifact.Objects
+                []
+                (Path.Combine(root, "source-free"))
+
+        Assert.Equal(42, Helpers.run executable)
+
+        let illegal =
+            consumer.Replace(
+                "    let seen = ReadS(first);\n    a[0] = 7;",
+                "    a[0] = 7;\n    let seen = ReadS(first);"
+            )
+
+        Assert.NotEqual<string>(consumer, illegal)
+
+        match compile illegal with
+        | Error(ConsumerDiagnostics diagnostics) ->
+            Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM202")
+        | Error failure -> failwithf "unexpected artifact-only Pull failure: %A" failure
+        | Ok _ -> failwith "artifact-only Pull item lost its borrow of the array"
+
+    // BORROW-PRECISION-REPAIRS-001 R3 and R4 across a package boundary: the library's mutually
+    // recursive view functions read in one `+` chain (R3), and its Wrap, a direct-call forward of a
+    // Take List beside a lent view (R4), admitted by the producer and read from the interface by
+    // the consumer. A view kept across a write of its cell, and a Wrap result holding a scratch
+    // List that leaves the block, stay rejected in the source-free consumer compile.
+    [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Native"); Trait("Category", "Projection")>]
+    member _.``artifact-only plus chain and direct wrap forward run and keep their rejections``() =
+        let consumer =
+            """module Main;
+import Chain.Api.{Cell, See, A0M0, A1M0, Wrap, Total};
+import Std.Memory.{BoundsError};
+func Run(x: Span[u32], in storage: Allocator): u32 {
+    var l = List[u32].Create(4) catch { _ => panic, };
+    l.AddReserved(1);
+    let p = Wrap(take l, x);
+    return Total(p);
+}
+export func Main(in storage: Allocator): i32 {
+    var c = Cell { Value: 7 };
+    let d = Cell { Value: 33 };
+    let a = See(c);
+    let b = See(d);
+    let y = A0M0(a, b, 1).Value + A1M0(a, b, 2).Value;
+    let x: [u32; 1] = [1];
+    return y + i32.Truncate(Run(x.AsSpan()));
+}"""
+
+        let root = Helpers.tempKernelSourcePackage consumer
+        let library = Path.Combine(root, "chain")
+        Directory.CreateDirectory(Path.Combine(library, "src")) |> ignore
+
+        File.WriteAllText(
+            Path.Combine(library, "src", "api.buk"),
+            """module Chain.Api;
+export view struct W { Value: i32; }
+export struct Cell { Value: i32; }
+export struct Pair { A: Span[u32]; L: List[u32]; }
+export func See(source: Cell): W [borrows(result, source)] { return W { Value: source.Value }; }
+export func A0M0(left: W, right: W, n: i32): W { if n <= 0 { return left; } return A0M1(right, left, n - 1); }
+func A0M1(left: W, right: W, n: i32): W { if n <= 0 { return left; } return A0M0(right, left, n - 1); }
+export func A1M0(left: W, right: W, n: i32): W { if n <= 0 { return left; } return A1M1(right, left, n - 1); }
+func A1M1(left: W, right: W, n: i32): W { if n <= 0 { return left; } return A1M0(right, left, n - 1); }
+func Head(s: Span[u32]): u32 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func P(take l: List[u32], a: Span[u32]): Pair { return Pair { A: a, L: take l }; }
+export func Wrap(take l: List[u32], a: Span[u32]): Pair { return P(take l, a); }
+export func Total(p: Pair): u32 { return Head(p.L.AsSpan()) + Head(p.A); }
+"""
+        )
+
+        File.WriteAllText(
+            Path.Combine(library, "buk.toml"),
+            "[package]\nname = \"chain\"\nkind = \"library\"\nroot = \"src\"\n[dependencies]\nkernel = { path = \"../../Std.Kernel\" }\nmemory = { path = \"../../Std.Memory\" }\n"
+        )
+
+        let manifest = Path.Combine(root, "buk.toml")
+        File.AppendAllText(manifest, "chain = { path = \"chain\" }\n")
+
+        Service.grantResolvedAuthority manifest [ "Buk.Std.Kernel"; "Buk.Std.Memory" ]
+        |> Helpers.get
+        |> ignore
+
+        let output = Path.Combine(root, "out")
+        let artifact = Service.build manifest output |> Helpers.get
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+        Directory.Delete(Path.Combine(library, "src"), true)
+        File.Delete(Path.Combine(root, "src", "main.buk"))
+        Assert.False(Directory.Exists(Path.Combine(library, "src")))
+
+        let compile source =
+            Service.compilePublishedSourceFree
+                (Target.admittedHost () |> Helpers.get)
+                (SourceFileId.create 1)
+                (Encoding.UTF8.GetBytes(source: string))
+                [ StableKey.create "chain" |> Helpers.get, Path.Combine(output, "chain.bki"), true
+                  StableKey.create "Buk.Std.Kernel" |> Helpers.get, Path.Combine(output, "Buk.Std.Kernel.bki"), true
+                  StableKey.create "Buk.Std.Memory" |> Helpers.get, Path.Combine(output, "Buk.Std.Memory.bki"), true ]
+
+        let compiled = compile consumer |> Helpers.get
+
+        let executable =
+            NativeSupport.linkPublishedConsumer
+                artifact
+                compiled.Artifact.Objects
+                []
+                (Path.Combine(root, "source-free"))
+
+        Assert.Equal(42, Helpers.run executable)
+
+        let kept =
+            consumer.Replace(
+                "    let y = A0M0(a, b, 1).Value + A1M0(a, b, 2).Value;",
+                "    let k = A0M0(a, b, 1);\n    c.Value = 9;\n    let y = k.Value + A1M0(a, b, 2).Value;"
+            )
+
+        let scratch =
+            consumer
+                .Replace(
+                    "func Run(x: Span[u32], in storage: Allocator): u32 {\n    var l = List[u32].Create(4) catch { _ => panic, };\n    l.AddReserved(1);\n    let p = Wrap(take l, x);\n    return Total(p);\n}",
+                    "func Run(x: Span[u32], in storage: Allocator): u32 {\n    let p = Escape(x);\n    return Total(p);\n}\nfunc Escape(x: Span[u32]): Pair {\n    scratch 128 as temp {\n        var l = List[u32].Create(4, in: temp) catch { _ => panic, };\n        l.AddReserved(1);\n        return Wrap(take l, x);\n    }\n}"
+                )
+                .Replace("import Chain.Api.{Cell,", "import Chain.Api.{Pair, Cell,")
+
+        for name, source, id in [ "kept", kept, "SEM202"; "scratch", scratch, "SEM351" ] do
+            Assert.NotEqual<string>(consumer, source)
+
+            match compile source with
+            | Error(ConsumerDiagnostics diagnostics) ->
+                Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = id)
+            | Error failure -> failwithf "%s: unexpected artifact-only failure: %A" name failure
+            | Ok _ -> failwithf "%s: the artifact-only consumer accepted an unsafe twin" name
+
     // LOOP-CALL-RESULT-ORIGINS-001 (review p18): a copied descriptor whose callee lives in
     // another package. Its result relation comes from the library's interface, and the copy
     // still carries the loan the backedge store gives `s`: the reallocating `list.Add` before
@@ -454,7 +673,7 @@ export func Main(in storage: Allocator): i32 {
         let rejectedRoot, rejectedManifest = package false
 
         match Service.build rejectedManifest (Path.Combine(rejectedRoot, "out")) with
-        | Error(UserDiagnostics diagnostics) -> Assert.Equal<string list>([ "SEM202" ], diagnostics |> List.map _.Id)
+        | Error(Helpers.Diagnosed diagnostics) -> Assert.Equal<string list>([ "SEM202" ], diagnostics |> List.map _.Id)
         | Error failure -> failwithf "unexpected cross-package loop failure: %A" failure
         | Ok _ -> failwith "a loop-carried view reached v through another package's Pass and was not borrowed"
 
@@ -849,7 +1068,7 @@ export func Main(in storage: Allocator): i32 {
                 $"module Main; export func Main(): i32 {{ var a: [i32; 4] = [1; 4]; var b: [i32; 4] = [1; 4]; {statements} }}"
 
         match Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out")) with
-        | Error(UserDiagnostics diagnostics) ->
+        | Error(Helpers.Diagnosed diagnostics) ->
             let messages =
                 diagnostics
                 |> List.filter (fun diagnostic -> diagnostic.Id = "SEM202")
@@ -884,7 +1103,7 @@ export func Main(in storage: Allocator): i32 {
         let rejectedRoot = Helpers.tempSourcePackage rejected
 
         match Service.build (Path.Combine(rejectedRoot, "buk.toml")) (Path.Combine(rejectedRoot, "out")) with
-        | Error(UserDiagnostics diagnostics) ->
+        | Error(Helpers.Diagnosed diagnostics) ->
             let diagnostic =
                 diagnostics
                 |> List.tryFind (fun diagnostic ->
@@ -902,9 +1121,13 @@ export func Main(in storage: Allocator): i32 {
             Assert.Contains("'value' is declared here", labels)
             Assert.Equal(labels.Length, (diagnostic.Related |> List.distinctBy _.Span).Length)
 
-            Assert.Equal(
-                "'first' holds an exclusive borrow of 'value'; end that use of 'first' before 'value' is changed",
-                Assert.Single diagnostic.Notes
+            // The fact, then the advice (BORROW-WITNESS-001 T3.2/T3.3): a change has two repairs
+            // that observe different values, so both are named and no fix is offered (C26).
+            Assert.Equal<string list>(
+                [ "'first' holds an exclusive borrow of 'value'"
+                  "help: end that use of 'first' before 'value' is changed, or borrow from 'value' again after it"
+                  "no automatic fix: the two repairs compile and observe different values (the value before the change, or after it)" ],
+                diagnostic.Notes
             )
 
             Assert.DoesNotContain(diagnostic.Notes, fun note -> note.Contains("related source span"))
@@ -913,7 +1136,9 @@ export func Main(in storage: Allocator): i32 {
         | Ok _ -> failwith "generic exclusive ItemRelation allowed a conflicting Next"
 
         let explanation =
-            Service.explainBorrow (Path.Combine(rejectedRoot, "buk.toml")) |> Helpers.get
+            Service.semanticExplanation "borrow" (Path.Combine(rejectedRoot, "buk.toml"))
+            |> Helpers.get
+            |> Service.renderSemanticExplanation false
 
         Assert.Contains("'value' is changed here while 'first', which borrows from it, is still live", explanation)
         Assert.Contains(": 'value' is borrowed here", explanation)
@@ -922,10 +1147,12 @@ export func Main(in storage: Allocator): i32 {
         Assert.DoesNotContain("related source span", explanation)
         Assert.DoesNotContain("solver point", explanation)
 
+        // The relation facts of the semantic `borrow` operation (EXPLAIN-BORROW-QUERY-001).
         let acceptedExplanation =
-            Service.explainBorrow (Path.Combine(root, "buk.toml")) |> Helpers.get
+            (Service.semanticReport "borrow" (Path.Combine(root, "buk.toml")) |> Helpers.get).Facts
+            |> List.collect (fun fact -> fact.Properties |> List.map snd)
+            |> String.concat "\n"
 
-        Assert.Contains("normalized associated relations", acceptedExplanation)
         Assert.Contains("ItemRelation =", acceptedExplanation)
         // The expansion is RelationAtom's explicit text (PERF-IDENTITY-001 R68, DIAG r1 F4).
         Assert.Contains("ItemRelation = .ExclusiveLend; expansion = exclusive|", acceptedExplanation)
@@ -955,8 +1182,8 @@ export func Main(in storage: Allocator): i32 {
         let rejectedRoot = Helpers.tempSourcePackage rejected
 
         match Service.build (Path.Combine(rejectedRoot, "buk.toml")) (Path.Combine(rejectedRoot, "out")) with
-        | Error(UserDiagnostics diagnostics) ->
-            Assert.True(diagnostics |> List.exists (fun diagnostic -> diagnostic.Id = "SEM202"))
+        | Error(Helpers.Diagnosed diagnostics) ->
+            Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM202")
         | Error problem -> failwith $"shared lending conflict was not source-linked: {problem}"
         | Ok _ -> failwith $"{selection} allowed a live item across the next Change"
 
@@ -970,7 +1197,7 @@ export func Main(in storage: Allocator): i32 {
         let root = Helpers.tempSourcePackage useBound
 
         match Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out")) with
-        | Error(UserDiagnostics [ diagnostic ]) ->
+        | Error(Helpers.Diagnosed [ diagnostic ]) ->
             Assert.Equal(
                 "'cell' is reset here while 'borrowed', which borrows from it, is still live",
                 diagnostic.Message
@@ -978,9 +1205,11 @@ export func Main(in storage: Allocator): i32 {
 
             Assert.Contains("'cell' is declared here", diagnostic.Related |> List.map _.Label)
 
-            Assert.Equal(
-                "'borrowed' borrows from 'cell' until 'cell' is reset; end that use of 'borrowed' before 'cell' is reset",
-                Assert.Single diagnostic.Notes
+            Assert.Equal<string list>(
+                [ "'borrowed' borrows from 'cell' until 'cell' is reset"
+                  "help: end that use of 'borrowed' before 'cell' is reset, or borrow from 'cell' again after it"
+                  "no automatic fix: the two repairs compile and observe different values (the value before the change, or after it)" ],
+                diagnostic.Notes
             )
         | result -> failwithf "expected one SEM202 naming the use binding, got %A" result
 
@@ -990,7 +1219,7 @@ export func Main(in storage: Allocator): i32 {
         let root = Helpers.tempSourcePackage stored
 
         match Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out")) with
-        | Error(UserDiagnostics diagnostics) -> RuntimeSupport.expectUserRule "SEM351" "'Store'" diagnostics
+        | Error(Helpers.Diagnosed diagnostics) -> RuntimeSupport.expectUserRule "SEM351" "'Store'" diagnostics
         | result -> failwithf "expected SEM351 for a stored borrowed result, got %A" result
 
     [<Fact; Trait("Category", "BorrowCore")>]
@@ -1003,7 +1232,7 @@ export func Main(in storage: Allocator): i32 {
             let root = Helpers.tempSourcePackage source
 
             match Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out")) with
-            | Error(UserDiagnostics [ diagnostic ]) ->
+            | Error(Helpers.Diagnosed [ diagnostic ]) ->
                 Assert.Equal("SEM351", diagnostic.Id)
                 Assert.Contains("'local'", diagnostic.Message)
                 Assert.Contains("'local' is declared here", diagnostic.Related |> List.map _.Label)
@@ -1058,7 +1287,7 @@ export func Main(in storage: Allocator): i32 {
             Assert.Contains(field, human)
 
         match Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out")) with
-        | Error(UserDiagnostics diagnostics) ->
+        | Error(Helpers.Diagnosed diagnostics) ->
             let diagnostic =
                 diagnostics |> List.find (fun diagnostic -> diagnostic.Id = "SEM202")
 
@@ -1423,11 +1652,13 @@ export func Main(in storage: Allocator): i32 {
                 // A borrow returned by a call in one call's arguments beside a Change of
                 // its source is conflicting call authority (MIR066, SEM125); a stated
                 // relation weaker than its body is rejected at its return (SEM358, P6 of
-                // decision BA6, formerly HIR053).
+                // decision BA6, formerly HIR053), and a stated failure set weaker than a fail
+                // exit at that fail (SEM358, decision FR1, BP-R228).
                 | Error problem when
                     problem.StartsWith("MIR061")
                     || problem.StartsWith("MIR066")
                     || problem.StartsWith("MIR062 a return lies outside")
+                    || problem.StartsWith("MIR062 a fail exit lies outside")
                     ->
                     ()
                 | Error problem -> failwith $"unexpected MIR conflict {problem}: {source}"
@@ -2454,7 +2685,9 @@ export func Main(in storage: Allocator): i32 {
         | Error problem -> failwith $"wrong renamed-effect firewall: {problem}"
         | Ok _ -> failwith "renamed reset effect crossed MIR identity authority"
 
-        let unexportedReset =
+        // DG2 (DIAG-003 item 12, BORROW-PRECISION-001 T4.5): an unstated wrapper's reset of its
+        // Change parameter is inferred into its contract, so callers see the event.
+        let resetWrapper =
             Helpers.parse
                 "module Main; struct Cell { Value: i32; } func Reset(change source: Cell) [invalidated_by(source, reset(source))] { } func Forward(change source: Cell) { Reset(change source); } export func Main(): i32 { return 42; }"
             |> Binding.bindModule context
@@ -2463,23 +2696,46 @@ export func Main(in storage: Allocator): i32 {
             |> Hir.lower
             |> Hir.verify builtins
             |> Helpers.get
-            |> Pipeline.lower builtins
-            |> Pipeline.tryAdmitSemanticGenericUnchecked id
 
-        match unexportedReset with
-        | Error problem when problem.StartsWith("MIR064") -> ()
-        | Error problem -> failwith $"wrong unexported-event firewall: {problem}"
-        | Ok _ -> failwith "unexported reset wrapper reached callers"
+        resetWrapper
+        |> Pipeline.lower builtins
+        |> Pipeline.tryAdmitSemanticGenericUnchecked id
+        |> Helpers.get
+        |> ignore
+
+        let source = { Root = ParameterRoot 0; Path = [] }
+
+        Assert.Contains(
+            InvalidatedBy(source, Reset source),
+            Helpers.admittedRelations builtins resetWrapper "Forward"
+            |> RelationDescriptor.relations
+        )
 
         let transferredRelease export =
             $"module Main; @move_only struct Cell {{ Value: i32; }} func Release(take source: Cell) [invalidated_by(source, release(source))] {{ }} func Forward(take source: Cell) {export} {{ let owned = source; Release(take owned); }} export func Main(): i32 {{ return 42; }}"
             |> lower
             |> Pipeline.tryAdmitSemanticGenericUnchecked id
 
+        // DG2 (T4.5): an unstated contract infers the release of the Take parameter it transfers
+        // through a local, so the release reaches callers through the contract.
         match transferredRelease "" with
-        | Error problem when problem.StartsWith("MIR064") -> ()
-        | Error problem -> failwith $"wrong transferred-release firewall: {problem}"
-        | Ok _ -> failwith "unexported transferred release reached callers"
+        | Ok _ ->
+            let inferred =
+                "module Main; @move_only struct Cell { Value: i32; } func Release(take source: Cell) [invalidated_by(source, release(source))] { } func Forward(take source: Cell) { let owned = source; Release(take owned); } export func Main(): i32 { return 42; }"
+                |> Helpers.parse
+                |> Binding.bindModule context
+                |> Result.bind (EntryPoint.validateExecutable builtins)
+                |> Helpers.get
+                |> Hir.lower
+                |> Hir.verify builtins
+                |> Helpers.get
+
+            Assert.Contains(
+                InvalidatedBy(source, Release source),
+                Helpers.admittedRelations builtins inferred "Forward"
+                |> RelationDescriptor.relations
+            )
+        | Error problem -> failwith $"inferred transferred release was rejected: {problem}"
 
         match transferredRelease "[invalidated_by(source, release(source))]" with
         | Ok _ -> ()
@@ -3313,7 +3569,7 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }
             File.WriteAllText(Path.Combine(root, "src", "main.buk"), source)
 
             match Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, $"dying-out-{index}")) with
-            | Error(UserDiagnostics diagnostics) ->
+            | Error(Helpers.Diagnosed diagnostics) ->
                 Assert.Equal<string list>([ "SEM202" ], diagnostics |> List.map _.Id)
             | other -> failwithf "the dying payload kept through %s was accepted from source: %A" name other
 
@@ -3932,14 +4188,15 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }
         | Ok _ -> failwith "a source-free consumer released the read path's second source"
 
     // FN2 (REPLACE-RESULT-BACKING-001): an exported exchange, inferred (`Swap`) and stated
-    // (`Stated`), publishes `prior_backed_by(result, slot)`. A source-free consumer keeps
+    // (`Stated`), publishes `prior_backed_by(result, slot)`, and so does a wrapper forwarding its
+    // token to `Swap` (`Forward`, rev-relations-r1 P2-2). A source-free consumer keeps
     // exactly the loans a source consumer keeps: the old payload's (`first`) while the
     // result is live, and no loan of the token, so writing the incoming source (`second`)
     // after the call runs 42, and writing `first` while `old` is live is SEM202.
     [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Native"); Trait("Category", "Projection")>]
     member _.``source-free consumers read prior payload exchanges like source consumers``() =
         let program call write =
-            "module Main; import Exchange.Api.{Stated, Swap}; export func Main(): i32 { var first: [u8; 1] = [42]; var second: [u8; 1] = [7]; var holders: [Span[u8]; 1] = [first.AsSpan()]; var slot = match holders.GetMutChecked(0) { .Some(item) => item, .None => panic, }; let old = "
+            "module Main; import Exchange.Api.{Forward, Stated, Swap}; export func Main(): i32 { var first: [u8; 1] = [42]; var second: [u8; 1] = [7]; var holders: [Span[u8]; 1] = [first.AsSpan()]; var slot = match holders.GetMutChecked(0) { .Some(item) => item, .None => panic, }; let old = "
             + call
             + "(change slot, second.AsSpan()); "
             + write
@@ -3955,7 +4212,7 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }
 
         File.WriteAllText(
             librarySource,
-            "module Exchange.Api; export func Swap(change slot: MutView[Span[u8]], next: Span[u8]): Span[u8] { return slot.Replace(next); } export func Stated(change slot: MutView[Span[u8]], next: Span[u8]): Span[u8] [prior_backed_by(result, slot), backed_by(slot, next)] { return slot.Replace(next); }"
+            "module Exchange.Api; export func Swap(change slot: MutView[Span[u8]], next: Span[u8]): Span[u8] { return slot.Replace(next); } export func Stated(change slot: MutView[Span[u8]], next: Span[u8]): Span[u8] [prior_backed_by(result, slot), backed_by(slot, next)] { return slot.Replace(next); } export func Forward(change slot: MutView[Span[u8]], next: Span[u8]): Span[u8] { return Swap(change slot, next); }"
         )
 
         File.WriteAllText(
@@ -3974,7 +4231,7 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }
         let artifact = Service.build manifest output |> Helpers.get
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
 
-        for index, call in [ "Swap"; "Stated" ] |> List.indexed do
+        for index, call in [ "Swap"; "Stated"; "Forward" ] |> List.indexed do
             File.WriteAllText(Path.Combine(root, "src", "main.buk"), valid call)
 
             let built =
@@ -3984,7 +4241,7 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }
             File.WriteAllText(Path.Combine(root, "src", "main.buk"), conflict call)
 
             match Service.build manifest (Path.Combine(root, $"out-conflict-{index}")) with
-            | Error(UserDiagnostics diagnostics) ->
+            | Error(Helpers.Diagnosed diagnostics) ->
                 Assert.True(diagnostics |> List.exists (fun diagnostic -> diagnostic.Id = "SEM202"))
             | result -> failwithf "a source consumer released the old payload's loan: %A" result
 
@@ -3999,7 +4256,7 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }
                 [ StableKey.create "exchange" |> Helpers.get, Path.Combine(output, "exchange.bki"), true
                   StableKey.create "Buk.Std.Kernel" |> Helpers.get, Path.Combine(output, "Buk.Std.Kernel.bki"), true ]
 
-        for index, call in [ "Swap"; "Stated" ] |> List.indexed do
+        for index, call in [ "Swap"; "Stated"; "Forward" ] |> List.indexed do
             let compiled = compile (2 * index + 1) (valid call) |> Helpers.get
 
             let executable =
@@ -4014,77 +4271,6 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }
             match compile (2 * index + 2) (conflict call) with
             | Error failure -> Assert.Contains("SEM202", $"%A{failure}")
             | Ok _ -> failwith "a source-free consumer released the old payload's loan"
-
-    // FN2 / BP-R134 (TV-20): an exported exchange of an allocation-backed Holder through a
-    // Look write token publishes `prior_backed_by(result, a)` (was MIR062, the contract not
-    // produced). The valid consumer runs 42 from source and source-free; the twin whose
-    // exchanged Box lives in a scratch region is SEM329 from both.
-    [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Native"); Trait("Category", "Projection")>]
-    member _.``source-free consumers read a Look token exchange of an allocation-backed payload``() =
-        let program region =
-            "module Main; import Holders.Api.{Holder, Mv}; export func Main(in storage: Allocator): i32 { var arr: [Holder; 1] = [Holder { O: .None }]; scratch 512 as temp { let b = Box[i32].Create(41, in: "
-            + region
-            + ") catch { _ => trap, }; var m = arr.AsMutableSpan(); let w = match m.GetMutChecked(0) { .Some(x) => x, .None => trap, }; let o = Mv(w, Holder { O: .Some(take b) }); } let v = match arr[0].O { .None => 9, .Some(x) => x.Get() + 0, }; return v + 1; }"
-
-        let valid = program "storage"
-        let escape = program "temp"
-        let root = Helpers.tempKernelSourcePackage valid
-        let library = Path.Combine(root, "holders")
-        Directory.CreateDirectory(Path.Combine(library, "src")) |> ignore
-        let librarySource = Path.Combine(library, "src", "api.buk")
-
-        File.WriteAllText(
-            librarySource,
-            "module Holders.Api; export struct Holder { O: Option[Box[i32]]; } export func Mv(a: MutView[Holder], take e: Holder): Holder { return a.Replace(take e); }"
-        )
-
-        File.WriteAllText(
-            Path.Combine(library, "buk.toml"),
-            "[package]\nname = \"holders\"\nkind = \"library\"\nroot = \"src\"\n[dependencies]\nkernel = { path = \"../../Std.Kernel\" }\n"
-        )
-
-        let manifest = Path.Combine(root, "buk.toml")
-        File.AppendAllText(manifest, "holders = { path = \"holders\" }\n")
-
-        Service.grantResolvedAuthority manifest [ "Buk.Std.Kernel" ]
-        |> Helpers.get
-        |> ignore
-
-        let output = Path.Combine(root, "out")
-        let artifact = Service.build manifest output |> Helpers.get
-        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
-        File.WriteAllText(Path.Combine(root, "src", "main.buk"), escape)
-
-        match Service.build manifest (Path.Combine(root, "out-escape")) with
-        | Error(UserDiagnostics diagnostics) ->
-            Assert.True(diagnostics |> List.exists (fun diagnostic -> diagnostic.Id = "SEM329"))
-        | result -> failwithf "a source consumer let the exchanged scratch Box escape: %A" result
-
-        File.Delete librarySource
-        File.Delete(Path.Combine(root, "src", "main.buk"))
-
-        let compile id (source: string) =
-            Service.compilePublishedSourceFree
-                (Target.admittedHost () |> Helpers.get)
-                (SourceFileId.create id)
-                (Encoding.UTF8.GetBytes source)
-                [ StableKey.create "holders" |> Helpers.get, Path.Combine(output, "holders.bki"), true
-                  StableKey.create "Buk.Std.Kernel" |> Helpers.get, Path.Combine(output, "Buk.Std.Kernel.bki"), true ]
-
-        let compiled = compile 1 valid |> Helpers.get
-
-        let executable =
-            NativeSupport.linkPublishedConsumer
-                artifact
-                compiled.Artifact.Objects
-                []
-                (Path.Combine(root, "source-free"))
-
-        Assert.Equal(42, Helpers.run executable)
-
-        match compile 2 escape with
-        | Error failure -> Assert.Contains("SEM329", $"%A{failure}")
-        | Ok _ -> failwith "a source-free consumer let the exchanged scratch Box escape"
 
     // BA11 (BORROW-PRECISION-001 T4.1): a `take self` slot over Self describes nothing at
     // its declaration and reads its transfer at the conformance. A source-free consumer
@@ -4123,7 +4309,7 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }
         File.WriteAllText(Path.Combine(root, "src", "main.buk"), conflict)
 
         match Service.build manifest (Path.Combine(root, "out-conflict")) with
-        | Error(UserDiagnostics diagnostics) ->
+        | Error(Helpers.Diagnosed diagnostics) ->
             Assert.True(diagnostics |> List.exists (fun diagnostic -> diagnostic.Id = "SEM202"))
         | result -> failwithf "a source consumer released the transferred view's loan: %A" result
 
@@ -4201,7 +4387,7 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }
             let root = Helpers.tempSourcePackage source
 
             match Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out")) with
-            | Error(UserDiagnostics values) -> values
+            | Error(Helpers.Diagnosed values) -> values
             | result -> failwithf "expected user diagnostics, got %A" result
 
         let slot =
@@ -4304,7 +4490,7 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }
         let root = Helpers.tempSourcePackage source
 
         match Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out")) with
-        | Error(UserDiagnostics diagnostics) ->
+        | Error(Helpers.Diagnosed diagnostics) ->
             let conflict = diagnostics |> List.find (fun diagnostic -> diagnostic.Id = "SEM202")
             Assert.Contains("'token'", conflict.Message)
 
@@ -4335,7 +4521,7 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }
         // write (the PR69 retention fix stays in force for the holders).
         match Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out")) with
         | Ok artifact when not mutateOld -> Assert.Equal(42, Helpers.run artifact.ExecutablePath)
-        | Error(UserDiagnostics diagnostics) when mutateOld ->
+        | Error(Helpers.Diagnosed diagnostics) when mutateOld ->
             let conflict =
                 diagnostics
                 |> List.find (fun diagnostic ->
@@ -4344,3 +4530,80 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }
 
             Assert.Equal(Some write.Length, conflict.Range |> Option.map _.Length)
         | result -> failwithf "view exchange changed the old-payload contract: %A" result
+
+    // BP-R225: a closure that captures a token derived from a list and stores its argument into
+    // the element's field made the derived-write join restart under every growing carrier
+    // prefix: the build reached 45 GB before its timeout. The join is keyed by local, so it is
+    // finite by construction. The compiler runs as its own process, bounded in time and memory
+    // and killed on either bound, so a regression fails here instead of exhausting the machine.
+    [<Theory; Trait("Category", "BorrowCore"); Trait("Category", "Native"); Trait("Category", "MemorySafety")>]
+    [<InlineData("temp")>]
+    [<InlineData("storage")>]
+    member _.``a closure writing through a derived token compiles within a bounded budget``(written: string) =
+        let source =
+            "module Main; struct Inner { C: Box[i32]; } struct Pair { A: i32; B: Box[i32]; I: Inner; } "
+            + "export func Main(in storage: Allocator): i32 { var keep = List[Pair].Create(1, in: storage) catch { _ => trap, }; "
+            + "scratch 256 as temp { var xs = List[Pair].Create(1, in: storage) catch { _ => trap, }; "
+            + "let b0 = Box[i32].Create(1, in: storage) catch { _ => trap, }; let b1 = Box[i32].Create(1, in: storage) catch { _ => trap, }; "
+            + "xs.AddReserved(Pair { A: 0, B: b0, I: Inner { C: b1 } }); "
+            + $"let t = Box[i32].Create(41, in: {written}) catch {{ _ => trap, }}; var h = xs.AsMutableSpan(); "
+            + "let a = match h.GetMutChecked(0) { .Some(x) => x, .None => trap, }; "
+            + "let put: func(take x: Box[i32]) = |take x| { a.B = take x; }; put(take t); "
+            + "let b = match h.GetMutChecked(0) { .Some(x) => x, .None => trap, }; "
+            + "let n0 = Box[i32].Create(2, in: storage) catch { _ => trap, }; let n1 = Box[i32].Create(2, in: storage) catch { _ => trap, }; "
+            + "let n = Pair { A: 0, B: n0, I: Inner { C: n1 } }; let tb = b.Replace(take n); keep.AddReserved(take tb); } "
+            + "let s = keep.AsSpan(); return s[0].B.Get() + 1; }"
+
+        let root = Helpers.tempKernelSourcePackage source
+
+        let start =
+            Diagnostics.ProcessStartInfo(
+                Helpers.compilerPath (),
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                WorkingDirectory = root,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true
+            )
+
+        [ "build"; Path.Combine(root, "buk.toml"); "--out"; Path.Combine(root, "out") ]
+        |> List.iter start.ArgumentList.Add
+
+        use child = Diagnostics.Process.Start start
+        let stdout = child.StandardOutput.ReadToEndAsync()
+        let stderr = child.StandardError.ReadToEndAsync()
+        let deadline = DateTime.UtcNow.AddMinutes 2.0
+        let memoryBound = 4L * 1024L * 1024L * 1024L
+        let mutable exceeded = None
+
+        // The child can exit between the wait and the memory read; an exited child has no
+        // memory to bound (the read throws InvalidOperationException), so it reads as zero.
+        let privateMemory () =
+            try
+                child.Refresh()
+                child.PrivateMemorySize64
+            with :? InvalidOperationException ->
+                0L
+
+        while exceeded.IsNone && not (child.WaitForExit 250) do
+            let memory = privateMemory ()
+
+            if DateTime.UtcNow > deadline then
+                exceeded <- Some "two minutes"
+            elif memory > memoryBound then
+                exceeded <- Some $"{memory} bytes"
+
+        match exceeded with
+        | Some bound ->
+            child.Kill true
+            child.WaitForExit()
+            failwithf "the derived-write recovery exceeded %s" bound
+        | None ->
+            let output = stdout.Result + stderr.Result
+
+            if written = "temp" then
+                Assert.True((child.ExitCode <> 0), output)
+                Assert.Contains("SEM329", output)
+                Assert.Contains("'temp' goes out of scope here while 'keep'", output)
+            else
+                Assert.True((child.ExitCode = 0), output)

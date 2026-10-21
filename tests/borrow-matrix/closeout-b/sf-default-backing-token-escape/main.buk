@@ -1,0 +1,31 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM351
+// CLOSEOUT-B, the boundary of the TV-11 rule (BorrowExports.callerDefaultCovers): an imported generic SwapG
+// returns slot.Replace(take r), backed by a scratch list's element through the MutView token. The caller
+// default follows a token argument's value, not its referent's backing, so a contract without a result fact
+// is still compared there. Since BP-R175 SwapG projects backed_by(result, slot) and the escape is SEM351 at
+// the caller. Accepting it was wrong code (oracle 125) in a draft of the TV-11 fix.
+module Main;
+import Lib.{State, Resource, ResourcePolicy, SwapG};
+func Run(using policy: ResourcePolicy, in storage: Allocator): List[Resource] fails AllocError
+{
+    use outer = try Shared[State].Create(State { Value: 2 }, in: storage);
+    use kept = try List[Resource].Create(0, discharge: policy);
+    try kept.Reserve(1);
+    scratch 256 as temp
+    {
+        use state = try Shared[State].Create(State { Value: 40 }, in: temp);
+        use items = try List[Resource].Create(0, discharge: policy);
+        try items.Reserve(1);
+        items.AddReserved(Resource { State: state.Retain() });
+        let span = items.AsMutableSpan();
+        match span.GetMutChecked(0) { .None => {}, .Some(slot) => { kept.AddReserved(SwapG[Resource](slot, Resource { State: outer.Retain() })); }, };
+    }
+    return take kept;
+}
+export func Main(in storage: Allocator): i32
+{
+    let policy = ResourcePolicy.Active;
+    use kept = Run(policy: policy) catch { _ => trap, };
+    return 42;
+}

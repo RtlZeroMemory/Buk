@@ -1,0 +1,17 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 9:108
+// BORROW-PRECISION-SURVIVORS-001 survivor 1: the second write reads the downgraded definition (SEM202 there, not at the first write).
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+struct Holder { Span: MutableSpan[u8]; }
+func F(h: Holder, change own: [u8; 4], c: bool): u8 { var cur = own.AsMutableSpan(); W(cur); cur = h.Span; W(cur); return ReadS(cur.AsSpan()); }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var b: [u8; 4] = [42; 4];
+    let h = Holder { Span: a.AsMutableSpan() };
+    let r = F(h, change b, false);
+    return i32.From(r) - 42 + i32.From(b[0]);
+}

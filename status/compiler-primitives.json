@@ -79,6 +79,12 @@
           "projection-forgery-denial": {"testId": "PROJ-BUILTIN-IDENTITY-FORGERY", "representativeIdentities": ["buk.builtin/i32"]},
           "registry-governance": {"testId": "PRIMITIVE-INVENTORY-GOVERNANCE", "representativeIdentities": ["buk.builtin/i32"]}
         }
+      }, {
+        "dimensions": {
+          "hir-forgery-denial": {"testId": "HIR-PRIMITIVE-IDENTITY-FORGERY", "representativeIdentities": ["buk.builtin/i8", "buk.builtin/i16", "buk.builtin/i32", "buk.builtin/i64", "buk.builtin/isize", "buk.builtin/u8", "buk.builtin/u16", "buk.builtin/u32", "buk.builtin/u64", "buk.builtin/usize", "buk.builtin/f32", "buk.builtin/f64", "buk.builtin/bool", "buk.builtin/Rune", "buk.builtin/Unit"]},
+          "mir-forgery-denial": {"testId": "MIR-PRIMITIVE-IDENTITY-FORGERY", "representativeIdentities": ["buk.builtin/i8", "buk.builtin/i16", "buk.builtin/i32", "buk.builtin/i64", "buk.builtin/isize", "buk.builtin/u8", "buk.builtin/u16", "buk.builtin/u32", "buk.builtin/u64", "buk.builtin/usize", "buk.builtin/f32", "buk.builtin/f64", "buk.builtin/bool", "buk.builtin/Rune", "buk.builtin/Unit"]},
+          "projection-forgery-denial": {"testId": "PROJ-PRIMITIVE-IDENTITY-FORGERY", "representativeIdentities": ["buk.builtin/i8", "buk.builtin/i16", "buk.builtin/i32", "buk.builtin/i64", "buk.builtin/isize", "buk.builtin/u8", "buk.builtin/u16", "buk.builtin/u32", "buk.builtin/u64", "buk.builtin/usize", "buk.builtin/f32", "buk.builtin/f64", "buk.builtin/bool", "buk.builtin/Rune", "buk.builtin/Unit"]}
+        }
       }],
       "projectionConsequences": "Projects the canonical buk.builtin identity and target-bound layout where required.",
       "removalMilestone": null,
@@ -102,6 +108,12 @@
           "mir-forgery-denial": {"testId": "MIR-BUILTIN-OWNER-FORGERY", "representativeIdentities": ["buk.builtin/Box"]},
           "projection-forgery-denial": {"testId": "PROJ-BUILTIN-IDENTITY-FORGERY", "representativeIdentities": ["buk.builtin/Box"]},
           "registry-governance": {"testId": "PRIMITIVE-INVENTORY-GOVERNANCE", "representativeIdentities": ["buk.builtin/Box"]}
+        }
+      }, {
+        "dimensions": {
+          "hir-forgery-denial": {"testId": "HIR-PRIMITIVE-IDENTITY-FORGERY", "representativeIdentities": ["buk.builtin/StringView", "buk.builtin/Allocator", "buk.builtin/AllocError", "buk.builtin/Box", "buk.builtin/View", "buk.builtin/MutView", "buk.builtin/Span", "buk.builtin/MutableSpan", "buk.builtin/List", "buk.builtin/SmallList", "buk.builtin/SmallListIterator", "buk.builtin/OwnedArray", "buk.builtin/Shared", "buk.builtin/Weak", "buk.builtin/Atomic"]},
+          "mir-forgery-denial": {"testId": "MIR-PRIMITIVE-IDENTITY-FORGERY", "representativeIdentities": ["buk.builtin/StringView", "buk.builtin/Allocator", "buk.builtin/AllocError", "buk.builtin/Box", "buk.builtin/View", "buk.builtin/MutView", "buk.builtin/Span", "buk.builtin/MutableSpan", "buk.builtin/List", "buk.builtin/SmallList", "buk.builtin/SmallListIterator", "buk.builtin/OwnedArray", "buk.builtin/Shared", "buk.builtin/Weak", "buk.builtin/Atomic"]},
+          "projection-forgery-denial": {"testId": "PROJ-PRIMITIVE-IDENTITY-FORGERY", "representativeIdentities": ["buk.builtin/StringView", "buk.builtin/Allocator", "buk.builtin/AllocError", "buk.builtin/Box", "buk.builtin/View", "buk.builtin/MutView", "buk.builtin/Span", "buk.builtin/MutableSpan", "buk.builtin/List", "buk.builtin/SmallList", "buk.builtin/SmallListIterator", "buk.builtin/OwnedArray", "buk.builtin/Shared", "buk.builtin/Weak", "buk.builtin/Atomic"]}
         }
       }],
       "projectionConsequences": "Projects canonical structural applications and the exact public storage, backing, cleanup, and crossing contract.",
@@ -137,6 +149,12 @@
           "projection-forgery-denial": {"testId": "PROJ-BUILTIN-IDENTITY-FORGERY", "representativeIdentities": ["buk.builtin/C.UInt"]},
           "registry-governance": {"testId": "PRIMITIVE-INVENTORY-GOVERNANCE", "representativeIdentities": ["buk.builtin/C.UInt"]}
         }
+      }, {
+        "dimensions": {
+          "hir-forgery-denial": {"testId": "HIR-PRIMITIVE-IDENTITY-FORGERY", "representativeIdentities": ["buk.builtin/C.Void", "buk.builtin/C.Char", "buk.builtin/C.SChar", "buk.builtin/C.UChar", "buk.builtin/C.Short", "buk.builtin/C.UShort", "buk.builtin/C.Int", "buk.builtin/C.UInt", "buk.builtin/C.Long", "buk.builtin/C.ULong", "buk.builtin/C.LongLong", "buk.builtin/C.ULongLong", "buk.builtin/C.Size", "buk.builtin/C.SSize", "buk.builtin/C.Float", "buk.builtin/C.Double", "buk.builtin/C.WChar", "buk.builtin/C.Bool", "buk.builtin/Ptr", "buk.builtin/MutPtr", "buk.builtin/NullablePtr", "buk.builtin/NullableMutPtr", "buk.builtin/Out", "buk.builtin/OutPtr", "buk.builtin/Uninit"]},
+          "mir-forgery-denial": {"testId": "MIR-PRIMITIVE-IDENTITY-FORGERY", "representativeIdentities": ["buk.builtin/C.Void", "buk.builtin/C.Char", "buk.builtin/C.SChar", "buk.builtin/C.UChar", "buk.builtin/C.Short", "buk.builtin/C.UShort", "buk.builtin/C.Int", "buk.builtin/C.UInt", "buk.builtin/C.Long", "buk.builtin/C.ULong", "buk.builtin/C.LongLong", "buk.builtin/C.ULongLong", "buk.builtin/C.Size", "buk.builtin/C.SSize", "buk.builtin/C.Float", "buk.builtin/C.Double", "buk.builtin/C.WChar", "buk.builtin/C.Bool", "buk.builtin/Ptr", "buk.builtin/MutPtr", "buk.builtin/NullablePtr", "buk.builtin/NullableMutPtr", "buk.builtin/Out", "buk.builtin/OutPtr", "buk.builtin/Uninit"]},
+          "projection-forgery-denial": {"testId": "PROJ-PRIMITIVE-IDENTITY-FORGERY", "representativeIdentities": ["buk.builtin/C.Void", "buk.builtin/C.Char", "buk.builtin/C.SChar", "buk.builtin/C.UChar", "buk.builtin/C.Short", "buk.builtin/C.UShort", "buk.builtin/C.Int", "buk.builtin/C.UInt", "buk.builtin/C.Long", "buk.builtin/C.ULong", "buk.builtin/C.LongLong", "buk.builtin/C.ULongLong", "buk.builtin/C.Size", "buk.builtin/C.SSize", "buk.builtin/C.Float", "buk.builtin/C.Double", "buk.builtin/C.WChar", "buk.builtin/C.Bool", "buk.builtin/Ptr", "buk.builtin/MutPtr", "buk.builtin/NullablePtr", "buk.builtin/NullableMutPtr", "buk.builtin/Out", "buk.builtin/OutPtr", "buk.builtin/Uninit"]}
+        }
       }],
       "projectionConsequences": "Projects exact symbolic C identity and target overlay without inferring safety from spelling or shape.",
       "removalMilestone": null,
@@ -160,6 +178,12 @@
           "mir-forgery-denial": {"testId": "AUTHENTICATED-TYPE-PHASE-FORGERY", "representativeIdentities": ["Buk.Std.Kernel/Std.Kernel/type/Option"]},
           "projection-forgery-denial": {"testId": "PROJ-AUTHENTICATED-TYPE-FORGERY", "representativeIdentities": ["Buk.Std.Kernel/Std.Kernel/type/Option"]},
           "registry-governance": {"testId": "PRIMITIVE-INVENTORY-GOVERNANCE", "representativeIdentities": ["Buk.Std.Kernel/Std.Kernel/type/Option"]}
+        }
+      }, {
+        "dimensions": {
+          "hir-forgery-denial": {"testId": "HIR-PRIMITIVE-IDENTITY-FORGERY", "representativeIdentities": ["Buk.Std.Kernel/Std.Kernel/type/Option", "Buk.Std.Kernel/Std.Kernel/type/Result", "Buk.Std.Kernel/Std.Kernel/type/Never", "Buk.Std.Kernel/Std.Kernel/type/Rejected", "Buk.Std.Kernel/Std.Kernel/type/CapacityError", "Buk.Std.Kernel/Std.Kernel/type/DisjointIndexError", "Buk.Std.Kernel/Std.Kernel/type/Ordering", "Buk.Std.Kernel/Std.Kernel/type/NumericConversionError", "Buk.Std.Kernel/Std.Kernel/type/HashState", "Buk.Std.Kernel/Std.Kernel/type/Range", "Buk.Std.Kernel/Std.Kernel/type/RangeInclusive", "Buk.Std.Kernel/Std.Kernel/type/RangeIter", "Buk.Std.Kernel/Std.Kernel.Format/type/FormatValue", "Buk.Std.Kernel/Std.Kernel.Format/type/FormatPair", "Buk.Std.Kernel/Std.Kernel.Format/type/FormatSpecValue", "Buk.Std.Memory/Std.Memory/type/BoundsError", "Buk.Std.Platform/Std.Platform/type/ErrorOutput"]},
+          "mir-forgery-denial": {"testId": "MIR-PRIMITIVE-IDENTITY-FORGERY", "representativeIdentities": ["Buk.Std.Kernel/Std.Kernel/type/Option", "Buk.Std.Kernel/Std.Kernel/type/Result", "Buk.Std.Kernel/Std.Kernel/type/Never", "Buk.Std.Kernel/Std.Kernel/type/Rejected", "Buk.Std.Kernel/Std.Kernel/type/CapacityError", "Buk.Std.Kernel/Std.Kernel/type/DisjointIndexError", "Buk.Std.Kernel/Std.Kernel/type/Ordering", "Buk.Std.Kernel/Std.Kernel/type/NumericConversionError", "Buk.Std.Kernel/Std.Kernel/type/HashState", "Buk.Std.Kernel/Std.Kernel/type/Range", "Buk.Std.Kernel/Std.Kernel/type/RangeInclusive", "Buk.Std.Kernel/Std.Kernel/type/RangeIter", "Buk.Std.Kernel/Std.Kernel.Format/type/FormatValue", "Buk.Std.Kernel/Std.Kernel.Format/type/FormatPair", "Buk.Std.Kernel/Std.Kernel.Format/type/FormatSpecValue", "Buk.Std.Memory/Std.Memory/type/BoundsError", "Buk.Std.Platform/Std.Platform/type/ErrorOutput"]},
+          "projection-forgery-denial": {"testId": "PROJ-PRIMITIVE-IDENTITY-FORGERY", "representativeIdentities": ["Buk.Std.Kernel/Std.Kernel/type/Option", "Buk.Std.Kernel/Std.Kernel/type/Result", "Buk.Std.Kernel/Std.Kernel/type/Never", "Buk.Std.Kernel/Std.Kernel/type/Rejected", "Buk.Std.Kernel/Std.Kernel/type/CapacityError", "Buk.Std.Kernel/Std.Kernel/type/DisjointIndexError", "Buk.Std.Kernel/Std.Kernel/type/Ordering", "Buk.Std.Kernel/Std.Kernel/type/NumericConversionError", "Buk.Std.Kernel/Std.Kernel/type/HashState", "Buk.Std.Kernel/Std.Kernel/type/Range", "Buk.Std.Kernel/Std.Kernel/type/RangeInclusive", "Buk.Std.Kernel/Std.Kernel/type/RangeIter", "Buk.Std.Kernel/Std.Kernel.Format/type/FormatValue", "Buk.Std.Kernel/Std.Kernel.Format/type/FormatPair", "Buk.Std.Kernel/Std.Kernel.Format/type/FormatSpecValue", "Buk.Std.Memory/Std.Memory/type/BoundsError", "Buk.Std.Platform/Std.Platform/type/ErrorOutput"]}
         }
       }],
       "projectionConsequences": "Projects the exact canonical source identity and verified role-bearing shape.",
@@ -185,6 +209,12 @@
           "projection-forgery-denial": {"testId": "PROJ-AUTHENTICATED-TYPE-FORGERY", "representativeIdentities": ["Buk.Std.Sync/Std.Sync/type/LoadOrder"]},
           "registry-governance": {"testId": "PRIMITIVE-INVENTORY-GOVERNANCE", "representativeIdentities": ["Buk.Std.Sync/Std.Sync/type/LoadOrder"]}
         }
+      }, {
+        "dimensions": {
+          "hir-forgery-denial": {"testId": "HIR-PRIMITIVE-IDENTITY-FORGERY", "representativeIdentities": ["Buk.Std.Sync/Std.Sync/type/LoadOrder", "Buk.Std.Sync/Std.Sync/type/StoreOrder", "Buk.Std.Sync/Std.Sync/type/RmwOrder", "Buk.Std.Sync/Std.Sync/type/CompareFailureOrder", "Buk.Std.Sync/Std.Sync/type/CompareExchange", "Buk.Std.Sync/Std.Sync/type/WeakCompareExchange"]},
+          "mir-forgery-denial": {"testId": "MIR-PRIMITIVE-IDENTITY-FORGERY", "representativeIdentities": ["Buk.Std.Sync/Std.Sync/type/LoadOrder", "Buk.Std.Sync/Std.Sync/type/StoreOrder", "Buk.Std.Sync/Std.Sync/type/RmwOrder", "Buk.Std.Sync/Std.Sync/type/CompareFailureOrder", "Buk.Std.Sync/Std.Sync/type/CompareExchange", "Buk.Std.Sync/Std.Sync/type/WeakCompareExchange"]},
+          "projection-forgery-denial": {"testId": "PROJ-PRIMITIVE-IDENTITY-FORGERY", "representativeIdentities": ["Buk.Std.Sync/Std.Sync/type/LoadOrder", "Buk.Std.Sync/Std.Sync/type/StoreOrder", "Buk.Std.Sync/Std.Sync/type/RmwOrder", "Buk.Std.Sync/Std.Sync/type/CompareFailureOrder", "Buk.Std.Sync/Std.Sync/type/CompareExchange", "Buk.Std.Sync/Std.Sync/type/WeakCompareExchange"]}
+        }
       }],
       "projectionConsequences": "Projects the canonical source identity; backend atomic lowering consumes authenticated semantic plans.",
       "removalMilestone": null,
@@ -208,6 +238,12 @@
           "mir-forgery-denial": {"testId": "PROTOCOL-PHASE-FORGERY", "representativeIdentities": ["Buk.Std.Kernel/Std.Kernel/interface/Iterator"]},
           "projection-forgery-denial": {"testId": "PROJ-PROTOCOL-FORGERY", "representativeIdentities": ["Buk.Std.Kernel/Std.Kernel/interface/Iterator"]},
           "registry-governance": {"testId": "PRIMITIVE-INVENTORY-GOVERNANCE", "representativeIdentities": ["Buk.Std.Kernel/Std.Kernel/interface/Iterator"]}
+        }
+      }, {
+        "dimensions": {
+          "hir-forgery-denial": {"testId": "HIR-PRIMITIVE-IDENTITY-FORGERY", "representativeIdentities": ["buk.protocol/Allocator", "buk.protocol/Iterator", "buk.protocol/From", "buk.protocol/Result", "buk.protocol/Never", "buk.protocol/Rejected", "buk.protocol/Option", "Buk.Std.Kernel/Std.Kernel/interface/From", "Buk.Std.Kernel/Std.Kernel/interface/TryFrom", "Buk.Std.Kernel/Std.Kernel/interface/Iterator", "Buk.Std.Kernel/Std.Kernel/interface/Eq", "Buk.Std.Kernel/Std.Kernel/interface/Hash", "Buk.Std.Kernel/Std.Kernel/interface/Ord", "Buk.Std.Kernel/Std.Kernel/interface/Discharge", "Buk.Std.Kernel/Std.Kernel.Format/interface/DisplayFormat", "Buk.Std.Kernel/Std.Kernel.Format/interface/TextWriter"]},
+          "mir-forgery-denial": {"testId": "MIR-PRIMITIVE-IDENTITY-FORGERY", "representativeIdentities": ["buk.protocol/Allocator", "buk.protocol/Iterator", "buk.protocol/From", "buk.protocol/Result", "buk.protocol/Never", "buk.protocol/Rejected", "buk.protocol/Option", "Buk.Std.Kernel/Std.Kernel/interface/From", "Buk.Std.Kernel/Std.Kernel/interface/TryFrom", "Buk.Std.Kernel/Std.Kernel/interface/Iterator", "Buk.Std.Kernel/Std.Kernel/interface/Eq", "Buk.Std.Kernel/Std.Kernel/interface/Hash", "Buk.Std.Kernel/Std.Kernel/interface/Ord", "Buk.Std.Kernel/Std.Kernel/interface/Discharge", "Buk.Std.Kernel/Std.Kernel.Format/interface/DisplayFormat", "Buk.Std.Kernel/Std.Kernel.Format/interface/TextWriter"]},
+          "projection-forgery-denial": {"testId": "PROJ-PRIMITIVE-IDENTITY-FORGERY", "representativeIdentities": ["buk.protocol/Allocator", "buk.protocol/Iterator", "buk.protocol/From", "buk.protocol/Result", "buk.protocol/Never", "buk.protocol/Rejected", "buk.protocol/Option", "Buk.Std.Kernel/Std.Kernel/interface/From", "Buk.Std.Kernel/Std.Kernel/interface/TryFrom", "Buk.Std.Kernel/Std.Kernel/interface/Iterator", "Buk.Std.Kernel/Std.Kernel/interface/Eq", "Buk.Std.Kernel/Std.Kernel/interface/Hash", "Buk.Std.Kernel/Std.Kernel/interface/Ord", "Buk.Std.Kernel/Std.Kernel/interface/Discharge", "Buk.Std.Kernel/Std.Kernel.Format/interface/DisplayFormat", "Buk.Std.Kernel/Std.Kernel.Format/interface/TextWriter"]}
         }
       }],
       "projectionConsequences": "Projects the normalized public contract selected by the owning language operation; source spelling is diagnostic-only after binding.",
@@ -239,6 +275,12 @@
           "projection-forgery-denial": {"testId": "PROJ-SUSPEND-FORGERY", "representativeIdentities": ["buk.trusted/suspend-execution"]},
           "registry-governance": {"testId": "PRIMITIVE-INVENTORY-GOVERNANCE", "representativeIdentities": ["buk.trusted/suspend-execution"]}
         }
+      }, {
+        "dimensions": {
+          "hir-forgery-denial": {"testId": "HIR-PRIMITIVE-IDENTITY-FORGERY", "representativeIdentities": ["buk.trusted/suspend-execution"]},
+          "mir-forgery-denial": {"testId": "MIR-PRIMITIVE-IDENTITY-FORGERY", "representativeIdentities": ["buk.trusted/suspend-execution"]},
+          "projection-forgery-denial": {"testId": "PROJ-PRIMITIVE-IDENTITY-FORGERY", "representativeIdentities": ["buk.trusted/suspend-execution"]}
+        }
       }],
       "projectionConsequences": "Projects only verified semantic consequences; process-local authority and grants are never persisted as consumer trust.",
       "removalMilestone": null,
@@ -263,6 +305,12 @@
           "projection-forgery-denial": {"testId": "PROJ-PROCESS-ARGUMENT-FORGERY", "representativeIdentities": ["buk.trusted/process-argument-count", "buk.trusted/process-argument"]},
           "registry-governance": {"testId": "PRIMITIVE-INVENTORY-GOVERNANCE", "representativeIdentities": ["buk.trusted/process-argument-count", "buk.trusted/process-argument"]}
         }
+      }, {
+        "dimensions": {
+          "hir-forgery-denial": {"testId": "HIR-PRIMITIVE-IDENTITY-FORGERY", "representativeIdentities": ["buk.trusted/process-argument-count", "buk.trusted/process-argument"]},
+          "mir-forgery-denial": {"testId": "MIR-PRIMITIVE-IDENTITY-FORGERY", "representativeIdentities": ["buk.trusted/process-argument-count", "buk.trusted/process-argument"]},
+          "projection-forgery-denial": {"testId": "PROJ-PRIMITIVE-IDENTITY-FORGERY", "representativeIdentities": ["buk.trusted/process-argument-count", "buk.trusted/process-argument"]}
+        }
       }],
       "projectionConsequences": "Projection 10 and generic IR 5 preserve verified startup role and native-span contracts; grants themselves are not consumer trust.",
       "removalMilestone": null,
@@ -286,6 +334,12 @@
           "mir-forgery-denial": {"testId": "MIR-TRUSTED-FORGERY", "representativeIdentities": ["buk.trusted/runtime-host-entry"]},
           "projection-forgery-denial": {"testId": "PROJ-RUNTIME-HOST-FORGERY", "representativeIdentities": ["buk.trusted/runtime-host-entry"]},
           "registry-governance": {"testId": "PRIMITIVE-INVENTORY-GOVERNANCE", "representativeIdentities": ["buk.trusted/runtime-host-entry"]}
+        }
+      }, {
+        "dimensions": {
+          "hir-forgery-denial": {"testId": "HIR-PRIMITIVE-IDENTITY-FORGERY", "representativeIdentities": ["buk.trusted/runtime-host-entry"]},
+          "mir-forgery-denial": {"testId": "MIR-PRIMITIVE-IDENTITY-FORGERY", "representativeIdentities": ["buk.trusted/runtime-host-entry"]},
+          "projection-forgery-denial": {"testId": "PROJ-PRIMITIVE-IDENTITY-FORGERY", "representativeIdentities": ["buk.trusted/runtime-host-entry"]}
         }
       }],
       "projectionConsequences": "Projects the authenticated host-entry and generative-domain summaries; runtime physical decisions remain target-bound RuntimePlan data.",
@@ -313,6 +367,12 @@
           "projection-forgery-denial": {"testId": "PROJ-TRUSTED-FORGERY", "representativeIdentities": ["buk.trusted/mutex-acquire"]},
           "registry-governance": {"testId": "PRIMITIVE-INVENTORY-GOVERNANCE", "representativeIdentities": ["buk.trusted/mutex-acquire"]},
           "removal-trigger-live": {"testId": "PRIMITIVE-INVENTORY-REMOVAL-TRIGGER", "representativeIdentities": ["buk.trusted/mutex-acquire"]}
+        }
+      }, {
+        "dimensions": {
+          "hir-forgery-denial": {"testId": "HIR-PRIMITIVE-IDENTITY-FORGERY", "representativeIdentities": ["buk.trusted/runtime-scope-spawn", "buk.trusted/mutex-acquire", "buk.trusted/mutex-scoped-acquire", "buk.trusted/rwlock-read-acquire", "buk.trusted/rwlock-write-acquire", "buk.trusted/rwlock-scoped-read-acquire", "buk.trusted/rwlock-scoped-write-acquire", "buk.trusted/lock-guard-release"]},
+          "mir-forgery-denial": {"testId": "MIR-PRIMITIVE-IDENTITY-FORGERY", "representativeIdentities": ["buk.trusted/runtime-scope-spawn", "buk.trusted/mutex-acquire", "buk.trusted/mutex-scoped-acquire", "buk.trusted/rwlock-read-acquire", "buk.trusted/rwlock-write-acquire", "buk.trusted/rwlock-scoped-read-acquire", "buk.trusted/rwlock-scoped-write-acquire", "buk.trusted/lock-guard-release"]},
+          "projection-forgery-denial": {"testId": "PROJ-PRIMITIVE-IDENTITY-FORGERY", "representativeIdentities": ["buk.trusted/runtime-scope-spawn", "buk.trusted/mutex-acquire", "buk.trusted/mutex-scoped-acquire", "buk.trusted/rwlock-read-acquire", "buk.trusted/rwlock-write-acquire", "buk.trusted/rwlock-scoped-read-acquire", "buk.trusted/rwlock-scoped-write-acquire", "buk.trusted/lock-guard-release"]}
         }
       }],
       "projectionConsequences": "Projects only verified semantic consequences; process-local authority and grants are never persisted as consumer trust.",
@@ -343,6 +403,12 @@
           "mir-forgery-denial": {"testId": "RETAINED-CALLBACK-PHASE-FORGERY", "representativeIdentities": ["buk.trusted/retained-callback-finish"]},
           "projection-forgery-denial": {"testId": "PROJ-TRUSTED-FORGERY", "representativeIdentities": ["buk.trusted/foreign-thread-start-support"]},
           "registry-governance": {"testId": "PRIMITIVE-INVENTORY-GOVERNANCE", "representativeIdentities": ["buk.trusted/structured-callback-scope"]}
+        }
+      }, {
+        "dimensions": {
+          "hir-forgery-denial": {"testId": "HIR-PRIMITIVE-IDENTITY-FORGERY", "representativeIdentities": ["buk.trusted/retained-callback-start", "buk.trusted/retained-callback-finish", "buk.trusted/foreign-thread-start-support", "buk.trusted/foreign-thread-join-support", "buk.trusted/structured-callback-scope", "buk.trusted/structured-child-start"]},
+          "mir-forgery-denial": {"testId": "MIR-PRIMITIVE-IDENTITY-FORGERY", "representativeIdentities": ["buk.trusted/retained-callback-start", "buk.trusted/retained-callback-finish", "buk.trusted/foreign-thread-start-support", "buk.trusted/foreign-thread-join-support", "buk.trusted/structured-callback-scope", "buk.trusted/structured-child-start"]},
+          "projection-forgery-denial": {"testId": "PROJ-PRIMITIVE-IDENTITY-FORGERY", "representativeIdentities": ["buk.trusted/retained-callback-start", "buk.trusted/retained-callback-finish", "buk.trusted/foreign-thread-start-support", "buk.trusted/foreign-thread-join-support", "buk.trusted/structured-callback-scope", "buk.trusted/structured-child-start"]}
         }
       }],
       "projectionConsequences": "Projects semantic callable, crossing, and structured-lifetime facts plus target ABI identity; private handles, context addresses, and control fields remain absent.",

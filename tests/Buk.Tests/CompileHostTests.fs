@@ -443,6 +443,36 @@ type CompileHostTests() =
 
         Assert.Equal(None, host.Exited TimeSpan.Zero)
 
+    // BORROW-CORE-001 T2.6: the relation budget's capacity outcome through the host equals
+    // one-shot: exit 4, located at the function.
+    [<Theory; InlineData("relation-retained-facts"); InlineData("relation-work"); Trait("Category", "BorrowCore")>]
+    member _.``the host reports a function past the relation budget as one-shot does``(limit: string) =
+        let root = Helpers.testArtifactRoot ("host-relation-budget-" + limit)
+        let variables = HostClient.environment root
+        use host = HostClient.host root [] variables
+
+        let directory =
+            package
+                root
+                "budget"
+                (match limit with
+                 | "relation-work" -> RelationSolve.liveSpansProgram RelationSolve.workBudgetSpans
+                 | _ -> RelationSolve.overBudgetProgram RelationSolve.overBudgetStatements)
+
+        let outcome =
+            HostClient.assertParity
+                host
+                "relation budget"
+                [ "build"; "buk.toml"; "--out"; "out" ]
+                directory
+                variables
+                (Some(Path.Combine(directory, "out")))
+
+        Assert.Equal(Some 4, outcome.Exit)
+        Assert.Contains($"{limit} limit ", outcome.Stderr)
+        Assert.Contains("exceeded at borrow-relations in function ", outcome.Stderr)
+        Assert.Equal(None, host.Exited TimeSpan.Zero)
+
     [<Fact; Trait("Category", "Native"); Trait("Category", "Dogfood")>]
     member _.``the host equals one-shot for bsum, Rift and Weave``() =
         let repository = Helpers.repositoryRoot AppContext.BaseDirectory

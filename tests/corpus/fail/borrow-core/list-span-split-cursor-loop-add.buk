@@ -1,0 +1,17 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 15:71
+// TM-35 unsafe twin: growing the List inside the cursor loop while the cursor views it stays SEM202.
+module Main;
+import Std.Kernel.{Rejected};
+export func Main(in storage: Allocator): i32
+{
+    var list = List[i32].Create(3) catch { _ => trap, };
+    list.AddReserved(42);
+    list.AddReserved(1);
+    list.AddReserved(2);
+    var n = 0;
+    var cur = list.AsMutableSpan();
+    while n < 2 { let (h, t) = cur.SplitAtMut(1); cur = t; n = n + 1; list.Add(7) catch { _ => trap, }; }
+    return 42;
+}

@@ -28,7 +28,7 @@ type RuntimeScopeTests() =
         with
         // BORROW-FIX-G1C2: suspending Runtime Scope.Spawn work is a located SEM231 at the spawn (it was
         // the internal HIR058 before).
-        | Error(Buk.Compiler.UserDiagnostics diagnostics) ->
+        | Error(Helpers.Diagnosed diagnostics) ->
             Assert.Contains(
                 diagnostics,
                 fun diagnostic -> diagnostic.Id = "SEM231" && diagnostic.Message.Contains "Runtime Scope.Spawn"
@@ -46,8 +46,7 @@ type RuntimeScopeTests() =
             $"module Main; import Std.Thread.{{Spawn}}; @no_send struct Seed {{ Value: i32; }} export func Main(in storage: Allocator): i32 {{ {setup} return match Spawn(|| {{ {body} }}, in: storage) {{ .Started(thread) => match thread.Join() {{ .Completed(value) => 42, _ => 0, }}, .NotStarted(failure) => Discard(take failure.Work), }}; }} func Discard[T,E](must_drop func take work(): T fails E): i32 {{ use rejected = take work; return 0; }}"
 
         match RuntimeSupport.buildThread "thread-block-crossing" source with
-        | Error(Buk.Compiler.UserDiagnostics diagnostics) ->
-            Assert.Contains(diagnostics, fun value -> value.Id = diagnosticId)
+        | Error(Helpers.Diagnosed diagnostics) -> Assert.Contains(diagnostics, fun value -> value.Id = diagnosticId)
         | result -> failwithf "expected %s, got %A" diagnosticId result
 
     [<Theory;
@@ -67,6 +66,6 @@ type RuntimeScopeTests() =
             $"module Main; import Std.Thread.{{Spawn}}; export func Main(in storage: Allocator): i32 {{ return match Spawn(|| {{ {body} }}, in: storage) {{ .Started(thread) => match thread.Join() {{ .Completed(value) => 42, _ => 0, }}, .NotStarted(failure) => Discard(take failure.Work), }}; }} func Discard[T,E](must_drop func take work(): T fails E): i32 {{ use rejected = take work; return 0; }}"
 
         match RuntimeSupport.buildThread "thread-block-result-rejection" source with
-        | Error(Buk.Compiler.UserDiagnostics diagnostics) ->
+        | Error(Helpers.Diagnosed diagnostics) ->
             Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = diagnosticId)
         | result -> failwithf "expected %s, got %A" diagnosticId result

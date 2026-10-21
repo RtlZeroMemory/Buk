@@ -1,0 +1,10 @@
+cases 3182 3182
+count-or-position: 4
+text:message: 6
+text:message+notes+related: 439
+text:notes: 416
+text:notes+related: 31
+COUNT-OR-POSITION tests/borrow-matrix/audit/b7/ms01b-two-overlapping-exclusive-slices.buk
+COUNT-OR-POSITION tests/borrow-matrix/audit/b8/ms04-exclusive-slice-and-split.buk
+COUNT-OR-POSITION tests/borrow-matrix/audit/b8/ms05-exclusive-slice-in-helper.buk
+COUNT-OR-POSITION tests/borrow-matrix/g9/rr02b-is-binding-twice-var-holder.buk

@@ -635,7 +635,7 @@ type ExpressionInferenceTests() =
         let root = Helpers.tempKernelSourcePackage ("module Main; " + body)
 
         match Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out")) with
-        | Error(UserDiagnostics diagnostics) ->
+        | Error(Helpers.Diagnosed diagnostics) ->
             let problem = diagnostics |> List.exactlyOne
             Assert.Equal(id, problem.Id)
             Assert.Contains(named, problem.Message)

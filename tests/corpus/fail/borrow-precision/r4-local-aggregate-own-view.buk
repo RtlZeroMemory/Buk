@@ -1,0 +1,10 @@
+// deps: Std.Kernel, Std.Memory
+// corpus: fail
+// expect-error: SEM351 @ 9:173
+// R4n unsafe twin: the moved local is an aggregate holding a view of Wrap's own array.
+module Main;
+struct Pair[T] { A: Span[T]; L: List[T]; }
+func Head(s: Span[u32]): u32 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func P(take l: List[u32], a: Span[u32]): Pair[u32] { return Pair[u32] { A: a, L: take l }; }
+func Wrap(in storage: Allocator): Pair[u32] { let own: [u32; 1] = [1]; var l = List[u32].Create(4) catch { _ => panic, }; let q = Pair[u32] { A: own.AsSpan(), L: take l }; return q; }
+export func Main(in storage: Allocator): i32 { let p = Wrap(); return i32.Truncate(Head(p.L.AsSpan()) + Head(p.A)); }

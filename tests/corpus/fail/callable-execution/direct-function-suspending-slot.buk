@@ -1,0 +1,28 @@
+// TV-14 converse for a function value: a Direct named function in a `suspends always` slot is SEM229.
+// corpus: fail
+// deps: Std.Kernel, Std.Runtime
+// expect-error: SEM229 @ 21:23
+module Main;
+import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost};
+
+func Config(): RuntimeConfig { return RuntimeConfig.Create(1, 8, 8, 4096) catch { _ => trap, }; }
+
+func Later[C](runtime: Runtime[C], n: i32): i32 { await runtime.Yield(); return n; }
+
+func Call(get: func(): i32 suspends always): i32
+{
+    let marker = await get();
+    return 42 + marker;
+}
+
+func Zero(): i32 { return 0; }
+func Serve[C](runtime: Runtime[C]): i32
+{
+    return await Call(Zero);
+}
+
+export func Main(in storage: Allocator): i32
+{
+    let config = Config();
+    return RuntimeHost.Run(config, |runtime| await Serve(runtime), in: storage) catch { _ => 0, };
+}

@@ -365,8 +365,11 @@ module internal BorrowTokenReach =
 
     /// The first use in the function's point order (decision DS1) that needs write authority
     /// from a downgraded token: its location, the local it reads and the shared access it was
-    /// reached through.
+    /// reached through. `definitionsAt location local` gives the values stored in `local` on
+    /// every path into the use at `location`, or None when a path holds an unknown value
+    /// (MirStoreRecovery's reaching definitions, BORROW-PRECISION-SURVIVORS-001).
     let firstSharedWrite
+        (definitionsAt: BlockId * int -> LocalId -> MirValue list option)
         (order: MirPointOrder)
         (typeDefinitions: Map<TypeId, MirTypeDefinition>)
         isCopy
@@ -392,8 +395,8 @@ module internal BorrowTokenReach =
             |> BorrowPlaces.argumentPlace typeDefinitions blocks (fun _ -> None) []
             |> Option.map _.Root
 
-        let shared (value: MirValue) =
-            match TokenReach.reach view facts value with
+        let shared location (value: MirValue) =
+            match TokenReach.reachAt view facts (definitionsAt location) value with
             | TokenReach.Shared source -> Some(sourceLocal value, source)
             | TokenReach.Direct -> None
 
@@ -410,16 +413,16 @@ module internal BorrowTokenReach =
         let escaping = located TokenReach.escape
         let handingOff = located TokenReach.handOff
 
-        let decide use' =
+        let decide location use' =
             match use' with
-            | TokenUse.Write value -> shared value
+            | TokenUse.Write value -> shared location value
             | TokenUse.Escape value -> escaping value
             | TokenUse.Fail value -> handingOff value
 
-        let valueUse roots =
+        let valueUse location roots =
             roots
             |> List.collect BorrowPlaces.values
-            |> List.tryPick (writeUse typeDefinitions isCopy >> List.tryPick decide)
+            |> List.tryPick (writeUse typeDefinitions isCopy >> List.tryPick (decide location))
 
         let localTypes = localTypes function'
 
@@ -451,10 +454,11 @@ module internal BorrowTokenReach =
         // A field store through a MutView writes its referent, whether a parameter or a
         // declared local holds the MutView. A field store into a Change parameter's own
         // storage of a token the caller still owns duplicates it there (F-B).
-        let storeUse instruction =
+        let storeUse location instruction =
             match instruction with
             | MirStoreField(local, _, _) when Map.tryFind local localTypes |> Option.exists (mutView typeDefinitions) ->
                 shared
+                    location
                     { Kind = MirLoadLocal local
                       Type = localTypes[local] }
             | MirStoreField(local, path, value) when not (isCopy value.Type) && not (overwritesSource local path value) ->
@@ -464,7 +468,7 @@ module internal BorrowTokenReach =
 
         // A checked exclusive operation is a terminator; it uses its operand as the
         // operation's value would.
-        let terminatorUse terminator =
+        let terminatorUse location terminator =
             match terminator with
             | Some(MirCheckedBinary(left, operation, right, resultType, _, _))
             | Some(MirCheckedBinaryFailure(left, operation, right, resultType, _, _, _, _, _, _, _)) ->
@@ -473,7 +477,7 @@ module internal BorrowTokenReach =
                     isCopy
                     { Kind = MirBinary(left, operation, right)
                       Type = resultType }
-                |> List.tryPick decide
+                |> List.tryPick (decide location)
             | Some(MirReturn value) when not (isCopy value.Type) -> escaping value
             | Some(MirFail value) when not (isCopy value.Type) -> handingOff value
             | _ -> None
@@ -485,13 +489,17 @@ module internal BorrowTokenReach =
                 block.Instructions
                 |> List.indexed
                 |> List.tryPick (fun (index, instruction) ->
-                    storeUse instruction
-                    |> Option.orElseWith (fun () -> valueUse (MirInstruction.values instruction))
-                    |> Option.map (fun (local, source) -> (block.Id, index), local, source))
+                    let location = block.Id, index
+
+                    storeUse location instruction
+                    |> Option.orElseWith (fun () -> valueUse location (MirInstruction.values instruction))
+                    |> Option.map (fun (local, source) -> location, local, source))
                 |> Option.orElseWith (fun () ->
-                    terminatorUse block.Terminator
-                    |> Option.orElseWith (fun () -> valueUse (MirTerminator.blockValues block.Terminator))
-                    |> Option.map (fun (local, source) -> (block.Id, block.Instructions.Length), local, source)))
+                    let location = block.Id, block.Instructions.Length
+
+                    terminatorUse location block.Terminator
+                    |> Option.orElseWith (fun () -> valueUse location (MirTerminator.blockValues block.Terminator))
+                    |> Option.map (fun (local, source) -> location, local, source)))
         with
         | [] -> None
         | uses ->

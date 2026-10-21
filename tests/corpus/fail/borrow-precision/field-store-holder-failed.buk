@@ -1,0 +1,15 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM351 @ 13:5
+// FIELD-STORE-LOAN-001 escape twin: such a holder is the failure value (SEM351).
+module Main;
+struct Holder { S: Span[u8]; }
+func F(): i32 fails Holder
+{
+    let a: [u8; 2] = [42; 2];
+    let b: [u8; 1] = [7; 1];
+    var h = Holder { S: b.AsSpan() };
+    h.S = a.AsSpan();
+    fail h;
+}
+export func Main(): i32 { return F() catch { h => i32.Truncate(h.S.Count()), }; }

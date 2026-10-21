@@ -1,0 +1,7 @@
+cases base 3193 cand 3182 common 3182
+VERDICT MOVES 2
+  ('tests/borrow-matrix/g1b/fx02-n-parent-local-change.buk', 'tool-error', None, [], 'tool-error', 'accepted', 42, [], 'ok')
+  ('tests/borrow-matrix/g1b/runtime-v-body-look-write-after-spawn.buk', 'tool-error', None, [], 'tool-error', 'accepted', 42, [], 'ok')
+TEXT/POSITION ONLY 0 Counter()
+OTHER 0 []
+only base ['tests/borrow-matrix/total-verify/c33-wt-look-valid.buk', 'tests/borrow-matrix/total-verify/c33-wt9-valid.buk', 'tests/borrow-matrix/total-verify/tv10-v6b-valid.buk', 'tests/borrow-matrix/total-verify/tv11-n1b-sf-generic-step-export', 'tests/borrow-matrix/total-verify/tv11-sf-iterator-generic-count', 'tests/borrow-matrix/total-verify/tv11-sf-iterator-generic-step', 'tests/borrow-matrix/total-verify/tv12-sf-cleanup-owner-holds-shared', 'tests/borrow-matrix/total-verify/tv12b-sf-returned-committed-take', 'tests/borrow-matrix/total-verify/tv19-sf-generic-change-receiver-unused-binding', 'tests/borrow-matrix/total-verify/tv4-sf-default-live-after-write'] only cand []

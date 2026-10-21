@@ -70,7 +70,9 @@ MutableSpan[T] and similar values are MoveOnly write tokens. Passing a directly
 held token by Look lends exclusive referent authority, while Change can also
 replace its descriptor; assignment moves the token. Look access through a
 containing value yields a shared downgrade that cannot write, even after
-forwarding; a value that stores such a downgrade, or a copy of a token stored
+forwarding. A write through a reassigned local reads the values that reach the write: a
+directly held token stored there keeps its authority for the uses it reaches, and a path that
+may hold the downgrade keeps the write rejected. A value that stores such a downgrade, or a copy of a token stored
 out of a Change parameter, cannot leave the function as a
 result, a failure value or a Take or Change argument. Overlapping backing determines conflicts across aliases; proven
 disjoint subviews may write independently. A returned subview keeps the loan of
@@ -90,14 +92,36 @@ paths:
 - `SharedBorrow(place, finite sources)`;
 - `ExclusiveBorrow(place, finite sources)`;
 - `BackedBy(place, finite sources)`;
-- `PriorBackedBy(place, Change input)`, spelled `prior_backed_by(result, slot)`
-  (decision FN2);
+- `PriorBackedBy(place, write-token input)`, spelled `prior_backed_by(result, slot)`,
+  where `slot` is a Change input or a directly held Look write token (decision FN2);
 - `InvalidatedBy(place, boundary event)`;
 - `RetainedUntil(place, owner or operation)`;
 - `GenerationBound(place, binder or owner)`;
 - `NoSuspendWhileLive(place)`;
 - `CrossingRequirement(place, fact)`;
-- `Disjoint(place, place)`.
+- `Disjoint(place, place)`;
+- `FailureRelation(relation)` (decision FR1): one `Owned`, `SharedBorrow`,
+  `ExclusiveBorrow` or `BackedBy` fact of the typed failure payload, the function's
+  second exit value. Its place is rooted at the payload; a stated contract spells the
+  whole payload `failure` beside `result` (`[borrows(failure, s)]`,
+  `[backed_by(failure, storage)]`). A body-bearing function's failure facts are inferred
+  at its fail exits as its result facts are at its returns, and stated failure facts are a
+  ceiling over every fail exit (a `fail` or a propagating `try`), as stated result facts are
+  over every return, an empty stated failure set being the owned-payload ceiling (decision FAIL-EXIT1): a payload reaching a source or backing they do not list is SEM358 at
+  that exit, so a borrowed payload states its backing too
+  (`[borrows(failure, s), backed_by(failure, s)]`). Whatever the contract states, a payload
+  that points into the function's own frame or temporary regions is also rejected at every
+  fail exit, as a result is at every return (decision FAIL-EXIT1). A body with no return exit (every path
+  fails, traps or diverges) publishes the conservative signature reading of its result
+  (the ceiling), which holds vacuously: an empty contract would read as an undescribed
+  result that a caller would have to trust from a `.bki`, while the ceiling is the most
+  conservative contract, so a forged copy weakens nothing (decision NORETURN-CEIL1). A generic application completes
+  its failure facts as its result facts, by the conservative reading of the substituted
+  payload type for every path its template leaves undescribed. A boundary without failure facts
+  has an owned payload, so every earlier contract keeps its meaning; a caller reads the
+  facts only for an invoke's failure value, which then carries the argument loans they
+  state. Only a function or interface method that fails states one; a callable type states
+  none (a closure failing with a borrow stays rejected, IE-40).
 
 An explicit allocator destination is also a backing source: a returned owned
 descriptor may depend on that allocator's storage even though the descriptor
@@ -108,7 +132,9 @@ preserving every distinct backing origin. Internal initializer field names do
 not become public collection members.
 
 `PriorBackedBy(result, slot)` (decision FN2) says the result is the payload the
-Change input `slot`, a directly held write token, held at entry: the result
+input `slot` held at entry, where `slot` is a Change input or a directly held Look
+write token (a Look write token lends exclusive authority over its referent,
+[ownership](ownership.md)): the result
 carries what that payload carried and borrows nothing of the token place, so a
 caller may write through the token while the result lives. It is inferred only
 for the moved-out payload of a `Replace` whose token provably still names its
@@ -248,9 +274,11 @@ such a contract is backed by every argument that can hold allocation backing
 (an allocation-backed value or a callable, the callable's environment included),
 whether the contract describes the result or not. A described result fact
 (`.SharedFrom(a)`, an owned result) never makes that backing exact. A
-declaration's stated contract is read as exact by its direct callers, so it
-must state every Take transfer and backing of an allocation-backed result
-(SEM358).
+declaration's stated contract that states a result fact other than an owned
+result is read as exact by its direct callers, so it must state every Take
+transfer and backing of an allocation-backed result (SEM358). A contract that
+states no such result fact leaves the result to the caller default, like a
+missing one.
 
 A callable type's contract is an upper bound (FN3 stage 2, class A): a value
 coerced to a callable type may borrow on fewer result paths, or on narrower
@@ -298,15 +326,20 @@ lives, and a conflicting write or move in that time is SEM202.
 
 - **Form.** A retention names whole inputs. Its target is a Change input
   (the receiver or a parameter); its sources are Take inputs and Look inputs
-  that are not write tokens. A Change source, a write-token source, a Look or
-  Take target and a path target are rejected at the declaration (SEM201). A
-  value moved between two Change inputs is not retention and stays an escape
-  in the callee. Allocation backing is such a dependency: a value that carries
-  a Change input's allocation backing (a `Shared` claim retained from it,
-  although it lends nothing of it, or an owner moved out of it) is derived from
-  that input, so storing it into another Change input is that escape (SEM351;
-  C33, SCRATCH-CLAIM-CONTAINER-ESCAPE-001; decision CB1 proposes admitting it
-  as retention).
+  that are not write tokens, and other Change inputs that are not write tokens
+  for their allocation backing only (decision CRS1). A write-token source, the
+  target itself as its source, a Look or Take target and a path target are
+  rejected at the declaration (SEM201) and at import (BKI223). Allocation
+  backing is a dependency: a value that carries a Change input's allocation
+  backing (a `Shared` claim retained from it, although it lends nothing of it,
+  or an owner moved out of it) is derived from that input, so storing it into
+  another Change input is a retention of that input, inferred for a
+  body-bearing contract and stated as `backed_by(target, source)`; the caller's
+  container then carries the backing loans the source argument carries (a
+  scratch region's included, so a container that leaves the region is SEM351
+  there). A Change input's storage, views and captures are never retained: a
+  loan of them moved into another Change input stays an escape in the callee
+  (SEM351; C33, SCRATCH-CLAIM-CONTAINER-ESCAPE-001).
 - **It lends nothing.** Retention does not describe a borrowed result path, so
   it never creates a loan by itself; it moves the retained input's existing
   dependencies onto the container.
@@ -386,6 +419,25 @@ Use(change right); // accepted through authenticated Disjoint(left, right)
 
 Partition IDs, range-analysis state, and proof traces are local compiler facts;
 only stable `Disjoint` conclusions cross package boundaries.
+
+A published `Disjoint` conclusion is producer-trusted (FN7). The producer must
+prove it when the library is built: a declared `disjoint(result.Left,
+result.Right)` that is not produced by distinct exclusive loans is MIR061
+(`BorrowExports.disjointAuthenticated`), pinned by `DisjointTrustBoundaryTests`
+"Disjoint negative: an overlapping-result producer is refused when the library
+is built". A source-free consumer then relies on the published fact without the
+library's source: "Disjoint positive: a source-deleted SplitBoth library is
+accepted source-free and runs" (42 natively and in a
+`poison-quarantine-v1` build, and the consumer that reads the holder while the
+split views live stays SEM202). A well-formed change of a published conclusion
+of a native-only body under the trusted signer is not detectable by the
+consumer; that is the producer-trust boundary, not a consumer check: a party
+holding the producer signing key can ship arbitrary native code, and borrow
+contracts are as trusted as that code. The consumer still refuses a `Disjoint`
+place that is not one of the function's own exclusive result paths (BKI255), and
+a generic template's published contract weaker than the facts its shipped
+executable capsule produces (BKI253); `TrustBoundaryTests` pins both under the
+trusted signer.
 
 ## Discriminant-sensitive places and strong updates
 

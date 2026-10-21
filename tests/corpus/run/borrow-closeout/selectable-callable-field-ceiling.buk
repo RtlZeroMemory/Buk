@@ -1,0 +1,11 @@
+// CLOSEOUT-A (C20 MIR051, BP-R177): the field-carried callable's producer publishes a `suspends` ceiling over a
+// Direct body; the program runs.
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+module Main;
+type Work = func take(): i32 suspends;
+struct Holder { Work: Work; }
+func Run(take holder: Holder): i32 { let work = holder.Work; return await work(); }
+func Answer(): i32 suspends { return 42; }
+export func Main(): i32 { let h = Holder { Work: Answer }; return await Run(take h); }

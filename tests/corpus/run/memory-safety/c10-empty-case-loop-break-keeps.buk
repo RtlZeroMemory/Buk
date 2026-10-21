@@ -1,0 +1,24 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// EMPTY-CASE-EVIDENCE-001: a `loop` whose only exit is a `break` that touches no part of `self` keeps
+// the outer `is .None` fact there, so the update after the loop is proven.
+module Main;
+struct Bag[T] {
+    Item: Option[T];
+    func F(change self, take t: T, n: i32): i32
+    {
+        var i = 0;
+        if self.Item is .None
+        {
+            loop { i = i + 1; if i > n { break; } }
+            self.Item = .Some(take t);
+            return 1;
+        }
+        Drop[T](take t);
+        return 0;
+    }
+}
+func Drop[T](take t: T) { return; }
+func Touch[T](change b: Bag[T]) { return; }
+export func Main(): i32 { var b = Bag[i32] { Item: .None }; return b.F(1, 3) + 41; }

@@ -1758,6 +1758,19 @@ module internal TypeDefinitions =
             |> Seq.tryFind (fun array -> array.TypeId = typeId)
             |> Option.map (fun array -> OwnershipObligations.fixedArrayCopyShape array.Length array.ElementTypeId)
 
+    /// The write-authority shape of a type (OwnershipObligations.carriesWriteAuthority).
+    let writeAuthorityShape
+        (definitionsById: Map<TypeId, SemanticTypeDefinition>)
+        (fixedArrays: seq<SemanticFixedArray>)
+        typeId
+        =
+        match Map.tryFind typeId definitionsById with
+        | Some definition -> Some(OwnershipObligations.semanticWriteAuthorityShape definition)
+        | None ->
+            fixedArrays
+            |> Seq.tryFind (fun array -> array.TypeId = typeId)
+            |> Option.map (fun array -> OwnershipObligations.WriteAuthorityMembers [ array.ElementTypeId ])
+
     // Called after the driver's definition demand. Read live application/array
     // facts in the original order; no whole-graph snapshot or completion here.
     let completedChildren

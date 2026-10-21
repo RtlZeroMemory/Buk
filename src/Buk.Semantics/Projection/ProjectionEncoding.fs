@@ -69,9 +69,7 @@ module internal ProjectionCodec =
         | :? FormatException -> Error(Malformed "BKI103 invalid base64 string")
         | :? DecoderFallbackException -> Error(Malformed "BKI104 invalid UTF-8")
 
-    let decodeRows (bytes: byte array) =
-        let value = utf8.GetString bytes
-
+    let private splitRows (value: string) =
         if value = "\n" then
             Ok []
         elif not (value.EndsWith('\n')) || value.Contains('\r') || value.Length = 0 then
@@ -85,6 +83,17 @@ module internal ProjectionCodec =
                 Error(Malformed "BKI139 oversized or empty row set")
             else
                 Ok rows
+
+    // Every row-based section is read here, during verify and lazy loads alike, outside the
+    // archive reader's own handler: invalid UTF-8 is a located BKI104, never an exception.
+    let decodeRows (bytes: byte array) =
+        let decoded =
+            try
+                Ok(utf8.GetString bytes)
+            with :? DecoderFallbackException ->
+                Error(Malformed "BKI104 invalid UTF-8")
+
+        decoded |> Result.bind splitRows
 
     let hashText (value: string) =
         ContentHash.ofBytes (utf8.GetBytes value)
@@ -289,7 +298,7 @@ module internal ProjectionCodec =
                 | 'l' -> Ok(Release place)
                 | _ -> Error(Malformed "BKI109 invalid boundary event"))
 
-    let parseRelationAtom (line: string) =
+    let private parsePlainRelationAtom (line: string) =
         let sources (value: string) =
             splitDelimited ',' maxRows "BKI140 relation source count exceeds limit" value
             |> Result.bind (
@@ -343,6 +352,15 @@ module internal ProjectionCodec =
                     | "stable" -> Ok(CrossingRequirement(place, StableAddressRequired))
                     | _ -> Error(Malformed "BKI110 invalid crossing fact"))
             | _ -> Error(Malformed "BKI111 invalid relation atom"))
+
+    // Decision FR1: `failure:<atom>` wraps one result-shaped atom of the failure payload;
+    // RelationDescriptor.create refuses a nested failure or an inner kind it does not admit.
+    let parseRelationAtom (line: string) =
+        if line.StartsWith("failure:", StringComparison.Ordinal) then
+            parsePlainRelationAtom (line.Substring "failure:".Length)
+            |> Result.map FailureRelation
+        else
+            parsePlainRelationAtom line
 
     let encodeCompilerPrimitive =
         function
@@ -415,6 +433,7 @@ module internal ProjectionCodec =
         | EnvironmentDischargedContract key -> "e:" + StableKey.value key
         | CommittedContract key -> "c:" + StableKey.value key
         | InvokedContract key -> "i:" + StableKey.value key
+        | ReclaimedContract key -> "k:" + StableKey.value key
 
     /// The canonical order of take-failure dispositions (decision ID1b): parameters by index and
     /// each parameter's dispositions by their stable-key spelling, never by a dense semantic ID.
@@ -427,6 +446,18 @@ module internal ProjectionCodec =
             dispositions
             |> List.sortWith (fun left right ->
                 String.CompareOrdinal(encodeTakeFailureDisposition left, encodeTakeFailureDisposition right)))
+
+    /// Whether take-failure rows are in their one canonical form (canonicalTakeFailures): each
+    /// parameter once, each parameter's dispositions distinct and in canonical order. The index
+    /// and capsule verifiers check this form, never a structural sort of the contract cases,
+    /// which orders a Returned before a Committed disposition the other way (TV-12b).
+    let isCanonicalTakeFailures (rows: (int * TakeFailureDispositionContract list) list) =
+        let indexes = rows |> List.map fst
+
+        indexes = List.distinct indexes
+        && (rows
+            |> List.forall (fun (_, dispositions) -> dispositions = List.distinct dispositions))
+        && rows = canonicalTakeFailures rows
 
     /// Decoded take-failure rows in canonical parameter order: indexes increasing, each at most
     /// once (canonicalTakeFailures, decision ID1b); any other order is refused (BKI154).
@@ -1306,6 +1337,7 @@ module internal ProjectionCodec =
                                         | 'e' -> Ok(EnvironmentDischargedContract key)
                                         | 'c' -> Ok(CommittedContract key)
                                         | 'i' -> Ok(InvokedContract key)
+                                        | 'k' -> Ok(ReclaimedContract key)
                                         | _ -> invalid ())
                                 | _ -> invalid ())
                             >> collect
@@ -2613,6 +2645,7 @@ module internal ProjectionCodec =
                                         | 'e' -> Ok(EnvironmentDischargedContract key)
                                         | 'c' -> Ok(CommittedContract key)
                                         | 'i' -> Ok(InvokedContract key)
+                                        | 'k' -> Ok(ReclaimedContract key)
                                         | _ -> Error(Malformed "BKI154 invalid take-failure disposition"))
                                 | _ -> Error(Malformed "BKI154 invalid take-failure disposition"))
                             >> collect

@@ -1,0 +1,18 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM202
+// The negative control of the source-free parity oracle (BORROW-QUALIFY-001 T5.1): the result of
+// Pick is borrowed from x, so changing x while it is live is rejected. BorrowParityTests builds the
+// source-free side from lib.source-free.buk, which drops that relation, and the oracle must report
+// the divergence as source-free-accepts.
+module Main;
+import Lib.{Pick};
+func Bump(change a: [u8; 4]): u8 { a[0] = 7; return 0; }
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 0, .Some(x) => x, }; }
+export func Main(): i32
+{
+    var x: [u8; 4] = [42; 4];
+    var y: [u8; 4] = [42; 4];
+    let r = Pick(x.AsSpan(), y.AsSpan());
+    let n = Bump(change x);
+    return i32.From(ReadS(r)) + i32.From(n);
+}

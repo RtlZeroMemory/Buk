@@ -1,0 +1,203 @@
+# BORROW-PRECISION-001 member PLACES: completion matrix and record
+
+Member specs: [FIELD-STORE-LOAN-001](../../../slices/FIELD-STORE-LOAN-001.md), then
+[BORROW-PRECISION-SURVIVORS-001](../../../slices/BORROW-PRECISION-SURVIVORS-001.md).
+Base `ffe430cce`. Verdict moves are reported against that base (BP-R38). Design note:
+[places-design.md](places-design.md). Census update: [places-census.py](places-census.py)
+(BP-R77). Rulings: BP-R96 (ie40 to RESIDUALS), BP-R110 (S2 and S3 killed; holder-live text), BP-R115 (the BP-R53 x-field pair).
+
+| Id | Item | Disposition | Evidence |
+| --- | --- | --- | --- |
+| F1 | Field-store loans: a view stored into a local holder's field keeps its loans on the field place; the `rejectEscapingStores` local-holder arm rejects only stores through a parameter's write token | done | `BorrowForwarding.rejectEscapingStores`; see "F1 mechanism" |
+| F2 | `g4b2b4-field-store-product-valid` -> `run/borrow-precision/`, exit 42 | done | native 42, oracle 42 |
+| F3 | `g4b2b4-field-store-token-valid` -> run, exit 42 | done | native 42, oracle 42 |
+| F4 | `carrier-change-rearranges-field` -> run, exit 42 | done | native 42, oracle 42 |
+| F5 | `box-take-assign-field-valid` -> run, exit 42 | done | native 42, oracle 42 |
+| F6 | `field-carrier-source-still-live` -> SEM202 @ 14:5 (`a[0] = 7`) | done | corpus pin |
+| F7 | `carrier-change-rearranges-field-live` -> SEM202 @ 17:5 | done | corpus pin |
+| F8 | census probes rr19a, rr19b -> exit 42 | done | native and oracle 42; corpus pins `run/borrow-precision/field-store-view-{local-var,fresh}` |
+| F9 | matrix rows `box-take/assign-field-valid`, `g4b2b4/field-store-{product,token}-valid` | done | known-failure marks removed (accept 42); `g1c/ie40-*` moved to RESIDUALS (BP-R96) |
+| F10 | negatives: `fail/box-take/assign-field-write` SEM202 @ 16:5 (C14); `g4b2b4-field-store-product-holder-live` SEM202 @ 9:212 (see "Deviations"); `g4b2b4-field-store-token-holder-live` SEM117 unchanged | done | corpus pins; matrix `box-take/assign-field-write` expects SEM202 |
+| F11 | holder-escape cases stay SEM351 | done | 8 new SEM351 pins (returned, Change, Change field, nested field returned, captured, failed, list parameter, through a local held token) |
+| F12 | BP-R115: census rows `integration-observation/BP-R53/x-field-loop-view-SEM351` and `BP-R55/x-field-wrong-diagnostic` (owner moved to PLACES) | done | `bp-r53-x-field-read-first` runs 89 (5 + 42 + 42) natively and under the oracle (base SEM351 @ 23:9); `bp-r53-x-field` is SEM202 @ 20:9 at the reallocating `list.Add(7)` (base SEM351 @ 22:9); the 6-line `h.S = list.AsSpan(); return Head(h.S);` runs 42 (base SEM351); pinned by BorrowBaselineLedgerTests "BP-R22 census probes" |
+| F13 | matrix `evidence/direct-local-field-store` (unsupported, SEM351 on base; census row `qualification-residual/...direct-local-field-store.buk`) is the F1 class | done | accepts 42 natively and in an oracle build; expectation `accept 42`; row adjudicated REPAIR by FIELD-STORE-LOAN-001 with the F1 twins |
+| R1 | Review rev-places-r1 F1 [P2] (BP-R163): HIR086 decided a write through a reassigned local Direct (`Some []`, a vacuous reading) | done | `TokenReach.reachOmitting` leaves each leaf that reads a reassigned local out by name and HIR decides the other leaves (decision TOKEN-REACH-DEFER1; round 3, rev-places-r2 R1: per leaf, so a downgraded sibling match arm stays HIR086, pinned by two new agreement rows); `TokenReach.reachAtUse` treats an empty definition list as no reading; borrow-solver.md firewall and both headers amended; `SharedDowngradeTests` "HIR086 defers reassigned-local writes and MIR decides them" (HIR admits both, MIR SEM202 / admitted), the copy agreement row (HIR086 and SEM202), and "consumer MIR rejects a capsule writing through a downgraded reassigned local" |
+| R2 | Review P3-1: definitions matched to stores by value, not location | carried (REPAIR) | Matching by location needs a store point in `TokenReachStore`, which HIR has no notion of, and a definition-point lookup through `MirBorrow.definitionsAt`; no source program reaches two equal stored values with different retirement evidence into one local (destructuring targets are fresh pattern locals; reviewer found none). Row stays owned by BORROW-PRECISION-SURVIVORS-001, open |
+| R3 | Review P3-2 headers, P3-3 parity wording | done | `TokenReach.fs` names `reachAt`; both headers state the deferral; E4 says verdict and diagnostic parity |
+| S1 | Survivor 1 (rr21): per-definition token reach | done | rr21 exit 7 (derivation below); 4 SEM202 negatives |
+| S2 | Survivor 2: parametric type-mention reading | killed (BP-R110) | NEW-scale; see "Survivor 2" |
+| S3 | Survivor 3: call-result span of an indexed element's field | killed (BP-R110) | REPAIR in lowering; see "Survivor 3" |
+| E1 | every newly accepted program runs natively and under `BUK_RUNTIME_ORACLE=poison-quarantine-v1` | done | see "Evidence" |
+| E2 | focused selections in Production and `BUK_VERIFY=shadow-assert` | done | 2526/2526 each on `ff32bb0e0` (see "Evidence"); ledger reruns after the F13 census update |
+| E3 | corpus and the borrow-matrix sample; verdict moves against `ffe430cce` | done | 5061/5061 under `BUK_VERIFY=shadow-assert` (BP-R142); snapshot diff: 9 moves, 4 new, 2 text-only, all explained (see "Verdict moves") |
+| E4 | job-count parity on the moved cases | done | verdict and diagnostic parity: all 38 moved and new cases give the same exit code and SEM/MIR/HIR diagnostic lines under BUK_JOBS 1, 2 and 8 (`.buk/places/parity.sh`, `.buk/places/parity-out.txt`); artifacts are not compared |
+| E5 | census rows adjudicated; BP-R77 re-pin by script; `BorrowBaselineLedgerTests` | done | `places-census.py ffe430cce` idempotent; ledger tests in both modes (see "Evidence") |
+| E6 | `Slice=architecture`, `check` | done | architecture 192/192; `check` at READY |
+
+## F1 mechanism
+
+`BorrowIssue.collectLoans` already issued a field store's loans on the carrier
+`owner.Root + path`, and `MirStoreRecovery` already treats a field store as a reaching
+definition that an overwrite of the field cuts. Only `BorrowForwarding.rejectEscapingStores`
+sent every field store into a non-parameter local to `rejectUnretainedStore`, which rejected it
+(`storesDirectBorrow` / `storesCarriedLoan`) as an escape. The arm now returns no escaping
+store for a local holder unless the written place goes through a parameter's write token
+(`throughParameterToken`, unchanged). The `writtenParameter` arm (a local that views a
+parameter's storage) is unchanged.
+
+Soundness argument. The loans stay issued on the holder's field place, so the solve keeps
+them live while the field (or a read of the whole holder) is live; a conflicting write while it
+is live is SEM202 (field-carrier-source-still-live, branch, whole copy, loop, MutableSpan read
+pins). A holder that leaves the function carries its loans into the existing checks, as a whole
+local store does: a return (returned-boundary authentication), a Change parameter store
+(whole or field, `rejectEscapingStores` writable arms), a retention (`out.Add(take h)`), a
+capture and a failure value all stay SEM351 (8 pins). A store through a local aggregate's or a
+local's write token into a parameter stays SEM351 (`throughParameterToken`). The three PR69
+unsafe programs stay rejected. The C33/BP-R89-R92 probe sets are rerun on both compilers
+(see "Evidence").
+
+## S1 mechanism
+
+`TokenReach.reachAt` (Buk.Base) reads a use's own `UniqueHolder` locals through the values
+`definitions` gives; the definitions' values use the flow-insensitive facts, and a merge keeps
+the strongest shared source. `BorrowTokenReach.firstSharedWrite` asks it per use location, with
+`MirBorrow` supplying `BorrowRecovery.storesReaching`: Some only when the reaching walk is exact,
+has no mutation, no unknown or entry value, and only whole stores; otherwise the local keeps
+its flow-insensitive fact (a Change pass, a field store, a parameter's entry value). Escapes
+(`TokenReach.escape`, `handOff`, `lentStore`) are unchanged.
+
+The per-definition reading refines the flow-insensitive fact and never coarsens it: it is
+used only when every reaching value is one of the local's recorded `TokenReachBody.Stores`.
+A value the body omits (a Copy store, whose destination is fresh storage) keeps the local's own
+fact. Without that rule the reading took `var b = a` (a Copy array copied from a Look
+parameter) as the parameter's lent token and rejected `run/memory-safety/g9-copy-array-snapshot-projected-change-valid`
+with SEM202 (found by the 17:50 corpus and matrix runs on `5dc39de36`; base runs 7). Fixed in
+`TokenReach.reachAtUse`; pins: that case (7 natively and under the oracle) and
+`run/borrow-precision/token-reach-copy-definition-fresh` (7).
+
+HIR (`HirTokenReach`, which checks only imported generic bodies, HIR086) defers a local stored
+whole more than once to MIR, whose `BorrowTokenReach` runs on every checked instance.
+
+Soundness argument. A write through `cur` at point p needs the token `cur` holds at p. With an
+exact reaching walk, that token is one of the values the reaching whole stores put there, so the
+write is shared exactly when one of those values is; each value's own reach is the
+flow-insensitive over-approximation. Branch joins and loop back edges reach the use through the
+walk (pins `token-reach-write-after-branch-join`, `-loop-back-edge`), and a copy of another
+local's downgraded value stays shared (`token-reach-copy-of-old-definition`).
+
+rr21's value is 7, worked out by hand: `Main` makes `a` and `b` `[42; 4]` and
+`h.Span = a.AsMutableSpan()`. In `F`, `W(cur)` writes 7 into `own[0]`, that is `b[0]`; then
+`cur = h.Span` and `ReadS(cur.AsSpan())` returns `a[0] = 42`. `Main` returns
+`42 - 42 + b[0] = 7`. Had the write not happened, `b[0]` would be 42 and the exit 42.
+BP-R110 item 1, discriminating variants (`.buk/places/rr21v`, candidate, native and oracle
+equal): writing 5 instead of 7 exits 5; returning `r` alone exits 42 (the read sees `a[0]`
+untouched); returning `a[0] + b[0] - 42` exits 7. So 7 is `b[0]` after the write, not a
+corrupted constant: F1's corrupted-42 signature would change `a[0]` or `r`, and both read 42.
+`token-reach-redirected-to-direct` is 7 the same way (`r = a[0] = 42`, `W` writes `b[0] = 7`).
+
+## Survivor 2 (killed, BP-R110)
+
+NEW-scale: symbolic-template inference with type parameters as relation carriers. Narrowing the
+application contract at P3c by type mention breaks P7 for a template that forwards to a coarse
+callee: a callable parameter `f: func(take A, take B): (B, A)` has an EL1 reading that backs
+the whole result by both inputs, so the instance body infers a whole-result relation that the
+narrowed contract does not admit (the FR1 per-case split failed P7 the same way). The JOINS gate
+observation O4 (`fail/borrow-joins/generic-transfer-mixed`, `Id[T](take v: T): T` over a
+visible Pair) is single-parameter, so the type-mention reading does not help it. The rows stay
+programme-owned and open.
+
+BP-R129: the census row `internal/generic-take-identity-view-struct-MIR061` (JOINS g5-shared;
+`BorrowExports.weakensSource` on `Id[T](take v)` over a view struct, a fail-closed internal error,
+no wrong code) belongs to this survivor-2 family, related to O4. It is added by the JOINS branch,
+not this one; it stays programme-owned and open (owner BORROW-PRECISION-SURVIVORS-001, killed as
+NEW-scale under BP-R110), and the integration writer keeps that owner when it merges both rows.
+
+## Survivor 3 (killed, BP-R110)
+
+REPAIR in the lowering of Look arguments. MIR lowers `Items(arr[i].L)` into
+`local4 = MirField(MirInvokeSuccess(checked MirFixedArrayIndex), L)`, an immutable copy, and
+lends `local4` by address (`MirLowering`, the PassByAddress spill branch; the LLVM success slot
+of a checked index holds a loaded element). A relation-only (`placeLoan`) or export-only
+acceptance would return a span into that copy: the FR25 wrong-code trap, so such a fix is
+forbidden. The repair lends the element place (a View-typed checked index read through
+ViewRead), as the in-place `arr[i].L.A.AsSpan()` form does. The row stays programme-owned and
+open.
+
+## Deviations
+
+- `g4b2b4-field-store-product-holder-live` (and its mirror `fail/memory-safety/g4b2b3-field-store-product-holder-live`, matrix `g4b2b3/field-store-product-holder-live`, SEM202 @ 12:212): the spec says it keeps SEM351. It is SEM202 at
+  `W(h.Span)` (9:212) now: the verdict is preserved and the located conflict is the new
+  mechanism's answer (the aggregate stored into `o.In` carries `h.Span`'s loan). Accepted by
+  BP-R110 item 2; pinned in both modes.
+- `tests/borrow-matrix/g4b/s7-product-holder-overwritten-live` (expected SEM351 on base, for parity
+  with its direct twin) is SEM202 at `h.Span = b.AsMutableSpan()` (10:155) while `c`, which
+  reborrows `h.Span`, is live: the same class as the item above (verdict kept, located conflict).
+  Its expectation is SEM202 now.
+
+## Evidence
+
+Probe runner `.buk/places/run.sh` (single module, Std deps from the header, grants from PRJ032;
+native run and `BUK_RUNTIME_ORACLE=poison-quarantine-v1` when accepted).
+
+Newly accepted programs (candidate; all rejected on `ffe430cce`):
+
+| Program | Native | Oracle |
+| --- | --- | --- |
+| run/borrow-precision/g4b2b4-field-store-product-valid | 42 | 42 |
+| run/borrow-precision/g4b2b4-field-store-token-valid | 42 | 42 |
+| run/borrow-precision/carrier-change-rearranges-field | 42 | 42 |
+| run/borrow-precision/box-take-assign-field-valid | 42 | 42 |
+| rr19a, rr19b (and their corpus pins) | 42 | 42 |
+| run/borrow-precision/field-store-overwrite-ends-loan, -sibling-field-live, -loop-read-before-write, -through-local-held-token | 42 | 42 |
+| rr21 / run/borrow-precision/token-reach-per-definition | 7 | 7 |
+| run/borrow-precision/token-reach-redirected-to-direct | 7 | 7 |
+
+| matrix evidence/direct-local-field-store | 42 | 42 |
+
+Oracle columns come from real oracle builds (BP-R139): `run.sh` rebuilds with
+`BUK_RUNTIME_ORACLE=poison-quarantine-v1` in the build client's environment into `out-oracle`,
+and the instrumented executables differ from the plain ones; the matrix snapshot builds with
+`runtimeInstrumentation: poison-quarantine-v1`.
+
+Runs (TRX counted with `trx-summary`):
+
+| Run | Commit | Result | TRX |
+| --- | --- | --- | --- |
+| focused, Production | `ff32bb0e0` | 2526/2526 (BorrowBaselineLedgerTests, corpus borrow-precision, memory-safety, token-reach) | `.buk/test-results/10421310475e44ee915ddf80400c6c4b/k3nig_NULLPTRXDE_2026-10-16_21_48_36_net10.0.trx` |
+| focused, shadow-assert | `ff32bb0e0` | 2526/2526 | `.buk/test-results/94bcd6d4e6ac4dacabc9c481ea73ebaf/k3nig_NULLPTRXDE_2026-10-16_22_19_04_net10.0.trx` |
+| `Slice=architecture` | `ff32bb0e0` | 192/192 | `.buk/test-results/dbe631fa7f97473c93b3d7589d876f05/k3nig_NULLPTRXDE_2026-10-16_22_33_25_net10.0.trx` |
+| corpus + borrow-matrix sample, shadow-assert (BP-R142) | `ff32bb0e0` | 5061/5061 (CorpusTests0-15, BorrowMatrixSampleShard0-3) | `.buk/test-results/7d49f92598cd4b758b81579cf4a35912/k3nig_NULLPTRXDE_2026-10-17_00_31_12_net10.0.trx` |
+| BorrowBaselineLedgerTests, Production (after F13) | F13 commit | 92/92 | `.buk/test-results/e30253d6dbbf45c5ad554eb5827c8ae5/k3nig_NULLPTRXDE_2026-10-17_03_23_47_net10.0.trx` |
+| BorrowBaselineLedgerTests, shadow-assert (after F13) | F13 commit | 92/92 | `.buk/test-results/5985a85842d64637b8faefe7c3894853/k3nig_NULLPTRXDE_2026-10-17_03_56_35_net10.0.trx` |
+| matrix case evidence/direct-local-field-store, shadow-assert (after F13) | F13 commit | ok 1 | `.buk/borrow-matrix/20261016-230207/report.md` |
+| FIX R1-R3 focused, Production (SharedDowngradeTests, ledger, corpus borrow-precision, memory-safety, token-reach) | FIX commit | 2585/2585 | `.buk/test-results/fe2f34bcc60142889cc0c6b66448ba6f/k3nig_NULLPTRXDE_2026-10-17_06_41_45_net10.0.trx` |
+| FIX R1-R3 focused, shadow-assert | FIX commit | 2585/2585 | `.buk/test-results/6dff9b58925c49d087953a16ee41a6c6/k3nig_NULLPTRXDE_2026-10-17_07_02_24_net10.0.trx` |
+| FIX R1-R3 matrix `places/` source-free cases, shadow-assert | FIX commit | ok 4 | `.buk/borrow-matrix/20261017-031926` |
+| FIX round 3 (rev-places-r2 R1) focused, Production | round-3 commit | 2587/2587 | `.buk/test-results/2f054977b7894661a1a5ca66554a9ba4/k3nig_NULLPTRXDE_2026-10-17_11_35_41_net10.0.trx` |
+| FIX round 3 focused, shadow-assert | round-3 commit | 2587/2587 | `.buk/test-results/9e5e72f064e54261827d30c0fa44ecf8/k3nig_NULLPTRXDE_2026-10-17_12_03_47_net10.0.trx` |
+| matrix snapshot, shadow-assert | `ff32bb0e0` | 3186 cases | `.buk/places/snap-cand5/snapshot.json` against `.buk/places/snap-base/snapshot.json` (`ffe430cce`) |
+
+## Verdict moves against `ffe430cce` (BP-R38)
+
+Full `tests/borrow-matrix` snapshot of the candidate compiler (BP-R157), diffed with `.buk/places/snapdiff.py` (`.buk/places/moves5.txt`). The F13 commit after the snapshot changes no compiler input; it only turns `evidence/direct-local-field-store`'s expectation from unsupported into `accept 42`, the verdict the snapshot already observed, and the single-case rerun above confirms it. Classes: base and candidate
+have the same internal-error (2) and wrong-diagnostic (5) sets; the known-failure set loses the
+three F9 marks; no false rejection.
+
+| Case | Base | Candidate | Reason |
+| --- | --- | --- | --- |
+| box-take/assign-field-valid, g4b2b4/field-store-product-valid, g4b2b4/field-store-token-valid | SEM351 (known failure) | accept 42 | F1 (F9) |
+| evidence/direct-local-field-store | SEM351 (unsupported) | accept 42 | F1 (F13) |
+| box-take/assign-field-write | SEM351 | SEM202 | F1: the located conflict (F10) |
+| g4b2b3/field-store-product-holder-live, g4b2b4/field-store-product-holder-live, g4b/s7-product-holder-overwritten-live | SEM351 | SEM202 | verdict kept, located conflict ("Deviations", BP-R110 item 2) |
+| audit/b5/lp03-view-carried-in-struct-across-backedge | SEM351 | SEM202 | verdict kept (expects SEM202 or SEM351): the view carried in a local struct is a field-store loan, conflicting at the back-edge write |
+| places/sf-* (4 new source-free cases) | - | as expected | new |
+
+Text-only: `g4a/rr01e` and `g9/rr01e-element-store-downgraded-token` keep SEM202 at the same
+position and message; the related label "'arr' is declared here" is gone, since the
+per-definition reading attributes the downgraded write token to its definition (`h.Span`), not to
+the array local that holds it.
+
+The FIX for rev-places-r1 changes HIR capsule verification only (HIR086 on imported
+executable-capsule bodies; source HIR never runs it), so no source verdict moves: the focused
+corpus selections and the source-free `places/` matrix cases keep their verdicts, and no heavy
+rerun was needed (coordinator FIX order).

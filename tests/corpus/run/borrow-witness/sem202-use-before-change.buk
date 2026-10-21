@@ -1,0 +1,18 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// BORROW-WITNESS-001 T3.3 (C26): the first repair the SEM202 snapshot case
+// (fail/borrow-fix-g2b1/default-result-change-after.buk) names, executed: end the use of 's'
+// before 'h' is changed. It observes the value before the change (42); the other repair,
+// borrowing again after the change, observes 7 (sem202-reborrow-after-change.buk), so the
+// diagnostic offers no fix.
+module Main;
+interface Lending {
+    func Get(self): Span[i32];
+    func Again(self): Span[i32] { return self.Get(); }
+}
+struct H { A: [i32; 1]; }
+conform H to Lending { func Get(self): Span[i32] { return self.A.AsSpan(); } }
+func Read(s: Span[i32]): i32 { return match s.GetChecked(0) { .Some(p) => p, .None => 99, }; }
+func Bump(change h: H) { h.A[0] = 7; }
+export func Main(): i32 { var h = H { A: [42] }; let s = h.Again(); let v = Read(s); Bump(change h); return v; }

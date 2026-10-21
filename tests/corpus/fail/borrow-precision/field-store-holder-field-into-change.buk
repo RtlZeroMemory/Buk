@@ -1,0 +1,15 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM351 @ 13:5
+// FIELD-STORE-LOAN-001 escape twin: such a holder is stored into a field of a Change parameter (SEM351).
+module Main;
+struct Holder { S: Span[u8]; }
+struct Outer { In: Holder; }
+func Put(change out: Outer)
+{
+    let a: [u8; 2] = [42; 2];
+    var h = Holder { S: out.In.S };
+    h.S = a.AsSpan();
+    out.In = h;
+}
+export func Main(): i32 { let b: [u8; 1] = [7; 1]; var o = Outer { In: Holder { S: b.AsSpan() } }; Put(change o); return i32.Truncate(o.In.S.Count()); }

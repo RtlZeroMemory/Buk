@@ -162,7 +162,8 @@ module internal ProjectionGenericVerify =
                            | DischargedContract key
                            | EnvironmentDischargedContract key
                            | CommittedContract key
-                           | InvokedContract key -> Some key)))
+                           | InvokedContract key
+                           | ReclaimedContract key -> Some key)))
             | InterfaceDeclaration shape ->
                 shape.SelfTypeKey
                 :: (shape.Constraints
@@ -354,7 +355,8 @@ module internal ProjectionGenericVerify =
                             | DischargedContract key
                             | EnvironmentDischargedContract key
                             | CommittedContract key
-                            | InvokedContract key -> Some key)))
+                            | InvokedContract key
+                            | ReclaimedContract key -> Some key)))
                  @ (definition.Body
                     |> nodes
                     |> List.collect (fun node -> node.NodeTypeKey :: node.Keys))))
@@ -1190,7 +1192,7 @@ module internal ProjectionGenericVerify =
             let rows = definition.TakeFailureDispositions
 
             rows |> List.map fst <> takeIndices
-            || rows <> (rows |> List.distinct |> List.sort)
+            || not (ProjectionCodec.isCanonicalTakeFailures rows)
             || (rows
                 |> List.exists (fun (index, dispositions) ->
                     if index < 0 || index >= parameterArray.Length then
@@ -1199,7 +1201,6 @@ module internal ProjectionGenericVerify =
                         let parameter = parameterArray[index]
 
                         dispositions.IsEmpty
-                        || dispositions <> (dispositions |> List.distinct |> List.sort)
                         || (dispositions
                             |> List.exists (
                                 validDispositionCategory

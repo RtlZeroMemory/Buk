@@ -199,6 +199,13 @@ module internal MirFamilyRun =
             Pipeline.lowerWithWork counted builtins hir
             |> Pipeline.instantiateWithWork policy counted)
 
+    /// Lowering plus `explain borrow`'s one producer, the build's SemanticGeneric rejections
+    /// (EXPLAIN-BORROW-QUERY-001), at job width `jobs`: the rejections, work and family counts.
+    let explainWithJobs jobs (queries: QueryExecutor) policy (source: string) =
+        stagesWithJobs jobs queries source (fun counted builtins hir ->
+            Pipeline.lowerWithWork counted builtins hir
+            |> Pipeline.semanticGenericRejectionsWithWork policy counted)
+
     let ready (queries: QueryExecutor) policy chain (source: string) =
         readyWithJobs 1 queries policy chain source
 
@@ -242,11 +249,11 @@ module internal MirFamilyRun =
 
         result, requestWork
 
-    /// One request like `readyWithJobs` whose cancellation token is cancelled by the
+    /// One request running `stages` (as `stagesWithJobs`) whose cancellation token is cancelled by the
     /// first family count of `cancelAt` (a caller-side statistic, so the cancel lands
     /// deterministically at that canonical point of the run): the query outcome (a
     /// cancellation included), the request's work, and every family count.
-    let readyWithJobsCancellingAt cancelAt jobs (queries: QueryExecutor) policy chain (source: string) =
+    let stagesCancellingAt cancelAt jobs (queries: QueryExecutor) (source: string) stages =
         let bound = freshBound source
         let builtins = Helpers.builtins bound.Module.Context
         let hir = Hir.lower bound |> Hir.verify builtins |> Helpers.get
@@ -296,18 +303,21 @@ module internal MirFamilyRun =
             queries.Evaluate(
                 QueryKey.create ("ReadyMirCancelling:test@" + string (Guid.NewGuid())),
                 cancellation.Token,
-                (fun () ->
-                    Pipeline.lowerWithWork counted builtins hir
-                    |> Pipeline.instantiateWithWork policy counted
-                    |> Result.bind (Pipeline.specializeWithWork policy counted)
-                    |> Result.bind (Pipeline.primitiveWithWork policy counted)
-                    |> Result.bind (Pipeline.codegenReadyWithChain chain policy counted)),
+                (fun () -> stages counted builtins hir),
                 (fun _ -> ContentHash.ofString (string (Guid.NewGuid()))),
                 QueryAccounting.Internal,
                 QueryTransience.Scope
             )
 
         result, queries.Statistics().RequestWork, count
+
+    let readyWithJobsCancellingAt cancelAt jobs (queries: QueryExecutor) policy chain (source: string) =
+        stagesCancellingAt cancelAt jobs queries source (fun counted builtins hir ->
+            Pipeline.lowerWithWork counted builtins hir
+            |> Pipeline.instantiateWithWork policy counted
+            |> Result.bind (Pipeline.specializeWithWork policy counted)
+            |> Result.bind (Pipeline.primitiveWithWork policy counted)
+            |> Result.bind (Pipeline.codegenReadyWithChain chain policy counted))
 
     /// The edited program compiled on an executor that first compiled the original (reused), and
     /// on a fresh executor (clean).
@@ -1430,6 +1440,115 @@ entry = \"src/main.buk\"
             | _ -> Assert.Fail $"jobs {jobs} disagrees on rejection"
 
             Assert.Equal<Map<string, int64>>(expectedWork, work)
+
+    [<Theory; Trait("Category", "MirFamily"); Trait("Category", "ExplainBorrow")>]
+    [<InlineData("accepted")>]
+    [<InlineData("two-functions")>]
+    [<InlineData("unreachable-application")>]
+    member _.``explain borrow after a build recomputes no accepted product and equals a fresh explanation``
+        (shape: string)
+        =
+        // EXPLAIN-BORROW-QUERY-001 acceptance 3: `explain borrow`'s producer is the build's own
+        // SemanticGeneric verification. Positive control: a fresh explanation verifies exactly the
+        // functions a fresh build verifies (more than none). On the build's retained executor it
+        // then reuses every accepted Verified(function) product (only rejected, transient ones
+        // recompute, R95) and returns the fresh explanation's rejections with the fresh work, at
+        // every job width. `unreachable-application` is the domain fixture: an accepted interface
+        // default at the generic head's own `Crate[T]` that the build never verifies. A producer
+        // that verified more than the build's set fails the positive control (its fresh count
+        // exceeds the build's) and, for a non-transient product, the computes-equal-transient check.
+        let prelude =
+            "view struct TestView { Value: i32; } struct Cell { Value: i32; } func Borrow(source: Cell): TestView [invalidated_by(result, reset(source))] { return TestView { Value: source.Value }; } func Reset(change source: Cell) [invalidated_by(source, reset(source))] { source.Value = 42; }"
+
+        let conflict =
+            "var cell = Cell { Value: 0 }; let borrowed = Borrow(cell); Reset(change cell); return borrowed.Value;"
+
+        let source =
+            match shape with
+            | "accepted" ->
+                "module Main; func Keep[T](take value: T): T { let kept = value; return kept; } func Leaf(text: StringView): StringView { return text; } func LeafAgain(text: StringView): StringView { return Leaf(text); } func Plain(value: i32): i32 { return value * 2; } export func Main(): i32 { let text = LeafAgain(\"abc\"); _ = text; return Keep(41) + Plain(0) + Keep(1); }"
+            | "two-functions" ->
+                "module Main; "
+                + prelude
+                + " func First(): i32 { "
+                + conflict
+                + " } func Second(): i32 { var other = Cell { Value: 1 }; let held = Borrow(other); Reset(change other); return held.Value; } export func Main(): i32 { return First() + Second(); }"
+            | _ ->
+                "module Main; struct Crate[T] { item: T; } interface G1 { func Get(self): i32 { return 42; } } conform[T] Crate[T] to G1; export func Main(): i32 { let c = Crate[i32] { item: 1 }; return c.Get(); }"
+
+        let accepted = shape <> "two-functions"
+
+        let explain jobs queries =
+            let rejections, work, count =
+                MirFamilyRun.explainWithJobs jobs queries Production source
+
+            sprintf "%A" rejections, work, count
+
+        let freshRejections, freshWork, freshCount =
+            explain 1 (QueryExecutor(retained = true))
+
+        let _, _, buildCount =
+            MirFamilyRun.instantiatedWithJobs 1 (QueryExecutor(retained = true)) Production source
+
+        Assert.True(freshCount "functions-verified" > 0L, "a fresh explanation verified no function")
+        Assert.Equal(buildCount "functions-verified", freshCount "functions-verified")
+
+        if accepted then
+            Assert.Equal("[]", freshRejections)
+        else
+            Assert.NotEqual<string>("[]", freshRejections)
+
+        for jobs in [ 1; 2; 8 ] do
+            let retained = QueryExecutor(retained = true)
+
+            let built, _, _ = MirFamilyRun.instantiatedWithJobs jobs retained Production source
+
+            Assert.Equal(accepted, Result.isOk built)
+            let rejections, work, count = explain jobs retained
+            Assert.Equal(freshRejections, rejections)
+            Assert.Equal<Map<string, int64>>(freshWork, work)
+            Assert.Equal(count "functions-verified-transient", count "functions-verified")
+
+            // Only transient products recompute (R95: rejected ones, and here the interface
+            // default's application, which touches the shared substitution catalog).
+            if shape = "accepted" then
+                Assert.Equal(0L, count "functions-verified")
+            elif accepted then
+                Assert.Equal(1L, count "functions-verified")
+            else
+                Assert.True(count "functions-verified" > 0L, "the rejected products did not recompute")
+
+    [<Fact; Trait("Category", "MirFamily"); Trait("Category", "ExplainBorrow")>]
+    member _.``explain borrow cancelled inside its verification leaves the retained executor exact``() =
+        // EXPLAIN-BORROW-QUERY-001 acceptance 2: the request is cancelled from inside the producer
+        // (at its first Verified(function) compute, a caller-side count, so the cancel lands at that
+        // canonical point). It surfaces Cancelled, and the next explanation on the same retained
+        // executor equals a fresh one: rejections and work.
+        let source =
+            "module Main; view struct TestView { Value: i32; } struct Cell { Value: i32; } func Borrow(source: Cell): TestView [invalidated_by(result, reset(source))] { return TestView { Value: source.Value }; } func Reset(change source: Cell) [invalidated_by(source, reset(source))] { source.Value = 42; } func Plain(value: i32): i32 { return value * 2; } func First(): i32 { var cell = Cell { Value: 0 }; let borrowed = Borrow(cell); Reset(change cell); return borrowed.Value; } export func Main(): i32 { return First() + Plain(1); }"
+
+        let retained = QueryExecutor(retained = true)
+
+        let cancelled, _, cancelledCount =
+            MirFamilyRun.stagesCancellingAt "functions-verified" 1 retained source (fun counted builtins hir ->
+                Pipeline.lowerWithWork counted builtins hir
+                |> Pipeline.semanticGenericRejectionsWithWork Production counted
+                |> fun rejections -> (Ok rejections: Result<MirRejection list, MirRejection>))
+
+        Assert.True(cancelledCount "functions-verified" >= 1L, "the cancel point was never reached")
+
+        match cancelled with
+        | Error Cancelled -> ()
+        | other -> Assert.Fail($"expected the explanation to surface Cancelled, got %A{other}")
+
+        let rejections, work, _ = MirFamilyRun.explainWithJobs 1 retained Production source
+
+        let freshRejections, freshWork, _ =
+            MirFamilyRun.explainWithJobs 1 (QueryExecutor(retained = true)) Production source
+
+        Assert.NotEmpty freshRejections
+        Assert.Equal(sprintf "%A" freshRejections, sprintf "%A" rejections)
+        Assert.Equal<Map<string, int64>>(freshWork, work)
 
     [<Fact; Trait("Category", "MirFamily")>]
     member _.``an edited body reuses retained verification products identically under dispatch``() =

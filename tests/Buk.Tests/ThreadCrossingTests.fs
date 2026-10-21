@@ -27,7 +27,7 @@ type ThreadCrossingTests() =
             $"module Main; import Std.Thread.{{Spawn}}; export func Main(in storage: Allocator): i32 {{ let value = 42; use result = {call}({work}, in: storage); return 0; }}"
 
         match RuntimeSupport.buildThread "thread-explicit-spawn-rejection" source with
-        | Error(Buk.Compiler.UserDiagnostics diagnostics) -> Assert.NotEmpty diagnostics
+        | Error(Helpers.Diagnosed diagnostics) -> Assert.NotEmpty diagnostics
         | Ok _ -> failwith "retained capture or callback result was incorrectly admitted"
         | Error failure -> failwithf "unexpected retained callback failure: %A" failure
 
@@ -46,7 +46,7 @@ type ThreadCrossingTests() =
             $"module Main; import Std.Thread.{{Spawn}}; {attribute} struct Seed {{ Value: i32; }} func Change(change seed: Seed): i32 {{ seed.Value = seed.Value + 1; return seed.Value; }} export func Main(in storage: Allocator): i32 {{ var seed = Seed {{ Value: 42 }}; return match Spawn({capture} || {expression}, in: storage) {{ .Started(thread) => match thread.Join() {{ .Completed(value) => value, _ => 0, }}, .NotStarted(failure) => Discard(take failure.Work), }}; }} func Discard[T,E](must_drop func take work(): T fails E): i32 {{ use rejected = take work; return 0; }}"
 
         match RuntimeSupport.buildThread "thread-copy-authority" source with
-        | Error(Buk.Compiler.UserDiagnostics diagnostics) ->
+        | Error(Helpers.Diagnosed diagnostics) ->
             Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = diagnosticId)
         | result -> failwithf "expected %s, got %A" diagnosticId result
 
@@ -56,7 +56,7 @@ type ThreadCrossingTests() =
             "module Main; import Std.Thread.{Spawn}; export func Main(in storage: Allocator): i32 { let values = [42]; let span = values.AsSpan(); return match Spawn([copy span] || span.Count(), in: storage) { .Started(thread) => match thread.Join() { .Completed(value) => 42, _ => 0, }, .NotStarted(failure) => Discard(take failure.Work), }; } func Discard[T,E](must_drop func take work(): T fails E): i32 { use rejected = take work; return 0; }"
 
         match RuntimeSupport.buildThread "thread-copy-borrowed-span" source with
-        | Error(Buk.Compiler.UserDiagnostics diagnostics) ->
+        | Error(Helpers.Diagnosed diagnostics) ->
             Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM297")
         | result -> failwithf "expected borrowed crossing rejection, got %A" result
 
@@ -88,7 +88,7 @@ type ThreadCrossingTests() =
                 "thread-recursive-box-crossing"
                 "module Main; import Std.Thread.{Spawn}; @move_only struct Node { Next: Box[Node]; } func Launch(take node: Node, in storage: Allocator): i32 { return match Spawn([take node] || 42, in: storage) { .Started(thread) => match thread.Join() { .Completed(value) => value, _ => 0, }, .NotStarted(failure) => Discard(take failure.Work), }; } export func Main(): i32 { return 42; } func Discard[T,E](must_drop func take work(): T fails E): i32 { use rejected = take work; return 0; }"
         with
-        | Error(Buk.Compiler.UserDiagnostics diagnostics) ->
+        | Error(Helpers.Diagnosed diagnostics) ->
             Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM417")
             Assert.DoesNotContain(diagnostics, fun diagnostic -> diagnostic.Id = "SEM150")
         | result -> failwithf "expected the uninhabited recursive node rejection, got %A" result
@@ -112,7 +112,7 @@ type ThreadCrossingTests() =
                 "thread-spawn-raw-pointer"
                 "module Main; import Std.Thread.{Spawn}; export unsafe func Main(in storage: Allocator): i32 { unsafe \"the raw pointer is deliberately unauthenticated crossing evidence\" { let raw = NullableMutPtr[C.Void].Null(); return match Spawn([take raw] || 42, in: storage) { .Started(thread) => match thread.Join() { .Completed(value) => value, _ => 0, }, .NotStarted(failure) => Discard(take failure.Work), }; } } func Discard[T,E](must_drop func take work(): T fails E): i32 { use rejected = take work; return 0; }"
         with
-        | Error(Buk.Compiler.UserDiagnostics diagnostics) ->
+        | Error(Helpers.Diagnosed diagnostics) ->
             Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM297")
         | result -> failwithf "expected crossing rejection, got %A" result
 
@@ -125,25 +125,40 @@ type ThreadCrossingTests() =
                 "thread-spawn-lock-guard"
                 "module Main; import Std.Sync.{Mutex}; import Std.Thread.{Spawn}; struct Cell { Value: i32; } func Keep(take value: Mutex[Cell]): Mutex[Cell] { return take value; } func Run(take incoming: Mutex[Cell], in storage: Allocator): i32 { use mutex = Keep(take incoming); use guard = mutex.Lock(); return match Spawn([take guard] || { guard.Release(); return 42; }, in: storage) { .Started(thread) => match thread.Join() { .Completed(value) => value, _ => 0, }, .NotStarted(failure) => Discard(take failure.Work), }; } export func Main(in storage: Allocator): i32 { return match Mutex[Cell].Create(Cell { Value: 42 }) { .Created(mutex) => Run(take mutex), .NotCreated(failure) => 0, }; } func Discard[T,E](must_drop func take work(): T fails E): i32 { use rejected = take work; return 0; }"
         with
-        | Error(Buk.Compiler.UserDiagnostics diagnostics) ->
+        | Error(Helpers.Diagnosed diagnostics) ->
             Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM297")
         | result -> failwithf "expected NoSend guard rejection, got %A" result
 
     [<Fact; Trait("Category", "AdvancedConcurrency")>]
     member _.``lock guard live across await is rejected``() =
-        match
-            RuntimeSupport.buildThread
-                "lock-guard-await"
-                "module Main; import Std.Runtime.{Operation}; import Std.Sync.{MutexGuard}; struct Cell { Value: i32; } func Cross(take guard: MutexGuard[Cell], take operation: Operation[i32]): i32 { let marker = await operation.Await(); guard.Release(); return 42 + marker; } export func Main(): i32 { return 42; }"
-        with
-        | Error(Buk.Compiler.UserDiagnostics [ diagnostic ]) ->
+        let source =
+            "module Main; import Std.Runtime.{Operation}; import Std.Sync.{MutexGuard}; struct Cell { Value: i32; } func Cross(take guard: MutexGuard[Cell], take operation: Operation[i32]): i32 { let marker = await operation.Await(); guard.Release(); return 42 + marker; } export func Main(): i32 { return 42; }"
+
+        match RuntimeSupport.buildThread "lock-guard-await" source with
+        | Error(Helpers.Diagnosed [ diagnostic ]) ->
             // The suspending statement is the primary span; the guard is named and its
             // declaration labelled. No MIR identity reaches the message.
             Assert.Equal("SEM349", diagnostic.Id)
             Assert.Equal("borrow", diagnostic.Stage)
             Assert.True(diagnostic.Range.IsSome)
             Assert.StartsWith("'guard' cannot stay live across this await", diagnostic.Message)
-            Assert.Equal("'guard' is declared here", (Assert.Single diagnostic.Related).Label)
+            // The declaration and the nearest later use that keeps the guard live across the
+            // await are labelled (BORROW-WITNESS-001 T3.2).
+            let related =
+                diagnostic.Related
+                |> List.map (fun related -> related.Label, source.Substring(related.Span.Start, related.Span.Length))
+
+            Assert.Equal<(string * string) list>(
+                [ "'guard' is used here, after the await, so it is live across it", "guard.Release();"
+                  "'guard' is declared here", "take guard: MutexGuard[Cell]" ],
+                related
+            )
+
+            Assert.Equal<string list>(
+                [ "help: release 'guard' before the await, or acquire it after the await" ],
+                diagnostic.Notes
+            )
+
             Assert.DoesNotContain("#", diagnostic.Message)
             Assert.DoesNotContain("MIR", diagnostic.Message)
         | result -> failwithf "expected NoSuspend guard rejection, got %A" result
@@ -157,15 +172,15 @@ type ThreadCrossingTests() =
                 "lock-guard-use-await"
                 "module Main; import Std.Runtime.{Operation}; import Std.Sync.{MutexGuard}; struct Cell { Value: i32; } func Pass(take guard: MutexGuard[Cell]): MutexGuard[Cell] { return take guard; } func Cross(take guard: MutexGuard[Cell], take operation: Operation[i32]): i32 { use held = Pass(take guard); let marker = await operation.Await(); return 42 + marker; } export func Main(): i32 { return 42; }"
         with
-        | Error(Buk.Compiler.UserDiagnostics diagnostics) ->
+        | Error(Helpers.Diagnosed diagnostics) ->
             let diagnostic =
                 diagnostics |> List.find (fun diagnostic -> diagnostic.Id = "SEM349")
 
             Assert.StartsWith("'held' cannot stay live across this await", diagnostic.Message)
             Assert.Equal("'held' is declared here", (Assert.Single diagnostic.Related).Label)
 
-            Assert.Equal(
-                "release 'held' before the await, or acquire it after the await",
-                Assert.Single diagnostic.Notes
+            Assert.Equal<string list>(
+                [ "help: release 'held' before the await, or acquire it after the await" ],
+                diagnostic.Notes
             )
         | result -> failwithf "expected NoSuspend guard rejection, got %A" result

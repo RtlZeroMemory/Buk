@@ -1,0 +1,12 @@
+// TV-14 sibling (EXITS probe hir052-erased-await-in-closure): awaiting an erased interface method inside a closure in a Direct slot is SEM229, not HIR052.
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM229 @ 10:17
+module Main;
+interface Waiter { func Wait(self): i32 suspends always [pure, noalloc, no_panic, no_trap]; }
+func Call(f: func(): i32): i32 { return f(); }
+func Run(waiter: erased Waiter): i32
+{
+    return Call(|| await waiter.Wait());
+}
+export func Main(): i32 { return 42; }

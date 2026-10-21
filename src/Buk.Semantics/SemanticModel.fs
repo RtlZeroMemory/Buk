@@ -39,7 +39,8 @@ type InferredBorrowOrigin =
     /// The value supplied for a Take input (BA1): the result carries what it depends
     /// on, never a borrow of the input's storage.
     | TransferOrigin
-    /// FN2: the payload a Change token parameter's referent held at entry, moved out by
+    /// FN2: the payload a token parameter's referent held at entry (a Change token or a
+    /// directly held Look write token, BP-R134), moved out by
     /// a Replace with proven entry lineage: the result carries what that payload carried
     /// and borrows nothing of the token (`prior_backed_by`). Any derivation or mix reads
     /// as the token's exclusive borrow, its sound upper bound.
@@ -683,6 +684,10 @@ type TakeFailureDisposition =
     | EnvironmentDischarged of TypeId
     | Committed of FunctionId
     | Invoked of TypeId
+    /// A storage owner without a MustDrop root, reclaimed by the compiler where its explicit
+    /// `_ = parameter;` discard ends, before every later failure point on that path (BB1,
+    /// FALLIBLE-TAKE-RECLAIM-001). The type is the parameter's own type.
+    | Reclaimed of TypeId
 
 type AtomicOperation =
     | AtomicCreate
@@ -2246,14 +2251,10 @@ module CallableContract =
     let identityPending (classifier: BorrowClassifierOf<VirtualType>) (contract: CallableContract) =
         readingOver classifier BorrowClassifier.virtualRoot contract = ReadingUndetermined
 
-    /// Whether a callable value whose relations are `actualRelations` may stand where
-    /// `required` is expected, comparing completed EL1 readings (RE3). A required
-    /// contract that states a shared borrow of a writable result path admits nothing:
-    /// its callers would keep reading a source that an exclusive result borrows. While
-    /// the result's shape is not known (a generic result type, checked once for every
-    /// instantiation), a path the supplied value borrows exclusively counts as writable,
-    /// so a shared requirement on it is not admitted either.
-    let admits (classifier: BorrowClassifier) (required: CallableContract) actualRelations =
+    // `known`: whether the supplied relations are known (a stated reading or a body's
+    // inferred summary). Only known relations are widened over the result's borrowed paths;
+    // a readingless callable type's relations are unknown at a coercion (BP-R224).
+    let private admitsRelations known (classifier: BorrowClassifier) (required: CallableContract) actualRelations =
         let stated = RelationDescriptor.relations required.Relations
 
         let overlaps (left: BoundaryPlace) (right: BoundaryPlace) =
@@ -2292,6 +2293,46 @@ module CallableContract =
                         Some target
                     | _ -> None)
 
+        // A borrow of a result place that is not itself a borrowed path reaches the result's
+        // views only through the borrowed paths under it, so it is that borrow of each of them:
+        // an application's contract is widened to the whole result (BodylessReading.bodyBound),
+        // a callable's reading names each path (a generic closure's instance, JOINS g02). Its
+        // backing is read the same way; the backing of a part that holds no view needs no
+        // atom, since a call through a callable value follows the result into every
+        // allocation-backed argument and capture (G10B, BorrowRecovery.undescribedBacking).
+        // Read only over a known result shape and known relations; an unknown one is
+        // unchanged.
+        let actualRelations =
+            match BodylessReading.borrowedPaths classifier.BorrowShape required.ResultType with
+            | _ when not known -> Some actualRelations
+            | None -> Some actualRelations
+            | Some paths ->
+                let under (target: BoundaryPlace) =
+                    let below =
+                        paths
+                        |> List.map fst
+                        |> List.filter (fun path ->
+                            path.Length >= target.Path.Length
+                            && List.take target.Path.Length path = target.Path)
+
+                    if below.IsEmpty || below = [ target.Path ] then
+                        [ target ]
+                    else
+                        below |> List.map (fun path -> { target with Path = path })
+
+                RelationDescriptor.relations actualRelations
+                |> List.collect (function
+                    | SharedBorrow({ Root = ResultRoot } as target, sources) ->
+                        under target |> List.map (fun place -> SharedBorrow(place, sources))
+                    | ExclusiveBorrow({ Root = ResultRoot } as target, sources) ->
+                        under target |> List.map (fun place -> ExclusiveBorrow(place, sources))
+                    | BackedBy({ Root = ResultRoot } as target, sources) ->
+                        under target |> List.map (fun place -> BackedBy(place, sources))
+                    | relation -> [ relation ])
+                |> List.distinct
+                |> RelationDescriptor.create
+                |> Result.toOption
+
         // FN3 class A (the upper bound) needs a known result shape; an unknown one (a generic
         // result) keeps the fact-count refinement, so no instance refuses what this admits.
         let refine =
@@ -2301,13 +2342,25 @@ module CallableContract =
                 RelationDescriptor.refinesExact
 
         sharedOnWritable.IsEmpty
-        && RelationDescriptor.satisfiesBy
-            refine
-            (BoundarySignature.create false (Some required.Invocation) required.ParameterModes)
-            (BorrowClassifier.holdsNoView classifier false required.ParameterTypes)
-            (BodylessReading.writableResultPlace classifier.BorrowShape required.ResultType)
-            (completed classifier required).Relations
-            actualRelations
+        && (actualRelations
+            |> Option.exists (
+                RelationDescriptor.satisfiesBy
+                    refine
+                    (BoundarySignature.create false (Some required.Invocation) required.ParameterModes)
+                    (BorrowClassifier.holdsNoView classifier false required.ParameterTypes)
+                    (BodylessReading.writableResultPlace classifier.BorrowShape required.ResultType)
+                    (completed classifier required).Relations
+            ))
+
+    /// Whether a callable value whose relations are `actualRelations` may stand where
+    /// `required` is expected, comparing completed EL1 readings (RE3). A required
+    /// contract that states a shared borrow of a writable result path admits nothing:
+    /// its callers would keep reading a source that an exclusive result borrows. While
+    /// the result's shape is not known (a generic result type, checked once for every
+    /// instantiation), a path the supplied value borrows exclusively counts as writable,
+    /// so a shared requirement on it is not admitted either.
+    let admits classifier required actualRelations =
+        admitsRelations true classifier required actualRelations
 
     /// The result paths of a callable contract that have no reading; a call or
     /// coercion through such a contract needs its facts stated (SEM357).
@@ -2347,7 +2400,11 @@ module CallableContract =
 
     let satisfies neverType (classifier: BorrowClassifier) (required: CallableContract) (actual: CallableContract) =
         let relationFactsSatisfy =
-            admits classifier required (completed classifier actual).Relations
+            admitsRelations
+                (List.isEmpty (missingReading classifier actual))
+                classifier
+                required
+                (completed classifier actual).Relations
 
         let accessFactsSatisfy =
             AccessSummary.accesses required.AccessSummary |> List.isEmpty
@@ -2794,15 +2851,27 @@ type ExecutionCall =
     | Ordinary of FunctionId
     | Interface of TypeId * InterfaceId * TypeId list * FunctionId
 
+// One step from a pattern subject to a nested pattern: a case payload field by
+// position, or a product field.
+[<RequireQualifiedAccess>]
+type ExecutionPatternStep =
+    | CasePayload of CaseId * int
+    | ProductField of FieldId
+
 // A structural dependency view of an admitted body. Imports derive it from the
 // existing authenticated generic capsule; it carries no selected implementation
 // or trusted execution result. Declaration completion resolves the same demands
 // as a source body and the independent HIR owner checks the completed graph.
+// PatternProjections names each non-wildcard node of an `is`/`match` pattern by its
+// subject type and path: a node below a View or MutView subject is projected as the
+// lent view of its field type (MirLowering), which no expression carries when the
+// binding is never read (MIR022, TV-19).
 type ExecutionBodyDependencies =
     { Calls: ExecutionCall list
       Demands: ExecutionCall list
       CallableTypes: TypeId list
       Types: TypeId list
+      PatternProjections: (TypeId * ExecutionPatternStep list) list
       Intrinsic: ExecutionKind
       EntersRuntimeHost: bool }
 

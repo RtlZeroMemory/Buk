@@ -2276,3 +2276,232 @@ type MustDropUseTests() =
                     forged.Bodies |> List.find (fun body -> body.FunctionId = save.FunctionId)
 
                 failwith $"the forged body verified: %A{forgedSave.TakeFailureDispositions} %A{forgedSave.Statements}"
+
+    // FALLIBLE-TAKE-RECLAIM-001 (BB1): the explicit `_ = owner;` discard publishes Reclaimed of the
+    // owner's own type beside the other paths' dispositions, the use of an infallible hand-back call
+    // publishes the registered cleanup's Discharged, and HIR and MIR re-derive both exactly.
+    [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "HIR"); Trait("Category", "MIR")>]
+    member _.``fallible Take Reclaimed and hand-back use dispositions are published and re-derived``() =
+        let source =
+            "module Main; enum A { X } struct Plain { L: List[i32]; } "
+            + "@must_drop struct Holder { L: List[i32]; func Create(take l: List[i32]): Holder { return Holder { L: take l }; } @cleanup func Close(take self) { return; } } "
+            + "func FA(v: i32): i32 fails A { if v == 1 { fail A.X; } return v; } "
+            + "func Eat(take l: List[i32]) { return; } "
+            + "func Discard(v: i32, take l: List[i32]): i32 fails A { _ = l; return try FA(v); } "
+            + "func DiscardStruct(v: i32, take p: Plain): i32 fails A { _ = p; return try FA(v); } "
+            + "func Mixed(v: i32, take l: List[i32]): i32 fails A { if v == 0 { Eat(take l); return try FA(v); } _ = l; return try FA(v); } "
+            + "func NoEdge(v: i32, take l: List[i32]): i32 fails A { if v == 0 { _ = l; return 0; } Eat(take l); return try FA(v); } "
+            + "func Use(v: i32, take l: List[i32]): i32 fails A { use h = Holder.Create(take l); return try FA(v); } "
+            + "func Forward(v: i32, take l: List[i32]): i32 fails A { return try Discard(v, take l); } "
+            + "export func Main(): i32 { return 42; }"
+
+        let bound = Helpers.bind source |> Helpers.get
+        let builtins = Helpers.builtins bound.Module.Context
+
+        let functionNamed name =
+            bound.Module.Functions |> List.find (_.Name >> (=) name)
+
+        let parameterType name index =
+            (functionNamed name).Parameters[index].Type
+
+        let eat = (functionNamed "Eat").FunctionId
+
+        let close =
+            bound.Module.Functions
+            |> List.find (fun function' -> function'.Name = "Close" && function'.IsCleanup)
+
+        let published name =
+            (functionNamed name).TakeFailureDispositions
+            |> List.map (fun (index, values) -> index, Set.ofList values)
+
+        let expect expected name =
+            Assert.Equal<(int * Set<TakeFailureDisposition>) list>(expected, published name)
+
+        let list = parameterType "Discard" 1
+        expect [ 1, set [ Reclaimed list ] ] "Discard"
+        expect [ 1, set [ Reclaimed(parameterType "DiscardStruct" 1) ] ] "DiscardStruct"
+        expect [ 1, set [ Committed eat; Reclaimed list ] ] "Mixed"
+        expect [ 1, set [ Committed eat; Reclaimed list ] ] "NoEdge"
+        expect [ 1, set [ Discharged close.FunctionId ] ] "Use"
+        expect [ 1, set [ Reclaimed list ] ] "Forward"
+
+        let hir = bound |> Hir.lower
+        hir |> Hir.verify builtins |> Helpers.get |> ignore
+        Helpers.codegenReadySource source |> Pipeline.value |> ignore
+
+        // A forged Reclaimed on a body that commits the owner instead, and one naming another type,
+        // are refused by the independent HIR derivation (HIR049).
+        let forged name (dispositions: TakeFailureDisposition list) =
+            let target = (functionNamed name).FunctionId
+
+            { hir with
+                Bodies =
+                    hir.Bodies
+                    |> List.map (fun body ->
+                        if body.FunctionId = target then
+                            { body with
+                                TakeFailureDispositions = [ 1, dispositions ] }
+                        else
+                            body) }
+
+        for forgery in
+            [ forged "Use" [ Reclaimed list ]
+              forged "Discard" [ Reclaimed builtins.I32 ]
+              forged "Discard" [ Committed eat ] ] do
+            Assert.Equal(Error "HIR049 invalid fallible Take disposition", Hir.verify builtins forgery)
+
+    // MIR authenticates an imported Reclaimed disposition (BB1): it must name the parameter's own type,
+    // which carries no cleanup obligation, so a MustDrop owner or another type is MIR057.
+    [<Theory; Trait("Category", "SemanticCore"); Trait("Category", "MIR")>]
+    [<InlineData("own", true)>]
+    [<InlineData("other", false)>]
+    [<InlineData("mustdrop", false)>]
+    member _.``MIR authenticates an imported Reclaimed disposition``(shape: string, admitted: bool) =
+        let source =
+            "module Main; enum A { X } "
+            + "@must_drop struct Holder { L: List[i32]; @cleanup func Close(take self) { return; } } "
+            + "func FA(v: i32): i32 fails A { if v == 1 { fail A.X; } return v; } "
+            + "func Save(v: i32, take l: List[i32]): i32 fails A { _ = l; return try FA(v); } "
+            + "func Keep(v: i32, take h: Holder): i32 fails A { use kept = take h; return try FA(v); } "
+            + "export func Main(): i32 { return 42; }"
+
+        let bound = Helpers.bind source |> Helpers.get
+        let builtins = Helpers.builtins bound.Module.Context
+
+        let functionNamed name =
+            bound.Module.Functions |> List.find (_.Name >> (=) name)
+
+        let prototypeName = if shape = "mustdrop" then "Keep" else "Save"
+        let prototypeId = (functionNamed prototypeName).FunctionId
+
+        let reclaimedType (prototype: MirFunction) =
+            if shape = "other" then
+                builtins.I32
+            else
+                prototype.Parameters[1].Type
+
+        let erased = Helpers.codegenReadySource source |> Pipeline.value
+
+        let forge (body: UncheckedMir) =
+            let prototype = body.Functions |> List.find (_.FunctionId >> (=) prototypeId)
+
+            let imported: MirImportedFunction =
+                { FunctionId = FunctionId.create 900002
+                  Name = "SaveImported"
+                  LinkName = "save_imported"
+                  Ffi = None
+                  UnsafeCallerObligation = false
+                  OwnerTypeId = None
+                  ConcurrencyPrimitive = None
+                  RuntimeLinkRole = None
+                  IsCleanup = false
+                  HasReceiver = false
+                  ParameterRoles = prototype.Parameters |> List.map _.Role
+                  ParameterModes = prototype.Parameters |> List.map _.Mode
+                  ParameterTypes = prototype.Parameters |> List.map _.Type
+                  TakeFailureDispositions = [ 1, [ Reclaimed(reclaimedType prototype) ] ]
+                  ResultType = prototype.ResultType
+                  FailureType = prototype.FailureType
+                  Pure = prototype.Pure
+                  NoAlloc = prototype.NoAlloc
+                  NonBlocking = prototype.NonBlocking
+                  Effects = prototype.Effects
+                  Blocking = prototype.Blocking
+                  MayPanic = true
+                  MayTrap = true
+                  Execution = prototype.PublishedExecution
+                  AsyncAbiDigest = None
+                  Relations = prototype.Relations
+                  AccessSummary = prototype.AccessSummary
+                  OpaqueAccess = None }
+
+            { body with
+                ImportedFunctions = imported :: body.ImportedFunctions }
+
+        match Pipeline.tryAdmitUnchecked builtins (forge erased) with
+        | Ok _ -> Assert.True(admitted, $"MIR admitted an imported Reclaimed ({shape})")
+        // The honest import passes the disposition validation (MIR057); this unchecked admission
+        // then stops at its authority gate (MIR064), which follows it.
+        | Error problem when admitted -> Assert.StartsWith("MIR064", problem)
+        | Error problem -> Assert.Equal("MIR057 invalid fallible Take disposition", problem)
+
+    // Source-free consumers keep BB1's and BB3's verdicts (FALLIBLE-TAKE-RECLAIM-001,
+    // GENERIC-PANIC-EDGE-001): a library publishing Reclaimed (`_ = l;`) and the hand-back use's
+    // Discharged runs natively from source and from its `.bki` alone, a source-free caller forwarding
+    // its owner inherits Reclaimed, an unbounded generic still rejects a MustDrop argument at the call
+    // (SEM095) and the `requires T: MustDrop` permission admits it.
+    [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "Native"); Trait("Category", "Projection")>]
+    member _.``source-free consumers keep the Reclaimed hand-back and generic MustDrop verdicts``() =
+        let prelude =
+            "module Main; import Keeper.Api.{A, Save, Use, Pass, PassPermitted}; "
+            + "@must_drop struct Cell { Value: i32; @cleanup func Close(take self) { return; } } "
+            + "func Make(in storage: Allocator): List[i32] { var xs = List[i32].Create(2) catch { _ => trap, }; xs.AddReserved(1); return xs; } "
+            + "func Outer(v: i32, take l: List[i32]): i32 fails A { return try Save(v, take l); } "
+
+        let consumer =
+            prelude
+            + "export func Main(in storage: Allocator): i32 { let a = Save(40, Make()) catch { _ => 0, }; let b = Use(1, Make()) catch { _ => 1, }; let c = Outer(1, Make()) catch { _ => 1, }; use cell = PassPermitted(Cell { Value: 0 }); return a + b + c + cell.Value; }"
+
+        let root = Helpers.tempKernelSourcePackage consumer
+        let library = Path.Combine(root, "keeper")
+        Directory.CreateDirectory(Path.Combine(library, "src")) |> ignore
+        let librarySource = Path.Combine(library, "src", "api.buk")
+
+        File.WriteAllText(
+            librarySource,
+            "module Keeper.Api; export enum A { X } "
+            + "export func FA(v: i32): i32 fails A { if v == 1 { fail A.X; } return v; } "
+            + "export func Save(v: i32, take l: List[i32]): i32 fails A { _ = l; return try FA(v); } "
+            + "@must_drop struct Holder { L: List[i32]; func Create(take l: List[i32]): Holder { return Holder { L: take l }; } @cleanup func Close(take self) { return; } } "
+            + "export func Use(v: i32, take l: List[i32]): i32 fails A { use h = Holder.Create(take l); return try FA(v); } "
+            + "export func Pass[T](take value: T): T { return take value; } "
+            + "export func PassPermitted[T](take value: T): T requires T: MustDrop { return take value; }"
+        )
+
+        File.WriteAllText(
+            Path.Combine(library, "buk.toml"),
+            "[package]\nname = \"keeper\"\nkind = \"library\"\nroot = \"src\"\n[dependencies]\nkernel = { path = \"../../Std.Kernel\" }\n"
+        )
+
+        let manifest = Path.Combine(root, "buk.toml")
+        File.AppendAllText(manifest, "keeper = { path = \"keeper\" }\n")
+
+        Service.grantResolvedAuthority manifest [ "Buk.Std.Kernel" ]
+        |> Helpers.get
+        |> ignore
+
+        let output = Path.Combine(root, "out")
+        let artifact = Service.build manifest output |> Helpers.get
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+        File.Delete librarySource
+        File.Delete(Path.Combine(root, "src", "main.buk"))
+
+        let compile source =
+            Service.compilePublishedSourceFree
+                (Buk.Project.Target.admittedHost () |> Helpers.get)
+                (SourceFileId.create 1)
+                (System.Text.Encoding.UTF8.GetBytes(source: string))
+                [ StableKey.create "keeper" |> Helpers.get, Path.Combine(output, "keeper.bki"), true
+                  StableKey.create "Buk.Std.Kernel" |> Helpers.get, Path.Combine(output, "Buk.Std.Kernel.bki"), true ]
+
+        let compiled = compile consumer |> Helpers.get
+
+        let executable =
+            NativeSupport.linkPublishedConsumer
+                artifact
+                compiled.Artifact.Objects
+                []
+                (Path.Combine(root, "source-free"))
+
+        Assert.Equal(42, Helpers.run executable)
+
+        match
+            compile (
+                prelude
+                + "export func Main(): i32 { use cell = Pass(Cell { Value: 42 }); return cell.Value; }"
+            )
+        with
+        | Error(ConsumerDiagnostics diagnostics) ->
+            Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM095")
+        | Error failure -> failwithf "unexpected source-free failure: %A" failure
+        | Ok _ -> failwith "a source-free unbounded generic admitted a MustDrop argument"
