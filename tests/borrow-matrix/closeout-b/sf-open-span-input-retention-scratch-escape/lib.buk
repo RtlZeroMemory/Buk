@@ -12,4 +12,3 @@ export func FillView[I](change iterator: I, change items: List[I.Item]): Span[I.
     if not got { return items.AsSpan(); }
     return items.AsSpan();
 }
-

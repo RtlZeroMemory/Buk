@@ -94,6 +94,70 @@ unconsumed gives an internal `MIR055 MustDrop owner escapes return` in both mode
 6560eba58 and d23d90e63 (probe `.buk/ice/p/mir055-min.buk` in this worktree, reported to the coordinator;
 not a borrow owner).
 
+## BP-R257g: MIR055 on a generic Take `List[T]` (fixed)
+
+Found while building the two-field holder probes: `func Sink[T](take a: List[T], take b: List[T]) requires T:
+MustDrop { return; }` is internal `MIR055 MustDrop owner escapes return` in both modes, identically on main
+6560eba58 and d23d90e63. Variants (both modes, main = d23d90e63):
+
+| Variant | Before | After BP-R257g |
+| --- | --- | --- |
+| concrete two `take` lists of `@must_drop Resource`, unconsumed | SEM170 @16:61 | same |
+| concrete one `take` list, unconsumed | SEM170 @16:38 | same |
+| generic `take a: List[T]` (T: MustDrop), unconsumed, return | MIR055 | SEM170 (pin) |
+| generic two `take` lists, unconsumed | MIR055 | SEM170 (pin) |
+| generic `take a: List[T]`, unconsumed, fallthrough | MIR055 | SEM170 (pin) |
+| generic `take a: T` (T: MustDrop) called with a list | SEM170 @16:49 | same |
+| generic `return take a` (helper returning `List[T]`), concrete caller `use`s it | 42 / 42 | 42 / 42 (pin) |
+| generic forward with `take` to that helper | 42 / 42 | 42 / 42 (pin) |
+| concrete `use x = take a` of `take a: List[Resource]` | 42 / 42 | same |
+| generic `use x = take a` of `take a: List[T]` | SEM164 | same (row below) |
+
+Owners: `BodyBinding.ownedDispositionQuery` (the BF-G3 ruling-A policy-discharged List root permission,
+which CLOSEOUT-A a64688df2 narrowed to the queried root "as MIR exempts only a storage-owner root"), asked by
+the incoming-parameter disposition checks (`requiresIncomingDisposition`, read by `validateMustDropExit` /
+`PatternBinding.parameterExitDiagnostic`, the panic/cancellation edges and consistent ownership; and
+`BodyState.validateFallthroughTakeParameters`); the verifier site is `MirFlowVerification.verifyWellFormed`'s
+return check (`unresolvedOwner`). MIR exempts only a registered storage-owner root, never an incoming Take
+parameter. BP-R257g (b): the programme changed the owning function.
+
+Fix: the incoming-parameter queries ask `ownedDispositionQuery false false` (`incomingRequiresDisposition`,
+the payload query `bindDischarge` already uses); the local storage-owner root permission is unchanged. Only
+rejections are added, and each is the concrete twin's.
+
+False rejection kept (coordinator, 22 October): a generic body cannot `use` a policy-discharged `List[T]`
+(SEM164), while the concrete body can. Census row
+`false-rejection/generic-use-policy-discharged-list-SEM164` (programme-owned, REPAIR), probe
+`probes/generic-use-policy-discharged-list.buk`; for BORROW-CLOSEOUT-002 C6 (ownership precision): admit `use`
+of a policy-discharged List root.
+
+Review pins (rev-final-ice r1, probes `rev-closeout-b-1/.buk/rv/p5`): field route
+`fail/borrow-closeout/open-span-field-retention-mutate` (SEM202 @43:5) and `run/.../open-span-field-retention-valid`
+(42); nested generic helper `fail/.../open-span-nested-helper-scratch` (SEM329 @82:29) and
+`run/.../open-span-nested-helper-storage` (42); source-free pair `tests/borrow-matrix/closeout-b/
+sf-open-span-input-retention-{scratch-escape,valid}` (borrow-matrix closeout-b ok 11/11 in Production and in
+shadow-assert).
+
+Unchanged: CLOSEOUT-A's MIR025 set (`fail/borrow-closeout/generic-struct-list-var-mustdrop` SEM166,
+`fail/borrow-closeout/nested-list-create-without-discharge` SEM227, `run/borrow-closeout/
+generic-struct-list-var-mustdrop-valid`, `run/borrow-closeout/generic-struct-tuple-list-field` and
+`-concrete-use`) and the BF-G3 local-List corpus (memory-safety g3*/g3c*, control/discard-*, box-take,
+interfaces, borrow-typed-edges/maperror-handles, borrow-fix-g6a/match-use-owner-wildcard, the collect cases)
+pass in both modes inside the focused selection below.
+
+Evidence (code 6ed2437db plus the two-SEM170 header fix): focused selection (corpus memory-safety, ownership-ice,
+owner-integrity, recursive-storage, borrow-cleanup, callable-env-drop, generics/, borrow-closeout, control/,
+box-take, collect, interfaces/, borrow-fix-g2b1, borrow-fix-g6a, borrow-typed-edges, relations/,
+forwarded-lending, borrow-fix-g1c, borrow-fix-g5b, borrow-core/; BorrowBaselineLedger, ReplayConsumer,
+NativeConcurrency): shadow-assert 3726/3740 (TRX `.buk/test-results/39c5c5487f4d41efbd8202778d0fa75f/`),
+Production 3726/3740 (TRX `.buk/test-results/9969a6d43c4940f1a3ad23144b305f83/`): the 13 ReplayConsumer cases
+(BP-R234a) and generic-take-two-lists-unconsumed, whose header named one SEM170 where each parameter gets one;
+with two expectations the 19 new pins pass in both modes (shadow-assert TRX
+`.buk/test-results/c76a207f13464eed82dd9b7a9f44ed98/`, Production TRX
+`.buk/test-results/27ad5ce45f1d49999eff1ae08e2087a4/`, 19/19 each). Std builds and grants pass; Std contract
+diff 0 moves against the BP-R257e state (the GetOrInit move against d23d90e63 remains the only one);
+`grants -Manifest` passes for Weave, bsum and Rift.
+
 ## BP-R257 (c): rows, not fixes
 
 - ICE-1 CMP001: `internal-error/binder-parallel-replay-duplicate-type`, unassigned, lane C,
