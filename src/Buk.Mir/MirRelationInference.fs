@@ -1070,6 +1070,35 @@ module internal MirRelationInference =
         | ResultExit
         | FailureExit
 
+    /// What inference reads of one exit (BP-R236b), the one owner every consumer of a
+    /// template's undescribed result reads (MirSummaryScheduler.inferContract,
+    /// BorrowExports.verifyResultContract and authenticateReturn).
+    [<RequireQualifiedAccess>]
+    type internal ExitInference =
+        /// The exit's facts.
+        | Described of BoundaryRelation list
+        /// A template exit whose facts depend on its type arguments (P3c): a type-parameter
+        /// result that is no Replace exchange, a callable-only exit holding an open type, or an
+        /// own-facts exit an open-typed value reaches from an origin no template-level reading
+        /// names (BP-R236 part 2). Each application's body is checked against the contract its
+        /// application completes, never the template's body against an empty stated set.
+        | Deferred
+        /// Inference cannot describe the exit (it diverged, no return reads, or the type
+        /// carries nothing).
+        | Undescribed
+
+    module internal ExitInference =
+        let facts inference =
+            match inference with
+            | ExitInference.Described facts -> Some facts
+            | ExitInference.Deferred
+            | ExitInference.Undescribed -> None
+
+        let ofFacts facts =
+            match facts with
+            | Some facts -> ExitInference.Described facts
+            | None -> ExitInference.Undescribed
+
     let private inferFrom
         (checkWork: unit -> unit)
         (catalog: RelationInferenceCatalog)
@@ -2532,6 +2561,10 @@ module internal MirRelationInference =
                 BorrowRecovery.valueProducerPoint graph at value
             | _ -> at
 
+        // Whether a point read since the last reset omitted a re-read of its own value
+        // (recoveredProducer, BP-R231): its reading is the recovered upper bound.
+        let selfOmitted = ref false
+
         // What one origin recovered for a point read of `value` produces, and the selection
         // still to project onto it.
         let recoveredProducer entry read at (value: MirValue) recovered (origin: MirValue, selection, kind) =
@@ -2549,12 +2582,15 @@ module internal MirRelationInference =
                 read (Some point) resultRoot origin, selection |> List.takeWhile structuralProjection
             // The read value itself, which recovery also names at entry (an input a store
             // changed in place): reading it again would be this read; its entry and the
-            // stores are their own origins (BP-R231).
+            // stores are their own origins (BP-R231). That reading is an upper bound (the
+            // stores' facts as written); a return whose precise reading exists uses that one
+            // (atReturn, selfOmitted).
             | BorrowModel.RootOrigin when
                 origin = value
                 && recovered
                    |> List.exists (fun (entered, _, _, kind) -> entered = origin && kind = BorrowModel.EntryOrigin)
                 ->
+                selfOmitted.Value <- true
                 Some [], []
             | BorrowModel.RootOrigin ->
                 read (Some at) resultRoot origin, selection |> List.takeWhile structuralProjection
@@ -2665,16 +2701,6 @@ module internal MirRelationInference =
 
         and factsCore at target (value: MirValue) =
             checkWork ()
-
-            if openSourceTemplate && System.Environment.GetEnvironmentVariable "BUK_CB_DEBUG" = "1" then
-                match value.Kind with
-                | MirCall _
-                | MirInterfaceCall _
-                | MirCallableCall _
-                | MirInvokeSuccess _
-                | MirAwait _ ->
-                    eprintfn "CBDBG hook fn=%d kind=%s open=%b call=%s" (FunctionId.value function'.FunctionId) ((sprintf "%A" value.Kind).Split(char 10).[0]) (holdsOpen value.Type) (match relationCall value with | None -> "none" | Some(signature, _, relations, _, _, additional) -> ((sprintf "%A/%d" (InferredBorrowOrigin.resultOrigins signature relations) additional.Length).Replace(string (char 10), " ")))
-                | _ -> ()
 
             if openSourceTemplate && not unnamedOpenOrigin.Value then
                 // An awaited call's value is its call's (a fallible call's invoke success).
@@ -3209,19 +3235,18 @@ module internal MirRelationInference =
             typeParameter function'.ResultType
             && everyReturnReaches (replacedBacking >> Option.isSome) function'
 
-        if System.Environment.GetEnvironmentVariable "BUK_CB_DEBUG" = "1" then
-            eprintfn "CBDBG infer fn=%d key=%s exit=%A rec=%b open=%b unnamed=%b callableOnly=%b diverged=%b" (FunctionId.value function'.FunctionId) ((sprintf "%A" function'.StableKey).Replace(string (char 10), " ").Replace("  ", "")) exit recovery.IsSome openSourceTemplate unnamedOpenOrigin.Value callableOnlyOpenExit inferenceDiverged
-
-        if
-            inferenceDiverged
-            || callableOnlyOpenExit
-            || not (
+        let carriesNoFacts =
+            not (
                 mayCarryRelation Set.empty exitType
                 || exit = ResultExit && typeParameterReplaceResult
             )
-            || returned.IsEmpty
-        then
-            Ok None
+
+        if inferenceDiverged || returned.IsEmpty then
+            Ok ExitInference.Undescribed
+        elif callableOnlyOpenExit || carriesNoFacts && typeParameter exitType then
+            Ok ExitInference.Deferred
+        elif carriesNoFacts then
+            Ok ExitInference.Undescribed
         else
             let result = { Root = ResultRoot; Path = [] }
 
@@ -3229,6 +3254,8 @@ module internal MirRelationInference =
             // replacements on its completed edge. Unknown origins still use the
             // historical upper bound; no recovered origins never proves independence.
             let atReturn (block: MirBlock) value =
+                selfOmitted.Value <- false
+
                 let current =
                     recovery
                     |> Option.bind (fun recovery ->
@@ -3236,18 +3263,25 @@ module internal MirRelationInference =
                         let at = graph.PointIds[block.Id, block.Instructions.Length]
                         factsAt (Some at) result value)
 
-                current |> Option.orElseWith (fun () -> facts result value)
+                // A reading that omitted a self re-read (BP-R231) is the upper bound of what the
+                // stores wrote; the precise historical reading, where one exists, is the return's
+                // (a stated contract is never compared with a source it does not reach).
+                if selfOmitted.Value then
+                    facts result value |> Option.orElse current
+                else
+                    current |> Option.orElseWith (fun () -> facts result value)
 
             let resolved = returned |> List.map (fun (block, value) -> atReturn block value)
 
             // BP-R236 part 2 is decided once every return's facts are read: an open-typed value
             // that reached them from an unnamed origin leaves the exit undescribed (P3c).
-            if
-                openSourceTemplate && unnamedOpenOrigin.Value
-                || resolved |> List.forall Option.isNone
+            if openSourceTemplate && unnamedOpenOrigin.Value then
+                Ok ExitInference.Deferred
+            elif
+                resolved |> List.forall Option.isNone
                 || (not allowPartial && resolved |> List.exists Option.isNone)
             then
-                Ok None
+                Ok ExitInference.Undescribed
             else
                 // A result path as a caller can name it: it stops at an owner, however the
                 // body built the value (through a local, a field store or a constructor), as
@@ -3356,9 +3390,9 @@ module internal MirRelationInference =
                     | Error _ -> true
 
                 if inferredFacts.IsEmpty && callableOnly exitType then
-                    Ok(Some [])
+                    Ok(ExitInference.Described [])
                 else
-                    inferred |> Result.map (Option.filter authorized)
+                    inferred |> Result.map (Option.filter authorized >> ExitInference.ofFacts)
 
     let inferWithWork
         (checkWork: unit -> unit)
@@ -3391,7 +3425,7 @@ module internal MirRelationInference =
             function'
             blocks
         |> Result.toOption
-        |> Option.flatten
+        |> Option.bind ExitInference.facts
 
     // One function against a catalog it did not build: the catalog's facts were charged once
     // to the catalog; the body's recursive point readers charge the caller's budget.
@@ -3486,7 +3520,7 @@ module internal MirRelationInference =
                     recovery
                     function'
             with
-            | Ok(Some facts) ->
+            | Ok(ExitInference.Described facts) ->
                 // Only the borrow facts: a payload path that holds a view (a borrow, an exclusive
                 // borrow, or the transfer of a view). A payload that holds no view keeps today's
                 // reading (its allocation backing is checked at the exit, G10B), and any other
@@ -3514,7 +3548,8 @@ module internal MirRelationInference =
                     | CrossingRequirement _
                     | FailureRelation _ -> false)
                 |> List.map FailureRelation
-            | Ok None
+            | Ok ExitInference.Deferred
+            | Ok ExitInference.Undescribed
             | Error _ -> []
         | None -> []
 

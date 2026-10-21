@@ -371,7 +371,7 @@ module internal BorrowExports =
             RecoveryProblem.set recovery.Problem
             <| Some "MIR061 contract inference exceeds the bounded work limit"
 
-            Ok None
+            Ok MirRelationInference.ExitInference.Undescribed
 
     // Whether inferred facts reach a source through a precise stated source that
     // lists a place above it.
@@ -477,6 +477,19 @@ module internal BorrowExports =
     // that can carry backing. That covers a returned backing only when its source is a
     // parameter whose value holds no view: a token's referent (a MutView passed to a
     // generic Replace, BP-R158) is not followed, so such a backing is still compared.
+    let private callerDefaultBacks
+        (recovery: BorrowRecoveryFacts)
+        canCarryBorrow
+        (function': MirFunction)
+        (source: BoundaryPlace)
+        =
+        not (statesResultFact function'.Relations)
+        && BoundarySignature.item function'.HasReceiver source function'.Parameters
+           |> Option.exists (fun parameter ->
+               parameter.Type = recovery.Builtins.Allocator
+               || recovery.AllocationBackedTypes.Contains parameter.Type
+                  && not (canCarryBorrow Set.empty parameter.Type))
+
     let private callerDefaultCovers
         (recovery: BorrowRecoveryFacts)
         canCarryBorrow
@@ -484,20 +497,27 @@ module internal BorrowExports =
         (inferred: Lazy<_>)
         =
         not (statesResultFact function'.Relations)
-        && (match inferred.Value |> Result.toOption |> Option.flatten with
+        && (match inferred.Value |> Result.toOption |> Option.bind MirRelationInference.ExitInference.facts with
             | Some facts ->
                 facts
                 |> List.forall (function
                     | Owned _ -> true
                     | BackedBy({ Root = ResultRoot }, sources) ->
-                        sources
-                        |> List.forall (fun source ->
-                            BoundarySignature.item function'.HasReceiver source function'.Parameters
-                            |> Option.exists (fun parameter ->
-                                recovery.AllocationBackedTypes.Contains parameter.Type
-                                && not (canCarryBorrow Set.empty parameter.Type)))
+                        sources |> List.forall (callerDefaultBacks recovery canCarryBorrow function')
                     | _ -> false)
             | None -> false)
+
+    // BP-R236b: a template exit inference defers to its applications (P3c), whose bodies are
+    // checked against the contracts their applications complete; the template's own body is
+    // never checked against the empty set it states. One reading (MirRelationInference
+    // ExitInference) for verifyResultContract and authenticateReturn.
+    let private resultDeferred (context: ExportContext) (inferred: Result<MirRelationInference.ExitInference, _>) =
+        context.Template
+        && (match inferred with
+            | Ok MirRelationInference.ExitInference.Deferred -> true
+            | Ok(MirRelationInference.ExitInference.Described _)
+            | Ok MirRelationInference.ExitInference.Undescribed
+            | Error _ -> false)
 
     // The result relations a body infers are compared with its contract; retention is
     // checked store by store (rejectUnretainedStore in forwardLoans).
@@ -575,7 +595,7 @@ module internal BorrowExports =
                         | Some(MirReturn _) ->
                             inferReturning ((=) block.Id)
                             |> Result.toOption
-                            |> Option.flatten
+                            |> Option.bind MirRelationInference.ExitInference.facts
                             |> Option.filter (authenticated >> not)
                             |> Option.map (fun facts -> (block.Id, block.Instructions.Length), facts)
                         | _ -> None)
@@ -587,24 +607,16 @@ module internal BorrowExports =
                     |> List.tryHead
                     |> Option.map (fun (location, facts) -> location, missingBacking declared facts)
 
-            match inferred.Value |> Result.toOption |> Option.flatten with
-            // A template whose result inference leaves undescribed defers it to its
-            // applications (P3c): its result depends on its type arguments (a type-parameter
-            // result, a callable-only exit holding an open type) or an open-typed value reaching
-            // it has an origin no template-level reading names (BP-R236 part 2: an unselected
-            // associated relation such as `I.Next` or `Self.R`, FORWARDED-LENDING-DEFAULT-ICE-001;
-            // a readingless callable; an open application left to its own applications). The
-            // scheduler reads the same outcome (MirSummaryScheduler.inferContract), so a produced
-            // contract then states no result fact, and each application's body is checked
-            // against the contract its application completes; a stated one is checked at each
-            // application. A produced contract that states a result fact its inference does not
-            // describe is an invariant failure (below).
-            | None when
-                context.Template
-                && (contractState = Some Explicit
-                    || not (BorrowRecovery.statesResultFact function'.Relations))
-                ->
-                ()
+            match inferred.Value |> Result.toOption |> Option.bind MirRelationInference.ExitInference.facts with
+            // A template whose result depends on its type arguments defers it to its
+            // applications (resultDeferred, BP-R236b): each application's body is checked
+            // against the contract its application completes (P3c).
+            | None when resultDeferred context inferred.Value -> ()
+            // A template whose result inference cannot describe states no result fact (the
+            // scheduler's reading of the same outcome, MirSummaryScheduler.inferContract), so
+            // each application completes it too. One that states a result fact its inference
+            // cannot describe is an invariant failure (below).
+            | None when context.Template && not (statesResultFact function'.Relations) -> ()
             // A stated contract that states no result fact for an allocation-backed result
             // that holds no view, whose body's reading is undetermined (a Std application such
             // as ThreadHandle[T, E].Join), is compared only for BP-R111. Its callers read it as
@@ -639,6 +651,8 @@ module internal BorrowExports =
                          None)
                 with
                 | Some(location, unstatedBacking) ->
+                    if System.Environment.GetEnvironmentVariable "BUK_CB_DEBUG" = "1" then
+                        eprintfn "CBDBG stated fn=%d declared=%s inferred=%s" (FunctionId.value function'.FunctionId) ((sprintf "%A" declared).Replace(string (char 10), " ")) ((sprintf "%A" inferred).Replace(string (char 10), " "))
                     RecoveryProblem.setRule
                         recoveryProblem
                         (violation (ReturnOutsideStatedRelation unstatedBacking) (Some location))
@@ -867,6 +881,22 @@ module internal BorrowExports =
             || issue.Kind = BackingLoan)
            && (RelationDescriptor.priorPayloads function'.Relations
                |> List.exists (fun (target, source) -> targetCovered target && sourceCovered source))
+        // An allocation-backed result whose contract states no result fact (an application of a
+        // template that defers it, BP-R236b; a stated contract that states none, TV-11) is read
+        // by its callers through the caller default (G10B, T2.12b): backed by every argument
+        // that can carry backing. A backing from a parameter that default covers is therefore
+        // no escape (callerDefaultBacks, the owner callerDefaultCovers reads).
+        || issue.Kind = BackingLoan
+           && context.Recovery.AllocationBackedTypes.Contains function'.ResultType
+           && (function'.Parameters
+               |> List.indexed
+               |> List.exists (fun (index, _) ->
+                   let boundary =
+                       { Root = BoundarySignature.indexRoot function'.HasReceiver index
+                         Path = [] }
+
+                   callerDefaultBacks context.Recovery (canCarryBorrow context.Recovery) function' boundary
+                   && sourceCovered boundary))
 
     // A Take parameter's storage dies with the callee: a result backed by it
     // escapes, although its supplied value's dependencies may transfer (BA1).
@@ -1090,9 +1120,6 @@ module internal BorrowExports =
                 |> Option.map (fun carrier -> issue, carrier))
             |> Seq.toList
 
-        if System.Environment.GetEnvironmentVariable "BUK_CB_DEBUG" = "1" then
-            eprintfn "CBDBG ret fn=%d template=%b returned=%s issues=%s" (FunctionId.value function'.FunctionId) context.Template ((sprintf "%A" returned).Replace(string (char 10), " ").Replace("  ", "")) ((sprintf "%A" (issues |> Seq.map (fun (i, c) -> i, Seq.toList c) |> Seq.toList)).Replace(string (char 10), " ").Replace("  ", ""))
-
         // A returned frame environment (G12) is named as such, whatever else escapes.
         let frameEnvironment =
             unauthenticated
@@ -1119,8 +1146,13 @@ module internal BorrowExports =
                 recoveryProblem
                 (violation FrameEnvironmentEscape (Some(block.Id, block.Instructions.Length)))
                 $"MIR061 a callable's frame environment cannot escape function#{FunctionId.value function'.FunctionId}"
+        // A template body whose result its applications complete is checked by them
+        // (resultDeferred, BP-R236b).
+        | false, _ :: _, false when resultDeferred context (inferReturning context false (fun _ -> true)) -> ()
         | false, first :: _, false ->
             let issue, carrier = scratchBacking |> Option.defaultValue first
+            if System.Environment.GetEnvironmentVariable "BUK_CB_DEBUG" = "1" then
+                eprintfn "CBDBG esc fn=%d tmpl=%b issue=%s params=%s rel=%s rab=%b" (FunctionId.value function'.FunctionId) context.Template ((sprintf "%A" issue).Replace(string (char 10), " ")) ((sprintf "%A" (function'.Parameters |> List.map (fun p -> p.LocalId, p.Mode, recovery.AllocationBackedTypes.Contains p.Type, canCarryBorrow Set.empty p.Type))).Replace(string (char 10), " ")) ((sprintf "%A" function'.Relations).Replace(string (char 10), " ")) (recovery.AllocationBackedTypes.Contains function'.ResultType)
 
             // A backing that reached the returned carrier through a write token's referent
             // names that token and the call that retained it (writeTokenRetentions): the
@@ -1165,9 +1197,6 @@ module internal BorrowExports =
                     BorrowedResultEscape
                         { Value = Some carrier.Root
                           Destination = EscapesByReturn }
-
-            if System.Environment.GetEnvironmentVariable "BUK_CB_DEBUG" = "1" then
-                eprintfn "CBDBG escape fn=%d template=%b issue=%s carrier=%A declared=%s" (FunctionId.value function'.FunctionId) context.Template ((sprintf "%A" issue).Replace(string (char 10), " ").Replace("  ", "")) carrier ((sprintf "%A" (RelationDescriptor.relations function'.Relations)).Replace(string (char 10), " ").Replace("  ", ""))
 
             RecoveryProblem.setRule
                 recoveryProblem
@@ -1316,7 +1345,7 @@ module internal BorrowExports =
             let inferred =
                 inferReturning context true ((=) block.Id)
                 |> Result.toOption
-                |> Option.flatten
+                |> Option.bind MirRelationInference.ExitInference.facts
                 |> Option.map (
                     List.filter (function
                         | BackedBy(target, sources) -> not (carriesNothing (target, sources))

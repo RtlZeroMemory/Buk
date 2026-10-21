@@ -499,11 +499,17 @@ module internal MirSummaryScheduler =
                         false
                         function'
                 with
+                | Ok(MirRelationInference.ExitInference.Described facts) -> Some facts
                 // Undetermined type arguments leave a template's result for P3c.
                 // Known irreducibility is not undetermined and must remain unavailable
                 // so source admission can reject the producer, never omit its sources.
-                | Ok None when program.Templates.Contains function'.FunctionId -> Some []
-                | Ok inferred -> inferred
+                | Ok MirRelationInference.ExitInference.Deferred
+                | Ok MirRelationInference.ExitInference.Undescribed when
+                    program.Templates.Contains function'.FunctionId
+                    ->
+                    Some []
+                | Ok MirRelationInference.ExitInference.Deferred
+                | Ok MirRelationInference.ExitInference.Undescribed
                 | Error _ -> None
             elif resultNeedsContract program function' then
                 // BP-R220: a body with no return exit (every path fails, traps or diverges)
@@ -517,9 +523,6 @@ module internal MirSummaryScheduler =
                 |> Option.map RelationDescriptor.relations
             else
                 Some []
-
-        if System.Environment.GetEnvironmentVariable "BUK_CB_DEBUG" = "1" then
-            eprintfn "CBDBG contract fn=%d template=%b result=%s" (FunctionId.value function'.FunctionId) (program.Templates.Contains function'.FunctionId) ((sprintf "%A" result).Replace(string (char 10), " ").Replace("  ", ""))
 
         let retained =
             MirRelationInference.inferRetentions
@@ -769,13 +772,41 @@ module internal MirSummaryScheduler =
             let forwarded =
                 copyForwarded classifier typeDefinitions catalog boundLendsShared template substituted parameterTypes
 
+            // A borrow the template states of a result path whose substituted type holds no
+            // borrow is no fact of this application (a `Chain[T]` head borrowed from a Look
+            // `first: T`, at T = i32): none can be there, and its callers would otherwise keep
+            // that argument borrowed (BP-R236b).
+            let substitutedPaths =
+                BodylessReading.borrowedPaths classifier.BorrowShape (substituted function'.ResultType)
+
+            let prefix (shorter: string list) (longer: string list) =
+                shorter.Length <= longer.Length && List.take shorter.Length longer = shorter
+
+            let holdsBorrow (target: BoundaryPlace) =
+                match substitutedPaths with
+                | Some paths ->
+                    paths
+                    |> List.exists (fun (path, _) -> prefix target.Path path || prefix path target.Path)
+                | None -> true
+
+            let stated =
+                stated
+                |> List.filter (function
+                    | SharedBorrow({ Root = ResultRoot } as target, _)
+                    | ExclusiveBorrow({ Root = ResultRoot } as target, _) -> holdsBorrow target
+                    | _ -> true)
+
+            let templateRelations =
+                RelationDescriptor.create stated
+                |> Result.defaultValue (RelationDescriptor.withoutFailure function'.Relations)
+
             // The result and input facts; the failure facts are completed below.
             let result =
                 if
                     stated |> List.exists (RelationDescriptor.isRetention >> not)
                     && (BodylessReading.borrowedPaths classifier.BorrowShape function'.ResultType).IsSome
                 then
-                    Ok(RelationDescriptor.withoutFailure function'.Relations)
+                    Ok templateRelations
                 else
                     completedReading
                         classifier
@@ -784,10 +815,7 @@ module internal MirSummaryScheduler =
                         parameterTypes
                         (substituted function'.ResultType)
                         stated
-                    |> Result.map (Option.defaultValue (RelationDescriptor.withoutFailure function'.Relations))
-
-            if System.Environment.GetEnvironmentVariable "BUK_CB_DEBUG" = "1" then
-                eprintfn "CBDBG application fn=%d result=%s" (FunctionId.value function'.FunctionId) ((sprintf "%A" result).Replace(string (char 10), " ").Replace("  ", ""))
+                    |> Result.map (Option.defaultValue templateRelations)
 
             // Decision FR1: the failure payload is completed the same way, by the EL1 reading
             // of the substituted failure type for every path its template's failure facts
