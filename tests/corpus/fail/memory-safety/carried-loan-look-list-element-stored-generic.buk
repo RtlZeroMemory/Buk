@@ -1,0 +1,22 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 20:5
+// FR-04 unsafe twin through a generic CopyAll[T] (T: Copy) instantiated at Span[u8]: the write to a while l is live is SEM202.
+// Valid twin: run/memory-safety/carried-loan-look-list-element-stored-generic-valid.
+module Main;
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func First(s: Span[u8]): i32 { return i32.From(Head(s)); }
+func CopyAll[T](change l: List[T], src: List[T]) requires T: Copy
+{
+    for x in src.AsSpan() { l.AddReserved(x); }
+}
+export func Main(in storage: Allocator): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var m = List[Span[u8]].Create(1) catch { _ => trap, };
+    m.AddReserved(a.AsSpan());
+    var l = List[Span[u8]].Create(1) catch { _ => trap, };
+    CopyAll[Span[u8]](change l, m);
+    a[0] = 7;
+    return match l.AsSpan().GetChecked(0) { .None => 9, .Some(s) => First(s), };
+}

@@ -1521,6 +1521,33 @@ module internal BorrowRecovery =
 
         holds Set.empty typeId
 
+    // FR-04: whether a mutation of a local only advances it as a span iterator: every read of
+    // the local in that entry's roots is the operand of a span Next, which moves the iterator in
+    // place and never changes what it iterates (any other use, a Change pass, could re-point it).
+    let private advancesOnly (graph: BorrowStoreGraph) local mutation =
+        let load (value: MirValue) = value.Kind = MirLoadLocal local
+
+        let advance (value: MirValue) =
+            match MirValue.children value with
+            | [ operand ] when load operand ->
+                value.Kind = MirUnary(MirSpanNext, operand)
+                || value.Kind = MirUnary(MirMutableSpanNext, operand)
+            | _ -> false
+
+        let add (other, next) (other', next') = other + other', next + next'
+
+        let rec reads (value: MirValue) =
+            if advance value then
+                0, 1
+            elif load value then
+                1, 0
+            else
+                MirValue.children value |> List.map reads |> List.fold add (0, 0)
+
+        let _, roots = graph.Entries[mutation]
+        let other, next = roots |> List.map reads |> List.fold add (0, 0)
+        other = 0 && next > 0
+
     let rec private elementStorage (recovery: BorrowValueRecovery) visiting at (value: MirValue) =
         let recoveryProblem = recovery.Facts.Problem
         let elementStorageCache = recovery.ElementStorageCache
@@ -1565,7 +1592,16 @@ module internal BorrowRecovery =
                 let definitions, unknown, incoming, mutations, _ =
                     storesReaching graph point local []
 
-                if unknown || incoming || not mutations.IsEmpty then
+                // A span iterator's own Next calls advance it in place (FR-04); any other
+                // mutation leaves the storage unresolved.
+                if
+                    unknown
+                    || incoming
+                    || not (
+                        mutations
+                        |> List.forall (fun (mutation, _, _) -> advancesOnly graph local mutation)
+                    )
+                then
                     None
                 else
                     definitions
@@ -1603,6 +1639,18 @@ module internal BorrowRecovery =
         | MirBinary(storage, (MirSpanGetChecked | MirMutableSpanGetChecked | MirMutableSpanGetMutChecked), _) ->
             elementStorage visiting at storage
         | MirBinary(storage, MirListGetChecked, _) -> Some [ storage, at ]
+        // FR-04: a span iterator's item views an element of the iterated span's storage; the
+        // iterator itself keeps that storage (Next only advances it). An iterator over a span
+        // parameter that is never re-stored iterates the caller's storage, which that parameter
+        // names: its element reads keep the parameter's carried dependencies (recoverPayloadRead).
+        | MirUnary((MirSpanIter | MirMutableSpanIter), ({ Kind = MirLoadLocal source } as span)) when
+            graph.FunctionBody.Parameters
+            |> List.exists (fun parameter -> parameter.LocalId = source)
+            && Map.tryFind source graph.StoreCounts |> Option.forall ((=) 0)
+            ->
+            Some [ span, at ]
+        | MirUnary((MirSpanNext | MirMutableSpanNext), storage)
+        | MirUnary((MirSpanIter | MirMutableSpanIter), storage) -> elementStorage visiting at storage
         | MirUnary((MirListAsSpan | MirListAsMutableSpan | MirFixedArrayAsSpan | MirFixedArrayAsMutableSpan), storage)
         | MirUnary(MirOwnedArrayAsPointer, storage) -> Some [ storage, at ]
         | _ ->
