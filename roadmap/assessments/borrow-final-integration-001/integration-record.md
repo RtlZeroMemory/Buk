@@ -664,3 +664,16 @@ diagnostic-only move: the program stays rejected. It is reported to RESIDUALS.
 - **rep18** (`29b898287`, the explain, driver, ledger, fuzz, projection and trust classes plus the g4b2b3 corpus):
   452/485 in both modes (Production `.buk/test-results/697bbcd9bbc544c8aae6dcf7794af3b6/`, shadow-assert
   `798e64cc19024a13a6a6735c271b1cfe/`). The 33 failures are the ImportFacts T2.1 goldens of the BP-R150 re-capture.
+- **MERGE 54** CLOSEOUT-TRUST `53cb0a522` (rev-final-s3 F1/F3/F4/F5/F7: BP-R244a `capsuleContractProblem` drops
+  FailureRelation like retention; forged-capsule cells for retention and FR1 failure; FN7 narrowed to result facts;
+  §10 rows; forgery F16-F19, parity L7-L10; MIR063 cells) at `b9d54cf23`. Census auto-merged; re-pin no change.
+- **rep19** (`b9d54cf23`: the rep16 focused set plus recursive-storage, fuzz, explain, driver, ImportFacts and
+  MirVerifier): 4980/5016 in both modes (Production `.buk/test-results/34f053686a4d433d8ac902117226ae98/`, shadow-assert
+  `2fb2d131b64f49749ee0d9f93aa6f3bb/`). Failures, each owned:
+  - the DenseParity golden and 33 ImportFacts T2.1 goldens (BP-R150 re-capture);
+  - `g10b2b-readline-scratch-inner-reader-valid` (merge 52, CLOSEOUT-B-W4);
+  - `run/recursive-storage/derive-generic-option`: SEM354 at 20:5, a REPAIR regression.
+- **derive-generic-option bisect.** The case runs on main `6560eba58` and at merge `c989e1308`. It fails at `277b3d507` (CLOSEOUT-B `8546f16de`, the BP-R219 container-path gate) and at every later head. One commit in that range is still untested: `07d5e40f2` (RESIDUALS `0b3fb14b8`), whose bisect build failed. The likely cause is the open-element gate: an allocating `Chain[T]` result that holds a Copy `T` taken from a parameter. The exact merge is still to be confirmed.
+- **To verify (final-review surface 4): build cache keys include compiler identity.** RESIDUALS-W6 saw a probe build in
+  a reused `BUK_CACHE_DIR` print none of a rebuilt compiler's debug output, as if served from cache. Tests use fresh
+  caches, so test evidence is unaffected.
