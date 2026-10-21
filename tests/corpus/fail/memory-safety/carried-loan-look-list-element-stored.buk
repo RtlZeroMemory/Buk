@@ -1,10 +1,10 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202 @ 23:5
-// FR-04 (BP-R221): the callee copies the views a Look list holds into its Change list. Each stored view is an
-// element read out of src's storage, which keeps what the element keeps (a's storage), not src's own storage, so
-// Copy retains it into l and the caller's l carries the loan of `a`: writing a[0] while l is live is SEM202.
-// Valid twins: run/memory-safety/carried-loan-look-list-element-stored-valid{,-src-dropped}.
+// expect-error: SEM351 @ 14:29
+// The callee copies the views a Look list holds into its Change list. The element
+// read through the Look list's view counts as a view of the list's own storage, so
+// the store is an escape (fail-closed; the precise reading, retention of the Look
+// list, is in the backlog).
 module Main;
 import Std.Kernel.{Rejected};
 func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }

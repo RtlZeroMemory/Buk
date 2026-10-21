@@ -1413,34 +1413,7 @@ module internal BorrowForwarding =
         |> List.choose (fun (nested: MirValue, _, selection, origin) ->
             let callable = recovery.CallableTypes.Contains nested.Type
 
-            // FR-04: an element read out of an input's storage (a selection into it) keeps
-            // what the element keeps, not the input's own allocation; an unresolved selection
-            // keeps the input's type (fail closed).
-            let fixedArrays = context.Origins.Boundary.FixedArrays
-
-            let step typeId projection =
-                match projection with
-                | IndexProjection _
-                | RangeProjection _
-                | AffineIndexProjection _
-                | AffineRangeProjection _ ->
-                    match Map.tryFind typeId typeDefinitions |> Option.map _.Kind with
-                    | Some(MirList element)
-                    | Some(MirSpan element)
-                    | Some(MirMutableSpan element)
-                    | Some(MirOwnedArray element) -> Some element
-                    | _ -> Map.tryFind typeId fixedArrays |> Option.map _.ElementTypeId
-                | FieldProjection _
-                | CaseFieldProjection _ -> typeAtPlace typeDefinitions fixedArrays typeId [ projection ]
-
-            let selectedType =
-                selection
-                |> List.fold
-                    (fun typeId projection -> typeId |> Option.bind (fun typeId -> step typeId projection))
-                    (Some nested.Type)
-                |> Option.defaultValue nested.Type
-
-            let allocationBacked = recovery.AllocationBackedTypes.Contains selectedType
+            let allocationBacked = recovery.AllocationBackedTypes.Contains nested.Type
 
             // A held token's referent keeps a parameter allocator's backing too: the caller
             // may pass a scratch allocator, and retains it nowhere there (z6).
@@ -2202,9 +2175,10 @@ module internal BorrowForwarding =
         let returnedProjection = returnedProjection context
 
         // A return or (decision FR1) a fail exit of the borrowed value itself: the export
-        // check authenticates either exit, a fail exit against the stated failure set of an
-        // explicit contract (empty: an owned payload, BP-R228) or the facts an inferred
-        // contract publishes for it (none: fail-closed, authenticateFailure).
+        // check authenticates either exit. At a fail exit it checks both the stated failure
+        // set of an explicit contract (empty: an owned payload, BP-R228) and the frame:
+        // against the published failure facts as a return, or, without any, fail-closed
+        // (authenticateFailure, BP-R233).
         let returnedDirectly borrowed =
             blocks
             |> Map.values
