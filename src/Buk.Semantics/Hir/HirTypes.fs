@@ -1174,6 +1174,7 @@ module internal HirTypes =
         hasReceiver
         parameterTypes
         resultType
+        (failureType: TypeId option)
         descriptor
         =
         let validBoundaryPath =
@@ -1181,19 +1182,26 @@ module internal HirTypes =
 
         let offset = if hasReceiver then 1 else 0
 
-        let rootType place =
+        let rootType exitType place =
             match place.Root with
             | ReceiverRoot when hasReceiver -> List.tryHead parameterTypes
             | ParameterRoot index when index >= 0 -> List.tryItem (index + offset) parameterTypes
-            | ResultRoot -> Some resultType
+            | ResultRoot -> exitType
             | _ -> None
 
+        let valid exitType relation =
+            RelationDescriptor.places relation
+            |> List.forall (fun place ->
+                rootType exitType place
+                |> Option.exists (fun typeId -> validBoundaryPath typeId place.Path))
+
+        // Decision FR1: a failure fact's paths resolve in the failure type; a function
+        // without one states no failure fact.
         descriptor
         |> RelationDescriptor.relations
-        |> List.collect RelationDescriptor.places
-        |> List.forall (fun place ->
-            rootType place
-            |> Option.exists (fun typeId -> validBoundaryPath typeId place.Path))
+        |> List.forall (function
+            | FailureRelation inner -> failureType.IsSome && valid failureType inner
+            | relation -> valid (Some resultType) relation)
 
 
     let isBoxWithFacts (typeDefinitions: Map<TypeId, HirTypeDefinition>) typeId =

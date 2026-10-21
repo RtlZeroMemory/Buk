@@ -1652,11 +1652,13 @@ export func Total(p: Pair): u32 { return Head(p.L.AsSpan()) + Head(p.A); }
                 // A borrow returned by a call in one call's arguments beside a Change of
                 // its source is conflicting call authority (MIR066, SEM125); a stated
                 // relation weaker than its body is rejected at its return (SEM358, P6 of
-                // decision BA6, formerly HIR053).
+                // decision BA6, formerly HIR053), and a stated failure set weaker than a fail
+                // exit at that fail (SEM358, decision FR1, BP-R228).
                 | Error problem when
                     problem.StartsWith("MIR061")
                     || problem.StartsWith("MIR066")
                     || problem.StartsWith("MIR062 a return lies outside")
+                    || problem.StartsWith("MIR062 a fail exit lies outside")
                     ->
                     ()
                 | Error problem -> failwith $"unexpected MIR conflict {problem}: {source}"
@@ -4528,3 +4530,71 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }
 
             Assert.Equal(Some write.Length, conflict.Range |> Option.map _.Length)
         | result -> failwithf "view exchange changed the old-payload contract: %A" result
+
+    // BP-R225: a closure that captures a token derived from a list and stores its argument into
+    // the element's field made the derived-write join restart under every growing carrier
+    // prefix: the build reached 45 GB before its timeout. The join is keyed by local, so it is
+    // finite by construction. The compiler runs as its own process, bounded in time and memory
+    // and killed on either bound, so a regression fails here instead of exhausting the machine.
+    [<Theory; Trait("Category", "BorrowCore"); Trait("Category", "Native"); Trait("Category", "MemorySafety")>]
+    [<InlineData("temp")>]
+    [<InlineData("storage")>]
+    member _.``a closure writing through a derived token compiles within a bounded budget``(written: string) =
+        let source =
+            "module Main; struct Inner { C: Box[i32]; } struct Pair { A: i32; B: Box[i32]; I: Inner; } "
+            + "export func Main(in storage: Allocator): i32 { var keep = List[Pair].Create(1, in: storage) catch { _ => trap, }; "
+            + "scratch 256 as temp { var xs = List[Pair].Create(1, in: storage) catch { _ => trap, }; "
+            + "let b0 = Box[i32].Create(1, in: storage) catch { _ => trap, }; let b1 = Box[i32].Create(1, in: storage) catch { _ => trap, }; "
+            + "xs.AddReserved(Pair { A: 0, B: b0, I: Inner { C: b1 } }); "
+            + $"let t = Box[i32].Create(41, in: {written}) catch {{ _ => trap, }}; var h = xs.AsMutableSpan(); "
+            + "let a = match h.GetMutChecked(0) { .Some(x) => x, .None => trap, }; "
+            + "let put: func(take x: Box[i32]) = |take x| { a.B = take x; }; put(take t); "
+            + "let b = match h.GetMutChecked(0) { .Some(x) => x, .None => trap, }; "
+            + "let n0 = Box[i32].Create(2, in: storage) catch { _ => trap, }; let n1 = Box[i32].Create(2, in: storage) catch { _ => trap, }; "
+            + "let n = Pair { A: 0, B: n0, I: Inner { C: n1 } }; let tb = b.Replace(take n); keep.AddReserved(take tb); } "
+            + "let s = keep.AsSpan(); return s[0].B.Get() + 1; }"
+
+        let root = Helpers.tempKernelSourcePackage source
+
+        let start =
+            Diagnostics.ProcessStartInfo(
+                Helpers.compilerPath (),
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                WorkingDirectory = root,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true
+            )
+
+        [ "build"; Path.Combine(root, "buk.toml"); "--out"; Path.Combine(root, "out") ]
+        |> List.iter start.ArgumentList.Add
+
+        use child = Diagnostics.Process.Start start
+        let stdout = child.StandardOutput.ReadToEndAsync()
+        let stderr = child.StandardError.ReadToEndAsync()
+        let deadline = DateTime.UtcNow.AddMinutes 2.0
+        let memoryBound = 4L * 1024L * 1024L * 1024L
+        let mutable exceeded = None
+
+        while exceeded.IsNone && not (child.WaitForExit 250) do
+            child.Refresh()
+
+            if DateTime.UtcNow > deadline then
+                exceeded <- Some "two minutes"
+            elif child.PrivateMemorySize64 > memoryBound then
+                exceeded <- Some $"{child.PrivateMemorySize64} bytes"
+
+        match exceeded with
+        | Some bound ->
+            child.Kill true
+            child.WaitForExit()
+            failwithf "the derived-write recovery exceeded %s" bound
+        | None ->
+            let output = stdout.Result + stderr.Result
+
+            if written = "temp" then
+                Assert.True((child.ExitCode <> 0), output)
+                Assert.Contains("SEM329", output)
+                Assert.Contains("'temp' goes out of scope here while 'keep'", output)
+            else
+                Assert.True((child.ExitCode = 0), output)

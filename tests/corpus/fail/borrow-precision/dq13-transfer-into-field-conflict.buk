@@ -1,0 +1,12 @@
+// deps: Std.Kernel
+// corpus: fail
+// expect-error: SEM125 @ 12:60
+// DQ-13 twin (rev-repairs r3 d5b): the exclusive borrow is transferred into a view struct's field and meets View(a).
+module Main;
+func Ex(change a: [u8; 4]): MutableSpan[u8] { return a.AsMutableSpan(); }
+func View(a: [u8; 4]): Span[u8] { return a.AsSpan(); }
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+view struct Pr { M: MutableSpan[u8]; N: i32; }
+func Wrap1(take s: MutableSpan[u8]): Pr { return Pr { M: s, N: 1 }; }
+func Two(take p: Pr, v: Span[u8]): i32 { var m = p.M; m[0] = 7; return i32.From(ReadS(v)); }
+export func Main(): i32 { var a: [u8; 4] = [42; 4]; return Two(Wrap1(take Ex(change a)), View(a)); }

@@ -203,6 +203,22 @@ for key in ['residual/CRS1/g10b-collect-shared-claim-change-helper', 'residual/C
                refs=[RS + 'crs1-collect-async-carrier-valid.buk'],
                impact='Collect over claim-retaining iterators is accepted again')
 
+# 2026-10-17 (BP-R205 follow-up, coordinator order): the BP-R28 MIR032 probe is accepted through CRS1 (sound by
+# decision; Main never calls Move), aligned with FINAL-INT's BorrowBaselineLedgerTests wording. Executed on this branch
+# with .buk/res/probe-run.sh: accepted, native 42 and 42 in a poison-quarantine-v1 build without a violation; its
+# scratch-backed neighbours c2 and q1 stay SEM351.
+adjudicate('integration-observation/BP-R28/move-replace-slot-MIR032', 'NEW',
+           'Accepted through CRS1 (sound by decision; Main never calls Move), noted 2026-10-17: the T2.12c Replace '
+           "result keeps its referent's allocation backing, so Move is a Change-to-Change backing store, which CRS1 "
+           'admits as a retention source for allocation backing; MIR032 is not reached. Accepted, native 42 and 42 in '
+           'a poison-quarantine-v1 build; the scratch-backed neighbours stay SEM351.', [],
+           ['contract-repair-review-pending'], owner=TRIGGER, partition='programme-owned')
+# Its scratch-backed neighbours (c2, q1) are already this row's case pins, so no twin entry (the ledger refuses a
+# twin that is also a pin).
+BP_R28_ROW = rows['integration-observation/BP-R28/move-replace-slot-MIR032']
+BP_R28_ROW['unsafeTwinRefs'] = [twin for twin in BP_R28_ROW['unsafeTwinRefs']
+                                if twin['caseId'] not in BP_R28_ROW['caseRefs']]
+
 adjudicate('precision/v11-call-result-backing-loan', 'REPAIR',
            "v11 (CRS1's required narrowing, inside today's contract): the caller-side backing loan of a non-transfer "
            'BackedBy result source that holds no view is the backing the source carries (each carrier loan, and a '
@@ -243,18 +259,104 @@ for key in rows_for('g10b2/g10b2-overwritten-in-block-valid.buk'):
                'g10b2-overwritten-after-block-escapes. Repair in progress: BORROW-PRECISION-REPAIRS-001 (BP-R133).',
                [], ['repair-in-progress-BORROW-PRECISION-REPAIRS-001'], owner=REPAIRS, partition='programme-owned',
                impact='scratch reuse in loops')
-FAILURE = 'FN3 stage 2: a caller-side failure relation atom (design-gated decision row)'
-for tail in ['g2b3/fr03-failure-payload-take.buk', 'g2b3/fr03-c04-p51-stringmap-failure-payload.buk',
-             'g1c/ie40-scope-fail-span-read-after.buk']:
+FR1_OWNER = 'BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)'
+RR = 'tests/corpus/run/relations/'
+FR = 'tests/corpus/fail/relations/'
+FR1_REASON = (
+    'Decision FR1 (ratified, BP-R184): the typed failure payload is the second exit value with its own relation '
+    'facts (FailureRelation of an Owned, SharedBorrow, ExclusiveBorrow or BackedBy atom). Bodies infer them at their '
+    'fail exits (MirRelationInference FailureExit), stated contracts spell `failure`, the export check authenticates '
+    'each fail exit against them (BorrowExports), and a caller reads them for an invoke failure value '
+    '(BorrowCalls.resolvedCall, BorrowRecovery.resultCall), which then carries the argument loans. The cell runs 42 '
+    'natively and in an oracle build in both library modes; unsafe twins stay rejected.')
+FR1_TWINS = [
+    {'caseId': FR + 'fr1-failure-transfer-caught-write.buk', 'mechanism': FR1_OWNER,
+     'distinction': 'the caught span is read after the source array is written (SEM202)', 'reviewed': False},
+    {'caseId': 'tests/borrow-matrix/g2b3/sf-fr1-failure-transfer', 'mechanism': FR1_OWNER,
+     'distinction': 'source-free: the imported failure transfer keeps the array loaned (SEM202)', 'reviewed': False}]
+# BP-R205: g4b2d-guards/consumer-failure-token-reject (SEM351, the pre-FR1 rule "no loan follows a failure") is the
+# FR-03 class FR1 admits: it moves to run (consumer-failure-token-lent, native and oracle 9; its result twin is accepted
+# on base). The guard-consumer rule now applies to the caught failure value; five located twins pin it.
+G4 = 'tests/corpus/fail/memory-safety/fr1-g4b2d-guard-consumer-failure-'
+FR1_G4B2D_REFS = ['tests/corpus/run/memory-safety/g4b2d-guard-consumer-failure-token-lent.buk',
+                  'tests/borrow-matrix/g4b2d-guards/consumer-failure-token-lent.buk']
+FR1_TWINS += [
+    {'caseId': G4 + tail + '.buk', 'mechanism': FR1_OWNER, 'distinction': text, 'reviewed': False}
+    for tail, text in [
+        ('token-live', 'the caught token is used after its source c.Span is written (SEM202)'),
+        ('frame-escape', 'a caught token lent from a frame-local array is failed out of its frame (SEM351)'),
+        ('return-escape', 'a caught token lent from a frame-local array is returned out of its frame (SEM351)'),
+        ('forwarded-live', 'a caught token forwarded through a result is used after its holder is written (SEM202)'),
+        ('stored-live', 'a caught token stored into an outer local is used after c.Span is written (SEM202)')]]
+# Generic applications complete their failure contracts as their result contracts (P3c, 2026-10-18): fr03-c04
+# (StringMap[Span[u8]].Add) runs 42; carried-loan-std-stringmap-add-failure-payload moves to run (42).
+FR1_G4B2D_REFS += ['tests/corpus/run/memory-safety/carried-loan-std-stringmap-add-failure-payload.buk',
+                   'tests/corpus/run/memory-safety/fr1-generic-failure-payload-kept-valid.buk']
+FR1_TWINS += [
+    {'caseId': 'tests/corpus/fail/memory-safety/fr1-generic-failure-payload-kept-' + tail + '.buk',
+     'mechanism': FR1_OWNER, 'distinction': text, 'reviewed': False}
+    for tail, text in [
+        ('write', "StringMap.Add's caught rejected view is kept while its source array is written (SEM202)"),
+        ('scope', "StringMap.Add's caught rejected view is kept past its source array's block (SEM202)")]]
+for tail in ['g2b3/fr03-failure-payload-take.buk', 'g2b3/fr03-c04-p51-stringmap-failure-payload.buk']:
     for key in rows_for(tail):
-        adjudicate(key, 'NEW',
-                   'SEM351 on base and branch: a failure value carrying a borrow of an argument has no relation slot '
-                   '(BorrowExports.authenticateFailure rejects every borrowed failure payload); admitting it needs a '
-                   'new public relation atom in the boundary algebra and the .bki (plan section 5 default NEW; the ie40 '
-                   "escape cell is RESIDUALS' under BP-R115).", [], ['new-mechanism-failure-relation'],
-                   owner=FAILURE, partition='residual',
+        adjudicate(key, 'NEW', FR1_REASON, ['tests/borrow-matrix/' + tail], ['contract-repair-review-pending'],
+                   owner=FR1_OWNER, partition='programme-owned',
+                   refs=[RR + 'fr1-failure-transfer-caught-valid.buk', RR + 'fr1-stated-failure-borrow-valid.buk',
+                         'tests/borrow-matrix/g2b3/sf-fr1-failure-transfer-valid'] + FR1_G4B2D_REFS,
+                   twins=FR1_TWINS,
                    impact='failure payloads that carry a borrow of an argument, for example a parse error holding an '
                           'input view')
+IE40_OWNER = 'callable failure facts (NEW mechanism after FR1; failure facts on callable types)'
+IE40_REASON = (
+    'Still SEM351 at the closure (unchanged). FR1 gives functions failure facts, but a callable type states none: '
+    'its callers (here the trusted Std.Thread.Scope) assume an owned failure payload, so a closure failing with a view '
+    'of its captures cannot publish that fact (RelationDescriptor.satisfies refuses it, and closure bodies infer no '
+    'failure fact). Stating `backed_by(result, body)` on Scope was tried and is refused for the valid program (the '
+    'scoped body environment cannot be retained by the outcome, SEM351), and without it the unsafe twin '
+    '(events kept across a write of the captured array) would be accepted. Admitting IE-40 needs failure facts on '
+    'callable types (a public contract extension), a NEW mechanism; the cell stays rejected (sound).')
+for key in rows_for('g1c/ie40-scope-fail-span-read-after.buk'):
+    adjudicate(key, 'NEW', IE40_REASON, [], ['new-mechanism-callable-failure-facts'], owner=IE40_OWNER,
+               partition='residual', impact='Scope and spawn bodies failing with a view of their captures')
+adjudicate('backlog/FR-03', 'NEW', FR1_REASON, [], ['contract-repair-review-pending'], owner=FR1_OWNER,
+           refs=['tests/borrow-matrix/g2b3/fr03-failure-payload-take.buk'])
+adjudicate('backlog/IE-40', 'NEW', IE40_REASON, [], ['new-mechanism-callable-failure-facts'], owner=IE40_OWNER,
+           refs=['tests/borrow-matrix/g1c/ie40-scope-fail-span-read-after.buk'])
+# rev-residuals-1 r1 (BP-R209, 2026-10-18): P1-1 a stated failure contract is a ceiling over the fail exits (SEM358);
+# P2-1 `try` propagation of a borrowed failure payload is inferred through the invoke failure value.
+R1_REFS = [RR + 'fr1-stated-failure-heap-valid.buk', RR + 'fr1-try-propagated-valid.buk',
+           RR + 'fr1-try-propagated-struct-valid.buk', RR + 'fr1-stated-failure-try-valid.buk',
+           RR + 'fr1-stated-failure-set-valid.buk', RR + 'fr1-stated-failure-two-exits-valid.buk',
+           RR + 'fr1-stated-result-and-failure-try-valid.buk']
+R1_TWINS = [
+    {'caseId': FR + tail, 'mechanism': FR1_OWNER, 'distinction': text, 'reviewed': False}
+    for tail, text in [
+        ('fr1-stated-failure-wrong-source.buk', 'a fail outside the stated failure source (SEM358 at the fail)'),
+        ('fr1-stated-failure-wrong-source-heap.buk',
+         'the heap form: a caught view of a freed local List, formerly accepted (oracle 221), now SEM358'),
+        ('fr1-try-propagated-kept-write.buk', 'a payload propagated by try is kept past a write of its array (SEM202)'),
+        ('fr1-stated-failure-generic-wrong-source.buk', 'a generic template fails outside its stated failure source (SEM358)'),
+        ('fr1-stated-failure-try-wrong-source.buk', 'a try propagates a payload outside the stated failure source (SEM358)'),
+        ('fr1-stated-failure-set-wrong-source.buk', 'a failure-set member fails outside the stated failure source (SEM358)'),
+        ('fr1-stated-failure-second-exit-wrong-source.buk', 'the second of two fail exits lies outside the stated source (SEM358)'),
+        ('fr1-stated-failure-member-wrong-source.buk', 'a member function fails outside its stated failure source (SEM358)'),
+        ('fr1-stated-result-only-try-payload.buk', 'a result-only stated contract propagates a borrowed payload by try (SEM358, BP-R228)'),
+        ('fr1-stated-result-only-try-payload-scratch.buk', 'the scratch form, formerly oracle 221 (SEM358, BP-R228)'),
+        ('fr1-stated-result-only-try-payload-heap.buk', 'the heap form through a helper, briefly MIR062 (SEM358, BP-R228)'),
+        ('fr1-stated-result-only-fail-call-payload.buk', 'a result-only stated contract fails with a call result borrowing s (SEM358, BP-R228)'),
+        ('fr1-stated-result-only-fail-call-payload-scratch.buk', 'the scratch form, formerly oracle 221 on f1cee3880 too (SEM358)')]] + [
+    {'caseId': 'tests/borrow-matrix/g2b3/sf-fr1-stated-failure-write', 'mechanism': FR1_OWNER,
+     'distinction': 'source-free: the imported stated failure contract keeps the array loaned (SEM202)',
+     'reviewed': False}] + [
+    {'caseId': 'tests/borrow-matrix/g2b3/' + case, 'mechanism': FR1_OWNER, 'distinction': text, 'reviewed': False}
+    for case, text in [
+        ('sf-fr1-stated-failure-wrong-source', 'source-free: a library failing outside its stated failure source is not published (SEM358, producer)'),
+        ('sf-fr1-stated-failure-try-wrong-source', 'source-free: a library try-propagating outside its stated failure source is not published (SEM358, producer)')]]
+for tail in ['g2b3/fr03-failure-payload-take.buk', 'g2b3/fr03-c04-p51-stringmap-failure-payload.buk']:
+    for key in rows_for(tail):
+        adjudicate(key, 'NEW', FR1_REASON, ['tests/borrow-matrix/' + tail], ['contract-repair-review-pending'],
+                   refs=R1_REFS, twins=R1_TWINS)
 QUEUE = 'plan-disposition/Precision queue: '
 SF_V11 = 'tests/borrow-matrix/g10b/sf-v11-call-result-backing'
 adjudicate(QUEUE + 'scalar nested-argument over-retention (f09/FR08)', 'REPAIR',
@@ -289,22 +391,12 @@ adjudicate('integration-observation/BP-R53/x-field-loop-view-SEM351', 'REPAIR',
            'Same class as the BP-R115 x-field cell (rejectEscapingStores before the solve); re-owned to PLACES '
            '(FIELD-STORE-LOAN-001) by BP-R133.', [], ['owning-repair-PLACES'],
            owner='BORROW-PRECISION-001 PLACES (FIELD-STORE-LOAN-001)')
-TOKEN_OWNER = 'OD2b follow-up decision row (design-gated NEW mechanism)'
-for key, extra in [('residual/token-inside-aggregate-callee-store',
-                    ' BP-R117: the n1 valid twin is this HeldToken precision limit.'),
-                   ('residual/token-referent-buffer-backing', ''),
-                   ('residual/token-allocator-or-look-claim-retained', '')]:
-    row = rows[key]
-    if extra and extra not in row['mechanism']['reason']:
-        row['mechanism']['reason'] += extra
-    if row['owner'] != TOKEN_OWNER:
-        row['owner'] = TOKEN_OWNER
-        report.append('owner ' + key)
+# The token residual rows (j1/j2/x11/x8/n1/n3-n5, r3b, q4/q5/r4) belong to CLOSEOUT-C (BP-R173); not touched here.
 
 # BP-R147: the fail-closed BKI201 internal error a source-free v11 probe found (base and branch).
 BKI201 = 'internal-error/cleanup-export-without-must-drop-BKI201'
 BKI201_PROBE = 'roadmap/assessments/borrow-precision-001/members/probes/bki201-cleanup-export-without-must-drop'
-BKI201_OWNER = 'BKI-CLEANUP-CONTRACT-001 (follow-up slice)'
+BKI201_OWNER = 'CLOSEOUT-TRUST (BP-R184; same defect as integration-observation/BP-R28/export-cleanup-without-mustdrop-BKI201)'
 if BKI201 not in rows:
     row = {
         'id': BKI201, 'sourceKey': BKI201,
@@ -323,7 +415,7 @@ if BKI201 not in rows:
                                 "the cleanup contract projection, inside today's contract (BP-R147, BP-R141). Not "
                                 'pinned as a fail case (BP-R129). Record: ' + RECORD + '.',
                       'trigger': 'BP-R147', 'stdImpact': 'exported cleanup methods of non-must_drop library types'},
-        'status': 'open', 'openGaps': ['repair-owner-BKI-CLEANUP-CONTRACT-001'], 'observations': [],
+        'status': 'open', 'openGaps': ['repair-owner-CLOSEOUT-TRUST'], 'observations': [],
         'shrinkage': None,
         'sourceInspection': {'tree': None, 'kind': 'source-inspection', 'actualExecution': None,
                              'baseCommit': git('rev-parse', base).strip(), 'sourceChanges': True,
@@ -335,6 +427,59 @@ if BKI201 not in rows:
     census['rows'].append(row)
     rows[BKI201] = row
     report.append('added row ' + BKI201)
+if rows[BKI201]['owner'] != BKI201_OWNER:
+    rows[BKI201]['owner'] = BKI201_OWNER
+    rows[BKI201]['openGaps'] = ['repair-owner-CLOSEOUT-TRUST']
+    report.append('owner ' + BKI201)
+
+# BP-R220/BP-R220a (2026-10-21): a body with no return exit whose result needs a contract published an empty
+# descriptor (undescribed): its callers with borrowed arguments hit MIR061 and its forwarders MIR062 (internal errors,
+# on ffe430cce too). Repaired at the producer: MirSummaryScheduler.inferContract publishes the ceiling for it.
+NRET = 'internal-error/never-returning-result-contract-MIR062'
+NRET_REFS = [RR + 'never-returns-owned-failure-try-valid.buk', RR + 'never-returns-borrowed-arguments-valid.buk',
+             RR + 'never-returns-view-failure-try-valid.buk', RR + 'never-returns-trap-only-valid.buk',
+             RR + 'never-returns-stated-result-valid.buk', 'tests/borrow-matrix/g2b3/sf-never-returns-valid']
+NRET_TWINS = [
+    {'caseId': FR + 'never-returns-local-view-failure.buk', 'mechanism': TRIGGER,
+     'distinction': 'a never-returning body fails with a view of its own local (SEM351 at the fail)', 'reviewed': False},
+    {'caseId': FR + 'never-returns-view-failure-try-kept-write.buk', 'mechanism': TRIGGER,
+     'distinction': 'the payload propagated by try from a never-returning callee is kept past a write (SEM202)',
+     'reviewed': False},
+    {'caseId': 'tests/borrow-matrix/g2b3/sf-never-returns-write', 'mechanism': TRIGGER,
+     'distinction': 'source-free: the imported failure fact keeps the array loaned (SEM202)', 'reviewed': False}]
+if NRET not in rows:
+    row = {
+        'id': NRET, 'sourceKey': NRET,
+        'sourceRecord': {'sourceKey': NRET, 'sourcePath': RECORD,
+                         'historicalDescription': 'A function with a view result that never returns (every path '
+                                                  'fails or traps): a forwarder `return try Fl(s)` was MIR062 '
+                                                  '"relation contract was not produced" and a caller passing '
+                                                  'borrowed locals was MIR061, on ffe430cce and on this branch '
+                                                  '(rev-residuals-1 f1, BP-R220).',
+                         'historicalTree': None, 'historicalDiagnosticIds': ['MIR062', 'MIR061']},
+        'censusKind': 'internal-error', 'rowKind': 'internal-error',
+        'caseRefs': NRET_REFS, 'historicalPins': [], 'contractArgument': None, 'unsafeTwinRefs': NRET_TWINS,
+        'partition': 'programme-owned', 'owner': TRIGGER,
+        'mechanism': {'verdict': 'REPAIR',
+                      'reason': 'BP-R220a: a body with no return exit publishes the ceiling (the conservative '
+                                'signature reading, as at budget exhaustion), which holds vacuously; an empty '
+                                'descriptor is indistinguishable from an undescribed result and would have to be '
+                                'trusted from a .bki, while a forged ceiling weakens nothing. Failure facts still '
+                                'come from the fail exits (FR1). The pins run 42 natively and in oracle builds; the '
+                                'twins stay rejected. Record: ' + RECORD + '.',
+                      'trigger': 'BP-R220', 'stdImpact': 'none'},
+        'status': 'open', 'openGaps': ['contract-repair-review-pending'], 'observations': [],
+        'shrinkage': None,
+        'sourceInspection': {'tree': None, 'kind': 'source-inspection', 'actualExecution': None,
+                             'baseCommit': git('rev-parse', base).strip(), 'sourceChanges': True,
+                             'baseTree': git('rev-parse', base + '^{tree}').strip()},
+        'applicability': {'state': 'pending', 'candidateKind': 'internal-error', 'censusRefs': [NRET],
+                          'reason': 'Repaired on this branch (BP-R220); pending member review.',
+                          'reviewEvidence': None},
+        'historicalObservations': []}
+    census['rows'].append(row)
+    rows[NRET] = row
+    report.append('added row ' + NRET)
 
 # A twin's mechanism names its row's owner (the ledger's twin rule); the owners above changed.
 # A renamed row's source record keeps its historical description under the new key (source identity).

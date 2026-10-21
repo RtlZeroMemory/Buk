@@ -1,0 +1,25 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// BP-R211 valid twin of g10b/sf-token-write-moved-out-escape: the written Box lives in `storage`.
+module Main;
+import Lib.{Put};
+export func Main(in storage: Allocator): i32
+{
+    var keep = List[Box[i32]].Create(2, in: storage) catch { _ => trap, };
+    scratch 256 as temp
+    {
+        var xs = List[Box[i32]].Create(1, in: storage) catch { _ => trap, };
+        xs.AddReserved(Box[i32].Create(1, in: storage) catch { _ => trap, });
+        let t = Box[i32].Create(41, in: storage) catch { _ => trap, };
+        var h = xs.AsMutableSpan();
+        let a = match h.GetMutChecked(0) { .Some(x) => x, .None => trap, };
+        let old = Put(a, take t);
+        keep.AddReserved(take old);
+        let b = match h.GetMutChecked(0) { .Some(x) => x, .None => trap, };
+        let r = Box[i32].Create(2, in: storage) catch { _ => trap, };
+        let tb = b.Replace(take r);
+        keep.AddReserved(take tb);
+    }
+    let s = keep.AsSpan();
+    return s[1].Get() + 1;
+}

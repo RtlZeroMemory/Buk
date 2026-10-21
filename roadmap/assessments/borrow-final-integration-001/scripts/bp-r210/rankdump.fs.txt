@@ -1,0 +1,46 @@
+
+[<Trait("Slice", "mir"); Trait("Category", "RankDump")>]
+type RankDumpTests() =
+    [<Fact>]
+    member _.``rank dump of the t3-3 rows``() =
+        match Environment.GetEnvironmentVariable "BUK_RANK_DUMP" with
+        | null
+        | "" -> ()
+        | dir ->
+            System.IO.Directory.CreateDirectory dir |> ignore
+            let paths = PrimitiveParity.golden "t3-3" |> Map.keys |> Seq.toArray
+
+            System.Threading.Tasks.Parallel.ForEach(
+                paths,
+                System.Threading.Tasks.ParallelOptions(MaxDegreeOfParallelism = 4),
+                fun (path: string) ->
+                    let text, fingerprint =
+                        PrimitiveParity.caseSession "rd" path (fun session ->
+                            let primitive = session.PrimitiveMir() |> Helpers.get
+                            let authority, body = ApplicationLocalsShape.parts (box primitive)
+                            fst (MirRenumbering.render (box (authority, body))),
+                            primitive |> Pipeline.fingerprint |> ContentHash.value)
+
+                    let name = path.Replace('/', '_')
+                    System.IO.File.WriteAllText(System.IO.Path.Combine(dir, name + ".txt"), fingerprint + "\n" + text)
+            )
+            |> ignore
+
+    [<Fact>]
+    member _.``dense text dump of the t3-7 rows``() =
+        match Environment.GetEnvironmentVariable "BUK_DENSE_DUMP" with
+        | null
+        | "" -> ()
+        | _ ->
+            let paths =
+                PrimitiveParity.golden "t3-7"
+                |> Map.keys
+                |> Seq.filter (fun key -> not (key.StartsWith(DenseParity.relationPrefix, StringComparison.Ordinal)))
+                |> Seq.toArray
+
+            System.Threading.Tasks.Parallel.ForEach(
+                paths,
+                System.Threading.Tasks.ParallelOptions(MaxDegreeOfParallelism = 4),
+                fun (path: string) -> DenseParity.caseHash path |> ignore
+            )
+            |> ignore

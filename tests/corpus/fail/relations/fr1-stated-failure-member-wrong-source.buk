@@ -1,0 +1,22 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM358 @ 11:112
+// rev-residuals-1 P1-1 sibling (member function): the stated failure source t of H.Fl is not the payload s
+// (SEM358 at the fail).
+module Main;
+func First(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+struct H
+{
+    X: i32;
+    func Fl(self, s: Span[u8], t: Span[u8]): i32 fails Span[u8] [borrows(failure, t), backed_by(failure, t)] { fail s; }
+}
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var b: [u8; 4] = [7; 4];
+    var kept = b.AsSpan();
+    let h = H { X: 1 };
+    let r = h.Fl(a.AsSpan(), b.AsSpan()) catch { s => { kept = s; 0 }, };
+    a[0] = 1;
+    return i32.From(First(kept)) + r;
+}

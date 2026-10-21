@@ -542,9 +542,25 @@ module internal MirRelationInference =
               let flows =
                   [ yield! payloadFlows (MirTerminator.blockValues block.Terminator)
 
-                    if not hiddenOnly then
-                        for value in MirTerminator.blockValues block.Terminator |> List.collect callValues do
+                    for value in MirTerminator.blockValues block.Terminator |> List.collect callValues do
+                        if not hiddenOnly then
                             yield! closureFlows value
+
+                        // A call sequenced inside a terminator operand (`return Swap(change slot,
+                        // next)`) retains as it does in an instruction (BP-R199, BP-R207). An
+                        // invoke's result names its predecessor's call, whose flows that
+                        // terminator already gave.
+                        match BorrowForms.call value with
+                        | ValueCall.InvokedCall _
+                        | ValueCall.NotACall -> ()
+                        | ValueCall.DirectCall _
+                        | ValueCall.ScopeCall _
+                        | ValueCall.InterfaceCall _
+                        | ValueCall.CallableCall _ ->
+                            match resolveCall value with
+                            | Some(signature, _, relations, arguments, _) ->
+                                yield! callFlows (signature, relations, arguments)
+                            | None -> ()
 
                     match MirFacts.mutatorRetention block.Terminator with
                     | Some call -> yield! callFlows call
@@ -1008,6 +1024,52 @@ module internal MirRelationInference =
 
         not returned.IsEmpty && returned |> List.forall (reaches Set.empty)
 
+    // Whether `target` is reachable from `start` (reflexively) over block successors.
+    let private blockReaches checkWork (blocks: Map<BlockId, MirBlock>) start target =
+        let seen = HashSet<BlockId>()
+        let pending = Stack<BlockId>([ start ])
+        let mutable found = false
+
+        while not found && pending.Count > 0 do
+            checkWork ()
+            let current = pending.Pop()
+
+            if current = target then
+                found <- true
+            elif seen.Add current then
+                match Map.tryFind current blocks with
+                | Some block ->
+                    for successor in MirTerminator.blockSuccessors block.Terminator do
+                        pending.Push successor
+                | None -> ()
+
+        found
+
+    // BP-R175, R5: whether a local is moved in by exactly one Replace and no other load of
+    // it (`loads` and `replaces` hold one block per occurrence) can reach that Replace's block.
+    let private unusedBeforeReplace
+        checkWork
+        blocks
+        (loads: Dictionary<LocalId, ResizeArray<BlockId>>)
+        (replaces: Dictionary<LocalId, ResizeArray<BlockId>>)
+        local
+        =
+        match replaces.TryGetValue local, loads.TryGetValue local with
+        | (true, replaced), (true, loaded) when replaced.Count = 1 ->
+            let replaceBlock = replaced[0]
+            let others = List.ofSeq loaded
+            // The Replace's own load, once.
+            let others = List.removeAt (List.findIndex ((=) replaceBlock) others) others
+
+            others
+            |> List.forall (fun block -> not (blockReaches checkWork blocks block replaceBlock))
+        | _ -> false
+
+    // The exit value one inference reads (decision FR1).
+    type private InferenceExit =
+        | ResultExit
+        | FailureExit
+
     let private inferFrom
         (checkWork: unit -> unit)
         (catalog: RelationInferenceCatalog)
@@ -1018,9 +1080,18 @@ module internal MirRelationInference =
         resolveOwnerBacking
         (recovery: BorrowModel.BorrowRecoveryFacts option)
         allowPartial
+        (exit: InferenceExit)
         (function': MirFunction)
         (blocks: Map<BlockId, MirBlock>)
         =
+        // The exit value whose facts are inferred: the result at each return, or (decision
+        // FR1) the typed failure payload at each fail exit, described as a result-shaped
+        // value of the failure type.
+        let exitType =
+            match exit with
+            | ResultExit -> function'.ResultType
+            | FailureExit -> function'.FailureType |> Option.defaultValue function'.ResultType
+
         let relationTypes = catalog.RelationTypes
         let viewTypes = catalog.ViewTypes
 
@@ -1122,42 +1193,55 @@ module internal MirRelationInference =
             else
                 None
 
-        // BP-R175: the Take parameter a Replace moves in, when it is that parameter's one
-        // use in the body. The Replace result is the value the referent held before it, so
-        // the replacing value is no source of it: a Take input moved in once was never in
-        // the referent before (the instance then matches its template, `SwapSlot[T]`). Any
-        // other replacing value stays in the upper bound.
+        // BP-R175: the Take parameter a Replace moves in, when that Replace is its one use on
+        // any path to the Replace. The Replace result is the value the referent held before
+        // it, so the replacing value is no source of it: a Take input that reaches the Replace
+        // unused was never in the referent before (the instance then matches its template,
+        // `SwapSlot[T]`). A use on a path that cannot reach the Replace (another match arm
+        // that closes it, R5) cannot put it there either. Any other replacing value stays in
+        // the upper bound.
         let replacingParameter =
-            let loads = Dictionary<LocalId, int>()
-
-            let rec count (value: MirValue) =
+            let rec moved (value: MirValue) =
                 match value.Kind with
-                | MirLoadLocal local ->
-                    loads[local] <-
-                        (match loads.TryGetValue local with
-                         | true, seen -> seen + 1
-                         | false, _ -> 1)
+                | MirTransfer(_, _, nested)
+                | MirPass(_, _, _, _, nested) -> moved nested
+                | MirLoadLocal local -> Some local
+                | _ -> None
+
+            let loads = Dictionary<LocalId, ResizeArray<BlockId>>()
+            let replaces = Dictionary<LocalId, ResizeArray<BlockId>>()
+
+            let add (table: Dictionary<LocalId, ResizeArray<BlockId>>) local block =
+                match table.TryGetValue local with
+                | true, blocks -> blocks.Add block
+                | false, _ -> table[local] <- ResizeArray [ block ]
+
+            let rec count block (value: MirValue) =
+                match value.Kind with
+                | MirLoadLocal local -> add loads local block
+                | MirBinary(_, MirViewReplace, incoming) ->
+                    moved incoming |> Option.iter (fun local -> add replaces local block)
                 | _ -> ()
 
-                MirValue.children value |> List.iter count
+                MirValue.children value |> List.iter (count block)
 
             for block in function'.Blocks do
                 (block.Instructions |> List.collect MirInstruction.values)
                 @ (block.Terminator |> Option.map MirTerminator.values |> Option.defaultValue [])
-                |> List.iter count
+                |> List.iter (count block.Id)
 
             let takeParameters =
                 function'.Parameters
                 |> List.indexed
                 |> List.choose (fun (index, parameter) ->
+                    let local = parameter.LocalId
+
                     if
                         parameter.Mode = Take
-                        && (match loads.TryGetValue parameter.LocalId with
-                            | true, 1 -> true
-                            | _ -> false)
+                        && unusedBeforeReplace checkWork blocks loads replaces local
                     then
                         Some(
-                            parameter.LocalId,
+                            local,
                             { Root = BoundarySignature.indexRoot function'.HasReceiver index
                               Path = [] }
                         )
@@ -1166,15 +1250,9 @@ module internal MirRelationInference =
                 |> Map.ofList
 
             fun (value: MirValue) ->
-                let rec moved (value: MirValue) =
-                    match value.Kind with
-                    | MirTransfer(_, _, nested)
-                    | MirPass(_, _, _, _, nested) -> moved nested
-                    | MirLoadLocal local -> Map.tryFind local takeParameters
-                    | _ -> None
-
                 match value.Kind with
-                | MirBinary(_, MirViewReplace, incoming) -> moved incoming
+                | MirBinary(_, MirViewReplace, incoming) ->
+                    moved incoming |> Option.bind (fun local -> Map.tryFind local takeParameters)
                 | _ -> None
 
         // A type that carries relations only through a callable it can hold: an input's
@@ -1407,7 +1485,7 @@ module internal MirRelationInference =
 
         let opaqueResultTarget target =
             target.Root = ResultRoot
-            && (boundaryType function'.ResultType target.Path
+            && (boundaryType exitType target.Path
                 |> Option.bind (fun typeId -> Map.tryFind typeId typeDefinitions)
                 |> Option.exists (fun definition ->
                     match definition.Kind with
@@ -3067,8 +3145,9 @@ module internal MirRelationInference =
         let returned =
             function'.Blocks
             |> List.choose (fun block ->
-                match block.Terminator with
-                | Some(MirReturn value) -> Some(block, value)
+                match block.Terminator, exit with
+                | Some(MirReturn value), ResultExit
+                | Some(MirFail value), FailureExit -> Some(block, value)
                 | _ -> None)
 
         // BP-R175: a template whose every return is a Replace result of its type-parameter
@@ -3080,8 +3159,11 @@ module internal MirRelationInference =
 
         if
             inferenceDiverged
-            || deferredToApplications
-            || not (mayCarryRelation Set.empty function'.ResultType || typeParameterReplaceResult)
+            || exit = ResultExit && deferredToApplications
+            || not (
+                mayCarryRelation Set.empty exitType
+                || exit = ResultExit && typeParameterReplaceResult
+            )
             || returned.IsEmpty
         then
             Ok None
@@ -3119,7 +3201,7 @@ module internal MirRelationInference =
                     |> List.map (fun (target, origin) ->
                         (if target.Root = ResultRoot then
                              { target with
-                                 Path = publicPath function'.ResultType target.Path }
+                                 Path = publicPath exitType target.Path }
                          else
                              target),
                         origin)
@@ -3170,8 +3252,7 @@ module internal MirRelationInference =
 
                 let targetIsAddressBacked target =
                     target.Root = ResultRoot
-                    && (boundaryType function'.ResultType target.Path
-                        |> Option.exists (addressBacked Set.empty))
+                    && (boundaryType exitType target.Path |> Option.exists (addressBacked Set.empty))
 
                 // B0-above (BP-R167): whether an exclusive borrow of an input place is
                 // authorised by this signature (the same validation every exclusive atom meets).
@@ -3192,9 +3273,7 @@ module internal MirRelationInference =
                     InferredBorrowOrigin.inferredRelations
                         exclusiveCapable
                         targetIsAddressBacked
-                        (fun target ->
-                            boundaryType function'.ResultType target.Path
-                            |> Option.exists (mayCarryRelation Set.empty))
+                        (fun target -> boundaryType exitType target.Path |> Option.exists (mayCarryRelation Set.empty))
                         result
                         inferredFacts
 
@@ -3218,7 +3297,7 @@ module internal MirRelationInference =
                             | _ -> true)
                     | Error _ -> true
 
-                if inferredFacts.IsEmpty && callableOnly function'.ResultType then
+                if inferredFacts.IsEmpty && callableOnly exitType then
                     Ok(Some [])
                 else
                     inferred |> Result.map (Option.filter authorized)
@@ -3250,6 +3329,7 @@ module internal MirRelationInference =
             (fun _ -> None)
             None
             allowPartial
+            ResultExit
             function'
             blocks
         |> Result.toOption
@@ -3282,8 +3362,103 @@ module internal MirRelationInference =
             resolveOwnerBacking
             recovery
             allowPartial
+            ResultExit
             function'
             blocks
+
+    /// Decision FR1: the facts of one body's failure payload, read at its fail exits as a
+    /// result-shaped value of its failure type, unfiltered: what a stated failure contract
+    /// is checked against (BorrowExports) and what inference publishes from.
+    let internal inferFailureFactsWithCatalogAndOwnerBacking
+        (checkWork: unit -> unit)
+        (catalog: RelationInferenceCatalog)
+        builtins
+        typeDefinitions
+        fixedArrays
+        resolveCall
+        resolveOwnerBacking
+        recovery
+        (function': MirFunction)
+        =
+        let blocks =
+            function'.Blocks |> mapWithWork checkWork (fun block -> block.Id, block)
+
+        inferFrom
+            checkWork
+            catalog
+            builtins
+            typeDefinitions
+            fixedArrays
+            resolveCall
+            resolveOwnerBacking
+            recovery
+            false
+            FailureExit
+            function'
+            blocks
+
+    /// Decision FR1: the failure facts of one body, read at its fail exits as a
+    /// result-shaped value of its failure type and wrapped as FailureRelation. An owned
+    /// payload states no fact (the default), so an empty list. None when the failure type
+    /// cannot carry a relation's fact either; also None when inference cannot describe the
+    /// payload: then the body states no failure fact and the export check rejects any
+    /// borrowed failure value it returns (fail closed).
+    let internal inferFailureWithCatalogAndOwnerBacking
+        (checkWork: unit -> unit)
+        (catalog: RelationInferenceCatalog)
+        builtins
+        typeDefinitions
+        fixedArrays
+        resolveCall
+        resolveOwnerBacking
+        recovery
+        (function': MirFunction)
+        =
+        match function'.FailureType with
+        | Some failureType ->
+            match
+                inferFailureFactsWithCatalogAndOwnerBacking
+                    checkWork
+                    catalog
+                    builtins
+                    typeDefinitions
+                    fixedArrays
+                    resolveCall
+                    resolveOwnerBacking
+                    recovery
+                    function'
+            with
+            | Ok(Some facts) ->
+                // Only the borrow facts: a payload path that holds a view (a borrow, an exclusive
+                // borrow, or the transfer of a view). A payload that holds no view keeps today's
+                // reading (its allocation backing is checked at the exit, G10B), and any other
+                // fact is dropped, so the export check rejects a payload whose dependencies it
+                // would have described (fail closed).
+                let holdsView (target: BoundaryPlace) =
+                    MirRelationCatalog.boundaryTypeAt checkWork typeDefinitions failureType target.Path
+                    |> Option.exists catalog.ViewTypes.Contains
+
+                facts
+                |> List.filter (function
+                    | SharedBorrow({ Root = ResultRoot } as target, _)
+                    | ExclusiveBorrow({ Root = ResultRoot } as target, _)
+                    | BackedBy({ Root = ResultRoot } as target, _) -> holdsView target
+                    | Owned _
+                    | SharedBorrow _
+                    | ExclusiveBorrow _
+                    | BackedBy _
+                    | InvalidatedBy _
+                    | RetainedUntil _
+                    | GenerationBound _
+                    | PriorBackedBy _
+                    | Disjoint _
+                    | NoSuspendWhileLive _
+                    | CrossingRequirement _
+                    | FailureRelation _ -> false)
+                |> List.map FailureRelation
+            | Ok None
+            | Error _ -> []
+        | None -> []
 
     let infer builtins typeDefinitions fixedArrays resolveCall allowPartial function' =
         inferWithWork ignore builtins typeDefinitions fixedArrays resolveCall allowPartial function'

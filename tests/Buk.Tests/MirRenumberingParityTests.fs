@@ -333,7 +333,7 @@ module internal MirRenumbering =
                     let admission =
                         match session.InstantiatedMir() with
                         | Ok _ -> box "ok"
-                        | Error problems -> box (sprintf "%A" problems)
+                        | Error problems -> box (PrimitiveParity.failureText problems)
 
                     let conflicts =
                         match session.MirGeneric() with
@@ -347,7 +347,7 @@ module internal MirRenumbering =
                                     body
 
                             box (box conflicts, box work)
-                        | Error problems -> box (sprintf "%A" problems)
+                        | Error problems -> box (PrimitiveParity.failureText problems)
 
                     hash (box (admission, conflicts))))
 

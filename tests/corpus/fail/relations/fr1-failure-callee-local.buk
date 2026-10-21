@@ -1,0 +1,11 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM351 @ 9:5
+// FR1: a failure payload viewing a callee local still escapes (SEM351): no failure fact can name a local.
+module Main;
+func Fl(): i32 fails Span[u8]
+{
+    var local: [u8; 4] = [42; 4];
+    fail local.AsSpan();
+}
+export func Main(): i32 { return Fl() catch { s => i32.Truncate(s.Count()), }; }

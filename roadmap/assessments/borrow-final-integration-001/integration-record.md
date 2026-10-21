@@ -245,6 +245,14 @@ the ledger tests rerun.
 | MERGE 39 | origin/main `6560eba58` (Sprint 2 landed) | `0fb5e805d` | BorrowIssue: BP-R176 is in both histories (main's cherry-pick `8f9660590` equals CLOSEOUT-C's `17b0778a6`); a 3-way merge over a base with `17b0778a6` applied leaves only EXITS's BP-R160 (b) `capturedStoreRetentions`, added beside RESIDUALS's `retentionKeeps`. BorrowCalls.retainingCalls: BP-R199's operand direct calls through CLOSEOUT-C's summary-carrying `retained`. BorrowRecovery: main's `statesResultFact` is the one definition, extended with RELATIONS's `PriorBackedBy` result atom; the local `describesResult` is deleted. MirRelationInference: TEMPLATE's `typeParameter` beside the BP-R174 comment. BP-R195: the local `openTemplateType` in BorrowExports is deleted; R4's skip calls `MirFacts.openTemplateType`. Census: `.buk/main-census-resolve.py` (template-empty-contract row from TEMPLATE; the MIR032 reason, the p17 owner and the MIR070 trigger ours), re-pin | see below |
 | MERGE 40 | CHECKED-BINARY `e2b644f70` (BP-R199 already in main; EXITS-W6 BP-R202) | `c5f3c478e` | MirRelationInference.replacedBacking: EXITS-W6's `viewFreeOwner` over main's BP-R201 `replaceExchangeToken`; census identity merge, re-pin (census row `soundness/view-parameter-replace-result-backing` from `exits-census.py`) | see below |
 | records | post-landing corrections (Sprint 2 reviews' P3s, BP-R204) | see the commit after `c5f3c478e` | borrow-core-001 record: final mirWork 5,466,796 at `e8e4661a2`/`6560eba58` and why the fuzz soaks carry over; gate-table soak wording and the BP-R204 pathology follow-up; solver.md T2.6d/T2.7e met; BORROW-CORE-001 status landed; borrowing.md "a result fact other than an owned result"; one-line specimens bp-r193-thread-join-payload and span-index-shared-field-{get,retain,steal} (steal re-pinned SEM206 @ 30:5); bp-r199 fail headers rewritten, v4's double expectation annotated, twins re-indented | |
+| MERGE 41 | RESIDUALS `f1cee3880` (READY-delta: FR1 failure relation atom, BP-R205 g4b2d to run, b3/Writer/BP-R28 re-pins) | `2cd9f4e8a` | BoundaryRelations: FR1 beside `resultSources`; `refinesWith` keeps upperBound/writable and refines failure facts separately; `satisfiesBy` carries FR1's rule. applicationRelations: FR1 failure completion with `boundLendsShared`. Inference: `InferenceExit` beside BP-R201; BP-R175 only for the result exit. `statesResultFact` gains the FailureRelation arm. Ledger test ours (REPAIRS R3); ProjectionHostile ours plus the FR1 importer test. Census: `.buk/residuals2-census-resolve.py` (base eae8231d4, the recursive base is conflict-marked). BKI201 dedupe `7c0933985` through `trust-census.py` (BP-R28 row kept with TRUST's closure and both probes; RESIDUALS row removed). `13f68d719`: describe `InvalidFailureRelation`. **BP-R209: FR1 is not done** (a stated `borrows(failure, ...)` is never checked against fail exits, heap UAF probe f6c); FR1's accepted cells are not qualified until RESIDUALS-W4's FIXED head is merged | focused 1565/1742 both modes; see below |
+| MERGE 42 | REPAIRS `58bcc8294` (R5 reachability-qualified `replacingParameter`, rev-repairs r3 pins) | `7d5b47784` | MirRelationInference: R5 helpers beside FR1 `InferenceExit` (both kept); census identity merge, re-pin (no change) | focused 1256/1259 in both modes (Production `.buk/test-results/f9b63658de0e448791dcdda15d24e7a2/`, shadow-assert `43f9b95a7f9346c58ed224d23c2a5e5d/`); the 3 are BP-R207 (2) and BP-R191 (1) |
+| MERGE 43 | EXITS `eb69d5a10` (BP-R207 terminator-operand calls in `partialRetentionFlowsAt`) | `b5dd51761` | no conflict; re-pin no change | with merge 44's run |
+| MERGE 44 | CLOSEOUT-B `db55dd0d7` (BP-R196 open-element template backing, CRS1 backing-only call retentions, the 7 BP-R191 Collect cases) | `c989e1308` | census identity merge (`census-merge.py`), re-pin no change; `67075189a` Fantomas over `MirRelationInference` | Production 1310/1312 (`.buk/test-results/c9265528de754b2a8528c0ad8051b003/`): DenseParity (BP-R210) and `fail/relations/el1-callable-coercion-without-reading` accepted (reported; BP-R224 restores SEM357 in merge 46). The Collect cases, NativeConcurrency Collect and borrow-closeout pass. The shadow-assert half died in a machine OOM (infrastructure) |
+| fix | BP-R210 (BP-R223) | `f9fde258f`, `1b5d50fa4` (Text accessors) | parity hashes of a rejected case printed `DiagnosticSource.SourceFile`, the capture's fresh artifact directory, since DIAG item 3 (`b9cd82dbf`) localizes driver failures into `PackageDiagnostics`; one owner `PrimitiveParity.failureText` (diagnostics + each source's file id and content hash) for DenseParity and MirRenumbering t3-7 | regression `a rejected case hashes the same in two captures` fails before the fix (fi2-bisect, `c989e1308` + test only) and passes after; two process captures of the 100 t3-7 rows are byte-equal at `f9fde258f` (main `6560eba58` was already stable) |
+| MERGE 45 | RESIDUALS `0b3fb14b8` (BP-R209 stated failure contract at every fail exit, SEM358 `FailOutsideStatedRelation`; P2-1 `try` propagation) | `07d5e40f2` | `compiler/diagnostics.md`: RESIDUALS's FR1 fail-exit SEM358 row, then HEAD's SEM410 row (JOINS wording); census identity merge, re-pin of `solver-evidence/raw/dense-every-live-field` | 1325/1327 in both modes (Production `.buk/test-results/2b3c4d77b4204c3485897d4dcea5d69a/`, shadow-assert `d1ac926dc2ae489c9baf2f44c0e2cc33/`): el1 and the DenseParity golden. rev-residuals-2 then BLOCKED P2-1 (BP-R228): FR1/try cells are not cited until its FIXED head |
+| MERGE 46 | CLOSEOUT-B `8546f16de` (FIXED-1: BP-R219 container-path gate, BP-R224 el1 SEM357, Span s0 SEM358; WIP `40db525c2`, `7a4d31712` under it) | `277b3d507` | census identity merge, re-pin no change | with merge 47's run |
+| MERGE 47 | RESIDUALS `2c2c11a88` (BP-R220/R220a: a body with no return exit publishes the ceiling contract) | `8d420ceb4` | MirSummaryScheduler: RESIDUALS moved `completedReading` above `inferContract`; the moved copy keeps CLOSEOUT-B's option-valued `BodylessReading.bodyBound`, HEAD's old copy removed; census identity merge, re-pin of `language/borrowing.md` | merge-45 set plus every `memory-safety/`, `borrow-*`, `relations/` and `relation-completion/` corpus case: 4408/4413 in both modes (Production `.buk/test-results/6b6e9e283b7d4623956949b658655375/`, shadow-assert `106787f6e83749bc9c5ad92112f95475/`); failures below |
 
 ### TV-19 probe runs (integrated tree after merge 7, `.buk/tv19/run-probes.ps1`)
 
@@ -457,3 +465,141 @@ with no layout here (an associated projection such as I.Item) counts as possibly
     (SEM351 instead of SEM202): BP-R199's retention of a call inside a return operand (`return Swap(change slot, next)`)
     is checked as a callee escape, while `let r = Swap(change slot, next); return r;` runs 42; main's compiler also
     rejects the return-operand form. A false rejection reported to the coordinator.
+
+### Verification after the RESIDUALS merge (`13f68d719`, light, both modes)
+
+- The merge-40 selection plus ProjectionHostile, ReclaimPlanParity, TrustBoundary and the corpus fr1, g4b2d, relations and
+  carried-loan cases: 1565/1742 in Production (`.buk/test-results/cf11d1e9c1ff482cae99b24c0944ff38/`) and 1565/1742 under
+  shadow-assert. Failures: the 9 known ones (7 BP-R191 Collect, 2 fn2-forward BP-R199) and 168 ReclaimPlanParity fingerprint
+  goldens (first run of that class on this branch; identity-only differences, owed to the single BP-R150 re-capture, which must
+  show every moved fingerprint is explained). FR1 stays unqualified under BP-R209 until RESIDUALS-W4's fix is merged.
+
+
+### BP-R210: parity hashes of rejected cases (`f9fde258f`, `1b5d50fa4`)
+
+- Symptom: DenseParity t3-7 differed between two captures of one binary on all 50 `fail/*` rows.
+- Cause: DIAG item 3 (`b9cd82dbf`) has the session localize its own driver failures into
+  `PackageDiagnostics(sources, diagnostics)`. The t3-7 hashes printed that failure with `%A`, which includes each
+  `DiagnosticSource.SourceFile`: the absolute path of the capture's fresh artifact directory. Main `6560eba58` still printed
+  `UserDiagnostics` and was stable: two process captures are byte-equal.
+- Fix (ruling BP-R223): one owner, `PrimitiveParity.failureText`. It renders the diagnostics and each source's file id and
+  content hash, never the path. DenseParity and MirRenumbering t3-7 use it. No other parity class hashes a `CompilerFailure`.
+- Evidence:
+  - The regression `a rejected case hashes the same in two captures` fails before the fix (fi2-bisect, `c989e1308` plus the
+    test only) and passes after it.
+  - At `f9fde258f` plus the accessor fix, two process captures of the 100 corpus rows are byte-equal.
+  - Scripts: `scripts/bp-r210/` (`applydump.py`, `rankdump.ps1`, `rankdump.fs.txt`).
+
+### ReclaimPlanParity: 168 t3-3 fingerprint goldens, adjudicated identity-only
+
+- Method: a rank dump (`scripts/bp-r210/rankdump.ps1`) records each t3-3 row's Primitive render (authority, body) and its
+  fingerprint. It ran on main `6560eba58` (168/168 equal the golden, `cmpgold.py`) and on `f9fde258f`, and the two dumps were
+  compared field by field (`rkfields.py`, `rkstrip.py`, `rkmulti.py`).
+- Results:
+  - **Authority, 168/168.** The new `ParameterRoles` authority field (BP-R170, CLOSEOUT-TRUST).
+  - **Source map, 167.** The source-map and origin fields (`SourceBlocks`, `SourceLocals`, `SourcePoints`,
+    `SourcePatternLocals`, `LocalOrigins`, `FunctionOrigins`, `SourceMapProof`). Std.Kernel's Collect contract edit
+    (`backed_by(result, storage, self)`, RESIDUALS CRS1) moves kernel source positions.
+  - **Equal after stripping, 156.** Without those fields, 156 renders are byte-equal.
+  - **FunctionId numbering, 2 rows.** `g10b2-stringmap-key-inner|outer-valid` also number application FunctionIds
+    differently. Their token multiset is equal up to FunctionIds.
+  - **Async digest, 10 rows.** callable-env-drop `async-*`, `runtime-host-policy` and change-restore
+    `restored-before-await` also differ in the imported `AsyncAbiDigest`. Its descriptor includes `ProjectionCohort.current`,
+    which moved from `relation-2` to `relation-3` (FN2, RELATIONS).
+- Conclusion: no body instruction, reclaim or defer differs. The goldens wait for the single BP-R150 re-capture.
+
+### Failures after merges 46-47 (`8d420ceb4`, both modes, 4408/4413)
+
+1. DenseParity t3-7 golden: owed to BP-R150.
+2. `FactProducerGate` size ceiling: `BorrowForwarding.incomingDependencies` is over the ceiling. It comes from CLOSEOUT-B's
+   WIP `7a4d31712` (`storesOnlyBacking`).
+3. `fail/borrow-precision/r5-replace-spare-used-before` (expects SEM358) compiles.
+4. `fail/memory-safety/g4b2b3-fail-change-param-aggregate` reports SEM202 instead of SEM351, and is still rejected.
+5. `fail/borrow-closeout/open-element-pair-field-scratch-escape`: fails by design. It is the open soundness row
+   `soundness/template-open-field-beside-allocation`.
+
+Items 2 and 3 first fail at the CLOSEOUT-B merge `277b3d507` (they pass at `1b5d50fa4`) and are reported to CLOSEOUT-B.
+Item 4 already fails at `1b5d50fa4`, after RESIDUALS `0b3fb14b8` (BP-R209: fail exits checked). It is a
+diagnostic-only move: the program stays rejected. It is reported to RESIDUALS.
+
+### Merges 48-49 and the BP-R214 matrix snapshot
+
+- **MERGE 48** CLOSEOUT-B `1c9ef085b` (FIXED-2: BP-R227, BP-R229 `storesOnlyBacking` extracted) at `8571f776a`.
+  MirRelationInference.inferFrom: CLOSEOUT-B's `deferredToApplications` guards the result exit only. It sits beside
+  RESIDUALS's per-exit `exitType`/`ResultExit` form (FR1), and the failure exit keeps its own reading. The census went
+  through an identity merge.
+- **MERGE 49** EXITS `981720910` (READY: BP-R232, BP-R230 records, twin pins) at `ebeb68a6b`. EXITS's regenerated
+  `buk.lock` files were taken, and `locks` passes (10 current).
+- **Re-pin `BorrowDiagnosticTests`.** EXITS BP-R211 (`recoverDerivedWrites`) joins the element backing through the
+  derived write token at the escaping return, so the report on `scratch-claim-container-token-claim-call` lost its
+  note "retained through write token 'slot' here" at the `Move` call. Verdict and message are unchanged (SEM351 at
+  77:5). The related spans are now `'temp' is declared here` (the scratch block) and `'Run' is declared here`. The test
+  is renamed and pinned to what the report names. This is a diagnostic precision loss, carried as a follow-up for the
+  witness owner.
+- **BP-R150 follow-up (BP-R234a).** The replay-path-repair collection is re-captured on the final tree as a new run.
+  BorrowBaselineReplayConsumerTests consumes a retained collection whose inputs bind the library tree, and the
+  kernel.buk CRS1 edit moved `libraryInputSha256` from `5187444e` to `387cef52`. The ledger's staleness gate rightly
+  refuses the old observations. Follow-up: the replay consumer design breaks on any Std edit; a library-versioned
+  collection would avoid the per-change re-capture.
+
+**BP-R214 full matrix snapshot.**
+- Run on `2a8d607fd` (EXITS BP-R211 merged), with `BUK_VERIFY=shadow-assert` and oracle builds
+  (`.buk/snap/snap3.ps1`), against `snap-r203` (`0873d6562`, the same src and lib as main `6560eba58`).
+- 3276 cases, 3178 of them common to both snapshots.
+- Verdict moves: 42 in all, none of them accepted to rejected. 24 change diagnostic IDs only, 1 goes from internal to
+  rejected, and 17 go from rejected to accepted, each exit 42 in an oracle build.
+- The rest: 1071 diagnostic text or position changes (919 text, 152 position), and `inputSha256` on every case (the
+  library change).
+- Non-ok classes:
+  - unchanged from main: 5 `aw*` SEM416, `gi02` MIR032, `ie40` x2;
+  - `g4b2b3/fail-change-param-aggregate`: adjudicated by RESIDUALS;
+  - `m7/i2-std-stringmap-add-span-valid`: FR1, with a stale header;
+  - the new `total-verify/tv19b-sf-imported-generic-binding-write-while-bound`, accepted against its `reject SEM202`
+    header in both library modes. It went to CLOSEOUT-A-W2 for a blocking adjudication.
+
+**WITNESS WE-3 matrix-move table** (the verdict moves of Sprints 3-5 against main):
+
+| Case (tests/borrow-matrix/) | main `0873d6562` | `2a8d607fd` | Move | Owner |
+| --- | --- | --- | --- | --- |
+| `audit/b2/a23-interface-view.buk` | rejected SYN009,SYN071,SYN072,SYN073 (unsupported) | rejected SEM105,SYN009,SYN071,SYN072,SYN073 (unsupported) | diagnostic IDs | WITNESS/DIAG additional located report |
+| `audit/b5/ct03-failure-payload-borrows-arg.buk` | rejected SEM351 (unsupported) | rejected SEM202 (unsupported) | diagnostic IDs | PLACES FIELD-STORE-LOAN-001 / WITNESS place paths |
+| `audit/b5/ct04-failure-payload-borrows-arg-expr.buk` | rejected SEM351 | rejected SEM202 | diagnostic IDs | PLACES FIELD-STORE-LOAN-001 / WITNESS place paths |
+| `audit/b5/lp03-view-carried-in-struct-across-backedge.buk` | rejected SEM351 | rejected SEM202 | diagnostic IDs | PLACES FIELD-STORE-LOAN-001 / WITNESS place paths |
+| `audit/b6/dg01-mutview-array-in-look-container-getmut.buk` | rejected SYN019,SYN035 (unsupported) | rejected SEM202,SYN019,SYN035 (unsupported) | diagnostic IDs | CLOSEOUT-A dg01b |
+| `audit/b6/dg02-mutview-array-in-look-container-asmutablespan.buk` | rejected SYN019,SYN035 (unsupported) | rejected SEM202,SYN019,SYN035 (unsupported) | diagnostic IDs | CLOSEOUT-A dg01b |
+| `audit/b7/dg01b-mutview-array-in-look-container-getmut.buk` | internal (internal-error) | rejected SEM202 (unsupported) | internal to rejected | CLOSEOUT-A dg01b |
+| `audit/b7/dg02b-mutview-array-in-look-container-asmutablespan.buk` | rejected SEM354 (unsupported) | rejected SEM202 (unsupported) | diagnostic IDs | CLOSEOUT-A dg01b |
+| `box-take/assign-field-valid.buk` | rejected SEM351 (known-failure) | accepted 42 | rejected to accepted | PLACES FIELD-STORE-LOAN-001 |
+| `box-take/assign-field-write.buk` | rejected SEM351 | rejected SEM202 | diagnostic IDs | PLACES FIELD-STORE-LOAN-001 / WITNESS place paths |
+| `evidence/direct-local-field-store.buk` | rejected SEM351 (unsupported) | accepted 42 | rejected to accepted | PLACES FIELD-STORE-LOAN-001 |
+| `g10b/collect-claim-retaining-resources-discharge.buk` | rejected SEM351 | accepted 42 | rejected to accepted | RESIDUALS CB1/CRS1 |
+| `g10b/fallible-take-mutable-alias-aggregate-token.buk` | rejected SEM351 | rejected SEM174 | diagnostic IDs | OWNERSHIP BP-R61 retention (BP-R200, Keep3) |
+| `g10b/scratch-claim-container-token-aggregate-scratch.buk` | rejected SEM351 | rejected SEM329 | diagnostic IDs | CLOSEOUT-C held-token store (SEM329) |
+| `g10b/scratch-claim-container-token-aggregate-self-field.buk` | rejected SEM351 | rejected SEM329 | diagnostic IDs | CLOSEOUT-C held-token store (SEM329) |
+| `g10b/scratch-claim-container-token-aggregate-token-allocator.buk` | rejected SEM351 | rejected SEM329 | diagnostic IDs | CLOSEOUT-C held-token store (SEM329) |
+| `g10b/scratch-claim-container-token-aggregate-two-tokens.buk` | rejected SEM351 | rejected SEM329 | diagnostic IDs | CLOSEOUT-C held-token store (SEM329) |
+| `g10b/scratch-claim-container-token-tuple-self-field-forward.buk` | rejected SEM351 | rejected SEM329 | diagnostic IDs | CLOSEOUT-C held-token store (SEM329) |
+| `g10b/scratch-claim-container-token-tuple-self-field.buk` | rejected SEM351 | rejected SEM329 | diagnostic IDs | CLOSEOUT-C held-token store (SEM329) |
+| `g10r/g10r-from-take-ownedarray-of-span.buk` | rejected SEM356 | rejected SEM202 | diagnostic IDs | RELATIONS T4.1 slot reading |
+| `g10r/g10r-iface-take-list-of-span.buk` | rejected SEM356 | rejected SEM202 | diagnostic IDs | RELATIONS T4.1 slot reading |
+| `g10r/g10r-iface-take-ownedarray-of-span.buk` | rejected SEM356 | rejected SEM202 | diagnostic IDs | RELATIONS T4.1 slot reading |
+| `g10r/g10r-sf-from-take-span` | rejected SEM356 | rejected SEM202 | diagnostic IDs | RELATIONS T4.1 slot reading |
+| `g10r2/default-view.buk` | rejected SEM356 | accepted 42 | rejected to accepted | RELATIONS BA11/T4.1 |
+| `g10r2/nested-view-transfer.buk` | rejected SEM356 | accepted 42 | rejected to accepted | RELATIONS BA11/T4.1 |
+| `g2b2/rr15b-generic-iterator-pull.buk` | rejected SEM202 (known-failure) | accepted 42 | rejected to accepted | REPAIRS R1 (BP-R190) |
+| `g2b2/rr15d-generic-iterator-first-item.buk` | rejected SEM202 (known-failure) | accepted 42 | rejected to accepted | REPAIRS R1 (BP-R190) |
+| `g2b3/fr03-c04-p51-stringmap-failure-payload.buk` | rejected SEM351 (known-failure) | accepted 42 | rejected to accepted | RESIDUALS FR1 (not cited until BP-R233) |
+| `g2b3/fr03-failure-payload-take.buk` | rejected SEM351 (known-failure) | accepted 42 | rejected to accepted | RESIDUALS FR1 (not cited until BP-R233) |
+| `g4b/s7-product-holder-overwritten-live.buk` | rejected SEM351 | rejected SEM202 | diagnostic IDs | PLACES FIELD-STORE-LOAN-001 / WITNESS place paths |
+| `g4b2b3/fail-change-param-aggregate.buk` | rejected SEM351 | rejected SEM202 (wrong-diagnostic) | diagnostic IDs | RESIDUALS P2-1 (adjudicated: SEM202 is the first diagnosis) |
+| `g4b2b3/field-store-product-holder-live.buk` | rejected SEM351 | rejected SEM202 | diagnostic IDs | PLACES FIELD-STORE-LOAN-001 / WITNESS place paths |
+| `g4b2b4/field-store-product-holder-live.buk` | rejected SEM351 | rejected SEM202 | diagnostic IDs | PLACES FIELD-STORE-LOAN-001 / WITNESS place paths |
+| `g4b2b4/field-store-product-valid.buk` | rejected SEM351 (known-failure) | accepted 42 | rejected to accepted | PLACES FIELD-STORE-LOAN-001 |
+| `g4b2b4/field-store-token-valid.buk` | rejected SEM351 (known-failure) | accepted 42 | rejected to accepted | PLACES FIELD-STORE-LOAN-001 |
+| `m7/i2-std-stringmap-add-span-valid.buk` | rejected SEM351 | accepted 42 (wrong-code) | rejected to accepted | RESIDUALS FR1 (not cited until BP-R233; stale `reject SEM351` header) |
+| `opaque-admission/mixed-callable-coercion.buk` | rejected SEM410 | rejected SEM359 | diagnostic IDs | JOINS B0-above (BP-R186) |
+| `opaque-admission/mixed-explicit-producer.buk` | rejected SEM410 | rejected SEM358 | diagnostic IDs | JOINS B0-above (BP-R186) |
+| `opaque-admission/mixed-generic-producer.buk` | rejected SEM410 | accepted 42 | rejected to accepted | JOINS B0-above (BP-R186) |
+| `opaque-admission/mixed-nested-producer.buk` | rejected SEM410 | accepted 42 | rejected to accepted | JOINS B0-above (BP-R186) |
+| `relation-completion/mixed-opaque-valid.buk` | rejected SEM410 | accepted 42 | rejected to accepted | JOINS B0-above (BP-R186) |
+| `relation-completion/mixed-opaque-write.buk` | rejected SEM410 | rejected SEM202 | diagnostic IDs | JOINS B0-above (BP-R186) |

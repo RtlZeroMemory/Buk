@@ -1,0 +1,23 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM358 @ 9:116
+// Heap form of fr1-stated-result-only-try-payload through a helper: a located SEM358 at the try, never the
+// MIR062 internal error it briefly was (rev-residuals-2 f14).
+module Main;
+func First(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Fl(s: Span[u8]): Span[u8] fails Span[u8] { if s.Count() == 0 { return s; } fail s; }
+func G(s: Span[u8], t: Span[u8]): Span[u8] fails Span[u8] [borrows(result, t), backed_by(result, t)] { let x = try Fl(s); return t; }
+func Mk(t: Span[u8], in storage: Allocator): Span[u8]
+{
+    var l = List[u8].Create(4) catch { _ => trap, };
+    l.AddReserved(42);
+    return G(l.AsSpan(), t) catch { s => s, };
+}
+export func Main(in storage: Allocator): i32
+{
+    var b: [u8; 4] = [7; 4];
+    let kept = Mk(b.AsSpan());
+    var l2 = List[u8].Create(4) catch { _ => trap, };
+    l2.AddReserved(1);
+    return i32.From(First(kept));
+}

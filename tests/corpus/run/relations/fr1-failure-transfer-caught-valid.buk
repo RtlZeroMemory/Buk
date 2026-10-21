@@ -1,0 +1,16 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// Decision FR1: a failure payload transferring a Take span is the call's second exit value; the caller
+// catches it and reads it before writing the source array. Unsafe twin: fail/relations/fr1-failure-transfer-caught-write.
+module Main;
+func Fl(take s: MutableSpan[u8]): MutableSpan[u8] fails MutableSpan[u8] { fail s; }
+func First(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let m = Fl(take a.AsMutableSpan()) catch { s => s, };
+    let v = i32.From(First(m.AsSpan()));
+    a[0] = 1;
+    return v;
+}

@@ -128,6 +128,7 @@ module internal VerificationShadow =
         | ArgumentBorrowConflict _ -> "ArgumentBorrowConflict"
         | SharedTokenWrite _ -> "SharedTokenWrite"
         | ReturnOutsideStatedRelation _ -> "ReturnOutsideStatedRelation"
+        | FailOutsideStatedRelation _ -> "FailOutsideStatedRelation"
         | IrreducibleResultRelation _ -> "IrreducibleResultRelation"
         | ConformanceRelationNotRefined _ -> "ConformanceRelationNotRefined"
         | CallableRelationNotRefined _ -> "CallableRelationNotRefined"

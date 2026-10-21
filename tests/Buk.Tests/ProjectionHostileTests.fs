@@ -562,6 +562,127 @@ type ProjectionHostileTests() =
             if File.Exists path then
                 File.Delete path
 
+    // Decision FR1 at the importer: a failure fact wraps one result-shaped atom of a borrow, an
+    // exclusive borrow, a backing or an owned payload. The relation codec refuses every other
+    // inner kind and a nested failure (BKI201), and the consumer's boundary check refuses a
+    // failure fact on a function without a failure type or with a path outside the failure type,
+    // while the fact the producer could state on a failing function is admitted.
+    [<Fact; Trait("Category", "Projection")>]
+    member _.``an imported failure fact is admitted only in its four kinds on a failing function``() =
+        for name, row in
+            [ "an event", "failure:invalidated|o|n:p0"
+              "a disjoint pair", "failure:disjoint|o|p0"
+              "a prior payload", "failure:prior|o|p0"
+              "a crossing", "failure:crossing|o|send"
+              "a generation bound", "failure:generation|o|p0"
+              "a nested failure", "failure:failure:shared|o|p0"
+              "a target that is no result", "failure:shared|p0|p1" ] do
+            match ProjectionCodec.decodeRelation (Encoding.UTF8.GetBytes(row + "\n")) with
+            | Error _ -> ()
+            | Ok descriptor -> failwithf "a forged failure fact (%s) decoded: %A" name descriptor
+
+        match ProjectionCodec.decodeRelation (Encoding.UTF8.GetBytes "failure:shared|o|p0\n") with
+        | Ok _ -> ()
+        | Error failure -> failwithf "the admitted failure borrow was refused: %A" failure
+
+        let context = SemanticContext.create ()
+
+        let bound =
+            "module Model.Fail; export struct Bad { Value: i32; } export func Fl(s: Span[u8]): i32 fails Span[u8] { fail s; } export func Keep(s: Span[u8]): i32 { return 0; }"
+            |> Helpers.parse
+            |> Binding.bindPackageModule "model" None None (Helpers.canonicalStdAuthority "model") context
+            |> ProjectionFixture.get
+
+        let project targets tooling =
+            Service.projectPackageInterface
+                ProjectionFixture.package
+                ProjectionFixture.cohort
+                (SemanticContext.builtins context)
+                bound
+                targets
+                tooling
+                None
+            |> ProjectionFixture.get
+
+        // Bad is four bytes; the Span[u8] application is a pointer and a length.
+        let preliminary = project [] None
+
+        let layouts =
+            Projection.publicAbiTypeKeys preliminary.Declarations preliminary.TypeApplications preliminary.FixedArrays
+            |> Seq.map (fun key ->
+                key,
+                (if key = ProjectionFixture.key "model/Model.Fail/type/Bad" then
+                     { Size = 4; Alignment = 4 }
+                 else
+                     { Size = 16; Alignment = 8 }))
+            |> Seq.toList
+
+        let projected =
+            project
+                [ Projection.targetOverlay
+                      (Buk.Project.Target.admittedHost () |> ProjectionFixture.get).Triple
+                      64
+                      layouts ]
+                (Some ProjectionFixture.tooling)
+
+        let consume declarationName relation =
+            let summary =
+                RelationDescriptor.create [ relation ]
+                |> Helpers.get
+                |> Projection.relationSummary
+
+            let forged =
+                { projected with
+                    Relations = summary :: (projected.Relations |> List.filter (_.Hash >> (<>) summary.Hash))
+                    Declarations =
+                        projected.Declarations
+                        |> List.map (fun declaration ->
+                            if declaration.Name = declarationName then
+                                { declaration with
+                                    Relations = [ summary.Hash ] }
+                            else
+                                declaration) }
+
+            let path =
+                Path.Combine(Path.GetTempPath(), $"buk-fr1-failure-fact-{Guid.NewGuid():N}.bki")
+
+            try
+                match Projection.emit ProjectionFixture.trust path forged with
+                | Error failure -> Error(sprintf "%A" failure)
+                | Ok _ ->
+                    Service.loadSourceFreeDependency
+                        ProjectionFixture.verifier
+                        ProjectionFixture.package
+                        ProjectionFixture.cohort
+                        path
+                    |> Result.mapError (sprintf "%A")
+                    |> Result.bind (fun dependency ->
+                        Service.compileSourceFreeConsumer
+                            (Buk.Project.Target.admittedHost () |> ProjectionFixture.get)
+                            (SourceFileId.create 32)
+                            (Encoding.UTF8.GetBytes
+                                "module Main; import Model.Fail.{Fl, Keep}; export func Main(): i32 { var a: [u8; 4] = [1; 4]; let x = Fl(a.AsSpan()) catch { _ => 0, }; return Keep(a.AsSpan()) + x + 42; }")
+                            dependency
+                        |> Result.map ignore
+                        |> Result.mapError (sprintf "%A"))
+            finally
+                if File.Exists path then
+                    File.Delete path
+
+        let failure path =
+            FailureRelation(SharedBorrow({ Root = ResultRoot; Path = path }, [ { Root = ParameterRoot 0; Path = [] } ]))
+
+        match consume "Fl" (failure []) with
+        | Ok() -> ()
+        | Error problem -> failwithf "the failure borrow a failing function states was refused: %A" problem
+
+        for name, declaration, relation in
+            [ "a function without a failure type", "Keep", failure []
+              "a path outside the failure type", "Fl", failure [ "Nope" ] ] do
+            match consume declaration relation with
+            | Error _ -> ()
+            | Ok() -> failwithf "a forged failure fact on %s reached a consumer" name
+
     // BA11 (BORROW-PRECISION-001 T4.1): a Take input is a transfer source, so a slot reads
     // `backed_by(result, m)` for a lone writable transfer and loans nothing. A forged member
     // that keeps the slot's transfer reading but takes its write token by Look claims a

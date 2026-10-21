@@ -345,6 +345,7 @@ module internal DeclarationCompletion =
                         None
                         syntax.Parameters
                         validatePath
+                        (syntax.FailureType.IsSome || syntax.InferredFailure.IsSome)
                         writeToken
                         lendsWrite
                         sourceLends
@@ -2563,6 +2564,7 @@ module internal DeclarationCompletion =
                             None
                             syntax.Parameters
                             validatePath
+                            (syntax.FailureType.IsSome || syntax.InferredFailure.IsSome)
                             writeToken
                             lendsWrite
                             sourceLends

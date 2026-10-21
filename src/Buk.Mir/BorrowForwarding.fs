@@ -791,7 +791,7 @@ module internal BorrowForwarding =
             |> Seq.filter (fun (issue, _) -> carrierGuardIds.Contains issue.Loan)
             |> Seq.toList
 
-        let forwardedNextLoan, forwardingProblem =
+        let forwardedNextLoan, forwardingProblem, backingNotKept =
             expandLoanSources
                 (borrowsSlot context)
                 (placeType context >> Option.isSome)
@@ -808,6 +808,22 @@ module internal BorrowForwarding =
 
         state.NextLoan <- forwardedNextLoan
         RecoveryProblem.set recoveryProblem forwardingProblem
+
+        // BP-R232: a reborrow that cannot keep its referent's backing is rejected at that
+        // reborrow as the escape it may be, instead of an internal error (never an acceptance).
+        match backingNotKept, forwardingProblem with
+        | Some(point, carrier, upstream), Some problem ->
+            RecoveryProblem.setRule
+                recoveryProblem
+                { BorrowRecoveryFacts.violation
+                      context.Recovery
+                      (BorrowedResultEscape
+                          { Value = Some carrier
+                            Destination = EscapesUnnamed })
+                      (BorrowRecoveryFacts.locationOf context.Recovery point) with
+                    SourceLocal = Some upstream }
+                problem
+        | _ -> ()
 
         resourceStableArrays ()
 
@@ -2366,13 +2382,18 @@ module internal BorrowForwarding =
 
         let returnedProjection = returnedProjection context
 
+        // A return or (decision FR1) a fail exit of the borrowed value itself: the export
+        // check authenticates either exit, a fail exit against the stated failure set of an
+        // explicit contract (empty: an owned payload, BP-R228) or the facts an inferred
+        // contract publishes for it (none: fail-closed, authenticateFailure).
         let returnedDirectly borrowed =
             blocks
             |> Map.values
             |> Seq.exists (fun block ->
                 terminatorBlockAt block
                 && (match block.Terminator with
-                    | Some(MirReturn value) -> returnedProjection borrowed value
+                    | Some(MirReturn value)
+                    | Some(MirFail value) -> returnedProjection borrowed value
                     | _ -> false))
 
         let consumedByLook (borrowed: MirValue) (value: MirValue) =

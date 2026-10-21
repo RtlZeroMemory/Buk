@@ -1,0 +1,32 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// BP-R211 valid twin of fail/borrow-core/bp-r211-s1-nested-field-store-through-token: the written Box lives in `storage`.
+module Main;
+struct Inner { C: Box[i32]; }
+struct Pair { A: i32; B: Box[i32]; I: Inner; }
+struct TP { P: (i32, Box[i32]); }
+
+export func Main(in storage: Allocator): i32
+{
+    var keep = List[Pair].Create(1, in: storage) catch { _ => trap, };
+    scratch 256 as temp
+    {
+        var xs = List[Pair].Create(1, in: storage) catch { _ => trap, };
+        let b0 = Box[i32].Create(1, in: storage) catch { _ => trap, };
+        let b1 = Box[i32].Create(1, in: storage) catch { _ => trap, };
+        xs.AddReserved(Pair { A: 0, B: b0, I: Inner { C: b1 } });
+        let t = Box[i32].Create(41, in: storage) catch { _ => trap, };
+        var h = xs.AsMutableSpan();
+        let a = match h.GetMutChecked(0) { .Some(x) => x, .None => trap, };
+        a.I.C = take t;
+        let b = match h.GetMutChecked(0) { .Some(x) => x, .None => trap, };
+        let n0 = Box[i32].Create(2, in: storage) catch { _ => trap, };
+        let n1 = Box[i32].Create(2, in: storage) catch { _ => trap, };
+        let n = Pair { A: 0, B: n0, I: Inner { C: n1 } };
+        let tb = b.Replace(take n);
+        keep.AddReserved(take tb);
+    }
+    let s = keep.AsSpan();
+    return s[0].I.C.Get() + 1;
+}

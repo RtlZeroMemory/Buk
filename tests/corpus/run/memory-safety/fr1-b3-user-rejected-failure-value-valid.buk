@@ -1,0 +1,21 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// Valid twin of fail/memory-safety/b3-user-rejected-failure-value-escapes (decision FR1): the value handed back in the
+// failure is read while the array it borrows is still in scope.
+module Main;
+import Std.Kernel.{CapacityError, Rejected};
+struct Holder { S: Span[u8]; }
+func TryKeep(take h: Holder): i32 fails Rejected[Holder, CapacityError] { fail Rejected[Holder, CapacityError] { Value: take h, Error: CapacityError.Full }; }
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+export func Main(): i32
+{
+    let a: [u8; 4] = [42; 4];
+    let h = Holder { S: a.AsSpan() };
+    let result = attempt TryKeep(take h);
+    return match result
+    {
+        .Ok(_) => 0,
+        .Err(error) => match error { Rejected { Value: v, Error: _ } => i32.From(Head(v.S)), },
+    };
+}
