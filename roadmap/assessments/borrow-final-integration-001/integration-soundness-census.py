@@ -18,6 +18,9 @@ under tests/corpus/fail/memory-safety/carried-loan-look-list-element-stored-*-be
 The BP-R253 row this script once added (`soundness/look-indexed-element-view-stored-into-change-param`) is
 superseded by PLACES's `soundness/look-indexed-element-store-sink` with the same programs as pins
 (`bp-r253-dedup-census.py` removes it).
+Adds `soundness/nested-call-argument-retention-escape` (rev-places-s3 r2, BP-R256; a defect on main): a borrowing
+call result passed directly to AddReserved on a Change List parameter escapes the callee's frame. Owner EXITS-W9.
+Pins tests/corpus/fail/borrow-core/bp-r256-nested-call-arg-escape-{local,non-indexed}, red until the fix.
 The cases are projected through `tools/borrow-matrix.ps1 census`.
 Idempotent; recomputes the provisional accounting.
 """
@@ -39,7 +42,7 @@ with open(CENSUS, encoding='utf-8') as handle:
 rows = {row['id']: row for row in census['rows']}
 report = []
 
-def add(key, case_refs, owner, description, reason, trigger):
+def add(key, case_refs, owner, description, reason, trigger, contract=None):
     if key in rows:
         return
     census['rows'].append({
@@ -48,9 +51,9 @@ def add(key, case_refs, owner, description, reason, trigger):
                          'historicalTree': None, 'historicalDiagnosticIds': ['SEM351']},
         'censusKind': 'soundness', 'rowKind': 'production',
         'caseRefs': list(case_refs), 'historicalPins': [],
-        'contractArgument': {'path': 'language/borrowing.md', 'section': 'Boundary relations',
-                             'text': 'A generic template published result relations cover every value its result '
-                                     'can hold, including values of its open types.'},
+        'contractArgument': contract or {'path': 'language/borrowing.md', 'section': 'Boundary relations',
+                                         'text': 'A generic template published result relations cover every value '
+                                                 'its result can hold, including values of its open types.'},
         'unsafeTwinRefs': [],
         'partition': 'programme-owned', 'owner': owner,
         'mechanism': {'verdict': 'REPAIR', 'reason': reason + ' Nothing lands while it is open. Record: ' + RECORD + '.',
@@ -88,6 +91,21 @@ add('soundness/fr04-element-read-after-in-body-write',
     'RESIDUALS-W7, fixed under BP-R252. Pins SEM351 in Copy (13:40, 14:29, 14:29); the fix may re-pin them to a '
     'located caller SEM202.',
     'BORROW-FINAL-INTEGRATION-001 coordinator soundness order 2026-10-21 (BP-R252)')
+
+BC = 'tests/corpus/fail/borrow-core/'
+add('soundness/nested-call-argument-retention-escape',
+    [BC + 'bp-r256-nested-call-arg-escape-local.buk', BC + 'bp-r256-nested-call-arg-escape-non-indexed.buk'],
+    'BORROW-CORE-001 EXITS',
+    'rev-places-s3 r2 (2026-10-21, BP-R256; a defect on main 6560eba58 too): a borrowing call result passed directly as '
+    "the argument of AddReserved on a Change List parameter (`l.AddReserved(Id(b.AsSpan()))`, `l.AddReserved(ItemsB(b))`) "
+    "keeps a span of the callee's frame in the caller's list: accepted, exit 7 after Clobber. The direct and let-bound "
+    'forms are SEM351.',
+    "Accepted wrong code on main: BorrowForwarding's retention of a nested borrowing call argument stored by a Change "
+    'receiver (storesBorrowedResult reached through an argument). Owned by EXITS-W9, fixed under BP-R256 (a landing '
+    'blocker). Pins SEM351 @ 17:77 and @ 17:89 at the AddReserved call, the position of the direct form.',
+    'BORROW-FINAL-INTEGRATION-001 coordinator soundness order 2026-10-21 (BP-R256)',
+    contract={'path': 'language/borrowing.md', 'section': 'Boundary relations',
+              'text': 'A value that borrows from a callee local cannot reach storage the caller keeps.'})
 
 # New cases through the borrow-matrix census projection.
 known = {case['id'] for case in census['cases']}

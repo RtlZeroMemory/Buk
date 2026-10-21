@@ -772,3 +772,34 @@ diagnostic-only move: the program stays rejected. It is reported to RESIDUALS.
   header) with the row `soundness/look-indexed-element-store-sink`, so the integration's two pins are removed and its
   row folded away by `bp-r253-dedup-census.py`. The BP-R133 adjudication of
   `integration-observation/BP-R53/x-field-loop-view-SEM351` is identical to this branch's after the merge.
+- **rep25** (`a760a170b`: the rep24 set plus every `run/` corpus case, `array` and `borrow-witness`), both modes: 5734/5786
+  (Production `.buk/test-results/70cebf37a9bc4b0f95fbb5a3009932a8/`, shadow-assert `9b2606dfcf0444a1afb1c54b345cdc86/`),
+  identical sets: the 34 BP-R150 goldens, 15 `run/io-lines/*` and `g10b2b-readline` (CLOSEOUT-B-W4),
+  `derive-generic-option` and the red pin `collect-lending-spans-source-mutate` (CLOSEOUT-B). PLACES's BP-R253 pins pass.
+  a10/m1d/m7w SEM202 in both modes; Weave, bsum and Rift `grants -Manifest` pass. rev-places-s3 r2 CLEAR.
+- **Open soundness row** `soundness/nested-call-argument-retention-escape` (BP-R256, a defect on main too; EXITS-W9;
+  rev-places-s3 r2): pins `fail/borrow-core/bp-r256-nested-call-arg-escape-local` (x9, `l.AddReserved(Id(b.AsSpan()))`,
+  SEM351 @ 17:77) and `-non-indexed` (x2b, `l.AddReserved(ItemsB(b))`, SEM351 @ 17:89), at the AddReserved call where
+  the direct form `l.AddReserved(b.AsSpan())` and the let-bound form are located today; both accepted then (red until the
+  fix). Added by `integration-soundness-census.py`; ledger 93/93. Closed by EXITS-W9 `c862d8eb3` (BP-R256, merge 64:
+  EXITS's pins and census row replace the integration's).
+- **MERGE 63** CLOSEOUT-B `c2694f939` (FIXED-4: BP-R236 provenance rule, BP-R251a, readline and io-lines,
+  derive-generic-option, GetOrInit, CPair MIR062, forwarded-lending, the destructure escapes) at `5e1bc8cce`. Census
+  identity merge, re-pin no change. **rep26** (rep25 set plus forwarded-lending, scope and thread corpus), both modes:
+  5783/5819 (Production `.buk/test-results/9d4cf9f49a8a449b9dee6b455863644b/`, shadow-assert
+  `d47ff5b9a4044f70a754e8b345325f19/`), identical sets: DenseParity and 33 ImportFacts T2.1 goldens (BP-R150) and the two
+  red BP-R256 pins. `collect-lending-spans-source-mutate`, the io-lines cases, `g10b2b-readline` and
+  `derive-generic-option` pass; the lend-mutate probe is SEM351 in both modes. Weave, bsum and Rift pass.
+- **MERGE 64** EXITS `9262eeaa1` (BP-R256 fix `c862d8eb3`, `BorrowForwarding.storesBorrowedResult`): the integration's
+  two same-named pins take EXITS's files (`git checkout --theirs`), and its row
+  `soundness/nested-call-argument-retention-escape` takes EXITS's adjudication (`census-merge.py --take-theirs`).
+- **lend-mutate row** (`bp-r251a-census.py`): `soundness/collect-lending-spans-source-mutate` drops `accepted-unsound`
+  for `integration-executed-observation`, with the FIXED-4 fix and the rep26 evidence in its reason. The ledger closes a
+  soundness row only on an anchored executed observation that rejects its program (BP-R90), which the PRECHECK re-triage
+  executor records, so it stays open like the other fixed programme rows until then. No other programme-owned
+  soundness row carries `accepted-unsound`.
+- **rep27** (`8675e2c85`: the 9 bp-r256 cases, every `fail/` and `run/borrow-core` case, BorrowBaselineLedger,
+  DenseParity, ImportFacts and the probes), both modes: 282/316 (Production
+  `.buk/test-results/7876df3c8ab74a98abc0fac30049bc0e/`, shadow-assert `3602520954fe4ecf8864c82cdb35b517/`). The 34
+  failures are the DenseParity golden and 33 ImportFacts T2.1 goldens (BP-R150 re-capture). The bp-r256 pins pass;
+  a10/m1d/m7w SEM202 and lend-mutate SEM351 in both modes.

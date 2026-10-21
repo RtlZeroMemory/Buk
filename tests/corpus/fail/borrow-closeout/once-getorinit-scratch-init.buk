@@ -1,0 +1,29 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Sync
+// expect-error: SEM329 @ 19:13
+// Scratch twin of run/borrow-closeout/once-getorinit-storage-init: an init building its value in a scratch
+// region cannot return it out of the region (BP-R236c GetOrInit probe).
+module Main;
+import Std.Sync.{Once};
+union Error { Bad }
+struct Cell { Bytes: List[u8]; }
+func Second(): Cell fails Error { fail Error.Bad; }
+func Run(in storage: Allocator): i32 fails Error
+{
+    use once = Once[Cell].Create();
+    scratch 256 as temp
+    {
+        let init: func(): Cell fails Error = || {
+            var bytes = List[u8].Create(1, in: temp) catch { _ => trap, };
+            bytes.AddReserved(1);
+            return Cell { Bytes: take bytes };
+        };
+        let first = try once.GetOrInit(init);
+        if first.Bytes.Count() != 1 { return 1; }
+    }
+    let again = try once.GetOrInit(Second);
+    let result = 41 + i32.Truncate(again.Bytes.Count());
+    once.Release();
+    return result;
+}
+export func Main(in storage: Allocator): i32 { return Run() catch { .Bad => 0, }; }
