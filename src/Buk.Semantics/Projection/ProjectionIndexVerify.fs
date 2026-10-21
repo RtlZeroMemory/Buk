@@ -93,32 +93,20 @@ module internal ProjectionIndexVerify =
 
                 value
 
-    let validBoundaryPlacePathsIndexed
+    // Whether every place's path names fields (or cases) of the type its root has, read
+    // through the published declarations and applications; `rootType` gives a root's type, or
+    // None for a root the caller does not admit.
+    let private validPlacePathsWith
         (byKey: Map<StableKey, DeclarationContract>)
         (applications: Map<StableKey, TypeApplicationContract>)
-        hasReceiver
-        (parameters: ParameterContract list)
+        (rootType: BoundaryPlace -> StableKey option)
         (places: BoundaryPlace list)
         =
-        let parameters = List.toArray parameters
         let mutable boundaryWork = 0
 
         let charge amount =
             boundaryWork <- boundaryWork + amount
             boundaryWork <= 1048576
-
-        let parameterType place =
-            match place.Root with
-            | ReceiverRoot when hasReceiver && parameters.Length > 0 -> Some parameters[0].TypeKey
-            | ParameterRoot index when index < 0 -> None
-            | ParameterRoot index ->
-                let index = index + if hasReceiver then 1 else 0
-
-                if index >= 0 && index < parameters.Length then
-                    Some parameters[index].TypeKey
-                else
-                    None
-            | _ -> None
 
         let substituteBoundaryType substitutions root =
             let resolved = Dictionary<StableKey, StableKey>()
@@ -234,10 +222,50 @@ module internal ProjectionIndexVerify =
             valid
 
         let validPlace place =
-            parameterType place
-            |> Option.exists (fun typeKey -> validPath typeKey place.Path)
+            rootType place |> Option.exists (fun typeKey -> validPath typeKey place.Path)
 
         places |> List.forall validPlace
+
+    let validBoundaryPlacePathsIndexed
+        (byKey: Map<StableKey, DeclarationContract>)
+        (applications: Map<StableKey, TypeApplicationContract>)
+        hasReceiver
+        (parameters: ParameterContract list)
+        (places: BoundaryPlace list)
+        =
+        let parameters = List.toArray parameters
+
+        let parameterType place =
+            match place.Root with
+            | ReceiverRoot when hasReceiver && parameters.Length > 0 -> Some parameters[0].TypeKey
+            | ParameterRoot index when index < 0 -> None
+            | ParameterRoot index ->
+                let index = index + if hasReceiver then 1 else 0
+
+                if index >= 0 && index < parameters.Length then
+                    Some parameters[index].TypeKey
+                else
+                    None
+            | _ -> None
+
+        validPlacePathsWith byKey applications parameterType places
+
+    let validResultPlacePaths
+        (declarations: DeclarationContract list)
+        (typeApplications: TypeApplicationContract list)
+        (resultType: StableKey)
+        (places: BoundaryPlace list)
+        =
+        validPlacePathsWith
+            (declarations
+             |> List.map (fun value -> value.DeclarationKey, value)
+             |> Map.ofList)
+            (typeApplications |> List.map (fun value -> value.TypeKey, value) |> Map.ofList)
+            (fun place ->
+                match place.Root with
+                | ResultRoot -> Some resultType
+                | _ -> None)
+            places
 
     let validBoundaryPlacePaths
         (declarations: DeclarationContract list)

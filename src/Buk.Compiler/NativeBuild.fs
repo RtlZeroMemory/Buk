@@ -1352,7 +1352,8 @@ module internal NativeBuild =
             complete
                 (match outcome with
                  | Ok _
-                 | Error(UserDiagnostics _) -> true
+                 | Error(UserDiagnostics _)
+                 | Error(PackageDiagnostics _) -> true
                  | Error _ -> false)
                 physicalCacheHit
 

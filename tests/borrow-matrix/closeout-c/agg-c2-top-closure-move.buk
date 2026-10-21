@@ -1,0 +1,24 @@
+// expect-verdict: reject SEM351|SEM329|SEM202
+// deps: Std.Kernel
+// CLOSEOUT-C member probe (BP-R194) for residual/token-inside-aggregate-callee-store: a held-token
+// retention or rebinding shape; see roadmap/assessments/borrow-closeout-001/closeout-c-record.md.
+module Main;
+type Work = func(): i32;
+struct H { W: Work; }
+
+func Mv(a: MutView[H], b: MutView[H]) { let h = b.Replace(H { W: || 0 }); a.Set(take h); }
+export func Main(): i32
+{
+    var arr: [H; 1] = [H { W: || 0 }];
+    {
+        let x = 42;
+        var arr2: [H; 1] = [H { W: || x }];
+        var m = arr.AsMutableSpan();
+        let v = match m.GetMutChecked(0) { .Some(p) => p, .None => trap, };
+        var m2 = arr2.AsMutableSpan();
+        let u = match m2.GetMutChecked(0) { .Some(p) => p, .None => trap, };
+        Mv(v, u);
+    }
+    let w = arr[0].W;
+    return w();
+}

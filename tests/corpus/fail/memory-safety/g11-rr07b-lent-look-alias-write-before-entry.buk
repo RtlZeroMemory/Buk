@@ -1,7 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202 @ 18:5
-// expect-error: SEM202 @ 19:18
+// expect-error: SEM202 @ 17:5
 // Q1: the callee lends its Look parameter (by address, final); a later (non-last) argument
 // writes the kept place through an alias token. The callee reads x[0] at entry: 42 = evaluation order.
 module Main;

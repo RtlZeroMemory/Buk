@@ -43,11 +43,25 @@ module internal BorrowExports =
             || (not (preciseSource typeDefinitions function' candidate)
                 && coversPlace candidate source)
 
-        let covered targetCovered inferredSources sources =
+        // A whole Take parameter named by `backed_by` is a transfer source (BA1): it composes
+        // every dependency of the supplied value, its view-struct fields' included, so it
+        // covers a backing the body reaches through one of its fields.
+        let transferSource candidate =
+            candidate.Path.IsEmpty
+            && (BoundarySignature.item function'.HasReceiver candidate function'.Parameters
+                |> Option.exists (fun parameter -> parameter.Mode = Take))
+
+        let coveredBy authenticates targetCovered inferredSources sources =
             targetCovered
             && (inferredSources
-                |> List.forall (fun source ->
-                    sources |> List.exists (fun candidate -> authenticatesSource candidate source)))
+                |> List.forall (fun source -> sources |> List.exists (fun candidate -> authenticates candidate source)))
+
+        let covered = coveredBy authenticatesSource
+
+        let backedCovered =
+            coveredBy (fun candidate source ->
+                authenticatesSource candidate source
+                || (transferSource candidate && coversPlace candidate source))
 
         inferred
         |> List.forall (fun relation ->
@@ -65,7 +79,7 @@ module internal BorrowExports =
                     | ExclusiveBorrow(target, sources), SharedBorrow(inferredTarget, inferredSources) ->
                         covered (coversPlace target inferredTarget) inferredSources sources
                     | BackedBy(target, sources), BackedBy(inferredTarget, inferredSources) ->
-                        covered (coversPlace target inferredTarget) inferredSources sources
+                        backedCovered (coversPlace target inferredTarget) inferredSources sources
                     // FN2: a prior payload is covered by the identical atom, or by an
                     // exclusive borrow of its token, whose callers keep everything the
                     // token carries live, its payload's dependencies included.
@@ -388,6 +402,24 @@ module internal BorrowExports =
                     | _ -> false)
             | _ -> false)
 
+    // Every source the first uncovered return reaches is listed, but a backing it depends on
+    // is not stated: a listed borrow source without its `backed_by` (review O2), which the
+    // diagnostic names instead of an outside source.
+    let private missingBacking declared facts =
+        facts
+        |> List.exists (function
+            | BackedBy(target, sources) ->
+                sources
+                |> List.exists (fun source ->
+                    declared
+                    |> List.exists (function
+                        | BackedBy(stated, candidates) ->
+                            coversPlace stated target
+                            && candidates |> List.exists (fun candidate -> coversPlace candidate source)
+                        | _ -> false)
+                    |> not)
+            | _ -> false)
+
     // Whether a return's facts borrow or are backed by a source no stated relation
     // lists, whatever its kind.
     let private outsideSources declared inferred =
@@ -440,6 +472,33 @@ module internal BorrowExports =
         else
             None
 
+    // TV-11: a stated contract that states no result fact leaves the result to the
+    // caller default, which follows the result into the whole value of every argument
+    // that can carry backing. That covers a returned backing only when its source is a
+    // parameter whose value holds no view: a token's referent (a MutView passed to a
+    // generic Replace, BP-R158) is not followed, so such a backing is still compared.
+    let private callerDefaultCovers
+        (recovery: BorrowRecoveryFacts)
+        canCarryBorrow
+        (function': MirFunction)
+        (inferred: Lazy<_>)
+        =
+        not (statesResultFact function'.Relations)
+        && (match inferred.Value |> Result.toOption |> Option.flatten with
+            | Some facts ->
+                facts
+                |> List.forall (function
+                    | Owned _ -> true
+                    | BackedBy({ Root = ResultRoot }, sources) ->
+                        sources
+                        |> List.forall (fun source ->
+                            BoundarySignature.item function'.HasReceiver source function'.Parameters
+                            |> Option.exists (fun parameter ->
+                                recovery.AllocationBackedTypes.Contains parameter.Type
+                                && not (canCarryBorrow Set.empty parameter.Type)))
+                    | _ -> false)
+            | None -> false)
+
     // The result relations a body infers are compared with its contract; retention is
     // checked store by store (rejectUnretainedStore in forwardLoans).
     let private verifyResultContract (context: ExportContext) =
@@ -482,7 +541,8 @@ module internal BorrowExports =
              || recovery.CallableTypes.Contains function'.ResultType
              || (contractState = Some Explicit
                  && not context.ClosureOnly
-                 && recovery.AllocationBackedTypes.Contains function'.ResultType))
+                 && recovery.AllocationBackedTypes.Contains function'.ResultType
+                 && not (callerDefaultCovers recovery canCarryBorrow function' inferred)))
             && not returned.IsEmpty
         then
             // Retention is checked store by store (rejectUnretainedStore in forwardLoans);
@@ -490,8 +550,13 @@ module internal BorrowExports =
             // A callable result carries its closure's environment (RR-10). A stated contract
             // of an allocation-backed result that holds no view is compared too (BP-R111): a
             // direct caller reads it as exact, so one that omits a Take transfer or a backing
-            // would hide that backing from it (SEM358). An inferred contract is the inference
-            // this check repeats. A closure body has no direct caller (BP-R158).
+            // would hide that backing from it (SEM358). One that states no result fact but an
+            // owned one (an imported capsule's application of a template whose result depends
+            // on its type arguments, TV-11) is not read as exact: its callers follow the result
+            // into every allocation-backed argument (BorrowRecovery.undescribedBacking, the
+            // G10B caller default), which callerDefaultCovers requires of every backing the
+            // body returns. An inferred contract is the inference this check repeats. A closure
+            // body has no direct caller (BP-R158).
             let declared =
                 RelationDescriptor.relations function'.Relations
                 |> List.filter (RelationDescriptor.isRetention >> not)
@@ -515,30 +580,12 @@ module internal BorrowExports =
                             |> Option.map (fun facts -> (block.Id, block.Instructions.Length), facts)
                         | _ -> None)
 
-                // Every source the first uncovered return reaches is listed, but a backing it
-                // depends on is not stated: a listed borrow source without its `backed_by`
-                // (review O2), which the diagnostic names instead of an outside source.
-                let missingBacking facts =
-                    facts
-                    |> List.exists (function
-                        | BackedBy(target, sources) ->
-                            sources
-                            |> List.exists (fun source ->
-                                declared
-                                |> List.exists (function
-                                    | BackedBy(stated, candidates) ->
-                                        coversPlace stated target
-                                        && candidates |> List.exists (fun candidate -> coversPlace candidate source)
-                                    | _ -> false)
-                                |> not)
-                        | _ -> false)
-
                 match returns |> List.tryFind (snd >> outsideSources declared) with
                 | Some(location, _) -> Some(location, false)
                 | None ->
                     returns
                     |> List.tryHead
-                    |> Option.map (fun (location, facts) -> location, missingBacking facts)
+                    |> Option.map (fun (location, facts) -> location, missingBacking declared facts)
 
             match inferred.Value |> Result.toOption |> Option.flatten with
             // A template whose result depends on its type arguments leaves it undescribed
@@ -554,12 +601,28 @@ module internal BorrowExports =
                     || BorrowCalls.callsUnselectedAssociatedRelation context.Origins.Boundary function')
                 ->
                 ()
+            // A stated contract that states no result fact for an allocation-backed result
+            // that holds no view, whose body's reading is undetermined (a Std application such
+            // as ThreadHandle[T, E].Join), is compared only for BP-R111. Its callers read it as
+            // undescribed and assume the caller default (G10B, T2.12b: backing by every
+            // allocation-backed argument), so nothing is hidden from them (BP-R193). A
+            // determined reading is still compared above and below.
+            | None when
+                contractState = Some Explicit
+                && declared.IsEmpty
+                && not (canCarryBorrow Set.empty function'.ResultType)
+                && not (recovery.CallableTypes.Contains function'.ResultType)
+                ->
+                ()
             | None ->
                 RecoveryProblem.set recoveryProblem
                 <| Some
                     $"MIR062 invalid inferred relation summary in function#{FunctionId.value function'.FunctionId}: inference failed"
+            // A stated contract's weakened source is the source program's violation (SEM358,
+            // below); only a produced contract (Verified, or an application's) is an invariant.
             | Some inferred when
-                weakensSource typeDefinitions function' declared inferred
+                contractState <> Some Explicit
+                && weakensSource typeDefinitions function' declared inferred
                 && not (authenticated inferred)
                 ->
                 RecoveryProblem.set recoveryProblem
@@ -571,10 +634,10 @@ module internal BorrowExports =
                      else
                          None)
                 with
-                | Some(location, missingBacking) ->
+                | Some(location, unstatedBacking) ->
                     RecoveryProblem.setRule
                         recoveryProblem
-                        (violation (ReturnOutsideStatedRelation missingBacking) (Some location))
+                        (violation (ReturnOutsideStatedRelation unstatedBacking) (Some location))
                         "MIR062 a return lies outside its function's stated result relation"
                 | None ->
                     RecoveryProblem.set recoveryProblem
@@ -698,6 +761,52 @@ module internal BorrowExports =
                     && carried
                        |> List.forall (placeCovered context (Set.add place.Root visited) boundary)))
 
+    // The result paths of a returned call into which a loan can flow: each result relation
+    // of the call whose source argument holds one of the loan's carriers, lies within one,
+    // or names no place. The call is the returned value, or the initializer of a single-store
+    // local the return moves out (`let q = P(take l, a); return q;`). Empty
+    // when the returned value is no such call or no source argument holds the loan; the
+    // caller then reads it as unauthenticated (fail closed).
+    let private returnedCallPaths (context: ExportContext) (returnedValue: MirValue) (issue: LoanIssue) =
+        let origins = context.Origins
+        let valuePlaces = valuePlaces origins.Boundary.Calls.Definitions
+        let resolvedCall = resolvedCall origins
+
+        let rec returnedCall visited (value: MirValue) =
+            resolvedCall value
+            |> Option.orElseWith (fun () ->
+                BorrowForms.movedLocal value
+                |> Option.filter (fun local -> not (Set.contains local visited))
+                |> Option.bind (fun local ->
+                    Map.tryFind local origins.Initializers
+                    |> Option.bind (returnedCall (Set.add local visited))))
+
+        let issueCarriers =
+            context.State.Issues
+            |> Seq.filter (fun (carried, _) -> carried.Loan = issue.Loan)
+            |> Seq.collect snd
+            |> Seq.toList
+
+        // An argument that names no place (a computed value) may hold the loan.
+        let holdsIssue (argument: MirValue) =
+            match valuePlaces argument with
+            | [] -> true
+            | places ->
+                places
+                |> List.exists (fun place ->
+                    issueCarriers
+                    |> List.exists (fun carrier -> carries carrier place || carries place carrier))
+
+        match returnedCall Set.empty returnedValue with
+        | Some(signature, _, relations, _, arguments) ->
+            RelationDescriptor.resultSources relations
+            |> List.filter (fun (_, _, source) ->
+                BoundarySignature.item signature.HasReceiver source arguments
+                |> Option.exists holdsIssue)
+            |> List.map (fun (_, target, _) -> target.Path)
+            |> List.distinct
+        | None -> []
+
     let private authenticatesReturnedLoan (context: ExportContext) returnedValue carrier (issue: LoanIssue) =
         let function' = context.Recovery.Function
         let valuePlaces = valuePlaces context.Origins.Boundary.Calls.Definitions
@@ -713,30 +822,38 @@ module internal BorrowExports =
                 && (resolvedCall returnedValue |> Option.exists borrowsResult)
                 && (valuePlaces returnedValue |> List.exists (carries carrier)))
 
-        (RelationDescriptor.lending (functionSignature function') function'.Relations
-         |> RelationDescriptor.relations
-         |> List.exists (function
-             | SharedBorrow(({ Root = ResultRoot } as target), sources) when
-                 issue.Kind = SharedLoan || issue.Kind = ExclusiveLoan
-                 ->
-                 targetCovered target && List.exists sourceCovered sources
-             | BackedBy(({ Root = ResultRoot } as target), sources) when issue.Kind = BackingLoan ->
-                 targetCovered target && List.exists sourceCovered sources
-             // Each return path's loan lies within the listed upper bound (RE1); an
-             // exclusive contract also authorizes a shared loan of a listed source.
-             | ExclusiveBorrow(({ Root = ResultRoot } as target), sources) when
-                 issue.Kind = ExclusiveLoan || issue.Kind = SharedLoan
-                 ->
-                 targetCovered target && List.exists sourceCovered sources
-             | InvalidatedBy(({ Root = ResultRoot } as target), NextChange source) when issue.Kind = InvalidationLoan ->
-                 targetCovered target && sourceCovered source
-             | InvalidatedBy(({ Root = ResultRoot } as target), event) when issue.Kind = invalidationLoanKind event ->
-                 targetCovered target && sourceCovered (eventPlace event)
-             | RetainedUntil(({ Root = ResultRoot } as target), event) when issue.Kind = retentionLoanKind event ->
-                 targetCovered target && sourceCovered (eventPlace event)
-             | GenerationBound(({ Root = ResultRoot } as target), source) when issue.Kind = GenerationBoundLoan ->
-                 targetCovered target && sourceCovered source
-             | _ -> false))
+        // The issue kinds each result relation authorizes; an exclusive contract also
+        // authorizes a shared loan of a listed source, and each return path's loan lies
+        // within the listed upper bound (RE1).
+        let authorizes relation =
+            match relation with
+            | SharedBorrow _
+            | ExclusiveBorrow _ -> issue.Kind = SharedLoan || issue.Kind = ExclusiveLoan
+            | BackedBy _ -> issue.Kind = BackingLoan
+            | InvalidatedBy(_, event) -> issue.Kind = invalidationLoanKind event
+            | RetainedUntil(_, event) -> issue.Kind = retentionLoanKind event
+            | GenerationBound _ -> issue.Kind = GenerationBoundLoan
+            | _ -> false
+
+        let authenticatedWhere targetCovered =
+            RelationDescriptor.lending (functionSignature function') function'.Relations
+            |> RelationDescriptor.resultSources
+            |> List.exists (fun (relation, target, source) ->
+                authorizes relation && targetCovered target && sourceCovered source)
+
+        // A returned call's result carries the loan as a whole value: every result path its
+        // relations route the loan into must be authenticated, as for a returned aggregate
+        // (a list moved into a pair's field backs only that field, R4 residual).
+        authenticatedWhere targetCovered
+        || (valuePlaces returnedValue |> List.exists (carries carrier)
+            && (let paths = returnedCallPaths context returnedValue issue
+
+                not paths.IsEmpty
+                && paths
+                   |> List.forall (fun path ->
+                       authenticatedWhere (fun target ->
+                           target.Path.Length <= path.Length
+                           && List.take target.Path.Length path = target.Path))))
         // FN2: the moved-out entry payload carries what the token's referent held, which
         // the callee sees as the token parameter's incoming dependencies. The stated atom
         // is admitted only where inference proves it (statedCovers), so these loans are the
@@ -773,6 +890,10 @@ module internal BorrowExports =
         let resolvedCall = resolvedCall origins
         let staticBoundary = staticBoundary origins
         let canCarryBorrow = canCarryBorrow recovery
+
+        let openTemplateType =
+            MirFacts.openTemplateType recovery.TypeParameters recovery.Boundary.TypeApplications typeDefinitions
+
         let isLocalSource = isLocalSource function'
         let recoveryProblem = recovery.Problem
         let scan = scanLocalBacking context graph at work elementAddresses
@@ -801,13 +922,16 @@ module internal BorrowExports =
                 | None ->
                     match resolvedCall origin with
                     | Some(signature, _, relations, _, arguments) ->
+                        // A backing source is flagged: it keeps its argument's allocation backing,
+                        // not a view of the argument's storage.
                         let sources =
-                            RelationDescriptor.relations relations
-                            |> List.collect (function
-                                | SharedBorrow({ Root = ResultRoot }, sources)
-                                | BackedBy({ Root = ResultRoot }, sources) -> sources
-                                | ExclusiveBorrow({ Root = ResultRoot }, sources) -> sources
-                                | _ -> [])
+                            RelationDescriptor.resultSources relations
+                            |> List.choose (fun (relation, _, source) ->
+                                match relation with
+                                | SharedBorrow _
+                                | ExclusiveBorrow _ -> Some(source, false)
+                                | BackedBy _ -> Some(source, true)
+                                | _ -> None)
 
                         if sources.IsEmpty then
                             if canCarryBorrow Set.empty origin.Type then
@@ -816,17 +940,34 @@ module internal BorrowExports =
                                 Some None
                         else
                             sources
-                            |> List.tryPick (fun boundary ->
+                            |> List.tryPick (fun (boundary, backing) ->
                                 if staticBoundary signature arguments boundary then
                                     None
                                 else
                                     match BoundarySignature.item signature.HasReceiver boundary arguments with
+                                    // An owner that lends nothing (`P(take l, a)` with `l: List[u32]`)
+                                    // backs the result with its allocation, which travels with the
+                                    // moved value; the scratch exits check that backing
+                                    // (BorrowIssue.rejectExitScratchBacking). Only a borrow-capable
+                                    // argument can back the result with callee-local storage (R4,
+                                    // BP-R137), as for an aggregate's children below.
+                                    // Only a concrete type is known to lend nothing: a template's type
+                                    // parameter, or a type with no layout here (an associated projection
+                                    // such as I.Item), may carry a borrow once substituted (BP-R195).
+                                    | Some argument when
+                                        backing
+                                        && not (canCarryBorrow Set.empty argument.Type)
+                                        && not (openTemplateType argument.Type)
+                                        ->
+                                        None
                                     | Some argument -> scan visited argument
                                     | None -> Some None)
                     | None ->
                         match origin.Kind, place [] origin with
                         | _ when MirValue.isStaticConstant origin -> None
-                        | MirPass(_, _, _, _, passed), _ -> scan visited passed
+                        | MirPass(_, _, _, _, passed), _
+                        // A moved local (`let q = P(take l, a); return q;`) is its value.
+                        | MirTransfer(_, _, passed), _ -> scan visited passed
                         | MirClosedThunk(_, captures, _, _, _), _ ->
                             match borrowedCaptureValues captures with
                             | Some borrowed -> borrowed |> List.tryPick (scan visited)
@@ -865,6 +1006,13 @@ module internal BorrowExports =
         let elementAddresses = elementAddressLocals context.Origins.Blocks function'
         scanLocalBacking context graph at work elementAddresses Set.empty source
 
+    // The SEM351 witness of a borrowed value that leaves by `destination`: the root of its first
+    // place names the value (DIAG-003 item 10).
+    let private borrowedEscape destination (places: Place list) =
+        BorrowedResultEscape
+            { Value = places |> List.tryHead |> Option.map _.Root
+              Destination = destination }
+
     // A returned value's loans: no callee-local backing, every declared Disjoint
     // produced by distinct exclusive loans, and every carried loan authenticated
     // by a result relation.
@@ -886,7 +1034,9 @@ module internal BorrowExports =
             | Some sourceLocal ->
                 RecoveryProblem.setRule
                     recoveryProblem
-                    { violation BorrowedResultEscape (Some(block.Id, block.Instructions.Length)) with
+                    { violation
+                          (borrowedEscape EscapesByReturn (valuePlaces value))
+                          (Some(block.Id, block.Instructions.Length)) with
                         SourceLocal = sourceLocal }
                     "MIR061 returned borrow is backed by a callee local"
             | None -> ()
@@ -1004,7 +1154,10 @@ module internal BorrowExports =
                 match scratchBacking, retainedThrough with
                 | Some _, Some(token, at) -> AllocationBackingEscape(RetainedPastScratchRegion(token, at))
                 | Some _, None -> AllocationBackingEscape PastScratchRegion
-                | None, _ -> BorrowedResultEscape
+                | None, _ ->
+                    BorrowedResultEscape
+                        { Value = Some carrier.Root
+                          Destination = EscapesByReturn }
 
             RecoveryProblem.setRule
                 recoveryProblem
@@ -1060,7 +1213,9 @@ module internal BorrowExports =
         if escape.IsSome || retainsBacking || carriesImportedLoan value then
             RecoveryProblem.setRule
                 recoveryProblem
-                { violation BorrowedResultEscape (Some(block.Id, block.Instructions.Length)) with
+                { violation
+                      (borrowedEscape EscapesByFailure (valuePlaces context.Origins.Boundary.Calls.Definitions value))
+                      (Some(block.Id, block.Instructions.Length)) with
                     SourceLocal = Option.flatten escape }
                 "MIR061 borrowed failure cannot escape without an authenticated relation"
 
@@ -1191,8 +1346,17 @@ module internal BorrowExports =
 
         let graph = graphFor recovery.Boundary recovery.Graphs function'
 
+        // An irreducible result (verifyResultContract) leaves the component Unavailable with
+        // a placeholder contract that describes nothing; returns are not authenticated
+        // against it, so the irreducible rule is the one reported (FN3 stage 2, O3).
+        let irreducible =
+            match recovery.Problem.Rule with
+            | Some { Rule = IrreducibleResultRelation _ } -> true
+            | _ -> false
+
         for block in function'.Blocks do
             match block.Terminator with
+            | Some(MirReturn _) when irreducible -> ()
             | Some(MirReturn value) -> authenticateReturn context graph block value
             | Some(MirFail value) when canCarryBorrow Set.empty value.Type ->
                 // Decision FR1: both checks run at every fail exit, whatever the contract

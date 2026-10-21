@@ -1,0 +1,4 @@
+module Lib;
+export view struct Two[T] { A: Span[u8]; B: Option[T]; }
+export func Byte(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+export func Make[T](): func(Span[u8]): Two[T] { return |a| Two[T] { A: a, B: Option[T].None }; }

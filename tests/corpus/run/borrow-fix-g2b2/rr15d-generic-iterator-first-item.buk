@@ -1,0 +1,29 @@
+// deps: Std.Kernel
+// corpus: run
+// expect-exit: 42
+// Mirror of tests/borrow-matrix/g2b2/rr15d-generic-iterator-first-item.buk (R1: FirstItem forwards Next's inferred contract).
+module Main;
+import Std.Kernel.{Iterator};
+func FirstItem[I](change it: I): Option[I.Item] requires I: Iterator { return (await it.Next()) catch { _ => trap, }; }
+struct Cursor
+{
+    Items: Span[u8];
+    Left: i32;
+    func Next(change self): Option[Span[u8]]
+    {
+        if self.Left <= 0 { return .None; }
+        self.Left = self.Left - 1;
+        return .Some(self.Items);
+    }
+}
+conform Cursor to Iterator;
+func First(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 0, .Some(v) => v, }; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var cursor = Cursor { Items: a.AsSpan(), Left: 1 };
+    let item = await FirstItem(change cursor);
+    let r = match item { .None => 9, .Some(s) => i32.From(First(s)), };
+    a[0] = 7;
+    return r;
+}

@@ -284,7 +284,8 @@ type NativeConcurrencyTests() =
         |> ignore
 
         match Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out")) with
-        | Error(UserDiagnostics diagnostics) -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM305")
+        | Error(Helpers.Diagnosed diagnostics) ->
+            Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM305")
         | other -> failwithf "expected definite lock recursion diagnostic, got %A" other
 
     [<Fact; Trait("Category", "AdvancedConcurrency"); Trait("Category", "Native")>]

@@ -550,6 +550,14 @@ $evidence = if ($Mode -eq 'passing') { Read-TestEvidence @($Trx) '' $Assembly } 
           "p17-map-collect-captured-claim-shadow-instantiated", [ "executed-regression" ]
           // rev-total-verify P3-5: the var-holder field Box Get MIR070 (TOTAL-VERIFY follow-up).
           "var-holder-field-box-get-view-MIR070", [ "executed-regression" ]
+          // CLOSEOUT-A h3: a closure writing through a directly held token captures it by Look.
+          "closure-look-token-capture-HIR079", [ "acceptance-runs" ]
+          // BP-R129: internal errors FN3 class B unmasks (JOINS T4.4); programs in
+          // roadmap/assessments/borrow-precision-001/probes, no pin until the owner's fix.
+          "generic-take-identity-view-struct-MIR061", [ "executed-regression" ]
+          "look-holder-write-token-forward-MIR027", [ "executed-regression" ]
+          // rev-a g02: the generic closure instance MIR079 that FN3 class A does not fix.
+          "generic-closure-instance-whole-result-MIR079", [ "executed-regression" ]
           "DIAG-003/item13",
           [ "historical-MIR061-imported-place"
             "present-source-SEM354"
@@ -1628,7 +1636,7 @@ type BorrowBaselineLedgerTests() =
     // Library cases build as a real two-package graph (source-path mode): lib.buk is the library,
     // main.buk its consumer.
     [<Fact>]
-    member _.``BP-R28 census probes retain today's internal failures``() =
+    member _.``BP-R28 census probes keep their adjudicated verdicts``() =
         let probes =
             Path.Combine(BorrowBaselineLedger.root, "roadmap/assessments/borrow-baseline-integration-001/probes")
 
@@ -1710,7 +1718,7 @@ type BorrowBaselineLedgerTests() =
         // returned out of the region) is the located rejection the language requires since
         // SCRATCH-CLAIM-CONTAINER-ESCAPE-001 (soundness integration; BP-R66): SEM351, never acceptance.
         match build "bp-r22-holder-from-scratch-mir062" with
-        | Error(Buk.Compiler.UserDiagnostics diagnostics) ->
+        | Error(Helpers.Diagnosed diagnostics) ->
             Assert.Equal<string list>([ "SEM351" ], diagnostics |> List.map _.Id |> List.distinct)
         | other -> Assert.Fail($"the BP-R22 MIR062 probe: expected the C33 rejection SEM351, got %A{other}")
 
@@ -1718,7 +1726,7 @@ type BorrowBaselineLedgerTests() =
         // cursor views it. Since TOTAL-MIR TM-35 and BP-R117 (b) (BorrowRecovery.forwardedSources) the
         // forwarding no longer fails closed, and the reallocation is the located SEM202, never acceptance.
         match build "bp-r44-m1-splitatmut-mir061" with
-        | Error(Buk.Compiler.UserDiagnostics diagnostics) ->
+        | Error(Helpers.Diagnosed diagnostics) ->
             Assert.Equal<string list>([ "SEM202" ], diagnostics |> List.map _.Id |> List.distinct)
         | other -> Assert.Fail($"the BP-R44 SplitAtMut probe: expected the reallocation conflict SEM202, got %A{other}")
 
@@ -1733,15 +1741,9 @@ type BorrowBaselineLedgerTests() =
         // H: the C33 writer's two-token probe wt9 (scratch Shared stored through slot.Replace). TV-1 removed the
         // HIR054 that masked it; with C33 it is the located rejection SEM351, never acceptance (BP-R73/BP-R75).
         match build "h-hir054-two-token-fn" with
-        | Error(Buk.Compiler.UserDiagnostics diagnostics) ->
+        | Error(Helpers.Diagnosed diagnostics) ->
             Assert.Equal<string list>([ "SEM351" ], diagnostics |> List.map _.Id |> List.distinct)
         | other -> Assert.Fail($"the HIR054 two-token probe: expected the C33 rejection SEM351, got %A{other}")
-
-        for name in [ "bp-r22-plus-chain-view-recursion" ] do
-            match build name with
-            | Error(Buk.Compiler.UserDiagnostics diagnostics) ->
-                Assert.Equal<string list>([ "SEM351" ], diagnostics |> List.map _.Id |> List.distinct)
-            | other -> Assert.Fail($"{name}: expected today's SEM351 false rejection, got %A{other}")
 
         // BP-R53, BP-R115: FIELD-STORE-LOAN-001 (BORROW-PRECISION-001 PLACES) keeps a field store's loans on the
         // holder's field place. The read-first loop runs (5 + 42 + 42); its unsafe twin is SEM202 at the
@@ -1757,14 +1759,16 @@ type BorrowBaselineLedgerTests() =
         | other -> Assert.Fail($"the BP-R53 read-first loop must be accepted: %A{other}")
 
         match build "bp-r53-x-field" with
-        | Error(Buk.Compiler.UserDiagnostics diagnostics) ->
+        | Error(Helpers.Diagnosed diagnostics) ->
             Assert.Equal<string list>([ "SEM202" ], diagnostics |> List.map _.Id |> List.distinct)
         | other -> Assert.Fail($"bp-r53-x-field: expected SEM202 at the reallocating Add, got %A{other}")
 
-        // The split neighbour, and the owned method result that v11's local form accepts (BORROW-PRECISION-001
-        // RESIDUALS: the backing-only result keeps the local owner's carried backing, not a loan of its place).
+        // BP-R22 plus-chain: BORROW-PRECISION-REPAIRS-001 R3 accepts the chain; it and its split neighbour run
+        // 42. The owned method result that v11's local form accepts (BORROW-PRECISION-001 RESIDUALS: the
+        // backing-only result keeps the local owner's carried backing, not a loan of its place) runs 42 too.
         for name in
-            [ "bp-r22-plus-chain-view-recursion-split"
+            [ "bp-r22-plus-chain-view-recursion"
+              "bp-r22-plus-chain-view-recursion-split"
               "bp-r22-owned-method-result-return" ] do
             match build name with
             | Ok artifact ->
@@ -1807,7 +1811,7 @@ type BorrowBaselineLedgerTests() =
                 (Path.Combine(root, "buk.toml"))
                 (Path.Combine(root, "out"))
         with
-        | Error(Buk.Compiler.UserDiagnostics diagnostics) ->
+        | Error(Helpers.Diagnosed diagnostics) ->
             Assert.Equal<string list>([ "SEM351" ], diagnostics |> List.map _.Id |> List.distinct)
         | other -> Assert.Fail($"{name}: expected the C33 rejection SEM351, got %A{other}")
 
@@ -1836,7 +1840,7 @@ type BorrowBaselineLedgerTests() =
                 (Path.Combine(root, "out"))
 
         match build "roadmap/assessments/era1-integration-001/std-rewrite-regressions/n9-list-token-for-take.buk" with
-        | Error(Buk.Compiler.UserDiagnostics diagnostics) ->
+        | Error(Helpers.Diagnosed diagnostics) ->
             Assert.Equal<string list>([ "SEM202" ], diagnostics |> List.map _.Id |> List.distinct)
         | other -> Assert.Fail($"n9 must be rejected with SEM202: %A{other}")
 
@@ -1844,7 +1848,7 @@ type BorrowBaselineLedgerTests() =
             build
                 "roadmap/assessments/borrow-soundness-integration-001/probes/c06-review-h27-loop-pattern-binding-hir027.buk"
         with
-        | Error(Buk.Compiler.UserDiagnostics diagnostics) ->
+        | Error(Helpers.Diagnosed diagnostics) ->
             Assert.Equal<string list>([ "SEM123" ], diagnostics |> List.map _.Id |> List.distinct)
         | other -> Assert.Fail($"the h27 probe must be rejected with SEM123 (TV-17): %A{other}")
 

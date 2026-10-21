@@ -416,7 +416,7 @@ export func Main(): i32 {{
             File.WriteAllText(sourcePath, invalid)
 
             match Service.build manifest (Path.Combine(root, "rejected")) with
-            | Error(UserDiagnostics diagnostics) -> RuntimeSupport.expectUserRule "SEM351" "'Read'" diagnostics
+            | Error(Helpers.Diagnosed diagnostics) -> RuntimeSupport.expectUserRule "SEM351" "'Read'" diagnostics
             | result -> failwithf "expected source retention rejection, got %A" result
 
             match compile invalid with

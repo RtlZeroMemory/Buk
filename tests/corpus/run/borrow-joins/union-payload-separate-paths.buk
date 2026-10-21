@@ -1,0 +1,12 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+// BORROW-PRECISION-001 T4.3 boundary-join gate (FN3 stage 1; record
+// roadmap/assessments/borrow-precision-001/joins-gate.md): class B neighbour, accepted today:
+// union payloads are separate public paths, so a shared and an exclusive payload do not mix.
+module Main;
+func Byte(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+union Either { Left(Span[u8]), Right(MutableSpan[u8]), }
+struct Impl { Arr: [u8; 2]; }
+func Make(change s: Impl, a: Span[u8], c: bool): Either { if c { return Either.Left(a); } return Either.Right(s.Arr.AsMutableSpan()); }
+export func Main(): i32 { var x: [u8; 2] = [42; 2]; var i = Impl { Arr: [1; 2] }; let p = Make(change i, x.AsSpan(), true); return match p { .Left(v) => i32.From(Byte(v)), .Right(m) => i32.From(Byte(m.AsSpan())), }; }

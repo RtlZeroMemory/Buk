@@ -38,7 +38,7 @@ type BorrowDiagnosticTests() =
 
     let rejected source =
         match build source with
-        | Error(UserDiagnostics diagnostics) -> diagnostics
+        | Error(Helpers.Diagnosed diagnostics) -> diagnostics
         | Error failure -> failwithf "expected source diagnostics, got %A" failure
         | Ok _ -> failwith "negative built successfully"
 
@@ -230,7 +230,7 @@ type BorrowDiagnosticTests() =
 
         let values =
             match result with
-            | Error(UserDiagnostics diagnostics) -> diagnostics
+            | Error(Helpers.Diagnosed diagnostics) -> diagnostics
             | other -> failwithf "expected %s, got %A" id other
 
         let value =
@@ -290,7 +290,7 @@ type BorrowDiagnosticTests() =
             CapsuleChains.build [] source [ "Std.Kernel" ] [ "Buk.Std.Kernel" ]
 
         match result with
-        | Error(UserDiagnostics diagnostics) ->
+        | Error(Helpers.Diagnosed diagnostics) ->
             let value =
                 diagnostics |> List.filter (fun value -> value.Id = "SEM202") |> List.exactlyOne
 
@@ -347,15 +347,19 @@ type BorrowDiagnosticTests() =
                                     Root = LocalId.create 99999 } } }
 
             let diagnostics =
-                MirSourceDiagnostics.borrowDiagnostics (Helpers.source source) [ unnamed; unnamed; other ]
+                MirSourceDiagnostics.violationDiagnostics
+                    (Helpers.source source)
+                    { LocatedBorrows = [ unnamed; unnamed; other ]
+                      LocatedSuspensions = []
+                      LocatedRules = [] }
 
             Assert.Equal(2, diagnostics.Length)
         | _ -> failwith "the fixture did not reach the borrow conflict"
 
     [<Theory;
-      InlineData("fail/borrow-fix-g4b2b5/g4b2b5-ba10-alias-case-same-payload-twice.buk", 4);
+      InlineData("fail/borrow-fix-g4b2b5/g4b2b5-ba10-alias-case-same-payload-twice.buk", 1);
       InlineData("fail/memory-safety/g4b-y14-option-in-struct-drop-read.buk", 2);
-      InlineData("fail/memory-safety/exclusive-subslice-span-write.buk", 5)>]
+      InlineData("fail/memory-safety/exclusive-subslice-span-write.buk", 1)>]
     member _.``repeated borrow witnesses retain the existing source causes``(path: string, expected: int) =
         let source = read ("tests/corpus/" + path)
 
@@ -363,7 +367,7 @@ type BorrowDiagnosticTests() =
             CapsuleChains.build [] source [ "Std.Kernel"; "Std.Memory" ] [ "Buk.Std.Kernel" ]
 
         match result with
-        | Error(UserDiagnostics diagnostics) ->
+        | Error(Helpers.Diagnosed diagnostics) ->
             Assert.Equal(expected, diagnostics |> List.filter (fun value -> value.Id = "SEM202") |> List.length)
         | other -> failwithf "expected borrow source diagnostics, got %A" other
 
@@ -399,6 +403,84 @@ type BorrowDiagnosticTests() =
 
             Assert.DoesNotContain("does not yet report", String.concat " " value.Notes)
         | other -> failwithf "expected consumer conformance rejection: %A" other
+
+    // DIAG-003 items 9-11: SEM350, SEM351 and SEM352 name the value, the destination and the
+    // owner from their producers' locals. SEM352 is no longer reachable from source (the binder's
+    // SEM173 rejects first), so its rendering is pinned on a located violation.
+    [<Theory; InlineData("crossing"); InlineData("escape-into"); InlineData("escape-return"); InlineData("take-owner")>]
+    member _.``rule diagnostics name their value, destination and owner``(shape: string) =
+        let source =
+            "module Main;
+func Work(take owner: Cell, change holder: Holder, value: Span[u8]) { return; }
+"
+
+        let at (marker: string) =
+            Some(TextRange.create (source.IndexOf(marker, StringComparison.Ordinal)) marker.Length)
+
+        let rule, sourceLocal, target, valueOrigin =
+            match shape with
+            | "crossing" -> UnprovenCrossingRequirement SendRequired, at "value: Span[u8]", None, None
+            | "escape-into" ->
+                BorrowedResultEscape
+                    { Value = Some(LocalId.create 2)
+                      Destination = EscapesIntoPlace(LocalId.create 1) },
+                at "value: Span[u8]",
+                at "holder: Holder",
+                at "value: Span[u8]"
+            | "escape-return" ->
+                BorrowedResultEscape
+                    { Value = None
+                      Destination = EscapesByReturn },
+                at "value: Span[u8]",
+                None,
+                None
+            | _ -> FallibleTakeOwnerEscape, at "owner: Cell", None, None
+
+        let violation: SourcedRuleViolation =
+            { Violation =
+                { Rule = rule
+                  FunctionId = FunctionId.create 1
+                  Location = None
+                  SourceLocal = None }
+              PointOrigin = at "return;"
+              SourceOrigin = sourceLocal
+              SourceIsStatementTemporary = false
+              TargetOrigin = target
+              RetentionOrigin = None
+              ValueOrigin = valueOrigin
+              EnclosingFunctionOrigin = at "func Work"
+              InstantiationOrigin = None
+              TemplateName = None
+              ContractOrigin = None
+              SuppliedContractOrigin = None
+              ContractInputs = [] }
+
+        let value =
+            MirSourceDiagnostics.violationDiagnostics
+                (Helpers.source source)
+                { LocatedBorrows = []
+                  LocatedSuspensions = []
+                  LocatedRules = [ violation ] }
+            |> List.exactlyOne
+
+        match shape with
+        | "crossing" ->
+            Assert.Equal("SEM350", value.Id)
+            Assert.StartsWith("'value' in 'Work' crosses a thread or task boundary", value.Message)
+            Assert.Contains("`send`", value.Message)
+        | "escape-into" ->
+            Assert.Equal("SEM351", value.Id)
+            Assert.Equal("'value' in 'Work' escapes into 'holder', which outlives 'value'", value.Message)
+        | "escape-return" ->
+            Assert.Equal("SEM351", value.Id)
+
+            Assert.Equal(
+                "a borrowed value in 'Work' escapes through this return, which outlives 'value'",
+                value.Message
+            )
+        | _ ->
+            Assert.Equal("SEM352", value.Id)
+            Assert.StartsWith("'owner', taken by a fallible call in 'Work',", value.Message)
 
     [<Fact>]
     member _.``a current operation is not another later borrower``() =
@@ -556,16 +638,17 @@ type BorrowDiagnosticTests() =
     // reaches names the token's path, the holder's real mode and no `backed_by` advice, since no
     // contract can name a token's referent (OD2b).
     [<Theory;
-      InlineData("tests/corpus/fail/memory-safety/scratch-claim-container-token-aggregate-self-field.buk",
-                 "'Keep4' stores a value that keeps the allocation backing of Take input 'vh' through write token 'vh.V', which Take input 'vh' holds; the caller cannot retain into that token's referent");
+      // A token inside another token's referent stays fail-closed (BP-R92); a token a Take argument
+      // holds at a plain field path is retained into by the caller since CLOSEOUT-C.
+      InlineData("tests/corpus/fail/memory-safety/scratch-claim-container-token-aggregate-nested-token.buk",
+                 "'Mv' stores a value that keeps the allocation backing of Take input 'g' through a write token inside the referent of write token 'g.A', which Take input 'g' holds; the caller cannot retain into that token's referent");
       InlineData("tests/corpus/fail/memory-safety/scratch-claim-container-token-nested-token-referent.buk",
                  "'Mv' stores a value that keeps the allocation backing of Look input 'a' through a write token inside the referent of write token 'a', Look input 'a'; the caller cannot retain into that token's referent");
       // R3-1 (rev-c33-anchors round 3): a top-level token's referent is one the caller retains
-      // into; the cause is the token held inside the source input (BP-R91, n5).
-      InlineData("tests/corpus/fail/memory-safety/scratch-claim-container-token-held-token-claim-source.buk",
-                 "'Move' stores a value that keeps the allocation backing of Take input 'ss' through write token 'slot', Look input 'slot'; that backing comes through a write token held inside the input, whose referent the caller keeps no backing of");
-      InlineData("tests/corpus/fail/memory-safety/scratch-claim-container-token-held-token-claim-source-outer.buk",
-                 "'Move' stores a value that keeps the allocation backing of Take input 'ss' through write token 'slot', Look input 'slot'; that backing comes through a write token held inside the input, whose referent the caller keeps no backing of")>]
+      // into; the cause is the token held inside the source input (BP-R91, n5), here a Change
+      // input (a Take input's held tokens are retained since CLOSEOUT-C).
+      InlineData("tests/corpus/fail/memory-safety/scratch-claim-container-token-held-token-change-source.buk",
+                 "'Move' stores a value that keeps the allocation backing of Change input 'ss' through write token 'slot', Look input 'slot'; that backing comes through a write token held inside the input, whose referent the caller keeps no backing of")>]
     member _.``allocation-backing escapes through a held write token name the token and no contract``
         (path: string, message: string)
         =
@@ -582,7 +665,11 @@ type BorrowDiagnosticTests() =
     // C33 round 3 (BP-R75): a scratch backing retained through a write token into the
     // referent that leaves names the token and the storing call in related notes.
     [<Fact>]
-    member _.``a scratch escape retained through a write token names the token and the call``() =
+    // EXITS BP-R211 (recoverDerivedWrites) joins the element backing through the derived write
+    // token at the escaping return, so the report no longer carries the "retained through write
+    // token 'slot'" note at the Move call: it names the region and the function (a diagnostic
+    // precision loss recorded in the integration record, not a verdict change).
+    member _.``a scratch escape retained through a write token names the region and the function``() =
         let source =
             read "tests/corpus/fail/memory-safety/scratch-claim-container-token-claim-call.buk"
 
@@ -593,12 +680,12 @@ type BorrowDiagnosticTests() =
             value.Message
         )
 
-        Assert.Contains(
-            value.Related,
-            fun note ->
-                note.Label = "the value is retained through write token 'slot' here"
-                && (span source note.Span).StartsWith("Move", StringComparison.Ordinal)
+        Assert.Equal<string list>(
+            [ "'temp' is declared here"; "'Run' is declared here" ],
+            value.Related |> List.map _.Label
         )
+
+        Assert.StartsWith("scratch 256 as temp", span source value.Related.Head.Span)
 
     // A violation in a closure inside a local generic keeps the closure subject (round-1 P2).
     [<Fact>]

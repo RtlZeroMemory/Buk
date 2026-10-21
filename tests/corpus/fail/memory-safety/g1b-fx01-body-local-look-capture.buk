@@ -1,6 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel, Std.Thread
-// expect-error: SEM351 @ 17:9
+// expect-error: SEM351 @ 18:15
 // Mirror of tests/borrow-matrix/g1b/fx01-body-local-look-capture.buk (G1b).
 // WC-08: a Thread Scope child captures a body-local; the body returns before the join (dead frame).
 module Main;

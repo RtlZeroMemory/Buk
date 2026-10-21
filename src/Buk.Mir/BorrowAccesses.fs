@@ -765,7 +765,7 @@ module internal BorrowAccesses =
                 recovery.Problem
                 (BorrowRecoveryFacts.violation
                     recovery
-                    BorrowedResultEscape
+                    (BorrowedResultEscape BorrowEscapeWitness.unnamed)
                     (BorrowRecoveryFacts.locationOf recovery pointId))
                 "MIR061 a structured child borrows a place that does not outlive the scope's join"
 
@@ -930,11 +930,21 @@ module internal BorrowAccesses =
             else
                 let relations = RelationDescriptor.relations relations
 
+                // The shared half of a mixed-authority pair (FN3 stage 2, obligation 8) is
+                // never stable: its exclusive partner on the same place writes through the
+                // value, so the call keeps the Change receiver's access.
+                let paired target =
+                    relations
+                    |> List.exists (function
+                        | ExclusiveBorrow(partner, _) -> partner = target
+                        | _ -> false)
+
                 (relations
                  |> List.exists (function
-                     | SharedBorrow({ Root = ResultRoot }, sources) ->
-                         sources
-                         |> List.exists (fun source -> source.Root = ReceiverRoot && not source.Path.IsEmpty)
+                     | SharedBorrow({ Root = ResultRoot } as target, sources) ->
+                         not (paired target)
+                         && sources
+                            |> List.exists (fun source -> source.Root = ReceiverRoot && not source.Path.IsEmpty)
                      | _ -> false))
                 && (relations
                     |> List.exists (function

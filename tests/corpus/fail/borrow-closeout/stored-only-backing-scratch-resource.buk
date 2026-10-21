@@ -1,0 +1,40 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM329 @ 33:5
+// BP-R229 unsafe twin of run/borrow-closeout/stored-only-backing-callable-result: the closure retains a
+// MustDrop claim of a Shared allocated in a scratch region; the caller carries that capture through the
+// retention, so the scratch region is rejected at the caller.
+module Main;
+import Std.Kernel.{Discharge};
+struct State { Value: i32; }
+@must_drop struct Resource
+{
+    State: Shared[State];
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap] { self.State.Release(); return; }
+}
+enum ResourcePolicy { Active }
+conform ResourcePolicy to Discharge[Resource]
+{
+    func Discharge(take value: Resource) [noalloc, no_panic, no_trap] { value.Close(); return; }
+}
+func Fill(change out: List[Resource], change make: func change(): Resource)
+{
+    out.AddReserved(make());
+}
+func Drain(keep: List[Resource]): i32
+{
+    return match keep.AsSpan().GetChecked(0) { .None => 0, .Some(e) => e.State.Get().Value + 2, };
+}
+export func Main(in storage: Allocator): i32
+{
+    let policy = ResourcePolicy.Active;
+    use keep = List[Resource].Create(1, discharge: policy, in: storage) catch { _ => trap, };
+    keep.Reserve(1) catch { _ => trap, };
+    scratch 256 as temp
+    {
+        use st = Shared[State].Create(State { Value: 40 }, in: temp) catch { _ => trap, };
+        var make: func change(): Resource = [st] || Resource { State: st.Retain() };
+        Fill(change keep, change make);
+    }
+    return Drain(keep);
+}

@@ -1,7 +1,7 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM095
-// expect-error: SEM095
+// expect-error: SEM095 @ 13:16
+// expect-error: SEM095 @ 14:18
 // Hex and Binary accept only types that convert losslessly to u64; bool and Rune have no
 // such conversion.
 module Main;

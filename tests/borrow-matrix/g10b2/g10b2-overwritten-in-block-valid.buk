@@ -1,8 +1,8 @@
 // deps: Std.Kernel
-// expect-verdict: accept 42
-// known-failure: false-rejection SEM351 storesLocalAllocation is flow-insensitive: a scratch allocation retained into a Change parameter and overwritten inside the block still counts as escaping (accepted on base 11704fc5; the direct-store twin is SEM329 on base; G10B2B: flow-sensitive carriers with the SEM329 retirement)
-// Valid neighbour of g10b2-overwritten-after-block-escapes (G10B2): the scratch List is replaced
-// inside the block, so it is dropped while its allocator is still alive.
+// expect-verdict: reject SEM351
+// BP-R148 (REPAIRS R2): a correct rejection; the name keeps the census identity. `out = Mk()` can panic while `out`
+// holds the List retained from the scratch region; Panic is a controlled cleanup exit, so the caller drops `outer`
+// through the freed scratch allocator. Panic-free forms: g10b2-overwritten-in-block-nopanic-valid, -read-before-valid.
 module Main;
 func Head(s: Span[u32]): u32 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
 func Mk(in storage: Allocator): List[u32] { var l = List[u32].Create(4) catch { _ => panic, }; l.AddReserved(42); return take l; }

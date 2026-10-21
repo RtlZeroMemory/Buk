@@ -1,0 +1,23 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// Census rows internal-error/cleanup-export-without-must-drop-BKI201 (BP-R147, BP-R183) and
+// integration-observation/BP-R28/export-cleanup-without-mustdrop-BKI201: the library exports
+// Resources, a struct without @must_drop that stores a Shared claim (so it is MustDrop by what it
+// stores) and exports its @cleanup method Finish. The consumer `use`s a Resources, so the
+// imported cleanup contract is admitted and Finish runs at scope exit. It failed closed with
+// `BKI201 invalid callable contract: Finish` on 6383be76b; on 9d4f8c57f it imports and runs 42.
+// The residuals probe also returned `source.One()` past `source`, which is a separate SEM351
+// (Shared.Retain read as backed by its receiver), reported apart from this row.
+module Main;
+import Lib.{State, Resource, Resources};
+func Read(in storage: Allocator): i32 fails AllocError
+{
+    use state = try Shared[State].Create(State { Value: 40 }, in: storage);
+    use source = Resources.Create(take state.Retain());
+    use item = source.One();
+    return item.State.Get().Value + 2;
+}
+export func Main(in storage: Allocator): i32
+{
+    return Read() catch { _ => trap, };
+}

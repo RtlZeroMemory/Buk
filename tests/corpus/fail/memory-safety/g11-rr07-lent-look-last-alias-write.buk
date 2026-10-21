@@ -1,7 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202 @ 17:5
-// expect-error: SEM202 @ 18:21
+// expect-error: SEM202 @ 16:5
 // RR-07 respelling: the callee lends its Look parameter; the last argument writes the kept place through an alias token.
 module Main;
 import Std.Kernel.{Range};

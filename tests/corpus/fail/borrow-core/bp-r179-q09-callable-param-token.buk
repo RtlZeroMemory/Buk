@@ -1,0 +1,25 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM329 @ 13:5
+// BP-R179 unsafe pin (core-soundness final review, probe q09-callable-param-token): callable over a MutView parameter returning Replace (wrong code already on base).
+// The Replace result keeps the temp-backed old element; the backing recovery follows the
+// token into the viewed storage, so storing it in `keep` past the region is rejected.
+module Main;
+type Rp = func(a: MutView[Box[i32]], take e: Box[i32]): Box[i32];
+func ReplaceImpl(a: MutView[Box[i32]], take e: Box[i32]): Box[i32] { return a.Replace(take e); }
+export func Main(in storage: Allocator): i32
+{
+    var keep = List[Box[i32]].Create(1, in: storage) catch { _ => trap, };
+    scratch 256 as temp
+    {
+        var xs = List[Box[i32]].Create(1, in: temp) catch { _ => trap, };
+        xs.AddReserved(Box[i32].Create(1, in: temp) catch { _ => trap, });
+        let e = Box[i32].Create(40, in: storage) catch { _ => trap, };
+        var h = xs.AsMutableSpan();
+        let a = match h.GetMutChecked(0) { .Some(x) => x, .None => trap, };
+        let f: Rp = ReplaceImpl;
+        keep.AddReserved(f(a, take e));
+    }
+    let s = keep.AsSpan();
+    return s[0].Get() + 41;
+}

@@ -1,0 +1,15 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM202 @ 15:101
+// BORROW-PRECISION-001 T4.3 boundary-join gate (FN3 stage 1; record
+// roadmap/assessments/borrow-precision-001/joins-gate.md): class A slot twin (rev-method m2):
+// through the slot, callers loan the reading's result.B.Some source, so this write is SEM202,
+// today and under A.
+module Main;
+func Byte(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+view struct Two { A: Span[u8]; B: Option[Span[u8]]; }
+interface Maker { func Mk(self, a: Span[u8]): Two; }
+struct M { K: i32; }
+conform M to Maker { func Mk(self, a: Span[u8]): Two { return Two { A: a, B: Option[Span[u8]].None }; } }
+func Use[T](m: T, x: Span[u8]): Two requires T: Maker { return m.Mk(x); }
+export func Main(): i32 { var x: [u8; 2] = [42; 2]; let m = M { K: 1 }; let t = Use(m, x.AsSpan()); x[0] = 7; return match t.B { .Some(s) => i32.From(Byte(s)), .None => 42, }; }

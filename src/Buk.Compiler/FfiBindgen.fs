@@ -931,22 +931,23 @@ module FfiBindgen =
         else
             let requests, granted, path, grantExists, grantFailure = inputs
 
+            // Only the binder consults authority: its declaration and constant-evaluation
+            // diagnostics in this package's sources, located or package-level, are the
+            // cascade PRJ032 explains. PRJ032 is reported only when that cascade is not
+            // empty: with nothing to explain (only syntax errors, say) the missing grant
+            // is reported once the package binds (DIAG-003 item 6).
+            let entryFile = Text.fileId (PackageSources.text snapshot.Sources)
+
+            let authorityDependent (diagnostic: Diagnostic) =
+                diagnostic.Category = Semantic
+                && (diagnostic.Stage = "binding" || diagnostic.Stage = "const-evaluation")
+                && (diagnostic.FileId = Some entryFile || diagnostic.FileId.IsNone)
+
             match
                 requests
                 |> List.tryFind (fun request -> request.ManifestPath = snapshot.ManifestPath && not request.Covered)
             with
-            | None -> diagnostics
-            | Some missing ->
-                // Only the binder consults authority: its declaration and constant-evaluation
-                // diagnostics in this package's sources, located or package-level, are the
-                // cascade PRJ032 explains.
-                let entryFile = Text.fileId (PackageSources.text snapshot.Sources)
-
-                let authorityDependent (diagnostic: Diagnostic) =
-                    diagnostic.Category = Semantic
-                    && (diagnostic.Stage = "binding" || diagnostic.Stage = "const-evaluation")
-                    && (diagnostic.FileId = Some entryFile || diagnostic.FileId.IsNone)
-
+            | Some missing when diagnostics |> List.exists authorityDependent ->
                 let cascade, retained = diagnostics |> List.partition authorityDependent
 
                 // A grant replaces the previous one, so the command names every package with an
@@ -996,6 +997,7 @@ module FfiBindgen =
                       else
                           $"no grant exists at {path}" ] }
                 :: retained
+            | _ -> diagnostics
 
     /// A deferred inspection reports the authority state of the successful build,
     /// rather than reading grants, receipts or native files after staging is gone.

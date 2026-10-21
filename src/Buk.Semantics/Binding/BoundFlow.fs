@@ -42,15 +42,19 @@ module internal BoundFlow =
         | BoundMutableSpanGetDisjointMutChecked(receiver, _, _, _, _, _) -> Some receiver
         | _ -> None
 
-    // The local at the root of a field or fixed-array element place, or None when
-    // the place is not rooted at a local. Binder assignment admission and capture
-    // inference share this one definition of a place spine.
-    let rec placeRoot (place: BoundExpression) =
+    // The local at the root of a field or fixed-array element place, with the origin of the
+    // expression that names it, or None when the place is not rooted at a local. Binder
+    // assignment admission and capture inference share this one definition of a place spine;
+    // the origin lets a capture diagnostic name the binding (DIAG-003 item 16).
+    let rec placeRootNamed (place: BoundExpression) =
         match place.Kind with
-        | BoundLocal local -> Some local
-        | BoundField(owner, _) -> placeRoot owner
-        | BoundBinary(owner, BoundFixedArrayIndex, _) -> placeRoot owner
+        | BoundLocal local -> Some(local, place.Origin)
+        | BoundField(owner, _) -> placeRootNamed owner
+        | BoundBinary(owner, BoundFixedArrayIndex, _) -> placeRootNamed owner
         | _ -> None
+
+    // The local at the root of a field or fixed-array element place (placeRootNamed).
+    let placeRoot place = placeRootNamed place |> Option.map fst
 
     // Whether a field or element place passes through a fixed-array element index.
     let rec throughIndex (place: BoundExpression) =
@@ -782,6 +786,41 @@ module internal BoundFlow =
         | BoundCasePattern _
         | BoundAlternativePattern _ -> false
 
+    // The facts without those of a root.
+    let private invalidateEmptyCases local (facts: Set<(LocalId * FieldId list) * CaseId>) =
+        facts |> Set.filter (fun ((root, _), _) -> root <> local)
+
+    // Whether the facts prove that a place holds a fieldless case of its union type.
+    let private provesEmptyCase
+        (caseShapes: TypeId -> (CaseId * bool) list)
+        (facts: Set<(LocalId * FieldId list) * CaseId>)
+        destination
+        typeId
+        =
+        destination
+        |> Option.exists (fun destination ->
+            caseShapes typeId
+            |> List.exists (fun (caseId, fieldless) -> fieldless && facts.Contains(destination, caseId)))
+
+    // Whether a statement registers an action its scope runs at every exit: a `defer`, or the
+    // cleanup of a `use` (OwnershipObligations.EmptyCaseLoopFrames; HirOwnershipVerification twin).
+    let private registersExitAction statement =
+        match statement with
+        | BoundDefer _
+        | BoundUse _ -> true
+        | BoundLocalDeclaration _
+        | BoundAssignment _
+        | BoundFieldAssignment _
+        | BoundExpressionStatement _
+        | BoundReturn _
+        | BoundIf _
+        | BoundWhile _
+        | BoundLoop _
+        | BoundBreak _
+        | BoundContinue _
+        | BoundAwaitFor _
+        | BoundBlock _ -> false
+
     /// The field updates whose old value needs current empty-case evidence that the body
     /// does not give (a non-Copy union field replacement, language/ownership.md and
     /// compiler/hir.md), with their ranges. A fact names a place's known case: an `is` test
@@ -792,7 +831,8 @@ module internal BoundFlow =
     /// authority-changing effect (a Change pass, an environment-changing callable call, an
     /// await) removes them. Branches and match arms start from the facts before them (an arm
     /// after a guarded arm also from that guard's false edge), and a join keeps what every
-    /// path that continues knows. A block keeps its facts; a loop's head keeps what every back
+    /// path that continues knows. A block keeps its facts unless it registers a `defer` or `use`,
+    /// whose action runs at its exits (EmptyCaseLoopFrames); a loop's head keeps what every back
     /// edge keeps (OwnershipObligations.emptyCaseLoop), and after it the facts are those of
     /// the condition's false edge and of every `break` (EMPTY-CASE-EVIDENCE-001). The HIR
     /// verifier re-derives the same facts (HirOwnershipVerification.verifyEmptyCaseUpdatesWithFacts,
@@ -810,23 +850,16 @@ module internal BoundFlow =
             OwnershipObligations.EmptyCaseLoopFrames<(LocalId * FieldId list) * CaseId>()
 
         let join = OwnershipObligations.emptyCaseJoin
-
-        let invalidate local facts =
-            facts |> Set.filter (fun ((root, _), _) -> root <> local)
-
-        // Whether the facts prove that a place holds a fieldless case of its union type.
-        let provesEmpty (facts: Set<(LocalId * FieldId list) * CaseId>) destination typeId =
-            destination
-            |> Option.exists (fun destination ->
-                caseShapes typeId
-                |> List.exists (fun (caseId, fieldless) -> fieldless && facts.Contains(destination, caseId)))
+        let invalidate = invalidateEmptyCases
+        let provesEmpty = provesEmptyCase caseShapes
 
         let rec effects facts (value: BoundExpression) =
             match value.Kind with
             | BoundBlockValue(statements, tail) ->
-                match sequence facts statements with
-                | Some after -> effects after tail
-                | None -> Set.empty
+                loops.ScopeValue(fun () ->
+                    match sequence facts statements with
+                    | Some after -> effects after tail
+                    | None -> Set.empty)
             | BoundCallableCall(callable, _, _, _) when changesEnvironment callable.Type -> Set.empty
             | BoundPass(_, Take, _, _, nested) when changesEnvironment nested.Type -> Set.empty
             | BoundCatch(value, _, handler, _) ->
@@ -894,6 +927,9 @@ module internal BoundFlow =
             match statements with
             | [] -> Some facts
             | statement :: rest ->
+                if registersExitAction statement then
+                    loops.RegisterExitAction()
+
                 let next =
                     match statement with
                     | BoundFieldAssignment(target, value, range) ->
@@ -913,9 +949,9 @@ module internal BoundFlow =
                         | _ -> Some updated
                     | BoundIf(condition, yes, no, _) ->
                         join
-                            [ sequence (refine true facts condition) yes
-                              sequence (refine false facts condition) no ]
-                    | BoundBlock(body, _) -> sequence facts body
+                            [ scope (refine true facts condition) yes
+                              scope (refine false facts condition) no ]
+                    | BoundBlock(body, _) -> scope facts body
                     | BoundWhile(condition, body, _) -> loopFacts (Some condition) body facts
                     | BoundLoop(body, _) -> loopFacts None body facts
                     | BoundAwaitFor(body, _) ->
@@ -942,6 +978,9 @@ module internal BoundFlow =
                     | BoundDefer _ -> Some facts
 
                 next |> Option.bind (fun facts -> sequence facts rest)
+
+        and scope facts statements =
+            loops.ScopeFacts(fun () -> sequence facts statements)
 
         sequence Set.empty statements |> ignore
         List.ofSeq problems

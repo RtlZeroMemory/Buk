@@ -50,6 +50,33 @@ record with its evidence.
 | Async-carrier probe coverage | Async-carrier variants are covered only by the probes named in each ruling (for example CRS1's closure-capture and async-carrier variants, BP-R101), not by a generated matrix. | BP-R101 conditions | open |
 | Parity scope | Gate 5 covers library-shaped corpus cases and cross-package matrix pairs only. | plan §2 gate 5 | open |
 | Source-free cleanup export without `@must_drop` | A library exporting `@cleanup export func X(take self)` on a type without `@must_drop` fails its source-free consumer with an internal BKI201 (fail closed, not wrong code; already on main `6383be76b`). Census row `internal-error/cleanup-export-without-must-drop-BKI201`, REPAIR, open. | BP-R147; [BKI-CLEANUP-CONTRACT-001](../../slices/BKI-CLEANUP-CONTRACT-001.md) | open |
+| VC1 trust boundary | Production verifies MIR once, at SemanticGeneric (VC1 and its amendments); every later transform is trusted in Production and checked only in the Paranoid and Shadow modes. S3 runs the full suite under `shadow-assert` (CORPUS1, BP-R80), so the qualification's executed evidence covers the post-SemanticGeneric transforms, while a Production build trusts them. | [trusted base §2](../../../compiler/trusted-base.md#2-production-transforms-after-semanticgeneric-vc1); VC1 (decision log) | open |
+| FN7 residual trust assumption | A party holding the producer signing key can ship arbitrary native code; borrow contracts are as trusted as that code. A contract published for a native-only body is read as it is, so a re-signed weaker contract is admitted (the T5.2 fuzz soak admitted 41 such variants by design). Re-verifying shipped native bodies is DIST-001. | FN7; [trusted base, the producer signature](../../../compiler/trusted-base.md#the-producer-signature-fn7); rev-fuzz-2 r2 | open |
+| Std-plan readiness facilities outside the programme | The readiness rows of [Std rewrite plan §4](../../stdlib-rewrite-plan.md#4-entry-gate-and-the-readiness-phase) that the borrow programme does not build (RELATION-SOURCE-001, VIEW-PLACES-001, PLACE-LOAN-001, OWNER-INDEX-001, ALLOC-PROTOCOL-001 with OWNER-FACTS-001 as one candidate) are Std-rewrite work on the qualified checker, under their own Tier-C gates (BO11). The table below states, per facility, whether this tree qualifies it. | BP-R70 (Std plan round 1); Std plan BO11 | open |
+
+## Residuals (T5.6)
+
+Each residual is carried with a REPAIR or NEW verdict, an owner and a trigger, and its census
+row stays open and owned (plan §8). Soundness, internal-error and REPAIR false-rejection rows are
+not carried (BP-R221); every row below is NEW unless it says otherwise. The census ledger and this
+register must agree (Sprint-1 ledger test); counts are filled from the final runs.
+
+| Residual | Verdict | Follow-up | Ruling | Census rows | State |
+| --- | --- | --- | --- | --- | --- |
+| Element-level backing for containers; payload reborrow backing at `is` | NEW | [BORROW-ELEMENT-BACKING-001](../../slices/BORROW-ELEMENT-BACKING-001.md) | BP-R230, BP-R232 | precision/element-backing-container-upper-bound, precision/is-bound-payload-reborrow-backing, (count) | open |
+| A precompiled library's generic function whose result holds a generic-iterator element publishes no contract (valid source-free `Pair` use rejected) | NEW | BORROW-TEMPLATE-DEFERRED-PATHS-001 (stub owed) | BP-R235, BP-R236 | (rows) | open |
+| Write-token overwrite (rr23, BA16b) | NEW | BORROW-TOKEN-OVERWRITE-001 (stub owed) | BP-R221 | (rows) | open |
+| Template part flow (PLACES S2, only if carried) | NEW | BORROW-TEMPLATE-PART-FLOW-001 (stub owed if carried) | BP-R221 | (rows) | open |
+| Callable retention: a closure's retention into its environment (FR-05), a consumed environment as transfer source (FR-06) | NEW | callable retention facts (stub owed) | BP-R221 | (rows) | open |
+| OWNERSHIP BB1/BB2 remainders and Keep3 | NEW | [PARTIAL-MOVE-RECLAIM-001](../../slices/PARTIAL-MOVE-RECLAIM-001.md), [FALLIBLE-JOIN-DISPOSITION-001](../../slices/FALLIBLE-JOIN-DISPOSITION-001.md) (to confirm) | BP-R200, BP-R221 | (rows) | open |
+| Boundary joins class D | NEW | (stub owed) | BP-R114, BP-R221 | (rows) | open |
+| Nested-token retention z1, z2, z4 (CLOSEOUT-C) | NEW | (stub owed) | BP-R221 | (rows) | open |
+| `explain borrow` E13 | NEW | [EXPLAIN-BORROW-QUERY-001](../../slices/EXPLAIN-BORROW-QUERY-001.md) (to confirm) | BP-R221 | (rows) | open |
+| Diagnostic wording rows; BorrowDiagnosticTests token and call naming (BP-R211 report names region and function only) | NEW | [BORROW-DIAGNOSTICS-001](../../slices/BORROW-DIAGNOSTICS-001.md) (to confirm) | BP-R221 | (rows) | open |
+| Failure-set parser defect (L1) | REPAIR (lane L1) | (stub owed) | | (rows) | open |
+| Replay consumer breaks on any Std edit | NEW (tooling) | library-versioned replay collections (stub owed) | BP-R234a | none | open |
+| Closure failing with a borrow (IE-40) | NEW | (existing KILL clause) | BP-R221 | (rows) | open |
+| Source-free cleanup export without `@must_drop` (BKI201) | REPAIR | [BKI-CLEANUP-CONTRACT-001](../../slices/BKI-CLEANUP-CONTRACT-001.md) | BP-R147 | internal-error/cleanup-export-without-must-drop-BKI201 | open (named limit above; an internal error, so its carry needs the coordinator's ruling) |
 
 ## Deferred facilities
 

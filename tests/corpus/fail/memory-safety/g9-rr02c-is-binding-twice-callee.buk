@@ -1,9 +1,6 @@
 // deps: Std.Kernel
 // corpus: fail
-// expect-error: SEM202 @ 19:1
-// expect-error: SEM202 @ 19:1
-// expect-error: SEM202 @ 19:1
-// expect-error: SEM202 @ 23:47
+// expect-error: SEM202 @ 20:5
 // Nested `is` bindings of the same field must not create two live write tokens.
 module Main;
 

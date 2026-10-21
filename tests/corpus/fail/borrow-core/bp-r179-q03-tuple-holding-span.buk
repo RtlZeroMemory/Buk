@@ -1,0 +1,21 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM329 @ 11:5
+// BP-R179 unsafe pin (core-soundness final review, probe q03-tuple-holding-span): span held in a tuple (new against base: main gave MIR032).
+// The Replace result keeps the temp-backed old element; the backing recovery follows the
+// token into the viewed storage, so storing it in `keep` past the region is rejected.
+module Main;
+export func Main(in storage: Allocator): i32
+{
+    var keep = List[Box[i32]].Create(1, in: storage) catch { _ => trap, };
+    scratch 256 as temp
+    {
+        var xs = List[Box[i32]].Create(1, in: temp) catch { _ => trap, };
+        xs.AddReserved(Box[i32].Create(1, in: temp) catch { _ => trap, });
+        let e = Box[i32].Create(40, in: storage) catch { _ => trap, };
+        var p = (xs.AsMutableSpan(), 1);
+        match p.0.GetMutChecked(0) { .Some(x) => { keep.AddReserved(x.Replace(take e)); }, .None => trap, };
+    }
+    let s = keep.AsSpan();
+    return s[0].Get() + 41;
+}

@@ -476,17 +476,6 @@ module internal CompilationHost =
         | Ok target, Some linker ->
             loadWorkspaceForLinker request limits manifestPath loaderProfile target linker (toolchainIdentity linker)
 
-    // UserDiagnostics carry file ids, not text, and a request root's file ids name its member
-    // files. Presentation re-resolves them through the same host loader route; an empty list
-    // (no host target, linker or loadable graph) leaves callers with structural rendering.
-    let rootDiagnosticSource (request: BuildRequest) manifestPath : DiagnosticSource list =
-        match Target.admittedHost (), findLinker request with
-        | Ok target, Some linker ->
-            Loader.load (BuildRequest.resolvePath request manifestPath) target "release" (toolchainIdentity linker)
-            |> Result.map (fun snapshot -> Diagnostics.packageSources snapshot.Sources)
-            |> Result.defaultValue []
-        | _ -> []
-
     // Bounded MSVC layout search replaces AllDirectories enumeration of the
     // Visual Studio tree. The admitted x64 CRT is normally
     // VC/Tools/MSVC/<toolset>/lib/x64; onecore installations expose the same

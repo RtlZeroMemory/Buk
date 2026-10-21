@@ -401,14 +401,20 @@ module internal BodyBinding =
             // declaration names, so an unshadowed qualifier with a builtin spelling resolves
             // to exactly that builtin type. Static intrinsic arms dispatch on this resolved
             // identity; a lexical value of the same name keeps ordinary receiver binding.
+            // A generic parameter shadows a builtin qualifier like a local does (decision D11):
+            // `C.Size.From(x)` with a parameter `C` names C's associated `Size`.
+            let unshadowedQualifier (name: Token) =
+                BodyState.unshadowedName bodyState name
+                && not (substitution.ContainsKey name.Text)
+
             let tryBuiltinQualifier (name: Token) =
-                if BodyState.unshadowedName bodyState name then
+                if unshadowedQualifier name then
                     BuiltinTypeIdentity.tryParse name.Text
                 else
                     None
 
             let tryBuiltinQualifiedName (qualifier: Token) (name: Token) =
-                if BodyState.unshadowedName bodyState qualifier then
+                if unshadowedQualifier qualifier then
                     BuiltinTypeIdentity.tryParse $"{qualifier.Text}.{name.Text}"
                 else
                     None
@@ -3572,6 +3578,7 @@ module internal BodyBinding =
                                             localId
                                             demand.Mode
                                             demand.Witness
+                                            demand.NameOrigin
                                             demand.Nested)
 
                                     payloads |> List.iter parameters.Add
@@ -9094,6 +9101,32 @@ module internal BodyBinding =
                                         (MemberBinding.SolvedMethodArguments >> resolve >> Result.map fst)
                                         (fun _ _ -> arguments)
                                 )
+                // A static call on an associated type of a generic parameter (`C.Size.From(x)`,
+                // decision D11): the parameter shadows a builtin qualifier, and the projection
+                // is resolved as a type like the parameter itself.
+                | CallExpression(MemberExpression((MemberExpression(NameExpression parameterName, Some _, _) as subjectSyntax),
+                                                  Some methodName,
+                                                  _),
+                                 arguments,
+                                 _) when
+                    substitution.ContainsKey parameterName.Text
+                    && BodyState.unshadowedName bodyState parameterName
+                    ->
+                    match bodyResolveTypeExpression (BodyState.constantScope bodyState) subjectSyntax with
+                    | Error problem -> Error problem
+                    | Ok subjectType ->
+                        let resolve =
+                            bodyResolveInterfaceSlot (BodyState.constantScope bodyState) None subjectType methodName
+
+                        resolve MemberBinding.InferMethodArguments
+                        |> Result.bind (
+                            bindSelectedInterfaceCall
+                                None
+                                methodName
+                                subjectType
+                                (MemberBinding.SolvedMethodArguments >> resolve >> Result.map fst)
+                                (fun _ _ -> arguments)
+                        )
                 | CallExpression(MemberExpression((NameExpression typeName as subjectSyntax), Some methodName, _),
                                  arguments,
                                  _) when
@@ -9261,7 +9294,18 @@ module internal BodyBinding =
                                  | _ -> false)
                                 ->
                                 let payload = patternOwnerType receiver.Type
-                                PlaceBinding.readView receiver payload, true
+
+                                // A token reached through a field of its container is shared
+                                // unless that access is mutable (language/ownership.md: a token
+                                // reached through Look access cannot be upgraded); a directly
+                                // held token or an indexed place view keeps exclusive authority.
+                                let exclusive =
+                                    match receiverSyntax with
+                                    | MemberExpression(_, Some _, _) ->
+                                        PlaceBinding.mutableReceiver bodyState tryDefinition receiverSyntax receiver
+                                    | _ -> true
+
+                                PlaceBinding.readView receiver payload, exclusive
                             | None ->
                                 receiver, PlaceBinding.mutableReceiver bodyState tryDefinition receiverSyntax receiver
 

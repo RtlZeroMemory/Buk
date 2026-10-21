@@ -581,6 +581,9 @@ module internal BorrowCalls =
 
     /// The physical referent of an evaluated view operand. Nested views retain
     /// their authenticated projections; unresolved operands remain unnameable.
+    /// A place-preserving wrapper (a read through the view, a pass) over a nested
+    /// compiler-known view (`r.Get().AsSpan()` reads the List through Box.Get's view)
+    /// names that view's referent, as the place algebra does for a stored view.
     let internal compilerKnownOperandPlace definitions directPlace affineValue value =
         let rec source depth (value: MirValue) =
             if depth >= QueryLimits.defaults.MaxDepth then
@@ -588,10 +591,54 @@ module internal BorrowCalls =
             else
                 directPlace [] value
                 |> Option.orElseWith (fun () ->
-                    compilerKnownLoan definitions value
-                    |> Option.bind (fun (operand, _, _) ->
+                    match compilerKnownLoan definitions value with
+                    | Some(operand, _, _) ->
                         source (depth + 1) operand
-                        |> Option.map (compilerKnownLoanSource affineValue value)))
+                        |> Option.map (compilerKnownLoanSource affineValue value)
+                    | None ->
+                        match value.Kind with
+                        | MirUnary(operation, nested) ->
+                            if (MirOperation.unaryClassification operation).PreservesPlace then
+                                source (depth + 1) nested
+                            else
+                                None
+                        | MirPass(_, _, _, _, nested)
+                        | MirTransfer(_, _, nested) -> source (depth + 1) nested
+                        // Any other form is no place-preserving wrapper: unnameable here.
+                        | MirConstantParameter _
+                        | MirScalarConstantRecipe _
+                        | MirInt32Constant _
+                        | MirFloatConstant _
+                        | MirInt64Constant _
+                        | MirUnsignedConstant _
+                        | MirStringConstant _
+                        | MirBooleanConstant _
+                        | MirUnitConstant
+                        | MirLoadLocal _
+                        | MirFunctionAddress _
+                        | MirInterfaceMethodAddress _
+                        | MirCall _
+                        | MirCallableCall _
+                        | MirClosedThunk _
+                        | MirInterfaceCall _
+                        | MirOpaquePack _
+                        | MirErasedPack _
+                        | MirBinary _
+                        | MirAtomicOperation _
+                        | MirIntegerNamed _
+                        | MirFloatOperation _
+                        | MirStructuredCallbackScope _
+                        | MirProduct _
+                        | MirFixedArrayValue _
+                        | MirFixedArrayRepeat _
+                        | MirField _
+                        | MirSumCase _
+                        | MirCaseTest _
+                        | MirCasePayload _
+                        | MirInvokeSuccess _
+                        | MirInvokeFailure _
+                        | MirAwait _
+                        | MirScratchAllocator _ -> None)
 
         source 0 value
 
@@ -1119,8 +1166,9 @@ module internal BorrowCalls =
         || not (resultPriorPayloads call).IsEmpty
 
 
-    /// The calls one program point makes and the (target, source) retention pairs each
-    /// one's contract states (CARRIED-LOAN-CONTAINERS-001): an instruction's direct calls,
+    /// The calls one program point makes, the (target, source) retention pairs each
+    /// one's contract states (CARRIED-LOAN-CONTAINERS-001) and the access summary the call
+    /// applies (appliedAccessSummary; None for a container mutator): an instruction's direct calls,
     /// or a terminator's call or container mutator (MirFacts.mutatorRetention). The pairs
     /// are RelationDescriptor.retentions (stated, inferred, or a mutator's); a foreign or
     /// runtime-link import, which no verification covers, keeps every Take and Look
@@ -1141,20 +1189,23 @@ module internal BorrowCalls =
             | ValueCall.InvokedCall _
             | ValueCall.NotACall -> false
 
-        let retained unverifiedCall (signature: BoundarySignature, relations, arguments: MirValue list) =
+        let retained
+            unverifiedCall
+            (signature: BoundarySignature, relations, summary: AccessSummary option, arguments: MirValue list)
+            =
             let pairs =
                 match RelationDescriptor.retentions signature relations with
                 | [] when unverifiedCall -> BoundarySignature.conservativeRetentions signature
                 | pairs -> pairs
 
-            signature, pairs, arguments
+            signature, pairs, summary, arguments
 
         match instruction with
         | Some _ ->
             [ for value in roots |> List.collect values do
                   match directCall boundary value with
-                  | Some(signature, _, relations, _, arguments) ->
-                      yield retained (unverifiedValue value) (signature, relations, arguments)
+                  | Some(signature, _, relations, summary, arguments) ->
+                      yield retained (unverifiedValue value) (signature, relations, summary, arguments)
                   | None -> () ]
         | None ->
             let unverifiedCall =
@@ -1165,11 +1216,23 @@ module internal BorrowCalls =
                 | Some(MirInvokeFailurePanic(target, _, _, _, _)) -> unverified target
                 | _ -> false
 
-            terminatorCall boundary terminator
-            |> Option.map (fun (signature, _, relations, _, arguments) -> signature, relations, arguments)
-            |> Option.orElse (MirFacts.mutatorRetention terminator)
-            |> Option.map (retained unverifiedCall)
-            |> Option.toList
+            // A terminator's operands may hold direct calls of their own, evaluated before it
+            // (`1 + Put(change h, s)` sequences Put inside the checked addition): their
+            // retentions hold wherever the result is consumed (BP-R199).
+            (terminatorCall boundary terminator
+             |> Option.map (fun (signature, _, relations, summary, arguments) ->
+                 signature, relations, summary, arguments)
+             |> Option.orElse (
+                 MirFacts.mutatorRetention terminator
+                 |> Option.map (fun (signature, relations, arguments) -> signature, relations, None, arguments)
+             )
+             |> Option.map (retained unverifiedCall)
+             |> Option.toList)
+            @ [ for value in roots |> List.collect values do
+                    match directCall boundary value with
+                    | Some(signature, _, relations, summary, arguments) ->
+                        yield retained (unverifiedValue value) (signature, relations, summary, arguments)
+                    | None -> () ]
 
     /// The place a retention's Change argument names: its own place (`ownPlace`: the
     /// argument place, which names a field through a fixed-array element, `change hs[0].S`,

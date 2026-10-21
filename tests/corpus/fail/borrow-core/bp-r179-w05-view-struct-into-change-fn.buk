@@ -1,0 +1,21 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM351 @ 7:133
+// BP-R230 residual record: the core-soundness reviewer's unsafe probe w05 (s1 sets) stays rejected, located, on the BP-R211 tree.
+module Main;
+view struct P { S: MutableSpan[Box[i32]]; }
+func Move(change p: P, change into: List[Box[i32]], take e: Box[i32]) { match p.S.GetMutChecked(0) { .Some(x) => { into.AddReserved(x.Replace(take e)); }, .None => trap, }; }
+export func Main(in storage: Allocator): i32
+{
+    var keep = List[Box[i32]].Create(1, in: storage) catch { _ => trap, };
+    scratch 256 as temp
+    {
+        var xs = List[Box[i32]].Create(1, in: temp) catch { _ => trap, };
+        xs.AddReserved(Box[i32].Create(1, in: temp) catch { _ => trap, });
+        let e = Box[i32].Create(40, in: storage) catch { _ => trap, };
+        var p = P { S: xs.AsMutableSpan() };
+        Move(change p, change keep, take e);
+    }
+    let s = keep.AsSpan();
+    return s[0].Get() + 41;
+}

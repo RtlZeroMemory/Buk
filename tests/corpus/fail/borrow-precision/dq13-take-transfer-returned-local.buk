@@ -1,0 +1,11 @@
+// deps: Std.Kernel
+// corpus: fail
+// expect-error: SEM351 @ 10:56
+// DQ-13 unsafe twin: the transferred borrow of a local array is returned.
+module Main;
+func Ex(change a: [u8; 4]): MutableSpan[u8] { return a.AsMutableSpan(); }
+func Pass(take s: MutableSpan[u8]): MutableSpan[u8] { return s; }
+func Two(m: MutableSpan[u8], v: Span[u8]): i32 { return 42; }
+func View(a: [u8; 4]): Span[u8] { return a.AsSpan(); }
+func Esc(): MutableSpan[u8] { var a: [u8; 4] = [1; 4]; return Pass(take Ex(change a)); }
+export func Main(): i32 { let m = Esc(); return 42; }

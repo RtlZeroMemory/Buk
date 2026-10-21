@@ -1,0 +1,27 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 13:5
+// DIAG-INLINE-ORIGIN-001 item 4 (ERA1 integration A14): the nested condition reads 'h' while
+// the outer alias 'x' is live. The read is located at the `if` statement that tests it; it was
+// reported at 'func Touch' (three of five reports there) because the condition's blocks had no
+// source point before it.
+module Main;
+import Std.Kernel.{Rejected};
+struct H { L: Option[List[i32]]; }
+func Touch(change h: H)
+{
+    if h.L is .Some(x)
+    {
+        if h.L is .Some(y)
+        {
+            x.Add(1) catch { _ => {}, };
+            y.Add(2) catch { _ => {}, };
+        }
+    }
+}
+export func Main(in storage: Allocator): i32
+{
+    var h = H { L: .Some(List[i32].Create(1) catch { _ => panic, }) };
+    Touch(change h);
+    return 42;
+}

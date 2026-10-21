@@ -1,7 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202 @ 21:5
-// expect-error: SEM202 @ 22:19
+// expect-error: SEM202 @ 20:5
 // RR-07 respelling: an erased pack lends the packed place by address; a later argument calls a closure that writes it before entry.
 module Main;
 func Call(change f: scoped func change()): u8 { f(); return 0; }

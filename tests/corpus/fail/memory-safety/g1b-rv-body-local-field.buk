@@ -1,6 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel, Std.Thread
-// expect-error: SEM351 @ 22:9
+// expect-error: SEM351 @ 23:15
 // Mirror of tests/borrow-matrix/g1b/rv-body-local-field.buk (G1b).
 // Review (c) p09: a body-local struct field with a slow child (wrong code on the base).
 module Main;

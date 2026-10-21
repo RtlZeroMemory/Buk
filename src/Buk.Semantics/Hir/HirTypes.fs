@@ -1423,6 +1423,26 @@ module internal HirTypes =
 
     // `copyBound` is the body's proven Copy bound (decision GC4); every other type
     // parameter has no shape and is not Copy. A concrete context passes CopyBounds.concrete.
+    /// Whether a value of a type can carry write authority into storage it does not own
+    /// (OwnershipObligations.carriesWriteAuthority, the binder's FunctionSummaries twin).
+    let carriesWriteAuthorityWithFacts
+        (
+            builtins: BuiltinTypes,
+            fixedArrays: Map<TypeId, HirFixedArray>,
+            typeDefinitions: Map<TypeId, HirTypeDefinition>
+        )
+        root
+        =
+        OwnershipObligations.carriesWriteAuthority
+            (OwnershipObligations.isCopyScalar builtins)
+            (fun typeId ->
+                match Map.tryFind typeId typeDefinitions with
+                | Some definition -> Some(HirTypeDefinition.writeAuthorityShape definition)
+                | None ->
+                    Map.tryFind typeId fixedArrays
+                    |> Option.map (fun array -> OwnershipObligations.WriteAuthorityMembers [ array.ElementTypeId ]))
+            root
+
     let dispositionCopyUnderWithFacts
         (
             builtins: BuiltinTypes,

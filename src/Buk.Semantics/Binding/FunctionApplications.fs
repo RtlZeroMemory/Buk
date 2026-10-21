@@ -343,6 +343,7 @@ module internal FunctionApplications =
         interfaces
         interfaceId
         defaultNoopMissing
+        (requirement: string)
         =
         if defaultNoopMissing then
             missingDefaultNoopProblem tree template
@@ -364,7 +365,7 @@ module internal FunctionApplications =
                     (if template.IsCleanup then
                          $"implicit cleanup '{template.Name}' cannot be instantiated: type argument does not satisfy {constraint'}"
                      else
-                         $"type argument does not satisfy {constraint'}")
+                         $"type argument does not satisfy {constraint'}: '{template.Name}' requires {requirement}")
 
             { problem with
                 Related =

@@ -1,0 +1,31 @@
+// corpus: run
+// expect-exit: 42
+// BP-R224 valid twin of el1-callable-coercion-without-reading: a callable parameter
+// whose type states its reading coerces to the stated contract and is called through it.
+module Main;
+
+struct Buffer { Bytes: [u8; 4]; }
+type Stated = func(change left: Buffer, change right: Buffer): MutableSpan[u8] [relation result = .ExclusiveFrom(left, right)];
+
+func Left(change left: Buffer, change right: Buffer): MutableSpan[u8] [relation result = .ExclusiveFrom(left, right)]
+{
+    return left.Bytes.AsMutableSpan();
+}
+
+func Use(pick: Stated, change a: Buffer, change b: Buffer): usize
+{
+    let picked = pick(change a, change b);
+    return picked.Count();
+}
+
+func Forward(pick: func(change left: Buffer, change right: Buffer): MutableSpan[u8] [relation result = .ExclusiveFrom(left, right)], change a: Buffer, change b: Buffer): usize
+{
+    return Use(pick, change a, change b);
+}
+
+export func Main(): i32
+{
+    var a = Buffer { Bytes: [1; 4] };
+    var b = Buffer { Bytes: [2; 4] };
+    return i32.Truncate(Forward(Left, change a, change b)) + 38;
+}

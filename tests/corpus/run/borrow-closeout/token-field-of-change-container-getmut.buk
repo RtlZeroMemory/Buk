@@ -1,0 +1,24 @@
+// CLOSEOUT-A (audit b7 dg01b valid twin): through a Change container the token keeps exclusive authority.
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+module Main;
+struct P { X: u8; }
+struct Holder { V: MutView[[P; 2]]; }
+func Poke(change h: Holder): i32
+{
+    let slot = match h.V.GetMutChecked(0) { .Some(s) => s, .None => trap, };
+    slot.X = 7;
+    return 0;
+}
+export func Main(): i32
+{
+    var outer: [[P; 2]; 1] = [[P { X: 42 }; 2]; 1];
+    var span = outer.AsMutableSpan();
+    let vw = match span.GetMutChecked(0) { .Some(v) => v, .None => trap, };
+    var h = Holder { V: vw };
+    let r = Poke(change h);
+    let inner = outer[0];
+    let p = inner[0];
+    return i32.From(p.X) + r + 35;
+}

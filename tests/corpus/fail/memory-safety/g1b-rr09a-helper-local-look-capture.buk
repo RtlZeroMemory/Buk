@@ -1,6 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel, Std.Thread
-// expect-error: SEM351 @ 18:5
+// expect-error: SEM351 @ 19:11
 // Mirror of tests/borrow-matrix/g1b/rr09a-helper-local-look-capture.buk (G1b).
 // RR-09a (re-review probe rr09a-helper-spawn-dead-frame).
 // A named helper receives the ThreadScope by change and spawns a child that captures the

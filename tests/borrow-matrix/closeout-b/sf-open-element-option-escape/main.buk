@@ -1,0 +1,81 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM351
+// CLOSEOUT-B BP-R219, source-free: an imported template returning Option[List[I.Item]] that builds its list inline
+// publishes the items' backing (MirFacts.ownsOpenTemplateType through the enum payload), so Make's return of
+// scratch-backed claims out of the region is rejected; it was accepted wrong code (native 42, oracle build 125).
+module Main;
+import Lib.{GatherX};
+import Std.Kernel.{Discharge, Iterator};
+
+struct State { Value: i32; }
+
+@must_drop struct Resource
+{
+    State: Shared[State];
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap]
+    {
+        self.State.Release();
+        return;
+    }
+}
+
+enum ResourcePolicy { Active }
+conform ResourcePolicy to Discharge[Resource]
+{
+    func Discharge(take value: Resource) [noalloc, no_panic, no_trap]
+    {
+        value.Close();
+        return;
+    }
+}
+
+struct Resources
+{
+    Remaining: i32;
+    State: Shared[State];
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap]
+    {
+        self.State.Release();
+        return;
+    }
+
+    func Create(take state: Shared[State]): Resources
+    {
+        return Resources { Remaining: 2, State: take state };
+    }
+
+    func Next(change self): Option[Resource]
+    {
+        if self.Remaining <= 0 { return .None; }
+        self.Remaining = self.Remaining - 1;
+        return .Some(Resource { State: self.State.Retain() });
+    }
+}
+conform Resources to Iterator;
+
+func Make(using policy: ResourcePolicy, in storage: Allocator): Option[List[Resource]] fails AllocError
+{
+    scratch 256 as temp
+    {
+        use state = try Shared[State].Create(State { Value: 40 }, in: temp);
+        use source = Resources.Create(take state.Retain());
+        return try GatherX[Resources, ResourcePolicy](change source, discharge: policy);
+    }
+}
+
+func Peek(take items: List[Resource]): i32
+{
+    use list = take items;
+    return match list.AsSpan().GetChecked(0) { .None => 0, .Some(e) => e.State.Get().Value + 2, };
+}
+
+func Run(using policy: ResourcePolicy, in storage: Allocator): i32 fails AllocError
+{
+    return match (try await Make(policy: policy)) { .None => 0, .Some(items) => Peek(take items), };
+}
+
+export func Main(in storage: Allocator): i32
+{
+    let policy = ResourcePolicy.Active;
+    return await Run(policy: policy) catch { _ => 0, };
+}

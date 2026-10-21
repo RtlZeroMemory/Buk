@@ -22,7 +22,9 @@ never an unsound acceptance.
 - **In scope:** a well-formed source package, its dependencies' `.bki`
   bundles (admitted as untrusted input), and the compiler's own phases.
 - **Out of scope:** a hostile `.bki` signed by a trusted authority, distribution
-  signing and source-free distribution (DIST-001, parked). Code running as the
+  signing and source-free distribution (DIST-001, parked). The exact residual
+  assumption and what a consumer still checks behind the signature are in
+  "The producer signature (FN7)" below. Code running as the
   same user can read the per-user keys (decision OD4), so the keys defend
   against corruption, stale entries and other users, not against that code.
 - **Language-level trust.** `unsafe` sites, `trusted` Std primitives and raw FFI
@@ -38,7 +40,7 @@ so no other code can manufacture an admitted value.
 | --- | --- | --- | --- |
 | HIR: `HirVerification.verify` / `verifyLibrary` (`Hir/HirVerification.fsi`) | `VerifiedHir` | HIR typing, ownership (`HirOwnershipVerification`, HIR046 Panic edges), call contracts (`HirCallSummaries`), authority seals (`HirAuthority`) | The HIR verifier checks HIR's internal consistency, not that it means what the source says. A binder false acceptance of a rule the HIR or MIR verifier re-checks (typing, ownership, borrows, contracts, seals) is caught there; semantic fidelity of elaboration is trusted (see "Semantic fidelity" below). |
 | MIR: `MirAdmission` (`MirAdmission.fsi`) | `MirBody<'phase>`, `VerifiedCodegenReady` | Every phase transition through `MirVerification`: CFG, facts, ownership, Take dispositions, relation descriptors, StorageReclaim, cleanup, Panic edges, and the **borrow analysis** (`MirFlowVerification.verifyBoundaryLoans` runs the solver: `MirBorrow`, `Borrow*`) | The borrow solver is the verifier, not a producer it checks. Its user diagnostics and its admission verdict come from one owner, so its correctness is the programme's main claim, evidenced by the census, the borrow matrix, the fuzz soak and the memory-error oracle (plan §2 gates 1-6). `MirAuthority` seals effect, primitive and unsafe authority at trusted lowering and checks later phases against the seal. |
-| Projection: `ProjectionBundle` (`Projection/ProjectionBundle.fsi`), sessions through `ImportAdmission` | `AuthenticatedBundle`, `AdmittedBundle`, `VerifiedBundle`, `VerifiedGenericCapsule` | Archive canonical form and section hashes, manifest signature against the trust (`authenticate`: BKI402-BKI404), then index, conformance and generic-capsule verification (`ProjectionIndexVerify`, `ProjectionConformanceVerify`, `ProjectionGenericVerify`). Imported capsule HIR, completed by `ImportedGenericHir`, is checked with the consumer's HIR invariants (for example HIR027, `ArgumentAuthority`). | Imported `.bki` is always fully verified, in every mode (VC1). A well-formed change to a producer-trusted conclusion (`Disjoint`, stable exported conclusions) is not detectable by the consumer: decision FN7, pinned by T5.3, authenticated at the producer by `BorrowExports.disjointAuthenticated`. |
+| Projection: `ProjectionBundle` (`Projection/ProjectionBundle.fsi`), sessions through `ImportAdmission` | `AuthenticatedBundle`, `AdmittedBundle`, `VerifiedBundle`, `VerifiedGenericCapsule` | Archive canonical form and section hashes, manifest signature against the trust (`authenticate`: BKI402-BKI404), then index, conformance and generic-capsule verification (`ProjectionIndexVerify`, `ProjectionConformanceVerify`, `ProjectionGenericVerify`). Imported capsule HIR, completed by `ImportedGenericHir`, is checked with the consumer's HIR invariants (for example HIR027, `ArgumentAuthority`). | Imported `.bki` is always fully verified, in every mode (VC1). A well-formed change to a producer-trusted conclusion of a native-only body (`Disjoint`, stable exported conclusions) is not detectable by the consumer: decision FN7, pinned by T5.3, authenticated at the producer by `BorrowExports.disjointAuthenticated`. What the consumer still checks behind the signature is listed in "The producer signature (FN7)". |
 
 ### Semantic fidelity of elaboration and lowering
 
@@ -84,6 +86,41 @@ decided by the coordinator under the owner's delegation of 2026-10-15,
   implementations of the may-panic and cleanup predicates remains the binder's
   and HIR's concern (HIR046 and HIR088 in Paranoid).
 
+### The producer signature (FN7)
+
+The trust root of an imported `.bki` is the producer signature: this process's
+projection signer, or the library store's reseal of an entry the store
+authenticated (§4). The residual trust assumption, exactly:
+
+> A party holding the producer signing key can ship arbitrary native code;
+> borrow contracts are as trusted as that code.
+
+A contract published for a native-only body (no executable capsule) is read as
+it is, so a key holder can weaken it, as it could ship a body that violates any
+contract. Re-verifying shipped native bodies is DIST-001. Behind a valid
+signature, a consumer still guarantees (BP-R170):
+- **Capsule contracts cover their bodies.** A generic template ships its body
+  as an executable capsule; the consumer lowers it, and at SemanticGeneric
+  admission, before the borrow verifier, P6's capsule check
+  (`MirSummaryScheduler.capsuleContractProblem`) re-infers its result
+  relations under the template's own and its slot reading. A
+  published contract that omits an exclusive, shared, backing or prior-payload
+  fact the body produces is refused as an invalid imported fact (BKI253, naming
+  the template's declaration key), never accepted and never reported as the
+  consumer's own diagnostic (borrow-solver.md, owner decision 9).
+- **Contracts stay bound to their function and build.** Each declaration names
+  its relation sections and native symbol by content, the manifest signs every
+  section hash (BKI301-BKI304, BKI404), a capsule declaration must agree with
+  its executable definition (BKI229), and a library's `.bki` and objects come
+  from one producer run or one authenticated store entry (§3, `LibraryArtifactStore`). A contract
+  cannot be moved onto another function or build under the same signature.
+- **Published places name the signature.** Every relation place must fit the
+  function's signature and authority (BKI223), and every `Disjoint` place must
+  be one of the function's own exclusive result paths that exists in its
+  declared result type (BKI255).
+These checks are pinned by `TrustBoundaryTests` against natively built
+libraries re-signed by the trusted signer (the FUZZ re-seal route).
+
 ## 2. Production transforms after SemanticGeneric (VC1)
 
 Production verifies MIR once, at SemanticGeneric (decision VC1 and its
@@ -125,6 +162,14 @@ the refusing owner. Paranoid runs the CodegenReady verifier over both.
 S3 runs the test suite under Shadow-assert (decision CORPUS1), so every
 skipped check runs over the corpus and the suites at every landing, and a
 rejection that only a skipped check produces fails S3.
+
+**Parameter roles (BP-R130 (c), closed under BP-R170).** The phase authority
+(`MirAuthority`, `EventEffectAuthority.ParameterRoles`) seals each function's
+and template's parameter roles as trusted lowering copied them from verified
+HIR, and extends the seal to instantiated functions. A forged body that
+relabels an `in storage: Allocator` destination as an ordinary parameter is
+MIR063 at every phase (`MirVerifierTests` "an allocator parameter relabelled
+Ordinary is refused by the authority seal").
 
 ## 3. Product reuse
 
@@ -230,17 +275,21 @@ harness slice; this record only names them.
 
 ## 10. Rows added by later sprints
 
-These facts land with Sprints 2-4 and are added here as rows when they merge
-(BP-R116). Until then each row is pending.
+These facts landed with Sprints 2-4 and are added here as rows as they merge
+(BP-R116). A row states the trusted owner on the integrated tree of
+[BORROW-FINAL-INTEGRATION-001](../roadmap/assessments/borrow-final-integration-001/integration-record.md)
+and the tests that pin its admission; the executed counts are the pre-check's and
+S3's, recorded in the [qualification record](../roadmap/assessments/borrow-qualify-001/README.md),
+not here.
 
-| Fact | Sprint member | Trusted owner (expected) | State |
-| --- | --- | --- | --- |
-| `.bki` relation atom `PriorBackedBy` | PRECISION RELATIONS | projection admission, `BorrowExports` | pending later sprint |
-| `.bki` relation atom `Reclaimed of TypeId` (BB1) | PRECISION OWNERSHIP | projection admission, MIR reclaim verification | pending later sprint |
-| CRS1 Change-source `backed_by` | PRECISION RESIDUALS (BP-R101) | projection admission (forged Change-source refusal) | pending later sprint |
-| FN3 stage-2 joins A, B, B0 (BP-R114) | PRECISION JOINS | `refines`, `CallableContract.admits`, `refinesConformance` | pending later sprint |
-| Refinement and export backing rule (T2.12b, BP-R105, BP-R111) | CORE EXITS | `BorrowExports` | pending later sprint |
-| Relation metering unit (BP-R109) | CORE SOLVER | `MirWork` | pending later sprint |
-| Empty-slot conformance check (VERIFIER-CONFORMANCE-EMPTY-SLOT-001, TV-3: the verifier stops skipping empty slots) | CORE TOTAL-VERIFY (BP-R95) | `MirContracts` conformance invariant; updates the §2 every-mode note, the Specialize row and §8 | pending later sprint |
-| Suspension-conditional SemanticGeneric facts (TEMPLATE-SUSPENSION-FACTS-001) | CORE TOTAL-VERIFY (BP-R95) | updates the §2 Specialize production check | pending later sprint |
-| Stack-scope memory-error oracle (RUNTIME-ORACLE-STACK-001, BP-R121) | WITNESS | runtime oracle; updates the T5.6 named limit "heap-only oracle" | pending later sprint |
+| Fact | Sprint member | Trusted owner | Admission pinned by | State |
+| --- | --- | --- | --- | --- |
+| `.bki` relation atom `PriorBackedBy` | PRECISION RELATIONS (FN2) | projection admission (`ProjectionEncoding` codec, `RelationDescriptor.validateSignature`), export check in `BorrowExports` | `ProjectionHostileTests` "prior payload and subsumed source rows decode canonically or are refused", "a forged prior payload of a Look input is refused"; `BorrowRelationTests` "prior payload atoms name one Change write token and refine only themselves" | on the integrated tree; the cohort moved `relation-2` to `relation-3` |
+| `.bki` relation atom `Reclaimed of TypeId` (BB1) | PRECISION OWNERSHIP | projection admission (codec tag `k:`, `ReclaimedContract`), MIR reclaim verification (MIR057) | `MustDropUseTests` "MIR authenticates an imported Reclaimed disposition", "source-free consumers keep the Reclaimed hand-back and generic MustDrop verdicts" | on the integrated tree; cohort step at the end of the merges |
+| CRS1 Change-source `backed_by` | PRECISION RESIDUALS (BP-R101) | projection admission (`RelationDescriptor.validateSignature`, BKI223: forged Change-source refusal) | `ProjectionHostileTests` "an imported Change-source retention names a whole input that is not a write token" | on the integrated tree; own final-review surface (Tier C public semantics) |
+| FN3 stage-2 joins A, B, B0 (BP-R114) | PRECISION JOINS | `refines`, `CallableContract.admits`, `refinesConformance` | JOINS record rows J1-J2 ([joins](../roadmap/assessments/borrow-precision-001/members/joins.md)) | on the integrated tree; class D carried (residual) |
+| Refinement and export backing rule (T2.12b, BP-R105, BP-R111) | CORE EXITS | `BorrowExports`, `BorrowCalls` caller-default reading | Sprint 2 record | landed on main with Sprint 2 (`6560eba58`) |
+| Relation metering unit (BP-R109) | CORE SOLVER | `MirWork` (`BorrowSolve` metering) | Sprint 2 record | landed on main with Sprint 2 (`6560eba58`) |
+| Empty-slot conformance check (TV-3: the verifier stops skipping empty slots) | CORE TOTAL-VERIFY (BP-R95) | one holds-no-view classification for P6, `MirContracts.invalidConformanceTarget` and BKI202 (MIR027) | `MirVerifierTests` empty-slot tripwire; hostile projection and forgery tests (TOTAL-VERIFY rows TV-3a-c) | landed on main with Sprint 2 (`8d8139842`); the VERIFIER-CONFORMANCE-EMPTY-SLOT-001 stub status is reconciled at T5.6 |
+| Suspension-conditional SemanticGeneric facts | CORE TOTAL-VERIFY (BP-R95, BP-R13) | `MirBorrow.collectBoundaryLoans`, `MirTransforms.specializedPlannedUses`; type-dependent crossings stay per application (R35(2)) | TOTAL-VERIFY row TEMPLATE-SUSPENSION-FACTS-001 | landed on main with Sprint 2; the TEMPLATE-SUSPENSION-FACTS-001 stub status is reconciled at T5.6 |
+| Stack-scope memory-error oracle (RUNTIME-ORACLE-STACK-001, BP-R121) | follow-up after BORROW-QUALIFY-001 | runtime oracle | none yet | not in this programme: the "heap-only oracle" named limit stays in the qualification record |

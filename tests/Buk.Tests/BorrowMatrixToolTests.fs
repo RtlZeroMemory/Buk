@@ -197,16 +197,14 @@ module internal BorrowMatrixEngine =
               Stdout = ""
               Stderr = lines [ $"Unhandled exception. {error}" ] }
 
-    let private rootSource manifest () = Service.rootDiagnosticSource manifest
-
-    let private humanFailure directory manifest failure =
-        Program.failureLines directory (rootSource manifest) failure |> lines
+    let private humanFailure directory failure =
+        Program.failureLines directory failure |> lines
 
     /// The stderr of `bukc build --diagnostics json` for a failed build of `manifest`.
-    let buildFailure manifest failure =
+    let buildFailure failure =
         { ExitCode = Program.exitCode failure
           Stdout = ""
-          Stderr = lines [ Program.failureDocument (rootSource manifest) failure ] }
+          Stderr = lines [ Program.failureDocument failure ] }
 
     /// The bukc commands of a case run in this process, through the owners Program dispatches
     /// them to and with Program's rendering of their output. The command line's persistent
@@ -215,13 +213,13 @@ module internal BorrowMatrixEngine =
         { RequireNativeEvidence = true
           Grant =
             fun directory manifest packages ->
-                command (fun value -> lines [ value ]) (humanFailure directory manifest) (fun () ->
+                command (fun value -> lines [ value ]) (humanFailure directory) (fun () ->
                     Service.grantResolvedAuthority manifest packages)
           Build =
             fun _ manifest out ->
                 command
                     (fun (artifact: BuildArtifact) -> lines [ artifact.ExecutablePath ])
-                    (fun failure -> (buildFailure manifest failure).Stderr)
+                    (fun failure -> (buildFailure failure).Stderr)
                     (fun () ->
                         Service.withNativeLinkEvidence
                             out
@@ -235,7 +233,7 @@ module internal BorrowMatrixEngine =
                                     out))
           ExplainBorrow =
             fun directory manifest ->
-                command id (humanFailure directory manifest) (fun () ->
+                command id (humanFailure directory) (fun () ->
                     Service.semanticExplanation "borrow" manifest
                     |> Result.map (Service.renderSemanticExplanation false)) }
 
@@ -1100,7 +1098,7 @@ type BorrowMatrixToolTests() =
         let directory = Path.Combine(Path.GetTempPath(), "borrow-matrix-case")
 
         let judged failure =
-            match BorrowMatrixEngine.judgeBuild directory (BorrowMatrixEngine.buildFailure "buk.toml" failure) with
+            match BorrowMatrixEngine.judgeBuild directory (BorrowMatrixEngine.buildFailure failure) with
             | Ok _ -> "accepted", 0, ""
             | Error node ->
                 node["kind"].GetValue<string>(),
@@ -1132,9 +1130,8 @@ type BorrowMatrixToolTests() =
     member _.``the in-process engine grants what a build names and builds again at most twice``() =
         Helpers.withArtifactRoot "borrow-matrix-grants" (fun artifacts ->
             let prj032 =
-                BorrowMatrixEngine.buildFailure
-                    "buk.toml"
-                    (UserDiagnostics
+                BorrowMatrixEngine.buildFailure (
+                    UserDiagnostics
                         [ { Id = "PRJ032"
                             Category = DiagnosticCategory.Project
                             Stage = "borrow-matrix-test"
@@ -1144,12 +1141,12 @@ type BorrowMatrixToolTests() =
                               "resolved authority is not granted; run: bukc authority grant x Buk.Std.Kernel Buk.Std.Memory"
                             Related = []
                             Fixes = []
-                            Notes = [] } ])
+                            Notes = [] } ]
+                )
 
             let rejection =
-                BorrowMatrixEngine.buildFailure
-                    "buk.toml"
-                    (UserDiagnostics
+                BorrowMatrixEngine.buildFailure (
+                    UserDiagnostics
                         [ { Id = "SEM202"
                             Category = DiagnosticCategory.Semantic
                             Stage = "borrow-matrix-test"
@@ -1158,7 +1155,8 @@ type BorrowMatrixToolTests() =
                             Message = "b is borrowed"
                             Related = []
                             Fixes = []
-                            Notes = [] } ])
+                            Notes = [] } ]
+                )
 
             let run name (builds: BorrowMatrixEngine.Invocation list) =
                 let directory = Path.Combine(artifacts, name)
@@ -1210,9 +1208,8 @@ type BorrowMatrixToolTests() =
                 let requests = ResizeArray<string * string list>()
 
                 let rejection id message =
-                    BorrowMatrixEngine.buildFailure
-                        "buk.toml"
-                        (UserDiagnostics
+                    BorrowMatrixEngine.buildFailure (
+                        UserDiagnostics
                             [ { Id = id
                                 Category = DiagnosticCategory.Project
                                 Stage = "borrow-matrix-test"
@@ -1221,7 +1218,8 @@ type BorrowMatrixToolTests() =
                                 Message = message
                                 Related = []
                                 Fixes = []
-                                Notes = [] } ])
+                                Notes = [] } ]
+                    )
 
                 let compiler: BorrowMatrixEngine.Compiler =
                     { RequireNativeEvidence = false
@@ -1416,7 +1414,7 @@ type BorrowMatrixToolTests() =
             let compiler: BorrowMatrixEngine.Compiler =
                 { RequireNativeEvidence = false
                   Grant = fun _ _ _ -> failwith "no grant is asked"
-                  Build = fun _ manifest _ -> BorrowMatrixEngine.buildFailure manifest (answer manifest)
+                  Build = fun _ manifest _ -> BorrowMatrixEngine.buildFailure (answer manifest)
                   ExplainBorrow = fun _ _ -> failwith "no explanation is asked" }
 
             let plan run jobs : BorrowMatrixEngine.Plan =
@@ -1488,10 +1486,9 @@ type BorrowMatrixToolTests() =
                   Dependencies = []
                   Explain = false }
 
-            let rejected manifest =
-                BorrowMatrixEngine.buildFailure
-                    manifest
-                    (UserDiagnostics
+            let rejected =
+                BorrowMatrixEngine.buildFailure (
+                    UserDiagnostics
                         [ { Id = "SEM202"
                             Category = DiagnosticCategory.Semantic
                             Stage = "borrow-matrix-test"
@@ -1500,7 +1497,8 @@ type BorrowMatrixToolTests() =
                             Message = "a rejection"
                             Related = []
                             Fixes = []
-                            Notes = [] } ])
+                            Notes = [] } ]
+                )
 
             let compiler build : BorrowMatrixEngine.Compiler =
                 { RequireNativeEvidence = false
@@ -1522,13 +1520,13 @@ type BorrowMatrixToolTests() =
             let peak = ref 0
 
             let slow =
-                compiler (fun _ manifest _ ->
+                compiler (fun _ _ _ ->
                     let now = Threading.Interlocked.Increment(&running.contents)
 
                     lock peak (fun () -> peak.Value <- max peak.Value now)
                     Threading.Thread.Sleep 100
                     Threading.Interlocked.Decrement(&running.contents) |> ignore
-                    rejected manifest)
+                    rejected)
 
             let bounded: BorrowMatrixEngine.Plan =
                 { CaseLimit = TimeSpan.FromSeconds 30.0

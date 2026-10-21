@@ -1,6 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel, Std.Memory
-// expect-error: SEM202 @ 22:1
+// expect-error: SEM202 @ 22:184
 // expect-error: SEM202 @ 22:202
 // WC-13: the loans of an owned array's backing follow the array into a case payload, an element or a tuple field.
 module Main;

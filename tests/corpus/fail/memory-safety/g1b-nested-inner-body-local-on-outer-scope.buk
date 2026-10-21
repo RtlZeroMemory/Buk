@@ -1,6 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel, Std.Thread
-// expect-error: SEM351 @ 18:9
+// expect-error: SEM351 @ 19:15
 // Mirror of tests/borrow-matrix/g1b/nested-inner-body-local-on-outer-scope.buk (G1b).
 // WC-08 respelling with nested scopes: the inner Scope's body spawns a child on the OUTER
 // scope that Look-captures an inner-body local; the outer scope joins it after the inner

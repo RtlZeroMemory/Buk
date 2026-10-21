@@ -50,9 +50,7 @@ type DiagnosticSelectionTests() =
             File.WriteAllText(path, text)
 
         match Service.build manifest (Path.Combine(root, "out")) with
-        | Error(UserDiagnostics diagnostics) ->
-            let sources = Service.rootDiagnosticSource manifest
-            diagnostics, sources
+        | Error(Helpers.DiagnosedIn(sources, diagnostics)) -> diagnostics, sources
         | other -> failwithf "expected user diagnostics, got %s" (string (other |> Result.isOk))
 
     // The member path and text of the one reported diagnostic with `id`, and its local range.
@@ -217,7 +215,7 @@ type DiagnosticSelectionTests() =
             RecoveryProblem.setRule state second "second"
             state.Rule
 
-        let early = violation BorrowedResultEscape 2
+        let early = violation (BorrowedResultEscape BorrowEscapeWitness.unnamed) 2
         let late = violation (SharedTokenWrite SharedTokenSource.LookParameter) 5
         Assert.Equal(Some early, kept early late)
         Assert.Equal(Some early, kept late early)
