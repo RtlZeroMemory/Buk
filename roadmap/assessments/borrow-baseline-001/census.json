@@ -167,7 +167,7 @@
     },
     {
       "path": "tests/Buk.Tests/BorrowRelationNativeTests.fs",
-      "sha256": "333f2740e81bb54d28659023b6ba8f4cbd3308c195afd480f59f651ae02432cf"
+      "sha256": "ce6c1754cd0ed12564447d05d91570c3021ea2c74e44940de35570d0ea1cee60"
     },
     {
       "path": "tests/Buk.Tests/GeneratedNameTests.fs",
@@ -183,7 +183,7 @@
     },
     {
       "path": "language/borrowing.md",
-      "sha256": "9794d88e61394c70e60ee046cdfed40208d35b9bf7833bb55d2245faaaaa725e"
+      "sha256": "f57c4bf3c522ec054a4fa40d7ae073583344127b8a1d095a797dac5bcf12f2a2"
     },
     {
       "path": "language/ownership.md",
@@ -3182,8 +3182,8 @@
       "kind": "test-method",
       "path": "tests/Buk.Tests/BorrowRelationNativeTests.fs",
       "variant": "concrete view exchange returns old backing separately from incoming retention (mutateOld=false)",
-      "inputSha256": "333f2740e81bb54d28659023b6ba8f4cbd3308c195afd480f59f651ae02432cf",
-      "sourceSha256": "333f2740e81bb54d28659023b6ba8f4cbd3308c195afd480f59f651ae02432cf",
+      "inputSha256": "ce6c1754cd0ed12564447d05d91570c3021ea2c74e44940de35570d0ea1cee60",
+      "sourceSha256": "ce6c1754cd0ed12564447d05d91570c3021ea2c74e44940de35570d0ea1cee60",
       "header": null,
       "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~BorrowRelationNativeTests.concrete view exchange returns old backing separately from incoming retention\"",
       "route": "native",
@@ -29118,6 +29118,152 @@
       "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~never-returns-view-failure-try\"",
       "route": "source",
       "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/relations/fr1-stated-result-only-fail-call-payload-scratch.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/relations/fr1-stated-result-only-fail-call-payload-scratch.buk",
+      "variant": "retained",
+      "inputSha256": "4cd108285ef4959e8ea9db7a95c116195443de54d31d994ad4ad06f04d01764b",
+      "sourceSha256": "251f543110fbf90f676fb4443fcef10c2758ee12d2f6ad707aec7ce6e421f596",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Memory"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~fr1-stated-result-only-fail-ca\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/relations/fr1-stated-result-only-fail-call-payload.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/relations/fr1-stated-result-only-fail-call-payload.buk",
+      "variant": "retained",
+      "inputSha256": "7a67e26b8e625459eed690cf7a5d21cbcc0240ae5509a3a919d30d4292ca6c59",
+      "sourceSha256": "bad4154f50cba581351dfcf43193c8fd940e028a7985b08700c153ae9b12625e",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~fr1-stated-result-only-fail-ca\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/relations/fr1-stated-result-only-try-payload-heap.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/relations/fr1-stated-result-only-try-payload-heap.buk",
+      "variant": "retained",
+      "inputSha256": "fc37c676f9a09bbd80b7d82497f4a9f8b6dd6ac9c1aa49e3b7e6f6e8c081bdb7",
+      "sourceSha256": "0431fb9283e8942a9aa2a85e6e499456a088096a5b6cccf242673052e0a995dd",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~fr1-stated-result-only-try-pay\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/relations/fr1-stated-result-only-try-payload-scratch.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/relations/fr1-stated-result-only-try-payload-scratch.buk",
+      "variant": "retained",
+      "inputSha256": "78a7df098b1213b977c1315e3d98997b5ffed717e493968865263eb09b4317ab",
+      "sourceSha256": "3f311c1dc04e0a7392ea51066ece1ac1f2e2163596c4d341afb6bf519a37a386",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Memory"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~fr1-stated-result-only-try-pay\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/relations/fr1-stated-result-only-try-payload.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/relations/fr1-stated-result-only-try-payload.buk",
+      "variant": "retained",
+      "inputSha256": "45270fcac56c20b456be68bee0af2404e32f080e6273c11668a66b5adf477c4b",
+      "sourceSha256": "c42c66b439d378767b0a32c2cc930d14db3ea58d31f629be907dd5efc18bbe82",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~fr1-stated-result-only-try-pay\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/relations/fr1-stated-result-and-failure-try-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/relations/fr1-stated-result-and-failure-try-valid.buk",
+      "variant": "retained",
+      "inputSha256": "4ebd4ce073ebc6557a8fb8579fbcd7e2aebcce4b4c444e27c24133d27dc55b5b",
+      "sourceSha256": "da1f191b8a2604901ff5854ca80472e511d46229b4c133290b6457d02f3449ab",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~fr1-stated-result-and-failure-\"",
+      "route": "source",
+      "execution": null
     }
   ],
   "rows": [
@@ -45042,7 +45188,8 @@
         "tests/corpus/run/relations/fr1-try-propagated-struct-valid.buk",
         "tests/corpus/run/relations/fr1-stated-failure-try-valid.buk",
         "tests/corpus/run/relations/fr1-stated-failure-set-valid.buk",
-        "tests/corpus/run/relations/fr1-stated-failure-two-exits-valid.buk"
+        "tests/corpus/run/relations/fr1-stated-failure-two-exits-valid.buk",
+        "tests/corpus/run/relations/fr1-stated-result-and-failure-try-valid.buk"
       ],
       "historicalPins": [],
       "contractArgument": null,
@@ -45165,6 +45312,36 @@
           "caseId": "tests/borrow-matrix/g2b3/sf-fr1-stated-failure-try-wrong-source",
           "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
           "distinction": "source-free: a library try-propagating outside its stated failure source is not published (SEM358, producer)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/relations/fr1-stated-result-only-try-payload.buk",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+          "distinction": "a result-only stated contract propagates a borrowed payload by try (SEM358, BP-R228)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/relations/fr1-stated-result-only-try-payload-scratch.buk",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+          "distinction": "the scratch form, formerly oracle 221 (SEM358, BP-R228)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/relations/fr1-stated-result-only-try-payload-heap.buk",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+          "distinction": "the heap form through a helper, briefly MIR062 (SEM358, BP-R228)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/relations/fr1-stated-result-only-fail-call-payload.buk",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+          "distinction": "a result-only stated contract fails with a call result borrowing s (SEM358, BP-R228)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/relations/fr1-stated-result-only-fail-call-payload-scratch.buk",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+          "distinction": "the scratch form, formerly oracle 221 on f1cee3880 too (SEM358)",
           "reviewed": false
         }
       ],
@@ -45232,7 +45409,8 @@
         "tests/corpus/run/relations/fr1-try-propagated-struct-valid.buk",
         "tests/corpus/run/relations/fr1-stated-failure-try-valid.buk",
         "tests/corpus/run/relations/fr1-stated-failure-set-valid.buk",
-        "tests/corpus/run/relations/fr1-stated-failure-two-exits-valid.buk"
+        "tests/corpus/run/relations/fr1-stated-failure-two-exits-valid.buk",
+        "tests/corpus/run/relations/fr1-stated-result-and-failure-try-valid.buk"
       ],
       "historicalPins": [],
       "contractArgument": null,
@@ -45355,6 +45533,36 @@
           "caseId": "tests/borrow-matrix/g2b3/sf-fr1-stated-failure-try-wrong-source",
           "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
           "distinction": "source-free: a library try-propagating outside its stated failure source is not published (SEM358, producer)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/relations/fr1-stated-result-only-try-payload.buk",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+          "distinction": "a result-only stated contract propagates a borrowed payload by try (SEM358, BP-R228)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/relations/fr1-stated-result-only-try-payload-scratch.buk",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+          "distinction": "the scratch form, formerly oracle 221 (SEM358, BP-R228)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/relations/fr1-stated-result-only-try-payload-heap.buk",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+          "distinction": "the heap form through a helper, briefly MIR062 (SEM358, BP-R228)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/relations/fr1-stated-result-only-fail-call-payload.buk",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+          "distinction": "a result-only stated contract fails with a call result borrowing s (SEM358, BP-R228)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/relations/fr1-stated-result-only-fail-call-payload-scratch.buk",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+          "distinction": "the scratch form, formerly oracle 221 on f1cee3880 too (SEM358)",
           "reviewed": false
         }
       ],
@@ -60154,7 +60362,8 @@
         "tests/corpus/run/relations/fr1-try-propagated-struct-valid.buk",
         "tests/corpus/run/relations/fr1-stated-failure-try-valid.buk",
         "tests/corpus/run/relations/fr1-stated-failure-set-valid.buk",
-        "tests/corpus/run/relations/fr1-stated-failure-two-exits-valid.buk"
+        "tests/corpus/run/relations/fr1-stated-failure-two-exits-valid.buk",
+        "tests/corpus/run/relations/fr1-stated-result-and-failure-try-valid.buk"
       ],
       "historicalPins": [],
       "contractArgument": null,
@@ -60277,6 +60486,36 @@
           "caseId": "tests/borrow-matrix/g2b3/sf-fr1-stated-failure-try-wrong-source",
           "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
           "distinction": "source-free: a library try-propagating outside its stated failure source is not published (SEM358, producer)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/relations/fr1-stated-result-only-try-payload.buk",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+          "distinction": "a result-only stated contract propagates a borrowed payload by try (SEM358, BP-R228)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/relations/fr1-stated-result-only-try-payload-scratch.buk",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+          "distinction": "the scratch form, formerly oracle 221 (SEM358, BP-R228)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/relations/fr1-stated-result-only-try-payload-heap.buk",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+          "distinction": "the heap form through a helper, briefly MIR062 (SEM358, BP-R228)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/relations/fr1-stated-result-only-fail-call-payload.buk",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+          "distinction": "a result-only stated contract fails with a call result borrowing s (SEM358, BP-R228)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/relations/fr1-stated-result-only-fail-call-payload-scratch.buk",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+          "distinction": "the scratch form, formerly oracle 221 on f1cee3880 too (SEM358)",
           "reviewed": false
         }
       ],
@@ -60357,7 +60596,8 @@
         "tests/corpus/run/relations/fr1-try-propagated-struct-valid.buk",
         "tests/corpus/run/relations/fr1-stated-failure-try-valid.buk",
         "tests/corpus/run/relations/fr1-stated-failure-set-valid.buk",
-        "tests/corpus/run/relations/fr1-stated-failure-two-exits-valid.buk"
+        "tests/corpus/run/relations/fr1-stated-failure-two-exits-valid.buk",
+        "tests/corpus/run/relations/fr1-stated-result-and-failure-try-valid.buk"
       ],
       "historicalPins": [],
       "contractArgument": null,
@@ -60480,6 +60720,36 @@
           "caseId": "tests/borrow-matrix/g2b3/sf-fr1-stated-failure-try-wrong-source",
           "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
           "distinction": "source-free: a library try-propagating outside its stated failure source is not published (SEM358, producer)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/relations/fr1-stated-result-only-try-payload.buk",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+          "distinction": "a result-only stated contract propagates a borrowed payload by try (SEM358, BP-R228)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/relations/fr1-stated-result-only-try-payload-scratch.buk",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+          "distinction": "the scratch form, formerly oracle 221 (SEM358, BP-R228)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/relations/fr1-stated-result-only-try-payload-heap.buk",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+          "distinction": "the heap form through a helper, briefly MIR062 (SEM358, BP-R228)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/relations/fr1-stated-result-only-fail-call-payload.buk",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+          "distinction": "a result-only stated contract fails with a call result borrowing s (SEM358, BP-R228)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/relations/fr1-stated-result-only-fail-call-payload-scratch.buk",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+          "distinction": "the scratch form, formerly oracle 221 on f1cee3880 too (SEM358)",
           "reviewed": false
         }
       ],
@@ -71711,7 +71981,7 @@
   "provisionalAccounting": {
     "meaning": "Post-performance census counters, recomputed by the ledger test on every run (the block keeps its schema name). Counts are source rows, canonical cases and open links; they are not executed diagnoses. Every row stays open unless adjudicated, and open links may later converge through reviewed canonical reconciliation.",
     "sourceRows": 622,
-    "canonicalCases": 1127,
+    "canonicalCases": 1133,
     "applicableOpenSourceRows": 458,
     "linkedOpenObligationIds": 457,
     "nonCensusSourceRows": 164,

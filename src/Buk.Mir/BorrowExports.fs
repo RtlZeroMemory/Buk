@@ -1359,14 +1359,19 @@ module internal BorrowExports =
             | Some(MirReturn _) when irreducible -> ()
             | Some(MirReturn value) -> authenticateReturn context graph block value
             | Some(MirFail value) when canCarryBorrow Set.empty value.Type ->
-                // Decision FR1: a body that states failure facts authenticates each fail exit
-                // against them exactly as a return against its result facts, the failure
-                // payload standing for the result; one that states none keeps every borrowed
-                // failure value fail-closed.
+                // Decision FR1: a stated contract is a ceiling over every fail exit, an empty
+                // stated failure set being the owned-payload ceiling (BP-R228). A body with
+                // failure facts authenticates each fail exit against them exactly as a return
+                // against its result facts, the failure payload standing for the result; an
+                // inferred contract without failure facts keeps every borrowed failure value
+                // fail-closed.
                 let failure = RelationDescriptor.failure function'.Relations
 
+                verifyStatedFailureExit context block
+
                 if (RelationDescriptor.relations failure).IsEmpty then
-                    authenticateFailure context graph block value
+                    if context.ContractState <> Some Explicit then
+                        authenticateFailure context graph block value
                 else
                     let failureContext =
                         { context with
@@ -1377,7 +1382,6 @@ module internal BorrowExports =
                                             Relations = failure
                                             ResultType = value.Type } } }
 
-                    verifyStatedFailureExit context block
                     authenticateReturn failureContext graph block value
 
                 rejectFailedFrameEnvironment context block value

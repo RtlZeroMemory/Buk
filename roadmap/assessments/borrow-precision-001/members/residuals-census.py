@@ -327,7 +327,8 @@ adjudicate('backlog/IE-40', 'NEW', IE40_REASON, [], ['new-mechanism-callable-fai
 # P2-1 `try` propagation of a borrowed failure payload is inferred through the invoke failure value.
 R1_REFS = [RR + 'fr1-stated-failure-heap-valid.buk', RR + 'fr1-try-propagated-valid.buk',
            RR + 'fr1-try-propagated-struct-valid.buk', RR + 'fr1-stated-failure-try-valid.buk',
-           RR + 'fr1-stated-failure-set-valid.buk', RR + 'fr1-stated-failure-two-exits-valid.buk']
+           RR + 'fr1-stated-failure-set-valid.buk', RR + 'fr1-stated-failure-two-exits-valid.buk',
+           RR + 'fr1-stated-result-and-failure-try-valid.buk']
 R1_TWINS = [
     {'caseId': FR + tail, 'mechanism': FR1_OWNER, 'distinction': text, 'reviewed': False}
     for tail, text in [
@@ -339,7 +340,12 @@ R1_TWINS = [
         ('fr1-stated-failure-try-wrong-source.buk', 'a try propagates a payload outside the stated failure source (SEM358)'),
         ('fr1-stated-failure-set-wrong-source.buk', 'a failure-set member fails outside the stated failure source (SEM358)'),
         ('fr1-stated-failure-second-exit-wrong-source.buk', 'the second of two fail exits lies outside the stated source (SEM358)'),
-        ('fr1-stated-failure-member-wrong-source.buk', 'a member function fails outside its stated failure source (SEM358)')]] + [
+        ('fr1-stated-failure-member-wrong-source.buk', 'a member function fails outside its stated failure source (SEM358)'),
+        ('fr1-stated-result-only-try-payload.buk', 'a result-only stated contract propagates a borrowed payload by try (SEM358, BP-R228)'),
+        ('fr1-stated-result-only-try-payload-scratch.buk', 'the scratch form, formerly oracle 221 (SEM358, BP-R228)'),
+        ('fr1-stated-result-only-try-payload-heap.buk', 'the heap form through a helper, briefly MIR062 (SEM358, BP-R228)'),
+        ('fr1-stated-result-only-fail-call-payload.buk', 'a result-only stated contract fails with a call result borrowing s (SEM358, BP-R228)'),
+        ('fr1-stated-result-only-fail-call-payload-scratch.buk', 'the scratch form, formerly oracle 221 on f1cee3880 too (SEM358)')]] + [
     {'caseId': 'tests/borrow-matrix/g2b3/sf-fr1-stated-failure-write', 'mechanism': FR1_OWNER,
      'distinction': 'source-free: the imported stated failure contract keeps the array loaned (SEM202)',
      'reviewed': False}] + [

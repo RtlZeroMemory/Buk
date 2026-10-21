@@ -1,8 +1,8 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM351 @ 9:24
-// FR1: a stated contract is an upper bound; it states no failure fact, so failing with a view of `t` is a
-// callee escape (SEM351).
+// expect-error: SEM358 @ 9:24
+// FR1: a stated contract is an upper bound; it states no failure fact, so its failure payload is owned (an
+// empty stated failure set is the owned-payload ceiling, BP-R228) and failing with a view of `t` is SEM358 at the fail.
 module Main;
 func F(s: Span[u8], t: Span[u8]): Span[u8] fails Span[u8] [borrows(result, s)]
 {

@@ -2372,7 +2372,9 @@ module internal BorrowForwarding =
         let returnedProjection = returnedProjection context
 
         // A return or (decision FR1) a fail exit of the borrowed value itself: the export
-        // check authenticates either exit against the result or failure facts.
+        // check authenticates either exit, a fail exit against the stated failure set of an
+        // explicit contract (empty: an owned payload, BP-R228) or the facts an inferred
+        // contract publishes for it (none: fail-closed, authenticateFailure).
         let returnedDirectly borrowed =
             blocks
             |> Map.values
