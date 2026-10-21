@@ -1,0 +1,21 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM351 @ 7:72
+// BP-R248 closed sibling (BP-R253 F2): a span of a copied array row `let row = arr[i]` is returned; main
+// 6560eba58 accepted it with exit 7 after Clobber.
+module Main;
+func Elem(arr: [[i32; 2]; 2], i: usize): Span[i32] { let row = arr[i]; return row.AsSpan(); }
+func Clobber(): i32
+{
+    var junk: [i32; 64] = [7; 64];
+    var k: usize = 0;
+    while k < 64 { junk[k] = 7; k = k + 1; }
+    return junk[3];
+}
+export func Main(): i32
+{
+    var arr: [[i32; 2]; 2] = [[42, 1]; 2];
+    let s = Elem(arr, 1);
+    let c = Clobber();
+    return s[0] + c - 7;
+}

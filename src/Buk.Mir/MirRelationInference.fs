@@ -2421,48 +2421,8 @@ module internal MirRelationInference =
         // one borrowed path (publicPath), so a view of either borrows the array's place.
         let elementAddressLocals = elementAddressLocals typeDefinitions blocks function'
 
-        let rec elementStorage (value: MirValue) =
-            match (checkedPredecessorValue blocks value |> Option.defaultValue value).Kind with
-            | MirBinary(array, MirFixedArrayIndex, _) -> Some(elementStorage array |> Option.defaultValue array)
-            | MirField(receiver, _)
-            | MirUnary(MirViewRead, receiver) -> elementStorage receiver
-            | MirLoadLocal local -> Map.tryFind local elementAddressLocals |> Option.bind elementStorage
-            // Every other form names no element: the view borrows its operand's own place.
-            | MirUnary _
-            | MirBinary _
-            | MirConstantParameter _
-            | MirScalarConstantRecipe _
-            | MirInt32Constant _
-            | MirFloatConstant _
-            | MirInt64Constant _
-            | MirUnsignedConstant _
-            | MirStringConstant _
-            | MirBooleanConstant _
-            | MirUnitConstant
-            | MirFunctionAddress _
-            | MirInterfaceMethodAddress _
-            | MirTransfer _
-            | MirPass _
-            | MirCall _
-            | MirCallableCall _
-            | MirClosedThunk _
-            | MirInterfaceCall _
-            | MirOpaquePack _
-            | MirErasedPack _
-            | MirAtomicOperation _
-            | MirIntegerNamed _
-            | MirFloatOperation _
-            | MirStructuredCallbackScope _
-            | MirProduct _
-            | MirFixedArrayValue _
-            | MirFixedArrayRepeat _
-            | MirSumCase _
-            | MirCaseTest _
-            | MirCasePayload _
-            | MirInvokeSuccess _
-            | MirInvokeFailure _
-            | MirAwait _
-            | MirScratchAllocator _ -> None
+        let elementInitializer local = Map.tryFind local elementAddressLocals
+        let elementStorage = elementStorage typeDefinitions blocks elementInitializer
 
         let placeLoan (at: PointId option) operation (source: MirValue) viewTarget =
             let source = elementStorage source |> Option.defaultValue source
@@ -2860,14 +2820,8 @@ module internal MirRelationInference =
                     if kind = TransferOrigin then
                         argument
                     else
-                        match BorrowForms.passing argument with
-                        | ValuePassing.PassedArgument(mode = Look; value = passed) ->
-                            if lentElementView typeDefinitions blocks elementAddressLocals.ContainsKey passed then
-                                elementStorage passed |> Option.defaultValue argument
-                            else
-                                argument
-                        | ValuePassing.PassedArgument(mode = (Change | Take))
-                        | ValuePassing.NoPassingForm -> argument
+                        lentArgumentStorage typeDefinitions blocks elementInitializer argument
+                        |> Option.defaultValue argument
 
                 read { Root = ResultRoot; Path = [] } argument
                 |> Option.map (fun values ->

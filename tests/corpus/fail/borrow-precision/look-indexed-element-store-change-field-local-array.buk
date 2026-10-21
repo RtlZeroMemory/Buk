@@ -1,0 +1,23 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM351 @ 14:5
+// Soundness (BP-R253): the store-sink twin over a purely local array, `h.S = ItemsB(loc[i])`: the span outlives
+// Fill's frame (accepted with exit 7 after Clobber before the fix).
+module Main;
+struct Inner { A: [i32; 2]; }
+struct B { L: Inner; }
+func ItemsB(b: B): Span[i32] { return b.L.A.AsSpan(); }
+struct Holder { S: Span[i32]; }
+func Fill(change h: Holder, i: usize)
+{
+    var loc: [B; 2] = [B { L: Inner { A: [42, 1] } }; 2];
+    h.S = ItemsB(loc[i]);
+}
+func Clobber(): i32
+{
+    var junk: [i32; 64] = [7; 64];
+    var k: usize = 0;
+    while k < 64 { junk[k] = 7; k = k + 1; }
+    return junk[3];
+}
+export func Main(): i32 { var y: [i32; 1] = [0]; var h = Holder { S: y.AsSpan() }; Fill(change h, 0); let c = Clobber(); return h.S[0] + c - 7; }
