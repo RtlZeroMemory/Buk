@@ -60,14 +60,21 @@ CLOSED = {
         'closed it); the scratch twin stays SEM329.', None, []),
     'internal/imported-generic-pattern-lent-view-CMP001': (
         [M + 'total-verify/tv19b-sf-imported-generic-change-receiver-unused-binding',
-         M + 'total-verify/tv19b-sf-imported-generic-change-receiver-binding-used-some'],
-        [M + 'total-verify/tv19b-sf-imported-generic-binding-write-while-bound'],
+         M + 'total-verify/tv19b-sf-imported-generic-change-receiver-binding-used-some',
+         M + 'total-verify/tv19b-sf-imported-generic-binding-write-while-bound'],
+        [M + 'total-verify/tv19b-sf-imported-generic-binding-callable-write-while-bound',
+         M + 'total-verify/tv19b-sf-imported-generic-binding-discard-while-bound'],
         'the consumer of an imported generic with an unused `is` binding through `change self` runs 42 in the '
         'source-path and published-artifact library modes (was CMP001, MIR022 on ffe430cce): ImportedGenericHir '
         'requests the template-level lent view of every imported template\'s pattern projection (the facts '
         'declaration completion demands per instance). The census note "the imported HIR names the subject by its '
         'value type" was inexact: the subject keeps MutView[Option[T]]; the binding\'s MutView[T] was never '
-        'requested at template level. The unsafe twin is SEM202 at the producer.', None, []),
+        'requested at template level. TV-19b re-adjudication (2026-10-21): the old unsafe twin (Change lend of self.Item to '
+        'Touch[T] while the `is` binding lives) is sound and accepted 42 in both library modes, native and oracle '
+        'build, Box[i32] instance too: the inferred Touch access summary neither changes nor invalidates its parameter, '
+        'exactly as the concrete twin (accepted; a clearing Touch is SEM202), and no unbounded-T helper can discard '
+        'the payload (SEM149). The real unsafe twins: a caller-supplied callable lend is SEM202 at the producer; the '
+        'discarding generic helper is SEM149 at the producer.', None, []),
     'member-observation/SOLVER/C20-named-local-callable-MIR051': (
         ['solver-evidence/production/c20-take-callable-field', R + 'selectable-callable-field-direct.buk',
          R + 'selectable-callable-field-ceiling.buk', R + 'take-function-name-argument.buk'],
@@ -142,6 +149,10 @@ with open('development/test-affinity.json', encoding='utf-8') as handle:
 patterns = [rule['pattern'] for rule in affinity['rules'] if 'Category=BorrowBaselineLedger' in (rule.get('filters') or [])]
 wanted = sorted({path for cases, twins, _, _, _ in CLOSED.values() for path in cases + twins
                  if path not in case_ids and os.path.exists(path) and any(re.search(p, path) for p in patterns)})
+# Existing case entries whose inputs this branch changed are re-projected in place (a re-pinned header).
+refreshed = sorted({case['id'] for case in census['cases'] if case['kind'] != 'test-method'
+                    and any(c == case['path'] or c.startswith(case['path'] + '/') for c in changed)})
+wanted = sorted(set(wanted) | set(refreshed))
 if wanted:
     os.makedirs('.buk/census', exist_ok=True)
     with open('.buk/census/closeout-a-paths.json', 'w', encoding='utf-8') as handle:
@@ -154,6 +165,12 @@ if wanted:
     for path in wanted:
         entry = projected[path]
         assert not entry['header']['problems'], (path, entry['header']['problems'])
+        if path in case_ids:
+            existing = next(case for case in census['cases'] if case['id'] == path)
+            existing.update({'inputSha256': entry['inputSha256'], 'sourceSha256': entry['sourceSha256'],
+                             'header': entry['header']})
+            report.append('case re-projected ' + path)
+            continue
         kind = 'file' if os.path.isfile(path) else entry['kind']
         census['cases'].append({'id': path, 'kind': kind, 'path': path, 'variant': 'retained',
                                 'inputSha256': entry['inputSha256'], 'sourceSha256': entry['sourceSha256'],
@@ -201,6 +218,8 @@ for key, (cases, twins, observed, description, diagnostics) in CLOSED.items():
     for path in cases:
         if path in case_ids and path not in row['caseRefs']:
             row['caseRefs'].append(path)
+    # A case re-adjudicated as a valid case of the row is no longer its unsafe twin.
+    row['unsafeTwinRefs'] = [twin for twin in row['unsafeTwinRefs'] if twin['caseId'] not in cases]
     known = {twin['caseId'] for twin in row['unsafeTwinRefs']}
     for twin in row['unsafeTwinRefs']:
         if twin['caseId'] in twins:
