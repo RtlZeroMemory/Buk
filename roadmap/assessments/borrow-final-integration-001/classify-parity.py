@@ -1,0 +1,505 @@
+"""BORROW-FINAL-INTEGRATION-001: classify every moved perf-parity golden of the BP-R150 re-capture (ruling BP-R258).
+
+Usage (from the integration worktree root, after two dump runs of `.buk/fi8-dump.ps1`, one on the base
+worktree at landed main 6560eba58 plus the BP-R258 hook, one on this tree):
+
+    python roadmap/assessments/borrow-final-integration-001/classify-parity.py \
+        --base F:/Buk-worktrees/fi8-base/.buk/pr --final .buk/pr --out .buk/pr/classification.json
+
+Inputs: `render/` (ParityRender, BUK_PARITY_RENDER: the exact texts DenseParity t3-7, PathologyParity
+t4-11d and MirRenumbering t4-5 hash; the t4-5 rank text of a sealed body also stands for its t1-4, t3-2,
+t3-3, t1-6, t1-5, t3-fp1 and sealed-phase rows) and `cap/` (BUK_PARITY_CAPTURE of NativeOutput T1.11,
+InterfaceRequest T1.7, SourceParse T4.2, ImportFacts T2.1 and WireClosure T3.13).
+
+Every difference gets tags; each tag is class A (identity only: IDs, order, digests, cohort strings,
+identity names, decided schema metadata) or class B (semantic: verdict, diagnostic code/order/location,
+diagnostic text, admission, plan or body shape, relation facts, work counts) and an attribution. A
+difference no rule explains is UNATTRIBUTED and the script exits 1: that row goes to the coordinator
+before any golden is written. Limits are stated per tag (`note`).
+"""
+import argparse
+import base64
+import collections
+import difflib
+import json
+import os
+import re
+import struct
+import sys
+import threading
+
+# ---------------------------------------------------------------- attribution table
+ATTR = {
+    'parameter-roles': ('A', 'sealed ParameterRoles authority field added to every body (BP-R170, CLOSEOUT-TRUST 937c568b3)'),
+    'numbering': ('A', 'FunctionId/LocalId/BlockId/TypeId/FieldId renumbering, map/list order and 64-hex digests '
+                       '(AsyncAbiDigest carries ProjectionCohort relation-3: FN2, RELATIONS)'),
+    'source-map-points': ('A', 'source map gains the block-statement points of blocks without one '
+                               '(PLANNED-SITE-ORIGIN-001, WITNESS DIAG 284cea5fb); diagnostics locations are '
+                               'checked by the t3-7/t4-11d/T2.1/T3.13 rows'),
+    'collect-backed-self': ('B', 'Relations: Iterator.Collect result backed_by(result, storage, self) reaches the '
+                                 'Collect instances (CRS1, RESIDUALS b864212c5, kernel.buk:242)'),
+    'element-place': ('B', 'body: a Look pass of a fixed-array indexed element lends the element place, no copy '
+                           'temporary (BP-R248/BP-R243, PLACES 9b4bf321f, merge 58 130c8f4ca)'),
+    'pinned-file-moved': ('B', 'pinned case fail/borrow-precision/call-result-span-of-indexed-element-field moved to '
+                               'run/ (now accepted, BP-R248, PLACES 9b4bf321f): re-key the pin'),
+    'dense-producer-work': ('B', 'work count moved: the row hashes the build SemanticGeneric rejections '
+                                 '(semanticGenericRejectionsWithWork, EXPLAIN-BORROW-QUERY-001, BP-R128) where main '
+                                 'hashed borrowConflictsWithWork; producer and compiler work are not separable here'),
+    'dense-text': ('B', 'diagnostic/conflict text moved, ids and verdict unchanged (WITNESS T3.1-T3.5 030ab1d71 '
+                        'witnesses in rendering; DIAG block-statement locations 1c2ae58a5; failureText BP-R210)'),
+    'dense-wrapper': ('A', 'failure wrapper only (PackageDiagnostics with source identity, BP-R210/BP-R100)'),
+    'diag-one-per-borrow': ('B', 'diagnostic count: one report per borrow (WITNESS DIAG 1c2ae58a5)'),
+    'diag-fr04': ('B', 'SEM351 -> SEM202 (RESIDUALS FR-04 BP-R221 f8ebbd84f; corpus pin moved with it)'),
+    'llvm-identity': ('A', 'LLVM text differs only in 64-hex identity names (__buk_async_abi_<digest>: FN2 cohort)'),
+    'object-follows-llvm': ('A', 'object/executable moved with an identity-only LLVM text of the same case'),
+    'object-exe-equal': ('A', 'object moved while every executable of the case is byte-equal (linked code and data '
+                              'unchanged)'),
+    'object-sections-equal': ('A', 'COFF section bytes equal after 64-hex normalization (symbol/string table order)'),
+    'bki-cohort': ('A', '.bki payload: cohort projection-20|relation-2 -> projection-21|relation-3 and the hashes it '
+                        'feeds (FN2 RELATIONS, .bki format step f6996d853)'),
+    'bki-collect-relations': ('B', '.bki relations of Iterator.Collect and its default/conformance capsules '
+                                   '(CRS1, RESIDUALS b864212c5)'),
+    'hash-only': ('A', 'hash of selection/closure keys and capsule hashes; capsule hashes carry the cohort; '
+                       'not field-verified (no text in the capture)'),
+    'diag-text-header-stable': ('B', 'diagnostic text moved; code and primary location unchanged (corpus header '
+                                     'untouched since main); text not captured (WITNESS T3 030ab1d71 rendering)'),
+    'source-added': ('A', 'package-space tree added by a new corpus package (WITNESS 030ab1d71, JOINS b3d49440c)'),
+    'source-kernel': ('B', 'lib/Std.Kernel tree: kernel.buk Collect contract edit (CRS1, RESIDUALS b864212c5)'),
+}
+EXIT = [2]
+KNOWN_BODY = {'t1-4/run/memory-safety/for-field-forward-neighbors.buk': 'element-place'}
+KNOWN_DIAG_IDS = {
+    'fail/borrow-aliases/two-live-closures.buk': 'diag-one-per-borrow',
+    'fail/borrow-fix-g4b2b5/g4b2b5-whole-alias-union-holder.buk': 'diag-one-per-borrow',
+    'fail/memory-safety/carried-loan-look-list-element-stored.buk': 'diag-fr04',
+}
+COLLECT_LIBS_RELATIONS = {'std_Buk.Std.Kernel.bki', 'std_Buk.Std.Platform.bki'}
+
+HEX = re.compile(r'^"[0-9a-f]{64}"$')
+REF = re.compile(r'^(F|L|raw)\d+$')
+IDNUM = {'BlockId', 'TypeId', 'FieldId', 'Index', 'Start', 'Length', 'Origins', 'Id', 'InterfaceId', 'SlotId',
+         'MirSuspendPoint', 'MirRegisterCleanup', 'MirRunCleanups', 'Cancellations', 'InvokeCancellation'}
+
+
+# ---------------------------------------------------------------- rank text (MirRenumbering.render)
+class Node:
+    __slots__ = ('type', 'kids')
+
+    def __init__(self, type_):
+        self.type = type_
+        self.kids = []
+
+
+def parse(text):
+    i, n, stack, root = 0, len(text), [], None
+
+    def attach(value):
+        nonlocal root
+        if not stack:
+            root = value
+        else:
+            stack[-1][0].kids.append((stack[-1][1], value))
+
+    while i < n:
+        if stack:
+            if text[i] == ')':
+                stack.pop()
+                i += 1
+                if stack:
+                    if text[i] != ';':
+                        raise ValueError(f'expected ; at {i}')
+                    i += 1
+                continue
+            eq = text.index('=', i)
+            stack[-1] = (stack[-1][0], text[i:eq])
+            i = eq + 1
+        if text[i] == '"':
+            j = text.index('"', i + 1)
+            while j + 1 < n and text[j + 1] not in ';)':
+                j = text.index('"', j + 1)
+            value, i = text[i:j + 1], j + 1
+        else:
+            k = i
+            while k < n and text[k] not in '();':
+                k += 1
+            if k < n and text[k] == '(':
+                node = Node(text[i:k])
+                attach(node)
+                stack.append((node, None))
+                i = k + 1
+                continue
+            value, i = text[i:k], k
+        attach(value)
+        if stack:
+            if text[i] != ';':
+                raise ValueError(f'expected ; after leaf at {i}')
+            i += 1
+    return root
+
+
+def serialize(v):
+    if isinstance(v, Node):
+        return v.type + '(' + ''.join(f'{k}={serialize(x)};' for k, x in v.kids) + ')'
+    return v
+
+
+def norm(v, name='', top=False):
+    if isinstance(v, Node):
+        kids = tuple((k, norm(c, k if k else name)) for k, c in v.kids)
+        if v.type.startswith(('FSharpMap', 'FSharpSet')) or (top and v.type.startswith('FSharpList')):
+            kids = tuple(sorted(kids, key=repr))
+        return (v.type, kids)
+    if REF.match(v):
+        return REF.match(v).group(1)
+    if HEX.match(v):
+        return '"hex"'
+    if v.isdigit() and name in IDNUM:
+        return '#'
+    return v
+
+
+def top_fields(root):
+    out = {}
+    for label, (_, part) in zip(('authority', 'body'), root.kids):
+        for k, c in part.kids:
+            out[f'{label}.{k}'] = c
+    return out
+
+
+def point_key(c):
+    """A source point or source block row without FunctionIds and source offsets (block, index, length kept)."""
+    text = serialize(c)
+    text = re.sub(r'F\d+', 'F', text)
+    return re.sub(r'Start=\d+;', 'Start=#;', text)
+
+
+def points_added_only(a, b):
+    """Base rows are a sub-multiset of the final rows, and every added source point is at index 0."""
+    ca = collections.Counter(point_key(c) for _, c in a.kids)
+    cb = collections.Counter(point_key(c) for _, c in b.kids)
+    if ca - cb:
+        return False
+    return all('Index=0;' in key for key in (cb - ca) if key.startswith('MirSourcePoint('))
+
+
+def function_tags(fa, fb):
+    """Tags for a differing body.Functions: Relations BackedBy additions only, or None."""
+    ma = collections.Counter(repr(norm(c)) for _, c in fa.kids)
+    mb = collections.Counter(repr(norm(c)) for _, c in fb.kids)
+    gone, new = ma - mb, mb - ma
+    if sum(gone.values()) != sum(new.values()):
+        return None
+
+    def strip(r):
+        return re.sub(r"\('Relations', \('RelationDescriptor', \(.*?\)\)\), \('AccessSummary'", "R", r)
+
+    if collections.Counter(strip(x) for x in gone.elements()) != collections.Counter(strip(x) for x in new.elements()):
+        return None
+    for x in new.elements():
+        if 'BackedBy' not in x:
+            return None
+    return 'collect-backed-self'
+
+
+def load_dir(d):
+    out = {}
+    if os.path.isdir(d):
+        for f in os.listdir(d):
+            j = json.load(open(os.path.join(d, f), encoding='utf-8'))
+            out[j['key']] = j
+    return out
+
+
+def classify_mir(base, final):
+    b, f = load_dir(os.path.join(base, 'render', 't4-5')), load_dir(os.path.join(final, 'render', 't4-5'))
+    rows = {}
+    for k in sorted(set(b) | set(f)):
+        tags = set()
+        if k not in b or k not in f or f[k]['hash'] == 'missing' or b[k]['hash'] == 'missing':
+            tags.add('pinned-file-moved' if 'call-result-span-of-indexed-element-field' in k else 'UNATTRIBUTED:key')
+        elif k.startswith('t3-7/'):
+            tags.add('see-dense')
+        elif b[k]['text'] != f[k]['text']:
+            xa, xb = top_fields(parse(b[k]['text'])), top_fields(parse(f[k]['text']))
+            for name in sorted(set(xa) | set(xb)):
+                if name not in xa:
+                    tags.add('parameter-roles' if name == 'authority.ParameterRoles' else f'UNATTRIBUTED:added {name}')
+                    continue
+                if name not in xb:
+                    tags.add(f'UNATTRIBUTED:removed {name}')
+                    continue
+                if serialize(xa[name]) == serialize(xb[name]):
+                    continue
+                if norm(xa[name], top=True) == norm(xb[name], top=True):
+                    tags.add('numbering')
+                elif name.endswith(('.SourcePoints', '.SourceBlocks')):
+                    tags.add('source-map-points' if points_added_only(xa[name], xb[name]) else f'UNATTRIBUTED:{name}')
+                elif name == 'body.SourceMapProof':
+                    tags.add('source-map-points')  # the proof restates SourcePoints/SourceBlocks (checked above)
+                elif name == 'body.Functions':
+                    tag = KNOWN_BODY.get(k) or function_tags(xa[name], xb[name])
+                    tags.add(tag or 'UNATTRIBUTED:body.Functions')
+                else:
+                    tags.add(f'UNATTRIBUTED:{name}')
+        rows[k] = sorted(tags)
+    return rows
+
+
+# ---------------------------------------------------------------- dense / pathology texts
+def dnorm(t):
+    t = re.sub(r'^PackageDiagnostics \[\(SourceFileId \d+,\s*ContentHash "[0-9a-f]+"\)'
+               r'(;\s*\(SourceFileId \d+,\s*ContentHash "[0-9a-f]+"\))*\]\s*', '', t, flags=re.S)
+    return re.sub(r'\s+', ' ', re.sub(r'^UserDiagnostics\s*', '', t)).strip()
+
+
+def dparts(text):
+    adm, _, rest = text.partition('\n--\n')
+    m = re.search(r'\nwork=(\d+)$', rest)
+    return dnorm(adm), dnorm(rest[:m.start()] if m else rest), (int(m.group(1)) if m else None)
+
+
+def ids(t):
+    return re.findall(r'Id = "([A-Z]+\d+)"', t)
+
+
+def classify_dense(base, final, group):
+    b, f = load_dir(os.path.join(base, 'render', group)), load_dir(os.path.join(final, 'render', group))
+    rows = {}
+    for k in sorted(set(b) | set(f)):
+        if k not in f or f[k]['hash'] == 'missing':
+            rows[k] = ['pinned-file-moved' if 'call-result-span-of-indexed-element-field' in k else 'UNATTRIBUTED:key']
+            continue
+        if k not in b:
+            rows[k] = ['UNATTRIBUTED:key']
+            continue
+        if b[k]['text'] == f[k]['text']:
+            rows[k] = []
+            continue
+        pa, pb = dparts(b[k]['text']), dparts(f[k]['text'])
+        tags = set()
+        if pa[0].startswith('ok') != pb[0].startswith('ok'):
+            tags.add('UNATTRIBUTED:verdict')
+        for x, y in ((pa[0], pb[0]), (pa[1], pb[1])):
+            if x != y:
+                tags.add(KNOWN_DIAG_IDS.get(k, 'UNATTRIBUTED:diagnostic ids') if ids(x) != ids(y) else 'dense-text')
+        if pa[2] != pb[2]:
+            tags.add('dense-producer-work')
+        rows[k] = sorted(tags) or ['dense-wrapper']
+    return rows
+
+
+# ---------------------------------------------------------------- captures
+def bki_entries(data):
+    n, i, out = struct.unpack_from('<i', data, 8)[0], 12, {}
+    for _ in range(n):
+        ln = struct.unpack_from('<H', data, i)[0]
+        name = data[i + 2:i + 2 + ln].decode()
+        i += 2 + ln
+        off, size = struct.unpack_from('<q', data, i)[0], struct.unpack_from('<i', data, i + 8)[0]
+        i += 12 + 64
+        out[name] = data[off:off + size]
+    return out
+
+
+B64 = re.compile(r'^[A-Za-z0-9+/]{4,}=*$')
+HX64 = re.compile(r'[0-9a-f]{64}')
+COHORT = re.compile(r'projection-2[01]\|generic-ir-9\|relation-[23]')
+
+
+def unfold(t, depth=0):
+    if depth < 4 and len(t) % 4 == 0 and B64.match(t):
+        try:
+            s = base64.b64decode(t).decode('utf-8')
+            if all(c.isprintable() or c in '\n\t' for c in s):
+                return '{' + unfold_all(s, depth + 1) + '}'
+        except Exception:
+            pass
+    return t
+
+
+def unfold_all(t, depth=0):
+    for sep in '\n\t|,:':
+        if sep in t:
+            return sep.join(unfold_all(x, depth) for x in t.split(sep))
+    return unfold(t, depth)
+
+
+def bki_rows(data):
+    out = collections.Counter()
+    for name, d in bki_entries(data).items():
+        sec = re.sub(r'/[0-9a-f]{64}$', '/#', name)
+        for line in d.decode('utf-8').split('\n'):
+            if line and not (sec == 'manifest' and line.startswith(('signature\t', 'authority\t'))):
+                out[(sec, COHORT.sub('COHORT', HX64.sub('H', unfold_all(line))))] += 1
+    return out
+
+
+def classify_bki(path_a, path_b, name):
+    ra, rb = bki_rows(open(path_a, 'rb').read()), bki_rows(open(path_b, 'rb').read())
+    rem, add = ra - rb, rb - ra
+    if not rem and not add:
+        return ['bki-cohort']
+    secs = {s for s, _ in rem} | {s for s, _ in add}
+    if name in COLLECT_LIBS_RELATIONS and all('Iterator' in l or 'Collect' in l or s in ('relations/#', 'manifest')
+                                              for s, l in list(rem) + list(add)):
+        return ['bki-cohort', 'bki-collect-relations']
+    return ['bki-cohort', 'UNATTRIBUTED:bki ' + ','.join(sorted(secs)) + ' ' +
+            '; '.join(l[:160] for _, l in list(add)[:2])]
+
+
+def coff_sections(data):
+    nsec, ptr_sym = struct.unpack_from('<H', data, 2)[0], struct.unpack_from('<I', data, 8)[0]
+    opt = struct.unpack_from('<H', data, 16)[0]
+    out = []
+    for s in range(nsec):
+        h = 20 + opt + 40 * s
+        name = data[h:h + 8].rstrip(b'\0')
+        size, ptr = struct.unpack_from('<II', data, h + 16)
+        nrel = struct.unpack_from('<H', data, h + 32)[0]
+        out.append((name, HX64.sub('H', data[ptr:ptr + size].decode('latin-1')) if ptr else '', nrel))
+    return out
+
+
+def classify_captures(base, final):
+    res = {}
+    cb, cf = os.path.join(base, 'cap'), os.path.join(final, 'cap')
+    # LLVM texts (NativeOutput T1.11)
+    llvm = {}
+    for f in sorted(os.listdir(os.path.join(cb, 'native'))):
+        if f.endswith('.ll'):
+            a = open(os.path.join(cb, 'native', f), encoding='utf-8').read()
+            b = open(os.path.join(cf, 'native', f), encoding='utf-8').read()
+            same = a == b
+            hexonly = HX64.sub('H', a) == HX64.sub('H', b)
+            llvm[f] = [] if same else (['llvm-identity'] if hexonly else ['UNATTRIBUTED:llvm'])
+    res['T1.11 llvm'] = llvm
+    # Std/probe file copies (InterfaceRequest T1.7)
+    files = {}
+    fb, ff = os.path.join(cb, 'iface', 'files'), os.path.join(cf, 'iface', 'files')
+    for f in sorted(os.listdir(fb)):
+        a, b = open(os.path.join(fb, f), 'rb').read(), open(os.path.join(ff, f), 'rb').read()
+        if a == b:
+            files[f] = []
+        elif f.endswith('.bki'):
+            files[f] = classify_bki(os.path.join(fb, f), os.path.join(ff, f), f)
+        elif f.endswith('.obj'):
+            files[f] = ['object-sections-equal'] if coff_sections(a) == coff_sections(b) else ['UNATTRIBUTED:obj']
+        else:
+            files[f] = ['UNATTRIBUTED:file']
+    res['T1.7 files'] = files
+    std_obj = {}
+    for f, t in files.items():
+        if f.endswith('.obj'):
+            import hashlib
+            std_obj[hashlib.sha256(open(os.path.join(ff, f), 'rb').read()).hexdigest()] = t
+    bki_by_lib = {f[4:-4]: t for f, t in files.items() if f.startswith('std_') and f.endswith('.bki')}
+    # hash rows (NativeOutput, ImportFacts, WireClosure)
+    for c, label in (('native', 'T1.11'), ('import', 'T2.1'), ('wire', 'T3.13')):
+        rows = {}
+        for f in sorted(os.listdir(os.path.join(cb, c))):
+            if not f.endswith('.json') or f.endswith('.t4-6.json'):
+                continue
+            a = json.load(open(os.path.join(cb, c, f)))
+            b = json.load(open(os.path.join(cf, c, f)))
+            case_exe_equal = all(a[k] == b.get(k) for k in a if k.endswith('.exe'))
+            has_exe = any(k.endswith('.exe') for k in a)
+            stem = f[:-len('.json')]
+            ll_tags = set(t for n, t2 in llvm.items() if n.startswith(stem + '.') for t in t2)
+            for k in sorted(set(a) | set(b)):
+                if a.get(k) == b.get(k):
+                    rows[k] = []
+                    continue
+                kind = k.rsplit('/', 1)[-1]
+                if k not in a or k not in b:
+                    rows[k] = ['UNATTRIBUTED:key']
+                elif kind.endswith('.bki#payload'):
+                    lib = kind[:-len('.bki#payload')]
+                    rows[k] = bki_by_lib.get(lib, ['UNATTRIBUTED:bki payload without copy'])
+                elif kind.endswith(('.obj', '.exe')):
+                    if b[k] in std_obj:
+                        rows[k] = std_obj[b[k]]
+                    elif ll_tags and all(t == 'llvm-identity' for t in ll_tags):
+                        rows[k] = ['object-follows-llvm']
+                    elif has_exe and case_exe_equal and kind.endswith('.obj'):
+                        rows[k] = ['object-exe-equal']
+                    else:
+                        rows[k] = ['UNATTRIBUTED:object without exe or LLVM evidence']
+                elif kind.endswith('.ll'):
+                    rows[k] = llvm.get(stem + '.' + kind, ['UNATTRIBUTED:llvm'])
+                elif kind in ('selection', 'closure'):
+                    rows[k] = ['hash-only']
+                elif kind == 'diagnostics':
+                    rows[k] = ['diag-text-header-stable']
+                else:
+                    rows[k] = [f'UNATTRIBUTED:{kind}']
+        res[f'{label} rows'] = rows
+    # SourceParse T4.2
+    a = json.load(open(os.path.join(cb, 'parse', 't4-2.json')))
+    b = json.load(open(os.path.join(cf, 'parse', 't4-2.json')))
+    parse_rows = {}
+    for k in sorted(set(a) | set(b)):
+        if a.get(k) == b.get(k):
+            continue
+        if k not in a:
+            parse_rows[k] = ['source-added']
+        elif k == 'lib/Std.Kernel':
+            parse_rows[k] = ['source-kernel']
+        else:
+            parse_rows[k] = ['UNATTRIBUTED:tree']
+    res['T4.2 trees'] = parse_rows
+    return res
+
+
+# ---------------------------------------------------------------- report
+CLASS_OF_GROUP = {'t1-4': 'PrimitiveParity t1-4', 't3-2': 'DeferPlanParity t3-2', 't3-3': 'ReclaimPlanParity t3-3',
+                  't1-6': 'SpecializationResidual t1-6', 't1-5': 'MaterializationParity t1-5',
+                  'sealed-phase': 'SealedShape sealed-phase'}
+
+
+def summarize(name, rows):
+    moved = {k: t for k, t in rows.items() if t}
+    counts = collections.Counter(t for tags in moved.values() for t in tags)
+    classes = collections.Counter()
+    for tags in moved.values():
+        cls = {ATTR.get(t, ('?', ''))[0] for t in tags if t != 'see-dense'}
+        classes['B' if 'B' in cls else ('?' if '?' in cls else 'A')] += 1
+    return {'rows': len(rows), 'moved': len(moved), 'rowClass': dict(classes), 'tags': dict(counts),
+            'semantic': {k: t for k, t in moved.items() if any(ATTR.get(x, ('?',))[0] != 'A' and x != 'see-dense'
+                                                                for x in t)}}
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--base', required=True)
+    ap.add_argument('--final', required=True)
+    ap.add_argument('--out', required=True)
+    args = ap.parse_args()
+    mir = classify_mir(args.base, args.final)
+    report = {}
+    for g, label in CLASS_OF_GROUP.items():
+        report[label] = summarize(label, {k: t for k, t in mir.items() if k.startswith(g + '/')})
+    report['MirRenumbering t4-5 (all rows)'] = summarize('t4-5', mir)
+    for g in ('t3-7', 't4-11d'):
+        report[f'Dense/Pathology {g}'] = summarize(g, classify_dense(args.base, args.final, g))
+    for label, rows in classify_captures(args.base, args.final).items():
+        report[label] = summarize(label, rows)
+    json.dump({'attribution': ATTR, 'classes': report}, open(args.out, 'w', encoding='utf-8'), indent=1)
+    unattributed = 0
+    for label, s in report.items():
+        print(f"{label}: rows {s['rows']}, moved {s['moved']}, by class {s['rowClass']}")
+        for t, n in sorted(s['tags'].items(), key=lambda x: -x[1]):
+            cls = ATTR.get(t, ('?', 'UNATTRIBUTED'))[0] if not t.startswith('UNATTRIBUTED') else '?'
+            print(f'    {n:4} [{cls}] {t}')
+            if cls == '?' and t != 'see-dense':
+                unattributed += n
+    print(f'UNATTRIBUTED tags: {unattributed}')
+    EXIT[0] = 1 if unattributed else 0
+
+
+if __name__ == '__main__':
+    sys.setrecursionlimit(200000)
+    threading.stack_size(256 * 1024 * 1024 - 4096)
+    worker = threading.Thread(target=main)
+    worker.start()
+    worker.join()
+    sys.exit(EXIT[0])
