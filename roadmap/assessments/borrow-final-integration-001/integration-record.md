@@ -816,6 +816,26 @@ diagnostic-only move: the program stays rejected. It is reported to RESIDUALS.
   33 ImportFacts T2.1 and 27 WireClosure T3.13 goldens. All are the BP-R150 capture list. The BP-R258 render hook
   (`e92c1fa8a`, `tests/Buk.Tests/ParityRender.fs`, off unless `BUK_PARITY_RENDER` is set) and `classify-parity.py`
   (`014e4ad48`) classify every moved golden field by field against the base `6560eba58` render before any capture.
+- **BP-R259 attribution** (`classify-parity.py`, render-at-merge in the scratch tree `F:/Buk-worktrees/fi9-r`, never
+  committed from): (a) the dense work counts are the BP-R128 producer plus the BP-R109 charge, and the two rows that go
+  to 0 (`contract-generic-retention`, `wc07-nongeneric-control`) reject at P6 `verifyRefinement` (MIR062) before the
+  work-ticking verification, codes unchanged (`KNOWN_WORK_ZERO`); (b) 109 imported-template SourcePoints rows are
+  absent at `e09f8c042` and present at the DIAG merge `22169c0cc` (A); (c) 16 rows are a one-to-one CleanupId
+  renumbering in one generated Std function, bisected to the RELATIONS merge `ab54437ab` (A, BP-R259c amended); the
+  13 cases pass natively (`.buk/test-results/e1e28d600aee4e5e9c03ebeb927410a5/`) and in an oracle build
+  (`ab8f16f88cf64d2ca84adb3292284fed/`); (d) the element-place row's points are absent at `6d7992173` and present at
+  the PLACES merge `130c8f4ca` (B); (e) RwLock[T].Create gains the BP-R236g BackedBy facts (B; Mutex[T].Create
+  publishes none, its native storage carries no own facts); (f) the render hook covers the T2.1 selection and T3.13
+  closure texts (`94fb3fc20`): identity modulo hashes except one closure failure text gaining `Diagnostic.Fixes`
+  (WITNESS T3.4, B). The classifier exits 0 on 107b48b8d's dump. ReclaimPlanParity 168 rows: all A.
+- **MERGE 66** FINAL-ICE `14f1ec260` (BP-R257e, BP-R257g, census rows, stubs BINDER-PARALLEL-REPLAY-001 and
+  CLOSURE-ENV-CONSTRAINTS-001) at `32e60f262`: roadmap and slices README take both sides; census identity merge
+  (`census-merge.py --apply`); BORROW-CLOSEOUT-002 C6 gains the generic-use SEM164 row and C2 the rev-final-ice P3-1
+  lines. Census re-pin `107b48b8d` (DenseParityTests.fs, moved by the render hook). **rep28** (rep26 set plus
+  `ownership-ice/` and the `closeout-b` matrix), both modes: 5830/5864 (Production
+  `.buk/test-results/ddb0398970ef4d828a8ca61b5473c97b/`, shadow-assert `4424df2af4da48abaf5dce58bd8c4eb0/`), identical
+  sets: DenseParity and the 33 ImportFacts T2.1 goldens (BP-R150). Matrix bp-r245, fr04 and closeout-b in both library
+  modes, the probes, and Weave, bsum and Rift grants pass.
 
 ### Pre-freeze records (FINAL-INT-7)
 

@@ -40,12 +40,17 @@ ATTR = {
                                'absent at e09f8c042 and present at the DIAG merge 22169c0cc (render-at-merge, '
                                'BP-R259b): the match subject located at its expression (DIAG-INLINE-ORIGIN-001 item 4, '
                                '5a00448ef) and operand temporaries at their own expression (BP-R108, WITNESS 030ab1d71)'),
-    'cleanup-relabel': ('B', 'a generated Std function (runtime scope Finish / completer Await of a type application) '
-                             'renames its one CleanupId (4->3, 1->2) one-to-one, body and CleanupAuthority otherwise '
-                             'equal, suspend and register counts unchanged: absent at e34522f9f, present at the '
-                             'RELATIONS merge ab54437ab (9f8b73189, FN2 PriorBackedBy, T4.1; render-at-merge bisect '
-                             'BP-R259c); the 13 cases run 42/41 natively and in an oracle build, headers unchanged since '
+    'cleanup-relabel': ('A', 'identity (BP-R259c as amended): a generated Std function (runtime scope Finish / '
+                             'completer Await of a type application) renumbers its one CleanupId one-to-one (4->3, '
+                             '1->2); cleanup_relabel checks body.Functions equal per StableKey up to that bijection and '
+                             'CleanupAuthority equal modulo CleanupIds; suspend and register counts unchanged. '
+                             'Render-at-merge bisect: absent at e34522f9f, present at the RELATIONS merge ab54437ab '
+                             '(9f8b73189); the 13 cases run 13/13 native and in an oracle build, headers unchanged since '
                              'main'),
+    'places-merge-points': ('B', 'source points/blocks of the element-place body (for-field-forward-neighbors '
+                                 'Indexed: blocks 5 and 9 lose the copy temporary instructions): absent at '
+                                 '6d7992173, present at the PLACES merge 130c8f4ca (9b4bf321f, BP-R248/BP-R243; '
+                                 'render-at-merge BP-R259d); follows the element-place body move'),
     'closure-failure-fixes': ('B', 'T3.13 closure failure text gains the Diagnostic.Fixes field (WITNESS T3.4 '
                                    '54fcf9e63, BP-R99); nothing else moved'),
     'collect-backed-self': ('B', 'Relations: Iterator.Collect result backed_by(result, storage, self) reaches the '
