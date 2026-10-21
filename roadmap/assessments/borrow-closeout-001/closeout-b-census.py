@@ -36,6 +36,8 @@ C = 'roadmap/assessments/borrow-core-001/probes/'
 WRAPPERS = ['opt-inline', 'opt-call', 'result-inline', 'user-enum-inline', 'struct-inline', 'tuple-call']
 # BP-R227 direct open fields beside an allocation (corpus pairs open-element-<shape>-*).
 DIRECT = ['pair-field', 'tuple-box', 'enum-both']
+# BP-R236f pattern-bound routes: a field of a Take Holder[T] parameter and the payload of a Take Option[T].
+DIRECT += [shape + '-' + route + '-destructure' for route in ['field', 'option'] for shape in ['pair', 'tuple', 'enum']]
 
 # id -> (cases, unsafe twins, observed outcome)
 CLOSED = {
@@ -69,7 +71,12 @@ CLOSED = {
         'result without facts of its own already was (Wrap). Pair[I.Item] { Item; Buf: List[u8] }, (I.Item, '
         'List[u8]) and a union case carrying both were accepted wrong code (pre-existing on main 6560eba58: native '
         '42, oracle build 125) and are the located SEM351 in Production; their storage twins run 42 natively and in '
-        'an oracle build; the source-free pair tests/borrow-matrix/closeout-b/sf-open-element-pair-* passes.'),
+        'an oracle build; the source-free pair tests/borrow-matrix/closeout-b/sf-open-element-pair-* passes. '
+        'BP-R236 (parts 1 and 2) replaced the trigger by a provenance check, and BP-R236f names a pattern-bound '
+        'local by the scrutinee place path: a field of a Take Holder[T] parameter or the payload of a Take Option[T] '
+        'moved into Pair, a tuple or a union case beside a List[u8] was accepted wrong code (also on main 6560eba58: '
+        'native 42, oracle build 125; the store recovery omitted the open part) and is the located SEM351 in '
+        'Production and shadow-assert; the storage twins run 42 natively and in an oracle build.'),
     'internal/p17-map-collect-captured-claim-shadow-instantiated': (
         [R + 'map-collect-captured-claim.buk', R + 'stored-only-backing-callable-result.buk'],
         [F + 'map-collect-scratch-claim-escape.buk', F + 'stored-only-backing-scratch-resource.buk',
@@ -255,7 +262,9 @@ base_commit = subprocess.run(['git', 'rev-parse', base], capture_output=True, te
 base_tree = subprocess.run(['git', 'rev-parse', base + '^{tree}'], capture_output=True, text=True, check=True).stdout.strip()
 for key, (kind, cases, twins, owner, verdict, description, reason) in NEW.items():
     if key in rows:
-        rows[key]['mechanism'].update({'verdict': verdict, 'reason': 'Dated 2026-10-21 (BP-R226). ' + reason})
+        # A row another member's record superseded (its executed fix) keeps that record.
+        if (rows[key]['mechanism'].get('reason') or '').startswith('Dated 2026-10-21 (BP-R226).'):
+            rows[key]['mechanism'].update({'verdict': verdict, 'reason': 'Dated 2026-10-21 (BP-R226). ' + reason})
         continue
     row = {'id': key, 'sourceKey': key,
            'sourceRecord': {'sourceKey': key, 'sourcePath': EVIDENCE, 'historicalDescription': description,
