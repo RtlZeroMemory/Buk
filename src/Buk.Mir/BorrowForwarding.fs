@@ -956,7 +956,9 @@ module internal BorrowForwarding =
     // CRS1: a Change parameter a retention into `target` names keeps there only its
     // allocation backing (an allocation-backed owner retained or moved out of it), which
     // the caller then carries in the target's container. Its storage, views and captures
-    // stay escapes: the view, capture and callable rules never read this admission.
+    // stay escapes: the view and capture rules never read this admission, and the callable
+    // rule reads it only for a stored value that can hold no view and no callable
+    // (incomingDependencies' storesOnlyBacking).
     let private retainedBacking (check: RetentionCheck) target (source: Place) =
         let typeDefinitions = check.Context.Origins.Boundary.Calls.Definitions
 
@@ -1457,7 +1459,14 @@ module internal BorrowForwarding =
     // parameter holds inside an aggregate or through a nested token: the caller keeps only a
     // top-level token's own referent backing.
     // The result: each offending parameter, and whether the stored value is its callable.
-    let private incomingDependencies (check: RetentionCheck) target throughToken (destination: Place) pointId value =
+    let private incomingDependencies
+        (check: RetentionCheck)
+        target
+        throughToken
+        (destination: Place)
+        pointId
+        (value: MirValue)
+        =
         let context = check.Context
         let recovery = context.Recovery
         let function' = recovery.Function
@@ -1503,6 +1512,15 @@ module internal BorrowForwarding =
         let graph = graphFor recovery.Boundary recovery.Graphs function'
 
         let inputRead = inputRead context pointId
+
+        // A stored value that can hold neither a view nor a callable keeps, of a callable
+        // it was computed through (a call's result is backed by the callee callable's
+        // environment), only that environment's allocation backing: no capture and no loan
+        // of it can be stored there. A Change input's retention covers that backing (CRS1);
+        // storing the callable itself, or a view, stays the capture and view rules' escape.
+        let storesOnlyBacking =
+            not (canCarryView recovery value.Type)
+            && not (recovery.CallableTypes.Contains value.Type)
 
         // Another token input a leaf was read through: a top-level token's referent backing
         // the caller retains (ruling BP-R75); only its callable escapes. A token held inside
@@ -1566,7 +1584,11 @@ module internal BorrowForwarding =
                         not (ownStoreRoot context holders target destination source)
                         && (tokenCallable || not (capturedTogether source))
                         && not (retainedSource check target source)
-                        && not (not callable && not tokenReferent && retainedBacking check target source)
+                        && not (
+                            (not callable || storesOnlyBacking)
+                            && not tokenReferent
+                            && retainedBacking check target source
+                        )
                     then
                         parameter
                         |> Option.filter (fun _ -> not tokenReferent || tokenCallable || uncoveredSource source)

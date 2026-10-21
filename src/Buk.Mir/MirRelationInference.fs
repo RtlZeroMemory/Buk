@@ -1107,6 +1107,7 @@ module internal MirRelationInference =
                     recovery.TypeParameters
                     recovery.Boundary.TypeApplications
                     typeDefinitions
+                    fixedArrays
                     function'.ResultType)
 
         let openSource typeId =
@@ -1479,6 +1480,16 @@ module internal MirRelationInference =
             else
                 { target with
                     Path = target.Path @ [ name ] }
+
+        // A projection that names a field or a case payload, not an element.
+        let structuralProjection projection =
+            match projection with
+            | FieldProjection _
+            | CaseFieldProjection _ -> true
+            | IndexProjection _
+            | RangeProjection _
+            | AffineIndexProjection _
+            | AffineRangeProjection _ -> false
 
         let projectionNames projections =
             projections
@@ -2514,7 +2525,17 @@ module internal MirRelationInference =
                                         // Interpret that typed value once: expanding the
                                         // whole aggregate first would append its field
                                         // again and retain the aggregate's authority.
-                                        BorrowPlaces.projectedValue typeDefinitions fixedArrays origin selection
+                                        // An element (an index or range selection) cannot
+                                        // be rebuilt as a value; it lives in its container's
+                                        // storage, a public path that stops at its owner
+                                        // (publicPath), so the container's entry is read
+                                        // instead: an upper bound, as a coarse transfer reads
+                                        // its whole argument (recoverCoarseTransfer).
+                                        BorrowPlaces.projectedValue
+                                            typeDefinitions
+                                            fixedArrays
+                                            origin
+                                            (selection |> List.takeWhile structuralProjection)
                                         |> Option.bind (entry resultRoot),
                                         []
                                     | BorrowModel.DefinedAt point -> read (Some point) resultRoot origin, selection
