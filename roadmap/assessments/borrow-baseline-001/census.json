@@ -32350,6 +32350,608 @@
       "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r256-nested-call-arg-escape\"",
       "route": "source",
       "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-closeout/open-element-enum-field-destructure-scratch-escape.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-closeout/open-element-enum-field-destructure-scratch-escape.buk",
+      "variant": "retained",
+      "inputSha256": "6123d1f5b16878e7225ad8992580712dcceca63a86583c662c0310f2b9f72849",
+      "sourceSha256": "43bd12e2a688c25c255009aafba9c09f5ea185bd2490357254c687bf3ffeb8e2",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path tests/corpus/fail/borrow-closeout/open-element-enum-field-destructure-scratch-escape.buk -Output .buk/borrow-baseline-001/replay",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-closeout/open-element-enum-option-destructure-scratch-escape.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-closeout/open-element-enum-option-destructure-scratch-escape.buk",
+      "variant": "retained",
+      "inputSha256": "1a07734118a34a22b3ff45bda96b91c9e724e8da0c9d32c5c899aadd41e8c19c",
+      "sourceSha256": "58eccf4fcaf77cb12bb5dd45834c3c4e51c9a7c0435b0dbc3adf4e1046b15685",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path tests/corpus/fail/borrow-closeout/open-element-enum-option-destructure-scratch-escape.buk -Output .buk/borrow-baseline-001/replay",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-closeout/open-element-pair-field-destructure-scratch-escape.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-closeout/open-element-pair-field-destructure-scratch-escape.buk",
+      "variant": "retained",
+      "inputSha256": "e7a9ae1db3eac1316ce0d46e553846fa618a80f95d72522a9c44c07ae7a8e56d",
+      "sourceSha256": "ff351ad366f0792ebcff279817d87b773b5fd394201cdf384cd91e927d02eef4",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path tests/corpus/fail/borrow-closeout/open-element-pair-field-destructure-scratch-escape.buk -Output .buk/borrow-baseline-001/replay",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-closeout/open-element-pair-option-destructure-scratch-escape.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-closeout/open-element-pair-option-destructure-scratch-escape.buk",
+      "variant": "retained",
+      "inputSha256": "856948eaae950d5781ae6892e8167ecbcdf54809becbcc1e4ee3e8934463bab8",
+      "sourceSha256": "ca1c4ef8522687ba538c638739729b2cbe6b8c1d5480deb50c0f25f490cc4585",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path tests/corpus/fail/borrow-closeout/open-element-pair-option-destructure-scratch-escape.buk -Output .buk/borrow-baseline-001/replay",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-closeout/open-element-tuple-field-destructure-scratch-escape.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-closeout/open-element-tuple-field-destructure-scratch-escape.buk",
+      "variant": "retained",
+      "inputSha256": "72fc7ebd85145f251aa5c727d1465dbe57763a57756731b8a02edda21324bad5",
+      "sourceSha256": "34803a5dcf8d95e3b3ad18c466ffc0d08869ba6291ada00c86ca7b58a1c443df",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path tests/corpus/fail/borrow-closeout/open-element-tuple-field-destructure-scratch-escape.buk -Output .buk/borrow-baseline-001/replay",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-closeout/open-element-tuple-option-destructure-scratch-escape.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-closeout/open-element-tuple-option-destructure-scratch-escape.buk",
+      "variant": "retained",
+      "inputSha256": "f820963c5b44654f87e8abb4fa0ebc1c316192787f4292c05a141e4f24831b45",
+      "sourceSha256": "a5b9c978e9445d9e1ed9210e1e0620283bcdcd32bf244b6868bb04bdb23a30ef",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path tests/corpus/fail/borrow-closeout/open-element-tuple-option-destructure-scratch-escape.buk -Output .buk/borrow-baseline-001/replay",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-closeout/open-element-enum-field-destructure-storage.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-closeout/open-element-enum-field-destructure-storage.buk",
+      "variant": "retained",
+      "inputSha256": "a6c4053421f862686b9fe96f65fb27a2039664200492df39916c40aab74b3ea3",
+      "sourceSha256": "30ce900bc0204cf9dc3da735f6b02b24d7a752e025f2673bd3b3186f51c1c986",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path tests/corpus/run/borrow-closeout/open-element-enum-field-destructure-storage.buk -Output .buk/borrow-baseline-001/replay",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-closeout/open-element-enum-option-destructure-storage.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-closeout/open-element-enum-option-destructure-storage.buk",
+      "variant": "retained",
+      "inputSha256": "9259d10eeb1fea9355b5116d6442ebb2a7b2c0fca53490dbf9892f535a01214c",
+      "sourceSha256": "6fe4c6e5777dcd929cf547cf6dc5b8f8909b4f776e7db532a4f016919cfe9767",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path tests/corpus/run/borrow-closeout/open-element-enum-option-destructure-storage.buk -Output .buk/borrow-baseline-001/replay",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-closeout/open-element-pair-field-destructure-storage.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-closeout/open-element-pair-field-destructure-storage.buk",
+      "variant": "retained",
+      "inputSha256": "e6dde015cc72f3bfe64793e67b117c4d73f5ecb065269541174c43ae3e98c588",
+      "sourceSha256": "aa1a14c0b0a4807773a172447b02a7c92a9189ce56cb32fb8454b7b634f9dca4",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path tests/corpus/run/borrow-closeout/open-element-pair-field-destructure-storage.buk -Output .buk/borrow-baseline-001/replay",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-closeout/open-element-pair-option-destructure-storage.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-closeout/open-element-pair-option-destructure-storage.buk",
+      "variant": "retained",
+      "inputSha256": "2a484feb098db4fda6e0088c7b360188a6b87077f851c8f05a9f5111048eb308",
+      "sourceSha256": "d693e24b745014059ea7a4228c780d75d5b642040451d5da5a6dc9ff5546366f",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path tests/corpus/run/borrow-closeout/open-element-pair-option-destructure-storage.buk -Output .buk/borrow-baseline-001/replay",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-closeout/open-element-tuple-field-destructure-storage.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-closeout/open-element-tuple-field-destructure-storage.buk",
+      "variant": "retained",
+      "inputSha256": "3a0da2ca97bdb2ff56ba5ddcec7f763dd167bbcf40431879325f490ef5dc4bab",
+      "sourceSha256": "8753ff5d05cb13382cc8915948826a37675ffc73f40aa75b864edb5b7672881a",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path tests/corpus/run/borrow-closeout/open-element-tuple-field-destructure-storage.buk -Output .buk/borrow-baseline-001/replay",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-closeout/open-element-tuple-option-destructure-storage.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-closeout/open-element-tuple-option-destructure-storage.buk",
+      "variant": "retained",
+      "inputSha256": "85c6e637dc423867e1563a4c90b3396b0608ad5c6f2b3cd07241259506504229",
+      "sourceSha256": "c844781fea53e98f94c4b9adca6e9fc6b5813886e9f33cd1089515748b5fa182",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path tests/corpus/run/borrow-closeout/open-element-tuple-option-destructure-storage.buk -Output .buk/borrow-baseline-001/replay",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-closeout/chain-view-type-drop-escape.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-closeout/chain-view-type-drop-escape.buk",
+      "variant": "retained",
+      "inputSha256": "375b6fe8df7c8126032022805420fa304f25e30aa95c9bd996c2f3951343d5cd",
+      "sourceSha256": "4fa7823478f91df565bc02d3bdaad67dfe17018b65e1fe08e36992713e4f8079",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path tests/corpus/fail/borrow-closeout/chain-view-type-drop-escape.buk -Output .buk/borrow-baseline-001/replay",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-closeout/lend-mutate-step-change-list.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-closeout/lend-mutate-step-change-list.buk",
+      "variant": "retained",
+      "inputSha256": "57d0455938197119f8223ea29254211bc23150b19b0ea5f72b823d08e104ac44",
+      "sourceSha256": "91986bf05fa0856790822ae2adfa8994c262d162f0a0e28989bdfeb9fa8cc68a",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path tests/corpus/fail/borrow-closeout/lend-mutate-step-change-list.buk -Output .buk/borrow-baseline-001/replay",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-closeout/once-getorinit-scratch-init.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-closeout/once-getorinit-scratch-init.buk",
+      "variant": "retained",
+      "inputSha256": "c49c1f538ed072f4442835fd0f3235db25383b6e188d33d9409b4084a471e5fe",
+      "sourceSha256": "0ab12d2d7af98db6d94492c2a931cd08ac26a63f8267795baa3b57a434fd710e",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Sync"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path tests/corpus/fail/borrow-closeout/once-getorinit-scratch-init.buk -Output .buk/borrow-baseline-001/replay",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-closeout/open-pair-buffer-scratch-escape.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-closeout/open-pair-buffer-scratch-escape.buk",
+      "variant": "retained",
+      "inputSha256": "0beb3fb724e0e1b8a403f95a2edbdc875ef7e2820c67fadf2a369cf3237de60d",
+      "sourceSha256": "63081412efe0d6ebf13b3203927e12ee70652b7a7b6bc309a933e575258b6bd1",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path tests/corpus/fail/borrow-closeout/open-pair-buffer-scratch-escape.buk -Output .buk/borrow-baseline-001/replay",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-closeout/open-pair-r2-pc-scratch-escape.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-closeout/open-pair-r2-pc-scratch-escape.buk",
+      "variant": "retained",
+      "inputSha256": "1d19a07f8109b94aebee8685315c94eca7bcc30f69f6dd666df47fa4a5c372ac",
+      "sourceSha256": "7a1e87ebe432183f8b2611d1d7a4ba7aa9bfdce7d011b9c368f9059a47a66dcb",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path tests/corpus/fail/borrow-closeout/open-pair-r2-pc-scratch-escape.buk -Output .buk/borrow-baseline-001/replay",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-closeout/open-pair-r2-pe-scratch-escape.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-closeout/open-pair-r2-pe-scratch-escape.buk",
+      "variant": "retained",
+      "inputSha256": "226ce4bbc6fe073e6d9182af660c37edcef35969099217298848694b76b00e5f",
+      "sourceSha256": "d9b96e0f326bbf7d034fc94cbadb611d09246c6d505899285e95c39bbd8b36b3",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path tests/corpus/fail/borrow-closeout/open-pair-r2-pe-scratch-escape.buk -Output .buk/borrow-baseline-001/replay",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-closeout/open-pair-r2-pn-scratch-escape.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-closeout/open-pair-r2-pn-scratch-escape.buk",
+      "variant": "retained",
+      "inputSha256": "f7b6e37e1341ae334092156871268853b251bc1a3e8319c4772af5e68f0af868",
+      "sourceSha256": "38eba65a33ff245689a412be7031165ce57de4dbd8c8f4d59bb9e19927b500f1",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path tests/corpus/fail/borrow-closeout/open-pair-r2-pn-scratch-escape.buk -Output .buk/borrow-baseline-001/replay",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-closeout/open-pair-r2-pt-scratch-escape.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-closeout/open-pair-r2-pt-scratch-escape.buk",
+      "variant": "retained",
+      "inputSha256": "4d5f583145b41007194574779010733f57b48ef5ad9e4e6928181f451414ee6b",
+      "sourceSha256": "e8bfffd6100cd331c6c0e031913271518fb3ac964df3c730c1baa0d68b5aa32e",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path tests/corpus/fail/borrow-closeout/open-pair-r2-pt-scratch-escape.buk -Output .buk/borrow-baseline-001/replay",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-closeout/once-getorinit-storage-init.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-closeout/once-getorinit-storage-init.buk",
+      "variant": "retained",
+      "inputSha256": "0a6fbaac3a4b93255a8f48d11da03bea97b8bb7b2574d094d072303a3b4e32d6",
+      "sourceSha256": "a18a6e4896efd34b082dc37768f30ac35624fc0813a46fdcbf343200f2c9f7e7",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Sync"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path tests/corpus/run/borrow-closeout/once-getorinit-storage-init.buk -Output .buk/borrow-baseline-001/replay",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-closeout/open-pair-r2-pc-storage.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-closeout/open-pair-r2-pc-storage.buk",
+      "variant": "retained",
+      "inputSha256": "26d56aaf3c2175404efe0ad9d10097ba5cc45b764b2bdb9451ed6ee7e0c34955",
+      "sourceSha256": "a87ad657095daae85dddc7ae7a453fb4fc9a7d426045fed355dfaa4f3212c1ed",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path tests/corpus/run/borrow-closeout/open-pair-r2-pc-storage.buk -Output .buk/borrow-baseline-001/replay",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-closeout/open-pair-r2-pe-storage.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-closeout/open-pair-r2-pe-storage.buk",
+      "variant": "retained",
+      "inputSha256": "75db37a6fff8fae458dfb5014f5aa3447b61024824afb22947427854712c5ecc",
+      "sourceSha256": "891747b050bbd600e67b588233078d518afd0b27a9d4dd0e48ed77659a8cff5c",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path tests/corpus/run/borrow-closeout/open-pair-r2-pe-storage.buk -Output .buk/borrow-baseline-001/replay",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-closeout/open-pair-r2-pn-storage.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-closeout/open-pair-r2-pn-storage.buk",
+      "variant": "retained",
+      "inputSha256": "abc3220a5b7c26ee4c0b6dd285510e6408c5fd3fa36100d117c52f7c44b93faa",
+      "sourceSha256": "7d5ad9e4cf38b0e9c8cb1ec2f60ed6fc4f1c77a737f74b8f7fe2d3f38d57643f",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path tests/corpus/run/borrow-closeout/open-pair-r2-pn-storage.buk -Output .buk/borrow-baseline-001/replay",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-closeout/open-pair-r2-pt-storage.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-closeout/open-pair-r2-pt-storage.buk",
+      "variant": "retained",
+      "inputSha256": "27efce49b4111275944c1f9c0c8f010ba1291fc892092a418fef274702701f57",
+      "sourceSha256": "a9d8ac6988eb4d41cfd1116b402ef6706d9a1504507cc584dd355840f81e12b2",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path tests/corpus/run/borrow-closeout/open-pair-r2-pt-storage.buk -Output .buk/borrow-baseline-001/replay",
+      "route": "source",
+      "execution": null
     }
   ],
   "rows": [
@@ -74479,7 +75081,18 @@
       "caseRefs": [
         "tests/corpus/run/borrow-closeout/open-element-pair-field-storage.buk",
         "tests/corpus/run/borrow-closeout/open-element-tuple-box-storage.buk",
-        "tests/corpus/run/borrow-closeout/open-element-enum-both-storage.buk"
+        "tests/corpus/run/borrow-closeout/open-element-enum-both-storage.buk",
+        "tests/corpus/run/borrow-closeout/open-element-pair-field-destructure-storage.buk",
+        "tests/corpus/run/borrow-closeout/open-element-tuple-field-destructure-storage.buk",
+        "tests/corpus/run/borrow-closeout/open-element-enum-field-destructure-storage.buk",
+        "tests/corpus/run/borrow-closeout/open-element-pair-option-destructure-storage.buk",
+        "tests/corpus/run/borrow-closeout/open-element-tuple-option-destructure-storage.buk",
+        "tests/corpus/run/borrow-closeout/open-element-enum-option-destructure-storage.buk",
+        "tests/corpus/run/borrow-closeout/open-pair-r2-pc-storage.buk",
+        "tests/corpus/run/borrow-closeout/open-pair-r2-pe-storage.buk",
+        "tests/corpus/run/borrow-closeout/open-pair-r2-pt-storage.buk",
+        "tests/corpus/run/borrow-closeout/open-pair-r2-pn-storage.buk",
+        "tests/corpus/run/borrow-closeout/once-getorinit-storage-init.buk"
       ],
       "historicalPins": [],
       "contractArgument": {
@@ -74505,14 +75118,98 @@
           "mechanism": "BORROW-PRECISION-001 CLOSEOUT-B",
           "distinction": "the unsafe twin of the row repair; stays rejected",
           "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-closeout/open-element-pair-field-destructure-scratch-escape.buk",
+          "mechanism": "BORROW-PRECISION-001 CLOSEOUT-B",
+          "distinction": "the unsafe twin of the row repair; stays rejected",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-closeout/open-element-tuple-field-destructure-scratch-escape.buk",
+          "mechanism": "BORROW-PRECISION-001 CLOSEOUT-B",
+          "distinction": "the unsafe twin of the row repair; stays rejected",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-closeout/open-element-enum-field-destructure-scratch-escape.buk",
+          "mechanism": "BORROW-PRECISION-001 CLOSEOUT-B",
+          "distinction": "the unsafe twin of the row repair; stays rejected",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-closeout/open-element-pair-option-destructure-scratch-escape.buk",
+          "mechanism": "BORROW-PRECISION-001 CLOSEOUT-B",
+          "distinction": "the unsafe twin of the row repair; stays rejected",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-closeout/open-element-tuple-option-destructure-scratch-escape.buk",
+          "mechanism": "BORROW-PRECISION-001 CLOSEOUT-B",
+          "distinction": "the unsafe twin of the row repair; stays rejected",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-closeout/open-element-enum-option-destructure-scratch-escape.buk",
+          "mechanism": "BORROW-PRECISION-001 CLOSEOUT-B",
+          "distinction": "the unsafe twin of the row repair; stays rejected",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-closeout/open-pair-r2-pc-scratch-escape.buk",
+          "mechanism": "BORROW-PRECISION-001 CLOSEOUT-B",
+          "distinction": "the unsafe twin of the row repair; stays rejected",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-closeout/open-pair-r2-pe-scratch-escape.buk",
+          "mechanism": "BORROW-PRECISION-001 CLOSEOUT-B",
+          "distinction": "the unsafe twin of the row repair; stays rejected",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-closeout/open-pair-r2-pt-scratch-escape.buk",
+          "mechanism": "BORROW-PRECISION-001 CLOSEOUT-B",
+          "distinction": "the unsafe twin of the row repair; stays rejected",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-closeout/open-pair-r2-pn-scratch-escape.buk",
+          "mechanism": "BORROW-PRECISION-001 CLOSEOUT-B",
+          "distinction": "the unsafe twin of the row repair; stays rejected",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-closeout/once-getorinit-scratch-init.buk",
+          "mechanism": "BORROW-PRECISION-001 CLOSEOUT-B",
+          "distinction": "the unsafe twin of the row repair; stays rejected",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-closeout/open-pair-buffer-scratch-escape.buk",
+          "mechanism": "BORROW-PRECISION-001 CLOSEOUT-B",
+          "distinction": "the unsafe twin of the row repair; stays rejected",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-closeout/chain-view-type-drop-escape.buk",
+          "mechanism": "BORROW-PRECISION-001 CLOSEOUT-B",
+          "distinction": "the unsafe twin of the row repair; stays rejected",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-closeout/lend-mutate-step-change-list.buk",
+          "mechanism": "BORROW-PRECISION-001 CLOSEOUT-B",
+          "distinction": "the unsafe twin of the row repair; stays rejected",
+          "reviewed": false
         }
       ],
       "partition": "programme-owned",
       "owner": "BORROW-PRECISION-001 CLOSEOUT-B",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "Fixed inside the programme by BP-R227 and BP-R236 (TEMPLATE-RESULT1): a generic result with its own facts that holds an open-typed element publishes a contract only when every such element has a nameable source; the Pair, tuple and enum escapes are located SEM351 and the storage twins run 42. Earlier reason: Executed by CLOSEOUT-B: BP-R227: a template whose result holds an open type and that calls an interface slot applying an associated relation no conformance selects (I.Next: applies(Self.ItemRelation, result.Some, self)) leaves its result undescribed for its applications (MirRelationInference.inferFrom deferredToApplications), as a result without facts of its own already was (Wrap). Pair[I.Item] { Item; Buf: List[u8] }, (I.Item, List[u8]) and a union case carrying both were accepted wrong code (pre-existing on main 6560eba58: native 42, oracle build 125) and are the located SEM351 in Production; their storage twins run 42 natively and in an oracle build; the source-free pair tests/borrow-matrix/closeout-b/sf-open-element-pair-* passes. Evidence: roadmap/assessments/borrow-closeout-001/closeout-b-evidence.md. Earlier reason: Dated 2026-10-21 (BP-R226). Open. Neither the container-path gate (MirFacts.ownsOpenTemplateType) nor an allocation-backed gate covers it: the published result contract does not cover the open-typed field. Direction (BP-R226 step 3): a gate predicate of its own over bare open types with applications decomposed through their generic definitions, enforcing that a published result contract covers every open-typed path or defers to EL1. The fail pin fails until repaired.",
-        "trigger": "BORROW-FINAL-INTEGRATION-001 final-review surface 3 F6",
+        "reason": "Executed by CLOSEOUT-B: BP-R227: a template whose result holds an open type and that calls an interface slot applying an associated relation no conformance selects (I.Next: applies(Self.ItemRelation, result.Some, self)) leaves its result undescribed for its applications (MirRelationInference.inferFrom deferredToApplications), as a result without facts of its own already was (Wrap). Pair[I.Item] { Item; Buf: List[u8] }, (I.Item, List[u8]) and a union case carrying both were accepted wrong code (pre-existing on main 6560eba58: native 42, oracle build 125) and are the located SEM351 in Production; their storage twins run 42 natively and in an oracle build; the source-free pair tests/borrow-matrix/closeout-b/sf-open-element-pair-* passes. BP-R236 (parts 1 and 2) replaced the trigger by a provenance check, and BP-R236f names a pattern-bound local by the scrutinee place path: a field of a Take Holder[T] parameter or the payload of a Take Option[T] moved into Pair, a tuple or a union case beside a List[u8] was accepted wrong code (also on main 6560eba58: native 42, oracle build 125; the store recovery omitted the open part) and is the located SEM351 in Production and shadow-assert; the storage twins run 42 natively and in an oracle build. The reviewer routes pc/pe/pt/pn (open-pair-r2-*), a scratch-allocated buffer (caller default follows the in allocator), a Chain[Span[u8]] view (type-level drop only where the substituted type cannot hold a borrow) and a lending item stored into a Change list (BP-R251a) are located; Once.GetOrInit (a result that only borrows self stays described) runs 42 with a storage init and its scratch init is SEM329. Evidence: roadmap/assessments/borrow-closeout-001/closeout-b-evidence.md. Earlier reason: Fixed inside the programme by BP-R227 and BP-R236 (TEMPLATE-RESULT1): a generic result with its own facts that holds an open-typed element publishes a contract only when every such element has a nameable source; the Pair, tuple and enum escapes are located SEM351 and the storage twins run 42. Earlier reason: Executed by CLOSEOUT-B: BP-R227: a template whose result holds an open type and that calls an interface slot applying an associated relation no conformance selects (I.Next: applies(Self.ItemRelation, result.Some, self)) leaves its result undescribed for its applications (MirRelationInference.inferFrom deferredToApplications), as a result without facts of its own already was (Wrap). Pair[I.Item] { Item; Buf: List[u8] }, (I.Item, List[u8]) and a union case carrying both were accepted wrong code (pre-existing on main 6560eba58: native 42, oracle build 125) and are the located SEM351 in Production; their storage twins run 42 natively and in an oracle build; the source-free pair tests/borrow-matrix/closeout-b/sf-open-element-pair-* passes. Evidence: roadmap/assessments/borrow-closeout-001/closeout-b-evidence.md. Earlier reason: Dated 2026-10-21 (BP-R226). Open. Neither the container-path gate (MirFacts.ownsOpenTemplateType) nor an allocation-backed gate covers it: the published result contract does not cover the open-typed field. Direction (BP-R226 step 3): a gate predicate of its own over bare open types with applications decomposed through their generic definitions, enforcing that a published result contract covers every open-typed path or defers to EL1. The fail pin fails until repaired.",
+        "trigger": "BORROW-CLOSEOUT-001 CLOSEOUT-B",
         "stdImpact": "none"
       },
       "status": "open",
@@ -76855,7 +77552,7 @@
   "provisionalAccounting": {
     "meaning": "Post-performance census counters, recomputed by the ledger test on every run (the block keeps its schema name). Counts are source rows, canonical cases and open links; they are not executed diagnoses. Every row stays open unless adjudicated, and open links may later converge through reviewed canonical reconciliation.",
     "sourceRows": 646,
-    "canonicalCases": 1258,
+    "canonicalCases": 1283,
     "applicableOpenSourceRows": 482,
     "linkedOpenObligationIds": 481,
     "nonCensusSourceRows": 164,

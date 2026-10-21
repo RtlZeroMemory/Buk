@@ -1070,6 +1070,30 @@ module internal MirRelationInference =
         | ResultExit
         | FailureExit
 
+    /// What inference reads of one exit (BP-R236b), the one owner every consumer of a
+    /// template's undescribed result reads (MirSummaryScheduler.inferContract,
+    /// BorrowExports.verifyResultContract and authenticateReturn).
+    [<RequireQualifiedAccess>]
+    type internal ExitInference =
+        /// The exit's facts.
+        | Described of BoundaryRelation list
+        /// A template exit whose facts depend on its type arguments (P3c): a type-parameter
+        /// result that is no Replace exchange, a callable-only exit holding an open type, or an
+        /// own-facts exit an open-typed value reaches from an origin no template-level reading
+        /// names (BP-R236 part 2). Each application's body is checked against the contract its
+        /// application completes, never the template's body against an empty stated set.
+        | Deferred
+        /// Inference cannot describe the exit (it diverged, no return reads, or the type
+        /// carries nothing).
+        | Undescribed
+
+    module internal ExitInference =
+        let facts inference =
+            match inference with
+            | ExitInference.Described facts -> Some facts
+            | ExitInference.Deferred
+            | ExitInference.Undescribed -> None
+
     let private inferFrom
         (checkWork: unit -> unit)
         (catalog: RelationInferenceCatalog)
@@ -1095,30 +1119,9 @@ module internal MirRelationInference =
         let relationTypes = catalog.RelationTypes
         let viewTypes = catalog.ViewTypes
 
-        // BP-R196: a template whose result owns elements of an open type (`List[I.Item]`)
-        // is described here, as an allocation-backed result, not by its applications (P3c).
-        // So a value of an open type carries what an application substitutes: the inference
-        // names its sources, and the template's contract states the backing its instances
-        // can carry (an iterator's claim-retaining items, CRS1's Collect).
-        let openSourceTemplate =
-            recovery
-            |> Option.exists (fun (recovery: BorrowModel.BorrowRecoveryFacts) ->
-                MirFacts.ownsOpenTemplateType
-                    recovery.TypeParameters
-                    recovery.Boundary.TypeApplications
-                    typeDefinitions
-                    fixedArrays
-                    function'.ResultType)
-
-        // BP-R227: a template whose result holds an open type and that calls an interface
-        // slot applying an associated relation no conformance selects (`I.Next`:
-        // `applies(Self.ItemRelation, result.Some, self)`) cannot describe what that call's
-        // value carries: the call has no relations until a type argument fixes the
-        // conformance, and reading it as none would publish an independence its applications
-        // do not have (`Pair[I.Item] { Item: I.Item; Buf: List[u8] }`). Its result stays
-        // undescribed, so each application's contract is completed (P3c), as for a result
-        // without facts of its own. Structural checks only (BP-R201).
-        let deferredToApplications =
+        // Whether a template's type holds an open type at any depth (application arguments,
+        // fields, case payloads, tuple and inline-array elements, container payloads).
+        let holdsOpen typeId =
             recovery
             |> Option.exists (fun (recovery: BorrowModel.BorrowRecoveryFacts) ->
                 MirFacts.holdsOpenTemplateType
@@ -1126,18 +1129,54 @@ module internal MirRelationInference =
                     recovery.Boundary.TypeApplications
                     typeDefinitions
                     fixedArrays
-                    function'.ResultType
-                && BorrowCalls.callsUnselectedAssociatedRelation recovery.Boundary function')
+                    typeId)
 
-        let openSource typeId =
-            openSourceTemplate
-            && recovery
-               |> Option.exists (fun (recovery: BorrowModel.BorrowRecoveryFacts) ->
-                   MirFacts.openTemplateType
-                       recovery.TypeParameters
-                       recovery.Boundary.TypeApplications
-                       typeDefinitions
-                       typeId)
+        let typeParameter typeId =
+            recovery
+            |> Option.exists (fun (recovery: BorrowModel.BorrowRecoveryFacts) ->
+                MirFacts.openTemplateType
+                    recovery.TypeParameters
+                    recovery.Boundary.TypeApplications
+                    typeDefinitions
+                    typeId)
+
+        // BP-R236 part 1: a template whose exit value carries facts of its own (the catalog's
+        // base reading: a relation, allocation-backed or callable type) and holds an open type
+        // at any depth, without being itself open (P3c), is described here, not by its
+        // applications. A value of an open type then carries what an application substitutes:
+        // the inference names its sources (an iterator's claim-retaining items, CRS1's
+        // Collect, `Pair[T] { Item: T; Buf: List[u8] }`). A value with no facts of its own
+        // (`Wrap[T] { Item: T }`, `MapIterator[Self, ...]`) stays with its applications.
+        let openTemplateExit = not (typeParameter exitType) && holdsOpen exitType
+
+        let openSourceTemplate =
+            (catalog.RelationTypes.Contains exitType
+             || catalog.AllocationBackedTypes.Contains exitType)
+            && openTemplateExit
+
+        // A callable-only exit type that holds an open type (`MapIterator[Self, ...]`): its own
+        // facts are its closure's environment, which says nothing about the open value it
+        // holds, so it publishes none and each application completes it (P3c).
+        let callableOnlyOpenExit =
+            openTemplateExit
+            && not openSourceTemplate
+            && catalog.CallableTypes.Contains exitType
+
+        // BP-R236 part 2: with the gate on, an open-typed call value whose origin yields no
+        // relations at template level (an interface slot applying an associated relation no
+        // conformance selects, `I.Next`; a call whose template-level contract names no result
+        // source, a helper template left to its applications) cannot be named here; the exit
+        // stays undescribed, so each application completes it (P3c). Set while the facts
+        // are read (every value the readers visit, an upper bound of the values that reach the
+        // exit) and decided once every return's facts are read.
+        let unnamedOpenOrigin = ref false
+
+        // With the gate on, a value whose type holds an open type at any depth carries what an
+        // application substitutes there (BP-R236f): a pattern-bound local reached through a
+        // field or payload of a parameter (`Holder { Inner: inner }`, `.Some(item)` of a
+        // `take o: Option[T]`) keeps the scrutinee's place path as its origin, never reads as
+        // independent because its aggregate type states no facts of its own.
+        let openSource typeId = openSourceTemplate && holdsOpen typeId
 
         // A callable carries its closure's capture dependencies (RR-10), so a value
         // that can hold one carries relations like a view.
@@ -1161,15 +1200,6 @@ module internal MirRelationInference =
         // (BP-R175, BP-R187): an instance may be an allocation-backed owner, so the template
         // states the backing (typeParameterReplaceResult) rather than leaving the result to
         // P3c, which read it as owned.
-        let typeParameter typeId =
-            recovery
-            |> Option.exists (fun (recovery: BorrowModel.BorrowRecoveryFacts) ->
-                MirFacts.openTemplateType
-                    recovery.TypeParameters
-                    recovery.Boundary.TypeApplications
-                    typeDefinitions
-                    typeId)
-
         // An allocation-backed owner that holds no view and no callable: its only
         // dependencies are the allocations it lives in.
         let viewFreeOwner typeId =
@@ -1315,6 +1345,44 @@ module internal MirRelationInference =
             | [] -> None
             | (signature, resultType, relations, arguments, isForeign) :: additional ->
                 Some(signature, resultType, relations, arguments, isForeign, additional)
+
+        // BP-R236 part 2: an open-typed call value (an awaited call reads as its call, a
+        // fallible call as its invoke success) whose origin no template-level reading names
+        // (no relation reading, or one that names no result source) leaves the exit
+        // undescribed. A checked primitive's success (MutableSpan.GetDisjointMut) is no call:
+        // its view names its operand (DerivedView).
+        let rec openCall (value: MirValue) =
+            match BorrowForms.call value with
+            | ValueCall.DirectCall _
+            | ValueCall.InterfaceCall _
+            | ValueCall.CallableCall _ -> Some value
+            | ValueCall.InvokedCall _ ->
+                if (checkedPredecessorValue blocks value).IsNone then
+                    Some value
+                else
+                    None
+            | ValueCall.ScopeCall _ -> None
+            | ValueCall.NotACall ->
+                MirValue.children value
+                |> List.tryExactlyOne
+                |> Option.filter (fun nested -> value.Kind = MirAwait nested)
+                |> Option.bind openCall
+
+        let noteUnnamedOpenOrigin (value: MirValue) =
+            match openCall value |> Option.filter (fun call -> holdsOpen call.Type) with
+            | Some call ->
+                let unnamed =
+                    match relationCall call with
+                    | None -> true
+                    | Some(signature, _, relations, _, _, additional) ->
+                        InferredBorrowOrigin.resultOrigins signature relations |> List.isEmpty
+                        && additional
+                           |> List.forall (fun (signature, _, relations, _, _) ->
+                               InferredBorrowOrigin.resultOrigins signature relations |> List.isEmpty)
+
+                if unnamed then
+                    unnamedOpenOrigin.Value <- true
+            | None -> ()
 
         let copiedRawDescriptor (value: MirValue) =
             let rec projected (value: MirValue) =
@@ -2482,6 +2550,10 @@ module internal MirRelationInference =
                 BorrowRecovery.valueProducerPoint graph at value
             | _ -> at
 
+        // Whether a point read since the last reset omitted a re-read of its own value
+        // (recoveredProducer, BP-R231): its reading is the recovered upper bound.
+        let selfOmitted = ref false
+
         // What one origin recovered for a point read of `value` produces, and the selection
         // still to project onto it.
         let recoveredProducer entry read at (value: MirValue) recovered (origin: MirValue, selection, kind) =
@@ -2499,12 +2571,15 @@ module internal MirRelationInference =
                 read (Some point) resultRoot origin, selection |> List.takeWhile structuralProjection
             // The read value itself, which recovery also names at entry (an input a store
             // changed in place): reading it again would be this read; its entry and the
-            // stores are their own origins (BP-R231).
+            // stores are their own origins (BP-R231). That reading is an upper bound (the
+            // stores' facts as written); a return whose precise reading exists uses that one
+            // (atReturn, selfOmitted).
             | BorrowModel.RootOrigin when
                 origin = value
                 && recovered
                    |> List.exists (fun (entered, _, _, kind) -> entered = origin && kind = BorrowModel.EntryOrigin)
                 ->
+                selfOmitted.Value <- true
                 Some [], []
             | BorrowModel.RootOrigin ->
                 read (Some at) resultRoot origin, selection |> List.takeWhile structuralProjection
@@ -2600,12 +2675,15 @@ module internal MirRelationInference =
                         else
                             facts)
 
-                match localRead target value source Map.empty retainedHiddenFacts with
-                | Some(Some retained) ->
-                    current
-                    |> Option.map (fun facts -> facts @ retained |> List.distinct |> List.sort)
-                | Some None
-                | None -> current
+                let current =
+                    match localRead target value source Map.empty retainedHiddenFacts with
+                    | Some(Some retained) ->
+                        current
+                        |> Option.map (fun facts -> facts @ retained |> List.distinct |> List.sort)
+                    | Some None
+                    | None -> current
+
+                openStoredParts target value current
             | Some _ when at.IsSome -> factsCore at target value
             | Some source when Set.contains source.Root unresolvedFactLocals -> None
             | Some source ->
@@ -2613,8 +2691,36 @@ module internal MirRelationInference =
                 |> Option.defaultWith (fun () -> factsCore at target value)
             | None -> factsCore at target value
 
+        // BP-R236f: the store recovery follows only what its catalog can carry, so it omits an
+        // open-typed part of a stored value (a pattern-bound `inner` of a `Holder[T]` parameter, an
+        // Option payload): the historical reading names that part's origin (the scrutinee's place
+        // path), and an unreadable one defers the exit. The point reading stays the one of every
+        // part it can see.
+        and openStoredParts target (value: MirValue) current =
+            if openSourceTemplate && holdsOpen value.Type then
+                let openPart (place: BoundaryPlace) =
+                    List.length place.Path < List.length target.Path
+                    || boundaryType value.Type (List.skip target.Path.Length place.Path)
+                       |> Option.forall holdsOpen
+
+                match factsAt None target value with
+                | Some historical ->
+                    current
+                    |> Option.map (fun facts ->
+                        facts @ (historical |> List.filter (fst >> openPart))
+                        |> List.distinct
+                        |> List.sort)
+                | None ->
+                    unnamedOpenOrigin.Value <- true
+                    current
+            else
+                current
+
         and factsCore at target (value: MirValue) =
             checkWork ()
+
+            if openSourceTemplate && not unnamedOpenOrigin.Value then
+                noteUnnamedOpenOrigin value
 
             match relationCall value with
             | Some(signature, _, relations, _, _, additional) when
@@ -3127,16 +3233,18 @@ module internal MirRelationInference =
             typeParameter function'.ResultType
             && everyReturnReaches (replacedBacking >> Option.isSome) function'
 
-        if
-            inferenceDiverged
-            || exit = ResultExit && deferredToApplications
-            || not (
+        let carriesNoFacts =
+            not (
                 mayCarryRelation Set.empty exitType
                 || exit = ResultExit && typeParameterReplaceResult
             )
-            || returned.IsEmpty
-        then
-            Ok None
+
+        if inferenceDiverged || returned.IsEmpty then
+            Ok ExitInference.Undescribed
+        elif carriesNoFacts && typeParameter exitType then
+            Ok ExitInference.Deferred
+        elif carriesNoFacts then
+            Ok ExitInference.Undescribed
         else
             let result = { Root = ResultRoot; Path = [] }
 
@@ -3144,6 +3252,8 @@ module internal MirRelationInference =
             // replacements on its completed edge. Unknown origins still use the
             // historical upper bound; no recovered origins never proves independence.
             let atReturn (block: MirBlock) value =
+                selfOmitted.Value <- false
+
                 let current =
                     recovery
                     |> Option.bind (fun recovery ->
@@ -3151,15 +3261,59 @@ module internal MirRelationInference =
                         let at = graph.PointIds[block.Id, block.Instructions.Length]
                         factsAt (Some at) result value)
 
-                current |> Option.orElseWith (fun () -> facts result value)
+                // A reading that omitted a self re-read (BP-R231) is the upper bound of what the
+                // stores wrote; the precise historical reading, where one exists, is the return's
+                // (a stated contract is never compared with a source it does not reach).
+                if selfOmitted.Value then
+                    facts result value |> Option.orElse current
+                else
+                    current |> Option.orElseWith (fun () -> facts result value)
 
             let resolved = returned |> List.map (fun (block, value) -> atReturn block value)
 
-            if
+            // An exit whose reading depends on an interface slot applying an associated relation no
+            // exact conformance selects (a default body returning `self.Get()` through `Self.R`) is
+            // each application's to describe (FORWARDED-LENDING-DEFAULT-ICE-001), never undescribed.
+            let undescribedOrDeferred () =
+                if
+                    recovery
+                    |> Option.exists (fun (recovery: BorrowModel.BorrowRecoveryFacts) ->
+                        BorrowCalls.callsUnselectedAssociatedRelation recovery.Boundary function')
+                then
+                    ExitInference.Deferred
+                else
+                    ExitInference.Undescribed
+
+            // A result every return reads only as a Look or Change borrow of an input place (a
+            // view into `change self`): an open-typed value it reaches lives in that input's
+            // storage, which the caller holds, and the input's own relations (retention) state
+            // what backs it. Such a result owns no open-typed value (Once.GetOrInit's View[T]).
+            let borrowsOnlyInputPlaces =
+                resolved
+                |> List.forall (
+                    Option.exists (fun facts ->
+                        not (List.isEmpty facts)
+                        && facts
+                           |> List.forall (fun (_, (source: BoundaryPlace, origin)) ->
+                               source.Root <> ResultRoot
+                               && match origin with
+                                  | AccessOrigin(Look | Change) -> true
+                                  | AccessOrigin Take
+                                  | BackingOrigin
+                                  | TransferOrigin
+                                  | PriorPayloadOrigin -> false))
+                )
+
+            // BP-R236 part 2 is decided once every return's facts are read: an open-typed value
+            // that reached them from an unnamed origin leaves the exit undescribed (P3c), unless
+            // the result only borrows input places.
+            if openSourceTemplate && unnamedOpenOrigin.Value && not borrowsOnlyInputPlaces then
+                Ok ExitInference.Deferred
+            elif
                 resolved |> List.forall Option.isNone
                 || (not allowPartial && resolved |> List.exists Option.isNone)
             then
-                Ok None
+                Ok(undescribedOrDeferred ())
             else
                 // A result path as a caller can name it: it stops at an owner, however the
                 // body built the value (through a local, a field store or a constructor), as
@@ -3267,10 +3421,31 @@ module internal MirRelationInference =
                             | _ -> true)
                     | Error _ -> true
 
-                if inferredFacts.IsEmpty && callableOnly exitType then
-                    Ok(Some [])
+                // BP-R236e: a callable-only exit holding an open type publishes no fact of an
+                // open-typed value (MapIterator's Self moved into result.Source, a closure's
+                // captured `take item: T`): such an exit is left to its applications. A fact whose
+                // source is a parameter of no open type (Spawn's `work` callable) is described.
+                let openFact =
+                    inferredFacts
+                    |> List.exists (fun (target, (source, _)) ->
+                        (BoundarySignature.item function'.HasReceiver source function'.Parameters
+                         |> Option.exists (fun parameter ->
+                             typeParameter parameter.Type
+                             || (boundaryType parameter.Type source.Path |> Option.exists typeParameter)))
+                        || (target.Root = ResultRoot
+                            && boundaryType exitType target.Path |> Option.exists typeParameter))
+
+                if callableOnlyOpenExit && openFact then
+                    Ok ExitInference.Deferred
+                elif inferredFacts.IsEmpty && callableOnly exitType then
+                    Ok(ExitInference.Described [])
                 else
-                    inferred |> Result.map (Option.filter authorized)
+                    inferred
+                    |> Result.map (
+                        Option.filter authorized
+                        >> Option.map ExitInference.Described
+                        >> Option.defaultWith undescribedOrDeferred
+                    )
 
     let inferWithWork
         (checkWork: unit -> unit)
@@ -3303,7 +3478,7 @@ module internal MirRelationInference =
             function'
             blocks
         |> Result.toOption
-        |> Option.flatten
+        |> Option.bind ExitInference.facts
 
     // One function against a catalog it did not build: the catalog's facts were charged once
     // to the catalog; the body's recursive point readers charge the caller's budget.
@@ -3398,7 +3573,7 @@ module internal MirRelationInference =
                     recovery
                     function'
             with
-            | Ok(Some facts) ->
+            | Ok(ExitInference.Described facts) ->
                 // Only the borrow facts: a payload path that holds a view (a borrow, an exclusive
                 // borrow, or the transfer of a view). A payload that holds no view keeps today's
                 // reading (its allocation backing is checked at the exit, G10B), and any other
@@ -3426,7 +3601,8 @@ module internal MirRelationInference =
                     | CrossingRequirement _
                     | FailureRelation _ -> false)
                 |> List.map FailureRelation
-            | Ok None
+            | Ok ExitInference.Deferred
+            | Ok ExitInference.Undescribed
             | Error _ -> []
         | None -> []
 

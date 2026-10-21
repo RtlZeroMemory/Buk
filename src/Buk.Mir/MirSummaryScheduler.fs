@@ -505,11 +505,15 @@ module internal MirSummaryScheduler =
                         false
                         function'
                 with
+                | Ok(MirRelationInference.ExitInference.Described facts) -> Some facts
                 // Undetermined type arguments leave a template's result for P3c.
                 // Known irreducibility is not undetermined and must remain unavailable
                 // so source admission can reject the producer, never omit its sources.
-                | Ok None when program.Templates.Contains function'.FunctionId -> Some []
-                | Ok inferred -> inferred
+                | Ok MirRelationInference.ExitInference.Deferred
+                | Ok MirRelationInference.ExitInference.Undescribed when program.Templates.Contains function'.FunctionId ->
+                    Some []
+                | Ok MirRelationInference.ExitInference.Deferred
+                | Ok MirRelationInference.ExitInference.Undescribed
                 | Error _ -> None
             elif resultNeedsContract program function' then
                 // BP-R220: a body with no return exit (every path fails, traps or diverges)
@@ -772,13 +776,88 @@ module internal MirSummaryScheduler =
             let forwarded =
                 copyForwarded classifier typeDefinitions catalog boundLendsShared template substituted parameterTypes
 
+            // A borrow the template states of a result path whose substituted type cannot
+            // hold one is no fact of this application (a `Chain[T]` head borrowed from a Look
+            // `first: T`, at T = i32): none can be there, and its callers would otherwise keep
+            // that argument borrowed (BP-R236b). Type-level and fail closed: a path whose type
+            // may carry a relation (a view, a container or aggregate of one, a callable), is
+            // not resolved, or reaches a type whose borrows are not known keeps the borrow.
+            let substitutedResult = substituted function'.ResultType
+
+            // The containment walk: fields, case payloads, tuple elements and the payloads of
+            // Box, List, OwnedArray, SmallList, Shared and Atomic. Every other kind (a view, an
+            // opaque or erased type, a raw or C function pointer, a callable, a Weak claim, an
+            // iterator) may hold one; so may a type without a definition (a fixed array, a type
+            // parameter, an associated projection) unless the classifier reads it as holding
+            // no borrow at all (a scalar).
+            let rec cannotHoldBorrow visiting typeId =
+                Set.contains typeId visiting
+                || not (catalog.RelationTypes.Contains typeId)
+                   && not (catalog.CallableTypes.Contains typeId)
+                   && (let visiting = Set.add typeId visiting
+
+                       match Map.tryFind typeId typeDefinitions with
+                       | None ->
+                           match classifier.BorrowShape typeId with
+                           | NoBorrow -> true
+                           | ReadOnlyBorrow
+                           | WritableBorrow
+                           | UnknownBorrow
+                           | BorrowPaths _ -> false
+                       | Some definition ->
+                           let members =
+                               definition.Fields @ (definition.Cases |> List.collect _.Fields)
+                               |> List.map _.Type
+
+                           match definition.Kind with
+                           | MirStruct
+                           | MirEnum
+                           | MirFlagsEnum
+                           | MirUnion
+                           | MirFailureSet _ -> members |> List.forall (cannotHoldBorrow visiting)
+                           | MirTuple elements -> elements @ members |> List.forall (cannotHoldBorrow visiting)
+                           | MirBox payload
+                           | MirList payload
+                           | MirOwnedArray payload
+                           | MirSmallList(payload, _, _)
+                           | MirShared payload
+                           | MirAtomic payload -> cannotHoldBorrow visiting payload
+                           | MirViewStruct
+                           | MirOpaque _
+                           | MirErasedInterface _
+                           | MirView _
+                           | MirMutView _
+                           | MirSpan _
+                           | MirMutableSpan _
+                           | MirSmallListIterator _
+                           | MirWeak _
+                           | MirRawPointer _
+                           | MirCFunctionPointer _
+                           | MirCallable _ -> false)
+
+            let holdsBorrow (target: BoundaryPlace) =
+                match MirRelationCatalog.boundaryTypeAt ignore typeDefinitions substitutedResult target.Path with
+                | Some typeId -> not (cannotHoldBorrow Set.empty typeId)
+                | None -> true
+
+            let stated =
+                stated
+                |> List.filter (function
+                    | SharedBorrow({ Root = ResultRoot } as target, _)
+                    | ExclusiveBorrow({ Root = ResultRoot } as target, _) -> holdsBorrow target
+                    | _ -> true)
+
+            let templateRelations =
+                RelationDescriptor.create stated
+                |> Result.defaultValue (RelationDescriptor.withoutFailure function'.Relations)
+
             // The result and input facts; the failure facts are completed below.
             let result =
                 if
                     stated |> List.exists (RelationDescriptor.isRetention >> not)
                     && (BodylessReading.borrowedPaths classifier.BorrowShape function'.ResultType).IsSome
                 then
-                    Ok(RelationDescriptor.withoutFailure function'.Relations)
+                    Ok templateRelations
                 else
                     completedReading
                         classifier
@@ -787,7 +866,7 @@ module internal MirSummaryScheduler =
                         parameterTypes
                         (substituted function'.ResultType)
                         stated
-                    |> Result.map (Option.defaultValue (RelationDescriptor.withoutFailure function'.Relations))
+                    |> Result.map (Option.defaultValue templateRelations)
 
             // Decision FR1: the failure payload is completed the same way, by the EL1 reading
             // of the substituted failure type for every path its template's failure facts

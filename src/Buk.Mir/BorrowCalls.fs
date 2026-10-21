@@ -132,9 +132,9 @@ module internal BorrowCalls =
     /// Whether a body calls an interface slot whose relations depend on an associated
     /// relation no exact conformance selects (a template's `Self.R`, as in a default body
     /// that returns `self.Get()` of a lending slot). Such a body's result relation depends on
-    /// its type arguments, so each application's body is checked against the contract its
-    /// application completes (BorrowExports.verifyResultContract,
-    /// FORWARDED-LENDING-DEFAULT-ICE-001).
+    /// its type arguments, so its exit inference is Deferred and each application's body is
+    /// checked against the contract its application completes (MirRelationInference's
+    /// ExitInference, read by BorrowExports.verifyResultContract; FORWARDED-LENDING-DEFAULT-ICE-001).
     let internal callsUnselectedAssociatedRelation (context: BorrowBoundaryFacts) (function': MirFunction) =
         let applies call =
             match call with

@@ -2021,7 +2021,11 @@ module internal BorrowRecovery =
                     || readsContract (fun block -> Map.tryFind block recovery.Graph.BlocksById) value)
                 ->
                 arguments @ callee
-                |> List.filter (fun argument -> carriesBacking recovery argument.Type)
+                |> List.filter (fun argument ->
+                    carriesBacking recovery argument.Type
+                    // The allocator the call allocates in (`in storage`): an undescribed
+                    // result may live there (BP-R236b, BorrowExports.callerDefaultBacks).
+                    || argument.Type = facts.Builtins.Allocator)
                 |> List.map (fun argument -> [], argument, [])
             | Some _
             | None -> []

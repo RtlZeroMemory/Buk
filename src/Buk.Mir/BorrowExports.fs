@@ -371,7 +371,7 @@ module internal BorrowExports =
             RecoveryProblem.set recovery.Problem
             <| Some "MIR061 contract inference exceeds the bounded work limit"
 
-            Ok None
+            Ok MirRelationInference.ExitInference.Undescribed
 
     // Whether inferred facts reach a source through a precise stated source that
     // lists a place above it.
@@ -477,6 +477,19 @@ module internal BorrowExports =
     // that can carry backing. That covers a returned backing only when its source is a
     // parameter whose value holds no view: a token's referent (a MutView passed to a
     // generic Replace, BP-R158) is not followed, so such a backing is still compared.
+    let private callerDefaultBacks
+        (recovery: BorrowRecoveryFacts)
+        canCarryBorrow
+        (function': MirFunction)
+        (source: BoundaryPlace)
+        =
+        not (statesResultFact function'.Relations)
+        && BoundarySignature.item function'.HasReceiver source function'.Parameters
+           |> Option.exists (fun parameter ->
+               parameter.Type = recovery.Builtins.Allocator
+               || recovery.AllocationBackedTypes.Contains parameter.Type
+                  && not (canCarryBorrow Set.empty parameter.Type))
+
     let private callerDefaultCovers
         (recovery: BorrowRecoveryFacts)
         canCarryBorrow
@@ -484,20 +497,57 @@ module internal BorrowExports =
         (inferred: Lazy<_>)
         =
         not (statesResultFact function'.Relations)
-        && (match inferred.Value |> Result.toOption |> Option.flatten with
+        && (match
+                inferred.Value
+                |> Result.toOption
+                |> Option.bind MirRelationInference.ExitInference.facts
+            with
             | Some facts ->
                 facts
                 |> List.forall (function
                     | Owned _ -> true
                     | BackedBy({ Root = ResultRoot }, sources) ->
-                        sources
-                        |> List.forall (fun source ->
-                            BoundarySignature.item function'.HasReceiver source function'.Parameters
-                            |> Option.exists (fun parameter ->
-                                recovery.AllocationBackedTypes.Contains parameter.Type
-                                && not (canCarryBorrow Set.empty parameter.Type)))
+                        sources |> List.forall (callerDefaultBacks recovery canCarryBorrow function')
                     | _ -> false)
             | None -> false)
+
+    // BP-R236b: a template exit inference defers to its applications (P3c), whose bodies are
+    // checked against the contracts their applications complete; the template's own body is
+    // never checked against the empty set it states. One reading (MirRelationInference
+    // ExitInference) for verifyResultContract and authenticateReturn.
+    let private resultDeferred (context: ExportContext) (inferred: Result<MirRelationInference.ExitInference, _>) =
+        context.Template
+        && (match inferred with
+            | Ok MirRelationInference.ExitInference.Deferred -> true
+            | Ok(MirRelationInference.ExitInference.Described _)
+            | Ok MirRelationInference.ExitInference.Undescribed
+            | Error _ -> false)
+
+    // A stated contract's violation is the source program's (SEM358), located at
+    // the first return whose own facts reach a source outside it, else at the first
+    // return whose facts it does not cover; any other contract's (Verified, or a
+    // materialized application's) is an invariant failure.
+    let private statedWitness (context: ExportContext) authenticated declared =
+        let function' = context.Recovery.Function
+
+        let returns =
+            function'.Blocks
+            |> List.choose (fun block ->
+                match block.Terminator with
+                | Some(MirReturn _) ->
+                    inferReturning context false ((=) block.Id)
+                    |> Result.toOption
+                    |> Option.bind MirRelationInference.ExitInference.facts
+                    |> Option.filter (authenticated >> not)
+                    |> Option.map (fun facts -> (block.Id, block.Instructions.Length), facts)
+                | _ -> None)
+
+        match returns |> List.tryFind (snd >> outsideSources declared) with
+        | Some(location, _) -> Some(location, false)
+        | None ->
+            returns
+            |> List.tryHead
+            |> Option.map (fun (location, facts) -> location, missingBacking declared facts)
 
     // The result relations a body infers are compared with its contract; retention is
     // checked store by store (rejectUnretainedStore in forwardLoans).
@@ -563,44 +613,23 @@ module internal BorrowExports =
 
             let authenticated = statedCovers typeDefinitions function' declared
 
-            // A stated contract's violation is the source program's (SEM358), located at
-            // the first return whose own facts reach a source outside it, else at the first
-            // return whose facts it does not cover; any other contract's (Verified, or a
-            // materialized application's) is an invariant failure.
             let statedWitness () =
-                let returns =
-                    function'.Blocks
-                    |> List.choose (fun block ->
-                        match block.Terminator with
-                        | Some(MirReturn _) ->
-                            inferReturning ((=) block.Id)
-                            |> Result.toOption
-                            |> Option.flatten
-                            |> Option.filter (authenticated >> not)
-                            |> Option.map (fun facts -> (block.Id, block.Instructions.Length), facts)
-                        | _ -> None)
+                statedWitness context authenticated declared
 
-                match returns |> List.tryFind (snd >> outsideSources declared) with
-                | Some(location, _) -> Some(location, false)
-                | None ->
-                    returns
-                    |> List.tryHead
-                    |> Option.map (fun (location, facts) -> location, missingBacking declared facts)
-
-            match inferred.Value |> Result.toOption |> Option.flatten with
-            // A template whose result depends on its type arguments leaves it undescribed
-            // (MirSummaryScheduler): each application's body is checked against the
-            // contract its application completes (P3c). So does a template that states a
-            // contract but returns through a slot whose relation an unselected associated
-            // relation fixes (`Self.R`): only an application's conformance gives that call
-            // relations (FORWARDED-LENDING-DEFAULT-ICE-001).
-            | None when
-                context.Template
-                && (RelationDescriptor.relations function'.Relations
-                    |> List.forall RelationDescriptor.isRetention
-                    || BorrowCalls.callsUnselectedAssociatedRelation context.Origins.Boundary function')
-                ->
-                ()
+            match
+                inferred.Value
+                |> Result.toOption
+                |> Option.bind MirRelationInference.ExitInference.facts
+            with
+            // A template whose result depends on its type arguments defers it to its
+            // applications (resultDeferred, BP-R236b): each application's body is checked
+            // against the contract its application completes (P3c).
+            | None when resultDeferred context inferred.Value -> ()
+            // A template whose result inference cannot describe states no result fact (the
+            // scheduler's reading of the same outcome, MirSummaryScheduler.inferContract), so
+            // each application completes it too. One that states a result fact its inference
+            // cannot describe is an invariant failure (below).
+            | None when context.Template && not (statesResultFact function'.Relations) -> ()
             // A stated contract that states no result fact for an allocation-backed result
             // that holds no view, whose body's reading is undetermined (a Std application such
             // as ThreadHandle[T, E].Join), is compared only for BP-R111. Its callers read it as
@@ -618,6 +647,15 @@ module internal BorrowExports =
                 RecoveryProblem.set recoveryProblem
                 <| Some
                     $"MIR062 invalid inferred relation summary in function#{FunctionId.value function'.FunctionId}: inference failed"
+            // An application's completed contract that states no result fact (a template that
+            // defers its result, BP-R236b) is read by its callers through the caller default, so
+            // a body whose facts that default covers holds it (callerDefaultCovers, TV-11).
+            | Some _ when
+                contractState <> Some Explicit
+                && not context.Template
+                && callerDefaultCovers recovery canCarryBorrow function' inferred
+                ->
+                ()
             // A stated contract's weakened source is the source program's violation (SEM358,
             // below); only a produced contract (Verified, or an application's) is an invariant.
             | Some inferred when
@@ -863,6 +901,22 @@ module internal BorrowExports =
             || issue.Kind = BackingLoan)
            && (RelationDescriptor.priorPayloads function'.Relations
                |> List.exists (fun (target, source) -> targetCovered target && sourceCovered source))
+        // An allocation-backed result whose contract states no result fact (an application of a
+        // template that defers it, BP-R236b; a stated contract that states none, TV-11) is read
+        // by its callers through the caller default (G10B, T2.12b): backed by every argument
+        // that can carry backing. A backing from a parameter that default covers is therefore
+        // no escape (callerDefaultBacks, the owner callerDefaultCovers reads).
+        || issue.Kind = BackingLoan
+           && context.Recovery.AllocationBackedTypes.Contains function'.ResultType
+           && (function'.Parameters
+               |> List.indexed
+               |> List.exists (fun (index, _) ->
+                   let boundary =
+                       { Root = BoundarySignature.indexRoot function'.HasReceiver index
+                         Path = [] }
+
+                   callerDefaultBacks context.Recovery (canCarryBorrow context.Recovery) function' boundary
+                   && sourceCovered boundary))
 
     // A Take parameter's storage dies with the callee: a result backed by it
     // escapes, although its supplied value's dependencies may transfer (BA1).
@@ -1016,6 +1070,41 @@ module internal BorrowExports =
             { Value = places |> List.tryHead |> Option.map _.Root
               Destination = destination }
 
+    // The write token and call that retained a returned backing loan (writeTokenRetentions).
+    let private retainedThroughToken (context: ExportContext) (recovery: BorrowRecoveryFacts) (issue: LoanIssue) =
+        // A backing that reached the returned carrier through a write token's referent
+        // names that token and the call that retained it (writeTokenRetentions): the
+        // retention issued it on the referent, or forwarded it there. The referent is
+        // reached from the returned owner through the places the token views, so the
+        // returned carrier itself need not be the retention's target.
+        let issuedCarriers =
+            context.State.Issues
+            |> Seq.tryPick (fun (candidate, carriers) -> if candidate.Loan = issue.Loan then Some carriers else None)
+            |> Option.map Seq.toList
+            |> Option.defaultValue []
+
+        let retainedThrough =
+            context.Retentions
+            |> List.tryPick (fun retention ->
+                match retention.WriteToken with
+                | Some token when
+                    ((issue.Point = retention.IssuePoint
+                      && issuedCarriers
+                         |> List.exists (fun held -> carries retention.Target held || carries held retention.Target))
+                     || (match
+                             context.State.CarrierOrigins.ForwardedAt.TryGetValue((issue.Loan, retention.Target.Root))
+                         with
+                         | true, points -> points.Contains retention.Point
+                         | _ -> false))
+                    ->
+                    recovery.PointIds
+                    |> Seq.tryFind (fun pair -> pair.Value = retention.Point)
+                    |> Option.map (fun pair -> token, pair.Key)
+                | Some _
+                | None -> None)
+
+        retainedThrough
+
     // A returned value's loans: no callee-local backing, every declared Disjoint
     // produced by distinct exclusive loans, and every carried loan authenticated
     // by a result relation.
@@ -1115,43 +1204,13 @@ module internal BorrowExports =
                 recoveryProblem
                 (violation FrameEnvironmentEscape (Some(block.Id, block.Instructions.Length)))
                 $"MIR061 a callable's frame environment cannot escape function#{FunctionId.value function'.FunctionId}"
+        // A template body whose result its applications complete is checked by them
+        // (resultDeferred, BP-R236b).
+        | false, _ :: _, false when resultDeferred context (inferReturning context false (fun _ -> true)) -> ()
         | false, first :: _, false ->
             let issue, carrier = scratchBacking |> Option.defaultValue first
 
-            // A backing that reached the returned carrier through a write token's referent
-            // names that token and the call that retained it (writeTokenRetentions): the
-            // retention issued it on the referent, or forwarded it there. The referent is
-            // reached from the returned owner through the places the token views, so the
-            // returned carrier itself need not be the retention's target.
-            let issuedCarriers =
-                context.State.Issues
-                |> Seq.tryPick (fun (candidate, carriers) ->
-                    if candidate.Loan = issue.Loan then Some carriers else None)
-                |> Option.map Seq.toList
-                |> Option.defaultValue []
-
-            let retainedThrough =
-                context.Retentions
-                |> List.tryPick (fun retention ->
-                    match retention.WriteToken with
-                    | Some token when
-                        ((issue.Point = retention.IssuePoint
-                          && issuedCarriers
-                             |> List.exists (fun held ->
-                                 carries retention.Target held || carries held retention.Target))
-                         || (match
-                                 context.State.CarrierOrigins.ForwardedAt.TryGetValue(
-                                     (issue.Loan, retention.Target.Root)
-                                 )
-                             with
-                             | true, points -> points.Contains retention.Point
-                             | _ -> false))
-                        ->
-                        recovery.PointIds
-                        |> Seq.tryFind (fun pair -> pair.Value = retention.Point)
-                        |> Option.map (fun pair -> token, pair.Key)
-                    | Some _
-                    | None -> None)
+            let retainedThrough = retainedThroughToken context recovery issue
 
             let rule =
                 match scratchBacking, retainedThrough with
@@ -1314,7 +1373,7 @@ module internal BorrowExports =
             let inferred =
                 inferReturning context true ((=) block.Id)
                 |> Result.toOption
-                |> Option.flatten
+                |> Option.bind MirRelationInference.ExitInference.facts
                 |> Option.map (
                     List.filter (function
                         | BackedBy(target, sources) -> not (carriesNothing (target, sources))

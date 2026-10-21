@@ -120,7 +120,7 @@ module internal FactProducerGateAllowlist =
             (mir "BorrowExports")
             [ "inferReturning", 1, keeps
               "verifyResultContract/returned", 1, absent
-              "verifyResultContract/statedWitness/returns", 1, absent
+              "statedWitness/returns", 1, absent
               "returnedPlaces", 1, fallsBack
               "scanLocalBacking", 4, all [ byOther; delegates; typeGuarded ]
               "authenticateExits", 1, absent

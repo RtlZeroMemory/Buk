@@ -1,0 +1,44 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM351 @ 28:26
+// BP-R251a (CLOSEOUT-B-W4): a stored value lending a Change source's storage is not admitted as that
+// source's backing (BorrowForwarding.lendsStorage); the lending item stored into the Change list is located, as on main.
+module Main;
+import Std.Kernel.{Iterator};
+
+struct Lender
+{
+    Buf: List[i32];
+    Remaining: i32;
+    func Next(change self): Option[Span[i32]]
+    {
+        if self.Remaining <= 0 { return .None; }
+        self.Remaining = self.Remaining - 1;
+        return .Some(self.Buf.AsSpan());
+    }
+}
+conform Lender to Iterator;
+
+func GatherStep[I](change iterator: I, change items: List[I.Item]): bool fails I.Error
+    requires I: Iterator
+{
+    return try match (await I.Next(change iterator))
+    {
+        .None => false,
+        .Some(item) => { items.AddReserved(take item); true },
+    };
+}
+
+func Elem(s: Span[i32]): i32 { return match s.GetChecked(0) { .None => 0, .Some(v) => v, }; }
+
+export func Main(in storage: Allocator): i32
+{
+    var values = List[i32].Create(1) catch { _ => trap, };
+    values.Reserve(1) catch { _ => trap, };
+    values.AddReserved(42);
+    var source = Lender { Buf: take values, Remaining: 2 };
+    var items = List[Span[i32]].Create(1) catch { _ => trap, };
+    let more = await GatherStep[Lender](change source, change items);
+    source.Buf.Reserve(4096) catch { _ => trap, };
+    return match items.AsSpan().GetChecked(0) { .None => 0, .Some(s) => Elem(s), };
+}
