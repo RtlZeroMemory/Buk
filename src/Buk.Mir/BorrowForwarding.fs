@@ -1306,6 +1306,36 @@ module internal BorrowForwarding =
                     else
                         None)))
 
+    // FR-04: the type a selection into an input's storage reaches (an element read keeps what
+    // the element keeps, not the input's own allocation); an unresolved step keeps the
+    // input's type (fail closed).
+    let private selectedElementType
+        (typeDefinitions: Map<TypeId, MirTypeDefinition>)
+        (fixedArrays: Map<TypeId, MirFixedArray>)
+        typeId
+        (selection: PlaceProjection list)
+        =
+        let step typeId projection =
+            match projection with
+            | IndexProjection _
+            | RangeProjection _
+            | AffineIndexProjection _
+            | AffineRangeProjection _ ->
+                match Map.tryFind typeId typeDefinitions |> Option.map _.Kind with
+                | Some(MirList element)
+                | Some(MirSpan element)
+                | Some(MirMutableSpan element)
+                | Some(MirOwnedArray element) -> Some element
+                | _ -> Map.tryFind typeId fixedArrays |> Option.map _.ElementTypeId
+            | FieldProjection _
+            | CaseFieldProjection _ -> typeAtPlace typeDefinitions fixedArrays typeId [ projection ]
+
+        selection
+        |> List.fold
+            (fun typeId projection -> typeId |> Option.bind (fun typeId -> step typeId projection))
+            (Some typeId)
+        |> Option.defaultValue typeId
+
     // Whether a value stored into a writable parameter holds a callable another
     // parameter supplied that no retention names (G2c2): it carries its caller's
     // capture loans, which this body cannot see, so a callable moved between two Change
@@ -1413,7 +1443,10 @@ module internal BorrowForwarding =
         |> List.choose (fun (nested: MirValue, _, selection, origin) ->
             let callable = recovery.CallableTypes.Contains nested.Type
 
-            let allocationBacked = recovery.AllocationBackedTypes.Contains nested.Type
+            let selectedType =
+                selectedElementType typeDefinitions context.Origins.Boundary.FixedArrays nested.Type selection
+
+            let allocationBacked = recovery.AllocationBackedTypes.Contains selectedType
 
             // A held token's referent keeps a parameter allocator's backing too: the caller
             // may pass a scratch allocator, and retains it nowhere there (z6).

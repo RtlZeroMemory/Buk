@@ -25677,6 +25677,198 @@
       "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~never-returns-local-view-failu\"",
       "route": "source",
       "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/memory-safety/carried-loan-look-list-element-stored-callee-local.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/memory-safety/carried-loan-look-list-element-stored-callee-local.buk",
+      "variant": "retained",
+      "inputSha256": "bb27120c69e692f69acc24c3065c11ba35e4891ad043f12c033f6c16bc132aec",
+      "sourceSha256": "007428a0f62b1eb839767fc38f2add0d0d216afd437d9deccb61a06bf0aadfe6",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~carried-loan-look-list-element\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/memory-safety/carried-loan-look-list-element-stored-scope.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/memory-safety/carried-loan-look-list-element-stored-scope.buk",
+      "variant": "retained",
+      "inputSha256": "f6f264d7d4ef2c31ae3be80b33e41d9fc31fd82ea1b6da9d645804ad298cf8f0",
+      "sourceSha256": "d957c4df649558d73ee86881ffcec06e4a873c3cfc52afa26602d84d8ffe49f8",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~carried-loan-look-list-element\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/memory-safety/carried-loan-look-list-element-stored.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/memory-safety/carried-loan-look-list-element-stored.buk",
+      "variant": "retained",
+      "inputSha256": "ddd67281fedc9287dc5037e99c21a30ededcd629570c2c01b37d86840f920032",
+      "sourceSha256": "cd53d04b5c7aa9be8b280045e5fbc63dec8897b47d9dc1b13007045e71224dac",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~carried-loan-look-list-element\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/memory-safety/carried-loan-look-list-own-storage-stored.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/memory-safety/carried-loan-look-list-own-storage-stored.buk",
+      "variant": "retained",
+      "inputSha256": "f908e824b7269141497cb597dac83881e6527401e0e700e38d2fedd05bdb0c1d",
+      "sourceSha256": "6ddba90fe7ec6e93977393cf95e76677c6dd327bc145919309daa91ce374035f",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~carried-loan-look-list-own-sto\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/memory-safety/carried-loan-look-view-of-views-element-stored.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/memory-safety/carried-loan-look-view-of-views-element-stored.buk",
+      "variant": "retained",
+      "inputSha256": "6816f1388c72122a4c1d3668aa9bb4d85c88d1de73283127b167208cf88aabc3",
+      "sourceSha256": "87684d379eb5f52c9335b8361448d8a4cd3c1b8a94336fcf2c34a85eab73c36d",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~carried-loan-look-view-of-view\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/memory-safety/carried-loan-look-list-element-stored-valid-src-dropped.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/memory-safety/carried-loan-look-list-element-stored-valid-src-dropped.buk",
+      "variant": "retained",
+      "inputSha256": "34acf9a2441b69fee181880e4d76b9c1ae3baae65f9c6c391e5e587c09599511",
+      "sourceSha256": "abe14b96c5076790d511d694c448f94b3aa60232e0bc834874e026c923133fd6",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~carried-loan-look-list-element\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/memory-safety/carried-loan-look-list-element-stored-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/memory-safety/carried-loan-look-list-element-stored-valid.buk",
+      "variant": "retained",
+      "inputSha256": "3a83a05110dd9575841230a1055d811e0643f084c266ed0d511aa4a867922c5b",
+      "sourceSha256": "0f4e91ce2ccfe3e5f53eb63a1613907fed6a4ddbfb52e8f2c0a8e07528b1633d",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~carried-loan-look-list-element\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/memory-safety/carried-loan-look-view-of-views-element-stored-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/memory-safety/carried-loan-look-view-of-views-element-stored-valid.buk",
+      "variant": "retained",
+      "inputSha256": "94670b62dcfb71e54b15e82ecc3c77c0e69074686d3473fad1c45e0ca4a22384",
+      "sourceSha256": "c39df439a8ddec5413f772f3e7929f7086e1e3f3f067c47551222f77417df527",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~carried-loan-look-view-of-view\"",
+      "route": "source",
+      "execution": null
     }
   ],
   "rows": [
@@ -28979,25 +29171,46 @@
       },
       "censusKind": "false-rejection",
       "rowKind": "historical-candidate",
-      "caseRefs": [],
+      "caseRefs": [
+        "tests/corpus/run/memory-safety/carried-loan-look-list-element-stored-valid.buk",
+        "tests/corpus/run/memory-safety/carried-loan-look-list-element-stored-valid-src-dropped.buk",
+        "tests/corpus/run/memory-safety/carried-loan-look-view-of-views-element-stored-valid.buk",
+        "tests/corpus/fail/memory-safety/carried-loan-look-list-element-stored.buk",
+        "tests/corpus/fail/memory-safety/carried-loan-look-view-of-views-element-stored.buk"
+      ],
       "historicalPins": [],
       "contractArgument": null,
-      "unsafeTwinRefs": [],
-      "partition": "unassigned",
-      "owner": "BORROW-BASELINE-001 T1.1 / INT historical reconciliation",
+      "unsafeTwinRefs": [
+        {
+          "caseId": "tests/corpus/fail/memory-safety/carried-loan-look-list-element-stored-scope.buk",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS (Sprint 4), decision CRS1",
+          "distinction": "the viewed array ends while the Change list holds the copied view (SEM202)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/memory-safety/carried-loan-look-list-element-stored-callee-local.buk",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS (Sprint 4), decision CRS1",
+          "distinction": "a callee copies views of its own local array into its Change list (SEM351)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/memory-safety/carried-loan-look-list-own-storage-stored.buk",
+          "mechanism": "BORROW-PRECISION-001 RESIDUALS (Sprint 4), decision CRS1",
+          "distinction": "a view of the Look list's own storage stored into the Change list (SEM351)",
+          "reviewed": false
+        }
+      ],
+      "partition": "programme-owned",
+      "owner": "BORROW-PRECISION-001 RESIDUALS (Sprint 4), decision CRS1",
       "mechanism": {
-        "verdict": "unresolved",
-        "reason": "Historical provenance is not a newly diagnosed case; re-derive applicable contract and owner before census adjudication.",
-        "trigger": "post-performance re-anchor and evidence adjudication",
-        "stdImpact": "not yet adjudicated"
+        "verdict": "REPAIR",
+        "reason": "REPAIR (BP-R221): an element read through a span iterator over a Look list or span keeps what the element keeps, not the input storage; Copy retains it into the Change list and the caller keeps the loan of `a` (located SEM202 at the write). Valid twins 42 natively and in oracle builds; twins where the array dies first or a callee stores its own local stay rejected. Flipped pins: tests/corpus/fail/memory-safety/carried-loan-look-list-element-stored.buk, tests/corpus/fail/memory-safety/carried-loan-look-view-of-views-element-stored.buk. Record: roadmap/assessments/borrow-precision-001/members/residuals.md. Earlier reason: Historical provenance is not a newly diagnosed case; re-derive applicable contract and owner before census adjudication.",
+        "trigger": "BORROW-PRECISION-001 RESIDUALS (Sprint 4), decision CRS1",
+        "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "historical-applicability",
-        "current-applicability",
-        "current-execution",
-        "safety-argument",
-        "unsafe-twin"
+        "contract-repair-review-pending"
       ],
       "observations": [],
       "shrinkage": null,
@@ -67052,7 +67265,7 @@
   "provisionalAccounting": {
     "meaning": "Post-performance census counters, recomputed by the ledger test on every run (the block keeps its schema name). Counts are source rows, canonical cases and open links; they are not executed diagnoses. Every row stays open unless adjudicated, and open links may later converge through reviewed canonical reconciliation.",
     "sourceRows": 604,
-    "canonicalCases": 988,
+    "canonicalCases": 996,
     "applicableOpenSourceRows": 440,
     "linkedOpenObligationIds": 440,
     "nonCensusSourceRows": 164,
@@ -67067,10 +67280,10 @@
       "unclassified": 109
     },
     "partitionCounts": {
-      "programme-owned": 170,
+      "programme-owned": 171,
       "residual": 6,
       "shrinkage": 0,
-      "unassigned": 428
+      "unassigned": 427
     }
   }
 }

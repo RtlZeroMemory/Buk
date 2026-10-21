@@ -1,10 +1,10 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM351 @ 14:20
-// The callee copies the views that a Look view of views holds into its Change list.
-// The element read through the Look view counts as a borrow of its referent, so the
-// store is an escape (fail-closed; the precise reading, retention of the Look input,
-// is in the backlog).
+// expect-error: SEM202 @ 22:5
+// FR-04 (BP-R221): the callee copies the views that a Look view of views holds into its Change list. Each is an
+// element read through the span parameter, which keeps what the element keeps (a's storage), so the caller's l
+// carries the loan of `a` and writing a[0] while l is live is SEM202.
+// Valid twin: run/memory-safety/carried-loan-look-view-of-views-element-stored-valid.
 module Main;
 import Std.Kernel.{Rejected};
 func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
