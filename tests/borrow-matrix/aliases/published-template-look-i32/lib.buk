@@ -1,0 +1,3 @@
+module Lib;
+func Step[T](old: T, change next: T) { }
+export func Update[T](change state: T) { Step(state, change state); }

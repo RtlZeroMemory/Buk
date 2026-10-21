@@ -649,6 +649,47 @@ module internal BorrowArguments =
           Transients = Dictionary()
           CyclicReports = 0 }
 
+    // BP-R173 (ruling PP-16): a template over an unbounded type parameter is checked per
+    // instance. A plain Look argument whose type is such a parameter, and which no result
+    // relation of the callee names, is unknown at the template, not a borrow: an instance
+    // with a Copy type passes a copy, any other instance lends it and meets the rule there
+    // (every application is checked with its concrete types, a consumer's capsule
+    // instances included). A Copy-bounded parameter is decided here.
+    let private deferredTemplateLook
+        (recovery: BorrowRecoveryFacts)
+        ((signature: BoundarySignature), _, relations, _, arguments: MirValue list)
+        (fact: ArgumentAuthorityFact<Place>)
+        =
+        not fact.Created
+        && not fact.Carried
+        && not fact.Transient
+        && fact.Authority = SharedAuthority
+        && (arguments
+            |> List.tryItem fact.Argument
+            |> Option.exists (fun argument ->
+                match BorrowForms.passing argument with
+                | ValuePassing.PassedArgument(_, Look, _, _, passed) ->
+                    recovery.TypeParameters.Contains passed.Type
+                    && not (CopyBounds.proves passed.Type recovery.CopyBound)
+                    && not (
+                        RelationDescriptor.relations relations
+                        |> List.exists (function
+                            | SharedBorrow(_, sources)
+                            | ExclusiveBorrow(_, sources)
+                            | BackedBy(_, sources) ->
+                                sources
+                                |> List.exists (fun source ->
+                                    source.Root = (if signature.HasReceiver && fact.Argument = 0 then
+                                                       ReceiverRoot
+                                                   else
+                                                       ParameterRoot(
+                                                           fact.Argument - (if signature.HasReceiver then 1 else 0)
+                                                       )))
+                            | _ -> false)
+                    )
+                | ValuePassing.PassedArgument _
+                | ValuePassing.NoPassingForm -> false))
+
     // The argument rule of one function's calls (MIR066), built once from its facts; the
     // result checks one call and records its SEM125 at the call's point. The call's own
     // retentions (collectLoans issued them at their IssuePoint into their Target) are
@@ -670,42 +711,13 @@ module internal BorrowArguments =
                 |> List.exists (fun retention ->
                     retention.IssuePoint = issue.Point && carriers.Contains retention.Target)
 
-            let facts = callFacts context issuedByCall pointId call
+            let facts =
+                callFacts context issuedByCall pointId call
+                |> List.filter (deferredTemplateLook recovery call >> not)
 
             ArgumentAuthority.firstConflict Relations.placeOverlaps facts
             |> Option.iter (fun (earlier, later) ->
-                let signature, _, relations, _, arguments = call
-
-                let copyLook (fact: ArgumentAuthorityFact<Place>) =
-                    not fact.Created
-                    && not fact.Carried
-                    && not fact.Transient
-                    && fact.Authority = SharedAuthority
-                    && (arguments
-                        |> List.tryItem fact.Argument
-                        |> Option.exists (fun argument ->
-                            match BorrowForms.passing argument with
-                            | ValuePassing.PassedArgument(_, Look, _, _, passed) ->
-                                recovery.TypeParameters.Contains passed.Type
-                                && not (
-                                    RelationDescriptor.relations relations
-                                    |> List.exists (function
-                                        | SharedBorrow(_, sources)
-                                        | ExclusiveBorrow(_, sources)
-                                        | BackedBy(_, sources) ->
-                                            sources
-                                            |> List.exists (fun source ->
-                                                source.Root = (if signature.HasReceiver && fact.Argument = 0 then
-                                                                   ReceiverRoot
-                                                               else
-                                                                   ParameterRoot(
-                                                                       fact.Argument
-                                                                       - (if signature.HasReceiver then 1 else 0)
-                                                                   )))
-                                        | _ -> false)
-                                )
-                            | ValuePassing.PassedArgument _
-                            | ValuePassing.NoPassingForm -> false))
+                let _, _, _, _, arguments = call
 
                 let wholeRootCapture (fact: ArgumentAuthorityFact<Place>) =
                     fact.Created
@@ -749,7 +761,6 @@ module internal BorrowArguments =
 
                 let advice =
                     { HoistTransient = hoistEndsConflict earlier || hoistEndsConflict later
-                      CopyLookParameter = copyLook earlier || copyLook later
                       WholeRootCapture = wholeRootCapture earlier || wholeRootCapture later }
 
                 RecoveryProblem.setRule
@@ -792,7 +803,6 @@ module internal BorrowArguments =
                           recovery
                           (ArgumentBorrowConflict
                               { HoistTransient = false
-                                CopyLookParameter = false
                                 WholeRootCapture = false })
                           (BorrowRecoveryFacts.locationOf recovery pointId) with
                         SourceLocal = Some later.Place.Root }
