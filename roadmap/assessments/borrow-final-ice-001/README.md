@@ -61,6 +61,30 @@ source-write twin internal MIR062 in both modes. After:
 | fail/borrow-closeout/open-span-input-retention-escape | SEM351 @74:5 |
 | fail/borrow-closeout/open-span-input-retention-source-write | SEM202 @80:9 (the concrete function's reading) |
 
+### Delta: every retention of an input counts (coordinator review of 8d3318fc0)
+
+The first version read `inferRetentions` into a map with `Map.ofList`, which keeps the last fact per
+root. `inferRetentions` groups its facts by parameter root today, so nothing was lost, but the reader
+must not depend on that: the retentions whose target lies in one input are now united
+(`List.groupBy`, `List.collect`, `List.distinct`). Pins for an input that retains two different
+sources (two Change iterators stored into one Change list; on d23d90e63 the valid form was MIR062 in
+both modes, before and after the grouping it is as below):
+
+| Pin (both modes) | Verdict |
+| --- | --- |
+| run/borrow-closeout/open-span-two-source-retention-storage | native 42, oracle build 42 |
+| fail/borrow-closeout/open-span-two-source-retention-scratch-item | SEM329 @80:29 |
+| fail/borrow-closeout/open-span-two-source-retention-items-write | SEM202 @79:13 |
+| fail/borrow-closeout/open-span-two-source-retention-escape | SEM351 @72:5 |
+| fail/borrow-closeout/open-span-two-source-retention-source-write | SEM202 @80:9 (conservative, as above) |
+
+A holder struct whose two fields each retain a different source is not expressible with these MustDrop
+items: a generic `@must_drop struct Holder[T] { A: List[T]; B: List[T]; }` cannot consume its lists in its
+cleanup (`use` of a `List[T]` is SEM164 even under `requires T: MustDrop`; without it SEM095). Leaving them
+unconsumed gives an internal `MIR055 MustDrop owner escapes return` in both modes, identically on main
+6560eba58 and d23d90e63 (probe `.buk/ice/p/mir055-min.buk` in this worktree, reported to the coordinator;
+not a borrow owner).
+
 ## BP-R257 (c): rows, not fixes
 
 - ICE-1 CMP001: `internal-error/binder-parallel-replay-duplicate-type`, unassigned, lane C,

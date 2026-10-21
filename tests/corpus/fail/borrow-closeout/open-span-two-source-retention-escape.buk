@@ -1,0 +1,89 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM351 @ 72:5
+// BP-R257e (FINAL-ICE, BP-R236g (a)): a template returning Span[I.Item] that stores the items of TWO Change
+// iterators into one Change input `items` and returns a borrow of it. Its Described contract names every
+// retention source of `items` (both iterators, the retentions of the input united), as each application reads
+// them (was internal MIR062 at FillTwo[Resources] on d23d90e63).
+// Unsafe twin: the span outlives the list it views.
+module Main;
+import Std.Kernel.{Discharge, Iterator};
+
+struct State { Value: i32; }
+
+@must_drop struct Resource
+{
+    State: Shared[State];
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap]
+    {
+        self.State.Release();
+        return;
+    }
+}
+
+enum ResourcePolicy { Active }
+conform ResourcePolicy to Discharge[Resource]
+{
+    func Discharge(take value: Resource) [noalloc, no_panic, no_trap]
+    {
+        value.Close();
+        return;
+    }
+}
+
+struct Resources
+{
+    Remaining: i32;
+    State: Shared[State];
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap]
+    {
+        self.State.Release();
+        return;
+    }
+
+    func Create(take state: Shared[State]): Resources
+    {
+        return Resources { Remaining: 2, State: take state };
+    }
+
+    func Next(change self): Option[Resource]
+    {
+        if self.Remaining <= 0 { return .None; }
+        self.Remaining = self.Remaining - 1;
+        return .Some(Resource { State: self.State.Retain() });
+    }
+}
+conform Resources to Iterator;
+
+func FillTwo[I](change first: I, change second: I, change items: List[I.Item]): Span[I.Item] fails I.Error
+    requires I: Iterator + MustDrop
+{
+    let x = try match (await I.Next(change first)) { .None => false, .Some(v) => { items.AddReserved(take v); true }, };
+    let y = try match (await I.Next(change second)) { .None => false, .Some(v) => { items.AddReserved(take v); true }, };
+    if not x { return items.AsSpan(); }
+    if not y { return items.AsSpan(); }
+    return items.AsSpan();
+}
+
+func Escape(change first: Resources, change second: Resources, using policy: ResourcePolicy, in storage: Allocator): Span[Resource] fails AllocError
+{
+    use items = try List[Resource].Create(2, discharge: policy);
+    try items.Reserve(2);
+    return try FillTwo[Resources](change first, change second, change items);
+}
+
+func Run(using policy: ResourcePolicy, in storage: Allocator): i32 fails AllocError
+{
+    use s1 = try Shared[State].Create(State { Value: 40 }, in: storage);
+    use s2 = try Shared[State].Create(State { Value: 2 }, in: storage);
+    use first = Resources.Create(take s1.Retain());
+    use second = Resources.Create(take s2.Retain());
+    let s = try Escape(change first, change second, policy: policy);
+    return match s.GetChecked(0) { .None => 0, .Some(e) => e.State.Get().Value + 2, };
+}
+
+export func Main(in storage: Allocator): i32
+{
+    let policy = ResourcePolicy.Active;
+    return await Run(policy: policy) catch { _ => 0, };
+}

@@ -3322,13 +3322,17 @@ module internal MirRelationInference =
                 // (InferredBorrowOrigin.derive), so the template's borrow of an input names
                 // that input's retention sources with the same access: its contract then
                 // covers each application's inference (as BP-R187 does for a Replace result).
+                // Every retention whose target lies in an input counts for that input, whatever
+                // its path, so the sources of all of them are united.
                 let resolved =
                     if openSourceTemplate && unnamedOpenOrigin.Value then
                         let retained =
                             inferRetentions builtins typeDefinitions (mayCarryRelation Set.empty) resolveCall function'
                             |> List.choose (function
-                                | BackedBy(root, sources) -> Some(root.Root, sources)
+                                | BackedBy(target, sources) -> Some(target.Root, sources)
                                 | _ -> None)
+                            |> List.groupBy fst
+                            |> List.map (fun (root, retained) -> root, retained |> List.collect snd |> List.distinct)
                             |> Map.ofList
 
                         resolved
