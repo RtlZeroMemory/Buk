@@ -249,6 +249,30 @@ type parameter fails, so the pass stays a copy. Main accepted e7 as wrong code (
 in-place `arr[i].M[j].L.A.AsSpan()`, is SEM354 while the call form runs 42; for spans, the in-place
 `s[i].L.A.AsSpan()` runs 42 while the call form is SEM354.
 
+Evidence (PLACES-W5, compiler c19e1ca60):
+- Probes ran one at a time through the light wrapper, with a cache keyed by the compiler hash
+  (BP-R249). The runner is `.buk/w5/run.sh`; results are in `.buk/w5/results-w5.txt` and
+  `.buk/w5/results-w5-shadow.txt`.
+- The reviewer's full set (54 probes) was rerun in Production. Against rev-places-s3's candidate
+  run, only s1, s3, s4, s5, s6, s7, s8, t3w and t3 moved, each to SEM351, as main has them. t3 is
+  t3w without `Clobber`: it ran 42 by frame luck. Every other verdict and exit is unchanged.
+- The PLACES-W4 witnesses (28) were rerun in Production, all unchanged.
+- The F1 set, the F2 pins and the stack witnesses (21 probes) were rerun under shadow-assert,
+  each with the same verdict.
+- Focused selection: the reviewer's corpus filter plus `borrow-places`, `memory-safety`,
+  `BorrowBaselineLedgerTests` and `FactProducerGateTests` (`.buk/w5/filter.txt`), 3583 tests:
+  - under `BUK_VERIFY=shadow-assert`: 3580/3583, TRX
+    `.buk/test-results/750b0dc4e78940b5934a67578539cf26/k3nig_NULLPTRXDE_2026-10-21_20_17_16_net10.0.trx`;
+  - in Production: 3580/3583, TRX
+    `.buk/test-results/2be25ea600a549ac92594c15c383e5be/k3nig_NULLPTRXDE_2026-10-21_20_27_37_net10.0.trx`.
+- The three failures in both runs are FINAL-INT's own, not this change, and none involves an
+  element view:
+  - `run/borrow-precision/r5-replace-spare-used-before` (BP-R231);
+  - `run/recursive-storage/derive-generic-option` (red from 277b3d507, CLOSEOUT-B BP-R219);
+  - `fail/memory-safety/collect-lending-spans-source-mutate`, pinned red by FINAL-INT 257640784
+    (CLOSEOUT-B FIXED-4).
+- Census: `places-census.py 2159655cd`; a second run changes nothing.
+
 ## Deviations
 
 - `g4b2b4-field-store-product-holder-live` (and its mirror `fail/memory-safety/g4b2b3-field-store-product-holder-live`, matrix `g4b2b3/field-store-product-holder-live`, SEM202 @ 12:212): the spec says it keeps SEM351. It is SEM202 at
