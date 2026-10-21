@@ -267,7 +267,8 @@ S3_KEY = P + 'call-result-span-of-indexed-element-field.buk'
 S3_RUN = [RUN + name + '.buk' for name in [
     'call-result-span-of-indexed-element-field', 'call-result-span-of-indexed-element-method',
     'call-result-span-of-constant-indexed-element-field', 'call-result-span-of-nested-indexed-element-field',
-    'look-indexed-element-then-change-array', 'look-field-then-change-owner']]
+    'look-indexed-element-then-change-array', 'look-field-then-change-owner',
+    'look-indexed-element-inferred-generic']]
 S3_TWINS = [
     (FAIL + 'call-result-span-of-indexed-element-write-live.buk',
      'a write to `arr[0]` while the span borrows the array (SEM202)'),

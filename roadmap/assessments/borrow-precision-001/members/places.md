@@ -175,7 +175,10 @@ by FINAL-INT at its CLOSEOUT-B merge; not this change). No existing pin in these
 candidates are not the landed rule: one retyped handle and non-Copy elements (`View[View[T]]`, 54 failures), and
 one resolved checked accessors in the call-result boundary (r5 path); `lookElementPlace` applies only to a Copy
 aggregate element and the boundary resolves only shared element views. The ledger and gate tests also ran in
-Production: 105/105 on the earlier tree (TRX `.buk/test-results/f235e221540d4827a2f6328ec904b84d/`). Probes rerun
+Production on 6ccb58383: 121/121 (TRX `.buk/test-results/52a7f06377fa4bf58301fbf62f5e8fd2/k3nig_NULLPTRXDE_2026-10-21_18_18_28_net10.0.trx`).
+Each newly accepted S3 cell also runs with `Clobber` after the call (scratch probes `.buk/w4/p/w*.buk`): c6x,
+the method form, the constant and the nested index all exit 42 natively and in the oracle build, so the span
+reads the array, not a dead frame. The inferred generic `Pick(arr[0])` pin runs 42 (T = B). Probes rerun
 with a cache keyed by the compiler hash (BP-R249), `.buk/w4/probes-final.txt`. Census: `places-census.py 7f9415bae`
 (idempotent).
 

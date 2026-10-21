@@ -30795,6 +30795,30 @@
       "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~change-indexed-element-result-\"",
       "route": "source",
       "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-precision/look-indexed-element-inferred-generic.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-precision/look-indexed-element-inferred-generic.buk",
+      "variant": "retained",
+      "inputSha256": "fcacf55d5d5c767985444bf6eba4c8153840d3d1082b29dc23c186910c1d32d1",
+      "sourceSha256": "af419a55359ae2fde3c62fd5945fc7c38342fb5b3e1e5b5974e2e2ac4f12bc94",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~look-indexed-element-inferred-\"",
+      "route": "source",
+      "execution": null
     }
   ],
   "rows": [
@@ -49607,7 +49631,8 @@
         "tests/corpus/run/borrow-precision/call-result-span-of-constant-indexed-element-field.buk",
         "tests/corpus/run/borrow-precision/call-result-span-of-nested-indexed-element-field.buk",
         "tests/corpus/run/borrow-precision/look-indexed-element-then-change-array.buk",
-        "tests/corpus/run/borrow-precision/look-field-then-change-owner.buk"
+        "tests/corpus/run/borrow-precision/look-field-then-change-owner.buk",
+        "tests/corpus/run/borrow-precision/look-indexed-element-inferred-generic.buk"
       ],
       "historicalPins": [],
       "contractArgument": {
@@ -74141,7 +74166,7 @@
   "provisionalAccounting": {
     "meaning": "Post-performance census counters, recomputed by the ledger test on every run (the block keeps its schema name). Counts are source rows, canonical cases and open links; they are not executed diagnoses. Every row stays open unless adjudicated, and open links may later converge through reviewed canonical reconciliation.",
     "sourceRows": 629,
-    "canonicalCases": 1195,
+    "canonicalCases": 1196,
     "applicableOpenSourceRows": 465,
     "linkedOpenObligationIds": 464,
     "nonCensusSourceRows": 164,
