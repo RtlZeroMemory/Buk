@@ -677,3 +677,27 @@ diagnostic-only move: the program stays rejected. It is reported to RESIDUALS.
 - **To verify (final-review surface 4): build cache keys include compiler identity.** RESIDUALS-W6 saw a probe build in
   a reused `BUK_CACHE_DIR` print none of a rebuilt compiler's debug output, as if served from cache. Tests use fresh
   caches, so test evidence is unaffected.
+
+### Queue item 0: the BP-R245 cherry-pick and rep20 (FINAL-INT-7)
+
+- **CHERRY-PICK 55** RESIDUALS `73641c0b0` (BP-R245 caller-side CRS1 narrowing: a view leaf of loan-free elements
+  contributes nothing to a view-free result; F4 input payload under the empty failure ceiling is SEM358 with the
+  failure-facts advice) as `2bd025cbb` (`git cherry-pick -x`, clean; mapping `73641c0b0 -> 2bd025cbb`). The RESIDUALS
+  branch was not merged: `73641c0b0` sat on FR-04 WIP `39bf8763e`, unreviewed at the time. Census: no conflict;
+  `integration-census-repin.py 6383be76b --apply` no change. Member review: rev-residuals-2 r5 CLEAR
+  (`.buk/reviews/rev-residuals-r5-bpr245.md`).
+- **rep20** (`2bd025cbb`: the rep19 focused set plus the bp-r245, iterator and Collect corpus), both modes: 4991/5027
+  (Production `.buk/test-results/7cd622c0a26448f0b061ca75c98edf1f/`, shadow-assert
+  `.buk/test-results/c1d0251a76da42a8ad7a4cba47f808fe/`). The 36 failures are identical in both modes and identical to
+  rep19's: DenseParity and 33 ImportFacts T2.1 goldens (BP-R150), `g10b2b-readline-scratch-inner-reader-valid`
+  (CLOSEOUT-B-W4), `run/recursive-storage/derive-generic-option` (bisect open). The bp-r245 pins and
+  `fr1-stated-contract-omits-failure` (SEM358) pass. Matrix pairs `tests/borrow-matrix/bp-r245` ok 2/2 in source-path
+  and published-artifact, in Production and under shadow-assert (`.buk/rep20/matrix-*`, `.buk/bpr245/matrix-shadow-*`).
+- **No FR-04 underneath (coordinator caveat).** The reviewer's probes ran over FR-04 WIP; on this tree, without FR-04,
+  every one stays rejected, in both modes, with a fresh cache per compiler (BP-R249; `.buk/bpr245/all.sh`):
+  a10 (`fail/memory-safety/bp-r245-collect-view-items-write`, a main miscompile) SEM202; m1d (struct-of-view items,
+  StableShared) SEM202; m7w (generic Collect over View items) SEM202; the matrix pair `sf-collect-view-items-write`
+  SEM202 in both library modes.
+- **DIAG row** `diagnostic/bp-r245-collect-view-items-write-published-unlocated` (by `bp-r245-diag-census.py`): in
+  published-artifact mode that pair's SEM202 and its related spans carry no position (source-path: 12:5). REPAIR,
+  carried to BORROW-CLOSEOUT-002 C9 (BORROW-DIAG-REPORT-SPANS-001). BorrowBaselineLedger 93/93.

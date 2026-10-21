@@ -74221,6 +74221,57 @@
         "reviewEvidence": null
       },
       "historicalObservations": []
+    },
+    {
+      "id": "diagnostic/bp-r245-collect-view-items-write-published-unlocated",
+      "sourceKey": "diagnostic/bp-r245-collect-view-items-write-published-unlocated",
+      "sourceRecord": {
+        "sourceKey": "diagnostic/bp-r245-collect-view-items-write-published-unlocated",
+        "sourcePath": "roadmap/assessments/borrow-final-integration-001/integration-record.md",
+        "historicalDescription": "Integration observation after the BP-R245 cherry-pick (73641c0b0 as 2bd025cbb): tests/borrow-matrix/bp-r245/sf-collect-view-items-write in published-artifact mode reports SEM202 with no position on the report or its related spans (source-path: app/src/main.buk 12:5).",
+        "historicalTree": null,
+        "historicalDiagnosticIds": [
+          "SEM202"
+        ]
+      },
+      "censusKind": "diagnostic-stage",
+      "rowKind": "production",
+      "caseRefs": [],
+      "historicalPins": [],
+      "contractArgument": null,
+      "unsafeTwinRefs": [],
+      "partition": "programme-owned",
+      "owner": "BORROW-DIAG-REPORT-SPANS-001",
+      "mechanism": {
+        "verdict": "REPAIR",
+        "reason": "The verdict is right (SEM202: the collected list holds views of arr, BP-R245) in both library modes, but in published-artifact mode the report and its related spans carry no position. Diagnostic quality only, carried under BP-R221 to BORROW-CLOSEOUT-002 C9 with follow-up BORROW-DIAG-REPORT-SPANS-001. Record: roadmap/assessments/borrow-final-integration-001/integration-record.md.",
+        "trigger": "BORROW-FINAL-INTEGRATION-001 BP-R245 cherry-pick",
+        "stdImpact": "none"
+      },
+      "status": "open",
+      "openGaps": [
+        "located-diagnostic"
+      ],
+      "observations": [],
+      "shrinkage": null,
+      "sourceInspection": {
+        "tree": null,
+        "kind": "source-inspection",
+        "actualExecution": null,
+        "baseCommit": "2bd025cbbace3421d7f2af0ef45ac0becc7e9842",
+        "sourceChanges": true,
+        "baseTree": "7de5ed44fd4c7767e8c8228a4a858763c44b9394"
+      },
+      "applicability": {
+        "state": "pending",
+        "candidateKind": "diagnostic-stage",
+        "censusRefs": [
+          "diagnostic/bp-r245-collect-view-items-write-published-unlocated"
+        ],
+        "reason": "Integration observation (coordinator, after rev-residuals-2 r5 on BP-R245); carried with BORROW-DIAG-REPORT-SPANS-001.",
+        "reviewEvidence": null
+      },
+      "historicalObservations": []
     }
   ],
   "evidenceAnchors": [
@@ -74923,14 +74974,14 @@
   "baselineCommit": "687f1f3037a2a1b83632aedea38258c6294467be",
   "provisionalAccounting": {
     "meaning": "Post-performance census counters, recomputed by the ledger test on every run (the block keeps its schema name). Counts are source rows, canonical cases and open links; they are not executed diagnoses. Every row stays open unless adjudicated, and open links may later converge through reviewed canonical reconciliation.",
-    "sourceRows": 638,
+    "sourceRows": 639,
     "canonicalCases": 1203,
-    "applicableOpenSourceRows": 474,
-    "linkedOpenObligationIds": 473,
+    "applicableOpenSourceRows": 475,
+    "linkedOpenObligationIds": 474,
     "nonCensusSourceRows": 164,
     "candidateSourceRowsByKind": {
       "control": 28,
-      "diagnostic-stage": 51,
+      "diagnostic-stage": 52,
       "experiment": 2,
       "false-rejection": 136,
       "historical": 164,
@@ -74939,7 +74990,7 @@
       "unclassified": 109
     },
     "partitionCounts": {
-      "programme-owned": 186,
+      "programme-owned": 187,
       "residual": 29,
       "shrinkage": 0,
       "unassigned": 423
