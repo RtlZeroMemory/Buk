@@ -4766,6 +4766,13 @@ module internal BodyBinding =
                                         | Look ->
                                             PlaceBinding.lookElementPlace
                                                 isCopy
+                                                (fun typeId ->
+                                                    isCopy typeId
+                                                    && ((bodyTryFixedArray typeId).IsSome
+                                                        || (match tryDefinition typeId |> Option.map _.Kind with
+                                                            | Some(StructType | ViewStructType | UnionType | TupleType _) ->
+                                                                true
+                                                            | _ -> false)))
                                                 (bodyTryFixedArray >> Option.isSome)
                                                 (bodyRequestBuiltinApplication BuiltinView)
                                                 value

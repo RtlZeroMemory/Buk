@@ -785,15 +785,17 @@ module internal BorrowCalls =
                 | _ -> value
             | _ -> value
 
+        // Only a fixed-array index resolves here: a checked accessor's result (`GetChecked`) keeps
+        // its own call boundary.
         let rec element projections (value: MirValue) =
             match (checkedPredecessorValue blocks value |> Option.defaultValue value).Kind with
-            | MirBinary(operand, MirFixedArrayIndex, index) ->
+            | MirBinary(operand, MirFixedArrayIndex, index) when elementView value ->
                 placeWith
                     element
                     typeDefinitions
                     (elementProjection (fun _ -> None) index :: projections)
                     (throughElementLocals operand)
-            | _ -> argumentElementPlace typeDefinitions blocks (fun _ -> None) projections value
+            | _ -> None
 
         let place projections value =
             placeWith element typeDefinitions projections (throughElementLocals value)

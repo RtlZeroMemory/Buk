@@ -120,25 +120,28 @@ module internal PlaceBinding =
     // non-indexed `b.L` borrows `b` (ownership.md: no hidden copy backs a returned borrow);
     // an argument that is not lent still reads its value by ordinary Copy sequencing. The
     // caller reads a whole-element view back to its payload. Every other operand is None.
+    // `lendsStorage` is a Copy element whose own storage can back a view (an aggregate); a
+    // handle element (a view, span or pointer) is passed as a copy that lends the same storage.
     let rec lookElementPlace
         (isCopy: TypeId -> bool)
+        (lendsStorage: TypeId -> bool)
         (isFixedArray: TypeId -> bool)
         (view: TypeId -> TypeId)
         (value: BoundExpression)
         =
         match value.Kind with
         | BoundField(receiver, field) when isCopy value.Type ->
-            lookElementPlace isCopy isFixedArray view receiver
+            lookElementPlace isCopy lendsStorage isFixedArray view receiver
             |> Option.map (fun receiver ->
                 { value with
                     Kind = BoundField(receiver, field) })
         | BoundBinary(receiver, BoundFixedArrayIndex, index) when
-            isCopy value.Type
+            lendsStorage value.Type
             && isFixedArray receiver.Type
             && (BoundFlow.placeRoot receiver).IsSome
             ->
             let receiver =
-                lookElementPlace isCopy isFixedArray view receiver
+                lookElementPlace isCopy lendsStorage isFixedArray view receiver
                 |> Option.defaultValue receiver
 
             Some

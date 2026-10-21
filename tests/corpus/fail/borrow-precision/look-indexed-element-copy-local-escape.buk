@@ -2,8 +2,8 @@
 // deps: Std.Kernel
 // expect-error: SEM351 @ 11:63
 // Soundness (BP-R248): `let b = arr[i]; return ItemsB(b);` returned a span of the copy local b, which
-// elementAddressLocals read as an element address (main 6560eba58 accepted it, exit 7). A Copy local is its own
-// storage: SEM351.
+// elementAddressLocals read as an element address (main 6560eba58 accepted it, exit 7). A Copy local holds
+// its own copy, so the span is SEM351.
 module Main;
 struct Inner { A: [i32; 2]; }
 struct B { L: Inner; }

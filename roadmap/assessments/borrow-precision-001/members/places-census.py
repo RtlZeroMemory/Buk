@@ -10,7 +10,10 @@ Run from the worktree root:
 2. Adds the PLACES corpus pins as cases, and as unsafe twins of the rows they guard.
 3. Adjudicates the FIELD-STORE-LOAN-001 and survivor-1 rows (verdict REPAIR, repaired by PLACES) and
    records the survivor-2 and survivor-3 kills (rows stay programme-owned and open, BP-R110).
-4. Recomputes the accounting counters.
+4. PLACES-W4 (BP-R243, BP-R248; run with base 7f9415bae): adjudicates the survivor-3 row (repaired; its case
+   moved from fail/ to run/), adds its pins and twins, and adds the soundness row
+   soundness/look-indexed-element-copy-dangling-stack.
+5. Recomputes the accounting counters.
 Idempotent: a second run changes nothing.
 """
 import hashlib
@@ -73,6 +76,20 @@ for old, new in renames.items():
                 report.append('  twin ' + row['id'])
         for obs in row['observations']:
             assert obs['caseId'] != old, 'observation on a moved case ' + row['id']
+
+# 1c. PLACES-W4: the S3 case moved from fail/ to run/ (a rewrite, not a git rename).
+S3_OLD = 'tests/corpus/fail/borrow-precision/call-result-span-of-indexed-element-field.buk'
+S3_NEW = 'tests/corpus/run/borrow-precision/call-result-span-of-indexed-element-field.buk'
+if S3_OLD in cases and not os.path.exists(S3_OLD):
+    cases.pop(S3_OLD)
+    census['cases'] = [item for item in census['cases'] if item['id'] != S3_OLD]
+    report.append('retired case ' + S3_OLD + ' (moved to ' + S3_NEW + ')')
+for row in census['rows']:
+    if S3_OLD in row['caseRefs']:
+        row['caseRefs'] = [S3_NEW if ref == S3_OLD else ref for ref in row['caseRefs']]
+        report.append('  caseRef ' + row['id'])
+
+
 
 # 2. New pins.
 FAIL = 'tests/corpus/fail/borrow-precision/'
@@ -242,6 +259,105 @@ for key, note in killed:
     if 'BP-R110' not in row['mechanism']['reason']:
         row['mechanism']['reason'] += note
         report.append('killed ' + key)
+
+# 5. PLACES-W4 (BP-R243, BP-R248): S3 repaired, and the Look-indexed-element soundness row.
+S3_OLD = FAIL + 'call-result-span-of-indexed-element-field.buk'
+S3_NEW = RUN + 'call-result-span-of-indexed-element-field.buk'
+S3_KEY = P + 'call-result-span-of-indexed-element-field.buk'
+S3_RUN = [RUN + name + '.buk' for name in [
+    'call-result-span-of-indexed-element-field', 'call-result-span-of-indexed-element-method',
+    'call-result-span-of-constant-indexed-element-field', 'call-result-span-of-nested-indexed-element-field',
+    'look-indexed-element-then-change-array', 'look-field-then-change-owner']]
+S3_TWINS = [
+    (FAIL + 'call-result-span-of-indexed-element-write-live.buk',
+     'a write to `arr[0]` while the span borrows the array (SEM202)'),
+    (FAIL + 'call-result-span-of-indexed-element-local-array.buk',
+     "the span of a local array's element is returned (SEM351)")]
+SOUND_KEY = 'soundness/look-indexed-element-copy-dangling-stack'
+SOUND_RUN = [RUN + name + '.buk' for name in [
+    'look-indexed-element-stack-witness', 'look-indexed-element-receiver-stack-witness',
+    'look-indexed-element-generic-stack-witness', 'look-indexed-element-copy-local-use']]
+SOUND_TWINS = [
+    (FAIL + 'look-indexed-element-copy-local-escape.buk',
+     'a span of a Copy copy local `let b = arr[i]` is returned (SEM351)'),
+    (FAIL + 'look-indexed-element-match-binding-escape.buk',
+     'a span of a match binding of `arr[i]` is returned (SEM351)'),
+    (FAIL + 'change-indexed-element-result-span.buk',
+     'a Change pass of `arr[i]` returning its span (SEM351, unchanged)')]
+s3_paths = S3_RUN + SOUND_RUN + [path for path, _ in S3_TWINS + SOUND_TWINS]
+
+missing = [path for path in s3_paths if path not in cases]
+if missing:
+    with open('.buk/places/census-paths-s3.json', 'w', encoding='utf-8') as handle:
+        json.dump(missing, handle)
+    subprocess.run(['pwsh', '-NoProfile', '-Command',
+                    'pwsh ./tools/borrow-matrix.ps1 census -Path ' + missing[0]
+                    + ' -CensusPaths .buk/places/census-paths-s3.json -Output .buk/places/census-projection-s3.json'],
+                   check=True, capture_output=True)
+    with open('.buk/places/census-projection-s3.json', encoding='utf-8-sig') as handle:
+        fresh_s3 = {case['id']: case for case in json.load(handle)['cases']}
+    for path in missing:
+        fresh = fresh_s3[path]
+        case = {'id': path, 'kind': 'file', 'path': path, 'variant': 'retained',
+                'inputSha256': fresh['inputSha256'], 'sourceSha256': fresh['sourceSha256'], 'header': fresh['header'],
+                'reproductionCommand': 'pwsh ./tools/buk.ps1 test -Filter "Category=Corpus&DisplayName~'
+                                       + os.path.basename(path)[:-4][:30] + '"',
+                'route': 'source', 'execution': None}
+        census['cases'].append(case)
+        cases[path] = case
+        report.append('new case ' + path)
+
+S3_MECHANISM = 'BORROW-PRECISION-SURVIVORS-001 S3 (PLACES-W4)'
+S3_REPAIR = (
+    'a Look operand over a Copy element of an indexed array is bound as the element place '
+    '(PlaceBinding.lookElementPlace, the form bindPlace gives the in-place `arr[i].L.A.AsSpan()`); lowering lends '
+    'that element view instead of spilling a copy (MirLowering.lowerOperands addressable), and the call-result '
+    'boundary (BorrowCalls.valueBoundaryAt) and relation inference (MirRelationInference.callBoundaryOrigins) map '
+    'it onto the array (BP-R243). `Items(arr[i].L)` and the method form `arr[i].L.Items()` run 42 natively and in '
+    'an oracle build; the write-while-live twin is SEM202 and the local-array twin SEM351.')
+rows[S3_KEY]['mechanism']['reason'] = rows[S3_KEY]['mechanism']['reason'].replace(KILLED, '')
+adjudicate(S3_KEY, S3_REPAIR, S3_TWINS, S3_MECHANISM, S3_RUN)
+
+if SOUND_KEY not in rows:
+    sound = {
+        'id': SOUND_KEY, 'sourceKey': SOUND_KEY,
+        'sourceRecord': {
+            'sourceKey': SOUND_KEY, 'sourcePath': RECORD,
+            'historicalDescription': (
+                'BP-R248 (PLACES-W4): `ItemsB(arr[i])`, `arr[i].ItemsM()` and `ItemsT[B](arr[i])` of a Copy element, '
+                'and `let b = arr[i]; return ItemsB(b);`, were accepted on main 6560eba58 while the returned span '
+                'pointed into a copy in the callee frame; a stack clobber after the call reads 31 or 7, not 42 (the '
+                'heap oracle cannot see it).'),
+            'historicalTree': None, 'historicalDiagnosticIds': []},
+        'censusKind': 'soundness', 'rowKind': 'production',
+        'caseRefs': list(SOUND_RUN), 'historicalPins': [],
+        'contractArgument': {
+            'path': 'language/ownership.md', 'section': 'Ownership modes (lent arguments)',
+            'text': ("A view the callee derives from a lent argument borrows the caller's place, for a Copy value as "
+                     'well: its Look is then a loan, not a copy, so no hidden copy of the borrowed owner backs a '
+                     'returned borrow.')},
+        'unsafeTwinRefs': [], 'partition': 'programme-owned', 'owner': 'BORROW-PRECISION-001 PLACES (S3, BP-R248)',
+        'mechanism': {
+            'verdict': 'REPAIR',
+            'reason': (
+                'MirFacts.elementAddressLocals read any immutable local initialized from a checked fixed-array index '
+                'as an element address, including a spilled or bound Copy copy, so placeLoan and the export scan '
+                'mapped a view of the copy onto the array. Repair: only an element view (a View or MutView index '
+                'result) is an element address, and a Look pass of an indexed element lends the element place (the '
+                'S3 rule), so the receiver, generic and whole-element forms lend the array and run 42, and a span of '
+                'a copy local is SEM351.'),
+            'trigger': 'BORROW-PRECISION-001 PLACES-W4 (BP-R248)', 'stdImpact': 'none'},
+        'status': 'open', 'openGaps': ['integration-executed-observation'], 'observations': [], 'shrinkage': None,
+        'sourceInspection': {'tree': None, 'kind': 'source-inspection', 'actualExecution': None,
+                             'baseCommit': '7f9415bae', 'sourceChanges': True, 'baseTree': None},
+        'applicability': {'state': 'pending', 'candidateKind': 'soundness', 'censusRefs': [SOUND_KEY],
+                          'reason': 'Member record row (BP-R248), open until the integration observes it.',
+                          'reviewEvidence': None},
+        'historicalObservations': []}
+    census['rows'].append(sound)
+    rows[SOUND_KEY] = sound
+    report.append('new row ' + SOUND_KEY)
+add_twins(rows[SOUND_KEY], SOUND_TWINS, 'BORROW-PRECISION-001 PLACES (BP-R248)')
 
 # 4. Accounting.
 accounting = census['provisionalAccounting']
