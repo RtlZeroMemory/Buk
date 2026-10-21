@@ -46,6 +46,7 @@
     <Compile Include="FfiBindgen.fs" />
     <Compile Include="SemanticServices.fs" />
     <Compile Include="SemanticExplanations.fs" />
+    <Compile Include="DiagnosticExplanations.fs" />
     <Compile Include="ImportAdmission.fs" />
     <Compile Include="SingleFlightLru.fs" />
     <Compile Include="CompilationHost.fs" />

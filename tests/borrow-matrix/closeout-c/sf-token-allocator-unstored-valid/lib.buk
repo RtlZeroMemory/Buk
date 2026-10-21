@@ -1,0 +1,21 @@
+// deps: Std.Kernel
+module Lib;
+import Std.Kernel.{Discharge};
+export struct State { Value: i32; }
+@must_drop export struct Resource
+{
+    State: Shared[State];
+    @cleanup export func Close(take self) [noalloc, no_panic, no_trap] { self.State.Release(); return; }
+}
+export enum ResourcePolicy { Active }
+conform ResourcePolicy to Discharge[Resource]
+{
+    func Discharge(take value: Resource) [noalloc, no_panic, no_trap] { value.Close(); return; }
+}
+export func Count(slot: MutView[Resource], in storage: Allocator): i32 fails AllocError
+{
+    var tmp = try List[i32].Create(2);
+    tmp.AddReserved(1);
+    tmp.AddReserved(1);
+    return i32.Truncate(tmp.Count());
+}

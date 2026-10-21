@@ -124,7 +124,7 @@ module internal FactProducerGateAllowlist =
               "returnedPlaces", 1, fallsBack
               "scanLocalBacking", 4, all [ byOther; delegates; typeGuarded ]
               "authenticateExits", 1, absent
-              "callerOrigins", 1, absent ]
+              "callerOriginsOf", 1, absent ]
         @ inFile
             (mir "BorrowForwarding")
             [ "forwardStores/readPoint", 1, fallsBack
@@ -152,6 +152,7 @@ module internal FactProducerGateAllowlist =
               "partitionNext/remainingCarrier", 1, absent
               "issuePartitionLoans", 3, absent
               "issueCompilerKnownLoans", 1, absent
+              "retainedOwner", 1, keeps
               "issueCallResultLoans/initialized", 1, absent
               "issueStoredLoansWith", 3, all [ byOther; absent ]
               "collectLoans", 1, absent
@@ -207,7 +208,7 @@ module internal FactProducerGateAllowlist =
               "boundaryFunctions/mutableLocals", 1, selects ]
         @ inFile
             (mir "MirRelationInference")
-            [ "inferFrom/loadedPriorToken", 1, selects
+            [ "inferFrom/tokenLocal", 1, selects
               "inferFrom/priorPayloadToken", 1, selects
               "inferFrom/priorPayloadTokens/count", 1, selects
               "inferFrom/priorPayloadTokens/stored", 1, selects
@@ -221,7 +222,7 @@ module internal FactProducerGateAllowlist =
               "mayChangeLocal", 2, selects
               "elementRootOf/elementRoots", 2, absent
               "storageView", 1, absent
-              "inferFrom/originMode/derived", 2, fallsBack
+              "inferFrom/derivedMode", 2, fallsBack
               "inferRetentions/wholeStores", 1, selects
               "flowInsensitiveRetentionInputs/inputs", 1, delegates
               "inferFrom/copiedRawDescriptor/projected", 1, absent
@@ -234,7 +235,15 @@ module internal FactProducerGateAllowlist =
               "inferFrom/storeCounts", 1, selects
               "inferFrom/factsComposite", 1, absent
               "inferFrom/sourceFactsComposite", 1, absent
-              "inferFrom/returned", 1, selects ]
+              "inferFrom/returned", 1, selects
+              // BP-R175/R187: the Replace a template returns and the Take input it moves in.
+              "inferFrom/replacingParameter", 1, selects
+              "inferFrom/replacingParameter/count", 1, delegates
+              "inferFrom/replacingParameter/moved", 1, selects
+              // BP-R201: the structural every-return reading the scheduler and inference share.
+              "everyReturnReaches/returned", 1, selects
+              "everyReturnReaches/definitions", 1, selects
+              "everyReturnReaches/reaches", 1, fallsBack ]
         @ inFile
             (mir "MirSummaryScheduler")
             [ "mutableLocals", 1, selects
@@ -389,7 +398,7 @@ module internal FactProducerGateAllowlist =
               "unprovenEmptyCaseUpdates/effects", 1, delegates
               "unprovenEmptyCaseUpdates/refine", 1, delegates
               "freshProjection/root", 1, rejects
-              "placeRoot", 1, absent
+              "placeRootNamed", 1, absent
               "throughIndex", 1, absent
               "expressionCalls/own", 1, selects
               "statementCalls/own", 1, selects
@@ -446,7 +455,6 @@ module internal FactProducerGateAllowlist =
               "verifyEmptyCaseUpdatesWithFacts/effects", 1, delegates
               "verifyEmptyCaseUpdatesWithFacts/refine", 1, delegates
               "emptyCaseFieldUpdate/storedType", 1, fallsBack
-              "verifyEmptyCaseUpdatesWithFacts/sequence/next", 1, accepts
               "constructedCase", 1, failSafe
               "hasCapturedExit", 1, absent
               "ownershipExpressionWithFacts/propagates", 1, absent

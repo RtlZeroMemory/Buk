@@ -797,6 +797,11 @@ module HirTypeDefinition =
         representation definition
         |> OwnershipObligations.copyShape definition.MoveOnlyRoot definition.MustDropRoot (storedMembers definition)
 
+    /// The write-authority shape of a HIR definition (OwnershipObligations.carriesWriteAuthority).
+    let writeAuthorityShape (definition: HirTypeDefinition) =
+        representation definition
+        |> OwnershipObligations.writeAuthorityShape definition.Kind.IsHirCallable (storedMembers definition)
+
     let cleanupShape (definition: HirTypeDefinition) =
         representation definition
         |> OwnershipObligations.cleanupShape definition.MustDropRoot (storedMembers definition)

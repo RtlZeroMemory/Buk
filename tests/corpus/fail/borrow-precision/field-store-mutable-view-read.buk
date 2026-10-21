@@ -1,7 +1,7 @@
 // corpus: fail
 // deps: Std.Kernel
 // expect-error: SEM202 @ 15:5
-// expect-error: SEM202 @ 16:5
+// DIAG-003 item 23: the second read (16:5) is a related note of the one report.
 // FIELD-STORE-LOAN-001: a MutableSpan of `a` in a holder field is live while `a` is read (SEM202).
 module Main;
 func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }

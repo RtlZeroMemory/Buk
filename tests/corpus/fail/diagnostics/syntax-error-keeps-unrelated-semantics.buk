@@ -1,0 +1,11 @@
+// corpus: fail
+// expect-error: SYN019 @ 9:35
+// expect-error: SYN013 @ 9:37
+// expect-error: SEM022 @ 10:21
+// DIAG-003 item 1: a syntax error no longer hides the semantic diagnostics of declarations it
+// does not touch. 'Broken' is dropped from binding (its range holds the syntax error), so no
+// cascade is reported for it; the unrelated 'Typed' still reports its SEM022.
+module Main;
+func Broken(): i32 { let x: i32 = ; return x; }
+func Typed(): i32 { let y: i32 = true; return y; }
+export func Main(): i32 { return Typed() + Broken(); }

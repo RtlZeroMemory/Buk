@@ -1,0 +1,120 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM351 @ 101:9
+// BP-R219 (CLOSEOUT-B): a template returning a user enum Held[List[I.Item]] built inline states its items' backing
+// (MirFacts.ownsOpenTemplateType reaches the container through the wrapper), so Make's return of scratch-backed
+// claims is located. The outer-type-only gate accepted the Option form as wrong code (native 42, oracle build 125).
+// Valid twin: run/borrow-closeout/open-element-user-enum-inline-storage.
+module Main;
+import Std.Kernel.{Discharge, Iterator};
+
+struct State { Value: i32; }
+
+@must_drop struct Resource
+{
+    State: Shared[State];
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap]
+    {
+        self.State.Release();
+        return;
+    }
+}
+
+enum ResourcePolicy { Active }
+conform ResourcePolicy to Discharge[Resource]
+{
+    func Discharge(take value: Resource) [noalloc, no_panic, no_trap]
+    {
+        value.Close();
+        return;
+    }
+}
+
+struct Resources
+{
+    Remaining: i32;
+    State: Shared[State];
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap]
+    {
+        self.State.Release();
+        return;
+    }
+
+    func Create(take state: Shared[State]): Resources
+    {
+        return Resources { Remaining: 2, State: take state };
+    }
+
+    func Next(change self): Option[Resource]
+    {
+        if self.Remaining <= 0 { return .None; }
+        self.Remaining = self.Remaining - 1;
+        return .Some(Resource { State: self.State.Retain() });
+    }
+}
+conform Resources to Iterator;
+
+func GatherStep[I](change iterator: I, change items: List[I.Item]): bool fails I.Error
+    requires I: Iterator + MustDrop
+{
+    return try match (await I.Next(change iterator))
+    {
+        .None => false,
+        .Some(item) => { items.AddReserved(take item); true },
+    };
+}
+
+func Gather[I, D](change iterator: I, using discharge: D, in storage: Allocator): List[I.Item] fails I.Error | AllocError
+    requires I: Iterator + MustDrop, D: Discharge[I.Item]
+{
+    var items = try List[I.Item].Create(0, discharge: discharge);
+    var more = true;
+    while more
+    {
+        try items.Reserve(1);
+        more = try await GatherStep[I](change iterator, change items);
+    }
+    return take items;
+}
+
+
+union Held[T] { Empty, Full(T) }
+func GatherX[I, D](change iterator: I, using discharge: D, in storage: Allocator): Held[List[I.Item]] fails I.Error | AllocError
+    requires I: Iterator + MustDrop, D: Discharge[I.Item]
+{
+    var items = try List[I.Item].Create(0, discharge: discharge);
+    var more = true;
+    while more
+    {
+        try items.Reserve(1);
+        more = try await GatherStep[I](change iterator, change items);
+    }
+    return .Full(take items);
+}
+
+func Make(using policy: ResourcePolicy, in storage: Allocator): Held[List[Resource]] fails AllocError
+{
+    scratch 256 as temp
+    {
+        use state = try Shared[State].Create(State { Value: 40 }, in: temp);
+        use source = Resources.Create(take state.Retain());
+        return try GatherX[Resources, ResourcePolicy](change source, discharge: policy);
+    }
+}
+
+func Peek(take items: List[Resource]): i32
+{
+    use list = take items;
+    return match list.AsSpan().GetChecked(0) { .None => 0, .Some(e) => e.State.Get().Value + 2, };
+}
+
+func Run(using policy: ResourcePolicy, in storage: Allocator): i32 fails AllocError
+{
+    return match (try await Make(policy: policy)) { .Empty => 0, .Full(items) => Peek(take items), };
+}
+
+export func Main(in storage: Allocator): i32
+{
+    let policy = ResourcePolicy.Active;
+    return await Run(policy: policy) catch { _ => 0, };
+}

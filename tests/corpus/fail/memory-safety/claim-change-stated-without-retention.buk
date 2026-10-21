@@ -1,0 +1,52 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM351 @ 36:5
+// CRS1 boundary: a stated contract is an upper bound. Move keeps the allocation backing of its
+// Change input 'source' in 'items' but states only `backed_by(items, other)`, so the store is
+// still a callee escape (SEM351) whose advice names the missing `backed_by(items, source)`.
+module Main;
+import Std.Kernel.{Discharge};
+struct State { Value: i32; }
+@must_drop struct Resource
+{
+    State: Shared[State];
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap] { self.State.Release(); return; }
+}
+enum ResourcePolicy { Active }
+conform ResourcePolicy to Discharge[Resource]
+{
+    func Discharge(take value: Resource) [noalloc, no_panic, no_trap] { value.Close(); return; }
+}
+struct Resources
+{
+    Remaining: i32;
+    State: Shared[State];
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap] { self.State.Release(); return; }
+    func Create(take state: Shared[State]): Resources { return Resources { Remaining: 2, State: take state }; }
+    func Next(change self): Option[Resource]
+    {
+        if self.Remaining <= 0 { return .None; }
+        self.Remaining = self.Remaining - 1;
+        return .Some(Resource { State: self.State.Retain() });
+    }
+    func One(change self): Resource { return Resource { State: self.State.Retain() }; }
+}
+func Move(change source: Resources, change items: List[Resource], other: Shared[State]): bool [backed_by(items, other)]
+{
+    items.AddReserved(Resource { State: source.State.Retain() });
+    return true;
+}
+func Run(using policy: ResourcePolicy, in storage: Allocator): List[Resource] fails AllocError
+{
+    use state = try Shared[State].Create(State { Value: 40 });
+    use source = Resources.Create(take state.Retain());
+    use items = try List[Resource].Create(1, discharge: policy);
+    let moved = Move(change source, change items, state);
+    return take items;
+}
+export func Main(in storage: Allocator): i32
+{
+    let policy = ResourcePolicy.Active;
+    use items = Run(policy: policy) catch { _ => trap, };
+    return 42;
+}

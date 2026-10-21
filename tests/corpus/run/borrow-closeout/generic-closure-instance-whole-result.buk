@@ -1,0 +1,19 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+// CLOSEOUT-B, census row internal/generic-closure-instance-whole-result-MIR079 (JOINS g02): a closure in a
+// generic body, instantiated with T = Span[u8]. The instance closure's contract is an application contract
+// widened to the whole result (BodylessReading.bodyBound); the callable type reads each borrowed path
+// (result.A, result.B.Some). A whole-result borrow is that borrow of each borrowed path under it, so the
+// callable admits the closure (CallableContract.admits). Was MIR079 at the instance.
+module Main;
+func Byte(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+view struct Two[T] { A: Span[u8]; B: Option[T]; }
+func Use[T](): i32
+{
+    let x: [u8; 2] = [42; 2];
+    let f: func(Span[u8]): Two[T] = |a| Two[T] { A: a, B: Option[T].None };
+    let t = f(x.AsSpan());
+    return i32.From(Byte(t.A));
+}
+export func Main(): i32 { return Use[Span[u8]]() + Use[i32]() - 42; }

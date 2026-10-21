@@ -80,7 +80,7 @@ module internal DenseParity =
             let admission =
                 match session.InstantiatedMir() with
                 | Ok _ -> "ok"
-                | Error problems -> sprintf "%A" problems
+                | Error problems -> PrimitiveParity.failureText problems
 
             let conflicts =
                 match session.MirGeneric() with
@@ -94,7 +94,7 @@ module internal DenseParity =
                             body
 
                     sprintf "%A\nwork=%d" conflicts work
-                | Error problems -> sprintf "%A" problems
+                | Error problems -> PrimitiveParity.failureText problems
 
             hash (admission + "\n--\n" + conflicts))
 
@@ -465,6 +465,14 @@ type DenseParityTests() =
                 DenseParity.historicalRelationHash (int (key.Substring DenseParity.relationPrefix.Length))
 
             Assert.True((golden[key] = hash), $"{key}: {hash} differs from golden {golden[key]}")
+
+    // BP-R210: a rejected case's admission carries its package sources, whose absolute paths name
+    // each capture's fresh artifact directory; the hash covers their identity only, so two
+    // captures of one compiler agree.
+    [<Fact>]
+    member _.``a rejected case hashes the same in two captures``() =
+        let path = "fail/borrow-aliases/alias-write-live-closure.buk"
+        Assert.Equal(DenseParity.caseHash path, DenseParity.caseHash path)
 
     // PERF-IDENTITY-001 T4.4 (DS1): the relation rows of t3-7 moved by the canonical error order
     // only. In that order-free form every seeded solution equals the parent's (t4-4.json).

@@ -1,7 +1,7 @@
 // corpus: fail
 // deps: Std.Kernel
 // expect-error: SEM351 @ 10:81
-// Exact surviving probe: tests/borrow-matrix/g10b2/g10b2-overwritten-in-block-valid.buk
+// Probe tests/borrow-matrix/g10b2/g10b2-overwritten-in-block-valid.buk: correct rejection (BP-R148, panic exit of Mk()).
 module Main;
 func Head(s: Span[u32]): u32 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
 func Mk(in storage: Allocator): List[u32] { var l = List[u32].Create(4) catch { _ => panic, }; l.AddReserved(42); return take l; }

@@ -1,0 +1,11 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM202 @ 11:146
+// BORROW-PRECISION-001 T4.3 boundary-join gate (FN3 stage 1; record
+// roadmap/assessments/borrow-precision-001/joins-gate.md): class B ceiling twin: a write to the
+// Change input while the generic result lives is SEM202, today and under B.
+module Main;
+func Byte(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+struct Holder[T] { Arr: [u8; 2]; Tag: T; }
+func Pick[T](a: Span[u8], change s: Holder[T], c: bool): Span[u8] { if c { return a; } return s.Arr.AsSpan(); }
+export func Main(): i32 { let x: [u8; 2] = [40; 2]; var h = Holder[i32] { Arr: [2; 2], Tag: 0 }; let r = Pick[i32](x.AsSpan(), change h, false); h.Arr[0] = 7; return i32.From(Byte(r)) + 2; }

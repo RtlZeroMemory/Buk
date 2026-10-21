@@ -65,7 +65,7 @@ module private VerificationFixture =
     let outcome =
         function
         | Ok _ -> [ "accepted" ]
-        | Error(UserDiagnostics diagnostics) ->
+        | Error(Helpers.Diagnosed diagnostics) ->
             diagnostics
             |> List.map (fun diagnostic -> $"{diagnostic.Id} {diagnostic.FileId} {diagnostic.Range}")
         | Error failure -> [ $"failure {failure}" ]

@@ -1,14 +1,16 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM351 @ 17:49
+// expect-error: SEM329 @ 23:5
 // Soundness integration (BP-R92), z6: Keep allocates a list in its allocator parameter, which the
 // caller passes as scratch region 'temp', and stores it through the token inside the taken
 // aggregate VH. origin/main 62e65c837 and the soundness bundle before this fix accept it (native
 // exit 42, poison-quarantine oracle exit 0xDDDDDDDE (poison read: use-after-free)). The callee
 // fails closed on a store through a write token held inside an aggregate parameter (or of a value
 // read through one): only the token's own referent is admitted. The sound outer-allocated twin is
-// scratch-claim-container-token-aggregate-token-allocator-outer (census
+// scratch-claim-container-token-aggregate-token-allocator-outer-valid (census
 // residual/token-inside-aggregate-callee-store).
+// BORROW-CLOSEOUT-001 CLOSEOUT-C: since the caller retains into the referent of a write token a Take
+// argument holds at a plain field path, the escape is reported at the caller (SEM329).
 module Main;
 struct Holder { L: List[i32]; }
 struct VH { V: MutView[Holder]; }

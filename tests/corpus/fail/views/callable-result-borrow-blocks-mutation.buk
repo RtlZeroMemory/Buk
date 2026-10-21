@@ -4,8 +4,8 @@
 // A callable contract without result relations is no independence proof: its
 // span result borrows the lent argument, so writing the argument while the span
 // is live is rejected.
-// The second SEM202 at the same write is a known duplicate report (DIAG-003
-// item 23); the header pins today's multiset until that item lands.
+// The write reports one SEM202, whose notes name the borrow and its later
+// use (DIAG-003 item 23).
 module Main;
 
 import Std.Kernel.{Range};

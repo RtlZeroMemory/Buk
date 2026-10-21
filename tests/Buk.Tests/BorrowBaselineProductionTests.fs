@@ -25,13 +25,14 @@ type BorrowBaselineProductionTests() =
 
     let overlapSessionMatches =
         function
-        | Error(UserDiagnostics diagnostics) ->
-            diagnostics.Length = 8
-            && (diagnostics
-                |> List.forall (fun diagnostic ->
-                    diagnostic.Id = "SEM202"
-                    && diagnostic.Category = Semantic
-                    && diagnostic.Stage = "borrow"))
+        // One SEM202 for the one borrow of 'cells' (DIAG-003 item 23, BP-R135): its later
+        // conflicts are related spans of that report, not reports of their own.
+        | Error(Helpers.Diagnosed [ diagnostic ]) ->
+            diagnostic.Id = "SEM202"
+            && diagnostic.Category = Semantic
+            && diagnostic.Stage = "borrow"
+            && (diagnostic.Related
+                |> List.exists (fun related -> related.Label = "the same borrow also conflicts here"))
         | _ -> false
 
     let overlapRawMatches (input: RelationInput) (solution: RelationSolution) =
@@ -238,6 +239,9 @@ type BorrowBaselineProductionTests() =
         let readyFunctions =
             match ready with
             | Ok readyBody -> functions readyBody
+            // A source rejection carries its package's sources (DIAG-003 item 3); the experiment
+            // already records the source, so the row prints the diagnostics.
+            | Error(Helpers.DiagnosedIn(_, diagnostics)) -> "Rejected=" + printed "CodegenReady rejection" diagnostics
             | Error rejection -> "Rejected=" + printed "CodegenReady rejection" rejection
 
         let text =
@@ -400,13 +404,22 @@ type BorrowBaselineProductionTests() =
                     "independent Paranoid admission must reject MIR061 at its own boundary"
                 )
 
+                let actual =
+                    match ready with
+                    | Error(Helpers.Diagnosed diagnostics) ->
+                        diagnostics
+                        |> List.map (fun diagnostic -> $"{diagnostic.Id}/{diagnostic.Category}/{diagnostic.Stage}")
+                        |> String.concat ", "
+                    | Error failure -> $"%A{failure}"
+                    | Ok _ -> "accepted"
+
                 Assert.True(
                     overlapSessionMatches ready,
-                    "actual session must reject eight Semantic/borrow SEM202 diagnostics"
+                    $"actual session must reject with one Semantic/borrow SEM202 for the borrow, got {actual}"
                 )
 
                 match ready with
-                | Error(UserDiagnostics diagnostics) ->
+                | Error(Helpers.Diagnosed diagnostics) ->
                     Assert.All(
                         diagnostics,
                         fun diagnostic -> Assert.True(diagnostic.FileId.IsSome && diagnostic.Range.IsSome)
@@ -640,6 +653,7 @@ type BorrowBaselineProductionTests() =
       InlineData("wrong-category");
       InlineData("compiler-invariant");
       InlineData("wrong-count");
+      InlineData("unfolded-conflicts");
       InlineData("accepted");
       InlineData("wrong-admission");
       InlineData("accepted-admission");
@@ -652,11 +666,14 @@ type BorrowBaselineProductionTests() =
               FileId = None
               Range = None
               Message = "bounded result neighbor"
-              Related = []
+              Related =
+                [ { Span = TextRange.create 0 1
+                    Label = "the same borrow also conflicts here" } ]
               Fixes = []
               Notes = [] }
 
-        let diagnostics = List.replicate 8 diagnostic
+        // One report per borrow (DIAG-003 item 23): the control's conflicts fold into one SEM202.
+        let diagnostics = [ diagnostic ]
         let admission = Error "MIR061 conflicting imported boundary relation"
         let ready = Error(UserDiagnostics diagnostics)
         Assert.True(overlapAdmissionMatches admission && overlapSessionMatches ready)
@@ -671,7 +688,9 @@ type BorrowBaselineProductionTests() =
                 admission,
                 Error(UserDiagnostics(diagnostics |> List.map (fun row -> { row with Category = Invariant })))
             | "compiler-invariant" -> admission, Error(CompilerInvariantFailure "MIR051 unrelated invariant")
-            | "wrong-count" -> admission, Error(UserDiagnostics(List.tail diagnostics))
+            | "wrong-count" -> admission, Error(UserDiagnostics(diagnostics @ diagnostics))
+            | "unfolded-conflicts" ->
+                admission, Error(UserDiagnostics(diagnostics |> List.map (fun row -> { row with Related = [] })))
             | "accepted" -> admission, Ok()
             | "wrong-admission" -> Error "MIR051 unrelated invariant", ready
             | "accepted-admission" -> Ok(), ready
@@ -807,7 +826,7 @@ type BorrowBaselineProductionTests() =
 
         PrimitiveParity.caseSession "borrow-measurement-negative" path (fun session ->
             match session.Mir() with
-            | Error(UserDiagnostics diagnostics) ->
+            | Error(Helpers.Diagnosed diagnostics) ->
                 Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM202")
             | other -> failwithf "expected the live-loan SEM202 control, got %A" other)
 

@@ -1,0 +1,27 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM351 @ 20:9
+// CLOSEOUT-B, unsafe twin of run/borrow-closeout/shared-retain-claim-past-receiver: the Shared lives in a scratch
+// region, so the retained claim returned out of it keeps the region's allocation backing.
+module Main;
+struct State { Value: i32; }
+@must_drop struct Res
+{
+    State: Shared[State];
+    @cleanup func Finish(take self) [noalloc, no_panic, no_trap] { self.State.Release(); return; }
+    func One(change self): Shared[State] { return self.State.Retain(); }
+}
+func First(in storage: Allocator): Shared[State] fails AllocError
+{
+    scratch 256 as temp
+    {
+        use state = try Shared[State].Create(State { Value: 40 }, in: temp);
+        use source = Res { State: take state.Retain() };
+        return source.One();
+    }
+}
+export func Main(in storage: Allocator): i32
+{
+    use item = First() catch { _ => trap, };
+    return item.Get().Value + 2;
+}

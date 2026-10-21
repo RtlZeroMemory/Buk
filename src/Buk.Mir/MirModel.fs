@@ -2047,7 +2047,9 @@ type RawReconstructionGap =
 /// A user-caused MIR rule that its producer reports without a borrow or suspension witness
 /// pair. compiler/diagnostics.md lists each family and its user diagnostic.
 type ContractMismatch =
-    | ResultRelationMismatch of BoundaryPlace list
+    /// The supplied implementation's result places, then the contract's (joins-gate O5: the
+    /// contract's environment is the callable value's, which a named function leaves empty).
+    | ResultRelationMismatch of supplied: BoundaryPlace list * contract: BoundaryPlace list
     | RetentionMismatch of BoundaryPlace list
     /// A conformance member backs a result path by an input's allocation that its slot's
     /// contract does not state (decision CONFREF1): the result path, then its sources.
@@ -2096,17 +2098,41 @@ type AllocationBackingEscapeKind =
     /// call's location, named in a related note.
     | RetainedPastScratchRegion of writeToken: LocalId * retainedAt: (BlockId * int)
 
+/// Where a borrowed value escapes to (BorrowedResultEscape, DIAG-003 item 10).
+type BorrowEscapeDestination =
+    /// A store into the place rooted at this local (a Change input's field, say).
+    | EscapesIntoPlace of LocalId
+    | EscapesByReturn
+    | EscapesByFailure
+    /// A producer that does not know the destination (a callback store, a structured child).
+    | EscapesUnnamed
+
+/// What a borrowed-value escape names: the escaping value's local, when known, and its
+/// destination.
+type BorrowEscapeWitness =
+    { Value: LocalId option
+      Destination: BorrowEscapeDestination }
+
+[<RequireQualifiedAccess>]
+module BorrowEscapeWitness =
+    /// A producer that knows neither the value nor the destination.
+    let unnamed =
+        { Value = None
+          Destination = EscapesUnnamed }
+
 type MirSourceRule =
     /// The relation solver found a conflicting loan or access but no
     /// witness pair for it.
     | UnwitnessedBorrowConflict
-    /// A value crosses a thread or task boundary without proof of the required crossing fact.
-    | UnprovenCrossingRequirement
+    /// A value crosses a thread or task boundary without proof of the required crossing fact
+    /// (the fact it lacks; the violation's SourceLocal is the crossing value).
+    | UnprovenCrossingRequirement of CrossingFact
     /// A borrowed value escapes into storage, a result or a failure without an authenticated
-    /// relation to what it borrows from.
-    | BorrowedResultEscape
+    /// relation to what it borrows from. The violation's SourceLocal, when known, is what it
+    /// borrows from (DIAG-003 item 10).
+    | BorrowedResultEscape of BorrowEscapeWitness
     /// A value that keeps an allocation's backing (not a borrow: it lends nothing) is stored
-    /// or taken where that backing cannot follow (C33, BA8; decision CB1 is open).
+    /// or taken where that backing cannot follow (C33, BA8; decision CRS1 retains a Change input's allocation backing only).
     | AllocationBackingEscape of AllocationBackingEscapeKind
     /// A return, failure or Panic exit leaves a scratch block while an owner declared
     /// outside it still holds storage allocated in the region (SEM329 on that exit).
@@ -2136,6 +2162,9 @@ type MirSourceRule =
     /// source the return reaches is listed, but it also depends on the allocation backing of
     /// a listed borrow source that no stated `backed_by` names (review O2).
     | ReturnOutsideStatedRelation of missingBacking: bool
+    /// Decision FR1: a fail exit of a body whose stated failure facts do not cover the
+    /// payload it fails with, the failure analog of ReturnOutsideStatedRelation.
+    | FailOutsideStatedRelation of missingBacking: bool
     /// Fully resolved shared/exclusive origins cannot reduce on one public result
     /// path. This is unsupported source provenance, not an unavailable summary.
     | IrreducibleResultRelation of InferredRelationFailure
@@ -2169,11 +2198,14 @@ type SourcedRuleViolation =
         /// The violation's source local is a statement temporary (see BorrowConflictOrigins).
         SourceIsStatementTemporary: bool
         /// The Change input an allocation-backing escape stores into (IntoChangeInput), the parameter
-        /// holding the write token it stores through (ThroughWriteToken), or the write token
-        /// a retained scratch escape went through (RetainedPastScratchRegion).
+        /// holding the write token it stores through (ThroughWriteToken), the write token
+        /// a retained scratch escape went through (RetainedPastScratchRegion), or the place a
+        /// borrowed value is stored into (BorrowedResultEscape).
         TargetOrigin: TextRange option
         /// The call that retained the value through that write token (RetainedPastScratchRegion).
         RetentionOrigin: TextRange option
+        /// The escaping value's declaration (BorrowedResultEscape, DIAG-003 item 10).
+        ValueOrigin: TextRange option
         EnclosingFunctionOrigin: TextRange option
         InstantiationOrigin: TextRange option
         TemplateName: string option
@@ -2330,6 +2362,9 @@ type internal EventEffectAuthority =
       AuthenticatedProtocols: Map<AuthenticatedProtocolIdentity, InterfaceId>
       FfiImports: Map<FunctionId, MirFfiAuthority>
       FunctionMetadata: Map<FunctionId, AccessSummary * (int * TakeFailureDisposition list) list>
+      // Each body-bearing function's and template's parameter roles as trusted lowering copied
+      // them from verified HIR (an `in storage: Allocator` destination is StorageDestination).
+      ParameterRoles: Map<FunctionId, ParameterRole list>
       InterfaceDefaults: Map<FunctionId, FunctionId option>
       ConformanceApplications: Map<FunctionId, FunctionId * TypeId list>
       ConformanceBindings: Map<ConformanceId, ConformanceMemberBinding<FunctionId> list>

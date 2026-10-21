@@ -71,6 +71,20 @@ module internal PrimitiveParity =
 
         File.WriteAllText(path, JsonSerializer.Serialize(output, options) + "\n")
 
+    /// A rejected case's decided text for the parity hashes (BP-R210): its diagnostics with the
+    /// identity of each source they index (file id and content hash). A source's absolute path is
+    /// not decided: it names this run's fresh artifact directory, so hashing it made every capture of
+    /// a rejected case differ.
+    let failureText (failure: CompilerFailure) =
+        match failure with
+        | PackageDiagnostics(sources, diagnostics) ->
+            sprintf
+                "PackageDiagnostics %A
+%A"
+                [ for source in sources -> Text.fileId source.Content, Text.hash source.Content ]
+                diagnostics
+        | other -> sprintf "%A" other
+
     /// Runs `body` over the retained session of corpus case `path`, built as the corpus runner
     /// builds it (same package, dependencies and authority grant), under a fresh artifact root.
     let caseSession (prefix: string) (path: string) (body: CompilerSession -> 'T) =

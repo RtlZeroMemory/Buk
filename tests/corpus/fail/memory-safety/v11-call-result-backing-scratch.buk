@@ -1,0 +1,47 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM329 @ 36:5
+// v11 unsafe twin of run/memory-safety/v11-call-result-backing-valid: Make's result keeps the
+// allocation backing of a Shared in a scratch region, and the caller's outer List keeps the result
+// past the region.
+module Main;
+import Std.Kernel.{Discharge};
+struct State { Value: i32; }
+@must_drop struct Resource
+{
+    State: Shared[State];
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap] { self.State.Release(); return; }
+    func Read(self): i32 { return self.State.Get().Value; }
+}
+struct Resources
+{
+    State: Shared[State];
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap] { self.State.Release(); return; }
+    func Create(take state: Shared[State]): Resources { return Resources { State: take state }; }
+    func One(change self): Resource { return Resource { State: self.State.Retain() }; }
+}
+enum ResourcePolicy { Active }
+conform ResourcePolicy to Discharge[Resource]
+{
+    func Discharge(take value: Resource) [noalloc, no_panic, no_trap] { value.Close(); return; }
+}
+func Make(take state: Shared[State]): Resource
+{
+    use source = Resources.Create(take state);
+    return source.One();
+}
+func Run(using policy: ResourcePolicy, in storage: Allocator): i32 fails AllocError
+{
+    use items = try List[Resource].Create(1, discharge: policy);
+    scratch 256 as temp
+    {
+        use state = try Shared[State].Create(State { Value: 42 }, in: temp);
+        items.AddReserved(Make(take state.Retain()));
+    }
+    return 0;
+}
+export func Main(in storage: Allocator): i32
+{
+    let policy = ResourcePolicy.Active;
+    return Run(policy: policy) catch { _ => 0, };
+}

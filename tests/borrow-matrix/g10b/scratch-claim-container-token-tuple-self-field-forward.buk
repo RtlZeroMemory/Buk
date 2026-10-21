@@ -1,5 +1,5 @@
 // deps: Std.Kernel
-// expect-verdict: reject SEM351
+// expect-verdict: reject SEM329
 // Mirror of the corpus case tests/corpus/fail/memory-safety/scratch-claim-container-token-tuple-self-field-forward.buk.
 // Soundness integration (BP-R90), x8: x11 with the destructured token and list forwarded to the
 // direct-token callee K2, so K's call retains the list into the token's referent. origin/main
@@ -7,8 +7,10 @@
 // oracle exit 0xDDDDDDDE (poison read: use-after-free)). The callee fails closed on a store
 // through a write token held inside an aggregate parameter (or of a value read through one): only
 // the token's own referent is admitted. The sound outer-allocated twin is
-// scratch-claim-container-token-tuple-self-field-forward-outer (census
+// scratch-claim-container-token-tuple-self-field-forward-outer-valid (census
 // residual/token-inside-aggregate-callee-store).
+// BORROW-CLOSEOUT-001 CLOSEOUT-C: since the caller retains into the referent of a write token a Take
+// argument holds at a plain field path, the escape is reported at the caller (SEM329).
 module Main;
 struct Holder { L: List[i32]; }
 func Make(in storage: Allocator): List[i32] { var xs = List[i32].Create(2) catch { _ => trap, }; xs.AddReserved(41); return xs; }

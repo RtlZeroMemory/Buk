@@ -1,0 +1,15 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 13:5
+// BP-R220 unsafe twin: the payload propagated by try from a never-returning callee stays a borrow of the array.
+module Main;
+func First(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Fl(s: Span[u8]): Span[u8] fails Span[u8] { fail s; }
+func G(s: Span[u8]): Span[u8] fails Span[u8] { return try Fl(s); }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let m = G(a.AsSpan()) catch { s => s, };
+    a[0] = 1;
+    return i32.From(First(m));
+}

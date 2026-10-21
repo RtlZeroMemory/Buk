@@ -271,23 +271,62 @@ module internal BorrowSolve =
         (function': MirFunction)
         (location: PointId -> (BlockId * int) option)
         (accounted: RelationError -> bool)
-        (unlocated: ResizeArray<MirSourceRule>)
+        (unlocated: ResizeArray<MirSourceRule * LocalId option>)
         (errors: RelationError list)
         =
         (errors
          |> List.choose (function
-             | UnsatisfiedCrossingDemand(point, _, _) -> Some(UnprovenCrossingRequirement, point)
+             // The crossing names the value whose type lacks the fact (DIAG-003 item 9).
+             | UnsatisfiedCrossingDemand(point, place, fact) ->
+                 Some(UnprovenCrossingRequirement fact, point, Some place.Root)
              | _ -> None))
         @ (unwitnessedConflictPoints errors accounted
-           |> List.map (fun point -> UnwitnessedBorrowConflict, point))
-        |> List.map (fun (rule, point) -> rule, location point)
-        |> fun located -> located @ (unlocated |> Seq.map (fun rule -> rule, None) |> Seq.toList)
+           |> List.map (fun point -> UnwitnessedBorrowConflict, point, None))
+        |> List.map (fun (rule, point, sourceLocal) -> rule, location point, sourceLocal)
+        |> fun located ->
+            located
+            @ (unlocated
+               |> Seq.map (fun (rule, sourceLocal) -> rule, None, sourceLocal)
+               |> Seq.toList)
         |> List.distinct
-        |> List.map (fun (rule, at) ->
+        |> List.map (fun (rule, at, sourceLocal) ->
             { Rule = rule
               FunctionId = function'.FunctionId
               Location = at
-              SourceLocal = None })
+              SourceLocal = sourceLocal })
+
+    // The structured-child reservations of a solve input, by loan.
+    let private reservationsOf (input: RelationInput) =
+        input.ChangeReservations
+        |> List.map (fun reservation -> reservation.Loan, reservation)
+        |> Map.ofList
+
+    // The witness of a conflicting loan: its issue, its carriers and its activation. A
+    // reservation of a structured child (BorrowAccesses.reserveStructuredChild) is no collected
+    // issue: its witness is the reserved place, its reservation and its activation (BP-R98).
+    // Every other loan is its issue with its carriers.
+    let private conflictWitness
+        (issues: ResizeArray<LoanIssue * ResizeArray<Place>>)
+        (reservations: Map<LoanId, ChangeReservation>)
+        loan
+        =
+        issues
+        |> Seq.tryFind (fun (issue, _) -> issue.Loan = loan)
+        |> Option.map (fun (issue, carriers) ->
+            issue, carriers, Map.tryFind loan reservations |> Option.bind _.ActivatedAt)
+        |> Option.orElseWith (fun () ->
+            Map.tryFind loan reservations
+            |> Option.map (fun reservation ->
+                // A reservation is no collected issue: its issue is synthesized from the reserved
+                // place and its reservation point (FN4 removed LoanIssue.Origin; the witness names
+                // the conflict by its place).
+                ({ Loan = loan
+                   Place = reservation.Place
+                   Kind = ExclusiveLoan
+                   Point = reservation.ReservedAt }
+                : LoanIssue),
+                ResizeArray(),
+                reservation.ActivatedAt))
 
     // Run the one relation solver and translate its ordered errors/witnesses into MIR
     // diagnostics. Errors and witnesses are taken in the function's point order (decision
@@ -314,7 +353,7 @@ module internal BorrowSolve =
         // An error at a point outside the function's point map (only a forged raw input has
         // one) is no structured conflict: it is reported as a rule without a point, located at
         // the enclosing function (BP-R17.5).
-        let unlocated = ResizeArray<MirSourceRule>()
+        let unlocated = ResizeArray<MirSourceRule * LocalId option>()
 
         if not solution.Errors.IsEmpty then
             problem <- Some(boundaryProblem unprovenIndexSources solution.Errors)
@@ -337,38 +376,25 @@ module internal BorrowSolve =
                               Place = place
                               Location = at
                               Requirement = requirement }
-                    | None -> unlocated.Add UnprovenCrossingRequirement)
+                    // BP-R144: an unlocated context demand is the unproven crossing of its
+                    // fact, naming the place's root; the other requirements are an unwitnessed
+                    // conflict located at the function.
+                    | None ->
+                        match requirement with
+                        | ContextRequirement fact -> unlocated.Add(UnprovenCrossingRequirement fact, Some place.Root)
+                        | NoSuspendRequirement
+                        | RetainedSharedBackingRequirement
+                        | ClosureEnvironmentRequirement
+                        | ErasedSelectableDispatchRequirement -> unlocated.Add(UnwitnessedBorrowConflict, None))
 
-            // A reservation of a structured child (BorrowAccesses.reserveStructuredChild) is no
-            // collected issue: its witness is the reserved place, its reservation and its
-            // activation (BP-R98). Every other loan is its issue with its carriers.
-            let reservations =
-                input.ChangeReservations
-                |> List.map (fun reservation -> reservation.Loan, reservation)
-                |> Map.ofList
-
-            let witnessOf loan =
-                issues
-                |> Seq.tryFind (fun (issue, _) -> issue.Loan = loan)
-                |> Option.map (fun (issue, carriers) ->
-                    issue, carriers, Map.tryFind loan reservations |> Option.bind _.ActivatedAt)
-                |> Option.orElseWith (fun () ->
-                    Map.tryFind loan reservations
-                    |> Option.map (fun reservation ->
-                        ({ Loan = loan
-                           Place = reservation.Place
-                           Kind = ExclusiveLoan
-                           Point = reservation.ReservedAt }
-                        : LoanIssue),
-                        ResizeArray(),
-                        reservation.ActivatedAt))
+            let witnessOf = conflictWitness issues (reservationsOf input)
 
             let addConflict error point loan lastUse =
                 witnessOf loan
                 |> Option.iter (fun witness ->
                     match boundaryConflict function' location issues useCarriers witness error point loan lastUse with
                     | Some conflict -> conflicts.Add conflict
-                    | None -> unlocated.Add UnwitnessedBorrowConflict
+                    | None -> unlocated.Add(UnwitnessedBorrowConflict, None)
 
                     accounted.Add error |> ignore)
 

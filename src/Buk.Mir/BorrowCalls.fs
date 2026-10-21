@@ -267,7 +267,9 @@ module internal BorrowCalls =
                 | PriorBackedBy _
                 | Disjoint _
                 | NoSuspendWhileLive _
-                | CrossingRequirement _ -> false)
+                | CrossingRequirement _
+                // FR1: a failure fact describes the failure payload, never the result.
+                | FailureRelation _ -> false)
 
         let sources =
             arguments
@@ -918,8 +920,21 @@ module internal BorrowCalls =
         let callable = callable context.Boundary.Calls
         let directCall = directCall context.Boundary
 
-        match BorrowForms.call value with
-        | ValueCall.InvokedCall predecessor ->
+        match BorrowForms.call value, BorrowForms.invokeFailure value with
+        // Decision FR1: an invoke's failure payload is the call's second exit value. A callee
+        // that states failure facts reads, for this value, as a call whose result facts are
+        // those facts (result-shaped); one that states none keeps the payload unresolved
+        // (an owned payload, as before FR1).
+        | ValueCall.NotACall, Some predecessor ->
+            invokedCall predecessor
+            |> Option.bind (fun (signature, _, relations, access, arguments) ->
+                let failure = RelationDescriptor.failure relations
+
+                if (RelationDescriptor.relations failure).IsEmpty then
+                    None
+                else
+                    Some(signature, value.Type, failure, access, arguments))
+        | ValueCall.InvokedCall predecessor, _ ->
             invokedCall predecessor
             |> Option.orElseWith (fun () ->
                 Map.tryFind predecessor blocks
@@ -928,11 +943,11 @@ module internal BorrowCalls =
                     callable target captures
                     |> Option.map (fun (receiver, _, relations, access, arguments) ->
                         receiver, arrayType, relations, access, arguments)))
-        | ValueCall.DirectCall _
-        | ValueCall.ScopeCall _
-        | ValueCall.InterfaceCall _
-        | ValueCall.CallableCall _
-        | ValueCall.NotACall -> directCall value
+        | ValueCall.DirectCall _, _
+        | ValueCall.ScopeCall _, _
+        | ValueCall.InterfaceCall _, _
+        | ValueCall.CallableCall _, _
+        | ValueCall.NotACall, None -> directCall value
 
     // A call's failure disposition is authenticated with its callee contract. Keep
     // this lookup beside resolvedCall so borrowing consumers share the same call forms.
@@ -1151,8 +1166,9 @@ module internal BorrowCalls =
         || not (resultPriorPayloads call).IsEmpty
 
 
-    /// The calls one program point makes and the (target, source) retention pairs each
-    /// one's contract states (CARRIED-LOAN-CONTAINERS-001): an instruction's direct calls,
+    /// The calls one program point makes, the (target, source) retention pairs each
+    /// one's contract states (CARRIED-LOAN-CONTAINERS-001) and the access summary the call
+    /// applies (appliedAccessSummary; None for a container mutator): an instruction's direct calls,
     /// or a terminator's call or container mutator (MirFacts.mutatorRetention). The pairs
     /// are RelationDescriptor.retentions (stated, inferred, or a mutator's); a foreign or
     /// runtime-link import, which no verification covers, keeps every Take and Look
@@ -1173,20 +1189,23 @@ module internal BorrowCalls =
             | ValueCall.InvokedCall _
             | ValueCall.NotACall -> false
 
-        let retained unverifiedCall (signature: BoundarySignature, relations, arguments: MirValue list) =
+        let retained
+            unverifiedCall
+            (signature: BoundarySignature, relations, summary: AccessSummary option, arguments: MirValue list)
+            =
             let pairs =
                 match RelationDescriptor.retentions signature relations with
                 | [] when unverifiedCall -> BoundarySignature.conservativeRetentions signature
                 | pairs -> pairs
 
-            signature, pairs, arguments
+            signature, pairs, summary, arguments
 
         match instruction with
         | Some _ ->
             [ for value in roots |> List.collect values do
                   match directCall boundary value with
-                  | Some(signature, _, relations, _, arguments) ->
-                      yield retained (unverifiedValue value) (signature, relations, arguments)
+                  | Some(signature, _, relations, summary, arguments) ->
+                      yield retained (unverifiedValue value) (signature, relations, summary, arguments)
                   | None -> () ]
         | None ->
             let unverifiedCall =
@@ -1197,11 +1216,23 @@ module internal BorrowCalls =
                 | Some(MirInvokeFailurePanic(target, _, _, _, _)) -> unverified target
                 | _ -> false
 
-            terminatorCall boundary terminator
-            |> Option.map (fun (signature, _, relations, _, arguments) -> signature, relations, arguments)
-            |> Option.orElse (MirFacts.mutatorRetention terminator)
-            |> Option.map (retained unverifiedCall)
-            |> Option.toList
+            // A terminator's operands may hold direct calls of their own, evaluated before it
+            // (`1 + Put(change h, s)` sequences Put inside the checked addition): their
+            // retentions hold wherever the result is consumed (BP-R199).
+            (terminatorCall boundary terminator
+             |> Option.map (fun (signature, _, relations, summary, arguments) ->
+                 signature, relations, summary, arguments)
+             |> Option.orElse (
+                 MirFacts.mutatorRetention terminator
+                 |> Option.map (fun (signature, relations, arguments) -> signature, relations, None, arguments)
+             )
+             |> Option.map (retained unverifiedCall)
+             |> Option.toList)
+            @ [ for value in roots |> List.collect values do
+                    match directCall boundary value with
+                    | Some(signature, _, relations, summary, arguments) ->
+                        yield retained (unverifiedValue value) (signature, relations, summary, arguments)
+                    | None -> () ]
 
     /// The place a retention's Change argument names: its own place (`ownPlace`: the
     /// argument place, which names a field through a fixed-array element, `change hs[0].S`,

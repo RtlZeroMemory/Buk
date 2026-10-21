@@ -1,0 +1,15 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+// BORROW-PRECISION-001 T4.3 boundary-join gate (FN3 stage 1; record
+// roadmap/assessments/borrow-precision-001/joins-gate.md): class A neighbour, accepted today. A
+// conformance member carries its slot's contract (here the EL1 reading), so this pin shows only
+// that the member is admitted, not that fewer atoms refine: a call keeps the slot's result.B.Some
+// loan (slot-fewer-atoms-member-generic-twin is SEM202).
+module Main;
+func Byte(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+view struct Two { A: Span[u8]; B: Option[Span[u8]]; }
+interface Maker { func Mk(self, a: Span[u8]): Two; }
+struct M { K: i32; }
+conform M to Maker { func Mk(self, a: Span[u8]): Two { return Two { A: a, B: Option[Span[u8]].None }; } }
+export func Main(): i32 { let x: [u8; 2] = [42; 2]; let m = M { K: 1 }; let t = m.Mk(x.AsSpan()); return i32.From(Byte(t.A)); }

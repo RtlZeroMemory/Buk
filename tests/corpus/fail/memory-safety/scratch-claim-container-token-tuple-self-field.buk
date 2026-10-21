@@ -1,14 +1,16 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM351 @ 18:64
+// expect-error: SEM329 @ 24:5
 // Soundness integration (BP-R90), x11: a taken tuple (MutView[Holder], List[i32]) is destructured
 // and K stores its list (allocated in scratch region 'temp') through its token into the outer
 // array 'arr'. origin/main 62e65c837 and the soundness bundle before this fix accept it (native
 // exit 42, poison-quarantine oracle exit 0xDDDDDDDE (poison read: use-after-free)). The callee
 // fails closed on a store through a write token held inside an aggregate parameter (or of a value
 // read through one): only the token's own referent is admitted. The sound outer-allocated twin is
-// scratch-claim-container-token-tuple-self-field-outer (census
+// scratch-claim-container-token-tuple-self-field-outer-valid (census
 // residual/token-inside-aggregate-callee-store).
+// BORROW-CLOSEOUT-001 CLOSEOUT-C: since the caller retains into the referent of a write token a Take
+// argument holds at a plain field path, the escape is reported at the caller (SEM329).
 module Main;
 struct Holder { L: List[i32]; }
 func Make(in storage: Allocator): List[i32] { var xs = List[i32].Create(2) catch { _ => trap, }; xs.AddReserved(41); return xs; }

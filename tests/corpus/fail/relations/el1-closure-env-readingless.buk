@@ -1,0 +1,30 @@
+// corpus: fail
+// expect-error: SEM357 @ 20:23
+// BP-R224 unsafe twin of el1-callable-coercion-without-reading: a closure returns a
+// view of its captured environment through a callable type without a reading; its
+// relations are unknown at the coercion, so it cannot stand where a contract states
+// the result is exclusive from the two parameters only.
+module Main;
+
+struct Buffer { Bytes: [u8; 4]; }
+type Stated = scoped func change(change left: Buffer, change right: Buffer): MutableSpan[u8] [relation result = .ExclusiveFrom(left, right)];
+
+func Use(change pick: Stated, change a: Buffer, change b: Buffer): usize
+{
+    let picked = pick(change a, change b);
+    return picked.Count();
+}
+
+func Forward(change pick: scoped func change(change Buffer, change Buffer): MutableSpan[u8], change a: Buffer, change b: Buffer): usize
+{
+    return Use(change pick, change a, change b);
+}
+
+export func Main(): i32
+{
+    var owned = Buffer { Bytes: [8; 4] };
+    var a = Buffer { Bytes: [1; 4] };
+    var b = Buffer { Bytes: [2; 4] };
+    var pick: scoped func change(change Buffer, change Buffer): MutableSpan[u8] = [change owned] |change left: Buffer, change right: Buffer| owned.Bytes.AsMutableSpan();
+    return i32.Truncate(Forward(change pick, change a, change b)) + 38;
+}

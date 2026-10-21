@@ -1,0 +1,25 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM203 @ 19:9
+// EMPTY-CASE-EVIDENCE-001 conservative limit (member review F1): a block that registers a `use` runs its cleanup at
+// the block's end; the facts do not survive a scope exit that runs an action, so the block keeps no fact (the
+// cleanup here does not reach `b`, which the analysis does not distinguish).
+module Main;
+@must_drop struct Res { V: i32; @cleanup func Close(take self) { return; } }
+union Slot { Empty, Full(Res) }
+@must_drop struct Bag { Item: Slot; @cleanup func Close(take self) { DropSlot(take self.Item); return; } }
+func Noop() { return; }
+func DropSlot(take s: Slot) { return match s { .Empty => Noop(), .Full(r) => r.Close(), }; }
+func Fill(change b: Bag) { if b.Item is .Empty { b.Item = .Full(Res { V: 7 }); } }
+func Add(change b: Bag, take r: Res): i32
+{
+    if b.Item is .Empty
+    {
+        { use g = Res { V: 2 }; }
+        b.Item = .Full(take r);
+        return 1;
+    }
+    r.Close();
+    return 0;
+}
+export func Main(): i32 { use b = Bag { Item: .Empty }; return Add(change b, Res { V: 1 }) + 41; }

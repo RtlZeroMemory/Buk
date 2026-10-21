@@ -36,7 +36,7 @@ RELATIONS-W1 (T4.1, FN2 code), RELATIONS-W2 (tests, RA remainder, P3-2/BP-R129, 
 | FN2-j | new `.bki` atom kind, cohort advance, forged-input verification | projection + hostile tests | done: ProjectionHostileTests prior payload rows and forged Look prior payload; .bki needs the Sprint 4 format step (atom kind `prior`, cohort relation-3) |
 | FN2-k | source-free exchange cells agree; writing the returned payload's source while live stays SEM202 | BorrowRelationNativeTests | done: source-free prior payload exchanges test |
 | FN2-l | `status/compiler-primitives.json`, `language/borrowing.md`, `compiler/borrow-solver.md`, `lang.borrow-core` | docs/ledgers | done in part: language/borrowing.md, compiler/borrow-solver.md; status/compiler-primitives.json models primitive identities with hostile test IDs, not relation atoms, so no entry is invented; the lang.borrow-core evidence id is left to the integration truth pass |
-| FN2-m (BP-R134, TV-20) | `a.Replace(take e)` over an allocation-backed Holder through a Look write token (was MIR062: the contract was not produced, because the lineage proof admitted only Change tokens) runs 42 natively and in an oracle build; scratch twins stay rejected; source-free agrees | corpus + native | done: a directly held Look write token lends exclusive authority over its referent (language/ownership.md), so the FN2 lineage proof and the atom's authority check admit it (`MirRelationInference.priorPayloadTokens`, `RelationDescriptor.validateSignatureWithEnvironment`); run/borrow-precision/fn2-look-token-allocation-backed-exchange, fn2-look-token-two-token-bound-exchange (z8e bound form), fn2-change-token-allocation-backed-exchange: 42 native and in oracle builds; fail twins fn2-look-token-allocation-backed-scratch, fn2-look-token-two-token-bound-scratch SEM329; BorrowRelationNativeTests source-free Look token exchange (42 / SEM329); BorrowRelationTests Look write token admitted, Look non-token refused. The nested form z8d (`a.Replace(b.Replace(take e))`) is MIR056, TV-16's (BP-R117), not this row. Observation (sound, imprecise, no verdict move: ffe430cce ICEs): a consumer that writes or drops the array behind the token while the exchanged-out Holder lives is SEM202 (.buk/probes/tv20w/v1-look-prior-storage, v3-no-out), in both token modes. |
+| FN2-m (BP-R134, TV-20) | `a.Replace(take e)` over an allocation-backed Holder through a Look write token (was MIR062: the contract was not produced, because the lineage proof admitted only Change tokens) runs 42 natively and in an oracle build; scratch twins stay rejected; source-free agrees | corpus + native | superseded by BP-R178 (see FIX round 1; TV-20 not closed by FN2): a directly held Look write token lends exclusive authority over its referent (language/ownership.md), so the FN2 lineage proof and the atom's authority check admit it (`MirRelationInference.priorPayloadTokens`, `RelationDescriptor.validateSignatureWithEnvironment`); run/borrow-precision/fn2-look-token-allocation-backed-exchange, fn2-look-token-two-token-bound-exchange (z8e bound form), fn2-change-token-allocation-backed-exchange: 42 native and in oracle builds; fail twins fn2-look-token-allocation-backed-scratch, fn2-look-token-two-token-bound-scratch SEM329; BorrowRelationNativeTests source-free Look token exchange (42 / SEM329); BorrowRelationTests Look write token admitted, Look non-token refused. The nested form z8d (`a.Replace(b.Replace(take e))`) is MIR056, TV-16's (BP-R117), not this row. Observation (sound, imprecise, no verdict move: ffe430cce ICEs): a consumer that writes or drops the array behind the token while the exchanged-out Holder lives is SEM202 (.buk/probes/tv20w/v1-look-prior-storage, v3-no-out), in both token modes. |
 
 ## RELATION-ANY-SOURCE-002 remainder
 
@@ -129,3 +129,49 @@ library identity. Not re-captured here: FINAL-INT re-captures once after its `.b
   - same verdict, fewer diagnostics: rr15b-pull-item-kept-across-write loses three duplicate SEM202s on `c`
     and keeps the true SEM202 at the write of `a` (31:5).
   No Look-token (FN2) move appears outside the new corpus cells; no undocumented move.
+
+### FIX round 1 (rev-relations-r1, BP-R167, BP-R178)
+
+- **BP-R178 (soundness, supersedes FN2-m's TV-20 closure).** TOTAL-MIR's probe a1 (`members/probes/fn2-bp-r117b-rev-a1-scratch-old-into-outer.buk`)
+  and its Change twin (`fn2-a1-change-token.buk`) were accepted WRONG CODE on 9f8b73189 (native 42, oracle build
+  127): an FN2 exchange of an allocation-backed payload out of a scratch `List[Box]` element, kept in an outer
+  List. The caller payload recovery (`BorrowRecovery.priorPayloadArguments`) does not follow the allocation backing
+  of an owner element. Fix: `MirRelationInference.priorPayloadTokens` admits only a token whose payload type is
+  relation-carrying and not allocation-backed. On this branch a1 and a1-change are MIR061 again (fail-closed, as on
+  ffe430cce); FINAL-INT f83a3cedd rejects them with SEM329. TV-20 (`internal/view-replace-allocation-backed-holder-MIR062`)
+  is therefore NOT closed by FN2: on this branch it is MIR062 again (probes `members/probes/tv20-fn2-*`, moved out of
+  the corpus); the integrated tree reads T2.12c's replacedBacking upper bound; any remaining rejection is a REPAIR
+  owned by CLOSEOUT-B. The scratch twins stay SEM329. The Look-token widening stays for view payloads.
+- **P2-1.** FN2 decision row amended (dated note, BP-R134, ownership.md); `language/borrowing.md` and
+  `compiler/borrow-solver.md` say "a Change input or a directly held Look write token"; comments in SemanticModel,
+  Projection, SignatureBinding and BoundaryRelations fixed.
+- **P2-2 (view payloads, BP-R178 scope).** A wrapper forwarding its lineage-proven token to a callee whose result is
+  only that callee's prior payload is itself `prior_backed_by(result, slot)` (`forwardedTokenArgument`): corpus
+  run/borrow-precision/fn2-forward-change-token (42) and fail/borrow-precision/fn2-forward-old-payload-write
+  (SEM202); source-free: the exchange native test now also calls `Forward`. A Look token cannot carry a view payload
+  through Replace (SEM351 at the retention, reviewer g1/g2), so the view forward is Change-only. The allocation-backed
+  forwards f1/f1c/f2/f2c are MIR062 on this branch (no FN2 for them), covered by T2.12c on the integrated tree.
+  The source-free Look Holder native test is withdrawn with the TV-20 claim (BP-R178).
+- **P3-1.** `priorPayloadTokens` checks that the single load is a Replace operand (or the forwarded token argument).
+- **P3-2.** FINAL-INT's BP-R150 re-capture also covers ImportFactsTests T2.1 (1 case) and WireClosureParityTests
+  T3.13 (3 cases): identity-only Std object-hash moves.
+- **FIX r1 evidence** (TRX under `.buk/test-results/`): focused + gate + ledger + borrow corpus slices, Production
+  949/949 (`394f62e4133442d9a75270806b61e1f3`), shadow-assert 949/949 (`fba1e6a5420b4ffd8c01fbadc8b649d7`);
+  `check` PASS; full matrix snapshot (`.buk/w3-snap-fix1`) 0 verdict moves against the READY snapshot, same 9
+  documented differences against places `snap-base`.
+- **On a FINAL-INT temp tree** (`F:/Buk-worktrees/relations-w3-fi-verify`, 3bd012575 + this fix, local only), both
+  modes, native and oracle builds: the three TV-20 programs run 42 through T2.12c's fallback; the scratch twins are
+  SEM329; the wrappers f1/f1c/f2/f2c are a located SEM202 (f2/f2c are sound: false rejections for BP-R185); a1 and
+  a1-change are MIR061 (fail-closed): without FN2 they reach the T2.12c caller path, TOTAL-MIR's open REPAIR row
+  `internal/list-span-box-token-call-MIR061` (BP-R117(b)); they become located only with element backing (BP-R185).
+  Pinned as member probes, not corpus fail pins, because the corpus cannot pin an internal error.
+- BP-R185 design note: `members/element-backing-design.md` (design only; implementation waits for its slot).
+
+BP-R190 (FINAL-INT, integrated tree 27cd5c66d, `.buk/r190/no-r1`): with REPAIRS R1's associated-relation read
+(`MirSummaryScheduler.copyForwarded` `forwardsAssociated`) disabled, the matrix cells rr15b-generic-iterator-pull
+and rr15d-generic-iterator-first-item still accept 42 (RELATIONS T4.1 admits them on its own, as on its branch) and
+the twin rr15b-pull-item-kept-across-write stays SEM202; but `run/borrow-fix-g2b2/rr15b-read-cursor-while-item`
+becomes SEM202 (reading the cursor while the shared item lives). R1 alone admits both cells (REPAIRS branch). Split:
+R1 owns RR-15's associated-relation reading of a bound's Change input (the cursor stays readable while the item
+lives); RELATIONS's general T4.1 completion also admits the two cells as a side effect and serves its own pins.
+Both mechanisms stay.

@@ -1,0 +1,36 @@
+// deps: Std.Kernel, Std.Memory
+// corpus: fail
+// expect-error: SEM202
+// R1 unsafe twin: the cursor's own List grows while the item views it.
+module Main;
+import Std.Kernel.{Iterator};
+struct Cursor
+{
+    Items: List[u8];
+    Left: i32;
+    func Next(change self): Option[Span[u8]]
+    {
+        if self.Left <= 0 { return .None; }
+        self.Left = self.Left - 1;
+        return .Some(self.Items.AsSpan());
+    }
+}
+conform Cursor to Iterator
+{
+    relation ItemRelation = .StableShared;
+}
+func Pull[I](change it: I): Option[I.Item] fails I.Error requires I: Iterator
+{
+    return try await I.Next(change it);
+}
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+export func Main(in storage: Allocator): i32
+{
+    var l = List[u8].Create(4) catch { _ => panic, };
+    l.AddReserved(42);
+    var c = Cursor { Items: take l, Left: 2 };
+    let first = match await Pull(change c) { .Some(item) => item, .None => trap, };
+    c.Items.AddReserved(1);
+    let seen = ReadS(first);
+    return i32.From(seen);
+}

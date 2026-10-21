@@ -92,14 +92,34 @@ paths:
 - `SharedBorrow(place, finite sources)`;
 - `ExclusiveBorrow(place, finite sources)`;
 - `BackedBy(place, finite sources)`;
-- `PriorBackedBy(place, Change input)`, spelled `prior_backed_by(result, slot)`
-  (decision FN2);
+- `PriorBackedBy(place, write-token input)`, spelled `prior_backed_by(result, slot)`,
+  where `slot` is a Change input or a directly held Look write token (decision FN2);
 - `InvalidatedBy(place, boundary event)`;
 - `RetainedUntil(place, owner or operation)`;
 - `GenerationBound(place, binder or owner)`;
 - `NoSuspendWhileLive(place)`;
 - `CrossingRequirement(place, fact)`;
-- `Disjoint(place, place)`.
+- `Disjoint(place, place)`;
+- `FailureRelation(relation)` (decision FR1): one `Owned`, `SharedBorrow`,
+  `ExclusiveBorrow` or `BackedBy` fact of the typed failure payload, the function's
+  second exit value. Its place is rooted at the payload; a stated contract spells the
+  whole payload `failure` beside `result` (`[borrows(failure, s)]`,
+  `[backed_by(failure, storage)]`). A body-bearing function's failure facts are inferred
+  at its fail exits as its result facts are at its returns, and stated failure facts are a
+  ceiling over every fail exit (a `fail` or a propagating `try`), as stated result facts are
+  over every return, an empty stated failure set being the owned-payload ceiling (BP-R228): a payload reaching a source or backing they do not list is SEM358 at
+  that exit, so a borrowed payload states its backing too
+  (`[borrows(failure, s), backed_by(failure, s)]`). A body with no return exit (every path
+  fails, traps or diverges) publishes the conservative signature reading of its result
+  (the ceiling), which holds vacuously: an empty contract would read as an undescribed
+  result that a caller would have to trust from a `.bki`, while the ceiling is the most
+  conservative contract, so a forged copy weakens nothing (BP-R220a). A generic application completes
+  its failure facts as its result facts, by the conservative reading of the substituted
+  payload type for every path its template leaves undescribed. A boundary without failure facts
+  has an owned payload, so every earlier contract keeps its meaning; a caller reads the
+  facts only for an invoke's failure value, which then carries the argument loans they
+  state. Only a function or interface method that fails states one; a callable type states
+  none (a closure failing with a borrow stays rejected, IE-40).
 
 An explicit allocator destination is also a backing source: a returned owned
 descriptor may depend on that allocator's storage even though the descriptor
@@ -110,7 +130,9 @@ preserving every distinct backing origin. Internal initializer field names do
 not become public collection members.
 
 `PriorBackedBy(result, slot)` (decision FN2) says the result is the payload the
-Change input `slot`, a directly held write token, held at entry: the result
+input `slot` held at entry, where `slot` is a Change input or a directly held Look
+write token (a Look write token lends exclusive authority over its referent,
+[ownership](ownership.md)): the result
 carries what that payload carried and borrows nothing of the token place, so a
 caller may write through the token while the result lives. It is inferred only
 for the moved-out payload of a `Replace` whose token provably still names its
@@ -136,12 +158,25 @@ meant this; `ExclusiveBorrow` takes the same kind of set, so "exclusive from
 place stay a conjunctive claim and conflict; only one set states alternatives.
 
 Body-bearing declarations infer a reducible public summary unless source pins
-it. Fully resolved shared and exclusive origins on one public path that cannot
-reduce to that algebra currently produce located Unsupported SEM410 at the
-producer's return. This is source admission, not support for a richer public
-mixed-authority summary. Separate public paths, owned results and authenticated
-trusted boundaries remain distinct contracts. Missing or malformed summaries
-still fail independent verification.
+it. Shared and exclusive origins on one public path reduce to the
+mixed-authority pair (decision FN3 stage 2, classes B and B0): one
+`SharedBorrow(p, S)` and one `ExclusiveBorrow(p, X)` on the same place, with
+`S` and `X` non-empty and no place of `S` on, above or under a place of `X`.
+Callers loan `S` shared and `X` exclusive for the value's life; the two atoms
+are a conjunctive claim about distinct sources, not alternatives. A shared
+source place on or under an exclusive source place is subsumed by the exclusive
+borrow and dropped (B0); with no shared source left, the summary is the single
+`ExclusiveBorrow`. A shared source place above an exclusive source place is not
+subsumed (an exclusive loan of `s.Y` does not cover a shared read of `s.X`); the
+exclusive half widens to it instead when an exclusive borrow of that ancestor is
+authorised (B0-above), which over-approximates the pair: callers loan the whole
+ancestor exclusively. An unauthorised ancestor stays irreducible (located
+Unsupported SEM410 at the producer's return); it is a defensive guard that no
+source program reaches today, since a token reached through a Look holder cannot
+be returned (SEM207). The pair may be stated (`[borrows(result, a), borrows(result, s)]`) and
+projects through `.bki` with the existing atoms. Separate public paths, owned
+results and authenticated trusted boundaries remain distinct contracts. Missing
+or malformed summaries still fail independent verification.
 Interface methods and callable types read their missing facts by one default
 reading (decision EL1), applied to each borrowed path of the result (the result,
 each field, each sum payload). An interface method with a default body is a slot
@@ -237,9 +272,25 @@ such a contract is backed by every argument that can hold allocation backing
 (an allocation-backed value or a callable, the callable's environment included),
 whether the contract describes the result or not. A described result fact
 (`.SharedFrom(a)`, an owned result) never makes that backing exact. A
-declaration's stated contract is read as exact by its direct callers, so it
-must state every Take transfer and backing of an allocation-backed result
-(SEM358).
+declaration's stated contract that states a result fact other than an owned
+result is read as exact by its direct callers, so it must state every Take
+transfer and backing of an allocation-backed result (SEM358). A contract that
+states no such result fact leaves the result to the caller default, like a
+missing one.
+
+A callable type's contract is an upper bound (FN3 stage 2, class A): a value
+coerced to a callable type may borrow on fewer result paths, or on narrower
+paths from fewer sources, than the type's reading, because callers through the
+type loan by the type's contract, never by the value's. Every relation the value
+has must lie within one of the type's: a borrow or backing within a covering
+borrow or backing, an owned result path within any borrow or backing of a
+covering path (a shared requirement of a writable path only through its
+exclusive partner), and a `NoSuspendWhileLive` on or under a required one. The
+type's guarantees, every `Disjoint`, every owned path and every prior payload (`prior_backed_by`) it states, must be met
+exactly, and a supplied `Disjoint` the type does not state, or an owned path no relation of the type
+covers, is refused. A direct call stays
+path-precise. Conformance refinement is unchanged: a member keeps its slot's
+fact count (CONFREF1).
 
 In particular, `Disjoint(A.Inner, B.Inner)` does not imply `Disjoint(A, B)`.
 Disjoint whole regions do imply disjoint contained regions when containment is
@@ -253,6 +304,10 @@ all relevant incoming paths. An unconditional guarantee must hold on every
 relevant path; unknown information cannot create a Disjoint guarantee. Alternative
 exclusive sources require an admitted finite normal form: two conjunctive
 `ExclusiveBorrow` facts must not be silently interpreted as alternatives.
+Refinement matches a mixed-authority pair kind for kind: a required shared
+borrow of a writable place (the pair's shared half, and every place on or under
+it) is never met by a supplied exclusive borrow, since its callers would keep
+reading a source the value writes (FN3 stage 2).
 `Owned` does not erase a value's external backing, generation or invalidator
 dependencies. The [boundary reconciliation](../roadmap/history/bki-contract-reconciliation-2026-09-23.md)
 records current implementation gaps and their qualification gates.
@@ -269,15 +324,20 @@ lives, and a conflicting write or move in that time is SEM202.
 
 - **Form.** A retention names whole inputs. Its target is a Change input
   (the receiver or a parameter); its sources are Take inputs and Look inputs
-  that are not write tokens. A Change source, a write-token source, a Look or
-  Take target and a path target are rejected at the declaration (SEM201). A
-  value moved between two Change inputs is not retention and stays an escape
-  in the callee. Allocation backing is such a dependency: a value that carries
-  a Change input's allocation backing (a `Shared` claim retained from it,
-  although it lends nothing of it, or an owner moved out of it) is derived from
-  that input, so storing it into another Change input is that escape (SEM351;
-  C33, SCRATCH-CLAIM-CONTAINER-ESCAPE-001; decision CB1 proposes admitting it
-  as retention).
+  that are not write tokens, and other Change inputs that are not write tokens
+  for their allocation backing only (decision CRS1). A write-token source, the
+  target itself as its source, a Look or Take target and a path target are
+  rejected at the declaration (SEM201) and at import (BKI223). Allocation
+  backing is a dependency: a value that carries a Change input's allocation
+  backing (a `Shared` claim retained from it, although it lends nothing of it,
+  or an owner moved out of it) is derived from that input, so storing it into
+  another Change input is a retention of that input, inferred for a
+  body-bearing contract and stated as `backed_by(target, source)`; the caller's
+  container then carries the backing loans the source argument carries (a
+  scratch region's included, so a container that leaves the region is SEM351
+  there). A Change input's storage, views and captures are never retained: a
+  loan of them moved into another Change input stays an escape in the callee
+  (SEM351; C33, SCRATCH-CLAIM-CONTAINER-ESCAPE-001).
 - **It lends nothing.** Retention does not describe a borrowed result path, so
   it never creates a loan by itself; it moves the retained input's existing
   dependencies onto the container.
@@ -368,8 +428,14 @@ library's source: "Disjoint positive: a source-deleted SplitBoth library is
 accepted source-free and runs" (42 natively and in a
 `poison-quarantine-v1` build, and the consumer that reads the holder while the
 split views live stays SEM202). A well-formed change of a published conclusion
-under the trusted signer is not detectable by the consumer; that is the
-producer-trust boundary, not a consumer check.
+of a native-only body under the trusted signer is not detectable by the
+consumer; that is the producer-trust boundary, not a consumer check: a party
+holding the producer signing key can ship arbitrary native code, and borrow
+contracts are as trusted as that code. The consumer still refuses a `Disjoint`
+place that is not one of the function's own exclusive result paths (BKI255), and
+a generic template's published contract weaker than the facts its shipped
+executable capsule produces (BKI253); `TrustBoundaryTests` pins both under the
+trusted signer.
 
 ## Discriminant-sensitive places and strong updates
 

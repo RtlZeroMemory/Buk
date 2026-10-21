@@ -345,6 +345,7 @@ module internal DeclarationCompletion =
                         None
                         syntax.Parameters
                         validatePath
+                        (syntax.FailureType.IsSome || syntax.InferredFailure.IsSome)
                         writeToken
                         lendsWrite
                         sourceLends
@@ -2563,6 +2564,7 @@ module internal DeclarationCompletion =
                             None
                             syntax.Parameters
                             validatePath
+                            (syntax.FailureType.IsSome || syntax.InferredFailure.IsSome)
                             writeToken
                             lendsWrite
                             sourceLends
@@ -2781,29 +2783,6 @@ module internal DeclarationCompletion =
                                                 else
                                                     semantic.Lends typeId |> Option.orElse (Some false) }
 
-                                // RE5: a shared borrow of a writable result path is uninhabitable. One
-                                // validator (BodylessReading.sharedOnWritable) for this slot rule and
-                                // the callable admission (CallableContract.admits); a path whose type
-                                // is not known yet is not writable here, as before.
-                                let statedFactValid
-                                    (target: BoundaryPlace, sources: BoundaryPlace list, exclusive: bool)
-                                    =
-                                    not (List.isEmpty sources)
-                                    && List.forall sourceValid sources
-                                    && (exclusive
-                                        || BodylessReading.sharedOnWritable
-                                            classifier.BorrowShape
-                                            [ SharedBorrow(target, sources) ]
-                                            resultType
-                                           |> Option.forall List.isEmpty)
-                                    && (resultFacts
-                                        |> List.exists (function
-                                            | BackedBy(backingTarget, backing) ->
-                                                covers backingTarget target
-                                                && List.forall sourceValid backing
-                                                && List.forall (fun source -> List.contains source backing) sources
-                                            | _ -> false))
-
                                 let sources =
                                     [ match syntax.Receiver with
                                       | Some Look ->
@@ -2835,6 +2814,28 @@ module internal DeclarationCompletion =
                                                         Authority = authority }
                                               | _ -> ()
                                           | None -> () ]
+
+                                // RE5 through its one classifier (BodylessReading.sharedOnWritable): a
+                                // stated shared borrow never names a writable result path, except as
+                                // the shared half of a mixed-authority pair (FN3 stage 2). A result
+                                // whose borrows are not known yet (a generic Self) names none.
+                                let sharedOnWritable =
+                                    BodylessReading.sharedOnWritable classifier.BorrowShape resultFacts resultType
+                                    |> Option.defaultValue []
+
+                                let statedFactValid
+                                    (target: BoundaryPlace, sources: BoundaryPlace list, exclusive: bool)
+                                    =
+                                    not (List.isEmpty sources)
+                                    && List.forall sourceValid sources
+                                    && (exclusive || not (List.contains target sharedOnWritable))
+                                    && (resultFacts
+                                        |> List.exists (function
+                                            | BackedBy(backingTarget, backing) ->
+                                                covers backingTarget target
+                                                && List.forall sourceValid backing
+                                                && List.forall (fun source -> List.contains source backing) sources
+                                            | _ -> false))
 
                                 if applied then
                                     relationResult
@@ -3823,6 +3824,12 @@ module internal DeclarationCompletion =
                 substitution
                 name
                 (arguments |> List.map _.Tokens)
+        // An associated type of a generic parameter (`C.Size`) names its substitution, as
+        // the type syntax does (TypeSyntaxBinding.resolveAssociatedName; decision D11).
+        | MemberExpression(NameExpression qualifier, Some associated, _) when
+            Map.containsKey $"{qualifier.Text}.{associated.Text}" substitution
+            ->
+            Ok(Map.find $"{qualifier.Text}.{associated.Text}" substitution)
         | _ ->
             Error(
                 diagnostic
@@ -4906,6 +4913,34 @@ module internal DeclarationCompletion =
                             constraint'.InterfaceId
 
 
+                    // The requirement with the call's type arguments substituted, and the
+                    // arguments themselves (DIAG-003 item 18): `requires u64: From[T]` with
+                    // T = i32 reads `u64: From[i32]`.
+                    let display = typeDisplay state
+
+                    let requirement =
+                        let interfaceArguments =
+                            constraint'.Arguments
+                            |> List.map ((substituteType state) substitution >> display)
+
+                        let name =
+                            InterfaceBinding.tryName state.InterfaceCompletions constraint'.InterfaceId
+                            |> Option.defaultValue "an interface"
+
+                        let applied =
+                            if interfaceArguments.IsEmpty then
+                                name
+                            else
+                                name + "[" + String.concat ", " interfaceArguments + "]"
+
+                        let chosen =
+                            List.zip template.GenericParameters arguments
+                            |> List.map (fun (parameter, argument) -> $"{parameter.Name} = {display argument}")
+                            |> String.concat ", "
+
+                        $"'{display subject}: {applied}'"
+                        + (if chosen = "" then "" else $" with {chosen}")
+
                     Error(
                         FunctionApplications.constraintProblem
                             state.Tree
@@ -4914,6 +4949,7 @@ module internal DeclarationCompletion =
                             state.InterfaceCompletions
                             constraint'.InterfaceId
                             defaultNoopMissing
+                            requirement
                     )
                 | None ->
                     match
@@ -7154,6 +7190,29 @@ module internal DeclarationCompletion =
         finally
             state.Context <- context.Value
 
+    // The constant-evaluation problems (Meta) a substitution can raise without a source range.
+    let private constantSubstitutionProblems =
+        set [ "SEM322"; "SEM323"; "SEM324"; "SEM325"; "SEM327" ]
+
+    // The constant evaluator substitutes without source (Meta). A substitution problem that
+    // `substitute` raises belongs to the use site of the application it substitutes
+    // (DIAG-003 item 25), so it is located there instead of reported against the package.
+    let private atConstantUseSite (state: State) (origin: TextRange) substitute =
+        let firstError = state.Errors.Count
+        let result = substitute ()
+
+        if not (SyntheticOrigin.isSynthetic origin) then
+            for index in firstError .. state.Errors.Count - 1 do
+                let problem = state.Errors[index]
+
+                if problem.Range.IsNone && constantSubstitutionProblems.Contains problem.Id then
+                    state.Errors[index] <-
+                        { problem with
+                            FileId = Some state.Tree.FileId
+                            Range = Some origin }
+
+        result
+
     // Request an application demanded at `site` by `caller` (None for a concrete body),
     // unless the demand chain already instantiated that site with strictly smaller
     // arguments: Buk monomorphizes, so that chain never ends (GR1, SEM385). A refused
@@ -7460,8 +7519,8 @@ module internal DeclarationCompletion =
 
                     // A pattern node below a View or MutView subject is projected as the lent
                     // view of its field type (BodyBinding.bindPattern, MirLowering
-                    // projectedPatternType); demand it here even when no expression reads
-                    // the binding (TV-18).
+                    // patternProjectionType); demand it here even when no expression reads
+                    // the binding (TV-19).
                     dependencies.PatternProjections
                     |> List.iter (fun (subjectType, steps) ->
                         let viewOf typeId =
@@ -7580,21 +7639,23 @@ module internal DeclarationCompletion =
             |> Seq.map (fun application -> application.FunctionId, application)
             |> Map.ofSeq
 
+        let callOrigin target =
+            sourceBody
+            |> Option.bind (fun template ->
+                siteOrigin template.Body.Statements (fun value ->
+                    match value.Kind with
+                    | BoundCall(candidate, _, _, _)
+                    | BoundClosedThunk(candidate, _, _, _) -> candidate = target
+                    | _ -> false))
+            |> Option.defaultValue caller.Template.Syntax.Range
+
         let requestAt target header arguments =
             let site: FunctionApplications.GrowthSite =
                 { Caller = caller.Template.FunctionId
                   Target = target
                   Subject = None }
 
-            let origin =
-                sourceBody
-                |> Option.bind (fun template ->
-                    siteOrigin template.Body.Statements (fun value ->
-                        match value.Kind with
-                        | BoundCall(candidate, _, _, _)
-                        | BoundClosedThunk(candidate, _, _, _) -> candidate = target
-                        | _ -> false))
-                |> Option.defaultValue caller.Template.Syntax.Range
+            let origin = callOrigin target
 
             match
                 requestBoundedApplication
@@ -7622,7 +7683,10 @@ module internal DeclarationCompletion =
         |> List.iter (fun target ->
             match Map.tryFind target applicationsByFunctionId, Map.tryFind target templateHeadersByFunctionId with
             | Some nested, _ ->
-                let arguments = nested.Arguments |> List.map (substituteType substitution)
+                let arguments =
+                    atConstantUseSite state (callOrigin target) (fun () ->
+                        nested.Arguments |> List.map (substituteType substitution))
+
                 requestAt target nested.Template arguments
             | None, Some nestedTemplate when not nestedTemplate.GenericParameters.IsEmpty ->
                 let arguments =

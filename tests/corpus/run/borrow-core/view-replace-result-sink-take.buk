@@ -1,0 +1,18 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// rev-total-verify P3-1 (TV-16 exchange special case removed): a helper passes the Replace result of
+// its MutView parameter by take to a sink that reads and drops it, `Sink(b.Replace(take e))`. The
+// result is a fresh owner (TM-34 freshResultOwner), so its carrier moves into the call.
+module Main;
+func Sink(take b: Box[i32]): i32 { return b.Get(); }
+func Mv(b: MutView[Box[i32]], take e: Box[i32]): i32 { return Sink(b.Replace(take e)); }
+export func Main(in storage: Allocator): i32
+{
+    var xs = List[Box[i32]].Create(1, in: storage) catch { _ => trap, };
+    xs.AddReserved(Box[i32].Create(41, in: storage) catch { _ => trap, });
+    let e = Box[i32].Create(1, in: storage) catch { _ => trap, };
+    var h = xs.AsMutableSpan();
+    let slot = match h.GetMutChecked(0) { .Some(x) => x, .None => trap, };
+    return Mv(slot, take e) + 1;
+}

@@ -1,0 +1,427 @@
+// What this file is:
+// The FN7 trust-boundary hardening of BP-R170 (BORROW-CLOSEOUT-001 CLOSEOUT-TRUST): the producer
+// signature is the trust root, and these tests pin what a consumer still checks behind it.
+// What it does:
+// Re-signs genuine natively built libraries with the trusted producer signer through the FUZZ
+// re-seal route (FuzzBki.reseal, resealNamed) and requires each forgery to be refused at import
+// with its named code while the unmodified twin runs: a generic template's contract weaker than
+// the facts its capsule re-derives (BKI253), structural Disjoint places outside the signature
+// (row F3s), and a contract swapped onto another function (BKI302 under the original signature,
+// BKI404 under any other signer).
+// Why and how:
+// A party holding the producer key can ship arbitrary native code, so a native-only body's
+// contract is as trusted as that code (compiler/trusted-base.md, decision FN7). Where the bundle
+// itself carries the evidence (a capsule's executable body, the signature's own shape), the
+// consumer re-derives it instead of trusting the signer.
+namespace Buk.Tests
+
+open System
+open System.IO
+open System.Text
+open Buk.Base
+open Buk.Semantics
+open Buk.Compiler
+open Buk.Project
+open Xunit
+
+// BP-R170 (FN7 hardening): the consumer cross-checks a generic template's published relation
+// contract against the facts its shipped executable capsule re-derives. Every library is the
+// genuine generic twin (FuzzBki.genericTwin, built natively); each forgery replaces Pick's
+// relation section and is re-signed by the trusted producer signer through the FUZZ re-seal
+// route, which renames the capsule that lists the relation and repoints the declaration.
+[<Trait("Category", "TrustBoundary")>]
+type CapsuleContractTrustTests() =
+    static let signer () = CompilationHost.projectionSigner ()
+
+    // Pick's one published relation section and its descriptor.
+    static let pickRelation (bki: string) =
+        let hash =
+            Projection.readImage bki
+            |> Result.bind (fun image ->
+                Projection.admissionInputs
+                    (CompilationHost.projectionTrust ())
+                    (StableKey.create "picks" |> Helpers.get)
+                    CompilationHost.projectionCohort
+                    image
+                |> Projection.admit)
+            |> Result.map Projection.consume
+            |> Helpers.get
+            |> Projection.declarations
+            |> List.find (fun declaration -> declaration.Name = "Pick")
+            |> _.Relations
+            |> List.exactlyOne
+
+        let name = "relations/" + ContentHash.value hash
+
+        let descriptor =
+            FuzzBki.archiveSections (File.ReadAllBytes bki)
+            |> List.find (fst >> (=) name)
+            |> snd
+            |> ProjectionCodec.decodeRelation
+            |> Helpers.get
+
+        name, descriptor
+
+    // `bki` with `relation` replaced by `atoms`, re-signed by the trusted signer, under `root`.
+    static let resealed (root: string) (bki: string) name relation atoms =
+        let bytes =
+            RelationDescriptor.create atoms
+            |> Helpers.get
+            |> Projection.relationSummary
+            |> ProjectionCodec.encodeRelation
+
+        let image =
+            FuzzBki.reseal (signer ()) (File.ReadAllBytes bki) relation bytes |> Helpers.get
+
+        let directory = Path.Combine(root, "forged-" + name)
+        Directory.CreateDirectory directory |> ignore
+        let path = Path.Combine(directory, "picks.bki")
+        File.WriteAllBytes(path, (image: byte array))
+        path
+
+    static let right (source: BoundaryPlace) = source.Root = ParameterRoot 1
+
+    [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Native"); Trait("Category", "Projection")>]
+    member _.``a re-signed capsule contract weaker than its body is refused while its twin runs``() =
+        let twin = FuzzBki.genericTwin ()
+        let relation, genuine = pickRelation twin.Bki
+        let atoms = RelationDescriptor.relations genuine
+        let result = { Root = ResultRoot; Path = [] }
+
+        // The genuine contract lists both buffers as the result's exclusive and backing sources.
+        Assert.Contains(
+            atoms,
+            fun atom ->
+                match atom with
+                | ExclusiveBorrow(target, sources) -> target = result && sources |> List.exists right
+                | _ -> false
+        )
+
+        Assert.Contains(
+            atoms,
+            fun atom ->
+                match atom with
+                | BackedBy(target, sources) -> target = result && sources |> List.exists right
+                | _ -> false
+        )
+
+        // The genuine twin: its consumer runs 42 source-free, its violation stays SEM202.
+        let compiled = twin.Compile twin.Bki twin.Consumer |> Helpers.get
+
+        let executable =
+            NativeSupport.linkPublishedConsumer
+                twin.Artifact
+                compiled.Artifact.Objects
+                []
+                (Path.Combine(twin.Root, "source-free"))
+
+        Assert.Equal(42, Helpers.run executable)
+
+        match twin.Compile twin.Bki twin.Violation with
+        | Error(ConsumerDiagnostics diagnostics) ->
+            Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM202")
+        | other -> failwithf "the genuine generic twin lost the right loan: %A" other
+
+        let without kind =
+            atoms
+            |> List.map (fun atom ->
+                match kind, atom with
+                | "exclusive", ExclusiveBorrow(target, sources) ->
+                    ExclusiveBorrow(target, sources |> List.filter (right >> not))
+                | "backed", BackedBy(target, sources) -> BackedBy(target, sources |> List.filter (right >> not))
+                | "both", ExclusiveBorrow(target, sources) ->
+                    ExclusiveBorrow(target, sources |> List.filter (right >> not))
+                | "both", BackedBy(target, sources) -> BackedBy(target, sources |> List.filter (right >> not))
+                | _ -> atom)
+
+        let problems = ResizeArray<string>()
+
+        for kind in [ "exclusive"; "backed"; "both" ] do
+            let path = resealed twin.Root twin.Bki ("weaker-" + kind) relation (without kind)
+
+            for label, program in [ "consumer", twin.Consumer; "violation", twin.Violation ] do
+                match twin.Compile path program with
+                | Ok _ -> problems.Add $"weaker {kind}: the {label} was admitted"
+                | Error failure ->
+                    let text = sprintf "%A" failure
+
+                    // The backing-only weakening keeps the exclusive fact over `right`, so its
+                    // violation may be refused by that fact first (the consumer's own SEM202).
+                    let refusedByKeptExclusive =
+                        kind = "backed" && label = "violation" && text.Contains "SEM202"
+
+                    if not (text.Contains "BKI253" || refusedByKeptExclusive) then
+                        problems.Add $"weaker {kind}: the {label} was refused by another check: {text}"
+
+        // A re-signed contract that is stronger than the body (an extra invalidation event) is no
+        // weakening: it is admitted and the consumer runs.
+        let stronger =
+            resealed
+                twin.Root
+                twin.Bki
+                "stronger"
+                relation
+                (atoms
+                 @ [ InvalidatedBy(result, NextChange { Root = ParameterRoot 0; Path = [] }) ])
+
+        match twin.Compile stronger twin.Consumer with
+        | Ok compiled ->
+            let executable =
+                NativeSupport.linkPublishedConsumer
+                    twin.Artifact
+                    compiled.Artifact.Objects
+                    []
+                    (Path.Combine(twin.Root, "stronger-run"))
+
+            Assert.Equal(42, Helpers.run executable)
+        | Error failure -> problems.Add $"stronger: refused %A{failure}"
+
+        Assert.True(problems.Count = 0, String.concat "\n" problems)
+
+    // BP-R170 item 2: a function's relation contract is bound to that function by the signed
+    // manifest (each declaration names its relation sections by content hash; the manifest signs
+    // every section hash), and a library's `.bki` is bound to its object set by the producer that
+    // emits both (a stored pair is authenticated as one unit: LibraryArtifactCacheTests
+    // "an interface or object from another validly signed entry never pairs with this one").
+    // Swapping two functions' contracts therefore needs the producer key: under the original
+    // signature it is BKI302, and re-signed by any other signer it is BKI404.
+    [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Native"); Trait("Category", "Projection")>]
+    member _.``a relation contract swapped onto another function is refused under one signature``() =
+        let twin = FuzzBki.genuineTwin ()
+
+        let declarations =
+            Projection.readImage twin.Bki
+            |> Result.bind (fun image ->
+                Projection.admissionInputs
+                    (CompilationHost.projectionTrust ())
+                    (StableKey.create "picks" |> Helpers.get)
+                    CompilationHost.projectionCohort
+                    image
+                |> Projection.admit)
+            |> Result.map Projection.consume
+            |> Helpers.get
+            |> Projection.declarations
+
+        let contractOf name =
+            declarations
+            |> List.find (fun declaration -> declaration.Name = name)
+            |> _.Relations
+            |> List.exactlyOne
+            |> ContentHash.value
+
+        let pick, pickView = contractOf "Pick", contractOf "PickView"
+        Assert.NotEqual<string>(pick, pickView)
+
+        // Pick's contract (exclusive over both buffers) and PickView's (shared) trade places.
+        let swap (bytes: byte array) =
+            let placeholder = System.String('x', pick.Length)
+
+            bytes
+            |> ProjectionFixture.replaceAscii pick placeholder
+            |> ProjectionFixture.replaceAscii pickView pick
+            |> ProjectionFixture.replaceAscii placeholder pickView
+
+        let directory = Path.Combine(twin.Root, "swapped")
+        Directory.CreateDirectory directory |> ignore
+
+        let refusedWith (label: string) (expected: string) (path: string) =
+            match twin.Compile path twin.Consumer with
+            | Ok _ -> failwith $"{label}: a swapped contract was admitted"
+            | Error failure -> Assert.True((sprintf "%A" failure).Contains expected, $"{label}: %A{failure}")
+
+        // Under the original signature: the declarations section no longer matches it.
+        let unsigned = Path.Combine(directory, "unsigned.bki")
+        File.Copy(twin.Bki, unsigned)
+        ProjectionFixture.rewriteSection unsigned "declarations" swap |> ignore
+        refusedWith "original signature" "BKI302 manifest/directory references differ" unsigned
+
+        // Re-sealed consistently by a signer the consumer does not trust.
+        let attacker, _ = ProjectionAuthority.createEphemeral ()
+        let foreign = Path.Combine(directory, "foreign.bki")
+
+        FuzzBki.resealNamed attacker (File.ReadAllBytes twin.Bki) "declarations" swap
+        |> Helpers.get
+        |> fun (image: byte array) -> File.WriteAllBytes(foreign, image)
+
+        refusedWith "attacker signer" "BKI404" foreign
+
+        // The genuine twin is unchanged and still admitted.
+        twin.Compile twin.Bki twin.Consumer |> Helpers.get |> ignore
+
+// Row F3s (BP-R170): structural Disjoint rows under the trusted signer. Each replaces the genuine
+// SplitBoth library's Disjoint in its relation section and is re-signed by this process's
+// projection signer through the FUZZ re-seal route, so only the import's place check can refuse
+// it: a place past the function's arity (BKI223, the signature check), and (BKI255) an unknown
+// field of the result, with and without an exclusive fact over it, a whole parameter root (an
+// empty path) and an empty field name. The unmodified twin runs 42 source-free.
+[<Trait("Category", "TrustBoundary")>]
+type StructuralDisjointTrustTests() =
+    [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Native"); Trait("Category", "Projection")>]
+    member _.``trusted-signer Disjoint rows outside the signature are refused at import``() =
+        let root, source = SplitBothLibrary.package 1
+        let manifest = Path.Combine(root, "buk.toml")
+        let output = Path.Combine(root, "out")
+        let artifact = Service.build manifest output |> Helpers.get
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+        File.Delete source
+        File.Delete(Path.Combine(root, "src", "main.buk"))
+        let host = Target.admittedHost () |> Helpers.get
+        let genuine = Path.Combine(output, "splitmodel.bki")
+
+        let compile (library: string) (text: string) =
+            Service.compilePublishedSourceFree
+                host
+                (SourceFileId.create 1)
+                (Encoding.UTF8.GetBytes text)
+                [ StableKey.create "splitmodel" |> Helpers.get, library, true
+                  StableKey.create "Buk.Std.Kernel" |> Helpers.get, Path.Combine(output, "Buk.Std.Kernel.bki"), true ]
+
+        // The genuine twin runs 42 source-free.
+        let compiled = compile genuine SplitBothLibrary.consumer |> Helpers.get
+
+        let executable =
+            NativeSupport.linkPublishedConsumer
+                artifact
+                compiled.Artifact.Objects
+                []
+                (Path.Combine(root, "source-free"))
+
+        Assert.Equal(42, Helpers.run executable)
+
+        let genuineBytes = File.ReadAllBytes genuine
+
+        let relation, atoms =
+            FuzzBki.relationSections genuineBytes
+            |> List.choose (fun section ->
+                FuzzBki.archiveSections genuineBytes
+                |> List.find (fst >> (=) section)
+                |> snd
+                |> ProjectionCodec.decodeRelation
+                |> Result.toOption
+                |> Option.map (fun descriptor -> section, RelationDescriptor.relations descriptor))
+            |> List.find (fun (_, atoms) ->
+                atoms
+                |> List.exists (function
+                    | Disjoint _ -> true
+                    | _ -> false))
+
+        let left = { Root = ResultRoot; Path = [ "Left" ] }
+
+        let right =
+            { Root = ResultRoot
+              Path = [ "Right" ] }
+
+        let rows =
+            [ "past-arity",
+              "BKI223 imported relation/signature mismatch",
+              Disjoint(left, { Root = ParameterRoot 1; Path = [] })
+              "unknown-field",
+              "BKI255",
+              Disjoint(
+                  left,
+                  { Root = ResultRoot
+                    Path = [ "Middle" ] }
+              )
+              "unknown-exclusive-field",
+              "BKI255",
+              Disjoint(
+                  left,
+                  { Root = ResultRoot
+                    Path = [ "Middle" ] }
+              )
+              "empty-path", "BKI255", Disjoint({ Root = ParameterRoot 0; Path = [] }, right)
+              "empty-field", "BKI255", Disjoint(left, { Root = ResultRoot; Path = [ "" ] }) ]
+
+        let problems = ResizeArray<string>()
+
+        for name, expected, forged in rows do
+            let replaced =
+                atoms
+                |> List.map (function
+                    | Disjoint _ -> forged
+                    | atom -> atom)
+                // The unknown field also published as an exclusive result, so only the result
+                // type's field check can refuse it.
+                |> fun replaced ->
+                    if name = "unknown-exclusive-field" then
+                        replaced
+                        @ [ ExclusiveBorrow(
+                                { Root = ResultRoot
+                                  Path = [ "Middle" ] },
+                                [ { Root = ParameterRoot 0; Path = [] } ]
+                            ) ]
+                    else
+                        replaced
+
+            match RelationDescriptor.create replaced with
+            | Error refused -> problems.Add $"{name}: the descriptor cannot be constructed: %A{refused}"
+            | Ok descriptor ->
+                let bytes = ProjectionCodec.encodeRelation (Projection.relationSummary descriptor)
+
+                match FuzzBki.reseal (CompilationHost.projectionSigner ()) genuineBytes relation bytes with
+                | Error problem -> problems.Add $"{name}: the route could not re-seal: {problem}"
+                | Ok image ->
+                    let directory = Path.Combine(root, "f3s-" + name)
+                    Directory.CreateDirectory directory |> ignore
+                    let path = Path.Combine(directory, "splitmodel.bki")
+                    File.WriteAllBytes(path, (image: byte array))
+
+                    match compile path SplitBothLibrary.consumer with
+                    | Ok _ -> problems.Add $"{name}: admitted"
+                    | Error failure ->
+                        let text = sprintf "%A" failure
+
+                        if not (text.Contains(expected: string)) then
+                            problems.Add $"{name}: refused by another check: {text}"
+
+        Assert.True(problems.Count = 0, String.concat "\n" problems)
+
+// BP-R183 (census rows internal-error/cleanup-export-without-must-drop-BKI201 and
+// integration-observation/BP-R28/export-cleanup-without-mustdrop-BKI201): a library exports the
+// `@cleanup` method of a type without `@must_drop` that is MustDrop by the Shared claim it stores.
+// The projection publishes it and the importer admits its cleanup contract (the index verifier's
+// owner rule reads MustDrop as the binder's SEM162 does, TV-12), so a consumer that `use`s the type
+// runs the imported cleanup and exits 42, natively and in a poison-quarantine-v1 build.
+[<Trait("Category", "TrustBoundary")>]
+type CleanupExportTrustTests() =
+    [<Fact; Trait("Category", "Native"); Trait("Category", "Projection")>]
+    member _.``an exported cleanup of a type MustDrop by its fields imports and runs``() =
+        let directory =
+            Path.Combine(
+                BorrowBaselineLedger.root,
+                "roadmap/assessments/borrow-closeout-001/probes/bki201-cleanup-export-without-must-drop"
+            )
+
+        let app =
+            Helpers.tempKernelSourcePackage (File.ReadAllText(Path.Combine(directory, "main.buk")))
+
+        let library = Path.Combine(Path.GetDirectoryName app, "Lib")
+        Directory.CreateDirectory(Path.Combine(library, "src")) |> ignore
+
+        File.WriteAllText(
+            Path.Combine(library, "buk.toml"),
+            "[package]\nname = \"lib\"\nkind = \"library\"\nroot = \"src\"\nversion = \"0.1.0\"\n[dependencies]\nkernel = { path = \"../Std.Kernel\" }\n"
+        )
+
+        File.Copy(Path.Combine(directory, "lib.buk"), Path.Combine(library, "src", "lib.buk"))
+        File.AppendAllText(Path.Combine(app, "buk.toml"), "lib = { path = \"../Lib\", version = \"0.1.0\" }\n")
+
+        Service.grantResolvedAuthority (Path.Combine(app, "buk.toml")) [ "Buk.Std.Kernel" ]
+        |> Helpers.get
+        |> ignore
+
+        let manifest = Path.Combine(app, "buk.toml")
+        let artifact = Service.build manifest (Path.Combine(app, "out")) |> Helpers.get
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+        let instrumented =
+            Service.buildWithOptionsFor
+                (BuildRequest.ofProcess ()
+                 |> BuildRequest.withRuntimeInstrumentation "poison-quarantine-v1")
+                { Inspect = false }
+                "baseline"
+                manifest
+                (Path.Combine(app, "oracle"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run instrumented.ExecutablePath)

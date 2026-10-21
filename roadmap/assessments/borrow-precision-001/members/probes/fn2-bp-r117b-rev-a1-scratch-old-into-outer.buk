@@ -1,0 +1,21 @@
+// RELATIONS probe (BP-R178): an FN2 exchange of an allocation-backed payload out of a scratch List element, kept in an outer List.
+// expect-verdict: unsupported current internal error MIR061 on the RELATIONS member branch (fail-closed, as on ffe430cce); FINAL-INT f83a3cedd rejects it with SEM329 at the scratch statement. Before BP-R178 FN2 accepted it: native 42, oracle 127 (wrong code).
+// deps: Std.Kernel
+module Main;
+func M1(a: MutView[Box[i32]], take e: Box[i32]): Box[i32] { return a.Replace(take e); }
+export func Main(in storage: Allocator): i32
+{
+    var keep = List[Box[i32]].Create(1, in: storage) catch { _ => trap, };
+    scratch 256 as temp
+    {
+        var xs = List[Box[i32]].Create(1, in: temp) catch { _ => trap, };
+        xs.AddReserved(Box[i32].Create(1, in: temp) catch { _ => trap, });
+        let e = Box[i32].Create(40, in: storage) catch { _ => trap, };
+        var h = xs.AsMutableSpan();
+        let a = match h.GetMutChecked(0) { .Some(x) => x, .None => trap, };
+        let o = M1(a, take e);
+        keep.AddReserved(take o);
+    }
+    let s = keep.AsSpan();
+    return s[0].Get() + 41;
+}

@@ -98,6 +98,11 @@ def merge(path, base, ours, theirs):
                 result.insert(at, item)
             if key in our_items or key not in base_items:
                 previous = key
+        # An entry HEAD deleted that the member changed beyond its pins is a conflict, never a
+        # silent drop (core-integration review P3-6; the mirror of the HEAD-side rule above).
+        for key, item in their_items.items():
+            if key not in our_items and key in base_items and unpinned(item) != unpinned(base_items[key]):
+                conflicts.append(path + '[' + key + '] (deleted by HEAD, changed by member)')
         return result
     if path.rsplit('.', 1)[-1] in HASH_KEYS:
         return ours

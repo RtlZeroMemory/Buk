@@ -1,0 +1,20 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// Census probe internal-error/cleanup-export-without-must-drop-BKI201 (BP-R147; owner
+// BKI-CLEANUP-CONTRACT-001): the library exports Resources, a struct without @must_drop whose
+// @cleanup method Finish is exported. Today the main build fails closed in both library modes with
+// bukc exit 2 `infrastructure: VerificationFailed "BKI201 invalid callable contract: Finish"`
+// (base 6383be76b and this branch). Not a corpus pin: an internal error is never pinned (BP-R129).
+module Main;
+import Lib.{State, Resource, Resources};
+func First(in storage: Allocator): Resource fails AllocError
+{
+    use state = try Shared[State].Create(State { Value: 40 }, in: storage);
+    use source = Resources.Create(take state.Retain());
+    return source.One();
+}
+export func Main(in storage: Allocator): i32
+{
+    use item = First() catch { _ => trap, };
+    return item.State.Get().Value + 2;
+}

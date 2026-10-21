@@ -630,7 +630,7 @@ path = "vendor/counter{extension}"
 
         if explicitTake then
             match result with
-            | Error(UserDiagnostics diagnostics) ->
+            | Error(Helpers.Diagnosed diagnostics) ->
                 Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM117")
             | value -> failwithf "expected retired Copy diagnostic, got %A" value
         else
@@ -702,5 +702,5 @@ export func Main(): i32 {
         let expected = if ownsStorage then "SEM351" else "SEM356"
 
         match Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out")) with
-        | Error(UserDiagnostics diagnostics) -> Assert.Equal<string list>([ expected ], diagnostics |> List.map _.Id)
+        | Error(Helpers.Diagnosed diagnostics) -> Assert.Equal<string list>([ expected ], diagnostics |> List.map _.Id)
         | result -> failwithf "expected consumed-source backing rejection, got %A" result
