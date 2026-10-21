@@ -49618,13 +49618,13 @@
       "unsafeTwinRefs": [
         {
           "caseId": "tests/corpus/fail/borrow-precision/call-result-span-of-indexed-element-write-live.buk",
-          "mechanism": "BORROW-PRECISION-SURVIVORS-001 S3 (PLACES-W4)",
+          "mechanism": "BORROW-PRECISION-SURVIVORS-001",
           "distinction": "a write to `arr[0]` while the span borrows the array (SEM202)",
           "reviewed": false
         },
         {
           "caseId": "tests/corpus/fail/borrow-precision/call-result-span-of-indexed-element-local-array.buk",
-          "mechanism": "BORROW-PRECISION-SURVIVORS-001 S3 (PLACES-W4)",
+          "mechanism": "BORROW-PRECISION-SURVIVORS-001",
           "distinction": "the span of a local array's element is returned (SEM351)",
           "reviewed": false
         }
@@ -73389,19 +73389,19 @@
       "unsafeTwinRefs": [
         {
           "caseId": "tests/corpus/fail/borrow-precision/look-indexed-element-copy-local-escape.buk",
-          "mechanism": "BORROW-PRECISION-001 PLACES (BP-R248)",
+          "mechanism": "BORROW-PRECISION-001 PLACES (S3, BP-R248)",
           "distinction": "a span of a Copy copy local `let b = arr[i]` is returned (SEM351)",
           "reviewed": false
         },
         {
           "caseId": "tests/corpus/fail/borrow-precision/look-indexed-element-match-binding-escape.buk",
-          "mechanism": "BORROW-PRECISION-001 PLACES (BP-R248)",
+          "mechanism": "BORROW-PRECISION-001 PLACES (S3, BP-R248)",
           "distinction": "a span of a match binding of `arr[i]` is returned (SEM351)",
           "reviewed": false
         },
         {
           "caseId": "tests/corpus/fail/borrow-precision/change-indexed-element-result-span.buk",
-          "mechanism": "BORROW-PRECISION-001 PLACES (BP-R248)",
+          "mechanism": "BORROW-PRECISION-001 PLACES (S3, BP-R248)",
           "distinction": "a Change pass of `arr[i]` returning its span (SEM351, unchanged)",
           "reviewed": false
         }

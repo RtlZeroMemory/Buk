@@ -357,7 +357,13 @@ if SOUND_KEY not in rows:
     census['rows'].append(sound)
     rows[SOUND_KEY] = sound
     report.append('new row ' + SOUND_KEY)
-add_twins(rows[SOUND_KEY], SOUND_TWINS, 'BORROW-PRECISION-001 PLACES (BP-R248)')
+add_twins(rows[SOUND_KEY], SOUND_TWINS, rows[SOUND_KEY]['owner'])
+# A twin's mechanism is its row's owner (BorrowBaselineLedgerTests).
+for key, twins in [(S3_KEY, S3_TWINS), (SOUND_KEY, SOUND_TWINS)]:
+    for twin in rows[key]['unsafeTwinRefs']:
+        if twin['caseId'] in [path for path, _ in twins] and twin['mechanism'] != rows[key]['owner']:
+            twin['mechanism'] = rows[key]['owner']
+            report.append('twin mechanism ' + key + ' ' + twin['caseId'])
 
 # 4. Accounting.
 accounting = census['provisionalAccounting']
