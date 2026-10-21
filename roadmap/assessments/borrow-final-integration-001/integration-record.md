@@ -798,3 +798,8 @@ diagnostic-only move: the program stays rejected. It is reported to RESIDUALS.
   soundness row only on an anchored executed observation that rejects its program (BP-R90), which the PRECHECK re-triage
   executor records, so it stays open like the other fixed programme rows until then. No other programme-owned
   soundness row carries `accepted-unsound`.
+- **rep27** (`8675e2c85`: the 9 bp-r256 cases, every `fail/` and `run/borrow-core` case, BorrowBaselineLedger,
+  DenseParity, ImportFacts and the probes), both modes: 282/316 (Production
+  `.buk/test-results/7876df3c8ab74a98abc0fac30049bc0e/`, shadow-assert `3602520954fe4ecf8864c82cdb35b517/`). The 34
+  failures are the DenseParity golden and 33 ImportFacts T2.1 goldens (BP-R150 re-capture). The bp-r256 pins pass;
+  a10/m1d/m7w SEM202 and lend-mutate SEM351 in both modes.
