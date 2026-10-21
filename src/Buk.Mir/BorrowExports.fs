@@ -523,6 +523,32 @@ module internal BorrowExports =
             | Ok MirRelationInference.ExitInference.Undescribed
             | Error _ -> false)
 
+    // A stated contract's violation is the source program's (SEM358), located at
+    // the first return whose own facts reach a source outside it, else at the first
+    // return whose facts it does not cover; any other contract's (Verified, or a
+    // materialized application's) is an invariant failure.
+    let private statedWitness (context: ExportContext) authenticated declared =
+        let function' = context.Recovery.Function
+
+        let returns =
+            function'.Blocks
+            |> List.choose (fun block ->
+                match block.Terminator with
+                | Some(MirReturn _) ->
+                    inferReturning context false ((=) block.Id)
+                    |> Result.toOption
+                    |> Option.bind MirRelationInference.ExitInference.facts
+                    |> Option.filter (authenticated >> not)
+                    |> Option.map (fun facts -> (block.Id, block.Instructions.Length), facts)
+                | _ -> None)
+
+        match returns |> List.tryFind (snd >> outsideSources declared) with
+        | Some(location, _) -> Some(location, false)
+        | None ->
+            returns
+            |> List.tryHead
+            |> Option.map (fun (location, facts) -> location, missingBacking declared facts)
+
     // The result relations a body infers are compared with its contract; retention is
     // checked store by store (rejectUnretainedStore in forwardLoans).
     let private verifyResultContract (context: ExportContext) =
@@ -587,29 +613,8 @@ module internal BorrowExports =
 
             let authenticated = statedCovers typeDefinitions function' declared
 
-            // A stated contract's violation is the source program's (SEM358), located at
-            // the first return whose own facts reach a source outside it, else at the first
-            // return whose facts it does not cover; any other contract's (Verified, or a
-            // materialized application's) is an invariant failure.
             let statedWitness () =
-                let returns =
-                    function'.Blocks
-                    |> List.choose (fun block ->
-                        match block.Terminator with
-                        | Some(MirReturn _) ->
-                            inferReturning ((=) block.Id)
-                            |> Result.toOption
-                            |> Option.bind MirRelationInference.ExitInference.facts
-                            |> Option.filter (authenticated >> not)
-                            |> Option.map (fun facts -> (block.Id, block.Instructions.Length), facts)
-                        | _ -> None)
-
-                match returns |> List.tryFind (snd >> outsideSources declared) with
-                | Some(location, _) -> Some(location, false)
-                | None ->
-                    returns
-                    |> List.tryHead
-                    |> Option.map (fun (location, facts) -> location, missingBacking declared facts)
+                statedWitness context authenticated declared
 
             match
                 inferred.Value
@@ -642,6 +647,15 @@ module internal BorrowExports =
                 RecoveryProblem.set recoveryProblem
                 <| Some
                     $"MIR062 invalid inferred relation summary in function#{FunctionId.value function'.FunctionId}: inference failed"
+            // An application's completed contract that states no result fact (a template that
+            // defers its result, BP-R236b) is read by its callers through the caller default, so
+            // a body whose facts that default covers holds it (callerDefaultCovers, TV-11).
+            | Some _ when
+                contractState <> Some Explicit
+                && not context.Template
+                && callerDefaultCovers recovery canCarryBorrow function' inferred
+                ->
+                ()
             // A stated contract's weakened source is the source program's violation (SEM358,
             // below); only a produced contract (Verified, or an application's) is an invariant.
             | Some inferred when
@@ -1053,6 +1067,41 @@ module internal BorrowExports =
             { Value = places |> List.tryHead |> Option.map _.Root
               Destination = destination }
 
+    // The write token and call that retained a returned backing loan (writeTokenRetentions).
+    let private retainedThroughToken (context: ExportContext) (recovery: BorrowRecoveryFacts) (issue: LoanIssue) =
+        // A backing that reached the returned carrier through a write token's referent
+        // names that token and the call that retained it (writeTokenRetentions): the
+        // retention issued it on the referent, or forwarded it there. The referent is
+        // reached from the returned owner through the places the token views, so the
+        // returned carrier itself need not be the retention's target.
+        let issuedCarriers =
+            context.State.Issues
+            |> Seq.tryPick (fun (candidate, carriers) -> if candidate.Loan = issue.Loan then Some carriers else None)
+            |> Option.map Seq.toList
+            |> Option.defaultValue []
+
+        let retainedThrough =
+            context.Retentions
+            |> List.tryPick (fun retention ->
+                match retention.WriteToken with
+                | Some token when
+                    ((issue.Point = retention.IssuePoint
+                      && issuedCarriers
+                         |> List.exists (fun held -> carries retention.Target held || carries held retention.Target))
+                     || (match
+                             context.State.CarrierOrigins.ForwardedAt.TryGetValue((issue.Loan, retention.Target.Root))
+                         with
+                         | true, points -> points.Contains retention.Point
+                         | _ -> false))
+                    ->
+                    recovery.PointIds
+                    |> Seq.tryFind (fun pair -> pair.Value = retention.Point)
+                    |> Option.map (fun pair -> token, pair.Key)
+                | Some _
+                | None -> None)
+
+        retainedThrough
+
     // A returned value's loans: no callee-local backing, every declared Disjoint
     // produced by distinct exclusive loans, and every carried loan authenticated
     // by a result relation.
@@ -1158,40 +1207,7 @@ module internal BorrowExports =
         | false, first :: _, false ->
             let issue, carrier = scratchBacking |> Option.defaultValue first
 
-            // A backing that reached the returned carrier through a write token's referent
-            // names that token and the call that retained it (writeTokenRetentions): the
-            // retention issued it on the referent, or forwarded it there. The referent is
-            // reached from the returned owner through the places the token views, so the
-            // returned carrier itself need not be the retention's target.
-            let issuedCarriers =
-                context.State.Issues
-                |> Seq.tryPick (fun (candidate, carriers) ->
-                    if candidate.Loan = issue.Loan then Some carriers else None)
-                |> Option.map Seq.toList
-                |> Option.defaultValue []
-
-            let retainedThrough =
-                context.Retentions
-                |> List.tryPick (fun retention ->
-                    match retention.WriteToken with
-                    | Some token when
-                        ((issue.Point = retention.IssuePoint
-                          && issuedCarriers
-                             |> List.exists (fun held ->
-                                 carries retention.Target held || carries held retention.Target))
-                         || (match
-                                 context.State.CarrierOrigins.ForwardedAt.TryGetValue(
-                                     (issue.Loan, retention.Target.Root)
-                                 )
-                             with
-                             | true, points -> points.Contains retention.Point
-                             | _ -> false))
-                        ->
-                        recovery.PointIds
-                        |> Seq.tryFind (fun pair -> pair.Value = retention.Point)
-                        |> Option.map (fun pair -> token, pair.Key)
-                    | Some _
-                    | None -> None)
+            let retainedThrough = retainedThroughToken context recovery issue
 
             let rule =
                 match scratchBacking, retainedThrough with

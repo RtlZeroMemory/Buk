@@ -1486,6 +1486,26 @@ module internal BorrowForwarding =
     // parameter holds inside an aggregate or through a nested token: the caller keeps only a
     // top-level token's own referent backing.
     // The result: each offending parameter, and whether the stored value is its callable.
+    // CRS1's admission keeps a Change source's allocation backing only: a stored value
+    // that also carries a loan of that source's storage (a lending item, a Span of its
+    // buffer) is a view of it, which stays a callee escape (SEM351). An instance sees
+    // that loan; a template whose stored value comes from an unselected slot does not,
+    // and is decided at each instance (BP-R251a).
+    let private lendsStorage (context: ForwardingContext) pointId value (source: Place) =
+        let place = place context.Origins.Boundary.Calls.Definitions
+
+        let storedRoots =
+            borrowResultValues context (Some pointId) value
+            |> List.choose (fun (nested, _, _, _) -> place [] nested)
+            |> List.map _.Root
+            |> Set.ofList
+
+        context.State.Issues
+        |> Seq.exists (fun (issue, carriers) ->
+            (issue.Kind = SharedLoan || issue.Kind = ExclusiveLoan)
+            && issue.Place.Root = source.Root
+            && carriers |> Seq.exists (fun carrier -> storedRoots.Contains carrier.Root))
+
     let private incomingDependencies (check: RetentionCheck) target throughToken (destination: Place) pointId value =
         let context = check.Context
         let recovery = context.Recovery
@@ -1548,24 +1568,7 @@ module internal BorrowForwarding =
                         && not (retainedHeldToken context holders source))))
             |> Option.map fst
 
-        // CRS1's admission keeps a Change source's allocation backing only: a stored value
-        // that also carries a loan of that source's storage (a lending item, a Span of its
-        // buffer) is a view of it, which stays a callee escape (SEM351). An instance sees
-        // that loan; a template whose stored value comes from an unselected slot does not,
-        // and is decided at each instance (BP-R251a).
-        let storedRoots =
-            lazy
-                (borrowResultValues context (Some pointId) value
-                 |> List.choose (fun (nested, _, _, _) -> place [] nested)
-                 |> List.map _.Root
-                 |> Set.ofList)
-
-        let lendsStorage (source: Place) =
-            context.State.Issues
-            |> Seq.exists (fun (issue, carriers) ->
-                (issue.Kind = SharedLoan || issue.Kind = ExclusiveLoan)
-                && issue.Place.Root = source.Root
-                && carriers |> Seq.exists (fun carrier -> storedRoots.Value.Contains carrier.Root))
+        let lendsStorage = lendsStorage context pointId value
 
         recoverAllocationBacking
             recovery

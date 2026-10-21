@@ -59,15 +59,25 @@ result relation (fail/borrow-closeout/map-collect-scratch-claim-escape).
 before is then accepted: the moved-out value is `from`'s entry element, spare only enters at the Replace.
 Its re-pin waits for located fail twins of spare reaching `from` first (AddReserved, a `Put` call, a token write).
 
-## BP-R236 / BP-R236a (in progress, WIP)
-Gate: exit type in RelationTypes or AllocationBackedTypes, holds an open type, not itself open; a
-callable-only open-holding exit is undescribed (MapIterator, Filter, MapError). Part 2: an open-typed
-call value with no template-level relations makes that exit undescribed. Fact: fallible calls (`NextOf`,
-`make()` in a fallible body, `I.Next`) reach inference as `MirInvokeSuccess` of an invoke terminator.
-
-## Handoff (CLOSEOUT-B-W3)
-Probes `.buk/cb/probes/{w,r1,sp,el}`, runner `.buk/cb/probe.sh` (fresh LABEL per build). Span s1 is
-still MIR062 (a DefinedAt range selection `projectionNames` cannot name). MIR025/MIR037 rows routed out.
+## BP-R236, BP-R236a/b/e and BP-R251a
+- Gate: exit type in RelationTypes or AllocationBackedTypes, holds an open type, not itself open.
+  Part 2: an open-typed call value (an awaited call reads as its invoke success; a checked primitive
+  is no call) whose origin no template-level reading names leaves the exit Deferred, decided after
+  every return's facts are read.
+- BP-R236b: `MirRelationInference.ExitInference` (Described, Deferred, Undescribed) is the one outcome
+  the scheduler, `verifyResultContract` and `authenticateReturn` read; a Deferred template body is
+  checked by its applications. An application of an undescribed allocation-backed result is read by
+  the caller default (G10B), which now also follows the `in` allocator; `callerDefaultBacks`
+  (callerDefaultCovers' owner) authenticates the same backing in the application body.
+- BP-R236e: a callable-only open-holding exit is Deferred only when a fact's source or target is an
+  open-typed value (MapIterator's Self); Spawn's `work` stays described.
+- Applications drop a template borrow on a result path whose substituted type cannot hold one
+  (catalog containment walk; unknown, opaque, view, callable and type-parameter types keep it).
+- BP-R231 follow-up: a self re-read omitted by recovery is an upper bound; a return with a precise
+  reading uses it (g10b2b-readline).
+- BP-R251a (CRS1 enforcement): a stored value that carries a Shared/Exclusive loan of a Change input
+  is not admitted as that input's backing (`BorrowForwarding.lendsStorage`): lending items collected
+  into a Change list are SEM351 at the instance store, as on main.
 
 ## Evidence
 Corpus `borrow-closeout/open-element-*`, `stored-only-backing-*`, `map-collect-*`; census via closeout-b-census.py.

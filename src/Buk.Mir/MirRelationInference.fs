@@ -1355,6 +1355,44 @@ module internal MirRelationInference =
             | (signature, resultType, relations, arguments, isForeign) :: additional ->
                 Some(signature, resultType, relations, arguments, isForeign, additional)
 
+        // BP-R236 part 2: an open-typed call value (an awaited call reads as its call, a
+        // fallible call as its invoke success) whose origin no template-level reading names
+        // (no relation reading, or one that names no result source) leaves the exit
+        // undescribed. A checked primitive's success (MutableSpan.GetDisjointMut) is no call:
+        // its view names its operand (DerivedView).
+        let rec openCall (value: MirValue) =
+            match BorrowForms.call value with
+            | ValueCall.DirectCall _
+            | ValueCall.InterfaceCall _
+            | ValueCall.CallableCall _ -> Some value
+            | ValueCall.InvokedCall _ ->
+                if (checkedPredecessorValue blocks value).IsNone then
+                    Some value
+                else
+                    None
+            | ValueCall.ScopeCall _ -> None
+            | ValueCall.NotACall ->
+                MirValue.children value
+                |> List.tryExactlyOne
+                |> Option.filter (fun nested -> value.Kind = MirAwait nested)
+                |> Option.bind openCall
+
+        let noteUnnamedOpenOrigin (value: MirValue) =
+            match openCall value |> Option.filter (fun call -> holdsOpen call.Type) with
+            | Some call ->
+                let unnamed =
+                    match relationCall call with
+                    | None -> true
+                    | Some(signature, _, relations, _, _, additional) ->
+                        InferredBorrowOrigin.resultOrigins signature relations |> List.isEmpty
+                        && additional
+                           |> List.forall (fun (signature, _, relations, _, _) ->
+                               InferredBorrowOrigin.resultOrigins signature relations |> List.isEmpty)
+
+                if unnamed then
+                    unnamedOpenOrigin.Value <- true
+            | None -> ()
+
         let copiedRawDescriptor (value: MirValue) =
             let rec projected (value: MirValue) =
                 match value.Kind with
@@ -2703,36 +2741,7 @@ module internal MirRelationInference =
             checkWork ()
 
             if openSourceTemplate && not unnamedOpenOrigin.Value then
-                // An awaited call's value is its call's (a fallible call's invoke success).
-                let rec awaited (value: MirValue) =
-                    match value.Kind with
-                    | MirAwait nested -> awaited nested
-                    | _ -> value
-
-                let call = awaited value
-
-                match call.Kind with
-                | MirCall _
-                | MirInterfaceCall _
-                | MirCallableCall _
-                | MirInvokeSuccess _ when
-                    holdsOpen call.Type
-                    // A checked primitive's success (MutableSpan.GetDisjointMut) is no call:
-                    // its view names its operand (DerivedView).
-                    && (MirFacts.checkedPredecessorValue blocks call).IsNone
-                    ->
-                    match relationCall call with
-                    | None -> unnamedOpenOrigin.Value <- true
-                    | Some(signature, _, relations, _, _, additional) ->
-                        if
-                            InferredBorrowOrigin.resultOrigins signature relations |> List.isEmpty
-                            && additional
-                               |> List.forall (fun (signature, _, relations, _, _) ->
-                                   InferredBorrowOrigin.resultOrigins signature relations |> List.isEmpty)
-                        then
-                            unnamedOpenOrigin.Value <- true
-
-                | _ -> ()
+                noteUnnamedOpenOrigin value
 
             match relationCall value with
             | Some(signature, _, relations, _, _, additional) when
@@ -3243,7 +3252,7 @@ module internal MirRelationInference =
 
         if inferenceDiverged || returned.IsEmpty then
             Ok ExitInference.Undescribed
-        elif callableOnlyOpenExit || carriesNoFacts && typeParameter exitType then
+        elif carriesNoFacts && typeParameter exitType then
             Ok ExitInference.Deferred
         elif carriesNoFacts then
             Ok ExitInference.Undescribed
@@ -3389,7 +3398,23 @@ module internal MirRelationInference =
                             | _ -> true)
                     | Error _ -> true
 
-                if inferredFacts.IsEmpty && callableOnly exitType then
+                // BP-R236e: a callable-only exit holding an open type publishes no fact of an
+                // open-typed value (MapIterator's Self moved into result.Source, a closure's
+                // captured `take item: T`): such an exit is left to its applications. A fact whose
+                // source is a parameter of no open type (Spawn's `work` callable) is described.
+                let openFact =
+                    inferredFacts
+                    |> List.exists (fun (target, (source, _)) ->
+                        (BoundarySignature.item function'.HasReceiver source function'.Parameters
+                         |> Option.exists (fun parameter ->
+                             typeParameter parameter.Type
+                             || (boundaryType parameter.Type source.Path |> Option.exists typeParameter)))
+                        || (target.Root = ResultRoot
+                            && boundaryType exitType target.Path |> Option.exists typeParameter))
+
+                if callableOnlyOpenExit && openFact then
+                    Ok ExitInference.Deferred
+                elif inferredFacts.IsEmpty && callableOnly exitType then
                     Ok(ExitInference.Described [])
                 else
                     inferred |> Result.map (Option.filter authorized >> ExitInference.ofFacts)
