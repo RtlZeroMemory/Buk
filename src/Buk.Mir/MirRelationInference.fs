@@ -1176,16 +1176,12 @@ module internal MirRelationInference =
         // exit) and decided once every return's facts are read.
         let unnamedOpenOrigin = ref false
 
-
-        let openSource typeId =
-            openSourceTemplate
-            && recovery
-               |> Option.exists (fun (recovery: BorrowModel.BorrowRecoveryFacts) ->
-                   MirFacts.openTemplateType
-                       recovery.TypeParameters
-                       recovery.Boundary.TypeApplications
-                       typeDefinitions
-                       typeId)
+        // With the gate on, a value whose type holds an open type at any depth carries what an
+        // application substitutes there (BP-R236f): a pattern-bound local reached through a
+        // field or payload of a parameter (`Holder { Inner: inner }`, `.Some(item)` of a
+        // `take o: Option[T]`) keeps the scrutinee's place path as its origin, never reads as
+        // independent because its aggregate type states no facts of its own.
+        let openSource typeId = openSourceTemplate && holdsOpen typeId
 
         // A callable carries its closure's capture dependencies (RR-10), so a value
         // that can hold one carries relations like a view.
@@ -2724,12 +2720,35 @@ module internal MirRelationInference =
                         else
                             facts)
 
-                match localRead target value source Map.empty retainedHiddenFacts with
-                | Some(Some retained) ->
+                let current =
+                    match localRead target value source Map.empty retainedHiddenFacts with
+                    | Some(Some retained) ->
+                        current
+                        |> Option.map (fun facts -> facts @ retained |> List.distinct |> List.sort)
+                    | Some None
+                    | None -> current
+
+                // BP-R236f: the store recovery follows only what its catalog can carry, so it
+                // omits an open-typed part of a stored value (a pattern-bound `inner` of a
+                // `Holder[T]` parameter, an Option payload): the historical reading names that
+                // part's origin (the scrutinee's place path), and an unreadable one defers the
+                // exit. The point reading stays the one of every part it can see.
+                if openSourceTemplate && holdsOpen value.Type then
+                    let openPart (place: BoundaryPlace) =
+                        List.length place.Path < List.length target.Path
+                        || boundaryType value.Type (List.skip target.Path.Length place.Path)
+                           |> Option.forall holdsOpen
+
+                    match factsAt None target value with
+                    | Some historical ->
+                        current
+                        |> Option.map (fun facts ->
+                            facts @ (historical |> List.filter (fst >> openPart)) |> List.distinct |> List.sort)
+                    | None ->
+                        unnamedOpenOrigin.Value <- true
+                        current
+                else
                     current
-                    |> Option.map (fun facts -> facts @ retained |> List.distinct |> List.sort)
-                | Some None
-                | None -> current
             | Some _ when at.IsSome -> factsCore at target value
             | Some source when Set.contains source.Root unresolvedFactLocals -> None
             | Some source ->
