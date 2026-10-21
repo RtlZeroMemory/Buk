@@ -44873,14 +44873,14 @@
       "partition": "programme-owned",
       "owner": "BORROW-PRECISION-001 REPAIRS (BORROW-PRECISION-REPAIRS-001)",
       "mechanism": {
-        "verdict": "unresolved",
-        "reason": "R2 reclassified (BP-R148): a correct rejection, not a false one. `out = Mk()` can panic while `out` holds the List retained from the scratch region; Panic is a controlled cleanup exit, so the caller's cleanup drops it through the freed scratch allocator (storesLocalAllocation reaches only that Panic exit). The matrix verdict is now reject SEM351; the panic-free forms (in-block-nopanic-valid, read-before-valid) run 42 natively and in an oracle build on ffe430cce already; one-branch and loop twins stay SEM351. No compiler change. Record: roadmap/assessments/borrow-precision-001/members/repairs.md. Earlier reason: Historical provenance is not a newly diagnosed case; re-derive applicable contract and owner before census adjudication.",
-        "trigger": "BORROW-PRECISION-001 REPAIRS (BORROW-PRECISION-REPAIRS-001)",
+        "verdict": "REPAIR",
+        "reason": "BP-R148 (REPAIRS R2), member review done (BP-R221): a correct rejection, not a false one. `out = Mk()` can panic while `out` holds the List retained from the scratch region; Panic is a controlled cleanup exit, so the caller drops `outer` through the freed scratch allocator. The repair is the reclassification: the matrix verdict is reject SEM351 with this adjudication in the case header; the panic-free forms (g10b2-overwritten-in-block-nopanic-valid, g10b2-overwritten-read-before-valid) run 42; the one-branch and loop twins stay SEM351. No compiler change. Re-executed on the integrated tree (BP-R215 snapshot, shadow-assert): rejected, located SEM351. Earlier reason: R2 reclassified (BP-R148): a correct rejection, not a false one. `out = Mk()` can panic while `out` holds the List retained from the scratch region; Panic is a controlled cleanup exit, so the caller's cleanup drops it through the freed scratch allocator (storesLocalAllocation reaches only that Panic exit). The matrix verdict is now reject SEM351; the panic-free forms (in-block-nopanic-valid, read-before-valid) run 42 natively and in an oracle build on ffe430cce already; one-branch and loop twins stay SEM351. No compiler change. Record: roadmap/assessments/borrow-precision-001/members/repairs.md. Earlier reason: Historical provenance is not a newly diagnosed case; re-derive applicable contract and owner before census adjudication.",
+        "trigger": "BORROW-FINAL-INTEGRATION-001 BP-R221",
         "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "member-review-pending"
+        "current-execution-in-ledger"
       ],
       "observations": [],
       "shrinkage": null,
@@ -59702,14 +59702,14 @@
       "partition": "programme-owned",
       "owner": "BORROW-PRECISION-001 REPAIRS (BORROW-PRECISION-REPAIRS-001)",
       "mechanism": {
-        "verdict": "unresolved",
-        "reason": "R2 reclassified (BP-R148): a correct rejection, not a false one. `out = Mk()` can panic while `out` holds the List retained from the scratch region; Panic is a controlled cleanup exit, so the caller's cleanup drops it through the freed scratch allocator (storesLocalAllocation reaches only that Panic exit). The matrix verdict is now reject SEM351; the panic-free forms (in-block-nopanic-valid, read-before-valid) run 42 natively and in an oracle build on ffe430cce already; one-branch and loop twins stay SEM351. No compiler change. Record: roadmap/assessments/borrow-precision-001/members/repairs.md. Earlier reason: Historical provenance is not a newly diagnosed case; re-derive applicable contract and owner before census adjudication.",
-        "trigger": "BORROW-PRECISION-001 REPAIRS (BORROW-PRECISION-REPAIRS-001)",
+        "verdict": "REPAIR",
+        "reason": "BP-R148 (REPAIRS R2), member review done (BP-R221): a correct rejection, not a false one. `out = Mk()` can panic while `out` holds the List retained from the scratch region; Panic is a controlled cleanup exit, so the caller drops `outer` through the freed scratch allocator. The repair is the reclassification: the matrix verdict is reject SEM351 with this adjudication in the case header; the panic-free forms (g10b2-overwritten-in-block-nopanic-valid, g10b2-overwritten-read-before-valid) run 42; the one-branch and loop twins stay SEM351. No compiler change. Re-executed on the integrated tree (BP-R215 snapshot, shadow-assert): rejected, located SEM351. Earlier reason: R2 reclassified (BP-R148): a correct rejection, not a false one. `out = Mk()` can panic while `out` holds the List retained from the scratch region; Panic is a controlled cleanup exit, so the caller's cleanup drops it through the freed scratch allocator (storesLocalAllocation reaches only that Panic exit). The matrix verdict is now reject SEM351; the panic-free forms (in-block-nopanic-valid, read-before-valid) run 42 natively and in an oracle build on ffe430cce already; one-branch and loop twins stay SEM351. No compiler change. Record: roadmap/assessments/borrow-precision-001/members/repairs.md. Earlier reason: Historical provenance is not a newly diagnosed case; re-derive applicable contract and owner before census adjudication.",
+        "trigger": "BORROW-FINAL-INTEGRATION-001 BP-R221",
         "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "member-review-pending"
+        "current-execution-in-ledger"
       ],
       "observations": [],
       "shrinkage": null,
@@ -69224,7 +69224,7 @@
       "owner": "MirAuthority (BORROW-CLOSEOUT-001 CLOSEOUT-TRUST)",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "BP-R130 (c), closed under BP-R170 (BORROW-CLOSEOUT-001 CLOSEOUT-TRUST): the phase authority now seals each function's and template's parameter roles as trusted lowering copied them from verified HIR (MirAuthority, EventEffectAuthority.ParameterRoles, extended by afterInstantiation). A local function's `in storage: Allocator` parameter relabelled Ordinary is refused at SemanticGeneric with \"MIR063 boundary event effect authority mismatch\", and the unforged body is admitted. Executed: test/tests/Buk.Tests/MirVerifierTests.fs#an allocator parameter relabelled Ordinary is refused by the authority seal passed in Production and under BUK_VERIFY=shadow-assert (TrustBoundaryTests 'an exported cleanup of a type MustDrop by its fields imports and runs' on CLOSEOUT-TRUST 47a684c62 (F:/Buk-worktrees/borrow-closeout-trust-001/.buk/test-results/48fa26e5e5674d029239f5e543f74ff3/ Production, a3579fe02d8946a2bfa02f3bfa683189/ shadow-assert)).",
+        "reason": "BP-R130 (c), closed under BP-R170 (BORROW-CLOSEOUT-001 CLOSEOUT-TRUST): the phase authority now seals each function's and template's parameter roles as trusted lowering copied them from verified HIR (MirAuthority, EventEffectAuthority.ParameterRoles, extended by afterInstantiation). A local function's `in storage: Allocator` parameter relabelled Ordinary is refused at SemanticGeneric with \"MIR063 boundary event effect authority mismatch\", and the unforged body is admitted. Executed: test/tests/Buk.Tests/MirVerifierTests.fs#an allocator parameter relabelled Ordinary is refused by the authority seal passed in Production and under BUK_VERIFY=shadow-assert (TrustBoundaryTests 'an exported cleanup of a type MustDrop by its fields imports and runs' on CLOSEOUT-TRUST 47a684c62 (F:/Buk-worktrees/borrow-closeout-trust-001/.buk/test-results/48fa26e5e5674d029239f5e543f74ff3/ Production, a3579fe02d8946a2bfa02f3bfa683189/ shadow-assert)). Re-executed on the integrated tree (BP-R221): the MirVerifierTests method passed in Production and under BUK_VERIFY=shadow-assert (integrated tree 944a6624b; F:/Buk-worktrees/borrow-final-integration-001/.buk/test-results/f6fd21829f8641ce9cb2f704cad4f557/ Production, 790ce559e39748c69c823d4d7c56094e/ shadow-assert).",
         "trigger": "BORROW-CLOSEOUT-001 CLOSEOUT-TRUST",
         "stdImpact": "none"
       },
