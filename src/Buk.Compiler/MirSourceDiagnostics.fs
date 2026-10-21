@@ -927,7 +927,7 @@ module internal MirSourceDiagnostics =
                 | FailOutsideStatedRelation false ->
                     "SEM358",
                     $"this fail in {functionName} borrows from a source outside the function's stated failure relation",
-                    "fail with a value from a listed source or list this one in `borrows(failure, <source>)`"
+                    "fail with a value from a listed source, or list this one: `borrows(failure, <source>), backed_by(failure, <source>)`"
                 | FailOutsideStatedRelation true ->
                     "SEM358",
                     $"this fail in {functionName} depends on the allocation backing of a listed source, which the function's stated failure relation does not state",

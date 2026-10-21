@@ -2,7 +2,7 @@
 
 Run from the worktree root:
 
-    python roadmap/assessments/borrow-closeout-001/closeout-a-census.py <base>
+    python roadmap/assessments/borrow-closeout-001/closeout-a-census.py <base> [<row id>,<row id>...]
 
 <base> is the commit CLOSEOUT-A branched from (or the FINAL-INT head it merged); every census-pinned file this
 branch changed since it is re-pinned. Idempotent: rows that exist are updated, rows another branch has not
@@ -34,6 +34,34 @@ M = 'tests/borrow-matrix/'
 
 # id -> (cases, unsafe twins, observed outcome, description of a new row or None, diagnostic ids of the new row)
 CLOSED = {
+    'internal-error/generic-struct-list-var-mustdrop-MIR025': (
+        [R + 'generic-struct-list-var-mustdrop-valid.buk'],
+        [F + 'generic-struct-list-var-mustdrop.buk'],
+        'a generic `var bag = Bag[I.Item] { Items: List[I.Item]; Count }` is located SEM166 at the template, as its '
+        'concrete twin Bag[Resource] (was the instance internal error MIR025 invalid parameters): BodyBinding\'s '
+        'policy-discharged List permission (BF-G3 ruling A) now covers only the queried List value itself, matching '
+        'MIR\'s registered-cleanup rule that exempts only a storage-owner root, so a List reached as a struct member '
+        'carries its payload\'s obligation. The valid twin (a policy-discharged `var items` transferred into the '
+        'returned Bag) runs 42 natively and in an oracle build, Production and shadow-assert.', None, []),
+    'internal-error/nested-list-create-without-discharge-MIR037': (
+        [R + 'nested-list-create-unbounded-payload-valid.buk'],
+        [F + 'nested-list-create-without-discharge.buk'],
+        '`List[List[I.Item]].Create(1)` without a discharge is located SEM227 at the template, as its concrete twin '
+        'List[List[Resource]] (was the instance internal error MIR037 invalid List.Create discharge); an unbounded payload still needs none (valid twin, 42 native and oracle build): a container '
+        'payload is stored, never the queried List local, so BodyBinding.bindDischarge asks the unexempted cleanup '
+        'shape (payloadRequiresDischarge).', None, []),
+    'internal-error/struct-tuple-generic-list-MIR018': (
+        [R + 'generic-struct-tuple-list-field.buk', R + 'generic-struct-tuple-list-field-concrete-use.buk'],
+        [F + 'generic-struct-tuple-list-field-scratch.buk'],
+        'a generic struct with a tuple field holding List[T] (`Wrap[T] { P: (List[T], i32) }`), filled inline in a '
+        'generic template and destructured, runs 42 natively and in an oracle build, Production and shadow-assert '
+        '(was MIR018 invalid field projection): MirLowering.substitute materialized type applications but left '
+        'structural tuples unsubstituted, so Wrap[i32].P kept the template tuple (List[T], i32) while the verifier '
+        'saw (List[i32], i32); it now substitutes a tuple\'s elements and resolves the interned instance tuple, as '
+        'for callables and applications. The scratch twin stays SEM351.',
+        'MIR018 invalid field projection on a generic struct whose field is a tuple holding List[T] '
+        '(`struct Wrap[T] { P: (List[T], i32); }`) filled inline in a generic template and destructured '
+        '(rev-closeout-b-r2 P3-2, probe tupf-storage); the scratch twin is SEM351.', ['MIR018']),
     'internal/var-holder-field-box-get-view-MIR070': (
         [R + 'var-holder-box-get-match.buk', R + 'var-holder-box-get-is.buk', R + 'var-holder-box-get-generic.buk',
          R + 'var-holder-box-get-reassigned.buk'],
@@ -125,6 +153,13 @@ def sha(path):
     with open(path, 'rb') as handle:
         return hashlib.sha256(handle.read()).hexdigest()
 
+
+# An optional second argument names the rows to process (comma-separated): a rerun on a tree that integrated
+# newer adjudications of the other rows leaves those rows as they are.
+if len(sys.argv) > 2:
+    only = set(sys.argv[2].split(','))
+    CLOSED = {key: value for key, value in CLOSED.items() if key in only}
+    ROUTED = {key: value for key, value in ROUTED.items() if key in only}
 
 with open(CENSUS, encoding='utf-8') as handle:
     census = json.load(handle)

@@ -84,10 +84,23 @@ type BorrowDiagnosticTests() =
       InlineData("argument-generic-copy-bound");
       InlineData("cleanup-requirement-satisfied");
       InlineData("defer-safe-neighbor");
-      InlineData("live-borrows-ended")>]
+      InlineData("live-borrows-ended");
+      InlineData("fail-ceiling-input-payload-stated")>]
     member _.``diagnostic repair valid neighbors execute``(name: string) =
         let artifact = case name |> build |> Helpers.get
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    // BP-R245 F4 (FAIL-EXIT1): under the owned-payload ceiling a payload from an input is the
+    // ceiling's violation at the fail, whose advice names the failure facts that state it.
+    [<Fact>]
+    member _.``an input payload under the empty failure ceiling is SEM358 with the failure facts as advice``() =
+        let source = case "fail-ceiling-input-payload"
+        let diagnostics = rejected source
+        let value = diagnostic "SEM358" diagnostics
+        Assert.Contains("fail t", primary source value)
+        Assert.DoesNotContain(diagnostics, fun value -> value.Id = "SEM351")
+        let advice = String.concat " " value.Notes
+        Assert.Contains("borrows(failure, <source>), backed_by(failure, <source>)", advice)
 
     [<Theory;
       InlineData("argument-carried", "F(r, change a)", false, false, false);

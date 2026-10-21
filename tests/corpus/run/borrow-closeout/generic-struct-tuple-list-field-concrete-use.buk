@@ -1,0 +1,14 @@
+// CLOSEOUT-A: Wrap[i32] with a tuple field holding List[T], built and destructured in a non-generic function
+// (the minimal MIR018 shape of census row internal-error/struct-tuple-generic-list-MIR018).
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+module Main;
+struct Wrap[T] { P: (List[T], i32); }
+export func Main(in storage: Allocator): i32
+{
+    let l = List[i32].Create(1) catch { _ => trap, };
+    let w = Wrap[i32] { P: (take l, 1) };
+    return match w { Wrap { P: p } => match p { (items, c) => Len(take items) + c + 41, }, };
+}
+func Len(take items: List[i32]): i32 { return 0; }

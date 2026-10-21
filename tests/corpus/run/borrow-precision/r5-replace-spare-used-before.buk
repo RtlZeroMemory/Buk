@@ -1,8 +1,9 @@
 // deps: Std.Kernel
-// corpus: fail
-// expect-error: SEM358 @ 58:5
-// R5 twin: spare is read on the path to the Replace, so it stays a possible source of the moved-out value;
-// the stated contract omits it (SEM358, fails closed).
+// corpus: run
+// R5 neighbour, accepted under BP-R231 (decision SPARE-REPLACE1): spare is only read (`Peek`) on the path to the
+// Replace, so nothing of it reaches the element before the exchange, and the stated contract
+// `backed_by(from, spare), backed_by(result, from)` holds; it runs 42. Every route by which spare could reach the
+// element first stays rejected (fail/borrow-closeout/replace-span-payload-{stored,put,token-write}-before, SEM358).
 module Main;
 import Std.Kernel.{Discharge};
 

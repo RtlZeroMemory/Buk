@@ -1,0 +1,28 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM351 @ 14:65
+// BP-R252 (rev-residuals-2 r6 P1-1, n6i): GetMutChecked(0).Set(other) on src's elements, then ms.GetChecked(0) stored into l; the caller then writes b.
+// No iterator: the element read through the GetChecked arm keeps the current value's dependencies (b), not src's entry ones; it fails closed in Copy (accepted, native 1, on 97be3c294 and 1a266cfee).
+module Main;
+import Std.Kernel.{Iterator};
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func First(s: Span[u8]): i32 { return i32.From(Head(s)); }
+func Copy(change l: List[Span[u8]], change src: List[Span[u8]], other: Span[u8])
+{
+    var ms = src.AsMutableSpan();
+    match ms.GetMutChecked(0) { .Some(e) => { e.Set(other); }, .None => {}, };
+    match ms.GetChecked(0) { .Some(x) => { let v: Span[u8] = x; l.AddReserved(v); }, .None => {}, };
+}
+export func Main(in storage: Allocator): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var b: [u8; 4] = [42; 4];
+    var m = List[Span[u8]].Create(1) catch { _ => trap, };
+    m.AddReserved(a.AsSpan());
+    var m2 = List[Span[u8]].Create(1) catch { _ => trap, };
+    m2.AddReserved(b.AsSpan());
+    var l = List[Span[u8]].Create(1) catch { _ => trap, };
+    Copy(change l, change m, b.AsSpan());
+    b[0] = 1;
+    return match l.AsSpan().GetChecked(0) { .None => 9, .Some(s) => First(s), };
+}

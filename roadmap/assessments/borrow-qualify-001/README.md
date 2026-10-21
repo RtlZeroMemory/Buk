@@ -49,34 +49,59 @@ record with its evidence.
 | MustDrop-walk exhaustion bound | When the MustDrop type walk exhausts its bound, both the binder and the verifier read the type as MustDrop (fail closed). A program at the bound may be rejected or charged as MustDrop although it is not. | BP-R83 (P3-5) | open |
 | Async-carrier probe coverage | Async-carrier variants are covered only by the probes named in each ruling (for example CRS1's closure-capture and async-carrier variants, BP-R101), not by a generated matrix. | BP-R101 conditions | open |
 | Parity scope | Gate 5 covers library-shaped corpus cases and cross-package matrix pairs only. | plan §2 gate 5 | open |
-| Source-free cleanup export without `@must_drop` | A library exporting `@cleanup export func X(take self)` on a type without `@must_drop` fails its source-free consumer with an internal BKI201 (fail closed, not wrong code; already on main `6383be76b`). Census row `internal-error/cleanup-export-without-must-drop-BKI201`, REPAIR, open. | BP-R147; [BKI-CLEANUP-CONTRACT-001](../../slices/BKI-CLEANUP-CONTRACT-001.md) | open |
 | VC1 trust boundary | Production verifies MIR once, at SemanticGeneric (VC1 and its amendments); every later transform is trusted in Production and checked only in the Paranoid and Shadow modes. S3 runs the full suite under `shadow-assert` (CORPUS1, BP-R80), so the qualification's executed evidence covers the post-SemanticGeneric transforms, while a Production build trusts them. | [trusted base §2](../../../compiler/trusted-base.md#2-production-transforms-after-semanticgeneric-vc1); VC1 (decision log) | open |
-| FN7 residual trust assumption | A party holding the producer signing key can ship arbitrary native code; borrow contracts are as trusted as that code. A contract published for a native-only body is read as it is, so a re-signed weaker contract is admitted (the T5.2 fuzz soak admitted 41 such variants by design). Re-verifying shipped native bodies is DIST-001. | FN7; [trusted base, the producer signature](../../../compiler/trusted-base.md#the-producer-signature-fn7); rev-fuzz-2 r2 | open |
+| FN7 residual trust assumption | A party holding the producer signing key can ship arbitrary native code; borrow contracts are as trusted as that code. A contract published for a native-only body is read as it is, so a re-signed weaker contract is admitted (by design: the Sprint-2 CORE FUZZ soak, on the native-only twin and before BKI253, admitted 41 such variants, `soak-bki-4.json`; the T5.5 soak figure, native-only, replaces it when BORROW-FINAL-INTEGRATION-001 records it). A generic template's contract is cross-checked against its capsule for result facts (BKI253); its other kinds fail closed as the consumer's own diagnostic (trusted base, the producer signature). Re-verifying shipped native bodies is DIST-001. | FN7; [trusted base, the producer signature](../../../compiler/trusted-base.md#the-producer-signature-fn7); rev-fuzz-2 r2 | open |
 | Std-plan readiness facilities outside the programme | The readiness rows of [Std rewrite plan §4](../../stdlib-rewrite-plan.md#4-entry-gate-and-the-readiness-phase) that the borrow programme does not build (RELATION-SOURCE-001, VIEW-PLACES-001, PLACE-LOAN-001, OWNER-INDEX-001, ALLOC-PROTOCOL-001 with OWNER-FACTS-001 as one candidate) are Std-rewrite work on the qualified checker, under their own Tier-C gates (BO11). The table below states, per facility, whether this tree qualifies it. | BP-R70 (Std plan round 1); Std plan BO11 | open |
 
 ## Residuals (T5.6)
 
-Each residual is carried with a REPAIR or NEW verdict, an owner and a trigger, and its census
-row stays open and owned (plan §8). Soundness, internal-error and REPAIR false-rejection rows are
-not carried (BP-R221); every row below is NEW unless it says otherwise. The census ledger and this
-register must agree (Sprint-1 ledger test); counts are filled from the final runs.
+Every residual is carried to one follow-up sprint, BORROW-CLOSEOUT-002 (owner instruction BP-R242),
+with a NEW verdict, an owner member, a ruling and a trigger. Its census row stays open in the
+`residual` partition with case references and the pinned unsafe twins that must stay rejected
+(plan §8). Soundness, internal-error and REPAIR false-rejection rows are not carried (BP-R221). The
+census ledger and this register must agree (Sprint-1 ledger test); the counts come from the final
+re-triage.
 
-| Residual | Verdict | Follow-up | Ruling | Census rows | State |
+| Residual | Verdict | Member and stub | Ruling | Census rows | State |
 | --- | --- | --- | --- | --- | --- |
-| Element-level backing for containers; payload reborrow backing at `is` | NEW | [BORROW-ELEMENT-BACKING-001](../../slices/BORROW-ELEMENT-BACKING-001.md) | BP-R230, BP-R232 | precision/element-backing-container-upper-bound, precision/is-bound-payload-reborrow-backing, (count) | open |
-| A precompiled library's generic function whose result holds a generic-iterator element publishes no contract (valid source-free `Pair` use rejected) | NEW | BORROW-TEMPLATE-DEFERRED-PATHS-001 (stub owed) | BP-R235, BP-R236 | (rows) | open |
-| Write-token overwrite (rr23, BA16b) | NEW | BORROW-TOKEN-OVERWRITE-001 (stub owed) | BP-R221 | (rows) | open |
-| Template part flow (PLACES S2, only if carried) | NEW | BORROW-TEMPLATE-PART-FLOW-001 (stub owed if carried) | BP-R221 | (rows) | open |
-| Callable retention: a closure's retention into its environment (FR-05), a consumed environment as transfer source (FR-06) | NEW | callable retention facts (stub owed) | BP-R221 | (rows) | open |
-| OWNERSHIP BB1/BB2 remainders and Keep3 | NEW | [PARTIAL-MOVE-RECLAIM-001](../../slices/PARTIAL-MOVE-RECLAIM-001.md), [FALLIBLE-JOIN-DISPOSITION-001](../../slices/FALLIBLE-JOIN-DISPOSITION-001.md) (to confirm) | BP-R200, BP-R221 | (rows) | open |
-| Boundary joins class D | NEW | (stub owed) | BP-R114, BP-R221 | (rows) | open |
-| Nested-token retention z1, z2, z4 (CLOSEOUT-C) | NEW | (stub owed) | BP-R221 | (rows) | open |
-| `explain borrow` E13 | NEW | [EXPLAIN-BORROW-QUERY-001](../../slices/EXPLAIN-BORROW-QUERY-001.md) (to confirm) | BP-R221 | (rows) | open |
-| Diagnostic wording rows; BorrowDiagnosticTests token and call naming (BP-R211 report names region and function only) | NEW | [BORROW-DIAGNOSTICS-001](../../slices/BORROW-DIAGNOSTICS-001.md) (to confirm) | BP-R221 | (rows) | open |
-| Failure-set parser defect (L1) | REPAIR (lane L1) | (stub owed) | | (rows) | open |
-| Replay consumer breaks on any Std edit | NEW (tooling) | library-versioned replay collections (stub owed) | BP-R234a | none | open |
-| Closure failing with a borrow (IE-40) | NEW | (existing KILL clause) | BP-R221 | (rows) | open |
-| Source-free cleanup export without `@must_drop` (BKI201) | REPAIR | [BKI-CLEANUP-CONTRACT-001](../../slices/BKI-CLEANUP-CONTRACT-001.md) | BP-R147 | internal-error/cleanup-export-without-must-drop-BKI201 | open (named limit above; an internal error, so its carry needs the coordinator's ruling) |
+| Element-level backing for containers; payload reborrow backing at `is` | NEW | C1, [BORROW-ELEMENT-BACKING-001](../../slices/BORROW-ELEMENT-BACKING-001.md) | BP-R230, BP-R232 | precision/element-backing-container-upper-bound, precision/is-bound-payload-reborrow-backing | open |
+| A precompiled generic function whose result holds an open-typed element with no nameable source publishes no contract (valid source-free `Pair` use rejected) | NEW | C2, [BORROW-TEMPLATE-DEFERRED-PATHS-001](../../slices/BORROW-TEMPLATE-DEFERRED-PATHS-001.md) | BP-R235, BP-R236 | false-rejection/source-free-undescribed-template-own-backing | open |
+| Template part flow (PLACES S2) | NEW | C3, [BORROW-TEMPLATE-PART-FLOW-001](../../slices/BORROW-TEMPLATE-PART-FLOW-001.md) | BP-R222 | precision/tests/corpus/fail/relation-completion/parametric-tuple-swap-part-coarse.buk, …-tuple-swap-fresh-part-coarse.buk, …-method-part-coarse.buk | open |
+| Write-token overwrite (rr23, BA16b) | NEW | C4, [BORROW-TOKEN-OVERWRITE-001](../../slices/BORROW-TOKEN-OVERWRITE-001.md) | BA16b, BP-R221 | plan-disposition/Precision queue: overwritten-carrier/reassignment survivors (rr23/PP-04) | open |
+| Callable retention (FR-05), a consumed environment as transfer source (FR-06), a closure failing with a borrow (IE-40) | NEW | C5, [BORROW-CALLABLE-RETENTION-001](../../slices/BORROW-CALLABLE-RETENTION-001.md) | BP-R221 | backlog/FR-05, backlog/FR-06, backlog/IE-40, live-matrix-mark/… and qualification-residual/…/ie40-scope-fail-span-read-after.buk | open |
+| OWNERSHIP BB2 partial move and Keep3; BB1 general disposition tracking | NEW | C6, [PARTIAL-MOVE-RECLAIM-001](../../slices/PARTIAL-MOVE-RECLAIM-001.md) | BP-R103, BP-R200, BP-R221 | false-rejection/BB2/partial-move-reclaim, false-rejection/keep3-aggregate-token-retention-sem174, false-rejection/BB1/fallible-take-sound-false-rejections | open |
+| Boundary joins class D | NEW | C7, [BORROW-TOKEN-REFERENT-RETENTION-001](../../slices/BORROW-TOKEN-REFERENT-RETENTION-001.md) | BP-R114, BP-R221 | residual/joins-class-d-retention-into-token-referent | open |
+| Nested-token retention z1, z2, z4 (CLOSEOUT-C) | NEW | C8, [BORROW-TOKEN-REFERENT-RETENTION-001](../../slices/BORROW-TOKEN-REFERENT-RETENTION-001.md) | BP-R92, BP-R194, BP-R221 | residual/token-inside-aggregate-callee-store | open |
+| `explain borrow` E13 pricing window | NEW (measurement) | C9 | BP-R141 | residual/explain-e13-pricing | open |
+| Diagnostic quality (no verdict change), entry by entry below | NEW (diagnostics) | C9, [BORROW-DIAG-REPORT-SPANS-001](../../slices/BORROW-DIAG-REPORT-SPANS-001.md), [DIAG-INLINE-ORIGIN-001](../../slices/DIAG-INLINE-ORIGIN-001.md) | BP-R221 | see the diagnostic register | open |
+| Replay consumer breaks on any Std edit | NEW (tooling) | C10, [BORROW-REPLAY-VERSIONED-001](../../slices/BORROW-REPLAY-VERSIONED-001.md) | BP-R234a | none (test tooling) | open |
+
+The failure-set parser defect (`fails A | B [noalloc]`) is not a borrow row and was not introduced
+by the programme; it is lane L1's [FAILS-SET-PARSER-001](../../slices/FAILS-SET-PARSER-001.md).
+
+**Ignored-path pins (fallible joins).** Sixteen `fallible-join/*` census rows (eight soundness
+rows `fallible-join/a/p-*`, seven controls and one internal error) carry a
+`missing-pin:.buk/product-workers/...` gap: their original inputs lived in an ignored worker
+directory and are gone, the same on base `6560eba58`. The absence clears nothing. Each row's
+clearance rests on its tracked reconstruction in `caseRefs`
+(`roadmap/assessments/borrow-baseline-001/fallible-probes/join-*.buk`), executed at the census
+triage with the verdict its row records and re-executed at the final re-triage. The
+gap stays recorded as historical provenance, not as an open obligation.
+
+**Diagnostic register** (diagnostic quality, no verdict change; carried to BORROW-CLOSEOUT-002 C9):
+
+| Entry | Census row |
+| --- | --- |
+| BP-R211: the escape report no longer names the write token and the `Move` call that carried the retention | diagnostic/bp-r211-retention-token-and-call-unnamed |
+| BP-R232: the located SEM351 says the payload escapes although nothing escapes (a11, `bp-r232-var-holder-box-get-is`) | diagnostic/bp-r232-reborrow-escape-wording |
+| tv4: a source-free application of an imported default body reports SEM358 unlocated and names "a closure" | diagnostic/sf-default-body-application-unlocated |
+| DQ-14: SEM117 versus SEM125 for one aliasing shape | backlog/DQ-14 |
+| IO-1/IO-A: per-value origins of inline calls and BA13 panic-free operations | diagnostic/io-1-inline-call-origins |
+| D3-6 shape 2: a located binder error beside PRJ032 for canonical Std packages | diagnostic/d3-6-prj032-attribution-shape-2 |
+| J-1/J-5/J-6: the renderer rows whose pins BP-R192 removed with joins-o1/o5/o6 | diagnostic/j-renderer-pins-removed |
+| g4b2b3: SEM202 located at the `F(change h) catch` expression (14:97, pinned), not at `W(e.Span)` | diagnostic/g4b2b3-fail-change-param-aggregate-unlocated |
+| `defer`: the SEM202 primary span lands on `let borrowed = Borrow(cell);`, not on the reset (IO-4; the goldens pin the current output) | diagnostic/defer-reset-primary-span |
+| BP-R144: no forged-input pin per unlocated suspension-conflict arm | diagnostic/bp-r144-per-arm-forged-input-pins |
 
 ## Deferred facilities
 

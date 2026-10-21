@@ -1,7 +1,9 @@
 // deps: Std.Kernel
-// expect-verdict: accept 42
-// S2/BA9(14) locator: the unbounded template of s2-10 is never instantiated. The ruling
-// says such a template is checked per instance, not at the template, so this builds.
+// expect-verdict: reject SEM125
+// S2/BA9(14) locator: the unbounded template of s2-10 is never instantiated. Oracle corrected
+// (BP-R250): BA12 (owner-ratified 2026-09-28) supersedes BA9(14) and withdraws PP-16, so an
+// unbounded template is checked at the template and this Look before a Change of `state` is
+// SEM125 without any instance; the note names `requires T: Copy`.
 module Main;
 func Step[T](old: T, change next: T) { }
 func Update[T](change state: T) { Step(state, change state); }

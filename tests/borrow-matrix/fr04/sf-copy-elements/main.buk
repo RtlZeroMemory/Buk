@@ -1,0 +1,17 @@
+// expect-verdict: reject SEM202
+// FR-04 (BP-R221) source-free: the published Copy keeps each copied element's dependencies in l, so writing a while l is live is SEM202.
+// deps: Std.Kernel
+module Main;
+import Lib.{Copy};
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func First(s: Span[u8]): i32 { return i32.From(Head(s)); }
+export func Main(in storage: Allocator): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var m = List[Span[u8]].Create(1) catch { _ => trap, };
+    m.AddReserved(a.AsSpan());
+    var l = List[Span[u8]].Create(1) catch { _ => trap, };
+    Copy(change l, m);
+    a[0] = 7;
+    return match l.AsSpan().GetChecked(0) { .None => 9, .Some(s) => First(s), };
+}

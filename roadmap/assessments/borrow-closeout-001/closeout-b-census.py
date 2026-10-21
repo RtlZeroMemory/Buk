@@ -81,6 +81,16 @@ CLOSED = {
         'build under shadow-assert; the scratch-region twin stays SEM351. Ruling BP-R229: a Change callable parameter '
         'whose result (no view, no callable) is stored into a Change target is admitted in the callee; the caller '
         'carries the captures, so a scratch capture is SEM329 at the caller (stored-only-backing-* pair).'),
+    'internal-error/replace-return-explicit-contract-MIR062': (
+        [F + 'replace-span-payload-explicit-contract.buk'],
+        [F + 'replace-span-payload-' + shape + '-before.buk' for shape in ('stored', 'put', 'token-write')],
+        'Span-payload variant (rev-repairs-r4 P2): a Replace result of a Span payload returned under a stated '
+        'contract was internal MIR062 (inference failed) on FINAL-INT. MirRelationInference.pointRead reads an '
+        'element selection as its container entry (selectedEntry) and the read input itself (RootOrigin) as its '
+        'entry, an upper bound; the explicit-contract program is the located SEM358, and spare reaching `from` '
+        'before the Replace (AddReserved, a Put call, a token write) is the located SEM358 (BP-R231). With no store '
+        'before the Replace the moved-out value is the entry element of `from`: r5-replace-spare-used-before runs 42 '
+        'natively and in an oracle build (re-pinned as a run case on FINAL-INT).'),
     'false-rejection/shared-retain-read-as-receiver-backed': (
         [R + 'shared-retain-claim-past-receiver.buk', P + 'shared-retain-receiver-backing-sem351.buk'],
         [F + 'shared-retain-claim-scratch-escape.buk'],
@@ -96,15 +106,16 @@ PROBES = 'roadmap/assessments/borrow-closeout-001/probes/'
 NEW = {
     'false-rejection/source-free-undescribed-template-own-backing': (
         'false-rejection', [], [],
-        'BORROW-PRECISION-001 CLOSEOUT-B', 'REPAIR',
+        'BORROW-PRECISION-001 CLOSEOUT-B', 'NEW',
         'BP-R227 (2026-10-21): an imported template whose result is left undescribed for its applications '
         '(GatherX: Pair[I.Item] with the item of I.Next) is SEM358 at the consumer instantiation when the instance '
         'also carries a backing of its own (Buf in storage): the consumer compares the instance with the empty '
         'published contract (probe ' + PROBES + 'sf-open-element-pair-valid). The same program in one package runs 42 '
         'natively and in an oracle build.',
-        'Precision cost of the BP-R227 soundness repair (fail closed). Repair: publish the template own facts and '
-        'defer only the open-typed paths that read an unselected associated relation to the EL1 reading (the '
-        'BP-R227 backstop at the application contract assembly).'),
+        'BP-R235: NEW. A precise reading needs a contract form that publishes the template own result facts while '
+        'deferring the open-typed paths read through an unselected associated relation to each application (a mixed '
+        'described/deferred contract), which .bki cannot express today. Follow-up slice '
+        'roadmap/slices/BORROW-TEMPLATE-DEFERRED-PATHS-001.md. Fail closed meanwhile.'),
     'false-rejection/slot-box-option-open-item-sem351': (
         'false-rejection', [], [], 'BORROW-PRECISION-001 CLOSEOUT-B', 'REPAIR',
         'rev-closeout-b-r2 P3-1: a template returning Slot[I.Item] { S: Box[Option[I.Item]] } built from I.Next, its '
@@ -162,6 +173,9 @@ for case in census['cases']:
 # A file case this script registered whose source changed since is projected again below.
 owned = {path for cases, twins, _ in CLOSED.values() for path in cases + twins}
 owned |= {path for _, cases, twins, *_ in NEW.values() for path in cases + twins}
+# Corpus pins this branch moved (BP-R231: the FN2 call-mediated write is located at the caller).
+REPINNED = {'tests/corpus/fail/borrow-precision/fn2-call-mediated-write.buk'}
+owned |= REPINNED
 drifted = {case['id'] for case in census['cases']
            if case['id'] in owned and case['kind'] == 'file' and os.path.isfile(case['path'])
            and case['sourceSha256'] != sha(case['path'])}
@@ -174,6 +188,7 @@ with open('development/test-affinity.json', encoding='utf-8') as handle:
     affinity = json.load(handle)
 patterns = [rule['pattern'] for rule in affinity['rules'] if 'Category=BorrowBaselineLedger' in (rule.get('filters') or [])]
 wanted = sorted({path for cases, twins, _ in CLOSED.values() for path in cases + twins} | {path for _, cases, twins, *_ in NEW.values() for path in cases + twins})
+wanted = sorted(set(wanted) | (REPINNED & drifted))
 wanted = sorted({path for path in wanted
                  if path not in case_ids and os.path.exists(path) and any(re.search(p, path) for p in patterns)})
 if wanted:
@@ -240,6 +255,7 @@ base_commit = subprocess.run(['git', 'rev-parse', base], capture_output=True, te
 base_tree = subprocess.run(['git', 'rev-parse', base + '^{tree}'], capture_output=True, text=True, check=True).stdout.strip()
 for key, (kind, cases, twins, owner, verdict, description, reason) in NEW.items():
     if key in rows:
+        rows[key]['mechanism'].update({'verdict': verdict, 'reason': 'Dated 2026-10-21 (BP-R226). ' + reason})
         continue
     row = {'id': key, 'sourceKey': key,
            'sourceRecord': {'sourceKey': key, 'sourcePath': EVIDENCE, 'historicalDescription': description,

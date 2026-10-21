@@ -99,15 +99,38 @@ A contract published for a native-only body (no executable capsule) is read as
 it is, so a key holder can weaken it, as it could ship a body that violates any
 contract. Re-verifying shipped native bodies is DIST-001. Behind a valid
 signature, a consumer still guarantees (BP-R170):
-- **Capsule contracts cover their bodies.** A generic template ships its body
-  as an executable capsule; the consumer lowers it, and at SemanticGeneric
-  admission, before the borrow verifier, P6's capsule check
+- **Capsule result contracts cover their bodies.** A generic template ships
+  its body as an executable capsule; the consumer lowers it, and at
+  SemanticGeneric admission, before the borrow verifier, P6's capsule check
   (`MirSummaryScheduler.capsuleContractProblem`) re-infers its result
-  relations under the template's own and its slot reading. A
-  published contract that omits an exclusive, shared, backing or prior-payload
-  fact the body produces is refused as an invalid imported fact (BKI253, naming
-  the template's declaration key), never accepted and never reported as the
-  consumer's own diagnostic (borrow-solver.md, owner decision 9).
+  relations under the template's own and its slot reading. A published
+  contract that omits a result fact the body produces (an exclusive, shared,
+  backing or prior-payload fact of the result) is refused as an invalid
+  imported fact (BKI253, naming the template's declaration key), never
+  accepted and never reported as the consumer's own diagnostic
+  (borrow-solver.md, owner decision 9). BKI253 compares result facts only
+  (BP-R244, BP-R244a). The other kinds a key holder could weaken fail closed
+  today, but as the consumer's own diagnostic or a MIR invariant, which owner
+  decision 9 does not yet cover; extending BKI253 to them is
+  BORROW-CLOSEOUT-002 C10:
+  - a dropped retention atom (`backed_by(<Change input>, …)`): the consumer
+    verifies the lowered capsule body (`MirBorrow.verifyBoundaryExports`), and
+    the store check (`BorrowForwarding.rejectUnretainedStore`) refuses the
+    unretained store, SEM351 for both consumer and violation (executed:
+    `TrustBoundaryTests` "a re-signed capsule contract that drops a non-result
+    fact fails closed while its twin runs", retention cell);
+  - a dropped FR1 failure fact (`failure:<atom>`): the fail-exit checks
+    (`BorrowExports.verifyStatedFailureExit`, `authenticateReturn`) refuse
+    the payload's escape, SEM351 for the consumer, and the violation is
+    refused SEM202 (the same test, failure cell);
+  - a forged `Disjoint` that passes BKI255: `BorrowExports.authenticateReturn`
+    (`forgedDisjoint`), MIR061 "declared Disjoint is not produced by distinct
+    exclusive loans" (by code reading; no executed cell);
+  - a contract on a deferred template (TEMPLATE-RESULT1, BP-R236) that
+    inference cannot describe: BKI253 leaves it to the verifier, and each
+    application of an Explicit template is checked against the substituted
+    contract (`BorrowModel`, P3c), SEM358 at the template's return (by code
+    reading; no executed cell).
 - **Contracts stay bound to their function and build.** Each declaration names
   its relation sections and native symbol by content, the manifest signs every
   section hash (BKI301-BKI304, BKI404), a capsule declaration must agree with
@@ -292,4 +315,8 @@ not here.
 | Relation metering unit (BP-R109) | CORE SOLVER | `MirWork` (`BorrowSolve` metering) | Sprint 2 record | landed on main with Sprint 2 (`6560eba58`) |
 | Empty-slot conformance check (TV-3: the verifier stops skipping empty slots) | CORE TOTAL-VERIFY (BP-R95) | one holds-no-view classification for P6, `MirContracts.invalidConformanceTarget` and BKI202 (MIR027) | `MirVerifierTests` empty-slot tripwire; hostile projection and forgery tests (TOTAL-VERIFY rows TV-3a-c) | landed on main with Sprint 2 (`8d8139842`); the VERIFIER-CONFORMANCE-EMPTY-SLOT-001 stub status is reconciled at T5.6 |
 | Suspension-conditional SemanticGeneric facts | CORE TOTAL-VERIFY (BP-R95, BP-R13) | `MirBorrow.collectBoundaryLoans`, `MirTransforms.specializedPlannedUses`; type-dependent crossings stay per application (R35(2)) | TOTAL-VERIFY row TEMPLATE-SUSPENSION-FACTS-001 | landed on main with Sprint 2; the TEMPLATE-SUSPENSION-FACTS-001 stub status is reconciled at T5.6 |
+| `.bki` relation row `failure:<atom>` (FR1, BP-R220, BP-R228) | CLOSEOUT EXITS FR1 (`241927c20`) | projection codec (`ProjectionEncoding.parseRelationAtom`) and `RelationDescriptor.create` (a failure fact only in its four kinds, owned, shared, exclusive and backing, with a result-rooted target, never nested), importer admission (a failure fact only on a failing function, its path inside the failure type); the consumer's fail-exit checks (`BorrowExports.verifyStatedFailureExit`, `authenticateReturn`) for a capsule's body | `ProjectionHostileTests` "an imported failure fact is admitted only in its four kinds on a failing function" (seven malformed rows refused by the decoder, two by the importer; the test pins the refusal, not its code); `TrustBoundaryTests` "a re-signed capsule contract that drops a non-result fact fails closed while its twin runs" (failure cell: SEM351 and SEM202, BP-R244) | on the integrated tree; the `.bki` cohort step is recorded at the end of the merges |
+| BKI253 capsule result-contract cross-check (FN7, BP-R170 item 1) | CLOSEOUT-TRUST | `MirSummaryScheduler.capsuleContractProblem` (P6 at SemanticGeneric, before the borrow verifier; `BorrowExports.statedCovers`, `inferContract`); result facts only (BP-R244, BP-R244a) | `TrustBoundaryTests` "a re-signed capsule contract weaker than its body is refused while its twin runs" (exclusive, backing, both: BKI253; a stronger contract admitted and runs 42); the non-result cells of the same file | on the integrated tree; extension to retention, failure and `Disjoint` facts is BORROW-CLOSEOUT-002 C10 |
+| BKI255 structural `Disjoint` places at import (FN7 row F3s) | CLOSEOUT-TRUST | `Projection.disjointPlaceMismatch` in `SourceFreeDependencies` beside BKI223; `ProjectionIndexVerify.validResultPlacePaths` | `StructuralDisjointTrustTests` "trusted-signer Disjoint rows outside the signature are refused at import" (past arity BKI223; unknown field, unknown exclusive field, empty path, empty field BKI255; the SplitBoth twin runs 42) | on the integrated tree |
+| MIR063 parameter-role seal (BP-R130 (c), BP-R170) | CLOSEOUT-TRUST | `MirAuthority` (`EventEffectAuthority.ParameterRoles`, captured from the lowered body, extended by `afterInstantiation`, checked for every function and template) | `MirVerifierTests` "an allocator parameter relabelled Ordinary is refused by the authority seal"; "a parameter role relabelled in either direction, in a template or an application, is refused by the authority seal" (reverse direction and template at SemanticGeneric, an application at Instantiated; unforged bodies admitted at both) | on the integrated tree |
 | Stack-scope memory-error oracle (RUNTIME-ORACLE-STACK-001, BP-R121) | follow-up after BORROW-QUALIFY-001 | runtime oracle | none yet | not in this programme: the "heap-only oracle" named limit stays in the qualification record |

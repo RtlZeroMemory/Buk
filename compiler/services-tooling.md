@@ -102,7 +102,11 @@ DS1 order, whose head the build reports) and the borrow branch of
 its witnesses, explanation identities and diagnostics name their member file
 (`File`) with file-local offsets, so the borrow subject serves source
 dependencies and composite packages (the other subjects keep SVC007/SVC017).
-A materialized application the build never verifies is not explained. The
+A materialized application the build never verifies is not explained. A driver
+failure of the explained package (a revoked authority grant, PRJ032) takes the one
+failure route of every driver failure (BORROW-WITNESS-001 DIAG item 3):
+`explain borrow` returns the source-rejection document that carries the
+failure's diagnostics, and explains no borrow, rather than an error result. The
 normalized relation facts of private functions are the semantic `borrow`
 operation's facts (`semanticReport "borrow"`); there is no separate text route.
 Accepted source-operation records append resolved Take call-entry retirement and

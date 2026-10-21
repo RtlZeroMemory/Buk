@@ -1,0 +1,20 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// FR-04 valid twin of the generic CopyAll[T]: no write while l is live (42).
+module Main;
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func First(s: Span[u8]): i32 { return i32.From(Head(s)); }
+func CopyAll[T](change l: List[T], src: List[T]) requires T: Copy
+{
+    for x in src.AsSpan() { l.AddReserved(x); }
+}
+export func Main(in storage: Allocator): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var m = List[Span[u8]].Create(1) catch { _ => trap, };
+    m.AddReserved(a.AsSpan());
+    var l = List[Span[u8]].Create(1) catch { _ => trap, };
+    CopyAll[Span[u8]](change l, m);
+    return match l.AsSpan().GetChecked(0) { .None => 9, .Some(s) => First(s), };
+}

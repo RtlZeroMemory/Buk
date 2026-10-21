@@ -1,0 +1,73 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM351 @ 59:9
+// BP-R245 unsafe twin: the Change iterator holds a view of arr (dropped by the narrowing) and a claim of a
+// scratch Shared (kept): the collected claims keep the scratch backing and the list leaving the region is rejected.
+module Main;
+import Std.Kernel.{Discharge, Iterator};
+
+struct State { Value: i32; }
+
+@must_drop struct Resource
+{
+    State: Shared[State];
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap]
+    {
+        self.State.Release();
+        return;
+    }
+}
+
+enum ResourcePolicy { Active }
+conform ResourcePolicy to Discharge[Resource]
+{
+    func Discharge(take value: Resource) [noalloc, no_panic, no_trap]
+    {
+        value.Close();
+        return;
+    }
+}
+
+struct Mixed
+{
+    S: Span[i32];
+    State: Shared[State];
+    I: usize;
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap]
+    {
+        self.State.Release();
+        return;
+    }
+
+    func Next(change self): Option[Resource]
+    {
+        let at = self.I;
+        self.I = at + 1;
+        if at >= self.S.Count() { return .None; }
+        return .Some(Resource { State: self.State.Retain() });
+    }
+}
+conform Mixed to Iterator;
+
+func Make(using policy: ResourcePolicy, in storage: Allocator): List[Resource] fails AllocError
+{
+    var arr: [i32; 2] = [1; 2];
+    scratch 256 as temp
+    {
+        use state = try Shared[State].Create(State { Value: 40 }, in: temp);
+        use it = Mixed { S: arr.AsSpan(), State: state.Retain(), I: 0 };
+        return try it.Collect(in: storage);
+    }
+}
+
+func Run(using policy: ResourcePolicy, in storage: Allocator): i32 fails AllocError
+{
+    use items = try await Make(policy: policy);
+    return match items.AsSpan().GetChecked(0) { .None => 0, .Some(e) => e.State.Get().Value + 2, };
+}
+
+export func Main(in storage: Allocator): i32
+{
+    let policy = ResourcePolicy.Active;
+    return await Run(policy: policy) catch { _ => 0, };
+}

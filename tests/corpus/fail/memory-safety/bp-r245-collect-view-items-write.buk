@@ -1,0 +1,38 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 29:5
+// BP-R245 twin of run/memory-safety/bp-r245-collect-view-iter-copied-items-write: Next yields Option[View[i32]],
+// so the collected list holds views of arr and the later write to arr conflicts (main accepted it and read 28).
+module Main;
+import Std.Kernel.{Iterator};
+
+struct SpanIter
+{
+    S: Span[i32];
+    I: usize;
+
+    func Next(change self): Option[View[i32]]
+    {
+        let at = self.I;
+        self.I = at + 1;
+        return self.S.GetChecked(at);
+    }
+}
+
+conform SpanIter to Iterator;
+
+func Run(in storage: Allocator): i32 fails AllocError
+{
+    var arr: [i32; 3] = [14; 3];
+    var it = SpanIter { S: arr.AsSpan(), I: 0 };
+    let values = try await it.Collect(in: storage);
+    arr[0] = 0;
+    var total = 0;
+    for value in take values { let v: i32 = value; total = total + v; }
+    return total;
+}
+
+export func Main(in storage: Allocator): i32
+{
+    return await Run() catch { _ => 0, };
+}
