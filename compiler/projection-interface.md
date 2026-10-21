@@ -237,6 +237,14 @@ declaration whose root bits disagree with its flag in either direction, and the
 importer derives the roots from the contract rather than trusting the bits. The
 eighth flag advanced the cohort to `projection-20`.
 
+The Sprints 3-5 borrow integration (BORROW-FINAL-INTEGRATION-001) took one cohort
+step for its format changes: the Reclaimed contract codec (tag `k:`, the
+fallible-Take disposition) advanced the cohort to `projection-21`; the
+`PriorBackedBy` relation atom (decision FN2) and the CRS1 retention source (a Change
+input retained for its allocation backing) are relation-format changes and moved
+`relation-2` to `relation-3`. A `.bki` of an earlier cohort is refused at admission
+and rebuilt from source.
+
 Constructor holes/aliases, associated constructors, Iterator Item/Error/
 ItemRelation/Next, callable kind/capture ceilings and erased-environment cleanup
 contract, error merges, using-parameter markers/labels/types/constraints/

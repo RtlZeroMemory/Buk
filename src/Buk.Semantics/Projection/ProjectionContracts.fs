@@ -16,7 +16,7 @@ open Buk.Base
 // ProjectionCohort pins the wire/compiler compatibility identity used at admission.
 [<RequireQualifiedAccess>]
 module ProjectionCohort =
-    let current = "buk-0.1|projection-20|generic-ir-9|relation-3|async-abi-1"
+    let current = "buk-0.1|projection-21|generic-ir-9|relation-3|async-abi-1"
 
 type ParameterContract =
     { Name: string

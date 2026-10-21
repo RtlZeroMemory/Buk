@@ -803,3 +803,19 @@ diagnostic-only move: the program stays rejected. It is reported to RESIDUALS.
   `.buk/test-results/7876df3c8ab74a98abc0fac30049bc0e/`, shadow-assert `3602520954fe4ecf8864c82cdb35b517/`). The 34
   failures are the DenseParity golden and 33 ImportFacts T2.1 goldens (BP-R150 re-capture). The bp-r256 pins pass;
   a10/m1d/m7w SEM202 and lend-mutate SEM351 in both modes.
+
+### Pre-freeze records (FINAL-INT-7)
+
+- **Decision-log rows** (`841f72132`): TEMPLATE-DEFER1, TEMPLATE-DROP1, TEMPLATE-PATTERN1, DERIVED-WRITE1, RR29-TEMPLATE1,
+  STORE-ESCAPE1, PARAM-ELEMENT-WRITE1, LENT-PLACE1, PLAIN-RETENTION1, NESTED-ARG-RETENTION1 and ICE-SCOPE1 (rulings
+  BP-R236a-g, BP-R238-R238e, BP-R243, BP-R245, BP-R248, BP-R250-R257); SPARE-REPLACE1 marked superseded. `borrowing.md`
+  states the generic-result provenance rule (TEMPLATE-RESULT1 and its three refinements), STORE-ESCAPE1 and
+  PLAIN-RETENTION1. The card's earlier owed rows were written at `7f9415bae`.
+- **`.bki` format step.** `ProjectionCohort.current` moves `projection-20` to `projection-21` (the Reclaimed codec `k:`);
+  `PriorBackedBy` and the CRS1 retention source are the relation-format step already taken (`relation-2` to
+  `relation-3`); `compiler/projection-interface.md` records both. Focused projection and import classes
+  (Projection, ImportFacts, LibraryArtifact, TrustBoundary, MustDropUse, SourceFree, Bki, PackageCache,
+  CompilationHost), both modes: 527/561 (Production `.buk/test-results/08c15af55e6045e08b3c6a839f9f6db3/`,
+  shadow-assert `bf8c1c7481b64c8380fd582c86d75308/`), identical sets: the 33 ImportFacts T2.1 goldens and the PerfParity
+  golden `InterfaceRequestTests` "T1.7 every Std .bki payload and object equals the golden" (the cohort is part of every
+  Std `.bki`), all re-captured at BP-R150.
