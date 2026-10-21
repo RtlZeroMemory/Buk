@@ -1,0 +1,168 @@
+# BORROW-CLOSEOUT-002: the borrow close-out sprint (every item deferred by the Sprints 3-5 landing)
+
+| Field | Value |
+| --- | --- |
+| Lane | C |
+| Minimum review tier | C (borrow semantics) |
+| Depends on | [BORROW-QUALIFY-001](BORROW-QUALIFY-001.md) landed |
+| Decisions | CLOSEOUT-NEXT1 (owner instruction, 21 October 2026); rulings BP-R242, BP-R221, BP-R230, BP-R235, BP-R222, BP-R252, BP-R255, BP-R238e |
+| Status | specified (next in the Delivery order after BORROW-QUALIFY-001) |
+
+Member stubs: [BORROW-ELEMENT-BACKING-001](BORROW-ELEMENT-BACKING-001.md) (C1),
+[BORROW-TEMPLATE-DEFERRED-PATHS-001](BORROW-TEMPLATE-DEFERRED-PATHS-001.md) (C2),
+[BORROW-TEMPLATE-PART-FLOW-001](BORROW-TEMPLATE-PART-FLOW-001.md) (C3),
+[BORROW-TOKEN-OVERWRITE-001](BORROW-TOKEN-OVERWRITE-001.md) (C4),
+[BORROW-CALLABLE-RETENTION-001](BORROW-CALLABLE-RETENTION-001.md) (C5),
+[BORROW-TOKEN-REFERENT-RETENTION-001](BORROW-TOKEN-REFERENT-RETENTION-001.md) (C7, C8),
+[BORROW-DIAG-REPORT-SPANS-001](BORROW-DIAG-REPORT-SPANS-001.md) (C9) and
+[BORROW-REPLAY-VERSIONED-001](BORROW-REPLAY-VERSIONED-001.md) (C10). The design notes named
+`closeout/designs/*.md` below are the programme's coordination notes; the sprint copies them into its
+assessment folder at its start.
+
+Status: specified 2026-10-21 by the Final Borrow Checker coordinator at the owner's instruction ("document
+all deferred items well for the next slice after we land this one, so it is one big sprint: close out").
+Next in the Delivery order after BORROW-QUALIFY-001 lands (decision row CLOSEOUT-NEXT1); it may run beside
+STD-REWRITE-OWNERS-001 where members touch no shared owner. Up to 6 writers (owner, 2026-10-21).
+
+## Goal
+Close every precision, diagnostic and harness row that the Sprints 3-5 landing carried as a documented
+residual (rule 0.9 of the 2026-10-21 coordinator prompt). Each row today is fail-closed: a sound program is
+rejected or a diagnostic is coarse; NO row is accepted wrong code and NO row is an internal error (those
+were closed before landing). The sprint lands as one integration (orchestration.md default).
+
+## Rules that carry over (binding)
+- Soundness first; never less permissive for implementation ease; fail closed; deterministic verdicts; one
+  production owner per mechanism; no shims; a regression that fails before each fix plus its unsafe twin;
+  oracle builds (`BUK_RUNTIME_ORACLE=poison-quarantine-v1` in the BUILD environment) for every runtime claim.
+- **Process rule from 2026-10-21 (BP-R233):** a fix that replaces or relaxes a check must rerun every earlier
+  reviewer probe set of its area plus the cross product of its axes before it is reported FIXED.
+- **Design rule from 2026-10-21 (BP-R236):** rules about open (generic) values are stated as provenance
+  invariants, never as shape lists; each member design names its invariant in one sentence.
+- Members whose change can move many verdicts run the full borrow-matrix snapshot against the landed tree.
+
+## Members (one per owner area; designs exist unless noted)
+Census row keys are the live census (`roadmap/assessments/borrow-baseline-001/census.json`); the final list
+is re-derived from the landing's re-triage (FINAL-INT appends it below at commit time).
+
+### C1. Element backing EB(C) (stub BORROW-ELEMENT-BACKING-001; owner EXITS/RELATIONS area)
+- **What.** A container place's element backing (the join of every value that can reach an element:
+  construction, retentions, writes through derived tokens/spans, the caller's element backing at a boundary)
+  tracked apart from the container's own allocation backing; Replace results, `Set`'s retired value and FN2
+  prior payloads of allocation-backed types read EB, not the container backing.
+- **Rows.** precision/element-backing-container-upper-bound (pv r01..r21, a02, a03, a04, c02; nv n01..n06);
+  precision/is-bound-payload-reborrow-backing (var-holder-box-get-is: located SEM351 since BP-R232);
+  lifts BP-R178's FN2 restriction for allocation-backed payloads (only after a1 and the q/w probes are
+  rejected through EB).
+- **Why deferred.** NEW (BP-R230): a new body fact; T2.12c's stated reading is the container backing.
+- **Design.** roadmap/assessments/borrow-precision-001/members/element-backing-design.md.
+- **Unsafe twins (must stay rejected).** bp-r211-* (12 forms), bp-r179 q01..q10/w03..w05, a1/fn2-a1-change,
+  eb3/eb4, n05*, bp-r117b-rev-a1; the reviewer's rev-exits-1 h/e/f/b/c sets.
+- **Watch / performance.** BP-R238's per-query derived-write join memo (EXITS-W8) left pathological inputs about 4x
+  slower than main (N=15 field stores through one token 27 s vs 7.4 s; 10 closures 28 s); a cross-query memo is
+  unsafe today (it depends on ReportsCall and ReadPoint). EB(C) should replace the repeated joins; keep the scaling
+  rows as regressions.
+  rev-exits r2: the 30M derived-write budget fires late on long bodies (N=50 128 s, N=300 637 s under load); charge it on
+  joined inputs before the walk or scale it to body size; the capacity edge is ~10 closures capturing one token (valid
+  programs main accepts); add an N=50 refusal row.
+
+### C2. Mixed template contracts: own facts plus deferred open paths (stub BORROW-TEMPLATE-DEFERRED-PATHS-001; owner CLOSEOUT-B area)
+- **What.** A `.bki` contract form that publishes a template's own result facts while deferring named open
+  paths to each application (EL1), so a template that today is wholly undescribed (BP-R236 part 2, BP-R236a)
+  keeps its precise facts.
+- **Rows.** false-rejection/source-free-undescribed-template-own-backing (source-free valid Pair twin
+  SEM358 at the consumer); false-rejection/slot-box-option-open-item-sem351 (boxopt-storage); callable-only
+  results holding an open type (BP-R236a: Map/Filter-like user templates); the BP-R236 invariant becomes a
+  checked contract property at assembly (the "backstop").
+- **Why deferred.** NEW (BP-R235): a new contract form; the format change needs a projection-cohort step.
+- **Design.** closeout/designs/open-template-provenance.md (BP-R236, R236a) plus a new ≤60-line design.
+- **Unsafe twins.** open-element-{opt,result,user-enum,struct,tuple,pair}-*, pe/pt/pc/pn, sf-open-element-*.
+- **Test adequacy (rev-closeout-b r4).** Pin the reviewer's `lendh-mutate` (lending spans collected through a
+  helper) and the default-body application probes `dl1`/`dl2` as corpus cases with their twins; and close the two
+  internal errors that review found outside the landing's scope if BP-R257 left them as rows (CMP001 binder replay
+  on a template returning `Span[I.Item]`, HIR023 on a scoped closure capturing `I.Item`).
+
+### C3. Template part flow (PLACES S2; stub BORROW-TEMPLATE-PART-FLOW-001; owner PLACES area)
+- **Rows.** precision parametric-tuple-swap-part-coarse, parametric-tuple-swap-fresh-part-coarse,
+  parametric-method-part-coarse (SEM202).
+- **Why deferred.** NEW (BP-R222): a new value-flow pass over template bodies; EL1's coarse reading is
+  today's contract. **Design.** closeout/designs/places-survivors.md (S2). Twins: parametric-*-outlived.
+
+### C4. Token overwrite (BA16b / rr23; stub BORROW-TOKEN-OVERWRITE-001; owner RESIDUALS area)
+- **Rows.** qualification-historical rr23-token-var-reassigned-*; plan-disposition "overwritten-carrier /
+  reassignment survivors (rr23/PP-04)". **Why.** NEW. **Design.** closeout/designs/ba16-token-overwrite.md.
+
+### C4b. Flow-sensitive element writes (RESIDUALS area)
+- **Rows.** BP-R252's guard is flow-insensitive: a span parameter whose elements the body writes anywhere is unresolved
+  for every element read, so a read BEFORE the write (n6c-valid) is rejected (SEM351). Repair precisely (rev-residuals r7): join
+  the dependencies of every value stored into the storage in the body to the element read, as recoverDerivedWrites
+  does for locals (no flow sensitivity needed), with the BP-R252 twins and the r7 q1-q10 probes kept rejected.
+  Also exempt a Replace/Swap's own write from the read of its moved-out value (BP-R255: r5-replace-spare-used-before
+  lost its BP-R231 precision under the flow-insensitive guard). Pin rev-residuals r7's q6 (closure) and q8 (loop back
+  edge) as fail cases.
+
+### C5. Callable retention and transfer facts (new stub BORROW-CALLABLE-RETENTION-001; owner RESIDUALS/JOINS)
+- **Rows.** backlog/FR-05 (a closure storing its Take input into a Change-captured list: SEM359),
+  backlog/FR-06 (a consumed callable environment as a transfer source: SEM357); IE-40 (callable failure
+  facts; the KILL-clause residual).
+- **Why deferred.** NEW (BP-R221): callable types state no retention, transfer or failure facts today.
+- **Needs** a ≤60-line design: callable type relation syntax (language/callables.md), coercion rules
+  (BP-R224's readingless-callable rule stays the fail-closed default), `.bki` projection.
+
+### C6. Ownership precision (OWNERSHIP area)
+- **Rows.** false-rejection/BB2/partial-move-reclaim (PARTIAL-MOVE: binder split, SEM422 reserved; WIP
+  f63e60871 on slice/borrow-precision-ownership-001, never merged); false-rejection/BB1/fallible-take-sound-
+  false-rejections (general disposition tracking: TakeConsumption summary, projected, HIR049/MIR057 refuse a
+  forged Consumed); false-rejection/keep3-aggregate-token-retention-sem174 (BP-R200).
+- **Design.** closeout/designs/ownership-partial-move-and-disposition.md (BP-R181).
+
+### C7. Joins class D (JOINS area)
+- **Rows.** joins class D and B0-above (widen X to the ancestor if sound); rr29 if it did not close before
+  the landing (its condition: consumer capsule instances are borrow-checked). **Design.** closeout/designs/joins-d-b0.md.
+
+### C8. Nested-token referent retention (CLOSEOUT-C area)
+- **Rows.** z1, z2, z4 (carried dated by BP-R194). **Design.** closeout/designs/token-residuals.md.
+
+### C9. Explain and diagnostics quality (WITNESS/DIAG/EXPLAIN area)
+- **Rows.** EXPLAIN E13; DIAG tv4 unlocated SEM358, diagnostic/sf-default-body-application-unlocated,
+  IO-1/2, D3-6 shape 2, backlog/DQ-14 (SEM117 vs SEM125); BorrowDiagnosticTests "scratch escape retained
+  through a write token" no longer names the token and call (BP-R211); g4b2b3 SEM202 located at the whole
+  `Main` (rev-residuals r4 P3-1); BP-R232's located SEM351 without a payload note.
+- Also: the `defer` SEM202 primary span lands on the borrow statement instead of the reset (DIAG IO-4
+  bare-block statement location; rev-final-s2 F3); BP-R232's SEM351 says "escapes" where nothing escapes (a11);
+  BP-R144 per-arm forged-input pins (F8); ergonomics: a borrowed failure payload needs four facts, no
+  `.SharedFrom`-style shorthand for failures (F11).
+- **Why deferred.** Diagnostic quality only (no verdict change).
+
+### C10. Harness and evidence design (H area)
+- BorrowBaselineReplayConsumerTests: a library-versioned replay collection, so a Std edit does not force a
+  re-capture (BP-R234a); `integration-census-repin.py` misreads Theory variant ids as missing methods;
+  `machine.ps1`: a per-run memory ceiling for probe compiles (the 45 GB blowup of 2026-10-21) instead of
+  writers' `timeout` discipline.
+- A stack-lifetime oracle: the runtime oracle is heap-only (T5.6 named limit), so a dangling STACK view (the
+  BP-R248 copy-local span found by PLACES-W4 on 2026-10-21, a main miscompile) is invisible to oracle builds and the
+  matrix; add a stack-poison mode (poison dead frames' locals) or an LLVM-level escape check for tests.
+- BKI253 (the FN7 capsule cross-check) extended from result facts to retention, FR1 failure facts, forged Disjoint
+  and deferred-template contracts, so each is refused as the producer's diagnostic (owner decision 9; BP-R244).
+- FUZZ L2 (Reclaimed in the bki-relation target, declarations section) and the borrow-program generator parts of
+  FUZZ L1-L3 (`tools/generate-borrow-matrix.ps1`): named gaps of the 2026-10-21 qualification (T5.6); L1/L3
+  bki-relation parts landed test-only (PriorBackedBy, FN2/CRS1 exchange twin).
+- Adjacent, lane L1 (not borrow): `fails A | B [noalloc]` parses the annotation list as generic arguments of
+  the last member (SEM075; rev-residuals r2 P3-1).
+
+## Acceptance
+Every row above closed by script with executed evidence on the integrated tree, or re-argued as a residual
+with a written REPAIR-versus-NEW verdict that the sprint's final reviewers accept; no new internal error;
+full matrix snapshot with every move documented; S3 under the strict harness.
+
+## Review plan
+Tier C final review, at least three distinct surfaces (soundness of C1/C2/C5/C6; diagnostics C9 with the
+buk-source-ergonomics lens; integration/harness C10). Member reviews for C1, C2, C5 (soundness-critical).
+
+## Failure / split criteria
+A member whose design is refuted twice stops with data and is re-designed by the coordinator (2026-10-21
+lesson: three shape-list attempts on one invariant). A member not converged at the sprint freeze is ejected
+under OR5 and its rows stay open and owned.
+
+## Census list at landing
+Filled from the PRECHECK re-triage of BORROW-FINAL-INTEGRATION-001: every open applicable census row the landing
+carries, with its key, member (C1-C10), verdict and reason.

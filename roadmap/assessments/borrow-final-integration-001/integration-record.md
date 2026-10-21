@@ -819,3 +819,10 @@ diagnostic-only move: the program stays rejected. It is reported to RESIDUALS.
   shadow-assert `bf8c1c7481b64c8380fd582c86d75308/`), identical sets: the 33 ImportFacts T2.1 goldens and the PerfParity
   golden `InterfaceRequestTests` "T1.7 every Std .bki payload and object equals the golden" (the cohort is part of every
   Std `.bki`), all re-captured at BP-R150.
+- **BORROW-CLOSEOUT-002** committed as `roadmap/slices/BORROW-CLOSEOUT-002.md` from the coordinator's draft (BP-R242): a
+  header table, the member stubs linked, C2's test-adequacy note (rev-closeout-b r4: `lendh-mutate`, `dl1`/`dl2`, and
+  the CMP001/HIR023 internal errors if BP-R257 leaves them as rows), C4b's q6/q8 pins (rev-residuals r7), and the
+  "Census list at landing" section left for the PRECHECK re-triage. Decision row CLOSEOUT-NEXT1; the roadmap's Delivery
+  order gains it as "next (2b)", and lane C and the slices README name it before its member stubs. The T5.6 register
+  links it and gains the C4b and derived-write capacity rows and two diagnostic entries. `borrowing.md`'s edit
+  re-pinned in the census by `integration-census-repin.py` (ledger 93/93).

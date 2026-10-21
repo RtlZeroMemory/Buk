@@ -55,7 +55,7 @@ record with its evidence.
 
 ## Residuals (T5.6)
 
-Every residual is carried to one follow-up sprint, BORROW-CLOSEOUT-002 (owner instruction BP-R242),
+Every residual is carried to one follow-up sprint, [BORROW-CLOSEOUT-002](../../slices/BORROW-CLOSEOUT-002.md) (decision CLOSEOUT-NEXT1, owner instruction BP-R242),
 with a NEW verdict, an owner member, a ruling and a trigger. Its census row stays open in the
 `residual` partition with case references and the pinned unsafe twins that must stay rejected
 (plan §8). Soundness, internal-error and REPAIR false-rejection rows are not carried (BP-R221). The
@@ -66,6 +66,8 @@ re-triage.
 | --- | --- | --- | --- | --- | --- |
 | Element-level backing for containers; payload reborrow backing at `is` | NEW | C1, [BORROW-ELEMENT-BACKING-001](../../slices/BORROW-ELEMENT-BACKING-001.md) | BP-R230, BP-R232 | precision/element-backing-container-upper-bound, precision/is-bound-payload-reborrow-backing | open |
 | A precompiled generic function whose result holds an open-typed element with no nameable source publishes no contract (valid source-free `Pair` use rejected) | NEW | C2, [BORROW-TEMPLATE-DEFERRED-PATHS-001](../../slices/BORROW-TEMPLATE-DEFERRED-PATHS-001.md) | BP-R235, BP-R236 | false-rejection/source-free-undescribed-template-own-backing | open |
+| A flow-insensitive guard on parameter element writes: an element read before an in-body write, and a Replace's read of its own moved-out value, fail closed (`n6c-valid` SEM351; `r5-replace-spare-used-before` SEM358) | NEW | C4b (RESIDUALS area) | BP-R252, BP-R255 | from the final re-triage | open |
+| Derived-write capacity: about 10 closures capturing one token, or very long single-token write sequences, end in the located capacity refusal (main accepts some) | NEW | C1, [BORROW-ELEMENT-BACKING-001](../../slices/BORROW-ELEMENT-BACKING-001.md) | BP-R238d, BP-R238e | from the final re-triage | open |
 | Template part flow (PLACES S2) | NEW | C3, [BORROW-TEMPLATE-PART-FLOW-001](../../slices/BORROW-TEMPLATE-PART-FLOW-001.md) | BP-R222 | precision/tests/corpus/fail/relation-completion/parametric-tuple-swap-part-coarse.buk, …-tuple-swap-fresh-part-coarse.buk, …-method-part-coarse.buk | open |
 | Write-token overwrite (rr23, BA16b) | NEW | C4, [BORROW-TOKEN-OVERWRITE-001](../../slices/BORROW-TOKEN-OVERWRITE-001.md) | BA16b, BP-R221 | plan-disposition/Precision queue: overwritten-carrier/reassignment survivors (rr23/PP-04) | open |
 | Callable retention (FR-05), a consumed environment as transfer source (FR-06), a closure failing with a borrow (IE-40) | NEW | C5, [BORROW-CALLABLE-RETENTION-001](../../slices/BORROW-CALLABLE-RETENTION-001.md) | BP-R221 | backlog/FR-05, backlog/FR-06, backlog/IE-40, live-matrix-mark/… and qualification-residual/…/ie40-scope-fail-span-read-after.buk | open |
@@ -88,7 +90,7 @@ clearance rests on its tracked reconstruction in `caseRefs`
 triage with the verdict its row records and re-executed at the final re-triage. The
 gap stays recorded as historical provenance, not as an open obligation.
 
-**Diagnostic register** (diagnostic quality, no verdict change; carried to BORROW-CLOSEOUT-002 C9):
+**Diagnostic register** (diagnostic quality, no verdict change; carried to [BORROW-CLOSEOUT-002](../../slices/BORROW-CLOSEOUT-002.md) C9):
 
 | Entry | Census row |
 | --- | --- |
@@ -100,6 +102,8 @@ gap stays recorded as historical provenance, not as an open obligation.
 | D3-6 shape 2: a located binder error beside PRJ032 for canonical Std packages | diagnostic/d3-6-prj032-attribution-shape-2 |
 | J-1/J-5/J-6: the renderer rows whose pins BP-R192 removed with joins-o1/o5/o6 | diagnostic/j-renderer-pins-removed |
 | g4b2b3: SEM202 located at the `F(change h) catch` expression (14:97, pinned), not at `W(e.Span)` | diagnostic/g4b2b3-fail-change-param-aggregate-unlocated |
+| BP-R245: in published-artifact mode `sf-collect-view-items-write`'s SEM202 and its related spans carry no position | diagnostic/bp-r245-collect-view-items-write-published-unlocated |
+| BP-R255: four `replace-span-payload-*` pins report SEM351 "escapes through this return" where the stated-contract SEM358 named the missing fact | (pins re-pinned; no row) |
 | `defer`: the SEM202 primary span lands on `let borrowed = Borrow(cell);`, not on the reset (IO-4; the goldens pin the current output) | diagnostic/defer-reset-primary-span |
 | BP-R144: no forged-input pin per unlocated suspension-conflict arm | diagnostic/bp-r144-per-arm-forged-input-pins |
 
