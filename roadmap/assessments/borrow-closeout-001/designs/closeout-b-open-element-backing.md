@@ -85,6 +85,16 @@ Its re-pin waits for located fail twins of spare reaching `from` first (AddReser
   point reading of `Pair[T] { Item: inner, Buf: buf }` named only `Buf`): a stored value's open-typed
   parts are read from the historical reading (`Item <- h.Inner`, `Item <- o.Some`, Take), and an
   unreadable one leaves the exit Deferred. Main accepted these escapes (oracle 125).
+- Part 2 scope (W5): a result that every return reads only as a Look or Change borrow of an input place
+  (nonempty facts) stays Described even when an unnamed open value was read: that value lives in the
+  input's storage, which the caller holds, and the input's own relations state its backing
+  (Once.GetOrInit's View[T] of self; a storage init ran 42 on main and was a false SEM351 on the branch).
+- An exit whose reading depends on an interface slot applying an associated relation no exact
+  conformance selects (a default body returning `self.Get()` through `Self.R`) is Deferred at the same
+  owner (`BorrowCalls.callsUnselectedAssociatedRelation`, FORWARDED-LENDING-DEFAULT-ICE-001), so
+  verifyResultContract excuses it through `resultDeferred` and each application checks it.
+- Not expressible today (recorded): a closure-capture route (SEM418), a capturing callable result
+  (SEM357 / SEM418), a ThreadScope handle outliving a scratch region (SEM299 / SEM165 / SEM227).
 
 ## Evidence
 Corpus `borrow-closeout/open-element-*`, `stored-only-backing-*`, `map-collect-*`; census via closeout-b-census.py.
