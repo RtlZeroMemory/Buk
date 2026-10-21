@@ -417,6 +417,32 @@ module internal FuzzBki =
             "module Main; import Picks.Pick.{Make, Pick}; export func Main(): i32 { var left = Make(1); var right = Make(2); let picked = Pick[i32](change left, change right, true, 0); let peek = right.First(); if picked.Count() == 4 { return 42; } return i32.From(peek); }"
             None
 
+    /// The retention twin of the FN7 trust cells (rev-final-s3 F1): `Keep[T]` stores its view
+    /// argument into its Change slot, so its published contract retains `s` in `slot`. Its
+    /// consumer runs 42; its violation writes the viewed array while the slot still holds it.
+    let retentionTwinWith (request: BuildRequest option) =
+        twinOf
+            "keeps"
+            "keep"
+            false
+            "module Keeps.Keep; export func Keep[T](change slot: [Span[u8]; 1], s: Span[u8], marker: T) { slot[0] = s; }"
+            "module Main; import Keeps.Keep.{Keep}; export func Main(): i32 { var a: [u8; 4] = [40; 4]; let b: [u8; 4] = [1; 4]; var slot: [Span[u8]; 1] = [b.AsSpan()]; Keep[i32](change slot, a.AsSpan(), 0); return i32.Truncate(slot[0].Count()) + 38; }"
+            "module Main; import Keeps.Keep.{Keep}; export func Main(): i32 { var a: [u8; 4] = [40; 4]; let b: [u8; 4] = [1; 4]; var slot: [Span[u8]; 1] = [b.AsSpan()]; Keep[i32](change slot, a.AsSpan(), 0); a[0] = 7; return i32.Truncate(slot[0].Count()) + 38; }"
+            request
+
+    /// The FR1 failure twin of the FN7 trust cells (rev-final-s3 F1): `Fault[T]` fails with a
+    /// view of its input, so its published contract carries the failure facts over `s`. Its
+    /// consumer runs 42; its violation writes the array while the caught view is live.
+    let failureTwinWith (request: BuildRequest option) =
+        twinOf
+            "faults"
+            "fault"
+            false
+            "module Faults.Fault; export func Fault[T](s: Span[u8], marker: T): Span[u8] fails Span[u8] { fail s; }"
+            "module Main; import Faults.Fault.{Fault}; export func Main(): i32 { var a: [u8; 4] = [42; 4]; let e = Fault[i32](a.AsSpan(), 0) catch { s => s, }; let n = i32.Truncate(e.Count()); a[0] = 1; return n + 38; }"
+            "module Main; import Faults.Fault.{Fault}; export func Main(): i32 { var a: [u8; 4] = [42; 4]; let e = Fault[i32](a.AsSpan(), 0) catch { s => s, }; a[0] = 1; return i32.Truncate(e.Count()) + 38; }"
+            request
+
     let genuineTwin () = genuineTwinWith None
 
     // ---- The re-sealed descriptor route (P2-1 of the FUZZ member review) ----

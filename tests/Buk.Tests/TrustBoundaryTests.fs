@@ -7,7 +7,9 @@
 // with its named code while the unmodified twin runs: a generic template's contract weaker than
 // the facts its capsule re-derives (BKI253), structural Disjoint places outside the signature
 // (row F3s), and a contract swapped onto another function (BKI302 under the original signature,
-// BKI404 under any other signer).
+// BKI404 under any other signer). BKI253 compares result facts only (BP-R244); a dropped
+// retention atom or FR1 failure fact fails closed in the consumer's verification of the capsule
+// body, with the codes its cells pin.
 // Why and how:
 // A party holding the producer key can ship arbitrary native code, so a native-only body's
 // contract is as trusted as that code (compiler/trusted-base.md, decision FN7). Where the bundle
@@ -33,21 +35,21 @@ open Xunit
 type CapsuleContractTrustTests() =
     static let signer () = CompilationHost.projectionSigner ()
 
-    // Pick's one published relation section and its descriptor.
-    static let pickRelation (bki: string) =
+    // The one published relation section of `declaration` in package `package`, and its descriptor.
+    static let relationOf (package: string) (declaration: string) (bki: string) =
         let hash =
             Projection.readImage bki
             |> Result.bind (fun image ->
                 Projection.admissionInputs
                     (CompilationHost.projectionTrust ())
-                    (StableKey.create "picks" |> Helpers.get)
+                    (StableKey.create package |> Helpers.get)
                     CompilationHost.projectionCohort
                     image
                 |> Projection.admit)
             |> Result.map Projection.consume
             |> Helpers.get
             |> Projection.declarations
-            |> List.find (fun declaration -> declaration.Name = "Pick")
+            |> List.find (fun candidate -> candidate.Name = declaration)
             |> _.Relations
             |> List.exactlyOne
 
@@ -62,6 +64,8 @@ type CapsuleContractTrustTests() =
 
         name, descriptor
 
+    static let pickRelation = relationOf "picks" "Pick"
+
     // `bki` with `relation` replaced by `atoms`, re-signed by the trusted signer, under `root`.
     static let resealed (root: string) (bki: string) name relation atoms =
         let bytes =
@@ -75,7 +79,7 @@ type CapsuleContractTrustTests() =
 
         let directory = Path.Combine(root, "forged-" + name)
         Directory.CreateDirectory directory |> ignore
-        let path = Path.Combine(directory, "picks.bki")
+        let path = Path.Combine(directory, Path.GetFileName bki)
         File.WriteAllBytes(path, (image: byte array))
         path
 
@@ -177,6 +181,96 @@ type CapsuleContractTrustTests() =
         | Error failure -> problems.Add $"stronger: refused %A{failure}"
 
         Assert.True(problems.Count = 0, String.concat "\n" problems)
+
+    // rev-final-s3 F1: BKI253 compares result facts only. A re-signed capsule contract that drops
+    // a retention atom (Keep[T] stores its view into its Change slot) or an FR1 failure fact
+    // (Fault[T] fails with a view of its input) still fails closed at the consumer, which lowers
+    // the capsule and verifies the template's body against the published contract: retention by
+    // the store check (BorrowForwarding.rejectUnretainedStore), a failure fact by the fail-exit
+    // checks (BorrowExports.verifyStatedFailureExit, authenticateReturn). The consumer and the
+    // violation are refused with the codes pinned here (every code in the refusal): SEM351 is the
+    // escape the dropped fact leaves in the capsule body, reported as the consumer's own
+    // diagnostic, not as an invalid imported fact (owner decision 9); extending BKI253 to these
+    // kinds is BORROW-CLOSEOUT-002 C10. Each genuine twin runs 42 source-free, natively and in a
+    // poison-quarantine-v1 build, and its violation stays SEM202. The failure twin is also the
+    // regression of BP-R244a: BKI253 refused it (CompilerInvariantFailure) while it compared
+    // FR1 failure facts it cannot cover.
+    [<Theory; Trait("Category", "BorrowCore"); Trait("Category", "Native"); Trait("Category", "Projection")>]
+    [<InlineData("retention", "SEM351", "SEM351")>]
+    [<InlineData("failure", "SEM351", "SEM202")>]
+    member _.``a re-signed capsule contract that drops a non-result fact fails closed while its twin runs``
+        (kind: string, consumer: string, violation: string)
+        =
+        let build, package, declaration, dropped =
+            match kind with
+            | "retention" -> FuzzBki.retentionTwinWith, "keeps", "Keep", RelationDescriptor.isRetention
+            | _ ->
+                FuzzBki.failureTwinWith,
+                "faults",
+                "Fault",
+                (function
+                | FailureRelation _ -> true
+                | _ -> false)
+
+        let twin = build None
+        let relation, genuine = relationOf package declaration twin.Bki
+        let atoms = RelationDescriptor.relations genuine
+        Assert.Contains(atoms, (fun atom -> dropped atom))
+
+        let compiled = twin.Compile twin.Bki twin.Consumer |> Helpers.get
+
+        let executable =
+            NativeSupport.linkPublishedConsumer
+                twin.Artifact
+                compiled.Artifact.Objects
+                []
+                (Path.Combine(twin.Root, "source-free"))
+
+        Assert.Equal(42, Helpers.run executable)
+
+        match twin.Compile twin.Bki twin.Violation with
+        | Error(ConsumerDiagnostics diagnostics) ->
+            Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM202")
+        | other -> failwithf "the genuine %s twin lost its loan: %A" kind other
+
+        // The genuine twin in a poison-quarantine-v1 build (BP-R139): library and source-free
+        // consumer built under the oracle, linked, run 42 with no oracle violation.
+        let oracle = build (Some(NativeSupport.oracleRequest ()))
+        let oracleCompiled = oracle.Compile oracle.Bki oracle.Consumer |> Helpers.get
+
+        let oracleExecutable =
+            NativeSupport.linkPublishedConsumer
+                oracle.Artifact
+                oracleCompiled.Artifact.Objects
+                []
+                (Path.Combine(oracle.Root, "source-free-oracle"))
+
+        let start =
+            Diagnostics.ProcessStartInfo(oracleExecutable, UseShellExecute = false, RedirectStandardError = true)
+
+        use child = Diagnostics.Process.Start start
+        let stderr = child.StandardError.ReadToEnd()
+        child.WaitForExit()
+        Assert.Equal(42, child.ExitCode)
+        Assert.False(NativeSupport.hasRuntimeOracleViolation stderr, stderr)
+
+        let path =
+            resealed twin.Root twin.Bki ("dropped-" + kind) relation (atoms |> List.filter (dropped >> not))
+
+        let codes =
+            [ for label, program in [ "consumer", twin.Consumer; "violation", twin.Violation ] ->
+                  match twin.Compile path program with
+                  | Ok _ -> $"{label}: admitted"
+                  | Error failure ->
+                      let found =
+                          RegularExpressions.Regex.Matches(sprintf "%A" failure, @"\b[A-Z]{3}[0-9]{3}\b")
+                          |> Seq.map _.Value
+                          |> Seq.distinct
+                          |> Seq.sort
+
+                      $"{label}: " + String.Join(",", found) ]
+
+        Assert.Equal<string list>([ $"consumer: {consumer}"; $"violation: {violation}" ], codes)
 
     // BP-R170 item 2: a function's relation contract is bound to that function by the signed
     // manifest (each declaration names its relation sections by content hash; the manifest signs

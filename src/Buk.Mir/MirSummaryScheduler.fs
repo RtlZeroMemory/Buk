@@ -2650,7 +2650,8 @@ module internal MirSummaryScheduler =
         checkContractsWithWork true checkWork builtins states body
 
     /// The FN7 capsule cross-check (BP-R170) at SemanticGeneric, in every policy: an imported
-    /// capsule template's published relation contract must cover the result facts the consumer
+    /// capsule template's published relation contract must cover the result facts (not retention
+    /// or FR1 failure facts, BP-R244) the consumer
     /// re-derives from the shipped body (BorrowExports.statedCovers, RE1 upper bounds) under the
     /// template's own reading or its conformance slot reading. Some names the first template
     /// whose published contract omits a fact its body produces: an invalid imported fact (BKI253,
@@ -2706,9 +2707,15 @@ module internal MirSummaryScheduler =
                      |> Map.ofList)
                     body.Conformances
 
+            // Result facts only (BP-R244): retention and FR1 failure facts are left to the
+            // verifier's store and fail-exit checks, which fail closed on a dropped one.
             let results descriptor =
                 RelationDescriptor.relations descriptor
-                |> List.filter (RelationDescriptor.isRetention >> not)
+                |> List.filter (fun relation ->
+                    not (RelationDescriptor.isRetention relation)
+                    && (match relation with
+                        | FailureRelation _ -> false
+                        | _ -> true))
 
             imported
             |> List.tryPick (fun function' ->
