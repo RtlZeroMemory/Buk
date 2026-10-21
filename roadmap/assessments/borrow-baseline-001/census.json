@@ -25047,19 +25047,17 @@
       "kind": "source-path",
       "path": "tests/borrow-matrix/total-verify/tv19b-sf-imported-generic-binding-write-while-bound",
       "variant": "retained",
-      "inputSha256": "60b7162a4ac1e4c210a811708a275ecffd9f473e4c30f7224886023ea7390a48",
-      "sourceSha256": "760870e6b9f0fca86856cd909965f6ab4b4acbe583dcd52313d6085c281dd19b",
+      "inputSha256": "8571d0c6a9bce6003f5a7591d2798e2de5c5075ea109c87d24cf085ac83e64d4",
+      "sourceSha256": "534901ee8dcb00302d2e0e59e427b36392f934e9a165b69ac1291465c5689267",
       "header": {
-        "stage": "producer",
+        "stage": null,
         "deps": [
           "Std.Kernel"
         ],
         "verdict": {
           "kind": "verdict",
-          "reject": [
-            "SEM202"
-          ],
-          "accept": null,
+          "reject": null,
+          "accept": 42,
           "reason": null
         },
         "holes": [],
@@ -29958,6 +29956,68 @@
         "problems": []
       },
       "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r211-s7-closure-field-store\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/borrow-matrix/total-verify/tv19b-sf-imported-generic-binding-callable-write-while-bound",
+      "kind": "source-path",
+      "path": "tests/borrow-matrix/total-verify/tv19b-sf-imported-generic-binding-callable-write-while-bound",
+      "variant": "retained",
+      "inputSha256": "081de6b3d9fe9a9a3421958b9c0640c9317e180251d79de1c1260908f7f23217",
+      "sourceSha256": "77a900ac17129b53ce9fe1382da3b0489016221f1d001cc2f04ecb68a5a8d29a",
+      "header": {
+        "stage": "producer",
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": {
+          "kind": "verdict",
+          "reject": [
+            "SEM202"
+          ],
+          "accept": null,
+          "reason": null
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path tests/borrow-matrix/total-verify/tv19b-sf-imported-generic-binding-callable-write-while-bound -Output .buk/borrow-baseline-001/replay",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/borrow-matrix/total-verify/tv19b-sf-imported-generic-binding-discard-while-bound",
+      "kind": "source-path",
+      "path": "tests/borrow-matrix/total-verify/tv19b-sf-imported-generic-binding-discard-while-bound",
+      "variant": "retained",
+      "inputSha256": "1ce736cc8c24fc122ec79c10facd12445e37ca6fdef854e2028921f4ac018900",
+      "sourceSha256": "ee687be05757f1853a6cf82a49776de8b0464e1b184b52cca5dcf9823ba588fd",
+      "header": {
+        "stage": "producer",
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": {
+          "kind": "verdict",
+          "reject": [
+            "SEM149"
+          ],
+          "accept": null,
+          "reason": null
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path tests/borrow-matrix/total-verify/tv19b-sf-imported-generic-binding-discard-while-bound -Output .buk/borrow-baseline-001/replay",
       "route": "source",
       "execution": null
     }
@@ -69777,13 +69837,20 @@
       "rowKind": "internal-error",
       "caseRefs": [
         "tests/borrow-matrix/total-verify/tv19b-sf-imported-generic-change-receiver-unused-binding",
-        "tests/borrow-matrix/total-verify/tv19b-sf-imported-generic-change-receiver-binding-used-some"
+        "tests/borrow-matrix/total-verify/tv19b-sf-imported-generic-change-receiver-binding-used-some",
+        "tests/borrow-matrix/total-verify/tv19b-sf-imported-generic-binding-write-while-bound"
       ],
       "historicalPins": [],
       "contractArgument": null,
       "unsafeTwinRefs": [
         {
-          "caseId": "tests/borrow-matrix/total-verify/tv19b-sf-imported-generic-binding-write-while-bound",
+          "caseId": "tests/borrow-matrix/total-verify/tv19b-sf-imported-generic-binding-callable-write-while-bound",
+          "mechanism": "BORROW-CORE-001 TOTAL-VERIFY (carried, BP-R141)",
+          "distinction": "the unsafe twin of the row repair; stays rejected",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/borrow-matrix/total-verify/tv19b-sf-imported-generic-binding-discard-while-bound",
           "mechanism": "BORROW-CORE-001 TOTAL-VERIFY (carried, BP-R141)",
           "distinction": "the unsafe twin of the row repair; stays rejected",
           "reviewed": false
@@ -69793,7 +69860,7 @@
       "owner": "BORROW-CORE-001 TOTAL-VERIFY (carried, BP-R141)",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "Executed by CLOSEOUT-A: the consumer of an imported generic with an unused `is` binding through `change self` runs 42 in the source-path and published-artifact library modes (was CMP001, MIR022 on ffe430cce): ImportedGenericHir requests the template-level lent view of every imported template's pattern projection (the facts declaration completion demands per instance). The census note \"the imported HIR names the subject by its value type\" was inexact: the subject keeps MutView[Option[T]]; the binding's MutView[T] was never requested at template level. The unsafe twin is SEM202 at the producer. Evidence: roadmap/assessments/borrow-closeout-001/closeout-a-evidence.md. Earlier reason: TV-19 demands the lent view from ExecutionBodyDependencies.PatternProjections; the imported template HIR (HirFacts) names the subject by its value type, so the walk sees no view level and requests no MutView[payload]. Repair: HirFacts states the lent level of a subject reached through a view (or the projection records it), so the imported and source routes demand the same application. Fail closed today, never wrong code. Probe roadmap/assessments/borrow-core-001/members/tv19b-imported-generic-change-receiver-unused-binding-CMP001.",
+        "reason": "Executed by CLOSEOUT-A: the consumer of an imported generic with an unused `is` binding through `change self` runs 42 in the source-path and published-artifact library modes (was CMP001, MIR022 on ffe430cce): ImportedGenericHir requests the template-level lent view of every imported template's pattern projection (the facts declaration completion demands per instance). The census note \"the imported HIR names the subject by its value type\" was inexact: the subject keeps MutView[Option[T]]; the binding's MutView[T] was never requested at template level. TV-19b re-adjudication (2026-10-21): the old unsafe twin (Change lend of self.Item to Touch[T] while the `is` binding lives) is sound and accepted 42 in both library modes, native and oracle build, Box[i32] instance too: the inferred Touch access summary neither changes nor invalidates its parameter, exactly as the concrete twin (accepted; a clearing Touch is SEM202), and no unbounded-T helper can discard the payload (SEM149). The real unsafe twins: a caller-supplied callable lend is SEM202 at the producer; the discarding generic helper is SEM149 at the producer. Evidence: roadmap/assessments/borrow-closeout-001/closeout-a-evidence.md. Earlier reason: TV-19 demands the lent view from ExecutionBodyDependencies.PatternProjections; the imported template HIR (HirFacts) names the subject by its value type, so the walk sees no view level and requests no MutView[payload]. Repair: HirFacts states the lent level of a subject reached through a view (or the projection records it), so the imported and source routes demand the same application. Fail closed today, never wrong code. Probe roadmap/assessments/borrow-core-001/members/tv19b-imported-generic-change-receiver-unused-binding-CMP001.",
         "trigger": "BORROW-CLOSEOUT-001 CLOSEOUT-A",
         "stdImpact": "none"
       },
@@ -72759,7 +72826,7 @@
   "provisionalAccounting": {
     "meaning": "Post-performance census counters, recomputed by the ledger test on every run (the block keeps its schema name). Counts are source rows, canonical cases and open links; they are not executed diagnoses. Every row stays open unless adjudicated, and open links may later converge through reviewed canonical reconciliation.",
     "sourceRows": 623,
-    "canonicalCases": 1161,
+    "canonicalCases": 1163,
     "applicableOpenSourceRows": 459,
     "linkedOpenObligationIds": 458,
     "nonCensusSourceRows": 164,

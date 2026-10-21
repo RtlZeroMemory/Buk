@@ -1,0 +1,16 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM202
+// expect-stage: producer
+// TV-19b (CLOSEOUT-A) unsafe twin: the library generic Bag[T].F lends self.Item by Change to a caller-supplied
+// callable, whose access summary is unknown, while its `is .Some(x)` binding lives, then reads x. Instantiated
+// with Box[i32] and a callable that clears the Option, x would read a reclaimed Box.
+module Main;
+import Lib.{Bag};
+func Clear(change o: Option[Box[i32]]) { o = .None; return; }
+func Read(value: Box[i32]): i32 { return value.Get(); }
+export func Main(in storage: Allocator): i32
+{
+    let l = Box[i32].Create(1) catch { _ => trap, };
+    var b = Bag[Box[i32]] { Item: .Some(take l) };
+    return b.F(Clear, Read) + 41;
+}
