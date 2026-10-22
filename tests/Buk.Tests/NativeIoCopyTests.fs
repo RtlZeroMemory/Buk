@@ -520,11 +520,13 @@ export func Main(): i32 {{ return Check() catch {{ _ => Failed, }}; }}
         // CARRIED-LOAN-CONTAINERS-001: a store of `bytes` into `self`, directly or
         // through a retaining helper or through a closure's Change capture (G2a: a
         // closure's captures flow into each other), is Write's retention, which the Writer
-        // slot does not state (SEM356 on the conformance). A failure payload has no
-        // relation to publish, so it stays an escape (SEM351); each diagnostic names its
-        // own function, so the check pins only the quoted name.
+        // slot does not state (SEM356 on the conformance). Since FR1 (decision FR1, the
+        // RESIDUALS merge 2cd9f4e8a) a failure payload is the second exit value with its
+        // own relation facts, so a borrowed failure payload is a failure fact the Writer
+        // slot does not state either: SEM356 on the conformance, where it was an escape
+        // (SEM351) before. Each diagnostic names its own function, so the check pins only
+        // the quoted name.
         let slotMismatch = "SEM356", "'Write'"
-        let escape = "SEM351", "' escapes "
 
         let invalidSources =
             [ slotMismatch, source "i32" "self.Saved = bytes; return bytes.Count();" ""
@@ -540,7 +542,7 @@ export func Main(): i32 {{ return Check() catch {{ _ => Failed, }}; }}
                   "var replacement = Sink { Saved: self.Saved, Count: InitialCount }; let borrowed = Sink { Saved: bytes, Count: Capacity }; Apply(|| { replacement = borrowed; return InitialCount; }); self = replacement; fail FaultCode;"
                   ""
               for saved in [ "bytes"; "bytes.Prefix(Partition)"; "bytes.Suffix(Partition)" ] do
-                  escape, source "Fault" $"fail Fault {{ Saved: {saved} }};" "" ]
+                  slotMismatch, source "Fault" $"fail Fault {{ Saved: {saved} }};" "" ]
 
         for (rule, name), invalid in invalidSources do
             File.WriteAllText(sourcePath, invalid)

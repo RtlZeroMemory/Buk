@@ -1033,6 +1033,14 @@ PRECHECK GO on the frozen candidate `f25c87075` (tree `f7aa49e7`). Rebuilt and g
   budget-exhaustion ceiling still drops the whole contract for a mixed Change+Look signature and holds no retention, so an
   exhausted retaining body is always rejected at its store; evidence
   [evidence/m70/budget-probe.log](evidence/m70/budget-probe.log).
+- **Bisect-attributed re-pin: NativeIoCopy S03.** The multi-test first-parent bisect (`.buk/precheck/multibis.py`)
+  finds the S03 failure cells first failing at `13f68d719`; its two predecessors `2cd9f4e8a` (the RESIDUALS merge with
+  the FR1 failure relation atom) and `7c0933985` do not build (the new `InvalidFailureRelation` case had no message
+  until `13f68d719`), and `6765b2112` passes. The change is FR1's: a failure payload is the second exit value with its
+  own relation facts, so `fail Fault { Saved: bytes }` in `Write` is a failure fact the Writer slot does not state,
+  SEM356 on the conformance (fail-closed) where it was SEM351. The three cells are re-pinned to SEM356 naming
+  `'Write'`, from source and source-free; NativeIoCopy S03 passes 20/20 in both modes (Production
+  `.buk/test-results/4b1508065ea0475f9f4bbb1603bc8969/`, shadow-assert `6f807ac4c2ba470483996224f0dc449a/`).
 
 ### Pre-freeze records (FINAL-INT-7)
 
