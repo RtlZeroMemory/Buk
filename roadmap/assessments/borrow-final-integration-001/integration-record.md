@@ -837,6 +837,78 @@ diagnostic-only move: the program stays rejected. It is reported to RESIDUALS.
   sets: DenseParity and the 33 ImportFacts T2.1 goldens (BP-R150). Matrix bp-r245, fr04 and closeout-b in both library
   modes, the probes, and Weave, bsum and Rift grants pass.
 
+- **MERGE 67** FINAL-ICE `ef625c158` (BP-R257h BodyBinding CancellationEdge parameter disposition, ownership-ice pins,
+  census row diagnostic/generic-return-take-list-without-visible-take-SEM120) at `da676f98f`: census identity merge,
+  re-pin no change; BORROW-CLOSEOUT-002 C6 gains the SEM120 row. **rep29** (rep28 set), both modes: 5833/5867
+  (Production `.buk/test-results/ec20284644f94cc0b46c1da4456f7b05/`, shadow-assert `03dffe4535eb44e28a8b818add8d34c2/`),
+  identical sets: DenseParity and the 33 ImportFacts T2.1 goldens; matrices, probes and Weave/bsum/Rift grants pass.
+  Evidence classification on `da676f98f` (`ba55add49`, `bp-r150/`): exit 0, the one extra B is Once[T].GetOrInit gaining
+  init (BP-R257e).
+
+### FREEZE (FINAL-INT-9)
+
+- **Item 1, BP-R150 re-capture** (`95299466b`, rulings BP-R258-R260). PERF-PARALLEL's `prepare-recapture.py` reads that
+  sprint's own staged tables, so it cannot be reused. The parity tests gained a test-only `BUK_PARITY_RECAPTURE` writer
+  (`ParityRender.recapture`), called with the value each complete-hash assertion computes. `apply-recapture.py`
+  rewrites every fixture from those rows and from the `BUK_PARITY_CAPTURE` dumps of the native, interface, parse, import
+  and wire classes. It checks that every rewritten row is in the classifier's moved set with its class, that no other row
+  changes, and that the counts match. Four rows that WITNESS DIAG had already re-captured on the branch are listed. The
+  C5 row keeps its decided hash. The pinned case is re-keyed to run/ (BP-R248). The log is
+  `bp-r150/apply-recapture.log`. Afterwards `Category=PerfParity|ImportFacts|WireClosure` + DenseParity +
+  StructuralFingerprint + ApplicationLocals pass, both modes: 571/571 (Production
+  `.buk/test-results/3ecfcc43dc6840ea8d38e28792fbd046/`, shadow-assert `434ffbe8f9804b92b3d234a9f99e37ca/`).
+- **BP-R234a/BP-R234b replay re-capture** (dedicated commits `097695f64` and `81d78429d`; **final-review surface 4**,
+  harness/evidence gate code, Tier C). The collection was re-captured on `b56ee21b2` as run `replay-final-integration`.
+  `replay-final-integration-faults` is its synthetic fault fixture: two wrong-code and two internal-error raw cases
+  injected, with the TRX recorded as failed. The manifest is `replay-run-manifest-eaece913.json`: the historical
+  manifest (kept) plus both runs. Producer: `replay-recapture.py`. The staleness gate is untouched. The 13 consumer tests
+  take their counts and classes from the runs. Closure refusal is checked per failure class, on a row whose every failed
+  observation has that class. BorrowBaselineReplay + Ledger, both modes: 119/119 (Production
+  `.buk/test-results/ec98b0e4604a48aaa1523ab2120506b1/`, shadow-assert `050de96462164d0b9e6c3bc3998fe68b/`).
+  **Non-vacuity** (scratch tree `F:/Buk-worktrees/fi9-r` at `81d78429d`, not committed): each weakening of the consumer
+  makes its test fail, with `BorrowBaselineReplayConsumerTests` reaching 21/21 unweakened:
+  - wrong-code closure exemption (both closure checks): 7 red;
+  - internal-error closure exemption: 2 red;
+  - wrong-diagnostic closure exemption: 1 red;
+  - unsupported counted as a failure: 13 red;
+  - verdictFailures ignoring wrong-diagnostic: 1 red;
+  - the strict TRX gate reading retained: 1 red.
+- **Replay outcomes for the re-triage** (run `replay-final-integration` against the historical `replay-path-repair`).
+  The 7 historical wrong-code and 7 internal-error probes no longer reproduce. join-a-p-let stays wrong-diagnostic.
+  Every row stays open until the re-triage executor records it (BP-R90):
+
+| Case | Historical | Final integration | Census row |
+| --- | --- | --- | --- |
+| `join-a-p-assign.buk` | wrong-code | ok (rejected) | `fallible-join/a/p-assign` (open) |
+| `join-a-p-let.buk` | wrong-diagnostic | wrong-diagnostic (rejected) | `fallible-join/a/p-let` (open) |
+| `join-a-p-letty.buk` | wrong-code | ok (rejected) | `fallible-join/a/p-letty` (open) |
+| `join-a-p-match.buk` | wrong-code | ok (rejected) | `fallible-join/a/p-match` (open) |
+| `join-a-p-nested.buk` | wrong-code | ok (rejected) | `fallible-join/a/p-nested` (open) |
+| `join-a-p-struct.buk` | wrong-code | ok (rejected) | `fallible-join/a/p-struct` (open) |
+| `join-a-p-tuple.buk` | wrong-code | ok (rejected) | `fallible-join/a/p-tuple` (open) |
+| `join-a-p-var.buk` | wrong-code | ok (rejected) | `fallible-join/a/p-var` (open) |
+| `join-b-tk2.buk` | ok | ok (rejected) | `fallible-join/b/tk2` (open) |
+| `join-b-tk3.buk` | ok | ok (rejected) | `fallible-join/b/tk3` (open) |
+| `join-b-tk5.buk` | ok | ok (rejected) | `fallible-join/b/tk5` (open) |
+| `join-b-tk6.buk` | ok | ok (rejected) | `fallible-join/b/tk6` (open) |
+| `join-b-tk7.buk` | ok | ok (rejected) | `fallible-join/b/tk7` (open) |
+| `join-b-tk8.buk` | ok | ok (rejected) | `fallible-join/b/tk8` (open) |
+| `join-c-r4.buk` | false-rejection | ok (accepted, exit 42) | `fallible-join/c/r4` (open) |
+| `join-d-r6.buk` | internal-error | unsupported (accepted, exit 42) | `fallible-join/d/r6` (open) |
+| `async-two-closures.buk` | internal-error | ok (accepted, exit 28) | `internal/ASYNC-GENERIC-CLOSURE-FRAME-001` (open) |
+| `cleanup-opposite-order.buk` | internal-error | ok (accepted, exit 42) | `internal/CLEANUP-JOIN-TAKE-001` (open) |
+| `cleanup-same-order.buk` | internal-error | ok (accepted, exit 42) | `internal/CLEANUP-JOIN-TAKE-001` (open) |
+| `cleanup-single-branch.buk` | ok | ok (accepted, exit 42) | `internal/CLEANUP-JOIN-TAKE-001` (open) |
+| `forwarded-live-after-write.buk` | ok | ok (rejected) | `internal/FORWARDED-LENDING-DEFAULT-ICE-001` (open) |
+| `forwarded-q1.buk` | internal-error | unsupported (accepted, exit 42) | `internal/FORWARDED-LENDING-DEFAULT-ICE-001` (open) |
+| `forwarded-q1d.buk` | internal-error | unsupported (accepted, exit 39) | `internal/FORWARDED-LENDING-DEFAULT-ICE-001` (open) |
+| `returned-match-take.buk` | ok | ok (accepted, exit 42) | `internal/MATCH-TAKE-TRANSFER-PLACEMENT-001` (open) |
+| `span-index-shared-field.buk` | internal-error | unsupported (accepted, exit 42) | `internal/SPAN-INDEX-VIEW-COPY-001` (open) |
+
+- **Item 2** census re-pin (`ad3f02a08`: DenseParityTests.fs); BorrowBaselineLedger green (in the 119/119 runs above).
+- **Item 3** `diag-item3-rewrite.py`: no change (already applied by DIAG).
+- **Item 4** format (two recapture-writer files, the replay test file).
+
 ### Pre-freeze records (FINAL-INT-7)
 
 - **Decision-log rows** (`841f72132`): TEMPLATE-DEFER1, TEMPLATE-DROP1, TEMPLATE-PATTERN1, DERIVED-WRITE1, RR29-TEMPLATE1,
