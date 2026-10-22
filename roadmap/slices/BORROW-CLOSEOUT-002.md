@@ -195,7 +195,8 @@ Filled from the PRECHECK re-triage of BORROW-FINAL-INTEGRATION-001: every open a
 carries, with its key, member (C1-C10), verdict and reason.
 
 Re-triage of the final commit `6b12fb819` (anchor `final-int-retriage-6b12fb819`, evidence
-`roadmap/assessments/borrow-final-integration-001/evidence/retriage-6b12fb819/`): 45 residual rows carried here, plus 138
+`roadmap/assessments/borrow-final-integration-001/evidence/retriage-6b12fb819/`): 46 residual rows carried here (45
+applicable rows and the non-census plan-disposition row of C4, surface 3 r4 P3-2), plus 138
 programme-owned open rows (none reproduces a soundness or internal-error defect; their keys and states are in the census and
 in that directory's retriage-report.json) and 208 unassigned rows the programme does not own. Verdicts are the rows' mechanism verdicts.
 
@@ -218,6 +219,7 @@ in that directory's retriage-report.json) and 208 unassigned rows the programme 
 | `precision/tests/corpus/fail/relation-completion/parametric-method-part-coarse.buk` | C3 | NEW | reproduces (fail-closed) | BP-R222 (correction of BP-R221 for PLACES S2): a per-part value-flow pass over template bodies is a new mechanism; EL1's coarse reading of a template … |
 | `precision/tests/corpus/fail/relation-completion/parametric-tuple-swap-fresh-part-coarse.buk` | C3 | NEW | reproduces (fail-closed) | BP-R222 (correction of BP-R221 for PLACES S2): a per-part value-flow pass over template bodies is a new mechanism; EL1's coarse reading of a template … |
 | `precision/tests/corpus/fail/relation-completion/parametric-tuple-swap-part-coarse.buk` | C3 | NEW | reproduces (fail-closed) | BP-R222 (correction of BP-R221 for PLACES S2): a per-part value-flow pass over template bodies is a new mechanism; EL1's coarse reading of a template … |
+| `plan-disposition/Precision queue: overwritten-carrier/reassignment survivors (rr23/PP-04)` | C4 | NEW | open | BA16b (BP-R167), BP-R221: overwriting a whole write-token local transfers its view restrictions to the carriers of its loans; a dependency transfer at the overwrite is a new solver fact. Today SEM202 (non-census provenance row; case rr23-token-var-reassigned-old-reborrow) |
 | `precision/fail-exit-moved-take-input-landing-order` | C4b | NEW | open | NEW (MERGE 72, FINAL-FIX BP-R262c): the fail-exit inference landing of a moved Take input is order-dependent: when several derived-write joins replay … |
 | `residual/budget-ceiling-mixed-change-look-drops-contract` | C4b | NEW | open | NEW (BP-R264 follow-up): the budget-exhaustion ceiling still drops the whole contract for a mixed Change+Look signature and holds no retention, so an … |
 | `backlog/FR-05` | C5 | NEW | reproduces (fail-closed) | BP-R221: a closure that stores its Take input into a list it captures by Change retains into its environment, and a callable type states no retention,… |
