@@ -1276,7 +1276,32 @@ PRECHECK GO on the frozen candidate `f25c87075` (tree `f7aa49e7`). Rebuilt and g
     not executed (ICE-1/ICE-2 among them).
   - Gate rows 1-3 and 7, the C4b and derived-write register cells and the FN7 figure are filled in
     [BORROW-QUALIFY-001](../borrow-qualify-001/README.md); BORROW-CLOSEOUT-002 "Census list at landing" lists the 45
-    carried residual rows.
+    carried residual rows (46 with the non-census rr23/PP-04 plan-disposition row, surface 3 r4 P3-2).
+
+### MERGE 77 and FROZEN-3 (FINAL-INT-13)
+
+- **MERGE 77** FINAL-FIX-10 `69ffbbbab` (tree `dba11180`; branch `slice/borrow-final-fix-010`, cut at `6b12fb819`; fix
+  `26b60bcd1`, BP-R271: a closure passed to a structured callback stored a borrow of the enclosing frame into a Change
+  capture) at `b2c71795a`. `census.json` conflict: our side taken, `bp-r271-census.py 6b12fb819` reapplied (the
+  branch's one row and 19 cases equal ours byte for byte); `integration-census-repin.py 6560eba58`: no change.
+- **Census** (`bb28e6935`, by script): `soundness/closure-retention-frame-escape` adjudicated by `retriage-census.py`
+  on a partial snapshot of its 19 cases at `b2c71795a` (anchor `final-int-retriage-b2c71795a`, evidence
+  `evidence/retriage-b2c71795a/`, LF): the 8 `-escape` pins rejected SEM351, the 11 `-valid` twins accepted, exit 42
+  in oracle builds (poison-quarantine-v1), shadow-assert. The executor gained `--scope`/`--command` so a partial
+  snapshot names its own path set; rows without an executed reference are skipped unchanged (its closure note keeps
+  the fixed "FINAL-INT-12" executor label).
+- **Surface 3 r4 P3 items** (FROZEN-2 cleared): P3-1 `diagnostic/bp-r245-collect-view-items-write-published-unlocated`
+  pins the matrix pair `tests/borrow-matrix/bp-r245/sf-collect-view-items-write` (census kind source-path, as the
+  ledger re-projects it) and closes on anchor `final-int-p3-1-b2c71795a` (`p3-1-census.py`; evidence
+  `evidence/p3-1-b2c71795a/`): in published-artifact mode (source unavailable) it is rejected SEM202 at
+  `consumer/main.buk` 12:5, every related span positioned. P3-2: the CLOSEOUT-002 census list carries the rr23/PP-04
+  plan-disposition row (46 residuals). P3-3: T5.6 gates 5 and 6 Result cells filled (BP-R156 parity, T5.5 soak).
+- **Focused run** at `bb28e6935` (fresh cache, rebuild, grants; filter `Category=BorrowBaselineLedger` and the corpus
+  `/borrow-*`, `/forwarded-lending/`, `/memory-safety*`, closure, callback, capture and bp-r271 cases): Production
+  4242/4242 (`.buk/test-results/d3f5202843f84b98956626317bbd6200/`), shadow-assert 4242/4242
+  (`.buk/test-results/d6860fa3988f43f9b8419744cd19e5c8/`).
+- **Clean-worktree acceptance** (BorrowBaselineLedger and BorrowBaselineReplay, both modes, in a clean detached
+  worktree at the FROZEN-3 commit): reported with the FROZEN-3 event (the run follows this commit).
 
 ### Pre-freeze records (FINAL-INT-7)
 
