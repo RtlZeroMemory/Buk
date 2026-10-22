@@ -1,0 +1,16 @@
+// corpus: run
+// expect-exit: 42
+// FINAL-FIX-3 (BP-R264): the same mixed never-returning body fails with the retained view;
+// its failure facts stay published beside the retention.
+module Main;
+view struct Holder { Saved: Span[u8]; Count: usize; }
+func Save(change destination: Holder, borrowed: Span[u8]): Span[u8] fails Span[u8] { destination.Saved = borrowed; fail borrowed; }
+export func Main(): i32
+{
+    let kept: [u8; 2] = [1, 2];
+    let other: [u8; 3] = [1, 2, 3];
+    var holder = Holder { Saved: kept.AsSpan(), Count: 0 };
+    let m = Save(change holder, other.AsSpan()) catch { e => e, };
+    if holder.Saved.Count() == 3 and m.Count() == 3 { return 42; }
+    return 0;
+}

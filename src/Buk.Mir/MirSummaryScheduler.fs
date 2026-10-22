@@ -393,10 +393,13 @@ module internal MirSummaryScheduler =
     // sources name each borrowed field path of a source beside it (a view-struct field is
     // its own precise source; a transfer source carries every dependency of its whole
     // value, BA1). `forwarded` reads an input whose value the result can only copy
-    // (copyForwarded). None when the reading adds nothing.
+    // (copyForwarded); `bound` makes the reading an upper bound of what the body's returns
+    // can reach (BodylessReading.bodyBound, None when not canonical). None when the reading
+    // adds nothing.
     let private completedReading
         (classifier: BorrowClassifier)
         (function': MirFunction)
+        bound
         (forwarded: BodylessSource -> BodylessSource list)
         (parameterTypes: TypeId list)
         resultType
@@ -435,7 +438,7 @@ module internal MirSummaryScheduler =
         match BorrowClassifier.conservativeReading classifier sources stated resultType with
         | [] -> Ok None
         | added ->
-            match BodylessReading.bodyBound (sources |> Option.defaultValue []) added with
+            match bound (sources |> Option.defaultValue []) added with
             | None -> Error "reading is not canonical"
             | Some bound ->
                 stated @ bound
@@ -443,17 +446,31 @@ module internal MirSummaryScheduler =
                 |> Result.map Some
                 |> Result.mapError (fun _ -> "reading is not canonical")
 
-    // The ceiling of a member whose component exhausted its budget: the conservative
-    // reading of its own signature (decision 2 of BA6), checked like a stated contract.
-    let private ceiling (program: RelationProgram) (function': MirFunction) =
+    // The conservative reading of a member's own signature, made a bound by `bound`.
+    let private signatureCeiling bound (program: RelationProgram) (function': MirFunction) =
         completedReading
             program.Classifier
             function'
+            bound
             List.singleton
             (function'.Parameters |> List.map _.Type)
             function'.ResultType
             []
         |> Result.map (Option.defaultValue RelationDescriptor.independent)
+
+    // The ceiling of a member whose component exhausted its budget: the conservative
+    // reading of its own signature (decision 2 of BA6), checked like a stated contract.
+    let private ceiling = signatureCeiling BodylessReading.bodyBound
+
+    // The ceiling of a body with no return exit (NORETURN-CEIL1): the same reading, made the
+    // body bound where that bound is canonical. No return reaches the result, so no return
+    // asks for the bound's exclusive promotion; where the bound would be the mixed-authority
+    // pair (FN3 stage 2), the plain signature reading, which callers apply to a bodyless
+    // boundary of that signature, is the ceiling (it was no contract at all, which dropped
+    // the body's retention and failure facts with it; FINAL-FIX-3). A reading that is not
+    // canonical either stays no contract (fail closed).
+    let private noReturnCeiling =
+        signatureCeiling (fun sources added -> BodylessReading.bodyBound sources added |> Option.orElse (Some added))
 
     // One body's contract, read against the current contracts through the export check's
     // call reading: its result relations (a conformance member's adopted from its slot)
@@ -523,7 +540,7 @@ module internal MirSummaryScheduler =
                 // caller reads like any stated contract; an empty one would read as an
                 // undescribed result, which callers refuse for borrowed arguments (MIR061)
                 // and forwarding bodies cannot infer through (MIR062).
-                ceiling program function'
+                noReturnCeiling program function'
                 |> Result.toOption
                 |> Option.map RelationDescriptor.relations
             else
@@ -863,6 +880,7 @@ module internal MirSummaryScheduler =
                     completedReading
                         classifier
                         function'
+                        BodylessReading.bodyBound
                         forwarded
                         parameterTypes
                         (substituted function'.ResultType)
@@ -879,7 +897,14 @@ module internal MirSummaryScheduler =
 
             match function'.FailureType, result with
             | Some failureType, Ok descriptor ->
-                completedReading classifier function' forwarded parameterTypes (substituted failureType) statedFailure
+                completedReading
+                    classifier
+                    function'
+                    BodylessReading.bodyBound
+                    forwarded
+                    parameterTypes
+                    (substituted failureType)
+                    statedFailure
                 |> Result.bind (fun completed ->
                     let failure =
                         completed

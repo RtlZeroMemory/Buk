@@ -1,0 +1,21 @@
+// corpus: fail
+// expect-error: SEM351 @ 11:13
+// FINAL-FIX-3 unsafe twin: a caller hands the retaining never-returning body a view of its own
+// local; the retention carries it into the caller's Change input, which outlives the local.
+module Main;
+view struct Holder { Saved: Span[u8]; Count: usize; }
+func Save(change destination: Holder, borrowed: Span[u8]): Span[u8] fails i32 { destination.Saved = borrowed; fail 7; }
+func Fill(change h: Holder): usize
+{
+    let other: [u8; 3] = [1, 2, 3];
+    let m = Save(change h, other.AsSpan()) catch { _ => h.Saved, };
+    return m.Count();
+}
+export func Main(): i32
+{
+    let kept: [u8; 2] = [1, 2];
+    var holder = Holder { Saved: kept.AsSpan(), Count: 0 };
+    let n = Fill(change holder);
+    if holder.Saved.Count() == 3 and n == 2 { return 42; }
+    return 0;
+}

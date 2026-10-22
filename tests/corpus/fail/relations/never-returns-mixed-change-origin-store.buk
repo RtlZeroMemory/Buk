@@ -1,0 +1,8 @@
+// corpus: fail
+// expect-error: SEM351 @ 7:106
+// FINAL-FIX-3 unsafe twin: the stored view comes from another Change input, which no retention
+// admits (a Change input keeps only what an input already holds).
+module Main;
+view struct Holder { Saved: Span[u8]; Count: usize; }
+func Save(change destination: Holder, change incoming: Holder): Span[u8] fails i32 { incoming.Count = 1; destination.Saved = incoming.Saved; fail 7; }
+export func Main(): i32 { return 42; }
