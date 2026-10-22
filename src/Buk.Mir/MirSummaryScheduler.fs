@@ -510,10 +510,11 @@ module internal MirSummaryScheduler =
                 // Known irreducibility is not undetermined and must remain unavailable
                 // so source admission can reject the producer, never omit its sources.
                 | Ok MirRelationInference.ExitInference.Deferred
-                | Ok MirRelationInference.ExitInference.Undescribed when program.Templates.Contains function'.FunctionId ->
-                    Some []
-                | Ok MirRelationInference.ExitInference.Deferred
-                | Ok MirRelationInference.ExitInference.Undescribed
+                | Ok MirRelationInference.ExitInference.Undescribed ->
+                    if program.Templates.Contains function'.FunctionId then
+                        Some []
+                    else
+                        None
                 | Error _ -> None
             elif resultNeedsContract program function' then
                 // BP-R220: a body with no return exit (every path fails, traps or diverges)
