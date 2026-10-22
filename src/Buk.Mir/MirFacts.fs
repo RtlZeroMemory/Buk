@@ -2188,7 +2188,42 @@ module internal MirFacts =
             | MirField(receiver, field) -> walk (field :: fields) receiver
             | MirUnary(MirViewRead, receiver)
             | MirPass(_, Look, _, _, receiver) -> walk fields receiver
-            | _ -> value, fields
+            | MirLoadLocal _
+            | MirUnary _
+            | MirBinary _
+            | MirInvokeSuccess _
+            | MirConstantParameter _
+            | MirScalarConstantRecipe _
+            | MirInt32Constant _
+            | MirFloatConstant _
+            | MirInt64Constant _
+            | MirUnsignedConstant _
+            | MirStringConstant _
+            | MirBooleanConstant _
+            | MirUnitConstant
+            | MirFunctionAddress _
+            | MirInterfaceMethodAddress _
+            | MirTransfer _
+            | MirPass _
+            | MirCall _
+            | MirCallableCall _
+            | MirClosedThunk _
+            | MirInterfaceCall _
+            | MirOpaquePack _
+            | MirErasedPack _
+            | MirAtomicOperation _
+            | MirIntegerNamed _
+            | MirFloatOperation _
+            | MirStructuredCallbackScope _
+            | MirProduct _
+            | MirFixedArrayValue _
+            | MirFixedArrayRepeat _
+            | MirSumCase _
+            | MirCaseTest _
+            | MirCasePayload _
+            | MirInvokeFailure _
+            | MirAwait _
+            | MirScratchAllocator _ -> value, fields
 
         walk [] value
 
