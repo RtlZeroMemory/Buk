@@ -1257,7 +1257,7 @@ PRECHECK GO on the frozen candidate `f25c87075` (tree `f7aa49e7`). Rebuilt and g
   is kept as `evidence/superseded-retriage-7b55b3377/`). A row whose defect reproduces gets
   `retriage-6b12fb819-still-reproduces`; an executed row that cannot be judged fixed (no verdict header, a different
   located diagnostic, a soundness row whose references are only valid controls) gets `…-executed-not-judged-fixed`.
-  - 117 rows adjudicated, among them both former accepted-unsound rows (generic-interface-retention-open-input-escape,
+  - 116 rows adjudicated, among them both former accepted-unsound rows (generic-interface-retention-open-input-escape,
     field-of-call-result-retention-escape), fr04, the three BKI201 rows, the FINAL-FIX-5 MIR062 rows and
     move-replace-slot MIR032. A fixed row whose unsafe twins are not yet reviewed (never-returning-result-contract
     MIR062 among them) keeps the gap `unsafe-twin` (ledger: an adjudicated row's twins are reviewed).

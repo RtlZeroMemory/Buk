@@ -41,7 +41,15 @@ TREE = None
 COMMAND = ('pwsh ./tools/borrow-matrix.ps1 snapshot -Path <every non-test-method census case path> '
            '-Output .buk/retriage/snap (BUK_VERIFY=shadow-assert, BUK_RUNTIME_ORACLE=poison-quarantine-v1)')
 DRIVER = 'tools/borrow-matrix.ps1'
-SPRINT_ONE = ('claim/C33/', 'fallible-join/a/', 'claim/C06/')
+# The ledger's sprintOneOpenSoundness keys (BorrowBaselineLedgerTests, BP-R32): closed only by a reviewed contract repair.
+SPRINT_ONE = ('claim/C33/', 'fallible-join/a/', 'claim/C06/', 'integration-observation/BP-R32/',
+              'integration-observation/BP-R45/', 'integration-observation/BP-R61/',
+              'integration-observation/BP-R49/closure-token-scratch-escape',
+              'integration-observation/BP-R28/consumer-generic-step-ABI002',
+              'integration-observation/BP-R28/closure-capture-scratch-escape',
+              'integration-observation/BP-R28/stated-contract-look-input-escape',
+              'integration-observation/BP-R28/failure-payload-scratch-escape',
+              'member-observation/SOLVER/raw/C06-coincident', 'claim/C05/T2b')
 
 
 def sha(path):
@@ -129,7 +137,7 @@ def main():
                 structural.append('unsafe-twin')
         if row['censusKind'] != 'false-rejection' and not all(x.get('reviewed') for x in row['unsafeTwinRefs']):
             structural.append('unsafe-twin')  # an adjudicated row's twins are reviewed (ledger "unreviewed twin")
-        if row['id'].startswith(SPRINT_ONE) and not row.get('contractRepair'):
+        if (row['id'].startswith(SPRINT_ONE) or row['sourceKey'].startswith(SPRINT_ONE)) and not row.get('contractRepair'):
             structural.append('contract-repair')
         keep = list(dict.fromkeys(other + (['current-execution-in-ledger'] if unexecuted else [])))
         obs = [observation(f) for f in executed]

@@ -195,7 +195,7 @@ Filled from the PRECHECK re-triage of BORROW-FINAL-INTEGRATION-001: every open a
 carries, with its key, member (C1-C10), verdict and reason.
 
 Re-triage of the final commit `6b12fb819` (anchor `final-int-retriage-6b12fb819`, evidence
-`roadmap/assessments/borrow-final-integration-001/evidence/retriage-6b12fb819/`): 45 residual rows carried here, plus 137
+`roadmap/assessments/borrow-final-integration-001/evidence/retriage-6b12fb819/`): 45 residual rows carried here, plus 138
 programme-owned open rows (none reproduces a soundness or internal-error defect; their keys and states are in the census and
 in that directory's retriage-report.json) and 208 unassigned rows the programme does not own. Verdicts are the rows' mechanism verdicts.
 

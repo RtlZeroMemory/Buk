@@ -91037,12 +91037,14 @@
       "owner": "SCRATCH-CLAIM-CONTAINER-ESCAPE-001",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "Executed on the final integration tree a7763b7dc4d8acfb6ae102af1319f46a0ca2617a (commit 9d4f8c57fd0f7235328b55afe42f81fe37bc3426): Every executed case behaves as its oracle states. Executed: bp-r28-consumer-generic-step-abi002 rejected SEM351. Evidence: roadmap/assessments/borrow-closeout-001/evidence/cases.json (oracle-build snapshot, shadow-assert, + native runs). Earlier reason: TV-11 (9ddc93069) removed the ABI002 that masked a scratch-backed Shared claim stored into a longer-lived owner; on this tree, which holds C33 (soundness bundle ffe430cce), the n1 consumer is SEM351 in both verification modes (RuntimeOracleTests BP-R32 theory) and n1b is SEM351 (matrix total-verify/tv11-n1b-sf-generic-step-export; BP-R102). The valid twins are the RESIDUALS row residual/token-inside-aggregate-callee-store (BP-R117). Re-triage executor (FINAL-INT-12, final commit 6b12fb819, anchor final-int-retriage-6b12fb819): 1 anchored observation(s), defect no longer reproduces.",
+        "reason": "Executed on the final integration tree a7763b7dc4d8acfb6ae102af1319f46a0ca2617a (commit 9d4f8c57fd0f7235328b55afe42f81fe37bc3426): Every executed case behaves as its oracle states. Executed: bp-r28-consumer-generic-step-abi002 rejected SEM351. Evidence: roadmap/assessments/borrow-closeout-001/evidence/cases.json (oracle-build snapshot, shadow-assert, + native runs). Earlier reason: TV-11 (9ddc93069) removed the ABI002 that masked a scratch-backed Shared claim stored into a longer-lived owner; on this tree, which holds C33 (soundness bundle ffe430cce), the n1 consumer is SEM351 in both verification modes (RuntimeOracleTests BP-R32 theory) and n1b is SEM351 (matrix total-verify/tv11-n1b-sf-generic-step-export; BP-R102). The valid twins are the RESIDUALS row residual/token-inside-aggregate-callee-store (BP-R117).",
         "trigger": "BORROW-CLOSEOUT-001 CENSUS-TRIAGE",
         "stdImpact": "none"
       },
-      "status": "adjudicated",
-      "openGaps": [],
+      "status": "open",
+      "openGaps": [
+        "contract-repair"
+      ],
       "observations": [
         {
           "phase": "post-performance",
@@ -92600,7 +92602,8 @@
         "contract-unsound-in-sprint-1",
         "owning-repair-FALLIBLE-TAKE-RECLAIM-001",
         "sibling-probes-mutviewtake-mutviewstruct-spanalias-unpinned",
-        "contract-repair-review-pending"
+        "contract-repair-review-pending",
+        "contract-repair"
       ],
       "observations": [
         {
@@ -106512,8 +106515,8 @@
     "meaning": "Post-performance census counters, recomputed by the ledger test on every run (the block keeps its schema name). Counts are source rows, canonical cases and open links; they are not executed diagnoses. Every row stays open unless adjudicated, and open links may later converge through reviewed canonical reconciliation.",
     "sourceRows": 671,
     "canonicalCases": 1420,
-    "applicableOpenSourceRows": 390,
-    "linkedOpenObligationIds": 390,
+    "applicableOpenSourceRows": 391,
+    "linkedOpenObligationIds": 391,
     "nonCensusSourceRows": 164,
     "candidateSourceRowsByKind": {
       "control": 31,
