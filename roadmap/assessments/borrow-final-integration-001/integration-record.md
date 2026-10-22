@@ -967,6 +967,20 @@ PRECHECK GO on the frozen candidate `f25c87075` (tree `f7aa49e7`). Rebuilt and g
   modes: 140/140 (Production `.buk/test-results/53c9a1bdcc53487484cc5160465d65cd/`, shadow-assert
   `229efc3d3512403eb08f631980b991d9/`). The parity sample (188 planned) now passes. The census rows of the fix round
   are in `fixround-census.py` (`12b70e846`).
+- **MERGE 69** FINAL-FIX-2 `b63a2aa64` (tree `ef95dcd3`) at `41904987d` (tree `bbda05a3`). Tests only:
+  - `AwaitFactTests.fs`: the R20 helper materializes borrow inputs only at SemanticGeneric, as `MirVerification.fs`
+    does. The SemanticGeneric-versus-Primitive loan property is the BP-R266 coverage relation: every Primitive loan
+    has a SemanticGeneric loan of the same kind and root whose projections are a prefix of its own.
+  - `RuntimeOracleTests.fs`: `bp-r61-mutview-retention` is re-pinned to rejected SEM174 (BP-R61 is closed
+    soundness; OWNERSHIP's `carriesWriteAuthority`).
+
+  After a rebuild and grants, AwaitFactTests and RuntimeOracleTests pass in both modes: 552/552 (Production
+  `.buk/test-results/3778324bcbe44e45a45245c4960fe30b/`, shadow-assert `0eabfaf67c8546d1b84737d1a960bd12/`). The i2
+  matrix pair exits 0 in both modes. The run was anchored (`BUK_ORACLE_ANCHOR=final-int-m69-41904987d`, commit and
+  tree of `41904987d`). Its BP-R61 observation records rejected SEM174 in both native modes and no failure facts:
+  [evidence/m69/bp-r61-mutview-retention-observation.json](evidence/m69/bp-r61-mutview-retention-observation.json).
+  It replaces the `int-b4-final` reading (accepted 42/42) as the current anchor. The final re-triage takes it again
+  on the final commit and closes the row there (BP-R90).
 
 ### Pre-freeze records (FINAL-INT-7)
 
