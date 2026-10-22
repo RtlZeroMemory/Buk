@@ -1035,7 +1035,11 @@ module internal MirFacts =
 
     // Whether a template's type is open or holds an open type at any depth, through
     // application arguments, container payloads, fields, case payloads, tuple elements and
-    // inline-array elements (BP-R227). Structural and uncharged.
+    // inline-array elements (BP-R227). Structural and uncharged: a reachability search that
+    // explores each held type once (a type already explored held no open type, or the search
+    // has already succeeded), so a parameter type whose held types share members, as a
+    // platform aggregate's do, costs its type graph's size, not its path count (BP-R236h asks
+    // this of every parameter type).
     let holdsOpenTemplateType
         (typeParameters: Set<TypeId>)
         (typeApplications: Map<TypeId, MirTypeApplication>)
@@ -1045,13 +1049,12 @@ module internal MirFacts =
         =
         let open' = openTemplateType typeParameters typeApplications definitions
         let held = heldTypes typeApplications definitions fixedArrays
+        let explored = HashSet<TypeId>()
 
-        let rec holds visiting typeId =
-            open' typeId
-            || (not (Set.contains typeId visiting)
-                && held typeId |> List.exists (holds (Set.add typeId visiting)))
+        let rec holds typeId =
+            open' typeId || (explored.Add typeId && held typeId |> List.exists holds)
 
-        holds Set.empty typeId
+        holds typeId
 
     let boundaryDefinition (facts: MirBoundaryTypeFacts) typeId =
         Map.tryFind typeId facts.Definitions
