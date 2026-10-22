@@ -211,7 +211,7 @@
     },
     {
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
-      "sha256": "6232170ffc942f5b2702d66a68b0b3efeee0a1df5461d472750e6f45c0688cdb"
+      "sha256": "e6bb5c61610e27ea1a82503dcb40c77afcffe94de14cc90e62420c2ab92242bc"
     },
     {
       "path": "tests/Buk.Tests/DenseParityTests.fs",
@@ -6463,8 +6463,8 @@
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
       "method": "Buk.Tests.BorrowRelationTests.C04 raw duplicate loan with access is DuplicateLoan and never throws",
       "variant": "reservation=False/access=Read",
-      "inputSha256": "6232170ffc942f5b2702d66a68b0b3efeee0a1df5461d472750e6f45c0688cdb",
-      "sourceSha256": "6232170ffc942f5b2702d66a68b0b3efeee0a1df5461d472750e6f45c0688cdb",
+      "inputSha256": "e6bb5c61610e27ea1a82503dcb40c77afcffe94de14cc90e62420c2ab92242bc",
+      "sourceSha256": "e6bb5c61610e27ea1a82503dcb40c77afcffe94de14cc90e62420c2ab92242bc",
       "header": {
         "method": "Buk.Tests.BorrowRelationTests.C04 raw duplicate loan with access is DuplicateLoan and never throws",
         "variant": "reservation=False/access=Read",
@@ -6478,8 +6478,8 @@
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
       "method": "Buk.Tests.BorrowRelationTests.C04 raw duplicate loan with access is DuplicateLoan and never throws",
       "variant": "reservation=True/access=Read",
-      "inputSha256": "6232170ffc942f5b2702d66a68b0b3efeee0a1df5461d472750e6f45c0688cdb",
-      "sourceSha256": "6232170ffc942f5b2702d66a68b0b3efeee0a1df5461d472750e6f45c0688cdb",
+      "inputSha256": "e6bb5c61610e27ea1a82503dcb40c77afcffe94de14cc90e62420c2ab92242bc",
+      "sourceSha256": "e6bb5c61610e27ea1a82503dcb40c77afcffe94de14cc90e62420c2ab92242bc",
       "header": {
         "method": "Buk.Tests.BorrowRelationTests.C04 raw duplicate loan with access is DuplicateLoan and never throws",
         "variant": "reservation=True/access=Read",
@@ -6493,8 +6493,8 @@
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
       "method": "Buk.Tests.BorrowRelationTests.C04 raw duplicate loan with access is DuplicateLoan and never throws",
       "variant": "reservation=False/access=empty",
-      "inputSha256": "6232170ffc942f5b2702d66a68b0b3efeee0a1df5461d472750e6f45c0688cdb",
-      "sourceSha256": "6232170ffc942f5b2702d66a68b0b3efeee0a1df5461d472750e6f45c0688cdb",
+      "inputSha256": "e6bb5c61610e27ea1a82503dcb40c77afcffe94de14cc90e62420c2ab92242bc",
+      "sourceSha256": "e6bb5c61610e27ea1a82503dcb40c77afcffe94de14cc90e62420c2ab92242bc",
       "header": {
         "method": "Buk.Tests.BorrowRelationTests.C04 raw duplicate loan with access is DuplicateLoan and never throws",
         "variant": "reservation=False/access=empty",
@@ -6508,8 +6508,8 @@
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
       "method": "Buk.Tests.BorrowRelationTests.C05 raw dead alias authorizes no write through",
       "variant": "killAtWrite=False",
-      "inputSha256": "6232170ffc942f5b2702d66a68b0b3efeee0a1df5461d472750e6f45c0688cdb",
-      "sourceSha256": "6232170ffc942f5b2702d66a68b0b3efeee0a1df5461d472750e6f45c0688cdb",
+      "inputSha256": "e6bb5c61610e27ea1a82503dcb40c77afcffe94de14cc90e62420c2ab92242bc",
+      "sourceSha256": "e6bb5c61610e27ea1a82503dcb40c77afcffe94de14cc90e62420c2ab92242bc",
       "header": {
         "method": "Buk.Tests.BorrowRelationTests.C05 raw dead alias authorizes no write through",
         "variant": "killAtWrite=False",
@@ -6523,8 +6523,8 @@
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
       "method": "Buk.Tests.BorrowRelationTests.C05 raw dead alias authorizes no write through",
       "variant": "killAtWrite=True",
-      "inputSha256": "6232170ffc942f5b2702d66a68b0b3efeee0a1df5461d472750e6f45c0688cdb",
-      "sourceSha256": "6232170ffc942f5b2702d66a68b0b3efeee0a1df5461d472750e6f45c0688cdb",
+      "inputSha256": "e6bb5c61610e27ea1a82503dcb40c77afcffe94de14cc90e62420c2ab92242bc",
+      "sourceSha256": "e6bb5c61610e27ea1a82503dcb40c77afcffe94de14cc90e62420c2ab92242bc",
       "header": {
         "method": "Buk.Tests.BorrowRelationTests.C05 raw dead alias authorizes no write through",
         "variant": "killAtWrite=True",
@@ -6538,8 +6538,8 @@
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
       "method": "Buk.Tests.BorrowRelationTests.C05 raw dead alias authorizes no write through",
       "variant": "killAtWrite=False/control=liveSelf",
-      "inputSha256": "6232170ffc942f5b2702d66a68b0b3efeee0a1df5461d472750e6f45c0688cdb",
-      "sourceSha256": "6232170ffc942f5b2702d66a68b0b3efeee0a1df5461d472750e6f45c0688cdb",
+      "inputSha256": "e6bb5c61610e27ea1a82503dcb40c77afcffe94de14cc90e62420c2ab92242bc",
+      "sourceSha256": "e6bb5c61610e27ea1a82503dcb40c77afcffe94de14cc90e62420c2ab92242bc",
       "header": {
         "method": "Buk.Tests.BorrowRelationTests.C05 raw dead alias authorizes no write through",
         "variant": "killAtWrite=False/control=liveSelf",
@@ -6553,8 +6553,8 @@
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
       "method": "Buk.Tests.BorrowRelationTests.C06 raw use before kill at one instruction differs from use after kill",
       "variant": "use=kill=write=p1",
-      "inputSha256": "6232170ffc942f5b2702d66a68b0b3efeee0a1df5461d472750e6f45c0688cdb",
-      "sourceSha256": "6232170ffc942f5b2702d66a68b0b3efeee0a1df5461d472750e6f45c0688cdb",
+      "inputSha256": "e6bb5c61610e27ea1a82503dcb40c77afcffe94de14cc90e62420c2ab92242bc",
+      "sourceSha256": "e6bb5c61610e27ea1a82503dcb40c77afcffe94de14cc90e62420c2ab92242bc",
       "header": {
         "method": "Buk.Tests.BorrowRelationTests.C06 raw use before kill at one instruction differs from use after kill",
         "variant": "use=kill=write=p1",
@@ -6568,8 +6568,8 @@
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
       "method": "Buk.Tests.BorrowRelationTests.C06 raw use before kill at one instruction differs from use after kill",
       "variant": "kill=p1/use=p2",
-      "inputSha256": "6232170ffc942f5b2702d66a68b0b3efeee0a1df5461d472750e6f45c0688cdb",
-      "sourceSha256": "6232170ffc942f5b2702d66a68b0b3efeee0a1df5461d472750e6f45c0688cdb",
+      "inputSha256": "e6bb5c61610e27ea1a82503dcb40c77afcffe94de14cc90e62420c2ab92242bc",
+      "sourceSha256": "e6bb5c61610e27ea1a82503dcb40c77afcffe94de14cc90e62420c2ab92242bc",
       "header": {
         "method": "Buk.Tests.BorrowRelationTests.C06 raw use before kill at one instruction differs from use after kill",
         "variant": "kill=p1/use=p2",
@@ -6583,8 +6583,8 @@
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
       "method": "Buk.Tests.BorrowRelationTests.C07 raw reservation own use before activation differs from use at kill",
       "variant": "reserved/use=p0/activate=p1",
-      "inputSha256": "6232170ffc942f5b2702d66a68b0b3efeee0a1df5461d472750e6f45c0688cdb",
-      "sourceSha256": "6232170ffc942f5b2702d66a68b0b3efeee0a1df5461d472750e6f45c0688cdb",
+      "inputSha256": "e6bb5c61610e27ea1a82503dcb40c77afcffe94de14cc90e62420c2ab92242bc",
+      "sourceSha256": "e6bb5c61610e27ea1a82503dcb40c77afcffe94de14cc90e62420c2ab92242bc",
       "header": {
         "method": "Buk.Tests.BorrowRelationTests.C07 raw reservation own use before activation differs from use at kill",
         "variant": "reserved/use=p0/activate=p1",
@@ -6598,8 +6598,8 @@
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
       "method": "Buk.Tests.BorrowRelationTests.C07 raw reservation own use before activation differs from use at kill",
       "variant": "activate=kill=use=p1",
-      "inputSha256": "6232170ffc942f5b2702d66a68b0b3efeee0a1df5461d472750e6f45c0688cdb",
-      "sourceSha256": "6232170ffc942f5b2702d66a68b0b3efeee0a1df5461d472750e6f45c0688cdb",
+      "inputSha256": "e6bb5c61610e27ea1a82503dcb40c77afcffe94de14cc90e62420c2ab92242bc",
+      "sourceSha256": "e6bb5c61610e27ea1a82503dcb40c77afcffe94de14cc90e62420c2ab92242bc",
       "header": {
         "method": "Buk.Tests.BorrowRelationTests.C07 raw reservation own use before activation differs from use at kill",
         "variant": "activate=kill=use=p1",
@@ -6613,8 +6613,8 @@
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
       "method": "Buk.Tests.BorrowRelationTests.C09 raw maximal point loan product pins work and shape without a time gate",
       "variant": "P=32768/L=64",
-      "inputSha256": "6232170ffc942f5b2702d66a68b0b3efeee0a1df5461d472750e6f45c0688cdb",
-      "sourceSha256": "6232170ffc942f5b2702d66a68b0b3efeee0a1df5461d472750e6f45c0688cdb",
+      "inputSha256": "e6bb5c61610e27ea1a82503dcb40c77afcffe94de14cc90e62420c2ab92242bc",
+      "sourceSha256": "e6bb5c61610e27ea1a82503dcb40c77afcffe94de14cc90e62420c2ab92242bc",
       "header": {
         "method": "Buk.Tests.BorrowRelationTests.C09 raw maximal point loan product pins work and shape without a time gate",
         "variant": "P=32768/L=64",
@@ -6628,8 +6628,8 @@
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
       "method": "Buk.Tests.BorrowRelationTests.C09 raw maximal point loan product pins work and shape without a time gate",
       "variant": "P=32768/L=65",
-      "inputSha256": "6232170ffc942f5b2702d66a68b0b3efeee0a1df5461d472750e6f45c0688cdb",
-      "sourceSha256": "6232170ffc942f5b2702d66a68b0b3efeee0a1df5461d472750e6f45c0688cdb",
+      "inputSha256": "e6bb5c61610e27ea1a82503dcb40c77afcffe94de14cc90e62420c2ab92242bc",
+      "sourceSha256": "e6bb5c61610e27ea1a82503dcb40c77afcffe94de14cc90e62420c2ab92242bc",
       "header": {
         "method": "Buk.Tests.BorrowRelationTests.C09 raw maximal point loan product pins work and shape without a time gate",
         "variant": "P=32768/L=65",
@@ -34386,6 +34386,125 @@
       "header": null,
       "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~ThreadScope&FullyQualifiedName~SplitAtMut siblings\"",
       "route": "native",
+      "execution": null
+    },
+    {
+      "id": "roadmap/assessments/borrow-final-integration-001/probes/mir056-opaque-mutview-take-store-valid.buk",
+      "kind": "file",
+      "path": "roadmap/assessments/borrow-final-integration-001/probes/mir056-opaque-mutview-take-store-valid.buk",
+      "variant": "retained",
+      "inputSha256": "27a2e00f35fc887ae540699ae46a84eccefbfee1a4a4b57d51213a28e65800ac",
+      "sourceSha256": "ca7475e5cd0794f78fa65bfc91a348f429e8b5d2de927551a225408b724c3c8c",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": {
+          "kind": "verdict",
+          "reject": null,
+          "accept": 42,
+          "reason": null
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path roadmap/assessments/borrow-final-integration-001/probes/mir056-opaque-mutview-take-store-valid.buk -Output .buk/borrow-baseline-001/replay",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "roadmap/assessments/borrow-final-integration-001/probes/mir056-tw-r1-opaque-mutview-interface-valid.buk",
+      "kind": "file",
+      "path": "roadmap/assessments/borrow-final-integration-001/probes/mir056-tw-r1-opaque-mutview-interface-valid.buk",
+      "variant": "retained",
+      "inputSha256": "9a9c67425f5c1ef448bbc8532a4daf3ceb8e1b2f37f358f5b6ba3a35f7353f02",
+      "sourceSha256": "4819dd3fc7331fcce3a89a79e526f275cfcfbeb7a550e9727415b9ddc121627c",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": {
+          "kind": "verdict",
+          "reject": null,
+          "accept": 42,
+          "reason": null
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path roadmap/assessments/borrow-final-integration-001/probes/mir056-tw-r1-opaque-mutview-interface-valid.buk -Output .buk/borrow-baseline-001/replay",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "roadmap/assessments/borrow-final-integration-001/probes/mir056-tw-r1-opaque-mutview-interface-scratch.buk",
+      "kind": "file",
+      "path": "roadmap/assessments/borrow-final-integration-001/probes/mir056-tw-r1-opaque-mutview-interface-scratch.buk",
+      "variant": "retained",
+      "inputSha256": "08b8d2f6135376dcec0eceeeb97a6c50b85516736e9a2a526be3caf3e63ad43b",
+      "sourceSha256": "3b5a41dd7fbf5028788b68466795e4f52ede7fa12b6350ca66cfe2d551883b20",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": {
+          "kind": "verdict",
+          "reject": [
+            "SEM329",
+            "SEM351"
+          ],
+          "accept": null,
+          "reason": null
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path roadmap/assessments/borrow-final-integration-001/probes/mir056-tw-r1-opaque-mutview-interface-scratch.buk -Output .buk/borrow-baseline-001/replay",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "roadmap/assessments/borrow-final-integration-001/probes/tw-r2-opaque-struct-mutview-valid.buk",
+      "kind": "file",
+      "path": "roadmap/assessments/borrow-final-integration-001/probes/tw-r2-opaque-struct-mutview-valid.buk",
+      "variant": "retained",
+      "inputSha256": "9c6b1a641ca4c8068851a6a05d032e3d45f450b8e7c6bf3a95fcda879558fa6a",
+      "sourceSha256": "45299af2715ca27f9fe9c98516f45c0271fb7e0b17539baa876e7996b3f6b2a7",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": {
+          "kind": "verdict",
+          "reject": null,
+          "accept": 42,
+          "reason": null
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path roadmap/assessments/borrow-final-integration-001/probes/tw-r2-opaque-struct-mutview-valid.buk -Output .buk/borrow-baseline-001/replay",
+      "route": "source",
       "execution": null
     }
   ],
@@ -79129,6 +79248,164 @@
         "reviewEvidence": null
       },
       "historicalObservations": []
+    },
+    {
+      "id": "precision/fail-exit-moved-take-input-landing-order",
+      "sourceKey": "precision/fail-exit-moved-take-input-landing-order",
+      "sourceRecord": {
+        "sourceKey": "precision/fail-exit-moved-take-input-landing-order",
+        "sourcePath": "roadmap/assessments/borrow-final-integration-001/integration-record.md",
+        "historicalDescription": "FINAL-FIX record: StringMap[Span[u8]].Add fail-exit landing.",
+        "historicalTree": null,
+        "historicalDiagnosticIds": []
+      },
+      "censusKind": "false-rejection",
+      "rowKind": "production",
+      "caseRefs": [
+        "tests/corpus/run/memory-safety/carried-loan-std-stringmap-add-failure-payload.buk",
+        "tests/corpus/run/memory-safety/fr1-generic-failure-payload-kept-valid.buk"
+      ],
+      "historicalPins": [],
+      "contractArgument": null,
+      "unsafeTwinRefs": [],
+      "partition": "residual",
+      "owner": "BORROW-CLOSEOUT-002 C4b (one derived-write landing per entry)",
+      "mechanism": {
+        "verdict": "NEW",
+        "reason": "NEW (MERGE 72, FINAL-FIX BP-R262c): the fail-exit inference landing of a moved Take input is order-dependent: when several derived-write joins replay one entry at the empty prefix, `key` at StringMap[Span[u8]].Add lands at the root [] or at Value.Key depending on the join order. FINAL-FIX's intermediate input filter (065636748) surfaced it as SEM358 on these two valid cases; the final BP-R262c rule does not reach it (both pass), but the landing itself is not canonical. Repair: one landing per entry, independent of join order. Record: roadmap/assessments/borrow-final-integration-001/integration-record.md.",
+        "trigger": "BORROW-FINAL-INTEGRATION-001 fix round (MERGE 72, FINAL-FIX)",
+        "stdImpact": "none"
+      },
+      "status": "open",
+      "openGaps": [
+        "carried-BORROW-CLOSEOUT-002"
+      ],
+      "observations": [],
+      "shrinkage": null,
+      "sourceInspection": {
+        "tree": null,
+        "kind": "source-inspection",
+        "actualExecution": null,
+        "baseCommit": "e2668e0001cfc3bb479912d7216a6803328fcc1e",
+        "sourceChanges": true,
+        "baseTree": "f97453018f9a51ad52edcd6deeab0ae927831284"
+      },
+      "applicability": {
+        "state": "pending",
+        "candidateKind": "false-rejection",
+        "censusRefs": [
+          "precision/fail-exit-moved-take-input-landing-order"
+        ],
+        "reason": "Carried residual added by the BORROW-FINAL-INTEGRATION-001 fix round.",
+        "reviewEvidence": null
+      },
+      "historicalObservations": []
+    },
+    {
+      "id": "internal-error/opaque-mutview-take-store-MIR056",
+      "sourceKey": "internal-error/opaque-mutview-take-store-MIR056",
+      "sourceRecord": {
+        "sourceKey": "internal-error/opaque-mutview-take-store-MIR056",
+        "sourcePath": "roadmap/assessments/borrow-final-integration-001/integration-record.md",
+        "historicalDescription": "FINAL-FIX probe tw-r1-opaque-mutview and its storage twin.",
+        "historicalTree": null,
+        "historicalDiagnosticIds": [
+          "MIR056"
+        ]
+      },
+      "censusKind": "internal-error",
+      "rowKind": "production",
+      "caseRefs": [
+        "roadmap/assessments/borrow-final-integration-001/probes/mir056-opaque-mutview-take-store-valid.buk",
+        "roadmap/assessments/borrow-final-integration-001/probes/mir056-tw-r1-opaque-mutview-interface-valid.buk",
+        "roadmap/assessments/borrow-final-integration-001/probes/mir056-tw-r1-opaque-mutview-interface-scratch.buk"
+      ],
+      "historicalPins": [],
+      "contractArgument": null,
+      "unsafeTwinRefs": [],
+      "partition": "unassigned",
+      "owner": "lane L2 OPAQUE-VIEW-TAKE-STORE-001 (lowering of a store through a taken opaque view)",
+      "mechanism": {
+        "verdict": "REPAIR",
+        "reason": "Pre-existing outside the programme (BP-R257 (c), BP-R257f): a Take parameter of an opaque over MutView[Pair] that stores through its view (`s.Value.B = take t`, directly or through an interface method) is MIR056 \"invalid storage transfer placement\" at the function, on landed main 6560eba58 (cb3-bisect) and on the candidate, both modes; the opaque-free twin runs 42 natively and in an oracle build. The refusing check MirCleanupVerification.invalidTransferPlacement is byte-unchanged in 6560eba58..HEAD, and no programme hunk of MirLowering.fs touches opaque, transfer or retirement lowering. Fail-closed (the scratch twin is MIR056 too), no wrong-code twin. Follow-up: roadmap/slices/OPAQUE-VIEW-TAKE-STORE-001.md. Record: roadmap/assessments/borrow-final-integration-001/integration-record.md.",
+        "trigger": "BP-R257 (c) (FINAL-FIX tw-r1, MERGE 72)",
+        "stdImpact": "none"
+      },
+      "status": "open",
+      "openGaps": [
+        "repair-owner-OPAQUE-VIEW-TAKE-STORE-001"
+      ],
+      "observations": [],
+      "shrinkage": null,
+      "sourceInspection": {
+        "tree": null,
+        "kind": "source-inspection",
+        "actualExecution": null,
+        "baseCommit": "e2668e0001cfc3bb479912d7216a6803328fcc1e",
+        "sourceChanges": true,
+        "baseTree": "f97453018f9a51ad52edcd6deeab0ae927831284"
+      },
+      "applicability": {
+        "state": "pending",
+        "candidateKind": "internal-error",
+        "censusRefs": [
+          "internal-error/opaque-mutview-take-store-MIR056"
+        ],
+        "reason": "Carried residual added by the BORROW-FINAL-INTEGRATION-001 fix round.",
+        "reviewEvidence": null
+      },
+      "historicalObservations": []
+    },
+    {
+      "id": "precision/opaque-holder-mutview-take-slot-SEM351",
+      "sourceKey": "precision/opaque-holder-mutview-take-slot-SEM351",
+      "sourceRecord": {
+        "sourceKey": "precision/opaque-holder-mutview-take-slot-SEM351",
+        "sourcePath": "roadmap/assessments/borrow-final-integration-001/integration-record.md",
+        "historicalDescription": "FINAL-FIX probe tw-r2-opaque-struct-mutview.",
+        "historicalTree": null,
+        "historicalDiagnosticIds": []
+      },
+      "censusKind": "false-rejection",
+      "rowKind": "production",
+      "caseRefs": [
+        "roadmap/assessments/borrow-final-integration-001/probes/tw-r2-opaque-struct-mutview-valid.buk"
+      ],
+      "historicalPins": [],
+      "contractArgument": null,
+      "unsafeTwinRefs": [],
+      "partition": "residual",
+      "owner": "BORROW-CLOSEOUT-002 C2 (BORROW-TEMPLATE-DEFERRED-PATHS-001)",
+      "mechanism": {
+        "verdict": "NEW",
+        "reason": "NEW (MERGE 72, FINAL-FIX tw-r2): an opaque over Holder { M: MutView[Pair] } passed by take into an interface slot whose implementation stores a storage-backed Box through s.Value.M is SEM351 at the callee (\"the caller cannot retain into that token's referent\"): sound and fail-closed, on main 6560eba58 and on the candidate. Admitting it needs a retention target at a token path inside an opaque Take input (a stated boundary fact). Record: roadmap/assessments/borrow-final-integration-001/integration-record.md.",
+        "trigger": "BORROW-FINAL-INTEGRATION-001 fix round (MERGE 72, FINAL-FIX)",
+        "stdImpact": "none"
+      },
+      "status": "open",
+      "openGaps": [
+        "carried-BORROW-CLOSEOUT-002"
+      ],
+      "observations": [],
+      "shrinkage": null,
+      "sourceInspection": {
+        "tree": null,
+        "kind": "source-inspection",
+        "actualExecution": null,
+        "baseCommit": "e2668e0001cfc3bb479912d7216a6803328fcc1e",
+        "sourceChanges": true,
+        "baseTree": "f97453018f9a51ad52edcd6deeab0ae927831284"
+      },
+      "applicability": {
+        "state": "pending",
+        "candidateKind": "false-rejection",
+        "censusRefs": [
+          "precision/opaque-holder-mutview-take-slot-SEM351"
+        ],
+        "reason": "Carried residual added by the BORROW-FINAL-INTEGRATION-001 fix round.",
+        "reviewEvidence": null
+      },
+      "historicalObservations": []
     }
   ],
   "evidenceAnchors": [
@@ -79831,26 +80108,26 @@
   "baselineCommit": "687f1f3037a2a1b83632aedea38258c6294467be",
   "provisionalAccounting": {
     "meaning": "Post-performance census counters, recomputed by the ledger test on every run (the block keeps its schema name). Counts are source rows, canonical cases and open links; they are not executed diagnoses. Every row stays open unless adjudicated, and open links may later converge through reviewed canonical reconciliation.",
-    "sourceRows": 660,
-    "canonicalCases": 1345,
-    "applicableOpenSourceRows": 496,
-    "linkedOpenObligationIds": 495,
+    "sourceRows": 663,
+    "canonicalCases": 1349,
+    "applicableOpenSourceRows": 499,
+    "linkedOpenObligationIds": 498,
     "nonCensusSourceRows": 164,
     "candidateSourceRowsByKind": {
       "control": 28,
       "diagnostic-stage": 56,
       "experiment": 2,
-      "false-rejection": 141,
+      "false-rejection": 143,
       "historical": 164,
-      "internal-error": 93,
+      "internal-error": 94,
       "soundness": 67,
       "unclassified": 109
     },
     "partitionCounts": {
       "programme-owned": 200,
-      "residual": 37,
+      "residual": 39,
       "shrinkage": 0,
-      "unassigned": 423
+      "unassigned": 424
     }
   }
 }

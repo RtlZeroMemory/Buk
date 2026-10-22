@@ -83,6 +83,9 @@ is re-derived from the landing's re-triage (FINAL-INT appends it below at commit
 - Also (rev-final-ice r1 P3-1): BP-R257e unites an input's retention sources per root, not per path, so a borrow of
   `h.A` also names what only `h.B` retains (f2-mutB SEM202, fail-closed); match the retention target path against the
   borrowed path. The closure-capture route of the same rule is blocked by CLOSURE-ENV-CONSTRAINTS-001 (HIR023).
+- Also (MERGE 72, FINAL-FIX tw-r2): an opaque over a holder of a MutView passed by take into a slot that stores
+  through it is SEM351 at the callee (sound). It needs a retention target at a token path inside an opaque Take input.
+  Row precision/opaque-holder-mutview-take-slot-SEM351.
 
 ### C3. Template part flow (PLACES S2; stub BORROW-TEMPLATE-PART-FLOW-001; owner PLACES area)
 - **Rows.** precision parametric-tuple-swap-part-coarse, parametric-tuple-swap-fresh-part-coarse,
@@ -107,6 +110,9 @@ is re-derived from the landing's re-triage (FINAL-INT appends it below at commit
   (fail-closed). Repair with one rule: every ceiling is the plain conservative reading, as FINAL-FIX-3 now does for
   no-return bodies. Row residual/budget-ceiling-mixed-change-look-drops-contract; evidence
   [budget-probe.log](../assessments/borrow-final-integration-001/evidence/m70/budget-probe.log).
+- Also (MERGE 72, FINAL-FIX): the fail-exit landing of a moved Take input is order-dependent when several
+  derived-write joins replay one entry at the empty prefix (`key` at StringMap[Span[u8]].Add lands at [] or Value.Key).
+  Make it one landing per entry. Row precision/fail-exit-moved-take-input-landing-order.
 
 ### C5. Callable retention and transfer facts (new stub BORROW-CALLABLE-RETENTION-001; owner RESIDUALS/JOINS)
 - **Rows.** backlog/FR-05 (a closure storing its Take input into a Change-captured list: SEM359),

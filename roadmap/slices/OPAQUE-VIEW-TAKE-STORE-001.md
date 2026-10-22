@@ -1,0 +1,33 @@
+# OPAQUE-VIEW-TAKE-STORE-001: a store through a taken opaque view is lowered with a valid transfer placement
+
+| Field | Value |
+| --- | --- |
+| Lane | L2 |
+| Owner | lane L2 (opaque types over views: lowering of a Take parameter whose representation is a MutView) |
+| Minimum review tier | B |
+| Depends on | [BORROW-QUALIFY-001](BORROW-QUALIFY-001.md) landed |
+| Decisions | rulings BP-R257 (c), BP-R257f (22 October 2026) |
+| Profile | stdlib-core |
+| Status | queued (follow-up stub) |
+
+## Goal
+
+`opaque Slot: MutView[Pair]; func Put(take s: Slot, take t: Box[i32]) { s.Value.B = take t; }` compiles and
+runs. A store through the view an opaque Take parameter holds is a token write, as it is for a plain
+`s: MutView[Pair]` parameter, and the lowered body passes the cleanup verifier.
+
+## Why
+
+The valid probe `roadmap/assessments/borrow-final-integration-001/probes/mir056-opaque-mutview-take-store-valid.buk`
+fails with the internal error `MIR056 invalid storage transfer placement` at `Put`, in both verification modes.
+The same happens through an interface method (the FINAL-FIX tw-r1 pair). It reproduces identically on landed main
+6560eba58. Without the opaque (`s: MutView[Pair]`) the program runs 42 natively and in an oracle build. The check
+that refuses it, `MirCleanupVerification.invalidTransferPlacement`, is byte-unchanged by the borrow programme, and
+no programme hunk in `MirLowering.fs` touches opaque, transfer or retirement lowering (BP-R257f). It fails closed,
+with no wrong code. Census row `internal-error/opaque-mutview-take-store-MIR056` (unassigned).
+
+## Done when
+
+The valid probes run 42 natively and in an oracle build. The scratch twin
+(`mir056-tw-r1-opaque-mutview-interface-scratch.buk`) is a located rejection. Both verification modes agree,
+and the probes become corpus pins.

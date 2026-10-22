@@ -446,6 +446,75 @@ def main():
             'BORROW-FINAL-INTEGRATION-001 fix round (BP-R268, bisect 818ad7bf6)',
             'Final pre-check reds ThreadScopeNativeTests / ThreadScopeCaptureNativeTests (bisect attribution).')
 
+    # MERGE 72 (FINAL-FIX, BP-R262c): the landing-order precision row, the pre-existing MIR056 (BP-R257 (c)) and the
+    # tw-r2 precision row (C2).
+    pr = 'roadmap/assessments/borrow-final-integration-001/probes/'
+    m56 = [pr + n for n in ('mir056-opaque-mutview-take-store-valid.buk',
+                            'mir056-tw-r1-opaque-mutview-interface-valid.buk',
+                            'mir056-tw-r1-opaque-mutview-interface-scratch.buk')]
+    tw2 = pr + 'tw-r2-opaque-struct-mutview-valid.buk'
+    wanted = [p for p in m56 + [tw2] if p not in cases]
+    if wanted:
+        os.makedirs('.buk/census', exist_ok=True)
+        with open('.buk/census/fixround-m72-paths.json', 'w', encoding='utf-8') as handle:
+            json.dump(wanted, handle)
+        subprocess.run(['pwsh', '-NoProfile', '-Command',
+                        f'pwsh ./tools/borrow-matrix.ps1 census -Path {wanted[0]} -CensusPaths '
+                        '.buk/census/fixround-m72-paths.json -Output .buk/census/fixround-m72-projection.json'],
+                       check=True, capture_output=True)
+        with open('.buk/census/fixround-m72-projection.json', encoding='utf-8-sig') as handle:
+            projected = {case['id']: case for case in json.load(handle)['cases']}
+        for path in wanted:
+            entry = projected[path]
+            assert not entry['header']['problems'], (path, entry['header']['problems'])
+            census['cases'].append({'id': path, 'kind': entry['kind'], 'path': path, 'variant': 'retained',
+                                    'inputSha256': entry['inputSha256'], 'sourceSha256': entry['sourceSha256'],
+                                    'header': entry['header'],
+                                    'reproductionCommand': 'pwsh ./tools/borrow-matrix.ps1 snapshot -Path ' + path
+                                                           + ' -Output .buk/borrow-baseline-001/replay',
+                                    'route': 'source', 'execution': None})
+            cases[path] = census['cases'][-1]
+            report.append('case ' + path)
+    sm = ['tests/corpus/run/memory-safety/carried-loan-std-stringmap-add-failure-payload.buk',
+          'tests/corpus/run/memory-safety/fr1-generic-failure-payload-kept-valid.buk']
+    for path in sm:
+        assert path in cases, path
+    new_row('precision/fail-exit-moved-take-input-landing-order', 'false-rejection',
+            'BORROW-CLOSEOUT-002 C4b (one derived-write landing per entry)', sm,
+            'NEW (MERGE 72, FINAL-FIX BP-R262c): the fail-exit inference landing of a moved Take input is '
+            'order-dependent: when several derived-write joins replay one entry at the empty prefix, `key` at '
+            'StringMap[Span[u8]].Add lands at the root [] or at Value.Key depending on the join order. FINAL-FIX\'s '
+            'intermediate input filter (065636748) surfaced it as SEM358 on these two valid cases; the final '
+            'BP-R262c rule does not reach it (both pass), but the landing itself is not canonical. Repair: one '
+            'landing per entry, independent of join order. Record: ' + RECORD + '.',
+            'BORROW-FINAL-INTEGRATION-001 fix round (MERGE 72, FINAL-FIX)',
+            'FINAL-FIX record: StringMap[Span[u8]].Add fail-exit landing.')
+    row = new_row('internal-error/opaque-mutview-take-store-MIR056', 'internal-error',
+                  'lane L2 OPAQUE-VIEW-TAKE-STORE-001 (lowering of a store through a taken opaque view)', m56,
+                  'Pre-existing outside the programme (BP-R257 (c), BP-R257f): a Take parameter of an opaque over '
+                  'MutView[Pair] that stores through its view (`s.Value.B = take t`, directly or through an interface '
+                  'method) is MIR056 "invalid storage transfer placement" at the function, on landed main 6560eba58 '
+                  '(cb3-bisect) and on the candidate, both modes; the opaque-free twin runs 42 natively and in an '
+                  'oracle build. The refusing check MirCleanupVerification.invalidTransferPlacement is byte-unchanged '
+                  'in 6560eba58..HEAD, and no programme hunk of MirLowering.fs touches opaque, transfer or retirement '
+                  'lowering. Fail-closed (the scratch twin is MIR056 too), no wrong-code twin. Follow-up: '
+                  'roadmap/slices/OPAQUE-VIEW-TAKE-STORE-001.md. Record: ' + RECORD + '.',
+                  'BP-R257 (c) (FINAL-FIX tw-r1, MERGE 72)',
+                  'FINAL-FIX probe tw-r1-opaque-mutview and its storage twin.')
+    row['partition'] = 'unassigned'
+    row['mechanism']['verdict'] = 'REPAIR'
+    row['openGaps'] = ['repair-owner-OPAQUE-VIEW-TAKE-STORE-001']
+    row['sourceRecord']['historicalDiagnosticIds'] = ['MIR056']
+    new_row('precision/opaque-holder-mutview-take-slot-SEM351', 'false-rejection',
+            'BORROW-CLOSEOUT-002 C2 (BORROW-TEMPLATE-DEFERRED-PATHS-001)', [tw2],
+            'NEW (MERGE 72, FINAL-FIX tw-r2): an opaque over Holder { M: MutView[Pair] } passed by take into an '
+            'interface slot whose implementation stores a storage-backed Box through s.Value.M is SEM351 at the '
+            'callee ("the caller cannot retain into that token\'s referent"): sound and fail-closed, on main '
+            '6560eba58 and on the candidate. Admitting it needs a retention target at a token path inside an opaque '
+            'Take input (a stated boundary fact). Record: ' + RECORD + '.',
+            'BORROW-FINAL-INTEGRATION-001 fix round (MERGE 72, FINAL-FIX)',
+            'FINAL-FIX probe tw-r2-opaque-struct-mutview.')
+
     acc = census['provisionalAccounting']
     acc['sourceRows'] = len(census['rows'])
     acc['canonicalCases'] = len(census['cases'])

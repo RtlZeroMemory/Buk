@@ -1077,6 +1077,25 @@ PRECHECK GO on the frozen candidate `f25c87075` (tree `f7aa49e7`). Rebuilt and g
   SharedWeak, ThreadScope SplitAtMut and WitnessUse pass 37/37 in both modes (Production
   `.buk/test-results/f084435c4358492ca29df2c8484bf512/`, shadow-assert `d8becbdb3dd942468ed58e00db9a0a41/`); ledger 93/93 in
   both modes after the census rows.
+- **MERGE 72** FINAL-FIX `6c9da2f2e` (tree `83071a74`) at `e2668e000` (tree `f9745301`). BP-R262c: the write-token
+  holder types are one catalog set (`MirFacts.writeTokenHolderTypes` over `typesHolding`); an opaque is read through its
+  representation, and an opaque with no defined representation may hold a token. `BorrowRecovery.mayHoldWriteToken`
+  is deleted, along with the BP-R262a/b input filter. The String.Format family runs 42; Std contract diff 0. After a
+  rebuild and grants, NativeCollectionTests and the corpus `borrow-core`, `borrow-core-exits`, `borrow-closeout`,
+  `borrow-precision`, `memory-safety`, `interpolation`, `floats`, `text`, `generics`, `relations` and `borrow-joins`
+  pass 3541/3544 in both modes (Production `.buk/test-results/5f3b4e74e0644c8aa3536f3fe7c75bb3/`, shadow-assert
+  `9e8d3f1349fb4f109888849ea0a8f079/`). The three reds are the red tw-b pins owned by FINAL-FIX-5. The i2 matrix pair
+  exits 0 in both modes. Census (`fixround-census.py`):
+  - `precision/fail-exit-moved-take-input-landing-order` (C4b) for the order-dependent fail-exit landing;
+  - `precision/opaque-holder-mutview-take-slot-SEM351` (C2) for tw-r2;
+  - `internal-error/opaque-mutview-take-store-MIR056` (unassigned, BP-R257 (c), stub OPAQUE-VIEW-TAKE-STORE-001,
+    lane L2). The BP-R257f test: the refusing check `MirCleanupVerification.invalidTransferPlacement` is byte-unchanged
+    in `6560eba58..HEAD`, and no programme hunk of `MirLowering.fs` touches opaque, transfer or retirement lowering.
+    The minimal form `func Put(take s: Slot, take t: Box[i32]) { s.Value.B = take t; }` over `opaque Slot:
+    MutView[Pair]` is MIR056 identically on main (cb3-bisect) and on the candidate. The opaque-free twin runs 42
+    natively and in an oracle build. Probes are in `probes/mir056-*`.
+  The BP-R77 re-pin (`integration-census-repin.py 6560eba58 --apply`) re-pins `BorrowRelationTests.fs`, which
+  FINAL-FIX changed; every census method body in it is identical. Ledger 93/93 in both modes.
 
 ### Pre-freeze records (FINAL-INT-7)
 
