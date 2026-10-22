@@ -1,0 +1,22 @@
+// corpus: run
+// expect-exit: 42
+// BP-R268b real-program twin of SummaryProduction's Keep[T] over a dependent [T; recipe] at a view
+// carrier (V holds a Span): the storage twin: the array outlives every read of both applications' results.
+module Main;
+view struct V { S: Span[i32]; }
+func Keep[T, const N: usize](value: [T; N]): [T; N] requires T: Copy { return value; }
+func Keep2[T, const N: usize](value: [T; N + 1]): [T; N + 1] requires T: Copy { return value; }
+func Clobber(): i32
+{
+    var junk: [i32; 64] = [7; 64];
+    var k: usize = 0;
+    while k < 64 { junk[k] = 7; k = k + 1; }
+    return junk[3];
+}
+export func Main(): i32
+{
+    var a: [i32; 2] = [42, 1];
+    let k = Keep[V, 1]([V { S: a.AsSpan() }]);
+    let j = Keep2[V, 0]([V { S: a.AsSpan() }]);
+    return k[0].S[0] + j[0].S[0] - 42 + Clobber() - 7;
+}
