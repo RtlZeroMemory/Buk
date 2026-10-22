@@ -7,6 +7,8 @@
 // Both engines load this driver with their selected compiler. Publication and import
 // stay in one process because the existing local projection signer is process-scoped.
 // This driver records stages and artifact identity; the PowerShell runner owns verdicts.
+// The command-line engine #loads this one file against the compiler assemblies alone, so it
+// must not reference any other test source (TestHelpers' Helpers module included).
 namespace Buk.Tests
 
 open System
@@ -276,7 +278,10 @@ module BorrowMatrixArtifact =
             // diagnostics carry the consumer's sources as the CLI's root failures do.
             let failure =
                 match failure, sources with
-                | Helpers.Diagnosed diagnostics, Ok consumer when producer |> Result.isOk ->
+                // consumerFailure delivers the consumer's located diagnostics as UserDiagnostics;
+                // this is where they gain the consumer's sources (a file-less-only pattern such as
+                // the tests' Helpers.Diagnosed would leave them unlocated).
+                | UserDiagnostics diagnostics, Ok consumer when producer |> Result.isOk ->
                     CompilerFailure.ofPackageDiagnostics consumer diagnostics
                 | _ -> failure
 
