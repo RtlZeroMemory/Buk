@@ -909,6 +909,50 @@ diagnostic-only move: the program stays rejected. It is reported to RESIDUALS.
 - **Item 3** `diag-item3-rewrite.py`: no change (already applied by DIAG).
 - **Item 4** format (two recapture-writer files, the replay test file).
 
+### PRECHECK and fix round (FINAL-INT-10)
+
+PRECHECK GO on the frozen candidate `f25c87075` (tree `f7aa49e7`). Rebuilt and granted first.
+
+- **Item 1, FullSuite** under `BUK_VERIFY=shadow-assert`: 13,476 of 13,505 passed, 29 failed, 0 skipped
+  (`.buk/test-results/79d55b3042ad49e097bff44d57ad2e8b/`, 39.6 min). No corpus case failed. The 23 failing
+  methods (284 tests) all pass on main in both modes (`fi8-base`, which is `6560eba58` plus the test-only render
+  hook). The same 29 fail in Production on the candidate. Each red test is classified in the coordinator's
+  fix-round table (rulings BP-R262, BP-R263). The code rows went to the FINAL-FIX writers. The test, record and
+  census rows are this section's.
+- **Item 2, full matrix snapshot** (shadow-assert, oracle builds, 3,287 cases; `.buk/snap/cand4/`): against
+  `snap-r203` (`0873d6562`, the same src and lib as main) there are 42 verdict-record moves, exactly the
+  attributed BP-R214 set (see "Merges 48-49 and the BP-R214 matrix snapshot"). The only change is that
+  `g4b2b3/fail-change-param-aggregate` is now judged `ok`, since its header was re-pinned (P2-1). Nothing moved
+  from accepted to rejected. Against `2a8d607fd` (3,276 common cases) there are 0 verdict moves and 3 text or
+  position changes. The 11 new cases are all `ok`. `gi02-generic-match-move-out-of-look` is a MIR032 internal
+  error, identical on main and with no census row. BP-R257f: the binder's match arm and
+  `MirFlowVerification.retireOwnedLocal` are unchanged by the programme, so this is BP-R257(c): an unassigned row
+  and the stub MATCH-BORROWED-MOVE-OUT-001.
+- **Re-triage dry run** on the frozen tree (1,267 census case paths, 4.8 min): 0 internal outcomes. It is
+  applied on the fixed tree's re-run, so that the anchor names the final commit.
+- **Fix round, records and re-pins (FINAL-INT-10):**
+  - `NativeWriteFailureTests` "From result cannot borrow storage from its consumed source" (ownsStorage
+    false): a stale pin. RELATIONS T4.1 BA11 reads a consumed view's carried span as a transfer at the slot.
+    Main rejected even the valid use with SEM356. The cell now runs 42, and its twins are pinned:
+    `fail/borrow-precision/ba11-from-view-carrier-transfer-{source-write SEM202, heap-escape SEM351,
+    generic-escape SEM351}` and `run/.../ba11-from-view-carrier-transfer` (native 42 and an oracle build 42).
+    No clobber witness exists, because every unsafe use is rejected.
+  - `CapsuleContractTrustTests` failure cell (rev-final-s3 r2 N1): the consumer's code is SEM358, not SEM351.
+    BP-R245 `2bd025cbb` made the stated FR1 fail-exit check report it, and that merge landed after
+    CLOSEOUT-TRUST `b9d54cf23`. The cell is re-pinned. `compiler/trusted-base.md` (FN7 and the FR1 row) and
+    `members/forgery.md` F17 are corrected. **Miss (BP-R233 lesson):** TrustBoundary was not re-run after that
+    BorrowExports merge.
+  - `m7/i2-std-stringmap-add-span-valid` (rev-final-s4 F2): accepted 42 since FR1 (BP-R209). It is re-pinned
+    to `accept 42`. Its unsafe twin `m7/i2-std-stringmap-add-span-write` (a write while the map is still read)
+    is SEM202 @ 19:5, in both modes and in an oracle run.
+  - The T5.1 parity-sample ceiling is raised from 160 to 200 (BP-R263a, decision PARITY-SAMPLE-CEIL1). The
+    sample holds 188 cases (140 stored pairs, 16 library cells, 32 corpus cases; 376 builds) and ran in 2 m 22 s
+    (Production) and 2 m 5 s (shadow-assert). It still fails for the source-free position loss (91
+    divergences, all "diagnostic positions or messages"), which FINAL-FIX-4 owns.
+  - `members/residuals-census.py` no longer writes or re-gaps the BKI201 row (rev-final-s3 r2 N2).
+    `members/residuals.md` now records it as fixed by CLOSEOUT-TRUST BP-R183. The row is closed by the
+    re-triage executor.
+
 ### Pre-freeze records (FINAL-INT-7)
 
 - **Decision-log rows** (`841f72132`): TEMPLATE-DEFER1, TEMPLATE-DROP1, TEMPLATE-PATTERN1, DERIVED-WRITE1, RR29-TEMPLATE1,

@@ -102,7 +102,9 @@ bounded qualification that replaces BORROW-QUALIFICATION-001's assessment.
     families 2 and 3 with the seed of the base commit (the matrix sample's
     rotating seed), so successive landings check different programs.
 
-  The ceiling is 160 subset cases (320 builds), and the test asserts it.
+  The ceiling is 200 subset cases (400 builds), and the test asserts it (raised
+  from 160 by decision PARITY-SAMPLE-CEIL1: the close-out pins added stored pairs,
+  so the sample holds 188).
   Rationale: the stored pairs are the hand-written cross-package regressions
   and are cheap, while the rotating draw spreads coverage of the 4,174
   generated and corpus cases over landings. The ceiling keeps the sample to a

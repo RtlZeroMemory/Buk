@@ -1,0 +1,21 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM351 @ 16:5
+// BA11 (T4.1), unsafe twin through a generic From[Low] forwarder: the instantiated slot reads the transfer, so the
+// dying List's span escaping through the result is rejected.
+module Main;
+import Std.Kernel.{From};
+view struct Low { Bytes: Span[u8]; }
+view struct High { Bytes: Span[u8]; }
+conform High to From[Low] { func From(take value: Low): High { return High { Bytes: value.Bytes }; } }
+func Conv[T](take l: Low): T requires T: From[Low] { return T.From(take l); }
+func Make(in storage: Allocator): High {
+    var list = List[u8].Create(2) catch { _ => trap, };
+    list.AddReserved(42);
+    list.AddReserved(42);
+    return Conv[High](take Low { Bytes: list.AsSpan() });
+}
+export func Main(in storage: Allocator): i32 {
+    let h = Make();
+    return i32.From(h.Bytes[0]);
+}
