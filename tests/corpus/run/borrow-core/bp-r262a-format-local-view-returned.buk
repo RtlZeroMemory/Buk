@@ -1,0 +1,17 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+// BP-R262a: String.Format of a view of a local String, returned from a function: the result holds no view of the local.
+module Main;
+import Std.Memory.Text.{String};
+func Describe(in storage: Allocator): String fails AllocError
+{
+    let local = try String.ToOwned("abcdefghijklmnopqrstuvwxyzabcdefghijklmn");
+    return try String.Format($"{local.AsView()}{2}");
+}
+func Run(in storage: Allocator): i32 fails AllocError
+{
+    let text = try Describe();
+    return i32.Truncate(text.ByteLength()) + 1;
+}
+export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }

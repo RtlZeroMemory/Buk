@@ -1,0 +1,12 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+// BP-R262a: String.Format with a literal piece longer than inline storage; no derived-write site.
+module Main;
+import Std.Memory.Text.{String};
+func Long(in storage: Allocator): i32 fails AllocError
+{
+    let text = try String.Format($"a{42}xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx");
+    return i32.Truncate(text.ByteLength()) + 7;
+}
+export func Main(in storage: Allocator): i32 { return Long() catch { _ => 0, }; }

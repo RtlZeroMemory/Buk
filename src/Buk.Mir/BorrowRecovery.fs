@@ -587,6 +587,7 @@ module internal BorrowRecovery =
           BorrowTypes = catalog.RelationTypes
           AllocationBackedTypes = catalog.AllocationBackedTypes
           CallableTypes = catalog.CallableTypes
+          WriteTokenHolderTypes = catalog.WriteTokenHolderTypes
           CanHoldCallable = canHoldCallable
           Blocks = graph.BlocksById
           StoreCounts = graph.StoreCounts
@@ -1515,42 +1516,6 @@ module internal BorrowRecovery =
         |> Option.map resultBorrowSources
         |> Option.filter (List.isEmpty >> not)
 
-    // Whether a value of a type can hold a write token (a MutView or MutableSpan, directly
-    // or in a field, payload or element) or a callable, whose captures can (BP-R211).
-    let private mayHoldWriteToken
-        (typeDefinitions: Map<TypeId, MirTypeDefinition>)
-        (fixedArrays: Map<TypeId, MirFixedArray>)
-        typeId
-        =
-        let rec holds visiting typeId =
-            not (Set.contains typeId visiting)
-            && (MirParameterPassing.writeToken typeDefinitions typeId
-                || (let visiting = Set.add typeId visiting
-
-                    match Map.tryFind typeId typeDefinitions with
-                    | Some definition ->
-                        match definition.Kind with
-                        | MirCallable _
-                        | MirOpaque _ -> true
-                        | MirBox payload
-                        | MirList payload
-                        | MirShared payload
-                        | MirWeak payload
-                        | MirAtomic payload
-                        | MirSmallList(payload, _, _)
-                        | MirSmallListIterator payload
-                        | MirOwnedArray payload
-                        | MirView payload
-                        | MirSpan payload -> holds visiting payload
-                        | _ ->
-                            definition.Fields @ (definition.Cases |> List.collect _.Fields)
-                            |> List.exists (_.Type >> holds visiting)
-                    | None ->
-                        Map.tryFind typeId fixedArrays
-                        |> Option.exists (fun array -> holds visiting array.ElementTypeId)))
-
-        holds Set.empty typeId
-
     // FR-04: whether a mutation of a local only advances it as a span iterator: every read of
     // the local in that entry's roots is the operand of a span Next, which moves the iterator in
     // place and never changes what it iterates (any other use, a Change pass, could re-point it).
@@ -2192,7 +2157,10 @@ module internal BorrowRecovery =
         let context = recovery.Facts
         let graph = recovery.Graph
         let typeDefinitions = context.Boundary.Calls.Definitions
-        let holdsToken = mayHoldWriteToken typeDefinitions context.Boundary.FixedArrays
+
+        let holdsToken typeId =
+            context.WriteTokenHolderTypes.Contains typeId
+
         let typeAtPlace = typeAtPlace typeDefinitions context.Boundary.FixedArrays
 
         let reaches point (token: MirValue) =

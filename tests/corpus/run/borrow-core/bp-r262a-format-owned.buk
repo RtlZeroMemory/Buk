@@ -1,0 +1,16 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+// BP-R262a (FINAL-FIX): String.Format of an interpolation runs (main 6560eba58 ran it; BP-R211's derived-write join made it SEM358).
+// `change builder` passes a token-free opaque (StringBuilder: List[u8]), which is no write token once an opaque is read
+// through its representation (BP-R262c), so the value is not joined into the builder's backing.
+module Main;
+import Std.Memory.Text.{String};
+import Std.Kernel.Text.{TextEquals};
+func Success(in storage: Allocator): i32 fails AllocError
+{
+    let text = try String.Format($"{42}");
+    if not TextEquals(text.AsView(), "42") { return 1; }
+    return 42;
+}
+export func Main(in storage: Allocator): i32 { return Success() catch { _ => 0, }; }

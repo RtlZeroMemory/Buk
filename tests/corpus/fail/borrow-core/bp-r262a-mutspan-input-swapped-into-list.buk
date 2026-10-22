@@ -1,0 +1,43 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM329 @ 21:5
+// BP-R262c unsafe twin: an input MutableSpan[List[u8]] swaps a scratch-backed List[u8] into the storage list's element
+// through an interface call that also receives the element's token; the derived-write join keeps the input.
+module Main;
+interface Swapper { func Swap(self, a: MutView[List[u8]], s: MutableSpan[List[u8]], take n: List[u8]); }
+struct P1 { V: i32; }
+conform P1 to Swapper
+{
+    func Swap(self, a: MutView[List[u8]], s: MutableSpan[List[u8]], take n: List[u8])
+    {
+        let e = match s.GetMutChecked(0) { .Some(x) => x, .None => trap, };
+        let old = e.Replace(take n);
+        let mine = a.Replace(take old);
+    }
+}
+export func Main(in storage: Allocator): i32
+{
+    var keep = List[List[u8]].Create(1, in: storage) catch { _ => trap, };
+    scratch 256 as temp
+    {
+        var xs = List[List[u8]].Create(1, in: storage) catch { _ => trap, };
+        xs.AddReserved(List[u8].Create(1, in: storage) catch { _ => trap, });
+        var ys = List[List[u8]].Create(1, in: storage) catch { _ => trap, };
+        var e = List[u8].Create(1, in: temp) catch { _ => trap, };
+        e.AddReserved(41);
+        ys.AddReserved(take e);
+        let n = List[u8].Create(1, in: storage) catch { _ => trap, };
+        var hx = xs.AsMutableSpan();
+        var hy = ys.AsMutableSpan();
+        let a = match hx.GetMutChecked(0) { .Some(x) => x, .None => trap, };
+        let p = P1 { V: 1 };
+        p.Swap(a, hy, take n);
+        let b = match hx.GetMutChecked(0) { .Some(x) => x, .None => trap, };
+        let fresh = List[u8].Create(1, in: storage) catch { _ => trap, };
+        let tb = b.Replace(take fresh);
+        keep.AddReserved(take tb);
+    }
+    let s = keep.AsSpan();
+    let inner = s[0].AsSpan();
+    return match inner[0] { 41 => 42, _ => 1, };
+}

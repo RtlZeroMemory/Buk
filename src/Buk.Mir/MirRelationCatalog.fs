@@ -23,6 +23,8 @@ type internal RelationInferenceCatalog =
       // The types whose values can hold a callable, and with it a closure's capture
       // dependencies (BA2, RR-10).
       CallableTypes: Set<TypeId>
+      // The types whose values can hold a write token or a callable (BP-R211, BP-R262c).
+      WriteTokenHolderTypes: Set<TypeId>
       ViewTypes: Set<TypeId>
       SharedCopyTypes: Set<TypeId>
       FieldNames: Map<FieldId, string>
@@ -131,6 +133,7 @@ module internal MirRelationCatalog =
             |> Set.add builtins.StringView
           AllocationBackedTypes = allocationBackedTypes checkWork typeDefinitions fixedArrays
           CallableTypes = callableReachableTypes checkWork typeDefinitions fixedArrays
+          WriteTokenHolderTypes = writeTokenHolderTypes checkWork typeDefinitions fixedArrays
           ViewTypes = borrowReachableTypes false checkWork builtins typeDefinitions fixedArrays
           SharedCopyTypes =
             Seq.append (Map.keys typeDefinitions) (Map.keys fixedArrays)
