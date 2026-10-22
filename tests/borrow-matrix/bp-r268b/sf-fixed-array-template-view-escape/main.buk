@@ -1,0 +1,24 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM351
+// BP-R268b source-free twin of SummaryProduction's Keep[T] over a dependent [T; recipe] at a view carrier (V holds a Span): the consumer's Make returns Keep[V, 1] over its local array (escape).
+module Main;
+import Lib.{Keep, Keep2};
+view struct V { S: Span[i32]; }
+func Clobber(): i32
+{
+    var junk: [i32; 64] = [7; 64];
+    var k: usize = 0;
+    while k < 64 { junk[k] = 7; k = k + 1; }
+    return junk[3];
+}
+func Make(): [V; 1]
+{
+    var a: [i32; 2] = [42, 1];
+    return Keep[V, 1]([V { S: a.AsSpan() }]);
+}
+export func Main(): i32
+{
+    let k = Make();
+    let c = Clobber();
+    return k[0].S[0] + c - 7;
+}

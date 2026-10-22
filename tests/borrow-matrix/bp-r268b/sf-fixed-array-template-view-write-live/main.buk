@@ -1,0 +1,20 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM202
+// BP-R268b source-free twin of SummaryProduction's Keep[T] over a dependent [T; recipe] at a view carrier (V holds a Span): the consumer writes the array while Keep's result lives.
+module Main;
+import Lib.{Keep, Keep2};
+view struct V { S: Span[i32]; }
+func Clobber(): i32
+{
+    var junk: [i32; 64] = [7; 64];
+    var k: usize = 0;
+    while k < 64 { junk[k] = 7; k = k + 1; }
+    return junk[3];
+}
+export func Main(): i32
+{
+    var a: [i32; 2] = [42, 1];
+    let k = Keep[V, 1]([V { S: a.AsSpan() }]);
+    a[0] = 7;
+    return k[0].S[0];
+}

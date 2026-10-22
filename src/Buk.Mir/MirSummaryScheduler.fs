@@ -954,7 +954,7 @@ module internal MirSummaryScheduler =
                         (resultBound function')
                         forwarded
                         parameterTypes
-                        (substituted function'.ResultType)
+                        substitutedResult
                         stated
                     |> Result.map (Option.defaultValue templateRelations)
 

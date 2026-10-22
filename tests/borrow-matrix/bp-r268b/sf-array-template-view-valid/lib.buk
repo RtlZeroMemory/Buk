@@ -1,0 +1,3 @@
+module Lib;
+export func Keep[T, const N: usize](value: [T; N]): [T; N] requires T: Copy { return value; }
+export func Keep2[T, const N: usize](value: [T; N + 1]): [T; N + 1] requires T: Copy { return value; }

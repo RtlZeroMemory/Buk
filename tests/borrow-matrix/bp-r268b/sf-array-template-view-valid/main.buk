@@ -1,0 +1,20 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// BP-R268b source-free twin of SummaryProduction's Keep[T] over a dependent [T; recipe] at a view carrier (V holds a Span): valid twin, the array outlives both results.
+module Main;
+import Lib.{Keep, Keep2};
+view struct V { S: Span[i32]; }
+func Clobber(): i32
+{
+    var junk: [i32; 64] = [7; 64];
+    var k: usize = 0;
+    while k < 64 { junk[k] = 7; k = k + 1; }
+    return junk[3];
+}
+export func Main(): i32
+{
+    var a: [i32; 2] = [42, 1];
+    let k = Keep[V, 1]([V { S: a.AsSpan() }]);
+    let j = Keep2[V, 0]([V { S: a.AsSpan() }]);
+    return k[0].S[0] + j[0].S[0] - 42;
+}
