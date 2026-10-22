@@ -1159,6 +1159,24 @@ PRECHECK GO on the frozen candidate `f25c87075` (tree `f7aa49e7`). Rebuilt and g
   `.buk/test-results/a67500f40b394e5ba3aa0659183724c4/`, shadow-assert `52003eb4c7ff4cef8daf6f1e472989a6/`). The ledger
   and the FactProducerGate tests pass in both modes (`.buk/test-results/e67b0e2cf13742b9a65d1c6668d6beb9/`,
   `6821bf19852744afa4e5a50025fa6429/`). The bp-r264 pairs stay ok.
+- **MERGE 75** FINAL-FIX-9 `390c07587` (tree `0da2fa6c`; code `2cdeef1a7`, branch `slice/borrow-final-fix-009`) at
+  `50a8aea7d`. BP-R268b: `MirSummaryScheduler.applicationRelations`' completed reading reuses `substitutedResult`
+  instead of substituting the result type a second time, so each application visit charges the constant budget three
+  normalization requests again. **Attribution correction:** the red SummaryProduction case ("constant-sensitive
+  applications…") was caused by the duplicate substitution that 5e1bc8cce's BP-R236b `holdsBorrow` filter added (a
+  budget charge that moved the fixture's exhaustion cutoff from 218/219 to 163/164), not by a contract change; the
+  earlier reading "every Keep[T] application is RelationDescriptor []" was applications past the cutoff keeping their
+  seed, as designed. SummaryProduction passes with its original 218/216 cutoffs and a real view-carrier fixture. No
+  accepted wrong code: the real-program twins (Keep[T, const N] over [T; N] and Keep2 over [T; N + 1] at a Span-carrying
+  view struct, same-package and two-package) are escapes SEM351, write-while-live SEM202 and valid 42 native and
+  oracle, identically on FINAL-INT, main 6560eba58 and FINAL-FIX-5, both modes. Pins: corpus `borrow-core/bp-r268b-*`
+  (1 run, 3 fail) and the source-free pairs `tests/borrow-matrix/bp-r268b` (4). The merge had no
+  conflict; the BP-R77 re-pin reports no change. After a rebuild (fresh cache) and grants, the focused set passes
+  1602/1602 in both modes (Production `.buk/test-results/259f9e86fc494c46a83a925b274bf804/`, shadow-assert
+  `d58a995efb5344699ba8c9e05b5fb570/`): SummaryProduction, ContractSchedule, WitnessUse, ThreadScope, SharedWeak,
+  NativeIoCopy, AwaitFact, BorrowRelationNative, `Category=BorrowCore`, the ledger (93), and the corpus `generics/`,
+  `relations/` and `bp-r268b` cases. The bp-r268b pairs are ok 4/4 in both library modes and both verification modes
+  (oracle builds).
 
 ### Pre-freeze records (FINAL-INT-7)
 
