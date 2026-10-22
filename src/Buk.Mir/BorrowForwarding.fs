@@ -2166,27 +2166,32 @@ module internal BorrowForwarding =
             | MirBinary(left, _, right) -> materializedBorrowedCalls left @ materializedBorrowedCalls right
             | _ -> []
 
-    let rec private scalarProjectionOf (context: ForwardingContext) borrowed (value: MirValue) =
+    let private scalarProjectionOf (context: ForwardingContext) borrowed (value: MirValue) =
         let canCarryBorrow = canCarryBorrow context.Recovery
 
         // A scalar projection passed on (`l.AddReserved(Pk(a.AsSpan()).Y)`, a Take or Look
         // pass of it) is that projection (BP-R265a), as the same value held in a local and
         // passed from there is: the callee receives a copy that keeps no borrow.
-        let value =
+        let passed (value: MirValue) =
             match BorrowForms.passing value with
             | ValuePassing.PassedArgument(mode = (Take | Look); value = passed) -> passed
             | ValuePassing.PassedArgument(mode = Change)
             | ValuePassing.NoPassingForm -> value
 
-        if value = borrowed then
-            not (canCarryBorrow Set.empty value.Type)
-        else
-            match value.Kind with
-            | MirField(nested, _)
-            | MirCasePayload(nested, _, _, _) ->
-                not (canCarryBorrow Set.empty value.Type)
-                && (nested = borrowed || scalarProjectionOf context borrowed nested)
-            | _ -> false
+        // Only the projected leaf must hold no view: the field and case-payload reads under it
+        // (`Pq(a.AsSpan()).P.Y`, whose `.P` is a Pair) are read, not kept, so they may carry
+        // borrows (rev-fix-36 F5). A leaf that can hold a view keeps the result's borrow.
+        let rec reaches (value: MirValue) =
+            let value = passed value
+
+            value = borrowed
+            || (match value.Kind with
+                | MirField(nested, _)
+                | MirCasePayload(nested, _, _, _) -> reaches nested
+                | _ -> false)
+
+        let leaf = passed value
+        not (canCarryBorrow Set.empty leaf.Type) && reaches leaf
 
     // A call's transfer argument is carried by its result (BA1), as a field
     // of a product is.

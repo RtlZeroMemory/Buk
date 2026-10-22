@@ -1,0 +1,25 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// BP-R265a false-rejection pin (rev-fix-36 r1 F5, e33): `l.AddReserved(Pq(a.AsSpan()).P.Y)` into a Change List[i32]: an i32 field of a Pair field of a borrowing call result over the callee's local array, passed by Take (SEM351 before FINAL-FIX-8 on the FINAL-INT head 378fe3969, with BP-R265a: the borrow-carrying intermediate stopped the scalar reading).
+// exactMaterialization's scalarProjectionOf requires only the stored leaf to hold no view; the projection chain under it may carry borrows (it is read, not kept); the callee receives an i32 copy.
+module Main;
+func Clobber(): i32
+{
+    var junk: [i32; 64] = [7; 64];
+    var k: usize = 0;
+    while k < 64 { junk[k] = 7; k = k + 1; }
+    return junk[3];
+}
+struct Pair { X: Span[i32]; Y: i32; }
+func Pk(s: Span[i32]): Pair { return Pair { X: s, Y: 1 }; }
+view struct Holder { S: Span[i32]; }
+struct Pq2 { P: Pair; N: i32; }
+func Pq(s: Span[i32]): Pq2 { return Pq2 { P: Pk(s), N: 2 }; }
+func Fill(change l: List[i32]) { var a: [i32; 2] = [42, 1]; l.AddReserved(Pq(a.AsSpan()).P.Y); }
+export func Main(in storage: Allocator): i32
+{
+    var l = List[i32].Create(1) catch { _ => trap, };
+    Fill(change l);
+    return match l.AsSpan().GetChecked(0) { .None => 9, .Some(s) => s + 41, };
+}
