@@ -1,0 +1,24 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// BP-R265 plain-data twin: `h.N = Pk(a.AsSpan()).Y`, an i32 field of a result that borrows the callee's local array, stored into a Change parameter: plain data keeps no borrow (BP-R254).
+// Clobber runs before the read.
+module Main;
+func Clobber(): i32
+{
+    var junk: [i32; 64] = [7; 64];
+    var k: usize = 0;
+    while k < 64 { junk[k] = 7; k = k + 1; }
+    return junk[3];
+}
+struct Pair { X: Span[i32]; Y: i32; }
+struct Holder { N: i32; }
+func Pk(s: Span[i32]): Pair { return Pair { X: s, Y: 42 }; }
+func Fill(change h: Holder) { var a: [i32; 2] = [42, 1]; h.N = Pk(a.AsSpan()).Y; }
+export func Main(in storage: Allocator): i32
+{
+    var h = Holder { N: 0 };
+    Fill(change h);
+    let c = Clobber();
+    return h.N + c - 7;
+}

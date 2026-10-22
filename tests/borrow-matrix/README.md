@@ -60,6 +60,10 @@ sample of it (part 2, [below](#the-s3-sample)). In the test suite:
   stores the elements of a Look list of views into a Change list keeps each
   element's dependencies, so a write to the viewed array while the list lives is
   SEM202 and the valid twin runs 42. Run them in both library modes.
+- `bp-r265/`: ruling BP-R265 source-free pair: a library callee that stores a field of a
+  borrowing call result over its own local array into the caller's Change list is SEM351
+  (`sf-field-of-call`); the same field over the caller's span runs 42 (`-valid`). Run them
+  in both library modes.
 - `holes.json`: the audit's holes H-01 to H-26 with their severity, owning spec
   and story slice, so a run can report by hole and by slice.
 

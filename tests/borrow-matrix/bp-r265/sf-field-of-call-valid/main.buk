@@ -1,0 +1,20 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// BP-R265 source-free valid twin: the library Fill stores a field of a borrowing call result over the caller's span; the span's array outlives the list's last read.
+module Main;
+import Lib.{Fill};
+func Clobber(): i32
+{
+    var junk: [i32; 64] = [7; 64];
+    var k: usize = 0;
+    while k < 64 { junk[k] = 7; k = k + 1; }
+    return junk[3];
+}
+export func Main(in storage: Allocator): i32
+{
+    var l = List[Span[i32]].Create(1) catch { _ => trap, };
+    var a: [i32; 2] = [42, 1];
+    Fill(change l, a.AsSpan());
+    let c = Clobber();
+    return match l.AsSpan().GetChecked(0) { .None => 9, .Some(s) => s[0] + c - 7, };
+}

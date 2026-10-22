@@ -1,0 +1,23 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// BP-R265 field-precision valid twin: `l.AddReserved(Pm(keep, a.AsSpan()).X)`: X is lent by the caller's span only, although Z borrows the callee's local array; accepted on main and f25c87075 and kept (only the result paths the field selection overlaps are checked).
+// Clobber runs before the read (stack witness); unsafe twin: fail/borrow-core/bp-r265-mixed-field-of-call-local-escape.
+module Main;
+func Clobber(): i32
+{
+    var junk: [i32; 64] = [7; 64];
+    var k: usize = 0;
+    while k < 64 { junk[k] = 7; k = k + 1; }
+    return junk[3];
+}
+struct Pair { X: Span[i32]; Z: Span[i32]; }
+func Pm(k: Span[i32], s: Span[i32]): Pair { return Pair { X: k, Z: s }; }
+func Fill(change l: List[Span[i32]], keep: Span[i32]) { var a: [i32; 2] = [5, 1]; l.AddReserved(Pm(keep, a.AsSpan()).X); }
+export func Main(in storage: Allocator): i32
+{
+    var l = List[Span[i32]].Create(1) catch { _ => trap, };
+    var b: [i32; 2] = [42, 1]; Fill(change l, b.AsSpan());
+    let c = Clobber();
+    return match l.AsSpan().GetChecked(0) { .None => 9, .Some(s) => s[0] + c - 7, };
+}

@@ -686,17 +686,25 @@ module internal BorrowCalls =
             boundaryArgument signature arguments source
             |> Option.map (fun argument -> target, source, argument))
 
-    /// The arguments a call's result borrows: the sources of its lending result
-    /// relations (a view argument's referent, an owner argument's storage). A store of
-    /// the result keeps what each one names (G2c3, G2c4).
-    let internal resultBorrowSources ((signature: BoundarySignature), _, relations, _, arguments: MirValue list) =
+    /// The arguments a call's result borrows, each with the result path it lends: the
+    /// sources of its lending result relations (a view argument's referent, an owner
+    /// argument's storage). A store of the result, or of a part of it the path overlaps,
+    /// keeps what each one names (G2c3, G2c4, BP-R265).
+    let internal resultBorrowTargets ((signature: BoundarySignature), _, relations, _, arguments: MirValue list) =
         RelationDescriptor.lending signature relations
         |> RelationDescriptor.relations
         |> List.collect (function
-            | SharedBorrow({ Root = ResultRoot }, sources)
-            | ExclusiveBorrow({ Root = ResultRoot }, sources) -> sources
+            | SharedBorrow(({ Root = ResultRoot } as target), sources)
+            | ExclusiveBorrow(({ Root = ResultRoot } as target), sources) ->
+                sources |> List.map (fun source -> target, source)
             | _ -> [])
-        |> List.choose (boundaryArgument signature arguments)
+        |> List.choose (fun (target, source) ->
+            boundaryArgument signature arguments source
+            |> Option.map (fun argument -> target, argument))
+
+    /// The arguments a call's result borrows (resultBorrowTargets, whatever path each lends).
+    let internal resultBorrowSources call =
+        resultBorrowTargets call |> List.map snd
 
     // BA2: only borrowed captures can stand for a temporary environment's storage.
     // A Take/copy capture owns its slot there; returning a view of that slot cannot

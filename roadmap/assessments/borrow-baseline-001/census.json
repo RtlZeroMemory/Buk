@@ -34027,6 +34027,306 @@
       "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~SemanticExplanationTests.returned borrow does not authorize\"",
       "route": "native",
       "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-core/bp-r265-field-field-of-call-arg-escape.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-core/bp-r265-field-field-of-call-arg-escape.buk",
+      "variant": "retained",
+      "inputSha256": "3adc8df28cb0382f7edaba698f820c6d2dc2be801709cbdc52bdb3d4b76c2426",
+      "sourceSha256": "727367ca5442ca7a992c4103eb4ab6265a65b71efc77a1065446678f625ad8fa",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r265-field-field-of-call-ar\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-core/bp-r265-field-of-call-store-escape.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-core/bp-r265-field-of-call-store-escape.buk",
+      "variant": "retained",
+      "inputSha256": "7d9ac6045c2431357969b9db9d9c7dec27b84884c68e7f144aa8a4c6579c9fad",
+      "sourceSha256": "8ed6fae58a601fadd109a9c9627599052bb5f7848d6a00a01e01bef01eaa0383",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r265-field-of-call-store-es\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-core/bp-r265-single-field-of-call-arg-escape.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-core/bp-r265-single-field-of-call-arg-escape.buk",
+      "variant": "retained",
+      "inputSha256": "2d8603169e65efbd6f2291e54429b36783e851b882fa1d13727074414dc3e45a",
+      "sourceSha256": "54e333ae9df80c30d72de900a4d3e25f4c80a08f4119fd4f393f545c2a5bf4a8",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r265-single-field-of-call-a\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-core/bp-r265-mixed-field-of-call-local-escape.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-core/bp-r265-mixed-field-of-call-local-escape.buk",
+      "variant": "retained",
+      "inputSha256": "12da95b9a78ed8224ce7474d1a822b3a00082d14349a9a5b197aa177d4c540cb",
+      "sourceSha256": "792080d4b0c3b833ba4d217f8d996ca9be7fdb880a5551746bf476b266b29d8b",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r265-mixed-field-of-call-lo\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-core/bp-r265-field-of-call-caller-span-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-core/bp-r265-field-of-call-caller-span-valid.buk",
+      "variant": "retained",
+      "inputSha256": "3de1df66e9fffb714df2a4a9c6479d3e5f0724b5e8be2ec72b26d29dc73de87f",
+      "sourceSha256": "b40ea9f4fe4f823ab1b8bfa45be20aa4884c18fd62646d87c831a59cb69ad80a",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r265-field-of-call-caller-s\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-core/bp-r265-field-of-call-store-caller-span-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-core/bp-r265-field-of-call-store-caller-span-valid.buk",
+      "variant": "retained",
+      "inputSha256": "d12e23f9c37547f87722f6ed7e3eed61df6abfff1b77812ad603c7bc3802a86b",
+      "sourceSha256": "4254293ed1d33fca7b90afe6da5f29b529057f13fc075f4b217ef6381cce3823",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r265-field-of-call-store-ca\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-core/bp-r265-mixed-field-of-call-caller-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-core/bp-r265-mixed-field-of-call-caller-valid.buk",
+      "variant": "retained",
+      "inputSha256": "a3856704479734d07fad8edece4427309ba26a1d81d38b81e4939fecafa5d92c",
+      "sourceSha256": "3ad4c0f313f9faac1e8f1ba11664bf38db1239abefa17f952de41119cb45d5b0",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r265-mixed-field-of-call-ca\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-core/bp-r265-plain-field-of-call-store-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-core/bp-r265-plain-field-of-call-store-valid.buk",
+      "variant": "retained",
+      "inputSha256": "a393137ff9ef97e01ca1fa9c1478f08ff66eb0ee51db27927f120422a1e1ea52",
+      "sourceSha256": "fe7d7262b249d78c1c4148c18485cbe3c6cb0552c7eaef710d57507c7cafb240",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r265-plain-field-of-call-st\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-core/bp-r265a-plain-field-of-call-arg-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-core/bp-r265a-plain-field-of-call-arg-valid.buk",
+      "variant": "retained",
+      "inputSha256": "21274856b8d003d2ff17c1a08c0acad1fab297b3b651f9fb9c9a3189e82bbdf0",
+      "sourceSha256": "6d43beb345d66c4af67b9180d6db067d3baf6029379f42274d1010c8e95872d7",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r265a-plain-field-of-call-a\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-core/bp-r265a-plain-field-of-call-caller-span-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-core/bp-r265a-plain-field-of-call-caller-span-valid.buk",
+      "variant": "retained",
+      "inputSha256": "e20a79f8891d4685020f78b1f5db31812200eb2823131795d63cf168082a3d28",
+      "sourceSha256": "59f559fce5dfe81f9638c396311819df3c606358505f214432393aabc60e9ea9",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r265a-plain-field-of-call-c\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/borrow-matrix/bp-r265/sf-field-of-call",
+      "kind": "source-path",
+      "path": "tests/borrow-matrix/bp-r265/sf-field-of-call",
+      "variant": "retained",
+      "inputSha256": "ca5bbc082818e1483101c9415b916a71ea7515f01d6617776e74577559f10f2f",
+      "sourceSha256": "aa331a8d90265ab7638bc103f217238334d71c3651962af943de9466d702e259",
+      "header": {
+        "stage": "producer",
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": {
+          "kind": "verdict",
+          "reject": [
+            "SEM351"
+          ],
+          "accept": null,
+          "reason": null
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path tests/borrow-matrix/bp-r265/sf-field-of-call -Output .buk/bp-r265-census/replay",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/borrow-matrix/bp-r265/sf-field-of-call-valid",
+      "kind": "source-path",
+      "path": "tests/borrow-matrix/bp-r265/sf-field-of-call-valid",
+      "variant": "retained",
+      "inputSha256": "077b020134a9abea42505adeaae9ddab71971761d389f599e7c3e4175a59a101",
+      "sourceSha256": "b2cba9ce656d041316c3ecaf26f1e70038aec6ebed2d0d1ecc986c244882e93a",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": {
+          "kind": "verdict",
+          "reject": null,
+          "accept": 42,
+          "reason": null
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path tests/borrow-matrix/bp-r265/sf-field-of-call-valid -Output .buk/bp-r265-census/replay",
+      "route": "source",
+      "execution": null
     }
   ],
   "rows": [
@@ -78422,30 +78722,46 @@
       "sourceKey": "soundness/field-of-call-result-retention-escape",
       "sourceRecord": {
         "sourceKey": "soundness/field-of-call-result-retention-escape",
-        "sourcePath": "roadmap/assessments/borrow-final-integration-001/integration-record.md",
-        "historicalDescription": "rev-final-s1 r1 F1 probe i01-field-of-call-result.",
+        "sourcePath": "roadmap/assessments/borrow-final-integration-001/final-fix-006.md",
+        "historicalDescription": "BP-R265 (rev-final-s1 r1 F1, BP-R256 incomplete): a field of a borrowing call result over the callee's local array stored straight into a Change input escaped the callee's frame: `l.AddReserved(Pk(a.AsSpan()).X)` (i01), `Pq(a.AsSpan()).P.X` (i01d), `h.S = Pk(a.AsSpan()).X` (i01e), a single-field struct result (i01g) and the field-precision twin `Pm(keep, a.AsSpan()).Z`: accepted on main 6560eba58 and f25c87075 in Production and shadow-assert, native and oracle build exit 7 after a stack Clobber; the source-free pair sf/i01-field-of-call was wrong-code in both library modes. The `let` form (i01b), a literal's field (i01c), a returned field (i01f), match and value-if forms (i02, i03) were already SEM351.",
         "historicalTree": null,
         "historicalDiagnosticIds": []
       },
       "censusKind": "soundness",
       "rowKind": "production",
       "caseRefs": [
-        "tests/corpus/fail/memory-safety/field-of-call-result-retention-escape.buk"
+        "tests/corpus/fail/memory-safety/field-of-call-result-retention-escape.buk",
+        "tests/corpus/fail/borrow-core/bp-r265-field-field-of-call-arg-escape.buk",
+        "tests/corpus/fail/borrow-core/bp-r265-field-of-call-store-escape.buk",
+        "tests/corpus/fail/borrow-core/bp-r265-single-field-of-call-arg-escape.buk",
+        "tests/corpus/fail/borrow-core/bp-r265-mixed-field-of-call-local-escape.buk",
+        "tests/corpus/run/borrow-core/bp-r265-field-of-call-caller-span-valid.buk",
+        "tests/corpus/run/borrow-core/bp-r265-field-of-call-store-caller-span-valid.buk",
+        "tests/corpus/run/borrow-core/bp-r265-mixed-field-of-call-caller-valid.buk",
+        "tests/corpus/run/borrow-core/bp-r265-plain-field-of-call-store-valid.buk",
+        "tests/corpus/run/borrow-core/bp-r265a-plain-field-of-call-arg-valid.buk",
+        "tests/corpus/run/borrow-core/bp-r265a-plain-field-of-call-caller-span-valid.buk",
+        "tests/borrow-matrix/bp-r265/sf-field-of-call",
+        "tests/borrow-matrix/bp-r265/sf-field-of-call-valid"
       ],
       "historicalPins": [],
-      "contractArgument": null,
+      "contractArgument": {
+        "path": "language/borrowing.md",
+        "section": "Boundary relations",
+        "text": "A value a call retains into a Change input keeps what it borrows past the call; a projection of a borrowing call result keeps what the call lends at the paths it selects, whether it is held in a local first or stored directly (G2c3, BP-R256, BP-R265)."
+      },
       "unsafeTwinRefs": [],
       "partition": "programme-owned",
       "owner": "BORROW-FINAL-FIX-006 (BP-R265, projection chain of a stored call result)",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "BP-R256 incomplete (rev-final-s1 r1 F1): a field or projection of a borrowing call result stored straight into a Change input (`l.AddReserved(Pk(a.AsSpan()).X)`) keeps a view of the callee frame's local past it: native 7, oracle 7 (no violation report; the read sees a clobbered frame), both modes, main 6560eba58 and f25c87075 alike. Pin expects SEM351 once fixed (red until then). Never carried. Record: roadmap/assessments/borrow-final-integration-001/integration-record.md.",
-        "trigger": "BORROW-FINAL-INTEGRATION-001 fix round (BP-R265, FINAL-FIX-6)",
+        "reason": "BorrowForwarding.storesBorrowedResult stripped the passing form and asked BorrowCalls.resolvedCall, which resolves no projection of a call result (`MirField(<call>, X)`), so the result's borrowed sources were never checked. Repair: the stored value is read through the one projection chain (MirFacts.projectionChain, also read by lentArgumentStorage) to its call, and the lending result paths the field selection overlaps are checked (BorrowCalls.resultBorrowTargets; a path that names no place of the result type is kept, fail closed); a projection that can hold no view keeps no borrow (BP-R254). BP-R265a (same area, false rejection on main): exactMaterialization's scalarProjectionOf reads a Take or Look pass of a scalar projection as that projection, so `l.AddReserved(Pk(a.AsSpan()).Y)` into List[i32] (and its caller-span form) is an exact consumption (run pins bp-r265a-*). Record: roadmap/assessments/borrow-final-integration-001/final-fix-006.md.",
+        "trigger": "BORROW-FINAL-FIX-006 (BP-R265, BP-R265a)",
         "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "accepted-unsound"
+        "integration-executed-observation"
       ],
       "observations": [],
       "shrinkage": null,
@@ -78463,7 +78779,7 @@
         "censusRefs": [
           "soundness/field-of-call-result-retention-escape"
         ],
-        "reason": "Carried residual added by the BORROW-FINAL-INTEGRATION-001 fix round.",
+        "reason": "Repaired by BORROW-FINAL-FIX-006 (BP-R265), open until the integration observes it.",
         "reviewEvidence": null
       },
       "historicalObservations": []
@@ -79351,7 +79667,7 @@
   "provisionalAccounting": {
     "meaning": "Post-performance census counters, recomputed by the ledger test on every run (the block keeps its schema name). Counts are source rows, canonical cases and open links; they are not executed diagnoses. Every row stays open unless adjudicated, and open links may later converge through reviewed canonical reconciliation.",
     "sourceRows": 658,
-    "canonicalCases": 1328,
+    "canonicalCases": 1340,
     "applicableOpenSourceRows": 494,
     "linkedOpenObligationIds": 493,
     "nonCensusSourceRows": 164,
