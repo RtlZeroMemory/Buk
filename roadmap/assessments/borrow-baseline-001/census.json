@@ -36319,6 +36319,462 @@
       "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~fail/memory-safety/carried-loan-std-stringmap-add-\"",
       "route": "source",
       "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-core/bp-r271-closure-container-mutator-escape.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-core/bp-r271-closure-container-mutator-escape.buk",
+      "variant": "retained",
+      "inputSha256": "4c25c3e033a06c9773955e2429e7b6097c988e66f84709bf118cfde3a816ccdb",
+      "sourceSha256": "2f36b428544911eea1e2fb0329ca70aff9a124f26910df7418c60c72b3395d24",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r271-closure-container-muta\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-core/bp-r271-closure-borrowing-call-arg-escape.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-core/bp-r271-closure-borrowing-call-arg-escape.buk",
+      "variant": "retained",
+      "inputSha256": "77afaca6674f4972996bce4c76c9e946d8b1f7e1c94580d0c8efaffebfbf3a62",
+      "sourceSha256": "f974ad36e8e79df13a1a016f55bb18a3170f639dc32b20fc0e1c3457552b16cb",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r271-closure-borrowing-call\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-core/bp-r271-closure-field-of-call-escape.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-core/bp-r271-closure-field-of-call-escape.buk",
+      "variant": "retained",
+      "inputSha256": "bbaa2a7d9aa15366108716400c9facac089280b4daa000ad600b85ddb59d2e6d",
+      "sourceSha256": "2d10b097abc42af4a64a575eabe4b7f362b4f662b3cea930e36bf746096b4f84",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r271-closure-field-of-call-\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-core/bp-r271-closure-user-retaining-call-escape.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-core/bp-r271-closure-user-retaining-call-escape.buk",
+      "variant": "retained",
+      "inputSha256": "3590288e38a05f0e3d10cfc4cc6cf020e6b327f7665e81ec6a0054d6d1059adf",
+      "sourceSha256": "a80ad9c14aded3fe46d2a3f75d597ed8657eadf95179f9bd1defd5d87de522b9",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r271-closure-user-retaining\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-core/bp-r271-closure-token-set-escape.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-core/bp-r271-closure-token-set-escape.buk",
+      "variant": "retained",
+      "inputSha256": "a653350da5ae6f5aa5ab1ba360560dae6ab77d170c16c4b525c4403e6bf92111",
+      "sourceSha256": "31334846d9b16836d54a4aae7d2657f7ccc7a4c7d9963ef49c4264746d360918",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r271-closure-token-set-esca\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-core/bp-r271-closure-nested-escape.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-core/bp-r271-closure-nested-escape.buk",
+      "variant": "retained",
+      "inputSha256": "3e20219fc2c0b71cce4daa8328ca571632a024255d19eb79169e2747dabe66cd",
+      "sourceSha256": "b233cfec1fadba248073af4f2a2a996541d8fd18c275b523348f7987618dba1b",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r271-closure-nested-escape\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-core/bp-r271-closure-heap-span-escape.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-core/bp-r271-closure-heap-span-escape.buk",
+      "variant": "retained",
+      "inputSha256": "45a640523369e634c8bc7e254fa5d86324f750339f362c6f1c706d9e147aadff",
+      "sourceSha256": "add630073a32032cb9388749c50f9800263b6918f09590ebbb045bc08cf8c812",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r271-closure-heap-span-esca\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-core/bp-r271-closure-scratch-span-escape.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-core/bp-r271-closure-scratch-span-escape.buk",
+      "variant": "retained",
+      "inputSha256": "c65d12a564cbbed01d19be5a10cdb741a10554f4f7011952a3ae99cd8fa05c07",
+      "sourceSha256": "8fbb9d981c0140488dabbdcc979ab6d14f82df4d7d64ee8828e5f6d5710dd1c3",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r271-closure-scratch-span-e\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-core/bp-r271-closure-field-of-caller-span-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-core/bp-r271-closure-field-of-caller-span-valid.buk",
+      "variant": "retained",
+      "inputSha256": "e6926f95e96504d602414717a37e579137b66ae49675841899bab24c0bd73e47",
+      "sourceSha256": "2cd7b5b5a9e946dbc9c0bcd03a9d5b0b22d38a872a84b53645a5fc5264101adc",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r271-closure-field-of-calle\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-core/bp-r271-closure-container-mutator-param-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-core/bp-r271-closure-container-mutator-param-valid.buk",
+      "variant": "retained",
+      "inputSha256": "a94540e93fbc7b19450753cf03800009e5ef606df1ad775a97de0d0cfb97619b",
+      "sourceSha256": "e7c9496239b7867aa123b144a0acb8d9479cbcb7e236710ff5bf2522a0dfc404",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r271-closure-container-muta\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-core/bp-r271-closure-borrowing-call-param-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-core/bp-r271-closure-borrowing-call-param-valid.buk",
+      "variant": "retained",
+      "inputSha256": "e58dc303d53e10e3c17cd3a35dabfe70c6c8d9dfe28f2ec04021d3bda72b1786",
+      "sourceSha256": "791fc55c93730f3293b60e1462077ea18dcfa8d7d7221ad18098a5a2dae827d5",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r271-closure-borrowing-call\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-core/bp-r271-closure-user-retaining-call-param-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-core/bp-r271-closure-user-retaining-call-param-valid.buk",
+      "variant": "retained",
+      "inputSha256": "511fa21be7b742139cd64830b9161dd5d261741f3e24bd608973da5d24ec5cd7",
+      "sourceSha256": "ad283d452f02026afd4556e81472bb5cc5011f652dec0a2a29c8ba4a324b5171",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r271-closure-user-retaining\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-core/bp-r271-closure-token-set-param-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-core/bp-r271-closure-token-set-param-valid.buk",
+      "variant": "retained",
+      "inputSha256": "1b616036d380492ffcdbb88f8c17e4b36410a4c900075bd3ee7d78b7e890ddfe",
+      "sourceSha256": "92cae383e1dbb5cfb58825ecfc4dbb30b8052d4df8f2412a954384f518a696e5",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r271-closure-token-set-para\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-core/bp-r271-closure-nested-param-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-core/bp-r271-closure-nested-param-valid.buk",
+      "variant": "retained",
+      "inputSha256": "bbaab488be6aed26b17b2bfcf1bff93818574e62e135d3d73e7206190574e67b",
+      "sourceSha256": "9d2e3570bfa100237d247552cf82b83bf20ed494c76b6b6d023432ef1fa1a3ac",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r271-closure-nested-param-v\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-core/bp-r271-closure-slice-param-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-core/bp-r271-closure-slice-param-valid.buk",
+      "variant": "retained",
+      "inputSha256": "c405649493072839567d0a098f6173712b9aaae82db05fd6a4a849d3d2c0a60d",
+      "sourceSha256": "fc215dc1371791ab63978670df916fda45555d9331da4b8b2d10f43baad8b8ae",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r271-closure-slice-param-va\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-core/bp-r271-closure-local-list-local-view-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-core/bp-r271-closure-local-list-local-view-valid.buk",
+      "variant": "retained",
+      "inputSha256": "c778bebb538760da966ae361aec237ff8190fe19b9b1e5fb7481c30b7ecd6098",
+      "sourceSha256": "0836cfa05b7f414e4b20023042b0a0e581d04aacbd4bf95060b0b196a9bf13f9",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r271-closure-local-list-loc\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-core/bp-r271-closure-local-list-heap-view-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-core/bp-r271-closure-local-list-heap-view-valid.buk",
+      "variant": "retained",
+      "inputSha256": "2458d0da9ef45d2161abf37b7a8e31f9e2264104e27fa7bb56e152a4d7218100",
+      "sourceSha256": "4e0266bdb51d954c31e595d90c0364a3d4d5e4134b4fa182e88b23fb5dc95aeb",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r271-closure-local-list-hea\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-core/bp-r271-closure-local-token-set-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-core/bp-r271-closure-local-token-set-valid.buk",
+      "variant": "retained",
+      "inputSha256": "5778a5e7efb3fac0780007905bc99614be692f459d59f6d7569603a3fc570f7a",
+      "sourceSha256": "56e8dfa39adeea446d92ed5fd49443f4d2bf991e99e1ab97534fb2afa8e7bc34",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r271-closure-local-token-se\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-core/bp-r271-closure-scratch-local-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-core/bp-r271-closure-scratch-local-valid.buk",
+      "variant": "retained",
+      "inputSha256": "9e7adbc04b5e5e06307ec9daf032fa86043a76260190190e6ca51bff4e4a6b33",
+      "sourceSha256": "ee1510dfbc5a2e4ef33d2b2c524ef1027c9750fd090d42b986f4bda9f3fcbdfc",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r271-closure-scratch-local-\"",
+      "route": "source",
+      "execution": null
     }
   ],
   "rows": [
@@ -105767,6 +106223,79 @@
         "reviewEvidence": null
       },
       "historicalObservations": []
+    },
+    {
+      "id": "soundness/closure-retention-frame-escape",
+      "sourceKey": "soundness/closure-retention-frame-escape",
+      "sourceRecord": {
+        "sourceKey": "soundness/closure-retention-frame-escape",
+        "sourcePath": "roadmap/assessments/borrow-final-integration-001/final-fix-010.md",
+        "historicalDescription": "BP-R271 (rev-final-s1 r2 N1): a closure passed to a structured callback (`Apply(|| { ...; return 0; })`) stored a borrow of the enclosing frame's storage into a Change capture and escaped the frame: `l.AddReserved(a.AsSpan())` (x8c), `l.AddReserved(Id(a.AsSpan()))` (x8d), `l.AddReserved(Pk(a.AsSpan()).X)` (x8), a user retaining call `Hold(change l, a.AsSpan())` (x8i), a token `e.Set(a.AsSpan())` on an element of the capture (x8j), the same store from a nested closure (x8k): accepted on main 6560eba58 and 3ef4d764c, native and oracle 7 after a stack Clobber, Production and shadow-assert; a Fill-owned List's span (x8f) ran native 42 while the oracle build exited 127. The `let` form (x8b), the direct field store `h.S = a.AsSpan()` (x8e) and a Look parameter source (x8h) were already SEM351.",
+        "historicalTree": null,
+        "historicalDiagnosticIds": []
+      },
+      "censusKind": "soundness",
+      "rowKind": "production",
+      "caseRefs": [
+        "tests/corpus/fail/borrow-core/bp-r271-closure-container-mutator-escape.buk",
+        "tests/corpus/fail/borrow-core/bp-r271-closure-borrowing-call-arg-escape.buk",
+        "tests/corpus/fail/borrow-core/bp-r271-closure-field-of-call-escape.buk",
+        "tests/corpus/fail/borrow-core/bp-r271-closure-user-retaining-call-escape.buk",
+        "tests/corpus/fail/borrow-core/bp-r271-closure-token-set-escape.buk",
+        "tests/corpus/fail/borrow-core/bp-r271-closure-nested-escape.buk",
+        "tests/corpus/fail/borrow-core/bp-r271-closure-heap-span-escape.buk",
+        "tests/corpus/fail/borrow-core/bp-r271-closure-scratch-span-escape.buk",
+        "tests/corpus/run/borrow-core/bp-r271-closure-field-of-caller-span-valid.buk",
+        "tests/corpus/run/borrow-core/bp-r271-closure-container-mutator-param-valid.buk",
+        "tests/corpus/run/borrow-core/bp-r271-closure-borrowing-call-param-valid.buk",
+        "tests/corpus/run/borrow-core/bp-r271-closure-user-retaining-call-param-valid.buk",
+        "tests/corpus/run/borrow-core/bp-r271-closure-token-set-param-valid.buk",
+        "tests/corpus/run/borrow-core/bp-r271-closure-nested-param-valid.buk",
+        "tests/corpus/run/borrow-core/bp-r271-closure-slice-param-valid.buk",
+        "tests/corpus/run/borrow-core/bp-r271-closure-local-list-local-view-valid.buk",
+        "tests/corpus/run/borrow-core/bp-r271-closure-local-list-heap-view-valid.buk",
+        "tests/corpus/run/borrow-core/bp-r271-closure-local-token-set-valid.buk",
+        "tests/corpus/run/borrow-core/bp-r271-closure-scratch-local-valid.buk"
+      ],
+      "historicalPins": [],
+      "contractArgument": {
+        "path": "language/borrowing.md",
+        "section": "Boundary relations",
+        "text": "A value a closure stores into a Change capture is stored there by the body that invokes it: it is checked as that body's own store of it, so a borrow of the body's frame storage escapes as a direct store does (G2c2, BP-R271)."
+      },
+      "unsafeTwinRefs": [],
+      "partition": "programme-owned",
+      "owner": "BORROW-FINAL-FIX-010 (BP-R271, closure-retention frame escape)",
+      "mechanism": {
+        "verdict": "REPAIR",
+        "reason": "The creator's callback recovery (BorrowRecovery.callbackNamedOrigins) read a retained or borrowed argument with its passing form (`MirPass(Take, a.AsSpan())`) and named it as the capture's own value, which carries no loan, instead of a view of the capture; a projection of a call result (`Pk(..).X`) was unnamed and never followed; a write through a token derived from the capture reached only the backing recovery, whose views rejectInvokedCaptureStores ignored. Repair: the origin is read without its passing form; a projection reads its call root through MirFacts.projectionChain with the one lent-path filter BorrowCalls.projectedResultBorrowSources (shared with storesBorrowedResult); rejectInvokedCaptureStores checks every value the closure stores into an outliving Change capture, a view of a capture too (BorrowRecovery.callbackStoredValues), with the direct-store check rejectUnretainedStore.",
+        "trigger": "BORROW-FINAL-FIX-010 (BP-R271)",
+        "stdImpact": "none"
+      },
+      "status": "open",
+      "openGaps": [
+        "integration-executed-observation"
+      ],
+      "observations": [],
+      "shrinkage": null,
+      "sourceInspection": {
+        "tree": null,
+        "kind": "source-inspection",
+        "actualExecution": null,
+        "baseCommit": "6b12fb819",
+        "sourceChanges": true,
+        "baseTree": "1211bc9d180cf190bb7fb99ca62ceba44fa1b1c5"
+      },
+      "applicability": {
+        "state": "pending",
+        "candidateKind": "soundness",
+        "censusRefs": [
+          "soundness/closure-retention-frame-escape"
+        ],
+        "reason": "Member record row (BP-R271), open until the integration observes it.",
+        "reviewEvidence": null
+      },
+      "historicalObservations": []
     }
   ],
   "evidenceAnchors": [
@@ -106513,10 +107042,10 @@
   "baselineCommit": "687f1f3037a2a1b83632aedea38258c6294467be",
   "provisionalAccounting": {
     "meaning": "Post-performance census counters, recomputed by the ledger test on every run (the block keeps its schema name). Counts are source rows, canonical cases and open links; they are not executed diagnoses. Every row stays open unless adjudicated, and open links may later converge through reviewed canonical reconciliation.",
-    "sourceRows": 671,
-    "canonicalCases": 1420,
-    "applicableOpenSourceRows": 391,
-    "linkedOpenObligationIds": 391,
+    "sourceRows": 672,
+    "canonicalCases": 1439,
+    "applicableOpenSourceRows": 392,
+    "linkedOpenObligationIds": 392,
     "nonCensusSourceRows": 164,
     "candidateSourceRowsByKind": {
       "control": 31,
@@ -106525,11 +107054,11 @@
       "false-rejection": 145,
       "historical": 164,
       "internal-error": 95,
-      "soundness": 67,
+      "soundness": 68,
       "unclassified": 109
     },
     "partitionCounts": {
-      "programme-owned": 200,
+      "programme-owned": 201,
       "residual": 46,
       "shrinkage": 0,
       "unassigned": 425

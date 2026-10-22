@@ -706,6 +706,24 @@ module internal BorrowCalls =
     let internal resultBorrowSources call =
         resultBorrowTargets call |> List.map snd
 
+    /// The arguments a projection of a call's result borrows (BP-R265): those whose lent
+    /// result path the projection's field selection overlaps (`selection`, read from the
+    /// result root by MirFacts.projectionChain). A lent path that names no place of the
+    /// result type keeps its source (fail closed). The store-retention check
+    /// (BorrowForwarding.storesBorrowedResult) and a closure's stored origins
+    /// (BorrowRecovery.callbackNamedOrigins, BP-R271) share it.
+    let internal projectedResultBorrowSources
+        (typeDefinitions: Map<TypeId, MirTypeDefinition>)
+        resultType
+        (selection: PlaceProjection list)
+        call
+        =
+        resultBorrowTargets call
+        |> List.filter (fun (lent: BoundaryPlace, _) ->
+            appendProjections typeDefinitions resultType lent.Path []
+            |> Option.forall (fun path -> selectCarrierPath selection path |> Option.isSome))
+        |> List.map snd
+
     // BA2: only borrowed captures can stand for a temporary environment's storage.
     // A Take/copy capture owns its slot there; returning a view of that slot cannot
     // keep the environment alive. Capture-free environments have no local backing.

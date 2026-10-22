@@ -1959,17 +1959,12 @@ module internal BorrowForwarding =
 
         let selection = selection |> List.map FieldProjection
 
-        let lends (resultType: TypeId) (target: BoundaryPlace) =
-            appendProjections context.Origins.Boundary.Calls.Definitions resultType target.Path []
-            |> Option.forall (fun path -> selectCarrierPath selection path |> Option.isSome)
-
         // A backed result is a transfer or an allocation's backing: the recovery follows
         // the first, storesLocalAllocation checks the second.
         match resolvedCall context.Origins value with
         | Some((_, resultType, _, _, _) as call) ->
-            resultBorrowTargets call
-            |> List.filter (fun (lent, _) -> lends resultType lent)
-            |> List.exists (fun (_, argument) ->
+            projectedResultBorrowSources context.Origins.Boundary.Calls.Definitions resultType selection call
+            |> List.exists (fun argument ->
                 if canCarryBorrow context.Recovery Set.empty argument.Type then
                     unretained check visited target throughToken destination pointId argument
                 else
@@ -2698,12 +2693,14 @@ module internal BorrowForwarding =
             then
                 rejectUnretainedStore check target throughToken written point value destination
 
-    // A closure invoked here that stores a captured value into a Change capture naming a
-    // writable parameter's storage stores it there as this body would (G2c2): each such
-    // value is checked as a direct store (a view of local storage, a Change parameter's
-    // view or callable escape, SEM351), and an origin this body cannot name fails closed.
-    // forwardInvokedCaptures carries the loans; a view of a capture is
-    // BorrowIssue.issueCallbackStoredViews'.
+    // A closure invoked here that stores a captured value, or a compiler-known view of a
+    // capture, into a Change capture naming a writable parameter's storage stores it there
+    // as this body would (G2c2, BP-R271): each such value is checked as a direct store (a
+    // view of local storage, a Change parameter's view or callable escape, SEM351), however
+    // the closure put it there (a store, a retaining call, a write through a token derived
+    // from the capture), and an origin this body cannot name fails closed.
+    // forwardInvokedCaptures carries the loans; BorrowIssue.issueCallbackStoredViews issues
+    // a view's loans.
     let private rejectInvokedCaptureStores (check: RetentionCheck) pointId =
         let context = check.Context
         let recovery = context.Recovery
@@ -2722,9 +2719,9 @@ module internal BorrowForwarding =
 
             let outlives destination = (written destination).IsSome
 
-            for destination, stored in callbackStoredCaptures recovery graph outlives pointId None do
+            for destination, stored in callbackStoredValues recovery graph outlives pointId None do
                 match written destination, stored with
-                | Some target, Some(value, _, _) ->
+                | Some target, Some value ->
                     let written = writtenPlace context destination
 
                     rejectUnretainedStore
