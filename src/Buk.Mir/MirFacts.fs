@@ -2176,6 +2176,24 @@ module internal MirFacts =
         | MirAwait _
         | MirScratchAllocator _ -> None
 
+    // The value a projection chain reads part of (BP-R265), with the fields it selects from
+    // that root, root first: a field read selects its field; a view read or a Look pass
+    // reads its receiver whole. The chain ends at the first value that is none of them. A
+    // projection's borrowed sources are a subset of that root's. The one projection reading
+    // lentArgumentStorage and the store-retention check (BorrowForwarding.storesBorrowedResult)
+    // share.
+    let projectionChain (value: MirValue) =
+        let rec walk fields (value: MirValue) =
+            match value.Kind with
+            | MirField(receiver, field) -> walk (field :: fields) receiver
+            | MirUnary(MirViewRead, receiver)
+            | MirPass(_, Look, _, _, receiver) -> walk fields receiver
+            | _ -> value, fields
+
+        walk [] value
+
+    let projectionRoot (value: MirValue) = fst (projectionChain value)
+
     // The storage a lent Look argument names (BP-R253): the one owner every consumer of an
     // argument's place reads (call boundaries, relation inference, store retention, token
     // stores). A Look pass of an indexed element (`Items(arr[i].L)`, BP-R243) reads through
@@ -2196,17 +2214,15 @@ module internal MirFacts =
             | Some(MirView _) -> true
             | _ -> false
 
-        let rec lent (value: MirValue) =
+        let lent (value: MirValue) =
             match value.Kind with
-            | MirField(receiver, _)
-            | MirUnary(MirViewRead, receiver)
-            | MirPass(_, Look, _, _, receiver) -> lent receiver
             | MirLoadLocal local ->
                 sharedView value
                 && initializer local |> Option.exists (isElementAddress typeDefinitions blocks)
             | MirUnary _
             | MirBinary _
             | MirInvokeSuccess _ -> sharedView value && isElementAddress typeDefinitions blocks value
+            | MirField _
             | MirConstantParameter _
             | MirScalarConstantRecipe _
             | MirInt32Constant _
@@ -2240,7 +2256,7 @@ module internal MirFacts =
             | MirAwait _
             | MirScratchAllocator _ -> false
 
-        if lent value then
+        if lent (projectionRoot value) then
             elementStorage typeDefinitions blocks initializer value
         else
             None
