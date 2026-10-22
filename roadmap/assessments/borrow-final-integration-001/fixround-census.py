@@ -1,0 +1,240 @@
+"""BORROW-FINAL-INTEGRATION-001 fix round (FINAL-INT-10): census rows ruled by the coordinator.
+
+Run from the integration worktree root:
+
+    python roadmap/assessments/borrow-final-integration-001/fixround-census.py [--apply]
+
+- rev-final-s3 r2 N4: residual/joins-class-d-retention-into-token-referent gains its pinned valid forms (SEM351
+  today, joins-gate.md "Valid forms"); false-rejection/BB1/fallible-take-sound-false-rejections becomes a residual
+  of BORROW-CLOSEOUT-002 C6; the register's BP-R255 entry gets its row.
+- rev-final-s3 r2 N5: a residual row for the BKI253 extension (C10), its two executed TrustBoundaryTests cells
+  pinned as test-method cases and the two unexecuted kinds named.
+- BP-R261a/b: the C6 SEM164 and SEM120 rows become NEW residuals.
+Never sets `adjudicated` (the re-triage executor alone does, BP-R90). Idempotent; dry run without --apply.
+"""
+import argparse
+import hashlib
+import json
+import os
+import subprocess
+
+CENSUS = 'roadmap/assessments/borrow-baseline-001/census.json'
+RECORD = 'roadmap/assessments/borrow-final-integration-001/integration-record.md'
+CARRIED = 'carried-BORROW-CLOSEOUT-002'
+TB = 'tests/Buk.Tests/TrustBoundaryTests.fs'
+TB_METHOD = 'a re-signed capsule contract that drops a non-result fact fails closed while its twin runs'
+
+
+def sha(path):
+    with open(path, 'rb') as handle:
+        return hashlib.sha256(handle.read()).hexdigest()
+
+
+def git(*args):
+    return subprocess.run(['git', *args], capture_output=True, text=True, check=True).stdout.strip()
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--apply', action='store_true')
+    a = ap.parse_args()
+    census = json.load(open(CENSUS, encoding='utf-8'))
+    rows = {r['id']: r for r in census['rows']}
+    cases = {c['id']: c for c in census['cases']}
+    report = []
+    head = git('rev-parse', 'HEAD')
+    tree = git('rev-parse', 'HEAD^{tree}')
+
+    def carry(row_id, owner, reason, trigger, verdict='NEW'):
+        row = rows[row_id]
+        row['partition'] = 'residual'
+        row['owner'] = owner
+        old = row['mechanism'].get('reason') or ''
+        if reason not in old:
+            row['mechanism']['reason'] = (reason + ' Earlier reason: ' + old) if old else reason
+        row['mechanism']['verdict'] = verdict
+        row['mechanism']['trigger'] = trigger
+        row['mechanism']['stdImpact'] = row['mechanism'].get('stdImpact') or 'none'
+        row['openGaps'] = [CARRIED]
+        for twin in row['unsafeTwinRefs']:
+            twin['mechanism'] = owner
+        report.append('carried ' + row_id)
+
+    def new_row(row_id, kind, owner, refs, reason, trigger, description):
+        if row_id in rows:
+            return rows[row_id]
+        row = {
+            'id': row_id, 'sourceKey': row_id,
+            'sourceRecord': {'sourceKey': row_id, 'sourcePath': RECORD, 'historicalDescription': description,
+                             'historicalTree': None, 'historicalDiagnosticIds': []},
+            'censusKind': kind, 'rowKind': 'production', 'caseRefs': list(refs), 'historicalPins': [],
+            'contractArgument': None, 'unsafeTwinRefs': [], 'partition': 'residual', 'owner': owner,
+            'mechanism': {'verdict': 'NEW', 'reason': reason, 'trigger': trigger, 'stdImpact': 'none'},
+            'status': 'open', 'openGaps': [CARRIED], 'observations': [], 'shrinkage': None,
+            'sourceInspection': {'tree': None, 'kind': 'source-inspection', 'actualExecution': None,
+                                 'baseCommit': head, 'sourceChanges': True, 'baseTree': tree},
+            'applicability': {'state': 'pending', 'candidateKind': kind, 'censusRefs': [row_id],
+                              'reason': 'Carried residual added by the BORROW-FINAL-INTEGRATION-001 fix round.',
+                              'reviewEvidence': None},
+            'historicalObservations': []}
+        census['rows'].append(row)
+        rows[row_id] = row
+        report.append('added ' + row_id)
+        return row
+
+    # N4 (a): class D valid forms (SEM351 today; joins-gate.md "Valid forms, SEM351 today").
+    joins = rows['residual/joins-class-d-retention-into-token-referent']
+    for ref in ['tests/corpus/fail/memory-safety/scratch-claim-container-token-aggregate-nested-token-outer.buk',
+                'tests/corpus/fail/memory-safety/scratch-claim-container-token-nested-token-referent-outer.buk',
+                'tests/corpus/fail/memory-safety/scratch-claim-container-token-nested-token-other-input-outer.buk']:
+        assert ref in cases, ref
+        if ref not in joins['caseRefs']:
+            joins['caseRefs'].append(ref)
+            report.append('joins ref ' + ref)
+
+    # N4 (b): BB1 general owner-location analysis, NEW, carried to C6.
+    carry('false-rejection/BB1/fallible-take-sound-false-rejections',
+          'BORROW-CLOSEOUT-002 C6 (PARTIAL-MOVE-RECLAIM-001, BB1 general disposition tracking)',
+          'Carried to BORROW-CLOSEOUT-002 C6 (rev-final-s3 r2 N4): the ten sound shapes need the general '
+          'owner-location analysis (TakeConsumption summary, projected, HIR049/MIR057 refusing a forged Consumed), a '
+          'NEW mechanism; they stay SEM174 (fail-closed). Record: ' + RECORD + '.',
+          'BORROW-FINAL-INTEGRATION-001 fix round (rev-final-s3 r2 N4, BP-R242)')
+
+    # N4 (c) (diagnostic/bp-r245-collect-view-items-write-published-unlocated) is not carried: FINAL-FIX-4 ace009db4
+    # restores the in-process consumer's locations (DIAG BP-R100 rewrite of BorrowMatrixArtifact.fs), so the
+    # re-triage executor closes it on an anchored observation.
+
+    # N4 (d): the register's BP-R255 entry.
+    r255 = ['tests/corpus/fail/borrow-closeout/replace-span-payload-' + n + '.buk'
+            for n in ('explicit-contract', 'put-before', 'stored-before', 'token-write-before')]
+    for ref in r255:
+        assert ref in cases, ref
+    new_row('diagnostic/bp-r255-replace-span-payload-escape-wording', 'diagnostic-stage',
+            'BORROW-CLOSEOUT-002 C9 (BORROW-DIAG-REPORT-SPANS-001)', r255,
+            'BP-R255: four replace-span-payload pins report SEM351 "escapes through this return" where the '
+            'stated-contract SEM358 named the missing fact. The verdicts are right; diagnostic quality only, carried '
+            'under BP-R221 to BORROW-CLOSEOUT-002 C9. Record: ' + RECORD + '.',
+            'BORROW-FINAL-INTEGRATION-001 fix round (rev-final-s3 r2 N4, BP-R255)',
+            'Diagnostic register entry BP-R255 (borrow-qualify-001 README).')
+
+    # N5: the BKI253 extension (C10): two executed cells, two unexecuted kinds.
+    refs = []
+    for kind in ('retention', 'failure'):
+        cid = 'test/' + TB + '#' + TB_METHOD + '/kind=' + kind
+        if cid not in cases:
+            case = {'id': cid, 'kind': 'test-method', 'path': TB, 'variant': TB_METHOD + ' (kind=' + kind + ')',
+                    'inputSha256': sha(TB), 'sourceSha256': sha(TB), 'header': None,
+                    'reproductionCommand': 'pwsh ./tools/buk.ps1 test -Filter "FullyQualifiedName~'
+                                           'CapsuleContractTrustTests.a re-signed capsule contract that drops"',
+                    'route': 'native', 'execution': None}
+            census['cases'].append(case)
+            cases[cid] = case
+            report.append('case ' + cid)
+        refs.append(cid)
+    new_row('residual/bki253-extension-non-result-facts', 'diagnostic-stage',
+            'BORROW-CLOSEOUT-002 C10 (BKI253 extension, BP-R244)', refs,
+            'FN7, BP-R244: BKI253 cross-checks a capsule contract against its body for result facts only. A '
+            're-signed contract that drops a retention atom or an FR1 failure fact still fails closed, as the '
+            "consumer's own diagnostic (retention SEM351, failure SEM358; violations SEM351 and SEM202), executed by "
+            'TrustBoundaryTests "' + TB_METHOD + '" (both cells pinned here). Not executed: a forged Disjoint on a '
+            'capsule (authenticateReturn forgedDisjoint, MIR061 by code reading) and a deferred-template contract '
+            '(BORROW-CLOSEOUT-002 C2). Extending BKI253 so each is refused as the producer\'s diagnostic is NEW '
+            '(owner decision 9). Record: ' + RECORD + '.',
+            'BORROW-FINAL-INTEGRATION-001 fix round (rev-final-s3 r2 N5)',
+            'T5.6 named limit FN7 and BORROW-CLOSEOUT-002 C10.')
+
+    # BP-R261a/b: one new classification rule for a generic policy-discharged List[T] (C6 design item).
+    rule = ('BP-R261{0}: NEW. BF-G3 ruling A reads a generic List[T] with T in MustDrop scope as policy-discharged '
+            '(not MustDrop), so `use` (SEM164) and the MustDrop visible-take rule (SEM120) do not apply to it by the '
+            "contract's own reading; admitting or aligning them needs one new classification rule (BORROW-CLOSEOUT-002 "
+            'C6 design item). ')
+    carry('false-rejection/generic-use-policy-discharged-list-SEM164',
+          'BORROW-CLOSEOUT-002 C6 (generic policy-discharged List classification, BP-R261a)',
+          rule.format('a') + 'Since BP-R257g such a Take parameter is discharged only by transfer, and SEM170\'s '
+          'suspension advice suggests the refused `use` (rev-final-s2 r2 N3). Record: ' + RECORD + '.',
+          'BP-R261a (BORROW-FINAL-INTEGRATION-001 fix round)')
+    carry('diagnostic/generic-return-take-list-without-visible-take-SEM120',
+          'BORROW-CLOSEOUT-002 C6 (generic policy-discharged List classification, BP-R261b)',
+          rule.format('b') + 'The transfer is sound: `return a;` runs 42 natively and in an oracle build; the '
+          'concrete @must_drop twin is SEM170 + SEM120 and a concrete List[i32] needs no visible take (FINAL-INT-10 '
+          'probe, both modes). Record: ' + RECORD + '.',
+          'BP-R261b (BORROW-FINAL-INTEGRATION-001 fix round)')
+
+
+    # Coordinator order (FINAL-FIX-5): an accepted-unsound generic interface retention of an open-typed input, and
+    # its MIR062 sibling on a valid program. Never carried (soundness and BP-R257 (b) rows).
+    tw = ['tests/corpus/fail/memory-safety/generic-interface-retention-open-input-escape.buk',
+          'tests/corpus/run/memory-safety/generic-interface-retention-open-input-storage-valid.buk',
+          'roadmap/assessments/borrow-final-integration-001/probes/tw-a-opaque-views-sv.buk']
+    wanted = [path for path in tw if path not in cases]
+    if wanted:
+        os.makedirs('.buk/census', exist_ok=True)
+        with open('.buk/census/fixround-paths.json', 'w', encoding='utf-8') as handle:
+            json.dump(wanted, handle)
+        subprocess.run(['pwsh', '-NoProfile', '-Command',
+                        f'pwsh ./tools/borrow-matrix.ps1 census -Path {wanted[0]} -CensusPaths '
+                        '.buk/census/fixround-paths.json -Output .buk/census/fixround-projection.json'],
+                       check=True, capture_output=True)
+        with open('.buk/census/fixround-projection.json', encoding='utf-8-sig') as handle:
+            projected = {case['id']: case for case in json.load(handle)['cases']}
+        for path in wanted:
+            entry = projected[path]
+            assert not entry['header']['problems'], (path, entry['header']['problems'])
+            command = ('pwsh ./tools/buk.ps1 test -Filter "Category=Corpus&DisplayName~' + path.split('/', 2)[2][:50]
+                       + '"') if path.startswith('tests/corpus/') else (
+                'pwsh ./tools/borrow-matrix.ps1 snapshot -Path ' + path + ' -Output .buk/borrow-baseline-001/replay')
+            census['cases'].append({'id': path, 'kind': 'file', 'path': path, 'variant': 'retained',
+                                    'inputSha256': entry['inputSha256'], 'sourceSha256': entry['sourceSha256'],
+                                    'header': entry['header'], 'reproductionCommand': command, 'route': 'source',
+                                    'execution': None})
+            cases[path] = census['cases'][-1]
+            report.append('case ' + path)
+    owner = 'BORROW-FINAL-FIX-005 (BP-R236 open-typed provenance gate)'
+    row = new_row('soundness/generic-interface-retention-open-input-escape', 'soundness', owner, [tw[0]],
+                  "A generic Build[T: Lend] writes value into out through the interface slot's stated "
+                  'backed_by(out, self) and returns out; from a scratch region the list holds a Shared claim of temp: '
+                  "native 42, oracle 125 violation, both modes, main 6560eba58 and f25c87075 alike; BP-R236 part 1's "
+                  "gate tests the result type for an open type, but an open-typed input's backing reaches the "
+                  'non-open result through a retention. Pin expects SEM329 once fixed (red until then). Never '
+                  'carried. Record: ' + RECORD + '.',
+                  'BORROW-FINAL-INTEGRATION-001 fix round (FINAL-FIX-5)',
+                  'Coordinator order: FINAL-FIX probe tw-b-shared-claims.')
+    row['partition'] = 'programme-owned'
+    row['mechanism']['verdict'] = 'REPAIR'
+    row['openGaps'] = ['accepted-unsound']
+    if not row['unsafeTwinRefs']:
+        row['unsafeTwinRefs'] = []
+    if tw[1] not in row['caseRefs']:
+        row['caseRefs'].append(tw[1])
+    row = new_row('internal-error/generic-opaque-views-retention-MIR062', 'internal-error', owner, [tw[2]],
+                  'MIR062 "invalid inferred relation summary" on a valid program (an opaque List[StringView] of views '
+                  'retained through a generic body), the internal-error sibling of '
+                  'soundness/generic-interface-retention-open-input-escape: BP-R257 (b), fixed before the landing. '
+                  'Probe (never a corpus pin, BP-R129): ' + tw[2] + '. Record: ' + RECORD + '.',
+                  'BORROW-FINAL-INTEGRATION-001 fix round (FINAL-FIX-5, BP-R257 (b))',
+                  'Coordinator order: FINAL-FIX probe tw-a-opaque-views-sv.')
+    row['partition'] = 'programme-owned'
+    row['mechanism']['verdict'] = 'REPAIR'
+    row['openGaps'] = ['repair-owner-FINAL-FIX-5']
+    row['sourceRecord']['historicalDiagnosticIds'] = ['MIR062']
+
+    acc = census['provisionalAccounting']
+    acc['sourceRows'] = len(census['rows'])
+    acc['canonicalCases'] = len(census['cases'])
+    open_rows = [r for r in census['rows'] if r['applicability']['state'] != 'non-census' and r['status'] == 'open']
+    acc['applicableOpenSourceRows'] = len(open_rows)
+    acc['linkedOpenObligationIds'] = len({x for r in open_rows for x in r['applicability']['censusRefs']})
+    kinds = {}
+    for r in census['rows']:
+        kinds[r['censusKind']] = kinds.get(r['censusKind'], 0) + 1
+    acc['candidateSourceRowsByKind'] = {k: kinds.get(k, 0) for k in acc['candidateSourceRowsByKind']}
+    for p in acc['partitionCounts']:
+        acc['partitionCounts'][p] = sum(1 for r in census['rows'] if r['partition'] == p)
+    print('\n'.join(report) or 'no change')
+    if a.apply:
+        with open(CENSUS, 'w', encoding='utf-8', newline='\n') as handle:
+            json.dump(census, handle, indent=2, ensure_ascii=False)
+            handle.write('\n')
+
+
+main()
