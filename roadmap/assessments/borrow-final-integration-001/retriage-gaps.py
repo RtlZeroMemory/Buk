@@ -18,46 +18,32 @@ import subprocess
 CENSUS = 'roadmap/assessments/borrow-baseline-001/census.json'
 REVIEWS = '.buk/orchestration/borrow-programme/'
 C = 'tests/corpus/'
-CALLABLE = [C + 'fail/callable-execution/' + n + '.buk' for n in (
-    'direct-closure-suspending-slot', 'direct-function-suspending-slot', 'suspending-closure-block-body',
-    'suspending-closure-direct-slot', 'suspending-closure-erased-receiver', 'suspending-thread-scope-body')]
-PANIC = [C + 'fail/generics/generic-panic-edge-' + n + '.buk' for n in (
-    'overwrite-field', 'overwrite-mutview', 'overwrite-place', 'overwrite-span', 'permitted-panic', 'unbounded-drop',
-    'unbounded-pass')] + [C + 'run/generics/generic-panic-edge-permitted-transfer.buk']
 JOIN_C = C + 'run/control/fallible-take-join-c-discard-without-failure-edge.buk'
 JOIN_D = C + 'run/control/fallible-take-join-d-commit-in-expression.buk'
+IP = 'roadmap/assessments/borrow-baseline-001/internal-probes/'
+BP = 'roadmap/assessments/borrow-backlog-2026-09-probes/'
 
-# row id -> (added refs, {gap: closing citation})
+# row id -> (added refs, {gap: closing citation}). A `variant:<id>` gap closes only by giving that required variant
+# its executed case references (the ledger keeps the gap of a variant with none); a `missing-pin:` gap of an absent
+# historical pin never closes here. Added refs stay inside the census-pinned corpus areas of the ledger affinity.
+VARIANTS = {
+    'internal/FALLIBLE-TAKE-RECLAIM-001': {'join-c-no-failure-path': [JOIN_C], 'join-d-expression-commit': [JOIN_D]},
+    'internal/FORWARDED-LENDING-DEFAULT-ICE-001': {
+        'q1-default-Again': [IP + 'forwarded-q1.buk'], 'q1d-direct-Get': [IP + 'forwarded-q1d.buk'],
+        'live-after-write-unsafe': [IP + 'forwarded-live-after-write.buk']},
+    'internal/GENERIC-PANIC-EDGE-001': {'gp01': [BP + 'gp01-pass-mustdrop-panic.buk'],
+                                         'gp02': [BP + 'gp02-drop-unbounded-mustdrop.buk']},
+    'internal/list-span-box-token-call-MIR061': {
+        'executed-regression': ['tests/corpus/fail/borrow-core/bp-r232-var-holder-box-get-is.buk']},
+    'internal/opaque-call-result-field-return-MIR056': {
+        'located-diagnostic': ['tests/corpus/fail/borrow-core/opaque-call-result-field-return.buk']},
+}
 PLAN = {
-    'fallible-join/d/r6': ([JOIN_D], {
-        'missing-pin:.buk/product-workers/final-s1-r4/variants/r6.buk':
-            'r6 is pinned by ' + JOIN_D + ' (its flipped pin, ownership.md)'}),
     'internal/DIAG-003/item13': ([], {
         'TOTAL-MIR TM-35 owns the SplitAtMut cursor variant':
             'the SplitAtMut cursor MIR061 is a different defect with its own row '
             'internal/splitatmut-list-cursor-forwarded-weaken (BP-R104); it is no evidence gap of this row'}),
-    'internal/FALLIBLE-TAKE-RECLAIM-001': ([JOIN_C, JOIN_D], {
-        'variant:join-c-no-failure-path': 'executed by ' + JOIN_C,
-        'variant:join-d-expression-commit': 'executed by ' + JOIN_D}),
-    'internal/FORWARDED-LENDING-DEFAULT-ICE-001': ([], {
-        'variant:q1-default-Again': 'executed by its own reference forwarded-q1.buk',
-        'variant:q1d-direct-Get': 'executed by its own reference forwarded-q1d.buk',
-        'variant:live-after-write-unsafe': 'executed by its own reference forwarded-live-after-write.buk'}),
-    'internal/GENERIC-PANIC-EDGE-001': (PANIC, {
-        'variant:gp01': 'executed by its own reference gp01-pass-mustdrop-panic.buk',
-        'variant:gp02': 'executed by its own reference gp02-drop-unbounded-mustdrop.buk',
-        'variant:Set-span-place-write-disposition':
-            'executed by the generic-panic-edge-overwrite-{field,mutview,place,span} corpus pins'}),
-    'internal/RAW-RECONSTRUCTION-DIAG-001': ([], {
-        'variant:initialization':
-            'unreachable from source by the stated argument (the HIR verifier asserts all four proof classes or '
-            'none, derived facts are initialized): roadmap/assessments/borrow-witness-001/members/diag.md'}),
-    'internal/list-span-box-token-call-MIR061': ([], {
-        'variant:executed-regression': 'executed by its own reference bp-r232-var-holder-box-get-is.buk (BP-R232)'}),
-    'internal/closure-await-nonsuspends-HIR079': (CALLABLE, {
-        'variant:located-diagnostic': 'the corpus fail/callable-execution pins are the located SEM229 (TV-14)'}),
-    'internal/opaque-call-result-field-return-MIR056': ([], {
-        'variant:located-diagnostic': 'its own reference opaque-call-result-field-return.buk is the located SEM410'}),
+    'internal/FALLIBLE-TAKE-RECLAIM-001': ([JOIN_C, JOIN_D], {}),
     'integration-observation/BP-R28/move-replace-slot-MIR032': ([], {
         'contract-repair-review-pending':
             'cleared by rev-residuals r3/r4 (' + REVIEWS + 'sprint4-precision/reviews/rev-residuals-r4.md, clear)'}),
@@ -116,6 +102,21 @@ def main():
                                     'route': 'source', 'execution': None})
             cases[path] = census['cases'][-1]
             report.append('case ' + path)
+    for row_id, variants in VARIANTS.items():
+        row = rows[row_id]
+        by_id = {v['id']: v for v in row.get('requiredVariants') or []}
+        for vid, refs in variants.items():
+            v = by_id[vid]
+            for ref in refs:
+                assert ref in cases, ref
+                if ref not in v['caseRefs']:
+                    v['caseRefs'].append(ref)
+                    v['reason'] = 'Executed by its case references in the final re-triage (FINAL-INT-12).'
+                    report.append('variant ' + row_id + '/' + vid + ' ' + ref)
+            gap = 'variant:' + vid
+            if gap in row['openGaps']:
+                row['openGaps'] = [g for g in row['openGaps'] if g != gap] or ['current-execution']
+                report.append('closed ' + row_id + ' ' + gap)
     for row_id, (refs, gaps) in PLAN.items():
         row = rows[row_id]
         for ref in refs:

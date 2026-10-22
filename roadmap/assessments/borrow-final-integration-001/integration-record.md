@@ -148,7 +148,7 @@ selection rerun, and the interaction check runs every member's corpus and matrix
 | g1 is not pinned until REPAIRS R4 lands | BP-R137 | verify at the REPAIRS merge; pin only with R4 |
 | IO-1/2 per-value origins of inline calls | diag-w3 (REPAIR carry) | taken only if cheap after Sprint 2 lands; otherwise stays carried, census row open |
 | Census: keep every member's rows; one integrated re-pin with a recorded script; ledger tests | BP-R77 | after all merges |
-| Numeric policy: integrated mirWork against main plus every ruled member delta | BP-R109 and member rulings | before the pre-check |
+| Numeric policy: integrated mirWork against main plus every ruled member delta | BP-R109 and member rulings; BP-R270 | the numeric-policy ceilings are checked at S3 (validate's numeric-policy step on the final tree); the integrated mirWork against main with its per-merge attribution is carried to BORROW-CLOSEOUT-002 C10 (BP-R270) |
 | Borrow-matrix store snapshot against origin/main; every verdict move documented by a member | BP-R38 | interaction check, heavy, under `BUK_VERIFY=shadow-assert` (BP-R142) |
 | T5.5 qualifying fuzz soak; T5.6 gate record and dated assessment | BORROW-QUALIFY-001, BP-R116 | on the final integrated tree, after the pre-check |
 | Sprint 5 record names the heap-only oracle limit and RUNTIME-ORACLE-STACK-001 | BP-R121 | T5.6 |
@@ -1221,8 +1221,8 @@ PRECHECK GO on the frozen candidate `f25c87075` (tree `f7aa49e7`). Rebuilt and g
   - `classify-parity.py` gains the tags `spawn-capacity-shared` and `dense-work-fix5` and a `--prev` check (a row moved
     since the first re-capture needs one of them). It exits 0 with 0 unattributed tags
     ([classification-postmerge.json](bp-r150/classification-postmerge.json), `8e8bdb37e`). `apply-recapture.py
-    --round2 --apply` rewrote exactly those 19 rows in 5 fixtures (t1-6 1, t3-2 3, t3-7 1, t3-fp1 4, t4-5 5); every
-    other moved row already held its captured value. After a rebuild and grants, the parity classes, PerfParity,
+    --round2 --apply` rewrote exactly those 14 rows in 5 fixtures (t1-6 1, t3-2 3, t3-7 1, t3-fp1 4, t4-5 5; log
+    [apply-recapture-round2.log](bp-r150/apply-recapture-round2.log)); every other moved row already held its captured value. After a rebuild and grants, the parity classes, PerfParity,
     AsyncExecution, the ledger and the `generic-interface-retention` corpus pass 619/619 in both modes (Production
     `.buk/test-results/f28df10b2cbc4bbdbe2c994b924573a1/`, shadow-assert `7673a28da57e440d9c20ae8d48dcf019/`);
     `format -Check` passes.
@@ -1243,6 +1243,32 @@ PRECHECK GO on the frozen candidate `f25c87075` (tree `f7aa49e7`). Rebuilt and g
     alike);
   - `residual/trusted-stub-trap-body-plain-reading` (C2, BP-R269) and the Std-rewrite note
     `residual/std-runtime-scope-spawn-contract-revisit` (pre-existing; probes `fi12-spawn-s1..s4` accepted and sound).
+- **Item 7, final re-triage (BP-R168, BP-R257(d)) on the final commit `7b55b3377`.** Inputs by script before the
+  run: `retriage-gaps.py` adds the existing pins that execute variants named in the rows' own records and closes
+  gaps whose evidence is a cited review (fr04: rev-residuals r6/r7; BP-R28 MIR032: rev-residuals r3/r4;
+  never-returning MIR062: rev-fix-36 r2), a merged repair (FINAL-FIX-5, CLOSEOUT-TRUST BP-R183, FINAL-FIX-6/8) or a
+  stated argument (RAW-RECONSTRUCTION initialization); `postmerge-census.py` adds the gi02 row
+  `internal-error/gi02-match-move-out-of-look-MIR032` (unassigned, lane L2, stub MATCH-BORROWED-MOVE-OUT-001). One
+  snapshot of every non-test-method census case path (1388, shadow-assert, oracle builds; 750 rejected, 623
+  accepted, 13 internal, 2 tool-error), then [retriage-analyze.py](retriage-analyze.py) and the executor
+  [retriage-census.py](retriage-census.py) `--apply`: anchor `final-int-retriage-7b55b3377`, evidence
+  `evidence/retriage-7b55b3377/` (snapshot and report). The analyzer now counts a soundness row's executed unsafe
+  twins as its rejected programs (rows whose references are valid controls); the executor marks a row whose
+  defect reproduces `retriage-7b55b3377-still-reproduces` and an executed row it cannot judge fixed `…-executed-not-judged-fixed`.
+  - 148 rows adjudicated, among them both former accepted-unsound rows (generic-interface-retention-open-input-escape,
+    field-of-call-result-retention-escape), fr04, the two FINAL-FIX-5 MIR062 rows and the BKI201 duplicate.
+    `false-rejection/never-returning-mixed-change-look-ceiling-SEM351` (fixed by FINAL-FIX-3 and FINAL-FIX-7) stays
+    open only for its test-method reference and its false-rejection structure (safety argument, unsafe twins).
+  - Every internal outcome is one of the 11 MIR056 probes or the 2 gi02 cases; the 2 tool errors are the ICE-1/ICE-2
+    probes, whose headers carry unknown directives (`pin`, `metadata`), as at `f25c87075`. The BLOCKER-candidate list
+    equals the `f25c87075` dry run's.
+  - **BP-R257(d) listing** (95 internal-error rows): programme-owned 36 closed, 0 still reproduce, 13 open with no
+    internal error for evidence gaps (one T5.6 line each); residual 1 open with no internal error; unassigned 34
+    closed, 2 still reproduce (BP-R257 (c): opaque-mutview-take-store MIR056, gi02 MIR032), 9 open with no internal
+    error or not executed (ICE-1/ICE-2 among them).
+  - Gate rows 1-3, the C4b and derived-write register cells and the FN7 figure are filled in
+    [BORROW-QUALIFY-001](../borrow-qualify-001/README.md); BORROW-CLOSEOUT-002 "Census list at landing" lists the 44
+    carried residual rows.
 
 ### Pre-freeze records (FINAL-INT-7)
 

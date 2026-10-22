@@ -34,6 +34,7 @@ EXEC_GAPS = {'current-execution', 'current-execution-in-ledger', 'integration-ex
 # The anchor is the commit the snapshot's compiler was built from (FINAL-INT-12 reads it from the snapshot instead
 # of a constant, so the f25c87075 dry run and the final run share one script).
 STILL_GAP = None
+UNJUDGED_GAP = None
 ANCHOR_ID = None
 COMMIT = None
 TREE = None
@@ -59,13 +60,14 @@ def main():
     census = json.load(open(CENSUS, encoding='utf-8'))
     table = {t['id']: t for t in json.load(open(a.table, encoding='utf-8'))}
     snap = json.load(open(a.snapshot, encoding='utf-8-sig'))
-    global STILL_GAP, ANCHOR_ID, COMMIT, TREE
+    global STILL_GAP, UNJUDGED_GAP, ANCHOR_ID, COMMIT, TREE
     COMMIT = snap['compiler']['commit']
     assert snap['compiler']['sourceChanges'] is False, snap['compiler']
     TREE = subprocess.run(['git', 'rev-parse', COMMIT + '^{tree}'], capture_output=True, text=True,
                           check=True).stdout.strip()
     ANCHOR_ID = 'final-int-retriage-' + COMMIT[:9]
     STILL_GAP = 'retriage-' + COMMIT[:9] + '-still-reproduces'
+    UNJUDGED_GAP = 'retriage-' + COMMIT[:9] + '-executed-not-judged-fixed'
     evidence = a.evidence_dir.rstrip('/') + '/snapshot.json'
     if a.apply:
         os.makedirs(a.evidence_dir, exist_ok=True)
@@ -116,7 +118,7 @@ def main():
             assert f['inputMatch'], (row['id'], f['case'])
             assert f['outcome'] != 'internal' or f['ids'], ('internal without id', row['id'], f['case'])
         unexecuted = [f for f in t['refs'] if f['class'] in ('test-method', 'not-executed')]
-        other = [g for g in row['openGaps'] if g not in EXEC_GAPS and g != STILL_GAP]
+        other = [g for g in row['openGaps'] if g not in EXEC_GAPS and g not in (STILL_GAP, UNJUDGED_GAP)]
         fixed = t['verdict'] in ('FIXED', 'HOLDS')
         structural = []
         if row['censusKind'] == 'false-rejection' and row['partition'] != 'shrinkage':
@@ -147,7 +149,16 @@ def main():
             report['adjudicated'].append(row['id'])
         else:
             row['observations'] = [o for o in row['observations'] if o['anchorId'] != ANCHOR_ID] + obs
-            row['openGaps'] = list(dict.fromkeys(keep + structural + ([] if fixed else [STILL_GAP])))
+            # A defect that the execution shows reproducing gets STILL_GAP; an executed row whose cases can not be
+            # judged fixed (no verdict header, a different located diagnostic) gets the weaker UNJUDGED_GAP.
+            v = t['verdict']
+            # An accepted program against a rejecting header reproduces the defect of a soundness or diagnostic row;
+            # for a historical or unclassified row it is a stale expectation header, judged only.
+            reproduces = (('wrong-code' in v.lower() and row['censusKind'] in ('soundness', 'diagnostic-stage'))
+                          or v.startswith(('INTERNAL-ON', 'STILL-', 'ACCEPTED-NO', 'TWIN-'))
+                          or (row['censusKind'] == 'false-rejection' and 'false-rejection' in v))
+            label = [] if fixed else [STILL_GAP if reproduces else UNJUDGED_GAP]
+            row['openGaps'] = list(dict.fromkeys(keep + structural + label))
             assert row['openGaps'], row['id']
             report['open-still' if not fixed else 'open-gaps'].append(row['id'])
 
