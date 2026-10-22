@@ -1,0 +1,29 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: accept 42
+// Census probe internal-error/generic-opaque-views-retention-MIR062 (BP-R257 (b), FINAL-FIX-5; sibling of
+// soundness/generic-interface-retention-open-input-escape): a valid program fails closed with MIR062.
+// Not a corpus pin: an internal error is never pinned (BP-R129).
+module Main;
+import Std.Memory.Text.{String};
+opaque Views: List[StringView]
+{
+    func Create(in storage: Allocator): Views fails AllocError { return Views { Value: try List[StringView].Create(1) }; }
+    func Push(change self, text: StringView) { self.Value.AddReserved(text); }
+    func First(self): usize { let first = self.Value.AsSpan()[0]; return first.ByteLength(); }
+}
+interface Lend { func Into(self, change out: Views) [backed_by(out, self)]; }
+struct Holder { Text: StringView; }
+conform Holder to Lend { func Into(self, change out: Views) [backed_by(out, self)] { out.Push(self.Text); } }
+func Build[T](value: T, in storage: Allocator): Views fails AllocError requires T: Lend
+{
+    var out = try Views.Create();
+    value.Into(change out);
+    return out;
+}
+func Run(in storage: Allocator): i32 fails AllocError
+{
+    let s = try String.ToOwned("abcdefghijklmnopqrstuvwxyzabcdefghijklmnop");
+    let keep = try Build(Holder { Text: s.AsView() });
+    return i32.Truncate(keep.First());
+}
+export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }

@@ -4,8 +4,8 @@ Run from the worktree root:
 
     python roadmap/assessments/borrow-final-integration-001/bp-r265-census.py f25c87075
 
-Adds the soundness row soundness/call-result-projection-retention-escape (sibling of
-soundness/nested-call-argument-retention-escape): a field (or deeper projection) of a borrowing call result stored
+Extends the soundness row soundness/field-of-call-result-retention-escape (added red by FINAL-INT-11 with its i01 pin;
+sibling of soundness/nested-call-argument-retention-escape): a field (or deeper projection) of a borrowing call result stored
 straight into a Change input escaped the callee's frame. Its corpus pins, run twins and the source-free pair become
 census cases through the borrow-matrix census projection (never by hand); the provisional accounting is recomputed as
 the integration census scripts do. The row stays open for the integration's executed observation. Idempotent.
@@ -17,11 +17,11 @@ import sys
 
 CENSUS = 'roadmap/assessments/borrow-baseline-001/census.json'
 base = sys.argv[1]
-ROW = 'soundness/call-result-projection-retention-escape'
+ROW = 'soundness/field-of-call-result-retention-escape'
 FAIL = 'tests/corpus/fail/borrow-core/'
 RUN = 'tests/corpus/run/borrow-core/'
 REFS = [
-    FAIL + 'bp-r265-field-of-call-arg-escape.buk',
+    'tests/corpus/fail/memory-safety/field-of-call-result-retention-escape.buk',
     FAIL + 'bp-r265-field-field-of-call-arg-escape.buk',
     FAIL + 'bp-r265-field-of-call-store-escape.buk',
     FAIL + 'bp-r265-single-field-of-call-arg-escape.buk',
@@ -30,6 +30,8 @@ REFS = [
     RUN + 'bp-r265-field-of-call-store-caller-span-valid.buk',
     RUN + 'bp-r265-mixed-field-of-call-caller-valid.buk',
     RUN + 'bp-r265-plain-field-of-call-store-valid.buk',
+    RUN + 'bp-r265a-plain-field-of-call-arg-valid.buk',
+    RUN + 'bp-r265a-plain-field-of-call-caller-span-valid.buk',
     'tests/borrow-matrix/bp-r265/sf-field-of-call',
     'tests/borrow-matrix/bp-r265/sf-field-of-call-valid',
 ]
@@ -50,7 +52,10 @@ REASON = (
     "Repair: the stored value is read through the one projection chain (MirFacts.projectionChain, also read by "
     "lentArgumentStorage) to its call, and the lending result paths the field selection overlaps are checked "
     "(BorrowCalls.resultBorrowTargets; a path that names no place of the result type is kept, fail closed); a "
-    "projection that can hold no view keeps no borrow (BP-R254).")
+    "projection that can hold no view keeps no borrow (BP-R254). BP-R265a (same area, false rejection on main): "
+    "exactMaterialization's scalarProjectionOf reads a Take or Look pass of a scalar projection as that projection, so "
+    "`l.AddReserved(Pk(a.AsSpan()).Y)` into List[i32] (and its caller-span form) is an exact consumption (run pins "
+    "bp-r265a-*). Record: roadmap/assessments/borrow-final-integration-001/final-fix-006.md.")
 
 
 def git(*args):
@@ -61,25 +66,22 @@ with open(CENSUS, encoding='utf-8') as handle:
     census = json.load(handle)
 report = []
 
-if ROW not in {row['id'] for row in census['rows']}:
-    census['rows'].append({
-        'id': ROW, 'sourceKey': ROW,
-        'sourceRecord': {'sourceKey': ROW,
-                         'sourcePath': 'roadmap/assessments/borrow-final-integration-001/final-fix-006.md',
-                         'historicalDescription': HISTORY, 'historicalTree': None, 'historicalDiagnosticIds': []},
-        'censusKind': 'soundness', 'rowKind': 'production', 'caseRefs': REFS, 'historicalPins': [],
-        'contractArgument': {'path': 'language/borrowing.md', 'section': 'Boundary relations', 'text': CONTRACT},
-        'unsafeTwinRefs': [], 'partition': 'programme-owned', 'owner': 'BORROW-FINAL-FIX-006 (EXITS area)',
-        'mechanism': {'verdict': 'REPAIR', 'reason': REASON, 'trigger': 'BORROW-FINAL-FIX-006 (BP-R265)',
-                      'stdImpact': 'none'},
-        'status': 'open', 'openGaps': ['integration-executed-observation'], 'observations': [], 'shrinkage': None,
-        'sourceInspection': {'tree': None, 'kind': 'source-inspection', 'actualExecution': None, 'baseCommit': base,
-                             'sourceChanges': True, 'baseTree': git('rev-parse', base + '^{tree}').strip()},
-        'applicability': {'state': 'pending', 'candidateKind': 'soundness', 'censusRefs': [ROW],
-                          'reason': 'Member record row (BP-R265), open until the integration observes it.',
-                          'reviewEvidence': None},
-        'historicalObservations': []})
-    report.append('added row ' + ROW)
+rows = {row['id']: row for row in census['rows']}
+if ROW not in rows:
+    raise SystemExit('FINAL-INT-11 row missing: ' + ROW)
+row = rows[ROW]
+refs = row['caseRefs'] + [ref for ref in REFS if ref not in row['caseRefs']]
+if (row['caseRefs'], row['mechanism']['reason']) != (refs, REASON):
+    row['caseRefs'] = refs
+    row['sourceRecord']['sourcePath'] = 'roadmap/assessments/borrow-final-integration-001/final-fix-006.md'
+    row['sourceRecord']['historicalDescription'] = HISTORY
+    row['contractArgument'] = {'path': 'language/borrowing.md', 'section': 'Boundary relations', 'text': CONTRACT}
+    row['mechanism']['reason'] = REASON
+    row['mechanism']['trigger'] = 'BORROW-FINAL-FIX-006 (BP-R265, BP-R265a)'
+    # Repaired: the accepted-unsound gap closes; the row stays open for the integration's executed observation.
+    row['openGaps'] = ['integration-executed-observation']
+    row['applicability']['reason'] = 'Repaired by BORROW-FINAL-FIX-006 (BP-R265), open until the integration observes it.'
+    report.append('extended row ' + ROW)
 
 known = {case['id'] for case in census['cases']}
 new_paths = [path for path in REFS if path not in known]

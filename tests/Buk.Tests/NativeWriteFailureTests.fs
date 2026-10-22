@@ -696,11 +696,19 @@ export func Main(): i32 {
         let root = Helpers.tempKernelSourcePackage source
 
         // A view of the consumed source's own storage escapes storage the callee
-        // destroys (BA1, SEM351). A view the consumed source carries transfers into the
-        // result (BA1), which the From slot does not state, so the member does not
-        // refine it (SEM356).
-        let expected = if ownsStorage then "SEM351" else "SEM356"
+        // destroys (BA1, SEM351). A view the consumed source only carries is a transfer
+        // into the result that the From slot reads since BORROW-PRECISION-001 RELATIONS
+        // T4.1 (BA11): the member refines and the result keeps the carried loan, so the
+        // caller's write or escape of the source is rejected
+        // (tests/corpus/fail/borrow-precision/ba11-from-view-carrier-transfer-*.buk) and
+        // its valid use runs (tests/corpus/run/borrow-precision/ba11-from-view-carrier-transfer.buk).
+        let build =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
 
-        match Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out")) with
-        | Error(Helpers.Diagnosed diagnostics) -> Assert.Equal<string list>([ expected ], diagnostics |> List.map _.Id)
-        | result -> failwithf "expected consumed-source backing rejection, got %A" result
+        if ownsStorage then
+            match build with
+            | Error(Helpers.Diagnosed diagnostics) ->
+                Assert.Equal<string list>([ "SEM351" ], diagnostics |> List.map _.Id)
+            | result -> failwithf "expected consumed-source backing rejection, got %A" result
+        else
+            Assert.Equal(42, Helpers.run (Helpers.get build).ExecutablePath)

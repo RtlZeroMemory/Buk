@@ -64,7 +64,7 @@ cache, native and `poison-quarantine-v1` runs when accepted). Base is the soundn
 | Unsafe twins | `fail/memory-safety/v11-call-result-backing-local-scratch` SEM351, `v11-call-result-backing-scratch` SEM329 | done |
 | a13 / `v11-forged-stated` after T2.12b | SEM358 (forged-transfer-stated-backing too) | done |
 | Source-free pair | `tests/borrow-matrix/g10b/sf-v11-call-result-backing{,-valid}`: SEM351 / 42 in source-path and published-artifact | done |
-| BKI201 found by the source-free probe (BP-R147) | census row `internal-error/cleanup-export-without-must-drop-BKI201` (REPAIR, open, owner BKI-CLEANUP-CONTRACT-001); probe `probes/bki201-cleanup-export-without-must-drop` (exit 2 on 6383be76b and this branch; never a pin, BP-R129) | carried |
+| BKI201 found by the source-free probe (BP-R147) | census row `internal-error/cleanup-export-without-must-drop-BKI201` (REPAIR, owner CLOSEOUT-TRUST); probe `probes/bki201-cleanup-export-without-must-drop` (exit 2 on 6383be76b and this branch; never a pin, BP-R129). Fixed by CLOSEOUT-TRUST BP-R183 (`CleanupExportTrustTests` "an exported cleanup of a type MustDrop by its fields imports and runs"); the row is closed by the BORROW-FINAL-INTEGRATION-001 re-triage executor on an anchored observation, and this member's census script no longer writes it | fixed (CLOSEOUT-TRUST) |
 
 ## FR1 failure relation atom (BP-R167, BP-R184; successor RESIDUALS-W4, 2026-10-17)
 

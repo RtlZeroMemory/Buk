@@ -1,0 +1,16 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM202 @ 14:5
+// BA11 (T4.1), unsafe twin of run/borrow-precision/ba11-from-view-carrier-transfer: the From member transfers the
+// consumed view's span into its result, so writing the source while the result lives is rejected at the write.
+module Main;
+import Std.Kernel.{From};
+view struct Low { Bytes: Span[u8]; }
+view struct High { Bytes: Span[u8]; }
+conform High to From[Low] { func From(take value: Low): High { return High { Bytes: value.Bytes }; } }
+export func Main(): i32 {
+    var a: [u8; 2] = [42; 2];
+    let h = High.From(take Low { Bytes: a.AsSpan() });
+    a[0] = 7;
+    return i32.From(h.Bytes[0]);
+}

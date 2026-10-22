@@ -1,0 +1,55 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM329
+// Census soundness/generic-interface-retention-open-input-escape (BP-R236h, FINAL-FIX-5; accepted-unsound today, so
+// this pin is red until the fix): the escape route through Build2[T] forwarding to the generic Build[T] (rev-final-s1
+// r1 F2 a7): native 42, oracle 125 violation, main 6560eba58 identical.
+module Main;
+import Std.Kernel.{Discharge};
+struct State { Value: i32; }
+@must_drop struct Resource
+{
+    State: Shared[State];
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap]
+    {
+        self.State.Release();
+        return;
+    }
+}
+enum ResourcePolicy { Active }
+conform ResourcePolicy to Discharge[Resource]
+{
+    func Discharge(take value: Resource) [noalloc, no_panic, no_trap]
+    {
+        value.Close();
+        return;
+    }
+}
+interface Lend { func Into(self, change out: List[Resource]) [backed_by(out, self)]; }
+conform Resource to Lend { func Into(self, change out: List[Resource]) [backed_by(out, self)] { out.AddReserved(Resource { State: self.State.Retain() }); } }
+func Build[T](value: T, using policy: ResourcePolicy, in storage: Allocator): List[Resource] fails AllocError requires T: Lend, T: MustDrop
+{
+    use out = try List[Resource].Create(1);
+    value.Into(change out);
+    return take out;
+}
+func Build2[T](value: T, using policy: ResourcePolicy, in storage: Allocator): List[Resource] fails AllocError requires T: Lend, T: MustDrop { return try Build[T](value, policy: policy); }
+func Make(using policy: ResourcePolicy, in storage: Allocator): List[Resource] fails AllocError
+{
+    scratch 256 as temp
+    {
+        use state = try Shared[State].Create(State { Value: 40 }, in: temp);
+        use r = Resource { State: state.Retain() };
+        return try Build2(r, policy: policy);
+    }
+}
+func Run(using policy: ResourcePolicy, in storage: Allocator): i32 fails AllocError
+{
+    use items = try Make(policy: policy);
+    return match items.AsSpan().GetChecked(0) { .None => 0, .Some(e) => e.State.Get().Value + 2, };
+}
+export func Main(in storage: Allocator): i32
+{
+    let policy = ResourcePolicy.Active;
+    return Run(policy: policy) catch { _ => 0, };
+}

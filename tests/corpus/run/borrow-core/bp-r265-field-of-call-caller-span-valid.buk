@@ -2,7 +2,7 @@
 // deps: Std.Kernel
 // expect-exit: 42
 // BP-R265 valid twin: `l.AddReserved(Pk(keep).X)` with a caller span: the field lends only the caller's array, which outlives the list's last read; Clobber runs before the read (stack witness).
-// Unsafe twin: fail/borrow-core/bp-r265-field-of-call-arg-escape.
+// Unsafe twin: fail/memory-safety/field-of-call-result-retention-escape.
 module Main;
 func Clobber(): i32
 {

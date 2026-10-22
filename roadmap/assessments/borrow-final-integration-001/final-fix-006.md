@@ -20,14 +20,14 @@ Clobber. `BorrowForwarding.storesBorrowedResult` removed the passing form and th
   the result type is kept, so the check fails closed.
 - A projection that can hold no view keeps no borrow (BP-R254).
 
-**Census.** Row `soundness/call-result-projection-retention-escape`, added by
+**Census.** Row `soundness/field-of-call-result-retention-escape` (added by FINAL-INT-11 with its red i01 pin), extended by
 `bp-r265-census.py`. It is the sibling of `soundness/nested-call-argument-retention-escape`.
 
 **Pins** (corpus, both verification modes):
 
 | Pin | Probe | Expectation |
 | --- | --- | --- |
-| `fail/borrow-core/bp-r265-field-of-call-arg-escape` | i01 | SEM351 |
+| `fail/memory-safety/field-of-call-result-retention-escape` (FINAL-INT-11's red pin) | i01 | SEM351 |
 | `fail/borrow-core/bp-r265-field-field-of-call-arg-escape` | i01d | SEM351 |
 | `fail/borrow-core/bp-r265-field-of-call-store-escape` | i01e | SEM351 |
 | `fail/borrow-core/bp-r265-single-field-of-call-arg-escape` | i01g | SEM351 |

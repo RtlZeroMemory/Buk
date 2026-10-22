@@ -1,8 +1,9 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM351 @ 17:67
-// BP-R265 (rev-final-s1 r1 F1, BP-R256 incomplete) main miscompile pin (i01): `l.AddReserved(Pk(a.AsSpan()).X)`: a field of a borrowing call result over the callee's local array, passed straight to a Change list parameter's AddReserved, escaped the callee's frame (accepted on main 6560eba58 and f25c87075, native and oracle build exit 7 after Clobber).
-// The stored projection is read through its projection chain to the call (MirFacts.projectionChain), whose lending result path X it selects (SEM351); twin run/borrow-core/bp-r265-field-of-call-caller-span-valid.
+// expect-error: SEM351
+// Census soundness/field-of-call-result-retention-escape (BP-R265, FINAL-FIX-6; accepted-unsound today, so this pin
+// is red until the fix): Fill stores the field X of the borrowing call result Pk(a.AsSpan()) into the Change list
+// l, so l keeps a view of Fill's local 'a' (rev-final-s1 r1 F1): native 7 / oracle 7, main 6560eba58 identical.
 module Main;
 func Clobber(): i32
 {
