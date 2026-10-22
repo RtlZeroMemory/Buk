@@ -281,6 +281,7 @@ type SealedShapeParityTests() =
 
         for KeyValue(row, hash) in actual do
             ParityRender.recapture "t3-fp1" row hash
+
         Assert.Equal<Set<string>>(parent.Keys |> Set.ofSeq, actual.Keys |> Set.ofSeq)
 
         let differences =

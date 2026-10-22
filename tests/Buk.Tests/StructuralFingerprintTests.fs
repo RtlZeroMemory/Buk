@@ -362,7 +362,10 @@ type StructuralFingerprintTests() =
             readers |> List.map (fun read -> read () |> ContentHash.value)
 
         let actual = hashes readers
-        actual |> List.iteri (fun index hash -> ParityRender.recapture "sealed-phase-root" (string index) hash)
+
+        actual
+        |> List.iteri (fun index hash -> ParityRender.recapture "sealed-phase-root" (string index) hash)
+
         Assert.Equal<string list>(actual, hashes readers)
         Assert.Equal<string list>(actual, hashes (fresh ()))
         Assert.Equal(5, actual |> Set.ofList |> Set.count)
