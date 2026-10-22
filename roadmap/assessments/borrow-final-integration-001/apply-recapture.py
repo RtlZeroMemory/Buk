@@ -28,8 +28,11 @@ FX = 'tests/fixtures/perf-parity'
 CLASSIFICATION_COMMIT = 'ba55add49'
 NOTE = ('BORROW-FINAL-INTEGRATION-001 BP-R150 (rulings BP-R258, BP-R259, BP-R260): the one re-capture on the final '
         'tree; every moved row is classified field by field (A identity, B semantic, each attributed) in '
-        'roadmap/assessments/borrow-final-integration-001/bp-r150/classification.json ({commit}); {n} rows moved '
-        'here ({classes}).')
+        '{path} ({commit}); {n} rows moved here ({classes}).')
+# The post-merge pre-check round (FINAL-INT-12, BP-R269): a second, smaller re-capture after the last code merge.
+NOTE_ROUND2 = ('BORROW-FINAL-INTEGRATION-001 BP-R150 post-merge round (FINAL-INT-12, rulings BP-R258, BP-R269): rows '
+               'moved since the first re-capture, each attributed in {path} ({commit}); {n} rows moved here '
+               '({classes}).')
 # BP-R248: the pinned case moved from fail/ to run/ (classified pinned-file-moved, B).
 REKEY = {'fail/borrow-precision/call-result-span-of-indexed-element-field.buk':
          'run/borrow-precision/call-result-span-of-indexed-element-field.buk'}
@@ -72,6 +75,9 @@ def main():
     ap.add_argument('--rows', required=True)
     ap.add_argument('--cap', required=True)
     ap.add_argument('--apply', action='store_true')
+    ap.add_argument('--classification-commit', default=CLASSIFICATION_COMMIT)
+    ap.add_argument('--round2', action='store_true',
+                    help='post-merge round: write only the fixtures with rewritten rows, under NOTE_ROUND2')
     a = ap.parse_args()
     cls = json.load(open(a.classification, encoding='utf-8'))['classes']
 
@@ -149,7 +155,8 @@ def main():
         if '?' in by_class:
             failures.append(f'{name}: unattributed rows')
         result = {}
-        note = NOTE.format(commit=CLASSIFICATION_COMMIT, n=len(changed),
+        note = (NOTE_ROUND2 if a.round2 else NOTE).format(commit=a.classification_commit, path=a.classification,
+                                                          n=len(changed),
                            classes=', '.join(f'{c} {n}' for c, n in sorted(by_class.items())))
         if name == 't4-2':
             result = dict((k, new.get(k, data.get(k))) for k in list(data) + sorted(added))
@@ -163,7 +170,8 @@ def main():
                     result[k] = v
                 else:
                     result[k] = new[k] if k in changed else v
-        outputs[path] = result
+        if changed or not a.round2:
+            outputs[path] = result
     # inline sealed-phase lists (SealedShape fingerprints, complete sealed roots)
     sealed = cls['SealedShape sealed-phase']['movedRows']
     for golden, src in (('sealed-phase-shape', 'tests/Buk.Tests/ApplicationLocalsTests.fs'),
@@ -194,7 +202,8 @@ def main():
             failures.append(f'{golden}: rewrote {len(changed)} (+{len(pre)} already), classifier moved {len(sealed)}')
         for o, n in zip(old, new):
             text = text.replace(f'"{o}"', f'"{n}"', 1)
-        outputs[src] = text
+        if changed or not a.round2:
+            outputs[src] = text
         del anchor
     print('\n'.join(log))
     if failures:

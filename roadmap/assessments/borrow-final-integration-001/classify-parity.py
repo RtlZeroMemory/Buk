@@ -60,10 +60,12 @@ ATTR = {
     'pinned-file-moved': ('B', 'pinned case fail/borrow-precision/call-result-span-of-indexed-element-field moved to '
                                'run/ (now accepted, BP-R248, PLACES 9b4bf321f): re-key the pin'),
     'spawn-capacity-shared': ('B', 'Relations of the Std.Runtime Scope.Spawn[T,W](change self, take work) instances: '
-                                   'result.Capacity.capture0 ExclusiveBorrow -> SharedBorrow of the Look-captured work '
-                                   '(MERGE 74 FINAL-FIX-7 3d3af8186, BP-R264a: resultBound is bodyBound with a return exit, '
-                                   'no longer the read-only result promoted to exclusive; bisect: green at c3a8dbc60, moved '
-                                   'at 123513466); verdicts unchanged (matrix snapshot cand5 0 moves, corpus green)'),
+                                   'result.Capacity.capture0 ExclusiveBorrow -> SharedBorrow (ruling BP-R269, MERGE 74 '
+                                   'FINAL-FIX-7 3d3af8186, BP-R264a): Scope.Spawn is a @trusted stub whose body only traps '
+                                   '(no return exit), so resultBound gives it the plain conservative signature reading, the '
+                                   'bodyless boundary reading (EL1); sound (writes stay rejected, the work cannot run after '
+                                   'Spawn returns; rev-fix-36). Bisect: green at c3a8dbc60, moved at 123513466; verdicts '
+                                   'unchanged (matrix snapshot cand5 0 moves, corpus green)'),
     'dense-work-fix5': ('B', 'work 23475 -> 23639 (+164), verdict, codes and order unchanged (asserted per row): '
                              'MERGE 76 FINAL-FIX-5 0a26e5c67 (BP-R236h/i/j: the open-typed-parameter gate and the '
                              'instance-filter conversion add template inference work; bisect: green at 84e4999c7)'),
