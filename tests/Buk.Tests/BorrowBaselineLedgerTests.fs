@@ -2067,12 +2067,15 @@ type BorrowBaselineLedgerTests() =
         | "closed-without-execution" ->
             set row "status" "adjudicated"
             row.["openGaps"] <- JsonArray()
+            // The final re-triage records executed observations on open rows too; the fault is a closure
+            // without one (FINAL-INT-12).
+            row.["observations"] <- JsonArray()
 
             for twin in BorrowBaselineLedger.items row.["unsafeTwinRefs"] do
                 twin.["reviewed"] <- JsonValue.Create true
 
-            ledger.["provisionalAccounting"].["applicableOpenSourceRows"] <- JsonValue.Create 348
-            ledger.["provisionalAccounting"].["linkedOpenObligationIds"] <- JsonValue.Create 348
+            ledger.["provisionalAccounting"].["applicableOpenSourceRows"] <- JsonValue.Create 390
+            ledger.["provisionalAccounting"].["linkedOpenObligationIds"] <- JsonValue.Create 390
         | "partition-count-drift" ->
             ledger.["provisionalAccounting"].["partitionCounts"].["unassigned"] <- JsonValue.Create 0
         | "present-pin-hash-drift" ->
