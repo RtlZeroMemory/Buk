@@ -1,0 +1,29 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// rev-final-s4 F7 (merge 60: BP-R252's guard on BP-R211's derived-write sites): a token write into another Change
+// input's elements (Counter, a type src cannot own) is not a write of src's elements, so the element read of src
+// keeps its entry dependencies (a) and l may hold it: 42 natively and in an oracle build (main 6560eba58: SEM351).
+// The same-type twin writes src's own element before the read and stays SEM351:
+// fail/memory-safety/carried-loan-look-list-element-stored-set-before-getchecked.
+module Main;
+struct Counter { N: i32; }
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func First(s: Span[u8]): i32 { return i32.From(Head(s)); }
+func Copy(change l: List[Span[u8]], change src: List[Span[u8]], change cs: List[Counter])
+{
+    var ms = cs.AsMutableSpan();
+    match ms.GetMutChecked(0) { .Some(x) => { x.N = 1; }, .None => {}, };
+    match src.AsSpan().GetChecked(0) { .Some(it) => { let v: Span[u8] = it; l.AddReserved(v); }, .None => {}, };
+}
+export func Main(in storage: Allocator): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var m = List[Span[u8]].Create(1) catch { _ => trap, };
+    m.AddReserved(a.AsSpan());
+    var c = List[Counter].Create(1) catch { _ => trap, };
+    c.AddReserved(Counter { N: 0 });
+    var l = List[Span[u8]].Create(1) catch { _ => trap, };
+    Copy(change l, change m, change c);
+    return match l.AsSpan().GetChecked(0) { .None => 9, .Some(s) => First(s), };
+}

@@ -82,9 +82,13 @@ type SharedWeakTests() =
 
         let contract = (Pipeline.contracts generic).Functions[functionId]
         let result = { Root = ResultRoot; Path = [] }
+        let iterator = { Root = ParameterRoot 0; Path = [] }
         let storage = { Root = ParameterRoot 2; Path = [] }
 
-        Assert.Contains(BackedBy(result, [ storage ]), RelationDescriptor.relations contract.Relations)
+        // The storage destination's backing survives Reserve. Since BP-R196 (open-element template backing, the
+        // CLOSEOUT-B merge c989e1308) the template also names the iterator: an open I.Item may carry the iterator's
+        // backing; a concrete application narrows it again (CRS1).
+        Assert.Contains(BackedBy(result, [ iterator; storage ]), RelationDescriptor.relations contract.Relations)
         Assert.Empty conflicts
         Pipeline.tryAdmitSemanticGenericUnchecked id generic |> Helpers.get
 

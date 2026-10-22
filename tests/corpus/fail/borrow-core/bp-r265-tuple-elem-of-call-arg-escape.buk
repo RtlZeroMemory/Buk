@@ -1,0 +1,25 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM351 @ 18:67
+// BP-R265 pin (rev-fix-36 r1 F4, probe e01): `l.AddReserved(Tk(a.AsSpan()).0)`: a tuple element of a borrowing call result over the callee's local array, retained into a Change List[Span[i32]].
+// base f25c87075: native 7 / oracle 7 after Clobber (accepted wrong code); the stored projection is read to its call through MirFacts.projectionChain and the overlapping lending paths are checked (SEM351).
+module Main;
+func Clobber(): i32
+{
+    var junk: [i32; 64] = [7; 64];
+    var k: usize = 0;
+    while k < 64 { junk[k] = 7; k = k + 1; }
+    return junk[3];
+}
+struct Pair { X: Span[i32]; Y: i32; }
+func Pk(s: Span[i32]): Pair { return Pair { X: s, Y: 1 }; }
+view struct Holder { S: Span[i32]; }
+func Tk(s: Span[i32]): (Span[i32], i32) { return (s, 1); }
+func Fill(change l: List[Span[i32]]) { var a: [i32; 2] = [42, 1]; l.AddReserved(Tk(a.AsSpan()).0); }
+export func Main(in storage: Allocator): i32
+{
+    var l = List[Span[i32]].Create(1) catch { _ => trap, };
+    Fill(change l);
+    let c = Clobber();
+    return match l.AsSpan().GetChecked(0) { .None => 9, .Some(s) => s[0] + c - 7, };
+}

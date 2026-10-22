@@ -1946,12 +1946,30 @@ module internal BorrowForwarding =
             | ValuePassing.PassedArgument(value = passed) -> passed
             | ValuePassing.NoPassingForm -> value
 
+        // A projection of a call result (`Pk(a.AsSpan()).X`, a view read or Look pass of
+        // one) keeps what the result lends at the paths its field selection overlaps
+        // (BP-R265), read through the one projection chain (MirFacts.projectionChain). A
+        // result path that names no place of the result type keeps its source (fail closed).
+        // A projection that can hold no view keeps no borrow (BP-R254's plain-data reading).
+        let value, selection =
+            if canCarryBorrow context.Recovery Set.empty value.Type then
+                projectionChain value
+            else
+                value, []
+
+        let selection = selection |> List.map FieldProjection
+
+        let lends (resultType: TypeId) (target: BoundaryPlace) =
+            appendProjections context.Origins.Boundary.Calls.Definitions resultType target.Path []
+            |> Option.forall (fun path -> selectCarrierPath selection path |> Option.isSome)
+
         // A backed result is a transfer or an allocation's backing: the recovery follows
         // the first, storesLocalAllocation checks the second.
         match resolvedCall context.Origins value with
-        | Some call ->
-            resultBorrowSources call
-            |> List.exists (fun argument ->
+        | Some((_, resultType, _, _, _) as call) ->
+            resultBorrowTargets call
+            |> List.filter (fun (lent, _) -> lends resultType lent)
+            |> List.exists (fun (_, argument) ->
                 if canCarryBorrow context.Recovery Set.empty argument.Type then
                     unretained check visited target throughToken destination pointId argument
                 else
@@ -2148,18 +2166,32 @@ module internal BorrowForwarding =
             | MirBinary(left, _, right) -> materializedBorrowedCalls left @ materializedBorrowedCalls right
             | _ -> []
 
-    let rec private scalarProjectionOf (context: ForwardingContext) borrowed (value: MirValue) =
+    let private scalarProjectionOf (context: ForwardingContext) borrowed (value: MirValue) =
         let canCarryBorrow = canCarryBorrow context.Recovery
 
-        if value = borrowed then
-            not (canCarryBorrow Set.empty value.Type)
-        else
-            match value.Kind with
-            | MirField(nested, _)
-            | MirCasePayload(nested, _, _, _) ->
-                not (canCarryBorrow Set.empty value.Type)
-                && (nested = borrowed || scalarProjectionOf context borrowed nested)
-            | _ -> false
+        // A scalar projection passed on (`l.AddReserved(Pk(a.AsSpan()).Y)`, a Take or Look
+        // pass of it) is that projection (BP-R265a), as the same value held in a local and
+        // passed from there is: the callee receives a copy that keeps no borrow.
+        let passed (value: MirValue) =
+            match BorrowForms.passing value with
+            | ValuePassing.PassedArgument(mode = (Take | Look); value = passed) -> passed
+            | ValuePassing.PassedArgument(mode = Change)
+            | ValuePassing.NoPassingForm -> value
+
+        // Only the projected leaf must hold no view: the field and case-payload reads under it
+        // (`Pq(a.AsSpan()).P.Y`, whose `.P` is a Pair) are read, not kept, so they may carry
+        // borrows (rev-fix-36 F5). A leaf that can hold a view keeps the result's borrow.
+        let rec reaches (value: MirValue) =
+            let value = passed value
+
+            value = borrowed
+            || (match value.Kind with
+                | MirField(nested, _)
+                | MirCasePayload(nested, _, _, _) -> reaches nested
+                | _ -> false)
+
+        let leaf = passed value
+        not (canCarryBorrow Set.empty leaf.Type) && reaches leaf
 
     // A call's transfer argument is carried by its result (BA1), as a field
     // of a product is.

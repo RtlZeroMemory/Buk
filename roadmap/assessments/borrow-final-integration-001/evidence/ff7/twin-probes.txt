@@ -1,0 +1,98 @@
+== g1-generic-failure-payload-valid.buk
+module Main;
+view struct Holder { Saved: Span[u8]; Count: usize; }
+func Save[T](change destination: Holder, borrowed: Span[u8], x: T): Span[u8] fails Span[u8] { destination.Saved = borrowed; fail borrowed; }
+export func Main(): i32
+{
+    let kept: [u8; 2] = [1, 2];
+    let other: [u8; 3] = [1, 2, 3];
+    var holder = Holder { Saved: kept.AsSpan(), Count: 0 };
+    let m = Save[i32](change holder, other.AsSpan(), 3) catch { e => e, };
+    if holder.Saved.Count() == 3 and m.Count() == 3 { return 42; }
+    return 0;
+}
+== g2-generic-failure-payload-write.buk
+module Main;
+view struct Holder { Saved: Span[u8]; Count: usize; }
+func Save[T](change destination: Holder, borrowed: Span[u8], x: T): Span[u8] fails Span[u8] { destination.Saved = borrowed; fail borrowed; }
+export func Main(): i32
+{
+    let kept: [u8; 2] = [1, 2];
+    var other: [u8; 3] = [1, 2, 3];
+    var holder = Holder { Saved: kept.AsSpan(), Count: 0 };
+    let m = Save[i32](change holder, other.AsSpan(), 3) catch { e => e, };
+    holder.Saved = kept.AsSpan();
+    other = [9, 9, 9];
+    if m.Count() == 3 { return 42; }
+    return 0;
+}
+== g3-generic-method-valid.buk
+module Main;
+view struct Holder { Saved: Span[u8]; Count: usize;
+    func Save[T](change self, borrowed: Span[u8], x: T): Span[u8] fails i32 { self.Saved = borrowed; fail 7; }
+}
+export func Main(): i32
+{
+    let kept: [u8; 2] = [1, 2];
+    let other: [u8; 3] = [1, 2, 3];
+    var holder = Holder { Saved: kept.AsSpan(), Count: 0 };
+    let m = holder.Save[i32](other.AsSpan(), 3) catch { _ => kept.AsSpan(), };
+    if holder.Saved.Count() == 3 and m.Count() == 2 { return 42; }
+    return 0;
+}
+== g4-generic-method-kept-write.buk
+module Main;
+view struct Holder { Saved: Span[u8]; Count: usize;
+    func Save[T](change self, borrowed: Span[u8], x: T): Span[u8] fails i32 { self.Saved = borrowed; fail 7; }
+}
+export func Main(): i32
+{
+    let kept: [u8; 2] = [1, 2];
+    var other: [u8; 3] = [1, 2, 3];
+    var holder = Holder { Saved: kept.AsSpan(), Count: 0 };
+    let m = holder.Save[i32](other.AsSpan(), 3) catch { _ => kept.AsSpan(), };
+    let c = m.Count();
+    other = [9, 9, 9];
+    if holder.Saved.Count() == 3 and c == 2 { return 42; }
+    return 0;
+}
+== w1-concrete-viewstruct-result-valid.buk
+module Main;
+view struct Holder { Saved: Span[u8]; Count: usize; }
+func Save(change d: Holder, b: Span[u8]): Holder fails i32 { d.Saved = b; fail 7; }
+export func Main(): i32
+{
+    let kept: [u8; 2] = [1, 2];
+    let other: [u8; 3] = [1, 2, 3];
+    var h = Holder { Saved: kept.AsSpan(), Count: 0 };
+    let m = Save(change h, other.AsSpan()) catch { _ => Holder { Saved: kept.AsSpan(), Count: 5 }, };
+    if h.Saved.Count() == 3 and m.Saved.Count() == 2 and m.Count == 5 { return 42; }
+    return 0;
+}
+== w2-generic-viewstruct-result-valid.buk
+module Main;
+view struct Holder { Saved: Span[u8]; Count: usize; }
+func Save[T](change d: Holder, b: Span[u8], x: T): Holder fails i32 { d.Saved = b; fail 7; }
+export func Main(): i32
+{
+    let kept: [u8; 2] = [1, 2];
+    let other: [u8; 3] = [1, 2, 3];
+    var h = Holder { Saved: kept.AsSpan(), Count: 0 };
+    let m = Save[i32](change h, other.AsSpan(), 3) catch { _ => Holder { Saved: kept.AsSpan(), Count: 5 }, };
+    if h.Saved.Count() == 3 and m.Saved.Count() == 2 and m.Count == 5 { return 42; }
+    return 0;
+}
+== w3-generic-viewstruct-result-kept-write.buk
+module Main;
+view struct Holder { Saved: Span[u8]; Count: usize; }
+func Save[T](change d: Holder, b: Span[u8], x: T): Holder fails i32 { d.Saved = b; fail 7; }
+export func Main(): i32
+{
+    let kept: [u8; 2] = [1, 2];
+    var other: [u8; 3] = [1, 2, 3];
+    var h = Holder { Saved: kept.AsSpan(), Count: 0 };
+    let m = Save[i32](change h, other.AsSpan(), 3) catch { _ => Holder { Saved: kept.AsSpan(), Count: 5 }, };
+    other = [9, 9, 9];
+    if h.Saved.Count() == 3 and m.Count == 5 { return 42; }
+    return 0;
+}

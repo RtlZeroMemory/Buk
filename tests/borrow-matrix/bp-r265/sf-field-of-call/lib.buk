@@ -1,0 +1,4 @@
+module Lib;
+struct Pair { X: Span[i32]; Y: i32; }
+func Pk(s: Span[i32]): Pair { return Pair { X: s, Y: 1 }; }
+export func Fill(change l: List[Span[i32]]) { var a: [i32; 2] = [42, 1]; l.AddReserved(Pk(a.AsSpan()).X); }

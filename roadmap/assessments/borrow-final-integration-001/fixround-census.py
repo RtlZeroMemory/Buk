@@ -331,6 +331,190 @@ def main():
         c2['mechanism']['reason'] = c2['mechanism']['reason'] + note
         report.append('C2 ref ' + cid)
 
+    # MERGE 70 (FINAL-FIX-3, BP-R264): the never-returning mixed Change+Look false rejection and its seven pins, and
+    # the NEW budget-exhaustion residual (BORROW-CLOSEOUT-002 C4b area).
+    nr = 'tests/corpus/{0}/relations/never-returns-mixed-{1}.buk'
+    nr_run = [nr.format('run', n) for n in ('retention-valid', 'retention-failure-valid', 'retention-method-valid')]
+    nr_fail = [nr.format('fail', n) for n in ('retention-kept-write', 'retention-callee-local', 'local-store',
+                                               'change-origin-store')]
+    wanted = [p for p in nr_run + nr_fail if p not in cases]
+    if wanted:
+        os.makedirs('.buk/census', exist_ok=True)
+        with open('.buk/census/fixround-ff3-paths.json', 'w', encoding='utf-8') as handle:
+            json.dump(wanted, handle)
+        subprocess.run(['pwsh', '-NoProfile', '-Command',
+                        f'pwsh ./tools/borrow-matrix.ps1 census -Path {wanted[0]} -CensusPaths '
+                        '.buk/census/fixround-ff3-paths.json -Output .buk/census/fixround-ff3-projection.json'],
+                       check=True, capture_output=True)
+        with open('.buk/census/fixround-ff3-projection.json', encoding='utf-8-sig') as handle:
+            projected = {case['id']: case for case in json.load(handle)['cases']}
+        for path in wanted:
+            entry = projected[path]
+            assert not entry['header']['problems'], (path, entry['header']['problems'])
+            census['cases'].append({'id': path, 'kind': entry['kind'], 'path': path, 'variant': 'retained',
+                                    'inputSha256': entry['inputSha256'], 'sourceSha256': entry['sourceSha256'],
+                                    'header': entry['header'],
+                                    'reproductionCommand': 'pwsh ./tools/buk.ps1 test -Filter "Category=Corpus&'
+                                                           'DisplayName~' + path.split('/', 2)[2][:50] + '"',
+                                    'route': 'source', 'execution': None})
+            cases[path] = census['cases'][-1]
+            report.append('case ' + path)
+    se = 'tests/Buk.Tests/SemanticExplanationTests.fs'
+    se_method = 'returned borrow does not authorize a separate parameter store'
+    se_cid = 'test/' + se + '#' + se_method + '/shape=failure,retain=False'
+    if se_cid not in cases:
+        census['cases'].append({'id': se_cid, 'kind': 'test-method', 'path': se,
+                                'variant': se_method + ' (shape: "failure", retain: False)',
+                                'inputSha256': sha(se), 'sourceSha256': sha(se), 'header': None,
+                                'reproductionCommand': 'pwsh ./tools/buk.ps1 test -Filter "FullyQualifiedName~'
+                                                       'SemanticExplanationTests.returned borrow does not authorize"',
+                                'route': 'native', 'execution': None})
+        cases[se_cid] = census['cases'][-1]
+        report.append('case ' + se_cid)
+    row = new_row('false-rejection/never-returning-mixed-change-look-ceiling-SEM351', 'false-rejection',
+                  'BORROW-FINAL-FIX-003 (BP-R264, MirSummaryScheduler no-return ceiling)', [se_cid] + nr_run,
+                  'BP-R264 (final pre-check, SemanticExplanation failure cell): a never-returning fallible body with a '
+                  'mixed Change+Look signature that stores a Look parameter under a published backed_by was SEM351 at '
+                  'its fail exit, because the no-return ceiling (BP-R220a) is built by bodyBound, which refuses the '
+                  'mixed pair. FINAL-FIX-3 8db3f96da publishes the plain conservative reading for a never-returning '
+                  'body and keeps its retention and failure facts (Std contract diff 0 over 1176 subjects). Unsafe '
+                  'twins stay rejected. Record: ' + RECORD + '.',
+                  'BORROW-FINAL-INTEGRATION-001 fix round (BP-R263, BP-R264, MERGE 70)',
+                  'Final pre-check red SemanticExplanationTests failure cell (FINAL-FIX-3).')
+    row['partition'] = 'programme-owned'
+    row['mechanism']['verdict'] = 'REPAIR'
+    row['openGaps'] = ['fixed-by-FINAL-FIX-3-pending-re-triage']
+    for path, distinction in zip(nr_fail, (
+            'the published retention keeps the array of the argument borrowed in the holder: a write while the '
+            'holder is live is SEM202 at the caller',
+            'a caller hands the retaining body a view of its own local: SEM351, the Change input outlives it',
+            'the body stores a view of its own frame local into the Change input: SEM351',
+            'the stored view comes from another Change input, which no retention admits: SEM351')):
+        if all(t['caseId'] != path for t in row['unsafeTwinRefs']):
+            row['unsafeTwinRefs'].append({'caseId': path, 'mechanism': row['owner'],
+                                          'distinction': distinction, 'reviewed': False})
+            report.append('twin ' + path)
+    new_row('residual/budget-ceiling-mixed-change-look-drops-contract', 'false-rejection',
+            'BORROW-CLOSEOUT-002 C4b (one plain reading for every ceiling)', [],
+            'NEW (BP-R264 follow-up): the budget-exhaustion ceiling still drops the whole contract for a mixed '
+            'Change+Look signature and holds no retention, so an exhausted retaining body is always rejected at its '
+            'store (fail-closed). The repair is one rule, always the plain reading, as FINAL-FIX-3 now does for '
+            'no-return bodies. Evidence: roadmap/assessments/borrow-final-integration-001/evidence/m70/'
+            'budget-probe.log (FINAL-FIX-3 probe, budget 8: Save versus Plain readings). Record: ' + RECORD + '.',
+            'BORROW-FINAL-INTEGRATION-001 fix round (MERGE 70, coordinator order)',
+            'FINAL-FIX-3 budget probe (BP-R264).')
+
+    # BP-R268 (bisect attributions of the final pre-check reds): SharedWeak precision row (C1) and the ThreadScope
+    # diagnostic row (C9), each with its test-method case.
+    def test_case(path, method, variant, command):
+        cid = 'test/' + path + '#' + method + ('/' + variant if variant else '')
+        if cid not in cases:
+            census['cases'].append({'id': cid, 'kind': 'test-method', 'path': path,
+                                    'variant': method + (' (' + variant + ')' if variant else ''),
+                                    'inputSha256': sha(path), 'sourceSha256': sha(path), 'header': None,
+                                    'reproductionCommand': command, 'route': 'native', 'execution': None})
+            cases[cid] = census['cases'][-1]
+            report.append('case ' + cid)
+        return cid
+
+    sw = test_case('tests/Buk.Tests/SharedWeakTests.fs', 'storage destination backing survives List reserve', None,
+                   'pwsh ./tools/buk.ps1 test -Filter "FullyQualifiedName~SharedWeakTests.storage destination backing"')
+    new_row('precision/collect-into-list-template-iterator-backing', 'false-rejection',
+            'BORROW-CLOSEOUT-002 C1 (BORROW-ELEMENT-BACKING-001, element backing EB(C))', [sw],
+            'NEW (BP-R268): since the CLOSEOUT-B merge c989e1308 (BP-R196 open-element template backing, CRS1 '
+            'backing-only call retentions) the generic Std.Kernel CollectIntoList[I, D] template publishes '
+            'BackedBy(result, iterator, storage) where it published BackedBy(result, storage): an open I.Item may '
+            'carry the iterator\'s backing, so the template reading is coarser (sound); a concrete application narrows '
+            'it again (CRS1). Keeping the template exact needs per-element backing (EB(C)). SharedWeakTests is '
+            're-pinned to the coarser contract. Record: ' + RECORD + '.',
+            'BORROW-FINAL-INTEGRATION-001 fix round (BP-R268, bisect c989e1308)',
+            'Final pre-check red SharedWeakTests (bisect attribution).')
+    ts = 'tests/Buk.Tests/ThreadScopeNativeTests.fs'
+    tsc = 'tests/Buk.Tests/ThreadScopeCaptureNativeTests.fs'
+    ts_method = 'Thread Scope accepts SplitAtMut siblings'
+    ts_cmd = 'pwsh ./tools/buk.ps1 test -Filter "FullyQualifiedName~ThreadScope&FullyQualifiedName~SplitAtMut siblings"'
+    ts_refs = [test_case(ts, ts_method, 'pinned=True,conflict=' + c + ',block=True', ts_cmd)
+               for c in ('parent-write', 'same-half')]
+    ts_refs += [test_case(tsc, ts_method, 'pinned=False,conflict=' + c + ',block=True', ts_cmd)
+                for c in ('parent-write', 'same-half')]
+    new_row('diagnostic/thread-scope-spawn-loan-origin-unnamed', 'diagnostic-stage',
+            'BORROW-CLOSEOUT-002 C9 (BORROW-DIAG-REPORT-SPANS-001)', ts_refs,
+            'BP-R268: the four Thread Scope SplitAtMut conflict cells stay a located SEM202, but no longer name "the '
+            'borrow taken by the call to \'Spawn\'": WITNESS over the FN4 solver (818ad7bf6) drops the loan origin, '
+            'since FN4 removed LoanIssue.Origin. Restore the call-origin name from the FN4 loan facts. Diagnostic '
+            'quality only (the verdict is right); carried under BP-R221. Record: ' + RECORD + '.',
+            'BORROW-FINAL-INTEGRATION-001 fix round (BP-R268, bisect 818ad7bf6)',
+            'Final pre-check reds ThreadScopeNativeTests / ThreadScopeCaptureNativeTests (bisect attribution).')
+
+    # MERGE 72 (FINAL-FIX, BP-R262c): the landing-order precision row, the pre-existing MIR056 (BP-R257 (c)) and the
+    # tw-r2 precision row (C2).
+    pr = 'roadmap/assessments/borrow-final-integration-001/probes/'
+    m56 = [pr + n for n in ('mir056-opaque-mutview-take-store-valid.buk',
+                            'mir056-tw-r1-opaque-mutview-interface-valid.buk',
+                            'mir056-tw-r1-opaque-mutview-interface-scratch.buk')]
+    tw2 = pr + 'tw-r2-opaque-struct-mutview-valid.buk'
+    wanted = [p for p in m56 + [tw2] if p not in cases]
+    if wanted:
+        os.makedirs('.buk/census', exist_ok=True)
+        with open('.buk/census/fixround-m72-paths.json', 'w', encoding='utf-8') as handle:
+            json.dump(wanted, handle)
+        subprocess.run(['pwsh', '-NoProfile', '-Command',
+                        f'pwsh ./tools/borrow-matrix.ps1 census -Path {wanted[0]} -CensusPaths '
+                        '.buk/census/fixround-m72-paths.json -Output .buk/census/fixround-m72-projection.json'],
+                       check=True, capture_output=True)
+        with open('.buk/census/fixround-m72-projection.json', encoding='utf-8-sig') as handle:
+            projected = {case['id']: case for case in json.load(handle)['cases']}
+        for path in wanted:
+            entry = projected[path]
+            assert not entry['header']['problems'], (path, entry['header']['problems'])
+            census['cases'].append({'id': path, 'kind': entry['kind'], 'path': path, 'variant': 'retained',
+                                    'inputSha256': entry['inputSha256'], 'sourceSha256': entry['sourceSha256'],
+                                    'header': entry['header'],
+                                    'reproductionCommand': 'pwsh ./tools/borrow-matrix.ps1 snapshot -Path ' + path
+                                                           + ' -Output .buk/borrow-baseline-001/replay',
+                                    'route': 'source', 'execution': None})
+            cases[path] = census['cases'][-1]
+            report.append('case ' + path)
+    sm = ['tests/corpus/run/memory-safety/carried-loan-std-stringmap-add-failure-payload.buk',
+          'tests/corpus/run/memory-safety/fr1-generic-failure-payload-kept-valid.buk']
+    for path in sm:
+        assert path in cases, path
+    new_row('precision/fail-exit-moved-take-input-landing-order', 'false-rejection',
+            'BORROW-CLOSEOUT-002 C4b (one derived-write landing per entry)', sm,
+            'NEW (MERGE 72, FINAL-FIX BP-R262c): the fail-exit inference landing of a moved Take input is '
+            'order-dependent: when several derived-write joins replay one entry at the empty prefix, `key` at '
+            'StringMap[Span[u8]].Add lands at the root [] or at Value.Key depending on the join order. FINAL-FIX\'s '
+            'intermediate input filter (065636748) surfaced it as SEM358 on these two valid cases; the final '
+            'BP-R262c rule does not reach it (both pass), but the landing itself is not canonical. Repair: one '
+            'landing per entry, independent of join order. Record: ' + RECORD + '.',
+            'BORROW-FINAL-INTEGRATION-001 fix round (MERGE 72, FINAL-FIX)',
+            'FINAL-FIX record: StringMap[Span[u8]].Add fail-exit landing.')
+    row = new_row('internal-error/opaque-mutview-take-store-MIR056', 'internal-error',
+                  'lane L2 OPAQUE-VIEW-TAKE-STORE-001 (lowering of a store through a taken opaque view)', m56,
+                  'Pre-existing outside the programme (BP-R257 (c), BP-R257f): a Take parameter of an opaque over '
+                  'MutView[Pair] that stores through its view (`s.Value.B = take t`, directly or through an interface '
+                  'method) is MIR056 "invalid storage transfer placement" at the function, on landed main 6560eba58 '
+                  '(cb3-bisect) and on the candidate, both modes; the opaque-free twin runs 42 natively and in an '
+                  'oracle build. The refusing check MirCleanupVerification.invalidTransferPlacement is byte-unchanged '
+                  'in 6560eba58..HEAD, and no programme hunk of MirLowering.fs touches opaque, transfer or retirement '
+                  'lowering. Fail-closed (the scratch twin is MIR056 too), no wrong-code twin. Follow-up: '
+                  'roadmap/slices/OPAQUE-VIEW-TAKE-STORE-001.md. Record: ' + RECORD + '.',
+                  'BP-R257 (c) (FINAL-FIX tw-r1, MERGE 72)',
+                  'FINAL-FIX probe tw-r1-opaque-mutview and its storage twin.')
+    row['partition'] = 'unassigned'
+    row['mechanism']['verdict'] = 'REPAIR'
+    row['openGaps'] = ['repair-owner-OPAQUE-VIEW-TAKE-STORE-001']
+    row['sourceRecord']['historicalDiagnosticIds'] = ['MIR056']
+    new_row('precision/opaque-holder-mutview-take-slot-SEM351', 'false-rejection',
+            'BORROW-CLOSEOUT-002 C2 (BORROW-TEMPLATE-DEFERRED-PATHS-001)', [tw2],
+            'NEW (MERGE 72, FINAL-FIX tw-r2): an opaque over Holder { M: MutView[Pair] } passed by take into an '
+            'interface slot whose implementation stores a storage-backed Box through s.Value.M is SEM351 at the '
+            'callee ("the caller cannot retain into that token\'s referent"): sound and fail-closed, on main '
+            '6560eba58 and on the candidate. Admitting it needs a retention target at a token path inside an opaque '
+            'Take input (a stated boundary fact). Record: ' + RECORD + '.',
+            'BORROW-FINAL-INTEGRATION-001 fix round (MERGE 72, FINAL-FIX)',
+            'FINAL-FIX probe tw-r2-opaque-struct-mutview.')
+
     acc = census['provisionalAccounting']
     acc['sourceRows'] = len(census['rows'])
     acc['canonicalCases'] = len(census['cases'])

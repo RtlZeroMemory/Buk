@@ -114,7 +114,9 @@ type ContractScheduleTests() =
 
         // 3,598 charges at the parent 68061041, which inferred every member in every pass;
         // the difference is Alpha's third inference.
-        Assert.Equal(3453, charges)
+        // 3,483 at 5e1bc8cce, the first first-parent commit with this count (the CLOSEOUT-B FIXED-4 merge: the BP-R236
+        // provenance rule adds inference work per pass); unchanged to the frozen candidate (bisect, BP-R263).
+        Assert.Equal(3483, charges)
 
         // Paranoid's re-derivation, independent of recorded reads and skips (VC1-R).
         Assert.Equal(Ok(), MirSummaryScheduler.verifyRederivationWithWork ignore builtins produced.States produced.Body)
@@ -172,7 +174,9 @@ type ContractScheduleTests() =
         // 2,792 charges at the parent with budget 3 (every member in every pass); here only
         // the member whose callee changed is inferred after the first pass.
         let _, _, _, charges = run (first - 1)
-        Assert.Equal(1172, charges)
+        // 1,180 at 5e1bc8cce, the first first-parent commit with this count (the CLOSEOUT-B FIXED-4 merge: the BP-R236
+        // provenance rule adds inference work per pass); unchanged to the frozen candidate (bisect, BP-R263).
+        Assert.Equal(1180, charges)
 
     [<Fact; Trait("Category", "MIR")>]
     member _.``a mixed component reaches the parent's contracts``() =
@@ -201,7 +205,9 @@ type ContractScheduleTests() =
             Assert.Equal(Verified, produced.States[functionId hir name].RelationState)
 
         // 3,018 charges at the parent 68061041.
-        Assert.Equal(1980, charges)
+        // 1,998 at 5e1bc8cce, the first first-parent commit with this count (the CLOSEOUT-B FIXED-4 merge: the BP-R236
+        // provenance rule adds inference work per pass); unchanged to the frozen candidate (bisect, BP-R263).
+        Assert.Equal(1998, charges)
         Assert.Equal(Ok(), MirSummaryScheduler.verifyRederivationWithWork ignore builtins produced.States produced.Body)
 
 module internal ContractScheduleParity =

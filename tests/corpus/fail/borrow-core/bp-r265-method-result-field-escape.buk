@@ -1,0 +1,28 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM351 @ 20:59
+// BP-R265 pin (rev-fix-36 r1 F4, probe e15): `h.S = s.P().X`: a field of a method result that lends the callee-local receiver's inline array.
+// base f25c87075: native 7 / oracle 7 after Clobber (accepted wrong code); the stored projection is read to its call through MirFacts.projectionChain and the overlapping lending paths are checked (SEM351).
+module Main;
+func Clobber(): i32
+{
+    var junk: [i32; 64] = [7; 64];
+    var k: usize = 0;
+    while k < 64 { junk[k] = 7; k = k + 1; }
+    return junk[3];
+}
+struct Pair { X: Span[i32]; Y: i32; }
+func Pk(s: Span[i32]): Pair { return Pair { X: s, Y: 1 }; }
+view struct Holder { S: Span[i32]; }
+struct Src { A: [i32; 2];
+    func P(self): Pair { return Pair { X: self.A.AsSpan(), Y: 1 }; }
+}
+func Fill(change h: Holder) { let s = Src { A: [42, 1] }; h.S = s.P().X; }
+export func Main(): i32
+{
+    let k: [i32; 1] = [9];
+    var h = Holder { S: k.AsSpan() };
+    Fill(change h);
+    let c = Clobber();
+    return h.S[0] + c - 7;
+}

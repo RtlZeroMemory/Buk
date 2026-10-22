@@ -1,0 +1,8 @@
+// corpus: fail
+// expect-error: SEM351 @ 7:106
+// FINAL-FIX-3 unsafe twin: the mixed never-returning body stores a view of its own frame local,
+// not a parameter, into the Change input before the fail.
+module Main;
+view struct Holder { Saved: Span[u8]; Count: usize; }
+func Save(change destination: Holder, borrowed: Span[u8]): Span[u8] fails i32 { let l: [u8; 2] = [1, 2]; destination.Saved = l.AsSpan(); fail 7; }
+export func Main(): i32 { return 42; }

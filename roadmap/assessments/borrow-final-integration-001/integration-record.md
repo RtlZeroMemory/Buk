@@ -1012,6 +1012,121 @@ PRECHECK GO on the frozen candidate `f25c87075` (tree `f7aa49e7`). Rebuilt and g
   Census by `fixround-census.py`. Focused evidence on the tree of this commit, both modes: 12 cases, 8 pass; the 4
   reds are the intentional red pins (i01, a4, a7 and the existing tw-b escape: "expected compilation to fail, but it
   succeeded"). Ledger 93/93 in both modes.
+- **MERGE 70** FINAL-FIX-3 `8db3f96da` (tree `41a31a94`) at `5713d1fbe` (tree `01dc621e`). BP-R264: a never-returning
+  body whose signature mixes a Change and a Look source published the no-return ceiling through `bodyBound`, which
+  refuses the mixed pair, so the stored Look parameter was SEM351 at the fail exit (the SemanticExplanation failure
+  cell; MIR061 at a caller on main). `MirSummaryScheduler` now publishes the plain conservative reading for such a
+  body and keeps its retention and failure facts; Std contract diff 0 over 1176 subjects. Seven pins: run
+  `relations/never-returns-mixed-retention-{valid,failure-valid,method-valid}` and fail
+  `relations/never-returns-mixed-{retention-kept-write,retention-callee-local,local-store,change-origin-store}`.
+  After a rebuild and grants (SemanticExplanation, NativePublishedReader, ContractSchedule, BorrowRelationNative, corpus
+  `relations/`, `fr1-`, `never-returns`), 476/479 pass in both modes (Production
+  `.buk/test-results/7cf23ad1564e485991d4c5eafc006df6/`, shadow-assert `2a1654dcd9c74a8682b5fd9a7e82c4cd/`); the i2
+  matrix pair exits 0 in both modes. The three reds are the ContractSchedule charge counts, unchanged by this merge.
+  The multi-test bisect attributes all three to `5e1bc8cce` (the CLOSEOUT-B FIXED-4 merge, BP-R236 provenance rule):
+  1,172 -> 1,180, 1,980 -> 1,998 and 3,453 -> 3,483 appear there and stay unchanged to `f25c87075`. They are re-pinned
+  with that attribution; ContractSchedule + ledger then pass 98/98 in both modes (Production
+  `.buk/test-results/feb6e847365f4ff696b16cda17151a0f/`, shadow-assert `a1247806f5ee4a65b48895d097c5193d/`). Census (`fixround-census.py`): row
+  `false-rejection/never-returning-mixed-change-look-ceiling-SEM351` (programme-owned, REPAIR, closed by the
+  re-triage) holds the SemanticExplanation cell and the three run pins, with the four fail pins as unsafe twins; NEW
+  residual `residual/budget-ceiling-mixed-change-look-drops-contract` (BORROW-CLOSEOUT-002 C4b): the
+  budget-exhaustion ceiling still drops the whole contract for a mixed Change+Look signature and holds no retention, so an
+  exhausted retaining body is always rejected at its store; evidence
+  [evidence/m70/budget-probe.log](evidence/m70/budget-probe.log).
+- **Bisect-attributed re-pin: NativeIoCopy S03.** The multi-test first-parent bisect (`.buk/precheck/multibis.py`)
+  finds the S03 failure cells first failing at `13f68d719`; its two predecessors `2cd9f4e8a` (the RESIDUALS merge with
+  the FR1 failure relation atom) and `7c0933985` do not build (the new `InvalidFailureRelation` case had no message
+  until `13f68d719`), and `6765b2112` passes. The change is FR1's: a failure payload is the second exit value with its
+  own relation facts, so `fail Fault { Saved: bytes }` in `Write` is a failure fact the Writer slot does not state,
+  SEM356 on the conformance (fail-closed) where it was SEM351. The three cells are re-pinned to SEM356 naming
+  `'Write'`, from source and source-free; NativeIoCopy S03 passes 20/20 in both modes (Production
+  `.buk/test-results/4b1508065ea0475f9f4bbb1603bc8969/`, shadow-assert `6f807ac4c2ba470483996224f0dc449a/`).
+- **MERGE 71** FINAL-FIX-6 `98b2b9a58` (tree `854e3d6d`; it contains `0b7024015`) at `f1f8b3c8a` (tree `d0b4eef8`).
+  BP-R265: `storesBorrowedResult` reads a stored projection of a call result through `MirFacts.projectionChain` (shared
+  with `lentArgumentStorage`) back to its call and keeps the result's lending sources at the paths the selection
+  overlaps. BP-R265a: a Take or Look pass of a scalar projection is exact (`l.AddReserved(Pk(a.AsSpan()).Y)` into a
+  `List[i32]` runs 42). FINAL-FIX-6 extends the row `soundness/field-of-call-result-retention-escape` with its pins,
+  twins and the source-free pair `tests/borrow-matrix/bp-r265/` (`bp-r265-census.py`), and turns the i01 pin green.
+  The census conflict merged by identity with no real conflict (`census-merge.py --apply`); the BP-R77 re-pin against
+  `6560eba58` reports no change. Record: [final-fix-006.md](final-fix-006.md). After a rebuild and grants, the
+  ledger and the corpus `borrow-*`, `memory-safety` and `forwarded-lending` cases pass 4011/4014 in both modes
+  (Production `.buk/test-results/3748ff910df444cd8ef9234b55539275/`, shadow-assert
+  `b6ac24ba8fed4952aa44851df24d84d9/`). The three reds are the red tw-b pins owned by FINAL-FIX-5. The bp-r265
+  matrix pair is ok 2/2 in both library modes and both verification modes (oracle builds).
+- **Bisect attributions of the final pre-check reds (BP-R263, BP-R268).** The multi-test first-parent bisect
+  (`.buk/precheck/multibis.py`, results `.buk/precheck/mb-red/results.json`) gives every one of the 29 FullSuite reds a
+  first failing first-parent commit:
+  - ContractSchedule x3 and SummaryProduction: `5e1bc8cce` (CLOSEOUT-B FIXED-4, BP-R236 provenance rule).
+    ContractSchedule is re-pinned (MERGE 70 entry). SummaryProduction is not only a count: see below.
+  - SharedWeak "storage destination backing survives List reserve": `c989e1308` (CLOSEOUT-B: BP-R196 open-element
+    template backing, CRS1). `CollectIntoList[I, D]` now publishes `BackedBy(result, iterator, storage)`, coarser and
+    sound (an open `I.Item` may carry the iterator's backing; a concrete application narrows it). Re-pinned; NEW
+    precision row `precision/collect-into-list-template-iterator-backing` (C1).
+  - ThreadScope(Capture)Native SplitAtMut x4 and WitnessUse x2: `818ad7bf6` (WITNESS over the FN4 solver, which removed
+    `LoanIssue.Origin`). The verdicts are unchanged (located SEM202). ThreadScope no longer names "the borrow taken by
+    the call to 'Spawn'"; it is re-pinned to the structured-child text, with the C9 row
+    `diagnostic/thread-scope-spawn-loan-origin-unnamed`. WitnessUse names the changed field `'h.A'` (more precise);
+    it is re-pinned with no row.
+  - NativeIoCopy S03: `13f68d719`, whose predecessors do not build, so the FR1 RESIDUALS merge `2cd9f4e8a` (entry above).
+  - Already resolved: NativePublishedReader and SemanticExplanation `8d420ceb4` (BP-R220a; FINAL-FIX-3),
+    NativeWriteFailure `ab54437ab` (RELATIONS T4.1, BA11; re-pinned at `90b12ae0d`), RuntimeOracle bp-r61 `d70e3f07d`
+    (OWNERSHIP BP-R61; FINAL-FIX-2), AwaitFact x4 (FINAL-FIX-2), ArtifactEngine/ParityControl `22169c0cc` and
+    ParitySample `818ad7bf6` (FINAL-FIX-4), CompilerCli `5e1bc8cce` (FINAL-FIX-4), CapsuleContractTrust `2bd025cbb`
+    (s3 N1), FfiTests `7ed765394` (BP-R263b), NativeCollection `2a8d607fd` (FINAL-FIX), AsyncExecution `ce42fe61f`.
+
+  SharedWeak, ThreadScope SplitAtMut and WitnessUse pass 37/37 in both modes (Production
+  `.buk/test-results/f084435c4358492ca29df2c8484bf512/`, shadow-assert `d8becbdb3dd942468ed58e00db9a0a41/`); ledger 93/93 in
+  both modes after the census rows.
+- **MERGE 72** FINAL-FIX `6c9da2f2e` (tree `83071a74`) at `e2668e000` (tree `f9745301`). BP-R262c: the write-token
+  holder types are one catalog set (`MirFacts.writeTokenHolderTypes` over `typesHolding`); an opaque is read through its
+  representation, and an opaque with no defined representation may hold a token. `BorrowRecovery.mayHoldWriteToken`
+  is deleted, along with the BP-R262a/b input filter. The String.Format family runs 42; Std contract diff 0. After a
+  rebuild and grants, NativeCollectionTests and the corpus `borrow-core`, `borrow-core-exits`, `borrow-closeout`,
+  `borrow-precision`, `memory-safety`, `interpolation`, `floats`, `text`, `generics`, `relations` and `borrow-joins`
+  pass 3541/3544 in both modes (Production `.buk/test-results/5f3b4e74e0644c8aa3536f3fe7c75bb3/`, shadow-assert
+  `9e8d3f1349fb4f109888849ea0a8f079/`). The three reds are the red tw-b pins owned by FINAL-FIX-5. The i2 matrix pair
+  exits 0 in both modes. Census (`fixround-census.py`):
+  - `precision/fail-exit-moved-take-input-landing-order` (C4b) for the order-dependent fail-exit landing;
+  - `precision/opaque-holder-mutview-take-slot-SEM351` (C2) for tw-r2;
+  - `internal-error/opaque-mutview-take-store-MIR056` (unassigned, BP-R257 (c), stub OPAQUE-VIEW-TAKE-STORE-001,
+    lane L2). The BP-R257f test: the refusing check `MirCleanupVerification.invalidTransferPlacement` is byte-unchanged
+    in `6560eba58..HEAD`, and no programme hunk of `MirLowering.fs` touches opaque, transfer or retirement lowering.
+    The minimal form `func Put(take s: Slot, take t: Box[i32]) { s.Value.B = take t; }` over `opaque Slot:
+    MutView[Pair]` is MIR056 identically on main (cb3-bisect) and on the candidate. The opaque-free twin runs 42
+    natively and in an oracle build. Probes are in `probes/mir056-*`.
+  The BP-R77 re-pin (`integration-census-repin.py 6560eba58 --apply`) re-pins `BorrowRelationTests.fs`, which
+  FINAL-FIX changed; every census method body in it is identical. Ledger 93/93 in both modes.
+- **s4 F7: the type-containment exclusion on parameter roots (merge 60, `BorrowRecovery.fs` `reaches`).** Since the
+  single `derivedWriteSites` scan, BP-R238c's exclusion (`tokenMayWriteLocal`, only in `reaches`' unresolved branch)
+  also feeds BP-R252's guard (`parameterElementsWritten`).
+  - **Argument (rev-final-s4).** `mayOwnType` is true for every view, span and MutView type and for every
+    non-aggregate target. So only a token over a concrete aggregate that the parameter's type cannot contain is
+    excluded, and `rawOrigin` keeps every reinterpreting, foreign, callable, interface or unresolved-call provenance
+    conservative. BP-R262c (MERGE 72) leaves `reaches` and `tokenMayWriteLocal` unchanged; it only replaces the holder
+    walk with `MirFacts.writeTokenHolderTypes`.
+  - **Probes** (`.buk/probe-f7/`, candidate after MERGE 72, both modes):
+    - Unrelated-type token writes whose storage resolves (direct `cs.AsMutableSpan().GetMutChecked(0)`, one write;
+      a tuple-held list) are accepted, 42 natively and in an oracle build. This is BP-R252 resolution, not the
+      exclusion: the token's storage resolves to another storage-owning input.
+    - Every route that reaches the unresolved branch is SEM351 (fail-closed) for an unrelated element type too,
+      because `rawOrigin` fires. The routes tried: a token through a call result (`Pick(change w)`, a function or a
+      generic), a Change pass of the token's local, a second path store through the same token local, a token held in
+      a view struct. No source program was found in which the exclusion admits a write, so the exclusion appears
+      unreachable from source today. It can only accept less than the other branch.
+  - **Pins.** Accepted: `run/borrow-core/f7-param-root-unrelated-token-write-valid` (an unrelated Counter token, one
+    write; 42 natively and in an oracle build; main SEM351). Rejected, with the same token shape over the same element
+    type: the existing `fail/memory-safety/carried-loan-look-list-element-stored-set-before-getchecked` (SEM351).
+- **MERGE 73** FINAL-FIX-8 `7cff3ff3c` (tree `0c12f519`; branch `slice/borrow-final-fix-006`, which contains
+  `378fe3969`) at `333abae4a` (tree `43fa1808`). It holds the rev-fix-36 r1 F4 pins (11 fail SEM351 and the e27 run
+  pins) and F5: `BorrowForwarding.scalarProjectionOf` requires only the leaf after a Take or Look pass to fail
+  `canCarryBorrow`, and nested field and case-payload reads only have to reach the call. The census row
+  `soundness/field-of-call-result-retention-escape` gains 16 cases, and the FactProducerGateAllowlist key becomes
+  "scalarProjectionOf/reaches". The census conflict merged by identity with no real conflict; the BP-R77 re-pin
+  reports no change. After a rebuild and grants, the ledger and the corpus `borrow-*`, `memory-safety` and
+  `forwarded-lending` cases (with the F7 pin above) pass 4039/4042 in both modes (Production
+  `.buk/test-results/7f901d86bf624427911a3392bf344810/`, shadow-assert `8aa0930d6bd442fabefdad89e968fb7e/`). The
+  three reds are FINAL-FIX-5's red tw-b pins. The bp-r265 matrix pair is ok 2/2 in both library modes and both
+  verification modes.
 
 ### Pre-freeze records (FINAL-INT-7)
 

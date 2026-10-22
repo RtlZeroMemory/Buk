@@ -1,0 +1,4 @@
+module Lib;
+export view struct Holder { Saved: Span[u8]; Count: usize; }
+export func Save(change destination: Holder, borrowed: Span[u8]): Span[u8] fails i32 { destination.Saved = borrowed; fail 7; }
+export func SaveG[T](change destination: Holder, borrowed: Span[u8], x: T): Span[u8] fails i32 { destination.Saved = borrowed; fail 7; }
