@@ -31,6 +31,8 @@ SPAWN = [PROBES + 'fi12-spawn-' + n + '.buk' for n in ('s1-mutspan-change-captur
                                                        's3-mutspan-change-capture-valid',
                                                        's4-mutspan-change-capture-capacity-span-read')]
 TRIGGER = 'BORROW-FINAL-INTEGRATION-001 post-merge pre-check (FINAL-INT-12)'
+GI02 = ['tests/borrow-matrix/audit/b6/gi02-generic-match-move-out-of-look.buk',
+        PROBES + 'gi02-concrete-match-move-out-of-look.buk']
 
 
 def git(*args):
@@ -48,7 +50,7 @@ def main():
     head = git('rev-parse', 'HEAD')
     tree = git('rev-parse', 'HEAD^{tree}')
 
-    every = PINS + SEM095 + SPAWN
+    every = PINS + SEM095 + SPAWN + GI02
     os.makedirs('.buk/census', exist_ok=True)
     with open('.buk/census/postmerge-paths.json', 'w', encoding='utf-8') as handle:
         json.dump(every, handle)
@@ -141,6 +143,26 @@ def main():
             'may suspend or the parent may run the returned work. Note for the Std rewrite plan (BP-R267), not a '
             'compiler defect. Record: ' + RECORD + '.',
             'BP-R269: Scope.Spawn contract revisit (Std rewrite).', [])
+
+    # BP-R257 (c): gi02, the pre-existing MIR032 of a match that moves out of a Look parameter (FINAL-INT-10's item 2
+    # finding; stub MATCH-BORROWED-MOVE-OUT-001, lane L2); the row is written at the final re-triage.
+    gi02 = GI02
+    row = new_row('internal-error/gi02-match-move-out-of-look-MIR032', 'internal-error',
+                  'lane L2 MATCH-BORROWED-MOVE-OUT-001 (a match that moves a non-Copy payload out of a Look parameter)',
+                  gi02,
+                  'Pre-existing outside the programme (BP-R257 (c)): a match arm that moves a non-Copy payload out of '
+                  'a Look parameter fails closed with MIR032 "borrowed non-Copy parameter cannot transfer ownership" '
+                  '(build exit 5) instead of the located SEM207, generic (audit b6 gi02) and concrete alike, in both '
+                  'verification modes, identically on main 6560eba58 and the candidate, in an owner the programme did '
+                  'not change; no wrong-code twin. Stub roadmap/slices/MATCH-BORROWED-MOVE-OUT-001.md. Record: '
+                  + RECORD + '.',
+                  'FINAL-INT-10 PRECHECK item 2: gi02 MIR032 without a census row.', ['MIR032'])
+    if row['partition'] != 'unassigned':
+        row['partition'] = 'unassigned'
+        row['mechanism']['verdict'] = 'REPAIR'
+        row['openGaps'] = ['repair-owner-MATCH-BORROWED-MOVE-OUT-001']
+        row['mechanism']['trigger'] = 'BP-R257 (c) (FINAL-INT-10 PRECHECK item 2)'
+        report.append('unassigned ' + row['id'])
 
     acc = census['provisionalAccounting']
     acc['sourceRows'] = len(census['rows'])

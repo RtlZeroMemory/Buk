@@ -36160,6 +36160,458 @@
       "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path roadmap/assessments/borrow-final-integration-001/probes/fi12-spawn-s4-mutspan-change-capture-capacity-span-read.buk -Output .buk/borrow-baseline-001/replay",
       "route": "source",
       "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/callable-execution/direct-closure-suspending-slot.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/callable-execution/direct-closure-suspending-slot.buk",
+      "variant": "retained",
+      "inputSha256": "36413ea5211b14845cd8c40ba42e6dbe540c4d3a410abc0767cdf2cd85b07635",
+      "sourceSha256": "14c12c5e901082274f25d4ac8ab462ba37803a47c017c260d06d1be322b901a4",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Runtime"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~fail/callable-execution/direct-closure-suspending-\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/callable-execution/direct-function-suspending-slot.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/callable-execution/direct-function-suspending-slot.buk",
+      "variant": "retained",
+      "inputSha256": "f56bf1cce818f2a140048f8d52aacea341db3b6b8546ad601a44321008347bc9",
+      "sourceSha256": "36d61406f675e5a2535b6b5121cdc60af3efa2722dacb0088fcde614285ea459",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Runtime"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~fail/callable-execution/direct-function-suspending\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/callable-execution/suspending-closure-block-body.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/callable-execution/suspending-closure-block-body.buk",
+      "variant": "retained",
+      "inputSha256": "86ba0a27cbad2a19355bf85fd3a788e3fe13dcff5ee7e64e2b1abd3ba087593f",
+      "sourceSha256": "fd5d497b9b3c403146ab9bee204a1bab03bdb60de434230604f5099c79d77f95",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Runtime"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~fail/callable-execution/suspending-closure-block-b\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/callable-execution/suspending-closure-direct-slot.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/callable-execution/suspending-closure-direct-slot.buk",
+      "variant": "retained",
+      "inputSha256": "e0ed637386c770c7350608ce12787b0b932cba1b88c781519459672b60b46696",
+      "sourceSha256": "f3cd72c2c7857e2cd28aa27c4f690b04dbc91292dc3296b0d45b9b09f4eaccfd",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Runtime"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~fail/callable-execution/suspending-closure-direct-\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/callable-execution/suspending-closure-erased-receiver.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/callable-execution/suspending-closure-erased-receiver.buk",
+      "variant": "retained",
+      "inputSha256": "e17cb0065aede58c15e971b753f310d897237c9b0fa4e24d374bd317de45b11f",
+      "sourceSha256": "18d5fa72d6e2c8dc2f5ecfcbac8e157ab62739e770eb391369fb8482c9151a1b",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~fail/callable-execution/suspending-closure-erased-\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/callable-execution/suspending-thread-scope-body.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/callable-execution/suspending-thread-scope-body.buk",
+      "variant": "retained",
+      "inputSha256": "6b221e10f5e7bfe394df20d7c27ebf1fc23f8b3b62df7c9126128f06ef1a6663",
+      "sourceSha256": "12cd4012f8c05000828a4b7f58dc058edc968e100837af989f9608e16b1d80fe",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Thread",
+          "Std.Runtime"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~fail/callable-execution/suspending-thread-scope-bo\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/generics/generic-panic-edge-overwrite-field.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/generics/generic-panic-edge-overwrite-field.buk",
+      "variant": "retained",
+      "inputSha256": "9295c63a32dec2d94e451b06bdc2f3c9add93df1a628fce27be987af0ee76e19",
+      "sourceSha256": "91dad37a5f0a051f9715dc2c3a40929e94dd3372af06b1cac353a1fd3ac8d734",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~fail/generics/generic-panic-edge-overwrite-field.b\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/generics/generic-panic-edge-overwrite-mutview.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/generics/generic-panic-edge-overwrite-mutview.buk",
+      "variant": "retained",
+      "inputSha256": "154c54db78b9e911ce87fd073cd3e23b4df065da8426e8a159f36795a3819b65",
+      "sourceSha256": "011938812bfd8d1230a0846d52be00401cec68381562260715e10990b4dad31e",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~fail/generics/generic-panic-edge-overwrite-mutview\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/generics/generic-panic-edge-overwrite-place.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/generics/generic-panic-edge-overwrite-place.buk",
+      "variant": "retained",
+      "inputSha256": "60be154982477a3eae4dbc67c3351ad94dfdf2b9a74ebe13f8b6a087f2fa2bde",
+      "sourceSha256": "5e0b956ab64f4cdee9c049dc819537ab779f86498e0bcd82ac6ad5afc72728ac",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~fail/generics/generic-panic-edge-overwrite-place.b\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/generics/generic-panic-edge-overwrite-span.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/generics/generic-panic-edge-overwrite-span.buk",
+      "variant": "retained",
+      "inputSha256": "8208486fa7eb663f9a1c62db0cbf5340e392661e1708384828d73701d87c9182",
+      "sourceSha256": "fa43487c3f52592e193538087b433877bcc665d098b09b2a67b34a627c027180",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~fail/generics/generic-panic-edge-overwrite-span.bu\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/generics/generic-panic-edge-permitted-panic.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/generics/generic-panic-edge-permitted-panic.buk",
+      "variant": "retained",
+      "inputSha256": "a981051c793a468461f0497219455b50d7f5af4b1bd13438a019dc4439394817",
+      "sourceSha256": "3ccd60bdf9bf09499f15ec1f937bda2e48978a895b863fa870d76404ff478c47",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~fail/generics/generic-panic-edge-permitted-panic.b\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/generics/generic-panic-edge-unbounded-drop.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/generics/generic-panic-edge-unbounded-drop.buk",
+      "variant": "retained",
+      "inputSha256": "e2a86b5f6da58c44aaded6e11201877e2c650858bd2e7af05062b8081beba619",
+      "sourceSha256": "0380b74c71bbd040e7cfa029b91cb1f1413ce54600d59103efffd1b283ac63b9",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~fail/generics/generic-panic-edge-unbounded-drop.bu\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/generics/generic-panic-edge-unbounded-pass.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/generics/generic-panic-edge-unbounded-pass.buk",
+      "variant": "retained",
+      "inputSha256": "92c94909cf4faa535407421a35add5f03a6c6e8cd318249552a24140e779cdf9",
+      "sourceSha256": "7cf84b76302f1cbc4f2fe90c2c0ca9f759e15880182ae1164ac9dbfce6f837ee",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~fail/generics/generic-panic-edge-unbounded-pass.bu\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/control/fallible-take-join-c-discard-without-failure-edge.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/control/fallible-take-join-c-discard-without-failure-edge.buk",
+      "variant": "retained",
+      "inputSha256": "1f002e3951b78e38e443beb50da4559d0df4f682ec25f211874f4335d30271f8",
+      "sourceSha256": "c785c69e3f03da60852d9f0d92985c3865a81c1a8ca6bdf9b4edec885ced439d",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~run/control/fallible-take-join-c-discard-without-f\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/control/fallible-take-join-d-commit-in-expression.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/control/fallible-take-join-d-commit-in-expression.buk",
+      "variant": "retained",
+      "inputSha256": "c70dc3cca6ca3f6c0b45cbc01696bd22e197968d58eed0433f98a6aefa1ebc0b",
+      "sourceSha256": "b1651fdeb3558913f8571b6dd7b18269d53c168f9248098e37a23bba0c3d0862",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~run/control/fallible-take-join-d-commit-in-express\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/generics/generic-panic-edge-permitted-transfer.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/generics/generic-panic-edge-permitted-transfer.buk",
+      "variant": "retained",
+      "inputSha256": "3109888869f6d79c9995b4aea6e05ccb611bf129209d0d7aa4a7da8127d916a3",
+      "sourceSha256": "b4611a6b7038a17c7918049a9c5ed10fe574cfa72e0510229dd506ea7a25c11d",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~run/generics/generic-panic-edge-permitted-transfer\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/borrow-matrix/audit/b6/gi02-generic-match-move-out-of-look.buk",
+      "kind": "file",
+      "path": "tests/borrow-matrix/audit/b6/gi02-generic-match-move-out-of-look.buk",
+      "variant": "retained",
+      "inputSha256": "fa5dbb50e9d538de945b0c5df6333ecc27c7c2f9e1a52d22bf862e59961e9d2a",
+      "sourceSha256": "6e14f5cea494e9ca017a04420b226d006bfedd7c898be5767bcd00619948a57e",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": {
+          "kind": "verdict",
+          "reject": [
+            "SEM207"
+          ],
+          "accept": null,
+          "reason": null
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path tests/borrow-matrix/audit/b6/gi02-generic-match-move-out-of-look.buk -Output .buk/borrow-baseline-001/replay",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "roadmap/assessments/borrow-final-integration-001/probes/gi02-concrete-match-move-out-of-look.buk",
+      "kind": "file",
+      "path": "roadmap/assessments/borrow-final-integration-001/probes/gi02-concrete-match-move-out-of-look.buk",
+      "variant": "retained",
+      "inputSha256": "f77dbdb8b826bbdf004e7f83161337628a74fb16ea1b64427e925faddefab09f",
+      "sourceSha256": "930467dc7dad19c84531c80a327a3cb45e2cdfbd58afeaceb63a1531fde01def",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": {
+          "kind": "verdict",
+          "reject": [
+            "SEM207"
+          ],
+          "accept": null,
+          "reason": null
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path roadmap/assessments/borrow-final-integration-001/probes/gi02-concrete-match-move-out-of-look.buk -Output .buk/borrow-baseline-001/replay",
+      "route": "source",
+      "execution": null
     }
   ],
   "rows": [
@@ -50301,7 +50753,8 @@
       "censusKind": "internal-error",
       "rowKind": "production",
       "caseRefs": [
-        "roadmap/assessments/borrow-baseline-001/fallible-probes/join-d-r6.buk"
+        "roadmap/assessments/borrow-baseline-001/fallible-probes/join-d-r6.buk",
+        "tests/corpus/run/control/fallible-take-join-d-commit-in-expression.buk"
       ],
       "historicalPins": [
         {
@@ -50321,14 +50774,13 @@
       "owner": "FunctionSummaries.analyzeParameter / existing-contract Join repair",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "Executed on the final integration tree a7763b7dc4d8acfb6ae102af1319f46a0ca2617a (commit 9d4f8c57fd0f7235328b55afe42f81fe37bc3426): r6 runs 42 (no internal error). Executed: join-d-r6.buk accepted, oracle-build exit 42, native ran:42. Evidence: roadmap/assessments/borrow-closeout-001/evidence/cases.json (oracle-build snapshot, shadow-assert, + native runs). Earlier reason: FALLIBLE-TAKE-RECLAIM-001 join row: runs 42 natively and under poison-quarantine-v1. Flipped pins: tests/corpus/run/control/fallible-take-join-d-commit-in-expression.buk. Record: roadmap/assessments/borrow-precision-001/members/ownership.md. Earlier reason: Historical path is unavailable; reconstruction is independently identified. Join(a) stays suspected until every failure edge is adjudicated.",
+        "reason": "Executed on the final integration tree a7763b7dc4d8acfb6ae102af1319f46a0ca2617a (commit 9d4f8c57fd0f7235328b55afe42f81fe37bc3426): r6 runs 42 (no internal error). Executed: join-d-r6.buk accepted, oracle-build exit 42, native ran:42. Evidence: roadmap/assessments/borrow-closeout-001/evidence/cases.json (oracle-build snapshot, shadow-assert, + native runs). Earlier reason: FALLIBLE-TAKE-RECLAIM-001 join row: runs 42 natively and under poison-quarantine-v1. Flipped pins: tests/corpus/run/control/fallible-take-join-d-commit-in-expression.buk. Record: roadmap/assessments/borrow-precision-001/members/ownership.md. Earlier reason: Historical path is unavailable; reconstruction is independently identified. Join(a) stays suspected until every failure edge is adjudicated. Final re-triage evidence (FINAL-INT-12): missing-pin:.buk/product-workers/final-s1-r4/variants/r6.buk: r6 is pinned by tests/corpus/run/control/fallible-take-join-d-commit-in-expression.buk (its flipped pin, ownership.md).",
         "trigger": "BORROW-CLOSEOUT-001 CENSUS-TRIAGE",
         "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "current-execution-in-ledger",
-        "missing-pin:.buk/product-workers/final-s1-r4/variants/r6.buk"
+        "current-execution-in-ledger"
       ],
       "observations": [],
       "shrinkage": null,
@@ -50661,14 +51113,13 @@
       "owner": "BORROW-WITNESS-001 DIAG",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "The imported-place MIR061 is gone: a consumer that borrows a Box payload through a published Borrow and then Exclusive gets the same user diagnostics with and without its producer source, with or without the fallible wrapper (ProjectionExecutionTests \"real bound package projects and compiles source-free through stable contracts\", DIAG-003 item 13 parity loop). The reduced List SplitAtMut cursor program that fails with \"MIR061 forwarded relation cannot weaken its source loan\" is a different defect, owned by TOTAL-MIR as TM-35 (census row internal/splitatmut-list-cursor-forwarded-weaken, BP-R104); DIAG classifies that text as an invariant in compiler/diagnostics.md. Record: roadmap/assessments/borrow-witness-001/members/diag.md. Earlier reason: Retain historical ID and present source assertion separately; stub membership is not evidence of a present ICE. CENSUS-TRIAGE observation: Executed on the final integration tree a7763b7dc4d8acfb6ae102af1319f46a0ca2617a (commit 9d4f8c57fd0f7235328b55afe42f81fe37bc3426): bp-r44-m1-splitatmut-mir061 is the located SEM202 (no MIR061). Note: the pinned ProjectionExecutionTests method fails on this tree on wording only (\"'state.Config' is changed here\" vs \"'state' ...\"), an integration test drift reported separately. Executed: bp-r44-m1-splitatmut-mir061.buk rejected SEM202. Evidence: roadmap/assessments/borrow-closeout-001/evidence/cases.json (oracle-build snapshot, shadow-assert, + native runs).",
+        "reason": "The imported-place MIR061 is gone: a consumer that borrows a Box payload through a published Borrow and then Exclusive gets the same user diagnostics with and without its producer source, with or without the fallible wrapper (ProjectionExecutionTests \"real bound package projects and compiles source-free through stable contracts\", DIAG-003 item 13 parity loop). The reduced List SplitAtMut cursor program that fails with \"MIR061 forwarded relation cannot weaken its source loan\" is a different defect, owned by TOTAL-MIR as TM-35 (census row internal/splitatmut-list-cursor-forwarded-weaken, BP-R104); DIAG classifies that text as an invariant in compiler/diagnostics.md. Record: roadmap/assessments/borrow-witness-001/members/diag.md. Earlier reason: Retain historical ID and present source assertion separately; stub membership is not evidence of a present ICE. CENSUS-TRIAGE observation: Executed on the final integration tree a7763b7dc4d8acfb6ae102af1319f46a0ca2617a (commit 9d4f8c57fd0f7235328b55afe42f81fe37bc3426): bp-r44-m1-splitatmut-mir061 is the located SEM202 (no MIR061). Note: the pinned ProjectionExecutionTests method fails on this tree on wording only (\"'state.Config' is changed here\" vs \"'state' ...\"), an integration test drift reported separately. Executed: bp-r44-m1-splitatmut-mir061.buk rejected SEM202. Evidence: roadmap/assessments/borrow-closeout-001/evidence/cases.json (oracle-build snapshot, shadow-assert, + native runs). Final re-triage evidence (FINAL-INT-12): TOTAL-MIR TM-35 owns the SplitAtMut cursor variant: the SplitAtMut cursor MIR061 is a different defect with its own row internal/splitatmut-list-cursor-forwarded-weaken (BP-R104); it is no evidence gap of this row.",
         "trigger": "BORROW-WITNESS-001 DIAG (Sprint 3)",
         "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "current-execution-in-ledger",
-        "TOTAL-MIR TM-35 owns the SplitAtMut cursor variant"
+        "current-execution-in-ledger"
       ],
       "observations": [],
       "shrinkage": null,
@@ -50759,7 +51210,9 @@
         "tests/corpus/run/control/discard-take-parameter-before-failure.buk",
         "tests/corpus/fail/control/fallible-take-let-move-unreclaimed.buk",
         "tests/corpus/run/control/discard-take-parameter-mixed-paths.buk",
-        "tests/corpus/run/control/take-parameter-committed-all-paths.buk"
+        "tests/corpus/run/control/take-parameter-committed-all-paths.buk",
+        "tests/corpus/run/control/fallible-take-join-c-discard-without-failure-edge.buk",
+        "tests/corpus/run/control/fallible-take-join-d-commit-in-expression.buk"
       ],
       "historicalPins": [],
       "contractArgument": null,
@@ -50768,7 +51221,7 @@
       "owner": "BORROW-CORE-001 TOTAL / BORROW-WITNESS-001 DIAG / BORROW-PRECISION-001 member",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "Executed on the final integration tree a7763b7dc4d8acfb6ae102af1319f46a0ca2617a (commit 9d4f8c57fd0f7235328b55afe42f81fe37bc3426): Every executed case behaves as its oracle states. Executed: discard-take-parameter-before-failure.buk accepted, oracle-build exit 42, native ran:42; fallible-take-let-move-unreclaimed.buk rejected SEM149,SEM174,SEM174; discard-take-parameter-mixed-paths.buk accepted, oracle-build exit 42, native ran:42; take-parameter-committed-all-paths.buk accepted, oracle-build exit 42, native ran:42. Evidence: roadmap/assessments/borrow-closeout-001/evidence/cases.json (oracle-build snapshot, shadow-assert, + native runs). Earlier reason: FALLIBLE-TAKE-RECLAIM-001 under BB1 (ratified BP-R94): Reclaimed of TypeId for the explicit `_ = owner;` discard, derived independently by the binder, HIR (HIR049) and MIR (MIR057), projected as `k:` (the cohort step is the one format step of the integration) and preserved source-free. Join rows: (a) and (b) stay SEM174 (FALLIBLE-JOIN-DISPOSITION-001); (c) r4 runs 42; (d) r6 was the internal error MIR057 and now re-derives Committed(Count) because MIR reads the operands of a checked operation; a forged HIR Reclaimed is HIR049 and a forged imported Reclaimed (another type, a MustDrop owner) is MIR057. Flipped pins: tests/corpus/run/control/discard-take-parameter-before-failure.buk, tests/corpus/run/control/discard-take-parameter-mixed-paths.buk, tests/corpus/run/control/fallible-take-join-c-discard-without-failure-edge.buk, tests/corpus/run/control/fallible-take-join-d-commit-in-expression.buk. Record: roadmap/assessments/borrow-precision-001/members/ownership.md. Earlier reason: Retain historical ID and present source assertion separately; stub membership is not evidence of a present ICE.",
+        "reason": "Executed on the final integration tree a7763b7dc4d8acfb6ae102af1319f46a0ca2617a (commit 9d4f8c57fd0f7235328b55afe42f81fe37bc3426): Every executed case behaves as its oracle states. Executed: discard-take-parameter-before-failure.buk accepted, oracle-build exit 42, native ran:42; fallible-take-let-move-unreclaimed.buk rejected SEM149,SEM174,SEM174; discard-take-parameter-mixed-paths.buk accepted, oracle-build exit 42, native ran:42; take-parameter-committed-all-paths.buk accepted, oracle-build exit 42, native ran:42. Evidence: roadmap/assessments/borrow-closeout-001/evidence/cases.json (oracle-build snapshot, shadow-assert, + native runs). Earlier reason: FALLIBLE-TAKE-RECLAIM-001 under BB1 (ratified BP-R94): Reclaimed of TypeId for the explicit `_ = owner;` discard, derived independently by the binder, HIR (HIR049) and MIR (MIR057), projected as `k:` (the cohort step is the one format step of the integration) and preserved source-free. Join rows: (a) and (b) stay SEM174 (FALLIBLE-JOIN-DISPOSITION-001); (c) r4 runs 42; (d) r6 was the internal error MIR057 and now re-derives Committed(Count) because MIR reads the operands of a checked operation; a forged HIR Reclaimed is HIR049 and a forged imported Reclaimed (another type, a MustDrop owner) is MIR057. Flipped pins: tests/corpus/run/control/discard-take-parameter-before-failure.buk, tests/corpus/run/control/discard-take-parameter-mixed-paths.buk, tests/corpus/run/control/fallible-take-join-c-discard-without-failure-edge.buk, tests/corpus/run/control/fallible-take-join-d-commit-in-expression.buk. Record: roadmap/assessments/borrow-precision-001/members/ownership.md. Earlier reason: Retain historical ID and present source assertion separately; stub membership is not evidence of a present ICE. Final re-triage evidence (FINAL-INT-12): variant:join-c-no-failure-path: executed by tests/corpus/run/control/fallible-take-join-c-discard-without-failure-edge.buk; variant:join-d-expression-commit: executed by tests/corpus/run/control/fallible-take-join-d-commit-in-expression.buk.",
         "trigger": "BORROW-CLOSEOUT-001 CENSUS-TRIAGE",
         "stdImpact": "none"
       },
@@ -50777,8 +51230,6 @@
         "current-execution-in-ledger",
         "variant:join-a-eight",
         "variant:join-b-six",
-        "variant:join-c-no-failure-path",
-        "variant:join-d-expression-commit",
         "variant:source-free-disposition",
         "variant:forged-HIR-disposition"
       ],
@@ -50867,16 +51318,13 @@
       "owner": "BORROW-CORE-001 TOTAL / BORROW-WITNESS-001 DIAG / BORROW-PRECISION-001 member",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "Executed on the final integration tree a7763b7dc4d8acfb6ae102af1319f46a0ca2617a (commit 9d4f8c57fd0f7235328b55afe42f81fe37bc3426): q1 runs 42, q1d runs 39 (no ICE); the live-after-write twin is SEM202. Executed: forwarded-q1.buk accepted, oracle-build exit 42, native ran:42; forwarded-q1d.buk accepted, oracle-build exit 39, native ran:39; forwarded-live-after-write.buk rejected SEM202. Evidence: roadmap/assessments/borrow-closeout-001/evidence/cases.json (oracle-build snapshot, shadow-assert, + native runs).",
+        "reason": "Executed on the final integration tree a7763b7dc4d8acfb6ae102af1319f46a0ca2617a (commit 9d4f8c57fd0f7235328b55afe42f81fe37bc3426): q1 runs 42, q1d runs 39 (no ICE); the live-after-write twin is SEM202. Executed: forwarded-q1.buk accepted, oracle-build exit 42, native ran:42; forwarded-q1d.buk accepted, oracle-build exit 39, native ran:39; forwarded-live-after-write.buk rejected SEM202. Evidence: roadmap/assessments/borrow-closeout-001/evidence/cases.json (oracle-build snapshot, shadow-assert, + native runs). Final re-triage evidence (FINAL-INT-12): variant:q1-default-Again: executed by its own reference forwarded-q1.buk; variant:q1d-direct-Get: executed by its own reference forwarded-q1d.buk; variant:live-after-write-unsafe: executed by its own reference forwarded-live-after-write.buk.",
         "trigger": "BORROW-CLOSEOUT-001 CENSUS-TRIAGE",
         "stdImpact": "not yet adjudicated"
       },
       "status": "open",
       "openGaps": [
-        "current-execution-in-ledger",
-        "variant:q1-default-Again",
-        "variant:q1d-direct-Get",
-        "variant:live-after-write-unsafe"
+        "current-execution-in-ledger"
       ],
       "observations": [],
       "shrinkage": null,
@@ -50935,7 +51383,15 @@
       "rowKind": "internal-error",
       "caseRefs": [
         "roadmap/assessments/borrow-backlog-2026-09-probes/gp01-pass-mustdrop-panic.buk",
-        "roadmap/assessments/borrow-backlog-2026-09-probes/gp02-drop-unbounded-mustdrop.buk"
+        "roadmap/assessments/borrow-backlog-2026-09-probes/gp02-drop-unbounded-mustdrop.buk",
+        "tests/corpus/fail/generics/generic-panic-edge-overwrite-field.buk",
+        "tests/corpus/fail/generics/generic-panic-edge-overwrite-mutview.buk",
+        "tests/corpus/fail/generics/generic-panic-edge-overwrite-place.buk",
+        "tests/corpus/fail/generics/generic-panic-edge-overwrite-span.buk",
+        "tests/corpus/fail/generics/generic-panic-edge-permitted-panic.buk",
+        "tests/corpus/fail/generics/generic-panic-edge-unbounded-drop.buk",
+        "tests/corpus/fail/generics/generic-panic-edge-unbounded-pass.buk",
+        "tests/corpus/run/generics/generic-panic-edge-permitted-transfer.buk"
       ],
       "historicalPins": [],
       "contractArgument": null,
@@ -50944,16 +51400,13 @@
       "owner": "BORROW-CORE-001 TOTAL / BORROW-WITNESS-001 DIAG / BORROW-PRECISION-001 member",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "Executed on the final integration tree a7763b7dc4d8acfb6ae102af1319f46a0ca2617a (commit 9d4f8c57fd0f7235328b55afe42f81fe37bc3426): gp01/gp02 are the signature-level SEM095 (never MIR055). Executed: gp01-pass-mustdrop-panic.buk rejected SEM095; gp02-drop-unbounded-mustdrop.buk rejected SEM095. Evidence: roadmap/assessments/borrow-closeout-001/evidence/cases.json (oracle-build snapshot, shadow-assert, + native runs). Earlier reason: GENERIC-PANIC-EDGE-001 under BB3 (ratified BP-R94): on ffe430cce and on this branch gp01 and gp02 are the signature-level SEM095 at the call (never MIR055), a permitted `requires T: MustDrop` root held across a Panic edge is SEM170 at the definition, the panic-free permitted transfer runs 42, the generic Set, span and place overwrites keep SEM203/SEM149, and a source-free consumer keeps SEM095 (MustDropUseTests). Flipped pins: tests/corpus/fail/generics/generic-panic-edge-unbounded-pass.buk, tests/corpus/fail/generics/generic-panic-edge-unbounded-drop.buk, tests/corpus/fail/generics/generic-panic-edge-permitted-panic.buk, tests/corpus/run/generics/generic-panic-edge-permitted-transfer.buk. Record: roadmap/assessments/borrow-precision-001/members/ownership.md. Earlier reason: Retain historical ID and present source assertion separately; stub membership is not evidence of a present ICE.",
+        "reason": "Executed on the final integration tree a7763b7dc4d8acfb6ae102af1319f46a0ca2617a (commit 9d4f8c57fd0f7235328b55afe42f81fe37bc3426): gp01/gp02 are the signature-level SEM095 (never MIR055). Executed: gp01-pass-mustdrop-panic.buk rejected SEM095; gp02-drop-unbounded-mustdrop.buk rejected SEM095. Evidence: roadmap/assessments/borrow-closeout-001/evidence/cases.json (oracle-build snapshot, shadow-assert, + native runs). Earlier reason: GENERIC-PANIC-EDGE-001 under BB3 (ratified BP-R94): on ffe430cce and on this branch gp01 and gp02 are the signature-level SEM095 at the call (never MIR055), a permitted `requires T: MustDrop` root held across a Panic edge is SEM170 at the definition, the panic-free permitted transfer runs 42, the generic Set, span and place overwrites keep SEM203/SEM149, and a source-free consumer keeps SEM095 (MustDropUseTests). Flipped pins: tests/corpus/fail/generics/generic-panic-edge-unbounded-pass.buk, tests/corpus/fail/generics/generic-panic-edge-unbounded-drop.buk, tests/corpus/fail/generics/generic-panic-edge-permitted-panic.buk, tests/corpus/run/generics/generic-panic-edge-permitted-transfer.buk. Record: roadmap/assessments/borrow-precision-001/members/ownership.md. Earlier reason: Retain historical ID and present source assertion separately; stub membership is not evidence of a present ICE. Final re-triage evidence (FINAL-INT-12): variant:gp01: executed by its own reference gp01-pass-mustdrop-panic.buk; variant:gp02: executed by its own reference gp02-drop-unbounded-mustdrop.buk; variant:Set-span-place-write-disposition: executed by the generic-panic-edge-overwrite-{field,mutview,place,span} corpus pins.",
         "trigger": "BORROW-CLOSEOUT-001 CENSUS-TRIAGE",
         "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
         "current-execution-in-ledger",
-        "variant:gp01",
-        "variant:gp02",
-        "variant:Set-span-place-write-disposition",
         "variant:source-free"
       ],
       "observations": [],
@@ -51222,14 +51675,13 @@
       "owner": "BORROW-WITNESS-001 DIAG",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "No internal error remains: a raw view reconstruction without one of its proofs is the located user diagnostic SEM397 at View.FromRaw (exit 1), never MIR083. The spec repro is tests/corpus/fail/borrow-fix-g5b/ie16-raw-view-missing-extent.buk; each reachable missing proof has a fail case and the proved extent a run case. Initialization and change access are unreachable from source: the HIR verifier asserts all four proof classes or none, derived facts are initialized, and the binder requires a MutPtr for a mutable view (SEM312). Record: roadmap/assessments/borrow-witness-001/members/diag.md. Earlier reason: Retain historical ID and present source assertion separately; stub membership is not evidence of a present ICE. CENSUS-TRIAGE observation: Executed on the final integration tree a7763b7dc4d8acfb6ae102af1319f46a0ca2617a (commit 9d4f8c57fd0f7235328b55afe42f81fe37bc3426): rr01 and the g5b family: the missing extent/alignment/provenance/backing proofs are the located SEM397; proven forms run 42. Executed: rr01-raw-reconstruction.buk rejected SEM397. Evidence: roadmap/assessments/borrow-closeout-001/evidence/cases.json (oracle-build snapshot, shadow-assert, + native runs).",
+        "reason": "No internal error remains: a raw view reconstruction without one of its proofs is the located user diagnostic SEM397 at View.FromRaw (exit 1), never MIR083. The spec repro is tests/corpus/fail/borrow-fix-g5b/ie16-raw-view-missing-extent.buk; each reachable missing proof has a fail case and the proved extent a run case. Initialization and change access are unreachable from source: the HIR verifier asserts all four proof classes or none, derived facts are initialized, and the binder requires a MutPtr for a mutable view (SEM312). Record: roadmap/assessments/borrow-witness-001/members/diag.md. Earlier reason: Retain historical ID and present source assertion separately; stub membership is not evidence of a present ICE. CENSUS-TRIAGE observation: Executed on the final integration tree a7763b7dc4d8acfb6ae102af1319f46a0ca2617a (commit 9d4f8c57fd0f7235328b55afe42f81fe37bc3426): rr01 and the g5b family: the missing extent/alignment/provenance/backing proofs are the located SEM397; proven forms run 42. Executed: rr01-raw-reconstruction.buk rejected SEM397. Evidence: roadmap/assessments/borrow-closeout-001/evidence/cases.json (oracle-build snapshot, shadow-assert, + native runs). Final re-triage evidence (FINAL-INT-12): variant:initialization: unreachable from source by the stated argument (the HIR verifier asserts all four proof classes or none, derived facts are initialized): roadmap/assessments/borrow-witness-001/members/diag.md.",
         "trigger": "BORROW-WITNESS-001 DIAG (Sprint 3)",
         "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "current-execution-in-ledger",
-        "variant:initialization"
+        "current-execution-in-ledger"
       ],
       "observations": [],
       "shrinkage": null,
@@ -73569,13 +74021,13 @@
       "owner": "BORROW-PRECISION-001 RESIDUALS (Sprint 4), decision CRS1",
       "mechanism": {
         "verdict": "NEW",
-        "reason": "Accepted through CRS1 (sound by decision; Main never calls Move), noted 2026-10-17: the T2.12c Replace result keeps its referent's allocation backing, so Move is a Change-to-Change backing store, which CRS1 admits as a retention source for allocation backing; MIR032 is not reached. Accepted, native 42 and 42 in a poison-quarantine-v1 build; the scratch-backed neighbours stay SEM351. Flipped pins: none. Record: roadmap/assessments/borrow-precision-001/members/residuals.md. Earlier reason: Fixed on the BORROW-CORE-001 integration (BP-R123, BP-R146): TM-34 (MirLowering.freshResultOwner, MutView.Replace is a fresh result owner, side branch ddfaf4acd) removes MIR032, and EXITS T2.12c (BorrowRecovery: the Replace result keeps its referent's allocation backing, 8a024e01a) rejects what MIR032 masked. The reduced probe is the located SEM351 (a Change-to-Change backing store, the CRS1 residual) in Production and shadow-assert (BorrowBaselineLedgerTests BP-R28 census probes); the BP-R28 probes c2 and q1 and the twins into-list (SEM351 @ 62:26, CRS1 residual beside fail/memory-safety/claim-change-to-change-store, owned by RESIDUALS) and returned-scratch-escape are SEM351 corpus pins. Integrated tree (BORROW-FINAL-INTEGRATION-001, after the Sprint 2 re-merge): view-replace-result-into-list is accepted and runs 42 natively and in an oracle build in both modes (sound: both lists are the caller's); it moved to tests/corpus/run/borrow-core/view-replace-result-into-list-valid.buk. The scratch twins stay SEM351.",
+        "reason": "Accepted through CRS1 (sound by decision; Main never calls Move), noted 2026-10-17: the T2.12c Replace result keeps its referent's allocation backing, so Move is a Change-to-Change backing store, which CRS1 admits as a retention source for allocation backing; MIR032 is not reached. Accepted, native 42 and 42 in a poison-quarantine-v1 build; the scratch-backed neighbours stay SEM351. Flipped pins: none. Record: roadmap/assessments/borrow-precision-001/members/residuals.md. Earlier reason: Fixed on the BORROW-CORE-001 integration (BP-R123, BP-R146): TM-34 (MirLowering.freshResultOwner, MutView.Replace is a fresh result owner, side branch ddfaf4acd) removes MIR032, and EXITS T2.12c (BorrowRecovery: the Replace result keeps its referent's allocation backing, 8a024e01a) rejects what MIR032 masked. The reduced probe is the located SEM351 (a Change-to-Change backing store, the CRS1 residual) in Production and shadow-assert (BorrowBaselineLedgerTests BP-R28 census probes); the BP-R28 probes c2 and q1 and the twins into-list (SEM351 @ 62:26, CRS1 residual beside fail/memory-safety/claim-change-to-change-store, owned by RESIDUALS) and returned-scratch-escape are SEM351 corpus pins. Integrated tree (BORROW-FINAL-INTEGRATION-001, after the Sprint 2 re-merge): view-replace-result-into-list is accepted and runs 42 natively and in an oracle build in both modes (sound: both lists are the caller's); it moved to tests/corpus/run/borrow-core/view-replace-result-into-list-valid.buk. The scratch twins stay SEM351. Final re-triage evidence (FINAL-INT-12): contract-repair-review-pending: cleared by rev-residuals r3/r4 (.buk/orchestration/borrow-programme/sprint4-precision/reviews/rev-residuals-r4.md, clear).",
         "trigger": "BORROW-PRECISION-001 RESIDUALS (Sprint 4), decision CRS1",
         "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "contract-repair-review-pending"
+        "current-execution"
       ],
       "observations": [],
       "shrinkage": null,
@@ -75556,14 +76008,13 @@
       "owner": "BORROW-CORE-001 TOTAL-MIR",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "Repaired (BP-R232, EXITS-W7): no program of this row is an internal error any more. a1 (bp-r117b-rev-a1-scratch-old-into-outer) and fn2-a1-change-token are located SEM329; the list-span reborrow, exchange-bound and a1c probes run 42 natively and in oracle builds; reserve is SEM202 and scratch-escape SEM329. The var-holder `is` form failed BorrowRecovery.forwardedSources' weaken check: the Get receiver's SharedLoan on the `is`-bound payload has only a Shared sibling while its carrier holds Exclusive and Backing loans on b.Item.Some.0, so no sibling keeps the upstream BackingLoan. That reborrow is now reported as a located SEM351 (BorrowedResultEscape at the reborrow, BorrowForwarding) instead of MIR061; the problem stays set, so nothing is admitted. Its acceptance is the false-rejection row precision/is-bound-payload-reborrow-backing (BORROW-ELEMENT-BACKING-001).",
+        "reason": "Repaired (BP-R232, EXITS-W7): no program of this row is an internal error any more. a1 (bp-r117b-rev-a1-scratch-old-into-outer) and fn2-a1-change-token are located SEM329; the list-span reborrow, exchange-bound and a1c probes run 42 natively and in oracle builds; reserve is SEM202 and scratch-escape SEM329. The var-holder `is` form failed BorrowRecovery.forwardedSources' weaken check: the Get receiver's SharedLoan on the `is`-bound payload has only a Shared sibling while its carrier holds Exclusive and Backing loans on b.Item.Some.0, so no sibling keeps the upstream BackingLoan. That reborrow is now reported as a located SEM351 (BorrowedResultEscape at the reborrow, BorrowForwarding) instead of MIR061; the problem stays set, so nothing is admitted. Its acceptance is the false-rejection row precision/is-bound-payload-reborrow-backing (BORROW-ELEMENT-BACKING-001). Final re-triage evidence (FINAL-INT-12): variant:executed-regression: executed by its own reference bp-r232-var-holder-box-get-is.buk (BP-R232).",
         "trigger": "BORROW-CORE-001 EXITS (BP-R232)",
         "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "current-execution-in-ledger",
-        "variant:executed-regression"
+        "current-execution-in-ledger"
       ],
       "observations": [],
       "shrinkage": null,
@@ -76093,7 +76544,14 @@
       },
       "censusKind": "internal-error",
       "rowKind": "internal-error",
-      "caseRefs": [],
+      "caseRefs": [
+        "tests/corpus/fail/callable-execution/direct-closure-suspending-slot.buk",
+        "tests/corpus/fail/callable-execution/direct-function-suspending-slot.buk",
+        "tests/corpus/fail/callable-execution/suspending-closure-block-body.buk",
+        "tests/corpus/fail/callable-execution/suspending-closure-direct-slot.buk",
+        "tests/corpus/fail/callable-execution/suspending-closure-erased-receiver.buk",
+        "tests/corpus/fail/callable-execution/suspending-thread-scope-body.buk"
+      ],
       "historicalPins": [],
       "contractArgument": null,
       "unsafeTwinRefs": [],
@@ -76101,14 +76559,13 @@
       "owner": "BORROW-CORE-001 TOTAL-VERIFY (TV-14)",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "Executed on the final integration tree a7763b7dc4d8acfb6ae102af1319f46a0ca2617a (commit 9d4f8c57fd0f7235328b55afe42f81fe37bc3426): corpus fail/callable-execution/* are the located SEM229 (batch 2). Executed: direct-closure-suspending-slot.buk rejected SEM229; direct-function-suspending-slot.buk rejected SEM229; suspending-closure-block-body.buk rejected SEM229; suspending-closure-direct-slot.buk rejected SEM229; suspending-closure-erased-receiver.buk rejected SEM229; suspending-thread-scope-body.buk rejected SEM229. Evidence: roadmap/assessments/borrow-closeout-001/evidence/cases.json (oracle-build snapshot, shadow-assert, + native runs). Earlier reason: TV-14 (9eb3fc85c): Execution.satisfiesCallable gives SEM229 in both directions; corpus fail/callable-execution/*.",
+        "reason": "Executed on the final integration tree a7763b7dc4d8acfb6ae102af1319f46a0ca2617a (commit 9d4f8c57fd0f7235328b55afe42f81fe37bc3426): corpus fail/callable-execution/* are the located SEM229 (batch 2). Executed: direct-closure-suspending-slot.buk rejected SEM229; direct-function-suspending-slot.buk rejected SEM229; suspending-closure-block-body.buk rejected SEM229; suspending-closure-direct-slot.buk rejected SEM229; suspending-closure-erased-receiver.buk rejected SEM229; suspending-thread-scope-body.buk rejected SEM229. Evidence: roadmap/assessments/borrow-closeout-001/evidence/cases.json (oracle-build snapshot, shadow-assert, + native runs). Earlier reason: TV-14 (9eb3fc85c): Execution.satisfiesCallable gives SEM229 in both directions; corpus fail/callable-execution/*. Final re-triage evidence (FINAL-INT-12): variant:located-diagnostic: the corpus fail/callable-execution pins are the located SEM229 (TV-14).",
         "trigger": "BORROW-CLOSEOUT-001 CENSUS-TRIAGE",
         "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "current-execution-in-ledger",
-        "variant:located-diagnostic"
+        "current-execution-in-ledger"
       ],
       "observations": [],
       "shrinkage": null,
@@ -76165,14 +76622,13 @@
       "owner": "BORROW-CORE-001 TOTAL-VERIFY",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "Executed on the final integration tree a7763b7dc4d8acfb6ae102af1319f46a0ca2617a (commit 9d4f8c57fd0f7235328b55afe42f81fe37bc3426): corpus fail/borrow-core/opaque-call-result-field-return is SEM410; the token-field run case runs 42 (batch 2). Executed: opaque-call-result-field-return.buk rejected SEM410; view-struct-call-result-token-field.buk accepted, oracle-build exit 42, native ran:42. Evidence: roadmap/assessments/borrow-closeout-001/evidence/cases.json (oracle-build snapshot, shadow-assert, + native runs). Earlier reason: Fixed by b5d8efefe: MirLowering.materializeFreshTokenProjection reads in place a level the pattern owner cannot decompose; corpus fail/borrow-core/opaque-call-result-field-return SEM410, run/borrow-core/view-struct-call-result-token-field 42.",
+        "reason": "Executed on the final integration tree a7763b7dc4d8acfb6ae102af1319f46a0ca2617a (commit 9d4f8c57fd0f7235328b55afe42f81fe37bc3426): corpus fail/borrow-core/opaque-call-result-field-return is SEM410; the token-field run case runs 42 (batch 2). Executed: opaque-call-result-field-return.buk rejected SEM410; view-struct-call-result-token-field.buk accepted, oracle-build exit 42, native ran:42. Evidence: roadmap/assessments/borrow-closeout-001/evidence/cases.json (oracle-build snapshot, shadow-assert, + native runs). Earlier reason: Fixed by b5d8efefe: MirLowering.materializeFreshTokenProjection reads in place a level the pattern owner cannot decompose; corpus fail/borrow-core/opaque-call-result-field-return SEM410, run/borrow-core/view-struct-call-result-token-field 42. Final re-triage evidence (FINAL-INT-12): variant:located-diagnostic: its own reference opaque-call-result-field-return.buk is the located SEM410.",
         "trigger": "BORROW-CLOSEOUT-001 CENSUS-TRIAGE",
         "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "current-execution-in-ledger",
-        "variant:located-diagnostic"
+        "current-execution-in-ledger"
       ],
       "observations": [],
       "shrinkage": null,
@@ -78663,13 +79119,13 @@
       "owner": "BORROW-PRECISION-001 RESIDUALS (Sprint 4), decision CRS1",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "BP-R220a: a body with no return exit publishes the ceiling (the conservative signature reading, as at budget exhaustion), which holds vacuously; an empty descriptor is indistinguishable from an undescribed result and would have to be trusted from a .bki, while a forged ceiling weakens nothing. Failure facts still come from the fail exits (FR1). The pins run 42 natively and in oracle builds; the twins stay rejected. Record: roadmap/assessments/borrow-precision-001/members/residuals.md. BP-R264a (FINAL-FIX-7): the no-return result reading is the plain conservative signature reading (MirSummaryScheduler.resultBound), never promoted, so n24c and n24 run 42 natively and in oracle builds. Record: roadmap/assessments/borrow-final-integration-001/final-fix-007.md.",
+        "reason": "BP-R220a: a body with no return exit publishes the ceiling (the conservative signature reading, as at budget exhaustion), which holds vacuously; an empty descriptor is indistinguishable from an undescribed result and would have to be trusted from a .bki, while a forged ceiling weakens nothing. Failure facts still come from the fail exits (FR1). The pins run 42 natively and in oracle builds; the twins stay rejected. Record: roadmap/assessments/borrow-precision-001/members/residuals.md. BP-R264a (FINAL-FIX-7): the no-return result reading is the plain conservative signature reading (MirSummaryScheduler.resultBound), never promoted, so n24c and n24 run 42 natively and in oracle builds. Record: roadmap/assessments/borrow-final-integration-001/final-fix-007.md. Final re-triage evidence (FINAL-INT-12): contract-repair-review-pending: cleared by rev-fix-36 r2 (FINAL-FIX-7 BP-R264a; .buk/orchestration/borrow-programme/sprint5-qualify/reviews/rev-fix-36-r2.md, CLEAR).",
         "trigger": "BP-R220",
         "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "contract-repair-review-pending"
+        "current-execution"
       ],
       "observations": [],
       "shrinkage": null,
@@ -79668,13 +80124,13 @@
       "owner": "CLOSEOUT-TRUST (BP-R184; same defect as integration-observation/BP-R28/export-cleanup-without-mustdrop-BKI201)",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "Fails closed (no wrong code): the interface verifier refuses the projected cleanup contract of an exported cleanup method of a non-must_drop struct; the repair is in the cleanup contract projection, inside today's contract (BP-R147, BP-R141). Not pinned as a fail case (BP-R129). Record: roadmap/assessments/borrow-precision-001/members/residuals.md.",
+        "reason": "Fails closed (no wrong code): the interface verifier refuses the projected cleanup contract of an exported cleanup method of a non-must_drop struct; the repair is in the cleanup contract projection, inside today's contract (BP-R147, BP-R141). Not pinned as a fail case (BP-R129). Record: roadmap/assessments/borrow-precision-001/members/residuals.md. Final re-triage evidence (FINAL-INT-12): repair-owner-CLOSEOUT-TRUST: fixed by BP-R183 (CLOSEOUT-TRUST); rev-final-s3 r2 N2.",
         "trigger": "BP-R147",
         "stdImpact": "exported cleanup methods of non-must_drop library types"
       },
       "status": "open",
       "openGaps": [
-        "repair-owner-CLOSEOUT-TRUST"
+        "current-execution"
       ],
       "observations": [],
       "shrinkage": null,
@@ -79786,13 +80242,13 @@
       "owner": "BORROW-PRECISION-001 RESIDUALS (Sprint 4), decision CRS1",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "REPAIR (BP-R252): an element read of a parameter's storage keeps the parameter's carried (entry) dependencies only when the body writes nothing into that storage's elements (no write through a token derived from it: index store, token Set/Replace/Swap, GetMutChecked token, MutView or MutableSpan passed to a call; no Change pass of it; read flow-insensitively, so loop back edges count); otherwise the read is unresolved and fails closed (BorrowRecovery.parameterElementsWritten in recoverPayloadRead, over BP-R211's derivedWriteSites). All five pins are SEM351 in Copy, located as on base 97be3c294 (13:40, 14:29, 14:29, 14:65, 14:40); the FR-04 valid twins stay 42. Flipped pins: none. Record: roadmap/assessments/borrow-precision-001/members/residuals.md. Earlier reason: Accepted wrong code introduced inside the programme by FR-04.",
+        "reason": "REPAIR (BP-R252): an element read of a parameter's storage keeps the parameter's carried (entry) dependencies only when the body writes nothing into that storage's elements (no write through a token derived from it: index store, token Set/Replace/Swap, GetMutChecked token, MutView or MutableSpan passed to a call; no Change pass of it; read flow-insensitively, so loop back edges count); otherwise the read is unresolved and fails closed (BorrowRecovery.parameterElementsWritten in recoverPayloadRead, over BP-R211's derivedWriteSites). All five pins are SEM351 in Copy, located as on base 97be3c294 (13:40, 14:29, 14:29, 14:65, 14:40); the FR-04 valid twins stay 42. Flipped pins: none. Record: roadmap/assessments/borrow-precision-001/members/residuals.md. Earlier reason: Accepted wrong code introduced inside the programme by FR-04. Final re-triage evidence (FINAL-INT-12): contract-repair-review-pending: cleared by rev-residuals r6/r7 (.buk/orchestration/borrow-programme/sprint4-precision/reviews/rev-residuals-r6-fr04.md, rev-residuals-r7-bpr252.md, clear).",
         "trigger": "BORROW-PRECISION-001 RESIDUALS (Sprint 4), decision CRS1",
         "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "contract-repair-review-pending"
+        "current-execution"
       ],
       "observations": [],
       "shrinkage": null,
@@ -80480,13 +80936,13 @@
       "owner": "BORROW-FINAL-FIX-005 (BP-R236 open-typed provenance gate)",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "A generic Build[T: Lend] writes value into out through the interface slot's stated backed_by(out, self) and returns out; from a scratch region the list holds a Shared claim of temp: native 42, oracle 125 violation, both modes, main 6560eba58 and f25c87075 alike; BP-R236 part 1's gate tests the result type for an open type, but an open-typed input's backing reaches the non-open result through a retention. Pin expects SEM329 once fixed (red until then). Never carried. Record: roadmap/assessments/borrow-final-integration-001/integration-record.md.",
+        "reason": "A generic Build[T: Lend] writes value into out through the interface slot's stated backed_by(out, self) and returns out; from a scratch region the list holds a Shared claim of temp: native 42, oracle 125 violation, both modes, main 6560eba58 and f25c87075 alike; BP-R236 part 1's gate tests the result type for an open type, but an open-typed input's backing reaches the non-open result through a retention. Pin expects SEM329 once fixed (red until then). Never carried. Record: roadmap/assessments/borrow-final-integration-001/integration-record.md. Final re-triage evidence (FINAL-INT-12): accepted-unsound: repaired by FINAL-FIX-5 (BP-R236h/i, MERGE 76); the escapes are located SEM351.",
         "trigger": "BORROW-FINAL-INTEGRATION-001 fix round (FINAL-FIX-5)",
         "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "accepted-unsound"
+        "current-execution"
       ],
       "observations": [],
       "shrinkage": null,
@@ -80534,13 +80990,13 @@
       "owner": "BORROW-FINAL-FIX-005 (BP-R236 open-typed provenance gate)",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "MIR062 \"invalid inferred relation summary\" on a valid program (an opaque List[StringView] of views retained through a generic body), the internal-error sibling of soundness/generic-interface-retention-open-input-escape: BP-R257 (b), fixed before the landing. Probe (never a corpus pin, BP-R129): roadmap/assessments/borrow-final-integration-001/probes/tw-a-opaque-views-sv.buk. Record: roadmap/assessments/borrow-final-integration-001/integration-record.md.",
+        "reason": "MIR062 \"invalid inferred relation summary\" on a valid program (an opaque List[StringView] of views retained through a generic body), the internal-error sibling of soundness/generic-interface-retention-open-input-escape: BP-R257 (b), fixed before the landing. Probe (never a corpus pin, BP-R129): roadmap/assessments/borrow-final-integration-001/probes/tw-a-opaque-views-sv.buk. Record: roadmap/assessments/borrow-final-integration-001/integration-record.md. Final re-triage evidence (FINAL-INT-12): repair-owner-FINAL-FIX-5: FINAL-FIX-5 merged (MERGE 76, aa1ba81d5).",
         "trigger": "BORROW-FINAL-INTEGRATION-001 fix round (FINAL-FIX-5, BP-R257 (b))",
         "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "repair-owner-FINAL-FIX-5"
+        "current-execution"
       ],
       "observations": [],
       "shrinkage": null,
@@ -80617,13 +81073,13 @@
       "owner": "BORROW-FINAL-FIX-006 (BP-R265, projection chain of a stored call result)",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "BorrowForwarding.storesBorrowedResult stripped the passing form and asked BorrowCalls.resolvedCall, which resolves no projection of a call result (`MirField(<call>, X)`), so the result's borrowed sources were never checked. Repair: the stored value is read through the one projection chain (MirFacts.projectionChain, also read by lentArgumentStorage) to its call, and the lending result paths the field selection overlaps are checked (BorrowCalls.resultBorrowTargets; a path that names no place of the result type is kept, fail closed); a projection that can hold no view keeps no borrow (BP-R254). BP-R265a (same area, false rejection on main): exactMaterialization's scalarProjectionOf reads a Take or Look pass of a scalar projection as that projection, so `l.AddReserved(Pk(a.AsSpan()).Y)` into List[i32] (and its caller-span form) is an exact consumption (run pins bp-r265a-*). rev-fix-36 r1 F5 (FINAL-FIX-8): only the projected leaf must hold no view; the field and case-payload reads under it may carry borrows, so `Pq(a.AsSpan()).P.Y` is exact too (e33 and twins). Record: roadmap/assessments/borrow-final-integration-001/final-fix-006.md.",
+        "reason": "BorrowForwarding.storesBorrowedResult stripped the passing form and asked BorrowCalls.resolvedCall, which resolves no projection of a call result (`MirField(<call>, X)`), so the result's borrowed sources were never checked. Repair: the stored value is read through the one projection chain (MirFacts.projectionChain, also read by lentArgumentStorage) to its call, and the lending result paths the field selection overlaps are checked (BorrowCalls.resultBorrowTargets; a path that names no place of the result type is kept, fail closed); a projection that can hold no view keeps no borrow (BP-R254). BP-R265a (same area, false rejection on main): exactMaterialization's scalarProjectionOf reads a Take or Look pass of a scalar projection as that projection, so `l.AddReserved(Pk(a.AsSpan()).Y)` into List[i32] (and its caller-span form) is an exact consumption (run pins bp-r265a-*). rev-fix-36 r1 F5 (FINAL-FIX-8): only the projected leaf must hold no view; the field and case-payload reads under it may carry borrows, so `Pq(a.AsSpan()).P.Y` is exact too (e33 and twins). Record: roadmap/assessments/borrow-final-integration-001/final-fix-006.md. Final re-triage evidence (FINAL-INT-12): accepted-unsound: repaired by FINAL-FIX-6/FINAL-FIX-8 (BP-R265, MERGES 71 and 73); the escapes are located SEM351.",
         "trigger": "BORROW-FINAL-FIX-006 (BP-R265, BP-R265a, rev-fix-36 F4/F5)",
         "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "accepted-unsound"
+        "current-execution"
       ],
       "observations": [],
       "shrinkage": null,
@@ -80670,13 +81126,13 @@
       "owner": "BORROW-FINAL-FIX-005 (BP-R236 open-typed provenance gate)",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "MIR062 \"invalid inferred relation summary\" (rev-final-s1 r1 F2 a9): a view-struct Src lent through the generic Build[T: Lend] slot backed_by(out, self) returns a scratch-backed span out of its region; the program is unsafe, so the expected outcome is a located rejection. Candidate and main 6560eba58 alike: BP-R257 (b) (a borrow/template-inference owner), fixed before the landing. Probe (never a corpus pin, BP-R129): roadmap/assessments/borrow-final-integration-001/probes/a9-span-retention-generic.buk. Record: roadmap/assessments/borrow-final-integration-001/integration-record.md.",
+        "reason": "MIR062 \"invalid inferred relation summary\" (rev-final-s1 r1 F2 a9): a view-struct Src lent through the generic Build[T: Lend] slot backed_by(out, self) returns a scratch-backed span out of its region; the program is unsafe, so the expected outcome is a located rejection. Candidate and main 6560eba58 alike: BP-R257 (b) (a borrow/template-inference owner), fixed before the landing. Probe (never a corpus pin, BP-R129): roadmap/assessments/borrow-final-integration-001/probes/a9-span-retention-generic.buk. Record: roadmap/assessments/borrow-final-integration-001/integration-record.md. Final re-triage evidence (FINAL-INT-12): repair-owner-FINAL-FIX-5: FINAL-FIX-5 merged (MERGE 76, aa1ba81d5).",
         "trigger": "BORROW-FINAL-INTEGRATION-001 fix round (FINAL-FIX-5, BP-R257 (b), BP-R265 F2)",
         "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "repair-owner-FINAL-FIX-5"
+        "current-execution"
       ],
       "observations": [],
       "shrinkage": null,
@@ -80817,13 +81273,13 @@
       "owner": "BORROW-FINAL-FIX-007 (BP-R264a, MirSummaryScheduler.resultBound)",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "BP-R264 (final pre-check, SemanticExplanation failure cell): a never-returning fallible body with a mixed Change+Look signature that stores a Look parameter under a published backed_by was SEM351 at its fail exit, because the no-return ceiling (BP-R220a) was built by bodyBound, which refuses the mixed pair. FINAL-FIX-3 8db3f96da published the plain reading where bodyBound refused it. BP-R264a (rev-fix-36 r1 F1): the generic class was still rejected, because a template application re-completed its substituted signature with bodyBound, which refused the same pair, so applicationRelations fell back to relations without the retention. FINAL-FIX-7 makes it one rule (MirSummaryScheduler.resultBound): a body with no return exit reads its result by the plain conservative signature reading, at the ceiling and at every application; a body with a return exit keeps bodyBound. No return reaches the result, so that contract holds vacuously, and it is the reading callers apply to a bodyless boundary of that signature. 156 probes x 2 modes: only the intended moves; Std contract diff in the record. Record: roadmap/assessments/borrow-final-integration-001/final-fix-007.md.",
+        "reason": "BP-R264 (final pre-check, SemanticExplanation failure cell): a never-returning fallible body with a mixed Change+Look signature that stores a Look parameter under a published backed_by was SEM351 at its fail exit, because the no-return ceiling (BP-R220a) was built by bodyBound, which refuses the mixed pair. FINAL-FIX-3 8db3f96da published the plain reading where bodyBound refused it. BP-R264a (rev-fix-36 r1 F1): the generic class was still rejected, because a template application re-completed its substituted signature with bodyBound, which refused the same pair, so applicationRelations fell back to relations without the retention. FINAL-FIX-7 makes it one rule (MirSummaryScheduler.resultBound): a body with no return exit reads its result by the plain conservative signature reading, at the ceiling and at every application; a body with a return exit keeps bodyBound. No return reaches the result, so that contract holds vacuously, and it is the reading callers apply to a bodyless boundary of that signature. 156 probes x 2 modes: only the intended moves; Std contract diff in the record. Record: roadmap/assessments/borrow-final-integration-001/final-fix-007.md. Final re-triage evidence (FINAL-INT-12): fixed-by-FINAL-FIX-3-pending-re-triage: fixed by FINAL-FIX-3 (BP-R264, MERGE 70) and FINAL-FIX-7 (BP-R264a, MERGE 74).",
         "trigger": "BORROW-FINAL-INTEGRATION-001 fix round (BP-R264, BP-R264a)",
         "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "fixed-by-FINAL-FIX-3-pending-re-triage"
+        "current-execution"
       ],
       "observations": [],
       "shrinkage": null,
@@ -81478,6 +81934,60 @@
         "candidateKind": "diagnostic-stage",
         "censusRefs": [
           "residual/std-runtime-scope-spawn-contract-revisit"
+        ],
+        "reason": "Carried residual added by the BORROW-FINAL-INTEGRATION-001 post-merge pre-check.",
+        "reviewEvidence": null
+      },
+      "historicalObservations": []
+    },
+    {
+      "id": "internal-error/gi02-match-move-out-of-look-MIR032",
+      "sourceKey": "internal-error/gi02-match-move-out-of-look-MIR032",
+      "sourceRecord": {
+        "sourceKey": "internal-error/gi02-match-move-out-of-look-MIR032",
+        "sourcePath": "roadmap/assessments/borrow-final-integration-001/integration-record.md",
+        "historicalDescription": "FINAL-INT-10 PRECHECK item 2: gi02 MIR032 without a census row.",
+        "historicalTree": null,
+        "historicalDiagnosticIds": [
+          "MIR032"
+        ]
+      },
+      "censusKind": "internal-error",
+      "rowKind": "production",
+      "caseRefs": [
+        "tests/borrow-matrix/audit/b6/gi02-generic-match-move-out-of-look.buk",
+        "roadmap/assessments/borrow-final-integration-001/probes/gi02-concrete-match-move-out-of-look.buk"
+      ],
+      "historicalPins": [],
+      "contractArgument": null,
+      "unsafeTwinRefs": [],
+      "partition": "unassigned",
+      "owner": "lane L2 MATCH-BORROWED-MOVE-OUT-001 (a match that moves a non-Copy payload out of a Look parameter)",
+      "mechanism": {
+        "verdict": "REPAIR",
+        "reason": "Pre-existing outside the programme (BP-R257 (c)): a match arm that moves a non-Copy payload out of a Look parameter fails closed with MIR032 \"borrowed non-Copy parameter cannot transfer ownership\" (build exit 5) instead of the located SEM207, generic (audit b6 gi02) and concrete alike, in both verification modes, identically on main 6560eba58 and the candidate, in an owner the programme did not change; no wrong-code twin. Stub roadmap/slices/MATCH-BORROWED-MOVE-OUT-001.md. Record: roadmap/assessments/borrow-final-integration-001/integration-record.md.",
+        "trigger": "BP-R257 (c) (FINAL-INT-10 PRECHECK item 2)",
+        "stdImpact": "none"
+      },
+      "status": "open",
+      "openGaps": [
+        "repair-owner-MATCH-BORROWED-MOVE-OUT-001"
+      ],
+      "observations": [],
+      "shrinkage": null,
+      "sourceInspection": {
+        "tree": null,
+        "kind": "source-inspection",
+        "actualExecution": null,
+        "baseCommit": "3ef4d764c0d223c00a787c8d7b6e7879c5303517",
+        "sourceChanges": true,
+        "baseTree": "498f9ff1b202dd1b2f5722a5eab585fd5b7316b3"
+      },
+      "applicability": {
+        "state": "pending",
+        "candidateKind": "internal-error",
+        "censusRefs": [
+          "internal-error/gi02-match-move-out-of-look-MIR032"
         ],
         "reason": "Carried residual added by the BORROW-FINAL-INTEGRATION-001 post-merge pre-check.",
         "reviewEvidence": null
@@ -82185,10 +82695,10 @@
   "baselineCommit": "687f1f3037a2a1b83632aedea38258c6294467be",
   "provisionalAccounting": {
     "meaning": "Post-performance census counters, recomputed by the ledger test on every run (the block keeps its schema name). Counts are source rows, canonical cases and open links; they are not executed diagnoses. Every row stays open unless adjudicated, and open links may later converge through reviewed canonical reconciliation.",
-    "sourceRows": 669,
-    "canonicalCases": 1414,
-    "applicableOpenSourceRows": 505,
-    "linkedOpenObligationIds": 504,
+    "sourceRows": 670,
+    "canonicalCases": 1432,
+    "applicableOpenSourceRows": 506,
+    "linkedOpenObligationIds": 505,
     "nonCensusSourceRows": 164,
     "candidateSourceRowsByKind": {
       "control": 28,
@@ -82196,7 +82706,7 @@
       "experiment": 2,
       "false-rejection": 145,
       "historical": 164,
-      "internal-error": 94,
+      "internal-error": 95,
       "soundness": 67,
       "unclassified": 109
     },
@@ -82204,7 +82714,7 @@
       "programme-owned": 200,
       "residual": 45,
       "shrinkage": 0,
-      "unassigned": 424
+      "unassigned": 425
     }
   }
 }
