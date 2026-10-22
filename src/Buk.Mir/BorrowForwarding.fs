@@ -2169,6 +2169,15 @@ module internal BorrowForwarding =
     let rec private scalarProjectionOf (context: ForwardingContext) borrowed (value: MirValue) =
         let canCarryBorrow = canCarryBorrow context.Recovery
 
+        // A scalar projection passed on (`l.AddReserved(Pk(a.AsSpan()).Y)`, a Take or Look
+        // pass of it) is that projection (BP-R265a), as the same value held in a local and
+        // passed from there is: the callee receives a copy that keeps no borrow.
+        let value =
+            match BorrowForms.passing value with
+            | ValuePassing.PassedArgument(mode = (Take | Look); value = passed) -> passed
+            | ValuePassing.PassedArgument(mode = Change)
+            | ValuePassing.NoPassingForm -> value
+
         if value = borrowed then
             not (canCarryBorrow Set.empty value.Type)
         else

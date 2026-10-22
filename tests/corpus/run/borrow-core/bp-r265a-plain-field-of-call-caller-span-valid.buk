@@ -1,0 +1,23 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// BP-R265a false-rejection pin: `l.AddReserved(Pk(keep).Y)` with a caller span (SEM351 on main and f25c87075, although nothing escapes).
+// A Take pass of a scalar projection of the borrowing result is an exact consumption of it; Clobber runs before the read.
+module Main;
+func Clobber(): i32
+{
+    var junk: [i32; 64] = [7; 64];
+    var k: usize = 0;
+    while k < 64 { junk[k] = 7; k = k + 1; }
+    return junk[3];
+}
+struct Pair { X: Span[i32]; Y: i32; }
+func Pk(s: Span[i32]): Pair { return Pair { X: s, Y: 42 }; }
+func Fill(change l: List[i32], keep: Span[i32]) { l.AddReserved(Pk(keep).Y); }
+export func Main(in storage: Allocator): i32
+{
+    var l = List[i32].Create(1) catch { _ => trap, };
+    var b: [i32; 2] = [1, 1]; Fill(change l, b.AsSpan());
+    let c = Clobber();
+    return match l.AsSpan().GetChecked(0) { .None => 9, .Some(v) => v + c - 7, };
+}
