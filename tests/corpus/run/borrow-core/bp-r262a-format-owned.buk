@@ -2,8 +2,8 @@
 // deps: Std.Kernel, Std.Memory
 // expect-exit: 42
 // BP-R262a (FINAL-FIX): String.Format of an interpolation runs (main 6560eba58 ran it; BP-R211's derived-write join made it SEM358).
-// The Display call receives a write token to the builder (StringBuilder: List[u8], no view) beside a view-only value, so
-// the value adds no backing to the builder (derivedWriteCanCarry).
+// `change builder` passes a token-free opaque (StringBuilder: List[u8]), which is no write token once an opaque is read
+// through its representation (BP-R262c), so the value is not joined into the builder's backing.
 module Main;
 import Std.Memory.Text.{String};
 import Std.Kernel.Text.{TextEquals};

@@ -1483,6 +1483,7 @@ type BorrowRelationTests() =
               BorrowTypes = Set.empty
               AllocationBackedTypes = Set.empty
               CallableTypes = Set.empty
+              WriteTokenHolderTypes = Set.empty
               CanHoldCallable = fun _ _ -> false
               Blocks = graph.BlocksById
               StoreCounts = graph.StoreCounts

@@ -1570,6 +1570,26 @@ module internal MirFacts =
             | MirCallable _ -> true
             | _ -> false)
 
+    /// The types whose values can hold a write token (a MutView or MutableSpan: a mutable
+    /// borrow view) or a callable, whose captures can (BP-R211's derived-write sites): every
+    /// aggregate, container or view holding one. An opaque type is read through its
+    /// representation, an inline one through its fields, as every catalog type here is
+    /// (BP-R262c), so a token-free opaque (`StringBuilder: List[u8]`) holds none; one whose
+    /// representation has no definition here (a foreign handle, a type parameter) may hold
+    /// one (fail closed).
+    let writeTokenHolderTypes
+        (checkWork: unit -> unit)
+        (definitions: Map<TypeId, MirTypeDefinition>)
+        (fixedArrays: Map<TypeId, MirFixedArray>)
+        =
+        typesHolding heldPayloads checkWork definitions fixedArrays (fun definition _ ->
+            MirParameterPassing.writeTokenDefinition definition
+            || match definition.Kind with
+               | MirCallable _ -> true
+               | MirOpaque representation when not definition.InlineOpaque ->
+                   not (definitions.ContainsKey representation || fixedArrays.ContainsKey representation)
+               | _ -> false)
+
     /// The types through whose values a write can reach storage that other values also
     /// reach: mutable views, shared and weak claims, atomics and raw pointers, and every
     /// aggregate, container or view holding one (MirClosureEnvironments loses track of a

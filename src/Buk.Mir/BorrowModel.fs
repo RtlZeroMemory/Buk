@@ -321,6 +321,9 @@ module internal BorrowModel =
           // the backing loans of the allocator their storage came from (G10B).
           AllocationBackedTypes: Set<TypeId>
           CallableTypes: Set<TypeId>
+          // The types whose values can hold a write token or a callable
+          // (RelationInferenceCatalog.WriteTokenHolderTypes): BP-R211's derived-write sites.
+          WriteTokenHolderTypes: Set<TypeId>
           CanHoldCallable: TypeId -> TypeId -> bool
           Blocks: Map<BlockId, MirBlock>
           StoreCounts: Map<LocalId, int>

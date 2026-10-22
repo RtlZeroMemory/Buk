@@ -1,8 +1,8 @@
 // corpus: fail
 // deps: Std.Kernel
 // expect-error: SEM329 @ 21:5
-// BP-R262a unsafe twin: an input MutableSpan[List[u8]] (no view-carrying local, but it reaches an allocation-backed owner)
-// swaps a scratch-backed List[u8] into the storage list's element through an interface call; the join keeps it.
+// BP-R262c unsafe twin: an input MutableSpan[List[u8]] swaps a scratch-backed List[u8] into the storage list's element
+// through an interface call that also receives the element's token; the derived-write join keeps the input.
 module Main;
 interface Swapper { func Swap(self, a: MutView[List[u8]], s: MutableSpan[List[u8]], take n: List[u8]); }
 struct P1 { V: i32; }
