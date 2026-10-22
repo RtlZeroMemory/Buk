@@ -41,8 +41,19 @@ module internal BorrowBaselineReplay =
 
     // Exact original packet bytes are retained under scoped -text attributes;
     // the ordinary-text historical file and its execution identities stay intact.
+    // BP-R234a/BP-R234b: this manifest is the historical one (original-replay-run-manifest-7308e3f5.json,
+    // kept) plus the collection re-captured on the final integration tree and its synthetic fault
+    // fixture (roadmap/assessments/borrow-final-integration-001/replay-recapture.py).
     let runManifestPath =
-        "roadmap/assessments/borrow-baseline-001/evidence/original-replay-run-manifest-7308e3f5.json"
+        "roadmap/assessments/borrow-baseline-001/evidence/replay-run-manifest-eaece913.json"
+
+    /// The actual collection of the final integration tree (BP-R234a).
+    let actualRun = "replay-final-integration"
+
+    /// Its synthetic fault fixture (BP-R234b): the actual run with two wrong-code and two internal-error
+    /// raw cases injected and its TRX recorded as failed, so every failure class the consumer refuses
+    /// is exercised although the actual collection no longer reproduces them.
+    let faultRun = "replay-final-integration-faults"
 
     let reproductionCommand =
         "pwsh ./tools/buk.ps1 test -Filter Category=BorrowBaselineReplay"
@@ -316,12 +327,12 @@ module internal BorrowBaselineReplay =
 
         List.ofSeq problems
 
-    let retainedCollection () =
-        let prefix = "roadmap/assessments/borrow-baseline-001/evidence/replay-path-repair/"
+    let retainedCollection runId =
+        let prefix = "roadmap/assessments/borrow-baseline-001/evidence/" + runId + "/"
 
         let run =
             BorrowBaselineLedger.items ((BorrowBaselineLedger.read runManifestPath).["runs"])
-            |> List.find (fun run -> BorrowBaselineLedger.field "id" run = "replay-path-repair")
+            |> List.find (fun run -> BorrowBaselineLedger.field "id" run = runId)
 
         BorrowBaselineLedger.read BorrowBaselineLedger.ledgerPath,
         BorrowBaselineLedger.read (prefix + "metadata-before.json"),
@@ -522,18 +533,42 @@ type BorrowBaselineReplayConsumerTests() =
 
     [<Fact>]
     member _.``actual complete fault collection enters the ledger with failed replay rows still open``() =
-        let ledger, before, after, snapshot, run =
-            BorrowBaselineReplay.retainedCollection ()
-
         Assert.Equal(
-            "7308e3f5b2570384a037d67819d2c11e28f0731cf5a83021cd6bb5fc3225dc8d",
+            "eaece913cdecee7a649b3a0e5456b8e990ff85a422b41888d42e1410d3ff9552",
             BorrowBaselineLedger.hash (Path.Combine(BorrowBaselineLedger.root, BorrowBaselineReplay.runManifestPath))
         )
+
+        // The actual collection enters the ledger; its counts come from the run (BP-R234b).
+        let actualLedger, actualBefore, actualAfter, actualSnapshot, actualRun =
+            BorrowBaselineReplay.retainedCollection BorrowBaselineReplay.actualRun
+
+        Assert.Empty(consume actualLedger actualBefore actualAfter actualSnapshot actualRun)
+        let actualRecords = BorrowBaselineLedger.items actualSnapshot.["cases"]
+        Assert.Equal(25, actualRecords.Length)
+
+        Assert.Equal(
+            actualRun.["caseResultCounts"].["failed"].GetValue<int>(),
+            BorrowBaselineReplay.verdictFailures actualRecords |> List.length
+        )
+
+        Assert.Equal(
+            BorrowBaselineLedger.field "replayResult" actualRun,
+            BorrowBaselineReplay.replayResult actualRecords
+        )
+
+        // The fault fixture holds every failure class the consumer must keep open.
+        let ledger, before, after, snapshot, run =
+            BorrowBaselineReplay.retainedCollection BorrowBaselineReplay.faultRun
 
         Assert.Empty(consume ledger before after snapshot run)
         let records = BorrowBaselineLedger.items snapshot.["cases"]
         Assert.Equal(25, records.Length)
-        Assert.Equal(16, BorrowBaselineReplay.verdictFailures records |> List.length)
+
+        Assert.Equal(
+            run.["caseResultCounts"].["failed"].GetValue<int>(),
+            BorrowBaselineReplay.verdictFailures records |> List.length
+        )
+
         Assert.Equal("failed", BorrowBaselineReplay.replayResult records)
 
         let observations =
@@ -541,7 +576,7 @@ type BorrowBaselineReplayConsumerTests() =
                   for observation in BorrowBaselineLedger.items row.["observations"] do
                       yield row, observation ]
 
-        for actual in [ "wrong-code"; "internal-error" ] do
+        for actual in [ "wrong-code"; "internal-error"; "wrong-diagnostic" ] do
             let failures =
                 observations
                 |> List.filter (fun (_, observation) -> BorrowBaselineLedger.field "oracleClass" observation = actual)
@@ -549,7 +584,7 @@ type BorrowBaselineReplayConsumerTests() =
             Assert.NotEmpty failures
 
             Assert.Equal(
-                7,
+                run.["caseClassCounts"].[actual].GetValue<int>(),
                 failures
                 |> List.map (fun (_, observation) -> BorrowBaselineLedger.field "caseId" observation)
                 |> Set.ofList
@@ -560,21 +595,42 @@ type BorrowBaselineReplayConsumerTests() =
                 Assert.Equal("open", BorrowBaselineLedger.field "status" row)
                 Assert.Equal("failed", BorrowBaselineLedger.field "replayResult" observation)
 
-        let failedRow, _ =
+        // A pre-stated unsupported outcome is a passing replay, never a failure to keep open.
+        let unsupported =
             observations
-            |> List.find (fun (_, observation) -> BorrowBaselineLedger.field "oracleClass" observation = "wrong-code")
+            |> List.filter (fun (_, observation) ->
+                BorrowBaselineLedger.field "oracleClass" observation = "unsupported")
 
-        failedRow.["status"] <- JsonValue.Create "adjudicated"
-
-        Assert.Contains(
-            BorrowBaselineLedger.validate ledger BorrowBaselineLedger.projection.Value,
-            fun problem -> problem.StartsWith("failed replay closure ", StringComparison.Ordinal)
+        Assert.Equal(
+            run.["caseClassCounts"].["unsupported"].GetValue<int>(),
+            unsupported
+            |> List.map (fun (_, observation) -> BorrowBaselineLedger.field "caseId" observation)
+            |> Set.ofList
+            |> Set.count
         )
+
+        for _, observation in unsupported do
+            Assert.Equal("passed", BorrowBaselineLedger.field "replayResult" observation)
+
+        // Closing a row that holds a failed observation of any failure class is refused (BP-R234b).
+        for actual in [ "wrong-code"; "internal-error"; "wrong-diagnostic" ] do
+            let failedRow, _ =
+                observations
+                |> List.find (fun (_, observation) -> BorrowBaselineLedger.field "oracleClass" observation = actual)
+
+            failedRow.["status"] <- JsonValue.Create "adjudicated"
+
+            Assert.Contains(
+                BorrowBaselineLedger.validate ledger BorrowBaselineLedger.projection.Value,
+                fun problem -> problem.StartsWith("failed replay closure ", StringComparison.Ordinal)
+            )
+
+            failedRow.["status"] <- JsonValue.Create "open"
 
     [<Fact>]
     member _.``raw failed cases stay open with absent optional tags and accept programme ejection``() =
         let ledger, before, after, snapshot, run =
-            BorrowBaselineReplay.retainedCollection ()
+            BorrowBaselineReplay.retainedCollection BorrowBaselineReplay.faultRun
 
         Assert.Empty(consume ledger before after snapshot run)
         let row, observation = failedObservation ledger "wrong-code"
@@ -608,7 +664,7 @@ type BorrowBaselineReplayConsumerTests() =
         (fault: string, expected: string)
         =
         let ledger, before, after, snapshot, run =
-            BorrowBaselineReplay.retainedCollection ()
+            BorrowBaselineReplay.retainedCollection BorrowBaselineReplay.faultRun
 
         Assert.Empty(consume ledger before after snapshot run)
 
@@ -669,7 +725,9 @@ type BorrowBaselineReplayConsumerTests() =
 
     [<Fact>]
     member _.``original failed harness counts are measured without entering the strict publication gate``() =
-        let _, _, _, snapshot, run = BorrowBaselineReplay.retainedCollection ()
+        // The fault fixture's TRX records the retaining Fact as failed (BP-R234b): the strict gate refuses it.
+        let _, _, _, snapshot, run =
+            BorrowBaselineReplay.retainedCollection BorrowBaselineReplay.faultRun
 
         let artifact =
             BorrowBaselineLedger.items run.["artifacts"]
@@ -693,6 +751,27 @@ type BorrowBaselineReplayConsumerTests() =
         | Ok _ -> Assert.Fail "failed historical TRX entered strict publication evidence"
         | Error error -> Assert.Contains("incomplete or failed", error)
 
+        // The actual collection's TRX passed and is measured as such.
+        let _, _, _, actualSnapshot, actualRun =
+            BorrowBaselineReplay.retainedCollection BorrowBaselineReplay.actualRun
+
+        let actualTrx =
+            BorrowBaselineLedger.items actualRun.["artifacts"]
+            |> List.find (fun artifact ->
+                (BorrowBaselineLedger.field "path" artifact).EndsWith("/tests.trx", StringComparison.Ordinal))
+            |> BorrowBaselineLedger.field "path"
+
+        match
+            BorrowBaselineLedger.readHarnessRun
+                (Path.Combine(BorrowBaselineLedger.root, actualTrx))
+                (BorrowBaselineLedger.field "path" actualSnapshot.["engineBinary"])
+                true
+        with
+        | Ok actual ->
+            Assert.Equal(actualRun.["resultCounts"].["attempted"].GetValue<int>(), actual.["executed"].GetValue<int>())
+            Assert.Equal(actualRun.["resultCounts"].["passed"].GetValue<int>(), actual.["passed"].GetValue<int>())
+        | Error error -> Assert.Fail error
+
     [<Theory>]
     [<InlineData("dropped", "collection discovery")>]
     [<InlineData("duplicated", "collection discovery")>]
@@ -704,7 +783,7 @@ type BorrowBaselineReplayConsumerTests() =
         (fault: string, expected: string)
         =
         let ledger, before, after, snapshot, run =
-            BorrowBaselineReplay.retainedCollection ()
+            BorrowBaselineReplay.retainedCollection BorrowBaselineReplay.actualRun
 
         let originalAnchors = ledger.["evidenceAnchors"].DeepClone()
         let records = snapshot.["cases"].AsArray()
@@ -712,7 +791,15 @@ type BorrowBaselineReplayConsumerTests() =
         match fault with
         | "dropped" -> records.RemoveAt 0
         | "duplicated" -> records.Add(records.[0].DeepClone())
-        | "altered-class" -> records.[0].["class"] <- JsonValue.Create "ok"
+        | "altered-class" ->
+            // A class the canonical judge did not assign (the actual run's first case is ok, BP-R234b).
+            records.[0].["class"] <-
+                JsonValue.Create(
+                    if BorrowBaselineLedger.field "class" records.[0] = "ok" then
+                        "wrong-code"
+                    else
+                        "ok"
+                )
         | "identity" -> run.["identityAfter"].["compilerSha256"] <- JsonValue.Create(String.replicate 64 "0")
         | "input" -> records.[0].["inputSha256"] <- JsonValue.Create(String.replicate 64 "0")
         | "mark" ->

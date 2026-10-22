@@ -1,0 +1,350 @@
+{
+  "schemaVersion": "buk.borrow-matrix-plan.v2",
+  "plan": "run",
+  "caseSeconds": 360,
+  "stopAfterTimeouts": 3,
+  "jobs": 8,
+  "shards": 1,
+  "cases": [
+    {
+      "id": "roadmap/assessments/borrow-baseline-001/fallible-probes/join-a-p-assign.buk",
+      "inputSha256": "1490f296220eeaceaa9382e75fd06369128550070f5c968c30ce0c8f87693de6",
+      "kind": "file",
+      "path": "F:\\Buk-worktrees\\borrow-final-integration-001\\roadmap\\assessments\\borrow-baseline-001\\fallible-probes\\join-a-p-assign.buk",
+      "directory": "F:\\Buk-worktrees\\borrow-final-integration-001\\.buk\\test-artifacts\\br-d839f8e712974ee59a9b22fbac554438\\snapshot\\cases\\roadmap.assessments-e0711e2c7c2e",
+      "manifest": "F:\\Buk-worktrees\\borrow-final-integration-001\\.buk\\test-artifacts\\br-d839f8e712974ee59a9b22fbac554438\\snapshot\\cases\\roadmap.assessments-e0711e2c7c2e\\pkg\\buk.toml",
+      "deps": [
+        "Std.Kernel"
+      ],
+      "explain": false,
+      "shard": 0
+    },
+    {
+      "id": "roadmap/assessments/borrow-baseline-001/fallible-probes/join-a-p-let.buk",
+      "inputSha256": "0dea08dcdb1f7b2c5434ee5fd9b227d836139aa32f0b224420bd6cdaae7a9cc7",
+      "kind": "file",
+      "path": "F:\\Buk-worktrees\\borrow-final-integration-001\\roadmap\\assessments\\borrow-baseline-001\\fallible-probes\\join-a-p-let.buk",
+      "directory": "F:\\Buk-worktrees\\borrow-final-integration-001\\.buk\\test-artifacts\\br-d839f8e712974ee59a9b22fbac554438\\snapshot\\cases\\roadmap.assessments-1939d3508d8f",
+      "manifest": "F:\\Buk-worktrees\\borrow-final-integration-001\\.buk\\test-artifacts\\br-d839f8e712974ee59a9b22fbac554438\\snapshot\\cases\\roadmap.assessments-1939d3508d8f\\pkg\\buk.toml",
+      "deps": [
+        "Std.Kernel"
+      ],
+      "explain": false,
+      "shard": 0
+    },
+    {
+      "id": "roadmap/assessments/borrow-baseline-001/fallible-probes/join-a-p-letty.buk",
+      "inputSha256": "be4c5413fba0b417aa4f4bdaec89e3bf60b55241f9346e54c42464939fd2939f",
+      "kind": "file",
+      "path": "F:\\Buk-worktrees\\borrow-final-integration-001\\roadmap\\assessments\\borrow-baseline-001\\fallible-probes\\join-a-p-letty.buk",
+      "directory": "F:\\Buk-worktrees\\borrow-final-integration-001\\.buk\\test-artifacts\\br-d839f8e712974ee59a9b22fbac554438\\snapshot\\cases\\roadmap.assessments-5416bfeb25b5",
+      "manifest": "F:\\Buk-worktrees\\borrow-final-integration-001\\.buk\\test-artifacts\\br-d839f8e712974ee59a9b22fbac554438\\snapshot\\cases\\roadmap.assessments-5416bfeb25b5\\pkg\\buk.toml",
+      "deps": [
+        "Std.Kernel"
+      ],
+      "explain": false,
+      "shard": 0
+    },
+    {
+      "id": "roadmap/assessments/borrow-baseline-001/fallible-probes/join-a-p-match.buk",
+      "inputSha256": "bf679fb40342de8895269e4dc4dec9a36b6f16ed4953fd9bbd70c2b5d34e9951",
+      "kind": "file",
+      "path": "F:\\Buk-worktrees\\borrow-final-integration-001\\roadmap\\assessments\\borrow-baseline-001\\fallible-probes\\join-a-p-match.buk",
+      "directory": "F:\\Buk-worktrees\\borrow-final-integration-001\\.buk\\test-artifacts\\br-d839f8e712974ee59a9b22fbac554438\\snapshot\\cases\\roadmap.assessments-211a66f45596",
+      "manifest": "F:\\Buk-worktrees\\borrow-final-integration-001\\.buk\\test-artifacts\\br-d839f8e712974ee59a9b22fbac554438\\snapshot\\cases\\roadmap.assessments-211a66f45596\\pkg\\buk.toml",
+      "deps": [
+        "Std.Kernel"
+      ],
+      "explain": false,
+      "shard": 0
+    },
+    {
+      "id": "roadmap/assessments/borrow-baseline-001/fallible-probes/join-a-p-nested.buk",
+      "inputSha256": "0318384f5971546310f5d92ee9ef4eeec43dc032924c2eb74b10ad963945f568",
+      "kind": "file",
+      "path": "F:\\Buk-worktrees\\borrow-final-integration-001\\roadmap\\assessments\\borrow-baseline-001\\fallible-probes\\join-a-p-nested.buk",
+      "directory": "F:\\Buk-worktrees\\borrow-final-integration-001\\.buk\\test-artifacts\\br-d839f8e712974ee59a9b22fbac554438\\snapshot\\cases\\roadmap.assessments-0bc21f274b83",
+      "manifest": "F:\\Buk-worktrees\\borrow-final-integration-001\\.buk\\test-artifacts\\br-d839f8e712974ee59a9b22fbac554438\\snapshot\\cases\\roadmap.assessments-0bc21f274b83\\pkg\\buk.toml",
+      "deps": [
+        "Std.Kernel"
+      ],
+      "explain": false,
+      "shard": 0
+    },
+    {
+      "id": "roadmap/assessments/borrow-baseline-001/fallible-probes/join-a-p-struct.buk",
+      "inputSha256": "f843a03134a5b2b48d289c672bf0e8a0f090e4a9901049fe87c9014650292aa9",
+      "kind": "file",
+      "path": "F:\\Buk-worktrees\\borrow-final-integration-001\\roadmap\\assessments\\borrow-baseline-001\\fallible-probes\\join-a-p-struct.buk",
+      "directory": "F:\\Buk-worktrees\\borrow-final-integration-001\\.buk\\test-artifacts\\br-d839f8e712974ee59a9b22fbac554438\\snapshot\\cases\\roadmap.assessments-6247ab94d519",
+      "manifest": "F:\\Buk-worktrees\\borrow-final-integration-001\\.buk\\test-artifacts\\br-d839f8e712974ee59a9b22fbac554438\\snapshot\\cases\\roadmap.assessments-6247ab94d519\\pkg\\buk.toml",
+      "deps": [
+        "Std.Kernel"
+      ],
+      "explain": false,
+      "shard": 0
+    },
+    {
+      "id": "roadmap/assessments/borrow-baseline-001/fallible-probes/join-a-p-tuple.buk",
+      "inputSha256": "e8db6b1f8499b26b384a6b3388985fa9a0580bfbf4fd8203281717a391e0bac8",
+      "kind": "file",
+      "path": "F:\\Buk-worktrees\\borrow-final-integration-001\\roadmap\\assessments\\borrow-baseline-001\\fallible-probes\\join-a-p-tuple.buk",
+      "directory": "F:\\Buk-worktrees\\borrow-final-integration-001\\.buk\\test-artifacts\\br-d839f8e712974ee59a9b22fbac554438\\snapshot\\cases\\roadmap.assessments-ac410b200db5",
+      "manifest": "F:\\Buk-worktrees\\borrow-final-integration-001\\.buk\\test-artifacts\\br-d839f8e712974ee59a9b22fbac554438\\snapshot\\cases\\roadmap.assessments-ac410b200db5\\pkg\\buk.toml",
+      "deps": [
+        "Std.Kernel"
+      ],
+      "explain": false,
+      "shard": 0
+    },
+    {
+      "id": "roadmap/assessments/borrow-baseline-001/fallible-probes/join-a-p-var.buk",
+      "inputSha256": "49c3cdbc46142e9ca5276399efd5a6d1be6a1816a729bbca9a33007693bce641",
+      "kind": "file",
+      "path": "F:\\Buk-worktrees\\borrow-final-integration-001\\roadmap\\assessments\\borrow-baseline-001\\fallible-probes\\join-a-p-var.buk",
+      "directory": "F:\\Buk-worktrees\\borrow-final-integration-001\\.buk\\test-artifacts\\br-d839f8e712974ee59a9b22fbac554438\\snapshot\\cases\\roadmap.assessments-131d90a14413",
+      "manifest": "F:\\Buk-worktrees\\borrow-final-integration-001\\.buk\\test-artifacts\\br-d839f8e712974ee59a9b22fbac554438\\snapshot\\cases\\roadmap.assessments-131d90a14413\\pkg\\buk.toml",
+      "deps": [
+        "Std.Kernel"
+      ],
+      "explain": false,
+      "shard": 0
+    },
+    {
+      "id": "roadmap/assessments/borrow-baseline-001/fallible-probes/join-b-tk2.buk",
+      "inputSha256": "40daf90d5baf49ea3b7ca39f908dce0bb4bace11444181e9d13411bab6b292cd",
+      "kind": "file",
+      "path": "F:\\Buk-worktrees\\borrow-final-integration-001\\roadmap\\assessments\\borrow-baseline-001\\fallible-probes\\join-b-tk2.buk",
+      "directory": "F:\\Buk-worktrees\\borrow-final-integration-001\\.buk\\test-artifacts\\br-d839f8e712974ee59a9b22fbac554438\\snapshot\\cases\\roadmap.assessments-e2145828fa24",
+      "manifest": "F:\\Buk-worktrees\\borrow-final-integration-001\\.buk\\test-artifacts\\br-d839f8e712974ee59a9b22fbac554438\\snapshot\\cases\\roadmap.assessments-e2145828fa24\\pkg\\buk.toml",
+      "deps": [
+        "Std.Kernel"
+      ],
+      "explain": false,
+      "shard": 0
+    },
+    {
+      "id": "roadmap/assessments/borrow-baseline-001/fallible-probes/join-b-tk3.buk",
+      "inputSha256": "8cdb16d80306be21e9c80ca8db7359abca0bb3b2f710df0ac2c43d2046f2f03d",
+      "kind": "file",
+      "path": "F:\\Buk-worktrees\\borrow-final-integration-001\\roadmap\\assessments\\borrow-baseline-001\\fallible-probes\\join-b-tk3.buk",
+      "directory": "F:\\Buk-worktrees\\borrow-final-integration-001\\.buk\\test-artifacts\\br-d839f8e712974ee59a9b22fbac554438\\snapshot\\cases\\roadmap.assessments-6f2f9b155d18",
+      "manifest": "F:\\Buk-worktrees\\borrow-final-integration-001\\.buk\\test-artifacts\\br-d839f8e712974ee59a9b22fbac554438\\snapshot\\cases\\roadmap.assessments-6f2f9b155d18\\pkg\\buk.toml",
+      "deps": [
+        "Std.Kernel"
+      ],
+      "explain": false,
+      "shard": 0
+    },
+    {
+      "id": "roadmap/assessments/borrow-baseline-001/fallible-probes/join-b-tk5.buk",
+      "inputSha256": "be8d981ae36962028bf25d8af6a0ac199a0e0255d24184834daaa6e1665d2b11",
+      "kind": "file",
+      "path": "F:\\Buk-worktrees\\borrow-final-integration-001\\roadmap\\assessments\\borrow-baseline-001\\fallible-probes\\join-b-tk5.buk",
+      "directory": "F:\\Buk-worktrees\\borrow-final-integration-001\\.buk\\test-artifacts\\br-d839f8e712974ee59a9b22fbac554438\\snapshot\\cases\\roadmap.assessments-0172e39ea37b",
+      "manifest": "F:\\Buk-worktrees\\borrow-final-integration-001\\.buk\\test-artifacts\\br-d839f8e712974ee59a9b22fbac554438\\snapshot\\cases\\roadmap.assessments-0172e39ea37b\\pkg\\buk.toml",
+      "deps": [
+        "Std.Kernel"
+      ],
+      "explain": false,
+      "shard": 0
+    },
+    {
+      "id": "roadmap/assessments/borrow-baseline-001/fallible-probes/join-b-tk6.buk",
+      "inputSha256": "02dc5590a704e6ca638de8ee1d2aa5be11413a06f34419175eb3741920f187b5",
+      "kind": "file",
+      "path": "F:\\Buk-worktrees\\borrow-final-integration-001\\roadmap\\assessments\\borrow-baseline-001\\fallible-probes\\join-b-tk6.buk",
+      "directory": "F:\\Buk-worktrees\\borrow-final-integration-001\\.buk\\test-artifacts\\br-d839f8e712974ee59a9b22fbac554438\\snapshot\\cases\\roadmap.assessments-f2a96fcf234c",
+      "manifest": "F:\\Buk-worktrees\\borrow-final-integration-001\\.buk\\test-artifacts\\br-d839f8e712974ee59a9b22fbac554438\\snapshot\\cases\\roadmap.assessments-f2a96fcf234c\\pkg\\buk.toml",
+      "deps": [
+        "Std.Kernel"
+      ],
+      "explain": false,
+      "shard": 0
+    },
+    {
+      "id": "roadmap/assessments/borrow-baseline-001/fallible-probes/join-b-tk7.buk",
+      "inputSha256": "ca24d99c2d382ee82754b3651fba8ec6627515a0db7ab49e9f30569a9ea498ed",
+      "kind": "file",
+      "path": "F:\\Buk-worktrees\\borrow-final-integration-001\\roadmap\\assessments\\borrow-baseline-001\\fallible-probes\\join-b-tk7.buk",
+      "directory": "F:\\Buk-worktrees\\borrow-final-integration-001\\.buk\\test-artifacts\\br-d839f8e712974ee59a9b22fbac554438\\snapshot\\cases\\roadmap.assessments-633032e6a845",
+      "manifest": "F:\\Buk-worktrees\\borrow-final-integration-001\\.buk\\test-artifacts\\br-d839f8e712974ee59a9b22fbac554438\\snapshot\\cases\\roadmap.assessments-633032e6a845\\pkg\\buk.toml",
+      "deps": [
+        "Std.Kernel"
+      ],
+      "explain": false,
+      "shard": 0
+    },
+    {
+      "id": "roadmap/assessments/borrow-baseline-001/fallible-probes/join-b-tk8.buk",
+      "inputSha256": "e2a8c4f85f2c980bfd7938d0aeb94f8a7f6a37394b87e3f7dd584bb90bb61a94",
+      "kind": "file",
+      "path": "F:\\Buk-worktrees\\borrow-final-integration-001\\roadmap\\assessments\\borrow-baseline-001\\fallible-probes\\join-b-tk8.buk",
+      "directory": "F:\\Buk-worktrees\\borrow-final-integration-001\\.buk\\test-artifacts\\br-d839f8e712974ee59a9b22fbac554438\\snapshot\\cases\\roadmap.assessments-d8c20fc5c8a6",
+      "manifest": "F:\\Buk-worktrees\\borrow-final-integration-001\\.buk\\test-artifacts\\br-d839f8e712974ee59a9b22fbac554438\\snapshot\\cases\\roadmap.assessments-d8c20fc5c8a6\\pkg\\buk.toml",
+      "deps": [
+        "Std.Kernel"
+      ],
+      "explain": false,
+      "shard": 0
+    },
+    {
+      "id": "roadmap/assessments/borrow-baseline-001/fallible-probes/join-c-r4.buk",
+      "inputSha256": "ec314c544ee8d4844584f50a4b3393979cd0d0a1ae7e5f4a7367153711317f6e",
+      "kind": "file",
+      "path": "F:\\Buk-worktrees\\borrow-final-integration-001\\roadmap\\assessments\\borrow-baseline-001\\fallible-probes\\join-c-r4.buk",
+      "directory": "F:\\Buk-worktrees\\borrow-final-integration-001\\.buk\\test-artifacts\\br-d839f8e712974ee59a9b22fbac554438\\snapshot\\cases\\roadmap.assessments-2aae7b9ab85a",
+      "manifest": "F:\\Buk-worktrees\\borrow-final-integration-001\\.buk\\test-artifacts\\br-d839f8e712974ee59a9b22fbac554438\\snapshot\\cases\\roadmap.assessments-2aae7b9ab85a\\pkg\\buk.toml",
+      "deps": [
+        "Std.Kernel"
+      ],
+      "explain": false,
+      "shard": 0
+    },
+    {
+      "id": "roadmap/assessments/borrow-baseline-001/fallible-probes/join-d-r6.buk",
+      "inputSha256": "a17d28cb321a1adb7583e324331463d2e21ed6e81f767d72d79da7e518aed748",
+      "kind": "file",
+      "path": "F:\\Buk-worktrees\\borrow-final-integration-001\\roadmap\\assessments\\borrow-baseline-001\\fallible-probes\\join-d-r6.buk",
+      "directory": "F:\\Buk-worktrees\\borrow-final-integration-001\\.buk\\test-artifacts\\br-d839f8e712974ee59a9b22fbac554438\\snapshot\\cases\\roadmap.assessments-3c15b72b97b0",
+      "manifest": "F:\\Buk-worktrees\\borrow-final-integration-001\\.buk\\test-artifacts\\br-d839f8e712974ee59a9b22fbac554438\\snapshot\\cases\\roadmap.assessments-3c15b72b97b0\\pkg\\buk.toml",
+      "deps": [
+        "Std.Kernel"
+      ],
+      "explain": false,
+      "shard": 0
+    },
+    {
+      "id": "roadmap/assessments/borrow-baseline-001/internal-probes/async-two-closures.buk",
+      "inputSha256": "3de68d87d75b3972bd488c11e264099bed72a635e7fa6381b4e0546da7268b97",
+      "kind": "file",
+      "path": "F:\\Buk-worktrees\\borrow-final-integration-001\\roadmap\\assessments\\borrow-baseline-001\\internal-probes\\async-two-closures.buk",
+      "directory": "F:\\Buk-worktrees\\borrow-final-integration-001\\.buk\\test-artifacts\\br-d839f8e712974ee59a9b22fbac554438\\snapshot\\cases\\roadmap.assessments-52525114cfb5",
+      "manifest": "F:\\Buk-worktrees\\borrow-final-integration-001\\.buk\\test-artifacts\\br-d839f8e712974ee59a9b22fbac554438\\snapshot\\cases\\roadmap.assessments-52525114cfb5\\pkg\\buk.toml",
+      "deps": [
+        "Std.Kernel",
+        "Std.Runtime"
+      ],
+      "explain": false,
+      "shard": 0
+    },
+    {
+      "id": "roadmap/assessments/borrow-baseline-001/internal-probes/cleanup-opposite-order.buk",
+      "inputSha256": "0fa0447471ae37fc062f4660766e5356d2b287c8e02927609dd8e348c306b70c",
+      "kind": "file",
+      "path": "F:\\Buk-worktrees\\borrow-final-integration-001\\roadmap\\assessments\\borrow-baseline-001\\internal-probes\\cleanup-opposite-order.buk",
+      "directory": "F:\\Buk-worktrees\\borrow-final-integration-001\\.buk\\test-artifacts\\br-d839f8e712974ee59a9b22fbac554438\\snapshot\\cases\\roadmap.assessments-f138292c803c",
+      "manifest": "F:\\Buk-worktrees\\borrow-final-integration-001\\.buk\\test-artifacts\\br-d839f8e712974ee59a9b22fbac554438\\snapshot\\cases\\roadmap.assessments-f138292c803c\\pkg\\buk.toml",
+      "deps": [],
+      "explain": false,
+      "shard": 0
+    },
+    {
+      "id": "roadmap/assessments/borrow-baseline-001/internal-probes/cleanup-same-order.buk",
+      "inputSha256": "a9990f46c8623331bac17503697c9d1b46468584b0de95b07da8edffe8b6c8b4",
+      "kind": "file",
+      "path": "F:\\Buk-worktrees\\borrow-final-integration-001\\roadmap\\assessments\\borrow-baseline-001\\internal-probes\\cleanup-same-order.buk",
+      "directory": "F:\\Buk-worktrees\\borrow-final-integration-001\\.buk\\test-artifacts\\br-d839f8e712974ee59a9b22fbac554438\\snapshot\\cases\\roadmap.assessments-d85404de262f",
+      "manifest": "F:\\Buk-worktrees\\borrow-final-integration-001\\.buk\\test-artifacts\\br-d839f8e712974ee59a9b22fbac554438\\snapshot\\cases\\roadmap.assessments-d85404de262f\\pkg\\buk.toml",
+      "deps": [],
+      "explain": false,
+      "shard": 0
+    },
+    {
+      "id": "roadmap/assessments/borrow-baseline-001/internal-probes/cleanup-single-branch.buk",
+      "inputSha256": "86e50f2c2df9b66f801550423c7f6dbc1470f629de655da33edfd4db4ee0e515",
+      "kind": "file",
+      "path": "F:\\Buk-worktrees\\borrow-final-integration-001\\roadmap\\assessments\\borrow-baseline-001\\internal-probes\\cleanup-single-branch.buk",
+      "directory": "F:\\Buk-worktrees\\borrow-final-integration-001\\.buk\\test-artifacts\\br-d839f8e712974ee59a9b22fbac554438\\snapshot\\cases\\roadmap.assessments-e5916a1cf9d9",
+      "manifest": "F:\\Buk-worktrees\\borrow-final-integration-001\\.buk\\test-artifacts\\br-d839f8e712974ee59a9b22fbac554438\\snapshot\\cases\\roadmap.assessments-e5916a1cf9d9\\pkg\\buk.toml",
+      "deps": [],
+      "explain": false,
+      "shard": 0
+    },
+    {
+      "id": "roadmap/assessments/borrow-baseline-001/internal-probes/forwarded-live-after-write.buk",
+      "inputSha256": "d9eb6441b989ed28296544c7bda34a9525f9aa2df6427f99ad21a42adfcfe19d",
+      "kind": "file",
+      "path": "F:\\Buk-worktrees\\borrow-final-integration-001\\roadmap\\assessments\\borrow-baseline-001\\internal-probes\\forwarded-live-after-write.buk",
+      "directory": "F:\\Buk-worktrees\\borrow-final-integration-001\\.buk\\test-artifacts\\br-d839f8e712974ee59a9b22fbac554438\\snapshot\\cases\\roadmap.assessments-4c687f9b25cb",
+      "manifest": "F:\\Buk-worktrees\\borrow-final-integration-001\\.buk\\test-artifacts\\br-d839f8e712974ee59a9b22fbac554438\\snapshot\\cases\\roadmap.assessments-4c687f9b25cb\\pkg\\buk.toml",
+      "deps": [
+        "Std.Kernel"
+      ],
+      "explain": false,
+      "shard": 0
+    },
+    {
+      "id": "roadmap/assessments/borrow-baseline-001/internal-probes/forwarded-q1.buk",
+      "inputSha256": "760f62e5c8cf2296427df4289266e9eccb520219b8f1d9580d8676ba04287203",
+      "kind": "file",
+      "path": "F:\\Buk-worktrees\\borrow-final-integration-001\\roadmap\\assessments\\borrow-baseline-001\\internal-probes\\forwarded-q1.buk",
+      "directory": "F:\\Buk-worktrees\\borrow-final-integration-001\\.buk\\test-artifacts\\br-d839f8e712974ee59a9b22fbac554438\\snapshot\\cases\\roadmap.assessments-1ad3f3fa4489",
+      "manifest": "F:\\Buk-worktrees\\borrow-final-integration-001\\.buk\\test-artifacts\\br-d839f8e712974ee59a9b22fbac554438\\snapshot\\cases\\roadmap.assessments-1ad3f3fa4489\\pkg\\buk.toml",
+      "deps": [
+        "Std.Kernel"
+      ],
+      "explain": false,
+      "shard": 0
+    },
+    {
+      "id": "roadmap/assessments/borrow-baseline-001/internal-probes/forwarded-q1d.buk",
+      "inputSha256": "39a02f390fdfcd3844f0b03ca9546a3337d5735657c9b1a18f7f9c85a3be303a",
+      "kind": "file",
+      "path": "F:\\Buk-worktrees\\borrow-final-integration-001\\roadmap\\assessments\\borrow-baseline-001\\internal-probes\\forwarded-q1d.buk",
+      "directory": "F:\\Buk-worktrees\\borrow-final-integration-001\\.buk\\test-artifacts\\br-d839f8e712974ee59a9b22fbac554438\\snapshot\\cases\\roadmap.assessments-c6b8ba507a4b",
+      "manifest": "F:\\Buk-worktrees\\borrow-final-integration-001\\.buk\\test-artifacts\\br-d839f8e712974ee59a9b22fbac554438\\snapshot\\cases\\roadmap.assessments-c6b8ba507a4b\\pkg\\buk.toml",
+      "deps": [
+        "Std.Kernel"
+      ],
+      "explain": false,
+      "shard": 0
+    },
+    {
+      "id": "roadmap/assessments/borrow-baseline-001/internal-probes/returned-match-take.buk",
+      "inputSha256": "648cda464884a84a2cd46d7ad32b2e1d461e6c077c8e998fd9c7847ba47281f4",
+      "kind": "file",
+      "path": "F:\\Buk-worktrees\\borrow-final-integration-001\\roadmap\\assessments\\borrow-baseline-001\\internal-probes\\returned-match-take.buk",
+      "directory": "F:\\Buk-worktrees\\borrow-final-integration-001\\.buk\\test-artifacts\\br-d839f8e712974ee59a9b22fbac554438\\snapshot\\cases\\roadmap.assessments-a2e338e3d424",
+      "manifest": "F:\\Buk-worktrees\\borrow-final-integration-001\\.buk\\test-artifacts\\br-d839f8e712974ee59a9b22fbac554438\\snapshot\\cases\\roadmap.assessments-a2e338e3d424\\pkg\\buk.toml",
+      "deps": [
+        "Std.Kernel"
+      ],
+      "explain": false,
+      "shard": 0
+    },
+    {
+      "id": "roadmap/assessments/borrow-baseline-001/internal-probes/span-index-shared-field.buk",
+      "inputSha256": "87131708ff375a583c60c41b3b59211115cddf518bd045f6efb5181daed7e289",
+      "kind": "file",
+      "path": "F:\\Buk-worktrees\\borrow-final-integration-001\\roadmap\\assessments\\borrow-baseline-001\\internal-probes\\span-index-shared-field.buk",
+      "directory": "F:\\Buk-worktrees\\borrow-final-integration-001\\.buk\\test-artifacts\\br-d839f8e712974ee59a9b22fbac554438\\snapshot\\cases\\roadmap.assessments-bcada6cf1bcc",
+      "manifest": "F:\\Buk-worktrees\\borrow-final-integration-001\\.buk\\test-artifacts\\br-d839f8e712974ee59a9b22fbac554438\\snapshot\\cases\\roadmap.assessments-bcada6cf1bcc\\pkg\\buk.toml",
+      "deps": [
+        "Std.Kernel"
+      ],
+      "explain": false,
+      "shard": 0
+    }
+  ],
+  "generatedRoot": null,
+  "failOn": [
+    "internal-error",
+    "wrong-code",
+    "tool-error",
+    "stale-known-failure",
+    "false-rejection",
+    "wrong-diagnostic",
+    "twin-mismatch",
+    "no-verdict"
+  ],
+  "runnerRevision": "857995e29659d1858abf33f8e86d611fa274c844e717a12261b897fd39130027",
+  "generatorRevision": "beca3447163808c7019dbfeb2911d60efe8b18a53c8dea1afce84db0ee4abed6",
+  "base": "b56ee21b25a55ad58e5c22567ccbbfc45dde5389",
+  "seed": 1,
+  "selections": [],
+  "sources": [
+    "roadmap/assessments/borrow-baseline-001/fallible-probes",
+    "roadmap/assessments/borrow-baseline-001/internal-probes"
+  ]
+}

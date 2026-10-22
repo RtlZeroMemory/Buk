@@ -1,0 +1,1 @@
+{"kind":"rejected","bukcExit":1,"runExit":null,"diagnostics":[{"id":"SEM174","position":{"path":"pkg/src/main.buk","line":10,"column":19},"message":"fallible Take owner \u0027l\u0027 has no verified Returned, Transferred, Discharged, Committed, or Reclaimed disposition","related":[],"notes":[]}],"failure":null,"stdout":null,"explain":null,"seconds":4.9}
