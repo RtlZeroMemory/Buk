@@ -1,0 +1,16 @@
+// corpus: run
+// expect-exit: 42
+// FINAL-FIX-7 (BP-R264a, rev-fix-36 r1): the concrete view-struct result twin of the generic case; the
+// plain reading names the result's borrowed fields (42 on base too).
+module Main;
+view struct Holder { Saved: Span[u8]; Count: usize; }
+func Save(change d: Holder, b: Span[u8]): Holder fails i32 { d.Saved = b; fail 7; }
+export func Main(): i32
+{
+    let kept: [u8; 2] = [1, 2];
+    let other: [u8; 3] = [1, 2, 3];
+    var h = Holder { Saved: kept.AsSpan(), Count: 0 };
+    let m = Save(change h, other.AsSpan()) catch { _ => Holder { Saved: kept.AsSpan(), Count: 5 }, };
+    if h.Saved.Count() == 3 and m.Saved.Count() == 2 and m.Count == 5 { return 42; }
+    return 0;
+}

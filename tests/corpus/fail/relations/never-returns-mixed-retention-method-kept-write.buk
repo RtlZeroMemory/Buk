@@ -1,0 +1,19 @@
+// corpus: fail
+// expect-error: SEM202 @ 16:5
+// FINAL-FIX-7 (BP-R264a, rev-fix-36 r1 F3, FINAL-FIX-3 ff3-c4) unsafe twin of the method valid pin: the
+// write while the receiver holds the argument is rejected.
+module Main;
+view struct Holder { Saved: Span[u8]; Count: usize;
+    func Save(change self, borrowed: Span[u8]): Span[u8] fails i32 { self.Saved = borrowed; fail 7; }
+}
+export func Main(): i32
+{
+    let kept: [u8; 2] = [1, 2];
+    var other: [u8; 3] = [1, 2, 3];
+    var holder = Holder { Saved: kept.AsSpan(), Count: 0 };
+    let m = holder.Save(other.AsSpan()) catch { _ => kept.AsSpan(), };
+    let c = m.Count();
+    other = [9, 9, 9];
+    if holder.Saved.Count() == 3 and c == 2 { return 42; }
+    return 0;
+}

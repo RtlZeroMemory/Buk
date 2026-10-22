@@ -247,7 +247,7 @@ module internal FactProducerGateAllowlist =
         @ inFile
             (mir "MirSummaryScheduler")
             [ "mutableLocals", 1, selects
-              "describesResult", 1, absent
+              "hasReturnExit", 1, absent
               "forwardedContract/aliases", 1, selects
               "forwardedContract/origin", 1, absent
               "forwardedContract/descriptor", 1, delegates

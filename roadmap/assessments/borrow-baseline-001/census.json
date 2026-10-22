@@ -34890,6 +34890,470 @@
       "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r265a-tuple-scalar-projecti\"",
       "route": "source",
       "execution": null
+    },
+    {
+      "id": "tests/corpus/run/relations/never-returns-mixed-generic-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/relations/never-returns-mixed-generic-valid.buk",
+      "variant": "retained",
+      "inputSha256": "76f86d5549563391b6e351dfd090c4049a8a0c02c7f35b3d065d214b22e845e3",
+      "sourceSha256": "e4fcd69ee9316e1ecdcdd508bacccc1d6b6dca640cb6e9df2fd672cc4bad6ed3",
+      "header": {
+        "stage": null,
+        "deps": [],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~never-returns-mixed-generic-va\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/relations/never-returns-mixed-generic-open-result-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/relations/never-returns-mixed-generic-open-result-valid.buk",
+      "variant": "retained",
+      "inputSha256": "fc24f59332d0fcfac414febf29d88d01e80da7c7772c976470b9ef3ec8ced20e",
+      "sourceSha256": "7f26643d8abebbfcd68cb7a7ae20918cf2ef6931c191b2637411a0f72c20fd56",
+      "header": {
+        "stage": null,
+        "deps": [],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~never-returns-mixed-generic-op\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/relations/never-returns-mixed-generic-method-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/relations/never-returns-mixed-generic-method-valid.buk",
+      "variant": "retained",
+      "inputSha256": "c366bddbc27b1b22eb0d670c83b0b0cd60fbd1e6982e23cb0240e5b0b2fcd104",
+      "sourceSha256": "ef5ffdb97db0665702a076cd129c2ff00287d8d49cb0288a84eb51a01579fda7",
+      "header": {
+        "stage": null,
+        "deps": [],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~never-returns-mixed-generic-me\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/relations/never-returns-mixed-generic-failure-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/relations/never-returns-mixed-generic-failure-valid.buk",
+      "variant": "retained",
+      "inputSha256": "c679c2c41ac8d91160b0dd5aaa3dc44f87ef5cc811561e854f3f754f41c48f42",
+      "sourceSha256": "662f040ad210816e4b21342783595a40498cbe6bf72d9e253394ceebc9ebf47b",
+      "header": {
+        "stage": null,
+        "deps": [],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~never-returns-mixed-generic-fa\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/relations/never-returns-mixed-generic-view-struct-result-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/relations/never-returns-mixed-generic-view-struct-result-valid.buk",
+      "variant": "retained",
+      "inputSha256": "3bf5fcc0f98ce76dc1b8a7a6b1dd4a6e6c97b0eb2c6655e9097c795104743def",
+      "sourceSha256": "711ce0fdf589069e8b27826c40adfefc53d740e9c9fddcb34385e3f3fbf9bdd6",
+      "header": {
+        "stage": null,
+        "deps": [],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~never-returns-mixed-generic-vi\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/relations/never-returns-mixed-view-struct-result-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/relations/never-returns-mixed-view-struct-result-valid.buk",
+      "variant": "retained",
+      "inputSha256": "4df7f5421bb261b150904611bddd21a6343ba252d165c838accf31d93c8c1b9d",
+      "sourceSha256": "2980935de074fd85a4f08a536651bc126084a18e20da8654b97e9d7630a055aa",
+      "header": {
+        "stage": null,
+        "deps": [],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~never-returns-mixed-view-struc\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/borrow-matrix/bp-r264/sf-never-returns-mixed-valid",
+      "kind": "source-path",
+      "path": "tests/borrow-matrix/bp-r264/sf-never-returns-mixed-valid",
+      "variant": "retained",
+      "inputSha256": "c6d33c22cae6e61529cf5036d188f0cbfb1468cb1cee10c9fcade661d857c42b",
+      "sourceSha256": "7b025d3ba20ad3891be90d343ef03f9f021e5f9dec8c64e29d90b4200a7fbd33",
+      "header": {
+        "stage": null,
+        "deps": [],
+        "verdict": {
+          "kind": "verdict",
+          "reject": null,
+          "accept": 42,
+          "reason": null
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path tests/borrow-matrix/bp-r264/sf-never-returns-mixed-valid -Output .buk/bp-r264a-census/replay",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/borrow-matrix/bp-r264/sf-never-returns-mixed-generic-valid",
+      "kind": "source-path",
+      "path": "tests/borrow-matrix/bp-r264/sf-never-returns-mixed-generic-valid",
+      "variant": "retained",
+      "inputSha256": "bdade532933ca65323fe4a0b3132d5a529a6d653e1b3614ef4a87356ef4beca2",
+      "sourceSha256": "4596bc52fb923768fcf9b3038d1970ad721436553cddfd360a8092856cfbd57c",
+      "header": {
+        "stage": null,
+        "deps": [],
+        "verdict": {
+          "kind": "verdict",
+          "reject": null,
+          "accept": 42,
+          "reason": null
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path tests/borrow-matrix/bp-r264/sf-never-returns-mixed-generic-valid -Output .buk/bp-r264a-census/replay",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/relations/never-returns-mixed-generic-kept-write.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/relations/never-returns-mixed-generic-kept-write.buk",
+      "variant": "retained",
+      "inputSha256": "2aa70547fb979c54b0813ef9a33d5f2c627ed6b1b3dac4c05397112357406a08",
+      "sourceSha256": "35cbf5f42a326e949d6dc2b4d3dc1a43aa7f025ec56cc54f64b0b5e457c21e94",
+      "header": {
+        "stage": null,
+        "deps": [],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~never-returns-mixed-generic-ke\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/relations/never-returns-mixed-generic-open-result-kept-write.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/relations/never-returns-mixed-generic-open-result-kept-write.buk",
+      "variant": "retained",
+      "inputSha256": "d980ab522730d1c3b7fa8129bb5be6d729eda0e662c02a722d5bfd2085db5483",
+      "sourceSha256": "a0a8e73ee6e4a164326b924d99c36cee77d28ee49239d0b3041281fc7fed21e7",
+      "header": {
+        "stage": null,
+        "deps": [],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~never-returns-mixed-generic-op\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/relations/never-returns-mixed-generic-callee-local.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/relations/never-returns-mixed-generic-callee-local.buk",
+      "variant": "retained",
+      "inputSha256": "68daf74aa2acfcf1cfb1251b7b6ee55c4d3ffbb8f6cfff20fc8fc30b58024235",
+      "sourceSha256": "aae7a7a8dfe62c89b3e8e7cb681fee73e3283d73b40ce15ade1e719c140911ba",
+      "header": {
+        "stage": null,
+        "deps": [],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~never-returns-mixed-generic-ca\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/relations/never-returns-mixed-generic-method-kept-write.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/relations/never-returns-mixed-generic-method-kept-write.buk",
+      "variant": "retained",
+      "inputSha256": "ac7271f6a9b1b127570fe5ca112272870a4643e70c3accce5a424a60d6ed6dff",
+      "sourceSha256": "a06e3d4d19ccecb5b376c62a63d98ea91d2bda95d1e44d7bf1d403075f777f76",
+      "header": {
+        "stage": null,
+        "deps": [],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~never-returns-mixed-generic-me\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/relations/never-returns-mixed-generic-failure-write.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/relations/never-returns-mixed-generic-failure-write.buk",
+      "variant": "retained",
+      "inputSha256": "70a9d616a5e7e0153037ddebdbf5e8a08ee784840f5bd757da6fbd93b80c0fe1",
+      "sourceSha256": "18e87cb48e9f70a95c61eba914083a8cb7bc3f737df962a3831470858e81fbe1",
+      "header": {
+        "stage": null,
+        "deps": [],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~never-returns-mixed-generic-fa\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/relations/never-returns-mixed-generic-view-struct-result-kept-write.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/relations/never-returns-mixed-generic-view-struct-result-kept-write.buk",
+      "variant": "retained",
+      "inputSha256": "d9ea885b3e08fcec350f196f00dcbe3f4c18a378fe8bada16963830335c0cb05",
+      "sourceSha256": "acf81cbbba7e101005bfe9a81c895edc30860f9e270fe39cde764803e3e6dd29",
+      "header": {
+        "stage": null,
+        "deps": [],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~never-returns-mixed-generic-vi\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/relations/never-returns-mixed-retention-failure-write.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/relations/never-returns-mixed-retention-failure-write.buk",
+      "variant": "retained",
+      "inputSha256": "88356aba7a2fe0c0ea1996d6a1401ec3227e9a558afc461ba51078fcda48fcdf",
+      "sourceSha256": "b666f14dfe5e80aa5553903a412d64e48da40b7041a5c6edd956a4e6c5c366bf",
+      "header": {
+        "stage": null,
+        "deps": [],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~never-returns-mixed-retention-\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/relations/never-returns-mixed-retention-method-kept-write.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/relations/never-returns-mixed-retention-method-kept-write.buk",
+      "variant": "retained",
+      "inputSha256": "27b2013e6c6e3357599041df961e4f4b309a99bfe39358b98ac8ec996da2c144",
+      "sourceSha256": "09f74c5e99966f11608c2856ed9002272231281b5b99289f09bf984aac6a2a29",
+      "header": {
+        "stage": null,
+        "deps": [],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~never-returns-mixed-retention-\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/borrow-matrix/bp-r264/sf-never-returns-mixed-kept-write",
+      "kind": "source-path",
+      "path": "tests/borrow-matrix/bp-r264/sf-never-returns-mixed-kept-write",
+      "variant": "retained",
+      "inputSha256": "3a74d81ea34026a00f7fe71865dc6ecb49643d25152c60079851e88944bff6c9",
+      "sourceSha256": "715b43705bb1e1e089b18f8ad1ce8a5c61f0d3d1fed5255e08d0d4f442641740",
+      "header": {
+        "stage": null,
+        "deps": [],
+        "verdict": {
+          "kind": "verdict",
+          "reject": [
+            "SEM202"
+          ],
+          "accept": null,
+          "reason": null
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path tests/borrow-matrix/bp-r264/sf-never-returns-mixed-kept-write -Output .buk/bp-r264a-census/replay",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/borrow-matrix/bp-r264/sf-never-returns-mixed-generic-kept-write",
+      "kind": "source-path",
+      "path": "tests/borrow-matrix/bp-r264/sf-never-returns-mixed-generic-kept-write",
+      "variant": "retained",
+      "inputSha256": "f67be805744bb5fd2b3c2e22c815f8f7fe045e22b36ca30cc95ae7fa20c8fcc0",
+      "sourceSha256": "96b94adf1e994793398159b8788196b4d9eac2edf13c1be9d7902bce7ae1be51",
+      "header": {
+        "stage": null,
+        "deps": [],
+        "verdict": {
+          "kind": "verdict",
+          "reject": [
+            "SEM202"
+          ],
+          "accept": null,
+          "reason": null
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path tests/borrow-matrix/bp-r264/sf-never-returns-mixed-generic-kept-write -Output .buk/bp-r264a-census/replay",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/relations/never-returns-change-only-result-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/relations/never-returns-change-only-result-valid.buk",
+      "variant": "retained",
+      "inputSha256": "071c6765cb5ee0b83114930377ba0e5397ced2bbffef07c4dd32bfe75ac6dd4f",
+      "sourceSha256": "9e775d3d5750e13d0f9d04b66803a33ff129333f62923064ead0e3b27b9e9967",
+      "header": {
+        "stage": null,
+        "deps": [],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~never-returns-change-only-resu\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/relations/never-returns-change-only-generic-result-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/relations/never-returns-change-only-generic-result-valid.buk",
+      "variant": "retained",
+      "inputSha256": "a2c0c7f88d399e95db8016347bc59669c261c250f2319db6b28f42cc2030e02a",
+      "sourceSha256": "39bb13ed41df566c4e883c958f8f4fc5b22345d971e9f58b6b062001da208f92",
+      "header": {
+        "stage": null,
+        "deps": [],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~never-returns-change-only-gene\"",
+      "route": "source",
+      "execution": null
     }
   ],
   "rows": [
@@ -77348,7 +77812,7 @@
       "sourceRecord": {
         "sourceKey": "internal-error/never-returning-result-contract-MIR062",
         "sourcePath": "roadmap/assessments/borrow-precision-001/members/residuals.md",
-        "historicalDescription": "A function with a view result that never returns (every path fails or traps): a forwarder `return try Fl(s)` was MIR062 \"relation contract was not produced\" and a caller passing borrowed locals was MIR061, on ffe430cce and on this branch (rev-residuals-1 f1, BP-R220).",
+        "historicalDescription": "A function with a view result that never returns (every path fails or traps): a forwarder `return try Fl(s)` was MIR062 \"relation contract was not produced\" and a caller passing borrowed locals was MIR061, on ffe430cce and on this branch (rev-residuals-1 f1, BP-R220). Distinct route (rev-fix-36 r1 F2, BP-R257(b)): a never-returning body with only a Change source and a borrowed result (`func Save(change d: Holder, x: i32): Span[u8] fails i32 { d.Count = 1; fail 7; }`, probe n24c, and its generic twin n24) was `internal compiler error: MIR061 forwarded relation cannot weaken its source loan` (build exit 5) on f25c87075 and FINAL-INT 378fe3969: bodyBound promoted the read-only result of the Change-only ceiling to an exclusive borrow; the returning twin n26 ran 42.",
         "historicalTree": null,
         "historicalDiagnosticIds": [
           "MIR062",
@@ -77363,7 +77827,9 @@
         "tests/corpus/run/relations/never-returns-view-failure-try-valid.buk",
         "tests/corpus/run/relations/never-returns-trap-only-valid.buk",
         "tests/corpus/run/relations/never-returns-stated-result-valid.buk",
-        "tests/borrow-matrix/g2b3/sf-never-returns-valid"
+        "tests/borrow-matrix/g2b3/sf-never-returns-valid",
+        "tests/corpus/run/relations/never-returns-change-only-result-valid.buk",
+        "tests/corpus/run/relations/never-returns-change-only-generic-result-valid.buk"
       ],
       "historicalPins": [],
       "contractArgument": null,
@@ -77391,7 +77857,7 @@
       "owner": "BORROW-PRECISION-001 RESIDUALS (Sprint 4), decision CRS1",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "BP-R220a: a body with no return exit publishes the ceiling (the conservative signature reading, as at budget exhaustion), which holds vacuously; an empty descriptor is indistinguishable from an undescribed result and would have to be trusted from a .bki, while a forged ceiling weakens nothing. Failure facts still come from the fail exits (FR1). The pins run 42 natively and in oracle builds; the twins stay rejected. Record: roadmap/assessments/borrow-precision-001/members/residuals.md.",
+        "reason": "BP-R220a: a body with no return exit publishes the ceiling (the conservative signature reading, as at budget exhaustion), which holds vacuously; an empty descriptor is indistinguishable from an undescribed result and would have to be trusted from a .bki, while a forged ceiling weakens nothing. Failure facts still come from the fail exits (FR1). The pins run 42 natively and in oracle builds; the twins stay rejected. Record: roadmap/assessments/borrow-precision-001/members/residuals.md. BP-R264a (FINAL-FIX-7): the no-return result reading is the plain conservative signature reading (MirSummaryScheduler.resultBound), never promoted, so n24c and n24 run 42 natively and in oracle builds. Record: roadmap/assessments/borrow-final-integration-001/final-fix-007.md.",
         "trigger": "BP-R220",
         "stdImpact": "none"
       },
@@ -79432,47 +79898,115 @@
         "test/tests/Buk.Tests/SemanticExplanationTests.fs#returned borrow does not authorize a separate parameter store/shape=failure,retain=False",
         "tests/corpus/run/relations/never-returns-mixed-retention-valid.buk",
         "tests/corpus/run/relations/never-returns-mixed-retention-failure-valid.buk",
-        "tests/corpus/run/relations/never-returns-mixed-retention-method-valid.buk"
+        "tests/corpus/run/relations/never-returns-mixed-retention-method-valid.buk",
+        "tests/corpus/run/relations/never-returns-mixed-generic-valid.buk",
+        "tests/corpus/run/relations/never-returns-mixed-generic-open-result-valid.buk",
+        "tests/corpus/run/relations/never-returns-mixed-generic-method-valid.buk",
+        "tests/corpus/run/relations/never-returns-mixed-generic-failure-valid.buk",
+        "tests/corpus/run/relations/never-returns-mixed-generic-view-struct-result-valid.buk",
+        "tests/corpus/run/relations/never-returns-mixed-view-struct-result-valid.buk",
+        "tests/borrow-matrix/bp-r264/sf-never-returns-mixed-valid",
+        "tests/borrow-matrix/bp-r264/sf-never-returns-mixed-generic-valid"
       ],
       "historicalPins": [],
       "contractArgument": null,
       "unsafeTwinRefs": [
         {
           "caseId": "tests/corpus/fail/relations/never-returns-mixed-retention-kept-write.buk",
-          "mechanism": "BORROW-FINAL-FIX-003 (BP-R264, MirSummaryScheduler no-return ceiling)",
+          "mechanism": "BORROW-FINAL-FIX-007 (BP-R264a, MirSummaryScheduler.resultBound)",
           "distinction": "the published retention keeps the array of the argument borrowed in the holder: a write while the holder is live is SEM202 at the caller",
           "reviewed": false
         },
         {
           "caseId": "tests/corpus/fail/relations/never-returns-mixed-retention-callee-local.buk",
-          "mechanism": "BORROW-FINAL-FIX-003 (BP-R264, MirSummaryScheduler no-return ceiling)",
+          "mechanism": "BORROW-FINAL-FIX-007 (BP-R264a, MirSummaryScheduler.resultBound)",
           "distinction": "a caller hands the retaining body a view of its own local: SEM351, the Change input outlives it",
           "reviewed": false
         },
         {
           "caseId": "tests/corpus/fail/relations/never-returns-mixed-local-store.buk",
-          "mechanism": "BORROW-FINAL-FIX-003 (BP-R264, MirSummaryScheduler no-return ceiling)",
+          "mechanism": "BORROW-FINAL-FIX-007 (BP-R264a, MirSummaryScheduler.resultBound)",
           "distinction": "the body stores a view of its own frame local into the Change input: SEM351",
           "reviewed": false
         },
         {
           "caseId": "tests/corpus/fail/relations/never-returns-mixed-change-origin-store.buk",
-          "mechanism": "BORROW-FINAL-FIX-003 (BP-R264, MirSummaryScheduler no-return ceiling)",
+          "mechanism": "BORROW-FINAL-FIX-007 (BP-R264a, MirSummaryScheduler.resultBound)",
           "distinction": "the stored view comes from another Change input, which no retention admits: SEM351",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/relations/never-returns-mixed-generic-kept-write.buk",
+          "mechanism": "BORROW-FINAL-FIX-007 (BP-R264a, MirSummaryScheduler.resultBound)",
+          "distinction": "the generic application keeps the argument array borrowed in the holder: a write while the holder is live is SEM202",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/relations/never-returns-mixed-generic-open-result-kept-write.buk",
+          "mechanism": "BORROW-FINAL-FIX-007 (BP-R264a, MirSummaryScheduler.resultBound)",
+          "distinction": "the open-result (T = Span[u8]) generic form: a write while the holder is live is SEM202",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/relations/never-returns-mixed-generic-callee-local.buk",
+          "mechanism": "BORROW-FINAL-FIX-007 (BP-R264a, MirSummaryScheduler.resultBound)",
+          "distinction": "a caller hands the generic retaining body a view of its own local: SEM351 at the call",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/relations/never-returns-mixed-generic-method-kept-write.buk",
+          "mechanism": "BORROW-FINAL-FIX-007 (BP-R264a, MirSummaryScheduler.resultBound)",
+          "distinction": "the generic method form: a write while the receiver holds the argument is SEM202",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/relations/never-returns-mixed-generic-failure-write.buk",
+          "mechanism": "BORROW-FINAL-FIX-007 (BP-R264a, MirSummaryScheduler.resultBound)",
+          "distinction": "the generic failure-payload form: a write while the caught payload is live is SEM202",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/relations/never-returns-mixed-generic-view-struct-result-kept-write.buk",
+          "mechanism": "BORROW-FINAL-FIX-007 (BP-R264a, MirSummaryScheduler.resultBound)",
+          "distinction": "the generic view-struct result form: a write while the holder is live is SEM202",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/relations/never-returns-mixed-retention-failure-write.buk",
+          "mechanism": "BORROW-FINAL-FIX-007 (BP-R264a, MirSummaryScheduler.resultBound)",
+          "distinction": "the concrete failure-payload form (FINAL-FIX-3 ff3-c2): a write while the caught payload is live is SEM202",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/relations/never-returns-mixed-retention-method-kept-write.buk",
+          "mechanism": "BORROW-FINAL-FIX-007 (BP-R264a, MirSummaryScheduler.resultBound)",
+          "distinction": "the concrete method form (FINAL-FIX-3 ff3-c4): a write while the receiver holds the argument is SEM202",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/borrow-matrix/bp-r264/sf-never-returns-mixed-kept-write",
+          "mechanism": "BORROW-FINAL-FIX-007 (BP-R264a, MirSummaryScheduler.resultBound)",
+          "distinction": "source-free: the imported retention keeps the array borrowed in the holder (SEM202)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/borrow-matrix/bp-r264/sf-never-returns-mixed-generic-kept-write",
+          "mechanism": "BORROW-FINAL-FIX-007 (BP-R264a, MirSummaryScheduler.resultBound)",
+          "distinction": "source-free generic: the application of the imported template keeps the array borrowed (SEM202)",
           "reviewed": false
         }
       ],
       "partition": "programme-owned",
-      "owner": "BORROW-FINAL-FIX-003 (BP-R264, MirSummaryScheduler no-return ceiling)",
+      "owner": "BORROW-FINAL-FIX-007 (BP-R264a, MirSummaryScheduler.resultBound)",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "BP-R264 (final pre-check, SemanticExplanation failure cell): a never-returning fallible body with a mixed Change+Look signature that stores a Look parameter under a published backed_by was SEM351 at its fail exit, because the no-return ceiling (BP-R220a) is built by bodyBound, which refuses the mixed pair. FINAL-FIX-3 8db3f96da publishes the plain conservative reading for a never-returning body and keeps its retention and failure facts (Std contract diff 0 over 1176 subjects). Unsafe twins stay rejected. Record: roadmap/assessments/borrow-final-integration-001/integration-record.md.",
-        "trigger": "BORROW-FINAL-INTEGRATION-001 fix round (BP-R263, BP-R264, MERGE 70)",
+        "reason": "BP-R264 (final pre-check, SemanticExplanation failure cell): a never-returning fallible body with a mixed Change+Look signature that stores a Look parameter under a published backed_by was SEM351 at its fail exit, because the no-return ceiling (BP-R220a) was built by bodyBound, which refuses the mixed pair. FINAL-FIX-3 8db3f96da published the plain reading where bodyBound refused it. BP-R264a (rev-fix-36 r1 F1): the generic class was still rejected, because a template application re-completed its substituted signature with bodyBound, which refused the same pair, so applicationRelations fell back to relations without the retention. FINAL-FIX-7 makes it one rule (MirSummaryScheduler.resultBound): a body with no return exit reads its result by the plain conservative signature reading, at the ceiling and at every application; a body with a return exit keeps bodyBound. No return reaches the result, so that contract holds vacuously, and it is the reading callers apply to a bodyless boundary of that signature. 156 probes x 2 modes: only the intended moves; Std contract diff in the record. Record: roadmap/assessments/borrow-final-integration-001/final-fix-007.md.",
+        "trigger": "BORROW-FINAL-INTEGRATION-001 fix round (BP-R264, BP-R264a)",
         "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "fixed-by-FINAL-FIX-3-pending-re-triage"
+        "fixed-by-FINAL-FIX-7-pending-re-triage"
       ],
       "observations": [],
       "shrinkage": null,
@@ -79515,7 +80049,7 @@
       "owner": "BORROW-CLOSEOUT-002 C4b (one plain reading for every ceiling)",
       "mechanism": {
         "verdict": "NEW",
-        "reason": "NEW (BP-R264 follow-up): the budget-exhaustion ceiling still drops the whole contract for a mixed Change+Look signature and holds no retention, so an exhausted retaining body is always rejected at its store (fail-closed). The repair is one rule, always the plain reading, as FINAL-FIX-3 now does for no-return bodies. Evidence: roadmap/assessments/borrow-final-integration-001/evidence/m70/budget-probe.log (FINAL-FIX-3 probe, budget 8: Save versus Plain readings). Record: roadmap/assessments/borrow-final-integration-001/integration-record.md.",
+        "reason": "NEW (BP-R264 follow-up): the budget-exhaustion ceiling still drops the whole contract for a mixed Change+Look signature and holds no retention, so an exhausted retaining body is always rejected at its store (fail-closed). The repair is one rule, always the plain reading, as FINAL-FIX-3 now does for no-return bodies. Evidence: roadmap/assessments/borrow-final-integration-001/evidence/m70/budget-probe.log (FINAL-FIX-3 probe, budget 8: Save versus Plain readings). Record: roadmap/assessments/borrow-final-integration-001/integration-record.md. BP-R264a (FINAL-FIX-7) applies the one rule to bodies without a return exit only; it does not cover this row: a budget-exhausted body may return, and its ceiling is checked against its returns like a stated contract, so it keeps bodyBound's exclusive promotion; the row stays carried.",
         "trigger": "BORROW-FINAL-INTEGRATION-001 fix round (MERGE 70, coordinator order)",
         "stdImpact": "none"
       },
@@ -80509,7 +81043,7 @@
   "provisionalAccounting": {
     "meaning": "Post-performance census counters, recomputed by the ledger test on every run (the block keeps its schema name). Counts are source rows, canonical cases and open links; they are not executed diagnoses. Every row stays open unless adjudicated, and open links may later converge through reviewed canonical reconciliation.",
     "sourceRows": 663,
-    "canonicalCases": 1365,
+    "canonicalCases": 1385,
     "applicableOpenSourceRows": 499,
     "linkedOpenObligationIds": 498,
     "nonCensusSourceRows": 164,

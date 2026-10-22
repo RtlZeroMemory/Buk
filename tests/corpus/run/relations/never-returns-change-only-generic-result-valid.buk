@@ -1,0 +1,22 @@
+// corpus: run
+// expect-exit: 42
+// FINAL-FIX-7 (BP-R264a, rev-fix-36 r1 F2): the generic twin of the Change-only never-returning body
+// (base: MIR061 internal error).
+module Main;
+view struct Holder { Saved: Span[u8]; Count: usize; }
+func Clobber(): i32
+{
+    var junk: [i32; 64] = [7; 64];
+    var k: usize = 0;
+    while k < 64 { junk[k] = 7; k = k + 1; }
+    return junk[3];
+}
+func Save[T](change d: Holder, x: T): Span[u8] fails i32 { d.Count = 1; fail 7; }
+export func Main(): i32
+{
+    let kept: [u8; 2] = [1, 2];
+    var h = Holder { Saved: kept.AsSpan(), Count: 0 };
+    let m = Save[i32](change h, 3) catch { _ => kept.AsSpan(), };
+    if m.Count() == 2 { return 42; }
+    return 0;
+}

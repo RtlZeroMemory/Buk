@@ -1,0 +1,18 @@
+// corpus: fail
+// expect-error: SEM202 @ 15:5
+// FINAL-FIX-7 (BP-R264a, rev-fix-36 r1 F3, FINAL-FIX-3 ff3-c2) unsafe twin of the failure-payload valid pin:
+// the write while the caught payload is live is rejected.
+module Main;
+view struct Holder { Saved: Span[u8]; Count: usize; }
+func Save(change destination: Holder, borrowed: Span[u8]): Span[u8] fails Span[u8] { destination.Saved = borrowed; fail borrowed; }
+export func Main(): i32
+{
+    let kept: [u8; 2] = [1, 2];
+    var other: [u8; 3] = [1, 2, 3];
+    var holder = Holder { Saved: kept.AsSpan(), Count: 0 };
+    let m = Save(change holder, other.AsSpan()) catch { e => e, };
+    holder.Saved = kept.AsSpan();
+    other = [9, 9, 9];
+    if m.Count() == 3 { return 42; }
+    return 0;
+}

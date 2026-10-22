@@ -64,6 +64,11 @@ sample of it (part 2, [below](#the-s3-sample)). In the test suite:
   borrowing call result over its own local array into the caller's Change list is SEM351
   (`sf-field-of-call`); the same field over the caller's span runs 42 (`-valid`). Run them
   in both library modes.
+- `bp-r264/`: rulings BP-R264 and BP-R264a source-free pairs: a library body that never
+  returns stores its Look input into the caller's Change holder (`Save`, and the generic
+  `SaveG[T]`); the published retention admits the store (`-valid`, 42) and keeps the array
+  borrowed in the holder, so a write while the holder is live is SEM202 (`-kept-write`).
+  Run them in both library modes.
 - `holes.json`: the audit's holes H-01 to H-26 with their severity, owning spec
   and story slice, so a run can report by hole and by slice.
 
