@@ -3665,12 +3665,39 @@ module internal BorrowRecovery =
             | RootOrigin
             | EntryOrigin -> point
 
+        // An argument's passing form is how a call receives the value, not part of it: a
+        // retained or borrowed argument (`l.AddReserved(a.AsSpan())`, `Id(a.AsSpan())`) is
+        // named as the value it passes, as a store of that value is (BP-R271).
+        let origin =
+            match BorrowForms.passing origin with
+            | ValuePassing.PassedArgument(value = passed) -> passed
+            | ValuePassing.NoPassingForm -> origin
+
         // Nested producer recovery shares this query's work charge. Acyclic
         // view chains also have a depth ceiling, rather than resetting the
         // recovery budget every time another callback-local view is followed.
         work.Value <- work.Value + 1
 
-        match borrowedArguments context.Boundary calleeGraph origin, point with
+        // A projection of a borrowing call's result (`Pk(a.AsSpan()).X`) names what the
+        // result lends at the paths its field selection overlaps, as a store of that
+        // projection does (projectedResultBorrowSources, BP-R265, BP-R271).
+        let borrowed =
+            match borrowedArguments context.Boundary calleeGraph origin with
+            | Some arguments -> Some arguments
+            | None ->
+                match MirFacts.projectionChain origin with
+                | _, [] -> None
+                | root, fields ->
+                    resultCall context.Boundary calleeGraph root
+                    |> Option.map (fun ((_, resultType, _, _, _) as call) ->
+                        projectedResultBorrowSources
+                            context.Boundary.Calls.Definitions
+                            resultType
+                            (fields |> List.map FieldProjection)
+                            call)
+                    |> Option.filter (List.isEmpty >> not)
+
+        match borrowed, point with
         | _ when
             work.Value > QueryLimits.defaults.MaxMirWork
             || Set.count visited >= QueryLimits.defaults.MaxDepth
@@ -3933,11 +3960,10 @@ module internal BorrowRecovery =
                       | CapturedSource _
                       | UnnamedOrigin -> () ]
 
-    /// The captured values each closure invoked at a point stores into one of its Change
-    /// captures whose invoking-body place `outlives` names (callbackStores): the
-    /// destination and the capture's value, or None for an origin the invoking body
-    /// cannot name. A compiler-known view of a capture is callbackStoredViews' (G2c2).
-    let internal callbackStoredCaptures context (graph: BorrowStoreGraph) (outlives: Place -> bool) point completed =
+    // What each closure invoked at a point stores into one of its Change captures whose
+    // invoking-body place `outlives` names, read by the backing recovery (callbackStores):
+    // the destination and each named origin, or None for a recursive invocation's stores.
+    let private callbackStoredOrigins context (graph: BorrowStoreGraph) (outlives: Place -> bool) point completed =
         let activeFunctions = Set.singleton context.Function.FunctionId
 
         // The backing recovery follows callables and owners as well as views.
@@ -3948,10 +3974,36 @@ module internal BorrowRecovery =
                   yield destination, None
               elif outlives destination then
                   for named, prefix, selection in origins () do
-                      match named with
-                      | CapturedSource(capture, path) -> yield destination, Some(capture, prefix, path @ selection)
-                      | UnnamedOrigin -> yield destination, None
-                      | CallerView _ -> () ]
+                      yield destination, Some(named, prefix, selection) ]
+
+    /// The captured values each closure invoked at a point stores into one of its Change
+    /// captures whose invoking-body place `outlives` names (callbackStores): the
+    /// destination and the capture's value, or None for an origin the invoking body
+    /// cannot name. A compiler-known view of a capture is callbackStoredViews' (G2c2).
+    let internal callbackStoredCaptures context (graph: BorrowStoreGraph) (outlives: Place -> bool) point completed =
+        callbackStoredOrigins context graph outlives point completed
+        |> List.choose (fun (destination, stored) ->
+            match stored with
+            | Some(CapturedSource(capture, path), prefix, selection) ->
+                Some(destination, Some(capture, prefix, path @ selection))
+            | Some(CallerView _, _, _) -> None
+            | Some(UnnamedOrigin, _, _)
+            | None -> Some(destination, None))
+
+    /// The values each closure invoked at a point stores into one of its Change captures
+    /// whose invoking-body place `outlives` names, as this body names them: a capture's
+    /// value, or a compiler-known view of a capture rebuilt over the captured value
+    /// (callerView), wherever the closure put it (a store, a retaining call's argument, a
+    /// write through a token derived from the capture); None for an origin the invoking
+    /// body cannot name. Each is checked as this body's own store of it (BP-R271).
+    let internal callbackStoredValues context (graph: BorrowStoreGraph) (outlives: Place -> bool) point completed =
+        callbackStoredOrigins context graph outlives point completed
+        |> List.map (fun (destination, stored) ->
+            match stored with
+            | Some(CapturedSource(capture, _), _, _) -> destination, Some capture
+            | Some(CallerView view, _, _) -> destination, Some view.View
+            | Some(UnnamedOrigin, _, _)
+            | None -> destination, None)
 
     /// The allocation backing a root carries: as recoverBorrowValues, and an undescribed
     /// call's result is also followed into its allocation-backed arguments (G10B).

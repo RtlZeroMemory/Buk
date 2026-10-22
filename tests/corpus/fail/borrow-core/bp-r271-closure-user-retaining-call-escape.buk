@@ -1,0 +1,25 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM351 @ 18:67
+// BP-R271 (rev-final-s1 r2 N1): a closure passed to a structured callback stores a borrow of the enclosing frame's storage into a Change capture: `Hold(change l, a.AsSpan())` inside the closure: a user call that retains its argument into the Change capture; accepted on 3ef4d764c (native 7, oracle 7).
+// The closure-retention route now runs the same frame-escape check as a direct store (SEM351 at the invoking call); valid twins run/borrow-core/bp-r271-*-valid.
+module Main;
+func Clobber(): i32
+{
+    var junk: [i32; 64] = [7; 64];
+    var k: usize = 0;
+    while k < 64 { junk[k] = 7; k = k + 1; }
+    return junk[3];
+}
+struct Pair { X: Span[i32]; Y: i32; }
+func Pk(s: Span[i32]): Pair { return Pair { X: s, Y: 1 }; }
+func Apply(func change action(): i32): i32 { return action(); }
+func Hold(change l: List[Span[i32]], s: Span[i32]) { l.AddReserved(s); }
+func Fill(change l: List[Span[i32]]) { var a: [i32; 2] = [42, 1]; Apply(|| { Hold(change l, a.AsSpan()); return 0; }); }
+export func Main(in storage: Allocator): i32
+{
+    var l = List[Span[i32]].Create(1) catch { _ => trap, };
+    Fill(change l);
+    let c = Clobber();
+    return match l.AsSpan().GetChecked(0) { .None => 9, .Some(s) => s[0] + c - 7, };
+}

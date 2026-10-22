@@ -1,0 +1,26 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// BP-R271 (rev-final-s1 r2 N1) valid twin: the container-mutator store of keep from a nested closure; Clobber runs before the read (stack witness).
+// Unsafe twins: fail/borrow-core/bp-r271-closure-*-escape.
+module Main;
+func Clobber(): i32
+{
+    var junk: [i32; 64] = [7; 64];
+    var k: usize = 0;
+    while k < 64 { junk[k] = 7; k = k + 1; }
+    return junk[3];
+}
+struct Pair { X: Span[i32]; Y: i32; }
+func Pk(s: Span[i32]): Pair { return Pair { X: s, Y: 1 }; }
+func Id(s: Span[i32]): Span[i32] { return s; }
+func Hold(change l: List[Span[i32]], s: Span[i32]) { l.AddReserved(s); }
+func Apply(func change action(): i32): i32 { return action(); }
+func Fill(change l: List[Span[i32]], keep: Span[i32]) { Apply(|| { Apply(|| { l.AddReserved(keep); return 0; }); return 0; }); }
+export func Main(in storage: Allocator): i32
+{
+    var l = List[Span[i32]].Create(2) catch { _ => trap, };
+    var k: [i32; 2] = [42, 1]; l.AddReserved(k.AsSpan()); var k2: [i32; 2] = [42, 1]; Fill(change l, k2.AsSpan());
+    let c = Clobber();
+    return match l.AsSpan().GetChecked(1) { .None => 9, .Some(s) => s[0] + c - 7, };
+}
