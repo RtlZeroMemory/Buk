@@ -130,6 +130,7 @@ gap stays recorded as historical provenance, not as an open obligation.
 | BP-R255: four `replace-span-payload-*` pins report SEM351 "escapes through this return" where the stated-contract SEM358 named the missing fact | diagnostic/bp-r255-replace-span-payload-escape-wording |
 | `defer`: the SEM202 primary span lands on `let borrowed = Borrow(cell);`, not on the reset (IO-4; the goldens pin the current output) | diagnostic/defer-reset-primary-span |
 | BP-R144: no forged-input pin per unlocated suspension-conflict arm | diagnostic/bp-r144-per-arm-forged-input-pins |
+| rev-final-s2 r3: SEM351 names the allocator ("which outlives 'storage'") for a heap-owned local's escaping store, where main said "outlives what it borrows from" (DIAG-003 item 10) | diagnostic/sem351-heap-local-names-allocator-as-source |
 
 ## Deferred facilities
 

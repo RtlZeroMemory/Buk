@@ -1300,8 +1300,15 @@ PRECHECK GO on the frozen candidate `f25c87075` (tree `f7aa49e7`). Rebuilt and g
   `/borrow-*`, `/forwarded-lending/`, `/memory-safety*`, closure, callback, capture and bp-r271 cases): Production
   4242/4242 (`.buk/test-results/d3f5202843f84b98956626317bbd6200/`), shadow-assert 4242/4242
   (`.buk/test-results/d6860fa3988f43f9b8419744cd19e5c8/`).
-- **Clean-worktree acceptance** (BorrowBaselineLedger and BorrowBaselineReplay, both modes, in a clean detached
-  worktree at the FROZEN-3 commit): reported with the FROZEN-3 event (the run follows this commit).
+- **Clean-worktree acceptance** at FROZEN-3 `55aede480` (clean detached worktree fi12-clean, fresh cache, build,
+  grants): BorrowBaselineLedger + BorrowBaselineReplay 119/119 Production, 119/119 shadow-assert.
+- **FROZEN-4** (surface 2 r3): residual row `diagnostic/sem351-heap-local-names-allocator-as-source` (NEW, C9) by
+  `s2r3-census.py`: the BorrowedResultEscape SEM351 text names the allocator for a heap-owned local's store
+  ("'t' in 'Fill' escapes into 'l', which outlives 'storage'"; main: "outlives what it borrows from"). Cases:
+  `fail/borrow-core/bp-r271-closure-heap-span-escape`, the direct-store probe `probes/sem351-heap-local-direct-store.buk`
+  (same text, snapshot at `55aede480`, shadow-assert) and `fail/memory-safety/carried-loan-look-list-element-stored-callee-local`
+  (same rendering for `m`). CLOSEOUT-002 C9 and its census list (47 residual rows) and the T5.6 diagnostic register
+  name it. Clean-worktree acceptance at the FROZEN-4 commit: reported with the FROZEN-4 event.
 
 ### Pre-freeze records (FINAL-INT-7)
 

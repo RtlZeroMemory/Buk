@@ -158,6 +158,10 @@ is re-derived from the landing's re-triage (FINAL-INT appends it below at commit
   suffice); SEM358 under an empty failure set says "outside the function's stated failure relation" where nothing was
   stated (name the owned-payload ceiling); SEM170's suspension advice for a generic `take a: List[T]` suggests
   `use retained = take a;`, which hits the C6 generic-use SEM164 false rejection (fix the advice with the C6 row).
+- Also (rev-final-s2 r3): the BorrowedResultEscape SEM351 text (MirSourceDiagnostics.fs, DIAG-003 item 10) names the
+  allocator when a heap-owned local's backing resolves to it ("'t' in 'Fill' escapes into 'l', which outlives
+  'storage'"); name the owner local or fall back to "outlives what it borrows from"
+  (diagnostic/sem351-heap-local-names-allocator-as-source).
 - **Why deferred.** Diagnostic quality only (no verdict change).
 
 ### C10. Harness and evidence design (H area)
@@ -195,8 +199,9 @@ Filled from the PRECHECK re-triage of BORROW-FINAL-INTEGRATION-001: every open a
 carries, with its key, member (C1-C10), verdict and reason.
 
 Re-triage of the final commit `6b12fb819` (anchor `final-int-retriage-6b12fb819`, evidence
-`roadmap/assessments/borrow-final-integration-001/evidence/retriage-6b12fb819/`): 46 residual rows carried here (45
-applicable rows and the non-census plan-disposition row of C4, surface 3 r4 P3-2), plus 138
+`roadmap/assessments/borrow-final-integration-001/evidence/retriage-6b12fb819/`): 47 residual rows carried here (45
+applicable rows from the re-triage, the non-census plan-disposition row of C4 (surface 3 r4 P3-2) and the surface 2 r3
+C9 row), plus 138
 programme-owned open rows (none reproduces a soundness or internal-error defect; their keys and states are in the census and
 in that directory's retriage-report.json) and 208 unassigned rows the programme does not own. Verdicts are the rows' mechanism verdicts.
 
@@ -245,6 +250,7 @@ in that directory's retriage-report.json) and 208 unassigned rows the programme 
 | `diagnostic/io-1-inline-call-origins` | C9 | NEW | open | DIAG IO-1/IO-A: per-value origins of inline calls and BA13 panic-free operations need an origin record; the original columns of the BA13 relabelled fi… |
 | `diagnostic/j-renderer-pins-removed` | C9 | NEW | open | BP-R192 removed DIAG's joins-o1/o5/o6 fail copies and their three renderer Theory rows (J-1, J-5, J-6) when JOINS stage 2 admitted o5/o6; the renderer… |
 | `diagnostic/sf-default-body-application-unlocated` | C9 | NEW | open | Re-adjudicated (final-review surface 2 F6a): the source-free application of an imported default body reports SEM358 without the generic-function ancho… |
+| `diagnostic/sem351-heap-local-names-allocator-as-source` | C9 | NEW | open | rev-final-s2 r3: the BorrowedResultEscape SEM351 text names the allocator ('storage') as what a heap-owned local's store outlives (bp-r271-closure-heap-span-escape, its direct-store probe); main said the generic "outlives what it borrows from". Name the owner local or fall back to the generic text |
 | `diagnostic/thread-scope-spawn-loan-origin-unnamed` | C9 | NEW | open | BP-R268: the four Thread Scope SplitAtMut conflict cells stay a located SEM202, but no longer name "the borrow taken by the call to 'Spawn'": WITNESS … |
 | `residual/explain-e13-pricing` | C9 | NEW | open | EXPLAIN E13 (BP-R141): the timed like-route N>=5 window (fresh versus build-then-explain) needs the quiet gate protocol; its counters are done (E8: eq… |
 | `residual/std-runtime-scope-spawn-contract-revisit` | Std note | NEW | open | BP-R269 (rev-fix-36), pre-existing: Std.Runtime Scope.Spawn[T,W](change self, take work) relies on today's Runtime model (a non-suspending child compl… |

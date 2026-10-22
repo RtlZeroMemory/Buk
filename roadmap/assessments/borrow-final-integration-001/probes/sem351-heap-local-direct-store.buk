@@ -1,0 +1,14 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM351
+// Census probe diagnostic/sem351-heap-local-names-allocator-as-source (surface 2 r3): the direct-store form of
+// fail/borrow-core/bp-r271-closure-heap-span-escape. Fill stores a span of its own heap-owned local t into the Change
+// list l; the verdict is right, but the BorrowedResultEscape text names the allocator ("which outlives 'storage'")
+// instead of the owner local t or the generic "outlives what it borrows from".
+module Main;
+func Fill(change l: List[Span[i32]], in storage: Allocator) { var t = List[i32].Create(2) catch { _ => trap, }; t.AddReserved(42); l.AddReserved(t.AsSpan()); }
+export func Main(in storage: Allocator): i32
+{
+    var l = List[Span[i32]].Create(1) catch { _ => trap, };
+    Fill(change l);
+    return match l.AsSpan().GetChecked(0) { .None => 9, .Some(s) => s[0], };
+}

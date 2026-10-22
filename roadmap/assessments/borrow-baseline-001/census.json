@@ -36806,6 +36806,37 @@
       "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 run -Path tests/borrow-matrix/bp-r245/sf-collect-view-items-write -LibraryMode published-artifact",
       "route": "source",
       "execution": null
+    },
+    {
+      "id": "roadmap/assessments/borrow-final-integration-001/probes/sem351-heap-local-direct-store.buk",
+      "kind": "file",
+      "path": "roadmap/assessments/borrow-final-integration-001/probes/sem351-heap-local-direct-store.buk",
+      "variant": "retained",
+      "inputSha256": "07dea88c63d621bffb0dd824ec352de74ced44e6f42d93599413176d6bdeb718",
+      "sourceSha256": "d0f81f2871d5fca0a3f5ac52b4d0647a12520cb35c571d4e7f8d264704d4d9d7",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": {
+          "kind": "verdict",
+          "reject": [
+            "SEM351"
+          ],
+          "accept": null,
+          "reason": null
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path roadmap/assessments/borrow-final-integration-001/probes/sem351-heap-local-direct-store.buk -Output .buk/borrow-baseline-001/replay",
+      "route": "source",
+      "execution": null
     }
   ],
   "rows": [
@@ -106525,6 +106556,59 @@
         "reviewEvidence": null
       },
       "historicalObservations": []
+    },
+    {
+      "id": "diagnostic/sem351-heap-local-names-allocator-as-source",
+      "sourceKey": "diagnostic/sem351-heap-local-names-allocator-as-source",
+      "sourceRecord": {
+        "sourceKey": "diagnostic/sem351-heap-local-names-allocator-as-source",
+        "sourcePath": "roadmap/assessments/borrow-final-integration-001/integration-record.md",
+        "historicalDescription": "Final-review surface 2 r3: SEM351 names the allocator as the outlived source of a heap-owned local.",
+        "historicalTree": null,
+        "historicalDiagnosticIds": []
+      },
+      "censusKind": "diagnostic-stage",
+      "rowKind": "production",
+      "caseRefs": [
+        "tests/corpus/fail/borrow-core/bp-r271-closure-heap-span-escape.buk",
+        "roadmap/assessments/borrow-final-integration-001/probes/sem351-heap-local-direct-store.buk",
+        "tests/corpus/fail/memory-safety/carried-loan-look-list-element-stored-callee-local.buk"
+      ],
+      "historicalPins": [],
+      "contractArgument": null,
+      "unsafeTwinRefs": [],
+      "partition": "residual",
+      "owner": "BORROW-CLOSEOUT-002 C9 (DIAG-003 item 10, BorrowedResultEscape wording)",
+      "mechanism": {
+        "verdict": "NEW",
+        "reason": "NEW (surface 2 r3, diagnostic quality; the verdict is right): the BorrowedResultEscape rendering in src/Buk.Compiler/MirSourceDiagnostics.fs (DIAG-003 item 10) names the allocator as what the store outlives when a heap-owned local's backing resolves to the allocator: \"'t' in 'Fill' escapes into 'l', which outlives 'storage'\" for bp-r271-closure-heap-span-escape and for its direct-store form (probe sem351-heap-local-direct-store), and \"'m' in 'Build' escapes into 'l', which outlives 'storage'\" for carried-loan-look-list-element-stored-callee-local; main 6560eba58 said the generic \"outlives what it borrows from\". Repair: name the owner local, or fall back to the generic text. Carried to BORROW-CLOSEOUT-002 C9 under BP-R221. Record: roadmap/assessments/borrow-final-integration-001/integration-record.md.",
+        "trigger": "BORROW-FINAL-INTEGRATION-001 final review (rev-final-s2 r3)",
+        "stdImpact": "none"
+      },
+      "status": "open",
+      "openGaps": [
+        "carried-BORROW-CLOSEOUT-002"
+      ],
+      "observations": [],
+      "shrinkage": null,
+      "sourceInspection": {
+        "tree": null,
+        "kind": "source-inspection",
+        "actualExecution": null,
+        "baseCommit": "55aede480e8e49053804a59bf510cb3c9715308b",
+        "sourceChanges": true,
+        "baseTree": "02e525615d67e020113b334bf08690f110062b38"
+      },
+      "applicability": {
+        "state": "pending",
+        "candidateKind": "diagnostic-stage",
+        "censusRefs": [
+          "diagnostic/sem351-heap-local-names-allocator-as-source"
+        ],
+        "reason": "Carried residual added by the BORROW-FINAL-INTEGRATION-001 final review.",
+        "reviewEvidence": null
+      },
+      "historicalObservations": []
     }
   ],
   "evidenceAnchors": [
@@ -107359,14 +107443,14 @@
   "baselineCommit": "687f1f3037a2a1b83632aedea38258c6294467be",
   "provisionalAccounting": {
     "meaning": "Post-performance census counters, recomputed by the ledger test on every run (the block keeps its schema name). Counts are source rows, canonical cases and open links; they are not executed diagnoses. Every row stays open unless adjudicated, and open links may later converge through reviewed canonical reconciliation.",
-    "sourceRows": 672,
-    "canonicalCases": 1440,
-    "applicableOpenSourceRows": 390,
-    "linkedOpenObligationIds": 390,
+    "sourceRows": 673,
+    "canonicalCases": 1441,
+    "applicableOpenSourceRows": 391,
+    "linkedOpenObligationIds": 391,
     "nonCensusSourceRows": 164,
     "candidateSourceRowsByKind": {
       "control": 31,
-      "diagnostic-stage": 58,
+      "diagnostic-stage": 59,
       "experiment": 2,
       "false-rejection": 145,
       "historical": 164,
@@ -107376,7 +107460,7 @@
     },
     "partitionCounts": {
       "programme-owned": 201,
-      "residual": 46,
+      "residual": 47,
       "shrinkage": 0,
       "unassigned": 425
     }
