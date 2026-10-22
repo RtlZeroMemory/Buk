@@ -1145,10 +1145,11 @@ type WitnessUseTests() =
 
     // R59: overwriting a borrowed holder also runs the overwritten value's planned cleanup
     // (a move) at the same point; before the fix that planned move was reported as
-    // "'h' is moved here" instead of the user's assignment.
+    // "'h' is moved here" instead of the user's assignment. The two field holders name the changed field
+    // 'h.A' since WITNESS over the FN4 solver (818ad7bf6, BP-R268): the more precise place.
     [<Theory>]
-    [<InlineData("fail/borrow-cleanup/n33-var-holder-is-overwrite-live.buk", "h", "a", "an exclusive")>]
-    [<InlineData("fail/borrow-precision/field-alias-holder-replaced-live.buk", "h", "a", "an exclusive")>]
+    [<InlineData("fail/borrow-cleanup/n33-var-holder-is-overwrite-live.buk", "h.A", "a", "an exclusive")>]
+    [<InlineData("fail/borrow-precision/field-alias-holder-replaced-live.buk", "h.A", "a", "an exclusive")>]
     [<InlineData("fail/borrow-fix-g4b2b1/g4b2b1-intoiter-reassign-then-read.buk", "arr", "v", "a shared")>]
     member _.``an overwritten borrowed holder is reported as the user's change, not the planned cleanup move``
         (path: string, holder: string, item: string, kind: string)

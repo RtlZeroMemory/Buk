@@ -404,6 +404,48 @@ def main():
             'BORROW-FINAL-INTEGRATION-001 fix round (MERGE 70, coordinator order)',
             'FINAL-FIX-3 budget probe (BP-R264).')
 
+    # BP-R268 (bisect attributions of the final pre-check reds): SharedWeak precision row (C1) and the ThreadScope
+    # diagnostic row (C9), each with its test-method case.
+    def test_case(path, method, variant, command):
+        cid = 'test/' + path + '#' + method + ('/' + variant if variant else '')
+        if cid not in cases:
+            census['cases'].append({'id': cid, 'kind': 'test-method', 'path': path,
+                                    'variant': method + (' (' + variant + ')' if variant else ''),
+                                    'inputSha256': sha(path), 'sourceSha256': sha(path), 'header': None,
+                                    'reproductionCommand': command, 'route': 'native', 'execution': None})
+            cases[cid] = census['cases'][-1]
+            report.append('case ' + cid)
+        return cid
+
+    sw = test_case('tests/Buk.Tests/SharedWeakTests.fs', 'storage destination backing survives List reserve', None,
+                   'pwsh ./tools/buk.ps1 test -Filter "FullyQualifiedName~SharedWeakTests.storage destination backing"')
+    new_row('precision/collect-into-list-template-iterator-backing', 'false-rejection',
+            'BORROW-CLOSEOUT-002 C1 (BORROW-ELEMENT-BACKING-001, element backing EB(C))', [sw],
+            'NEW (BP-R268): since the CLOSEOUT-B merge c989e1308 (BP-R196 open-element template backing, CRS1 '
+            'backing-only call retentions) the generic Std.Kernel CollectIntoList[I, D] template publishes '
+            'BackedBy(result, iterator, storage) where it published BackedBy(result, storage): an open I.Item may '
+            'carry the iterator\'s backing, so the template reading is coarser (sound); a concrete application narrows '
+            'it again (CRS1). Keeping the template exact needs per-element backing (EB(C)). SharedWeakTests is '
+            're-pinned to the coarser contract. Record: ' + RECORD + '.',
+            'BORROW-FINAL-INTEGRATION-001 fix round (BP-R268, bisect c989e1308)',
+            'Final pre-check red SharedWeakTests (bisect attribution).')
+    ts = 'tests/Buk.Tests/ThreadScopeNativeTests.fs'
+    tsc = 'tests/Buk.Tests/ThreadScopeCaptureNativeTests.fs'
+    ts_method = 'Thread Scope accepts SplitAtMut siblings'
+    ts_cmd = 'pwsh ./tools/buk.ps1 test -Filter "FullyQualifiedName~ThreadScope&FullyQualifiedName~SplitAtMut siblings"'
+    ts_refs = [test_case(ts, ts_method, 'pinned=True,conflict=' + c + ',block=True', ts_cmd)
+               for c in ('parent-write', 'same-half')]
+    ts_refs += [test_case(tsc, ts_method, 'pinned=False,conflict=' + c + ',block=True', ts_cmd)
+                for c in ('parent-write', 'same-half')]
+    new_row('diagnostic/thread-scope-spawn-loan-origin-unnamed', 'diagnostic-stage',
+            'BORROW-CLOSEOUT-002 C9 (BORROW-DIAG-REPORT-SPANS-001)', ts_refs,
+            'BP-R268: the four Thread Scope SplitAtMut conflict cells stay a located SEM202, but no longer name "the '
+            'borrow taken by the call to \'Spawn\'": WITNESS over the FN4 solver (818ad7bf6) drops the loan origin, '
+            'since FN4 removed LoanIssue.Origin. Restore the call-origin name from the FN4 loan facts. Diagnostic '
+            'quality only (the verdict is right); carried under BP-R221. Record: ' + RECORD + '.',
+            'BORROW-FINAL-INTEGRATION-001 fix round (BP-R268, bisect 818ad7bf6)',
+            'Final pre-check reds ThreadScopeNativeTests / ThreadScopeCaptureNativeTests (bisect attribution).')
+
     acc = census['provisionalAccounting']
     acc['sourceRows'] = len(census['rows'])
     acc['canonicalCases'] = len(census['cases'])

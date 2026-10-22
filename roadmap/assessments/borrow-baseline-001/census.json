@@ -34327,6 +34327,66 @@
       "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path tests/borrow-matrix/bp-r265/sf-field-of-call-valid -Output .buk/bp-r265-census/replay",
       "route": "source",
       "execution": null
+    },
+    {
+      "id": "test/tests/Buk.Tests/SharedWeakTests.fs#storage destination backing survives List reserve",
+      "kind": "test-method",
+      "path": "tests/Buk.Tests/SharedWeakTests.fs",
+      "variant": "storage destination backing survives List reserve",
+      "inputSha256": "e4348f2f52d14fe2a1904db2c8b5e7fdefaeb99f7bd889d4d26a3cd3606e0162",
+      "sourceSha256": "e4348f2f52d14fe2a1904db2c8b5e7fdefaeb99f7bd889d4d26a3cd3606e0162",
+      "header": null,
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~SharedWeakTests.storage destination backing\"",
+      "route": "native",
+      "execution": null
+    },
+    {
+      "id": "test/tests/Buk.Tests/ThreadScopeNativeTests.fs#Thread Scope accepts SplitAtMut siblings/pinned=True,conflict=parent-write,block=True",
+      "kind": "test-method",
+      "path": "tests/Buk.Tests/ThreadScopeNativeTests.fs",
+      "variant": "Thread Scope accepts SplitAtMut siblings (pinned=True,conflict=parent-write,block=True)",
+      "inputSha256": "8837fa28eb5fb6d8eb13cbdd815af4869a582e3cd36d23f773b6e517eda8518e",
+      "sourceSha256": "8837fa28eb5fb6d8eb13cbdd815af4869a582e3cd36d23f773b6e517eda8518e",
+      "header": null,
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~ThreadScope&FullyQualifiedName~SplitAtMut siblings\"",
+      "route": "native",
+      "execution": null
+    },
+    {
+      "id": "test/tests/Buk.Tests/ThreadScopeNativeTests.fs#Thread Scope accepts SplitAtMut siblings/pinned=True,conflict=same-half,block=True",
+      "kind": "test-method",
+      "path": "tests/Buk.Tests/ThreadScopeNativeTests.fs",
+      "variant": "Thread Scope accepts SplitAtMut siblings (pinned=True,conflict=same-half,block=True)",
+      "inputSha256": "8837fa28eb5fb6d8eb13cbdd815af4869a582e3cd36d23f773b6e517eda8518e",
+      "sourceSha256": "8837fa28eb5fb6d8eb13cbdd815af4869a582e3cd36d23f773b6e517eda8518e",
+      "header": null,
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~ThreadScope&FullyQualifiedName~SplitAtMut siblings\"",
+      "route": "native",
+      "execution": null
+    },
+    {
+      "id": "test/tests/Buk.Tests/ThreadScopeCaptureNativeTests.fs#Thread Scope accepts SplitAtMut siblings/pinned=False,conflict=parent-write,block=True",
+      "kind": "test-method",
+      "path": "tests/Buk.Tests/ThreadScopeCaptureNativeTests.fs",
+      "variant": "Thread Scope accepts SplitAtMut siblings (pinned=False,conflict=parent-write,block=True)",
+      "inputSha256": "808b4a0ac6ae8693fad74d2447b2d788c6f57ee64ef1603f0434a26b2fcbed2e",
+      "sourceSha256": "808b4a0ac6ae8693fad74d2447b2d788c6f57ee64ef1603f0434a26b2fcbed2e",
+      "header": null,
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~ThreadScope&FullyQualifiedName~SplitAtMut siblings\"",
+      "route": "native",
+      "execution": null
+    },
+    {
+      "id": "test/tests/Buk.Tests/ThreadScopeCaptureNativeTests.fs#Thread Scope accepts SplitAtMut siblings/pinned=False,conflict=same-half,block=True",
+      "kind": "test-method",
+      "path": "tests/Buk.Tests/ThreadScopeCaptureNativeTests.fs",
+      "variant": "Thread Scope accepts SplitAtMut siblings (pinned=False,conflict=same-half,block=True)",
+      "inputSha256": "808b4a0ac6ae8693fad74d2447b2d788c6f57ee64ef1603f0434a26b2fcbed2e",
+      "sourceSha256": "808b4a0ac6ae8693fad74d2447b2d788c6f57ee64ef1603f0434a26b2fcbed2e",
+      "header": null,
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~ThreadScope&FullyQualifiedName~SplitAtMut siblings\"",
+      "route": "native",
+      "execution": null
     }
   ],
   "rows": [
@@ -78761,7 +78821,7 @@
       },
       "status": "open",
       "openGaps": [
-        "integration-executed-observation"
+        "accepted-unsound"
       ],
       "observations": [],
       "shrinkage": null,
@@ -78959,6 +79019,111 @@
         "candidateKind": "false-rejection",
         "censusRefs": [
           "residual/budget-ceiling-mixed-change-look-drops-contract"
+        ],
+        "reason": "Carried residual added by the BORROW-FINAL-INTEGRATION-001 fix round.",
+        "reviewEvidence": null
+      },
+      "historicalObservations": []
+    },
+    {
+      "id": "precision/collect-into-list-template-iterator-backing",
+      "sourceKey": "precision/collect-into-list-template-iterator-backing",
+      "sourceRecord": {
+        "sourceKey": "precision/collect-into-list-template-iterator-backing",
+        "sourcePath": "roadmap/assessments/borrow-final-integration-001/integration-record.md",
+        "historicalDescription": "Final pre-check red SharedWeakTests (bisect attribution).",
+        "historicalTree": null,
+        "historicalDiagnosticIds": []
+      },
+      "censusKind": "false-rejection",
+      "rowKind": "production",
+      "caseRefs": [
+        "test/tests/Buk.Tests/SharedWeakTests.fs#storage destination backing survives List reserve"
+      ],
+      "historicalPins": [],
+      "contractArgument": null,
+      "unsafeTwinRefs": [],
+      "partition": "residual",
+      "owner": "BORROW-CLOSEOUT-002 C1 (BORROW-ELEMENT-BACKING-001, element backing EB(C))",
+      "mechanism": {
+        "verdict": "NEW",
+        "reason": "NEW (BP-R268): since the CLOSEOUT-B merge c989e1308 (BP-R196 open-element template backing, CRS1 backing-only call retentions) the generic Std.Kernel CollectIntoList[I, D] template publishes BackedBy(result, iterator, storage) where it published BackedBy(result, storage): an open I.Item may carry the iterator's backing, so the template reading is coarser (sound); a concrete application narrows it again (CRS1). Keeping the template exact needs per-element backing (EB(C)). SharedWeakTests is re-pinned to the coarser contract. Record: roadmap/assessments/borrow-final-integration-001/integration-record.md.",
+        "trigger": "BORROW-FINAL-INTEGRATION-001 fix round (BP-R268, bisect c989e1308)",
+        "stdImpact": "none"
+      },
+      "status": "open",
+      "openGaps": [
+        "carried-BORROW-CLOSEOUT-002"
+      ],
+      "observations": [],
+      "shrinkage": null,
+      "sourceInspection": {
+        "tree": null,
+        "kind": "source-inspection",
+        "actualExecution": null,
+        "baseCommit": "378fe39697a6aed2697a27b8ad85ea2e1a022bd5",
+        "sourceChanges": true,
+        "baseTree": "5ff4bf516d34ca3151bdf23ddc32ce4c5199ae9b"
+      },
+      "applicability": {
+        "state": "pending",
+        "candidateKind": "false-rejection",
+        "censusRefs": [
+          "precision/collect-into-list-template-iterator-backing"
+        ],
+        "reason": "Carried residual added by the BORROW-FINAL-INTEGRATION-001 fix round.",
+        "reviewEvidence": null
+      },
+      "historicalObservations": []
+    },
+    {
+      "id": "diagnostic/thread-scope-spawn-loan-origin-unnamed",
+      "sourceKey": "diagnostic/thread-scope-spawn-loan-origin-unnamed",
+      "sourceRecord": {
+        "sourceKey": "diagnostic/thread-scope-spawn-loan-origin-unnamed",
+        "sourcePath": "roadmap/assessments/borrow-final-integration-001/integration-record.md",
+        "historicalDescription": "Final pre-check reds ThreadScopeNativeTests / ThreadScopeCaptureNativeTests (bisect attribution).",
+        "historicalTree": null,
+        "historicalDiagnosticIds": []
+      },
+      "censusKind": "diagnostic-stage",
+      "rowKind": "production",
+      "caseRefs": [
+        "test/tests/Buk.Tests/ThreadScopeNativeTests.fs#Thread Scope accepts SplitAtMut siblings/pinned=True,conflict=parent-write,block=True",
+        "test/tests/Buk.Tests/ThreadScopeNativeTests.fs#Thread Scope accepts SplitAtMut siblings/pinned=True,conflict=same-half,block=True",
+        "test/tests/Buk.Tests/ThreadScopeCaptureNativeTests.fs#Thread Scope accepts SplitAtMut siblings/pinned=False,conflict=parent-write,block=True",
+        "test/tests/Buk.Tests/ThreadScopeCaptureNativeTests.fs#Thread Scope accepts SplitAtMut siblings/pinned=False,conflict=same-half,block=True"
+      ],
+      "historicalPins": [],
+      "contractArgument": null,
+      "unsafeTwinRefs": [],
+      "partition": "residual",
+      "owner": "BORROW-CLOSEOUT-002 C9 (BORROW-DIAG-REPORT-SPANS-001)",
+      "mechanism": {
+        "verdict": "NEW",
+        "reason": "BP-R268: the four Thread Scope SplitAtMut conflict cells stay a located SEM202, but no longer name \"the borrow taken by the call to 'Spawn'\": WITNESS over the FN4 solver (818ad7bf6) drops the loan origin, since FN4 removed LoanIssue.Origin. Restore the call-origin name from the FN4 loan facts. Diagnostic quality only (the verdict is right); carried under BP-R221. Record: roadmap/assessments/borrow-final-integration-001/integration-record.md.",
+        "trigger": "BORROW-FINAL-INTEGRATION-001 fix round (BP-R268, bisect 818ad7bf6)",
+        "stdImpact": "none"
+      },
+      "status": "open",
+      "openGaps": [
+        "carried-BORROW-CLOSEOUT-002"
+      ],
+      "observations": [],
+      "shrinkage": null,
+      "sourceInspection": {
+        "tree": null,
+        "kind": "source-inspection",
+        "actualExecution": null,
+        "baseCommit": "378fe39697a6aed2697a27b8ad85ea2e1a022bd5",
+        "sourceChanges": true,
+        "baseTree": "5ff4bf516d34ca3151bdf23ddc32ce4c5199ae9b"
+      },
+      "applicability": {
+        "state": "pending",
+        "candidateKind": "diagnostic-stage",
+        "censusRefs": [
+          "diagnostic/thread-scope-spawn-loan-origin-unnamed"
         ],
         "reason": "Carried residual added by the BORROW-FINAL-INTEGRATION-001 fix round.",
         "reviewEvidence": null
@@ -79666,16 +79831,16 @@
   "baselineCommit": "687f1f3037a2a1b83632aedea38258c6294467be",
   "provisionalAccounting": {
     "meaning": "Post-performance census counters, recomputed by the ledger test on every run (the block keeps its schema name). Counts are source rows, canonical cases and open links; they are not executed diagnoses. Every row stays open unless adjudicated, and open links may later converge through reviewed canonical reconciliation.",
-    "sourceRows": 658,
-    "canonicalCases": 1340,
-    "applicableOpenSourceRows": 494,
-    "linkedOpenObligationIds": 493,
+    "sourceRows": 660,
+    "canonicalCases": 1345,
+    "applicableOpenSourceRows": 496,
+    "linkedOpenObligationIds": 495,
     "nonCensusSourceRows": 164,
     "candidateSourceRowsByKind": {
       "control": 28,
-      "diagnostic-stage": 55,
+      "diagnostic-stage": 56,
       "experiment": 2,
-      "false-rejection": 140,
+      "false-rejection": 141,
       "historical": 164,
       "internal-error": 93,
       "soundness": 67,
@@ -79683,7 +79848,7 @@
     },
     "partitionCounts": {
       "programme-owned": 200,
-      "residual": 35,
+      "residual": 37,
       "shrinkage": 0,
       "unassigned": 423
     }

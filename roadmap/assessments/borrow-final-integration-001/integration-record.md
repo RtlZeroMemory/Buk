@@ -1053,6 +1053,30 @@ PRECHECK GO on the frozen candidate `f25c87075` (tree `f7aa49e7`). Rebuilt and g
   (Production `.buk/test-results/3748ff910df444cd8ef9234b55539275/`, shadow-assert
   `b6ac24ba8fed4952aa44851df24d84d9/`). The three reds are the red tw-b pins owned by FINAL-FIX-5. The bp-r265
   matrix pair is ok 2/2 in both library modes and both verification modes (oracle builds).
+- **Bisect attributions of the final pre-check reds (BP-R263, BP-R268).** The multi-test first-parent bisect
+  (`.buk/precheck/multibis.py`, results `.buk/precheck/mb-red/results.json`) gives every one of the 29 FullSuite reds a
+  first failing first-parent commit:
+  - ContractSchedule x3 and SummaryProduction: `5e1bc8cce` (CLOSEOUT-B FIXED-4, BP-R236 provenance rule).
+    ContractSchedule is re-pinned (MERGE 70 entry). SummaryProduction is not only a count: see below.
+  - SharedWeak "storage destination backing survives List reserve": `c989e1308` (CLOSEOUT-B: BP-R196 open-element
+    template backing, CRS1). `CollectIntoList[I, D]` now publishes `BackedBy(result, iterator, storage)`, coarser and
+    sound (an open `I.Item` may carry the iterator's backing; a concrete application narrows it). Re-pinned; NEW
+    precision row `precision/collect-into-list-template-iterator-backing` (C1).
+  - ThreadScope(Capture)Native SplitAtMut x4 and WitnessUse x2: `818ad7bf6` (WITNESS over the FN4 solver, which removed
+    `LoanIssue.Origin`). The verdicts are unchanged (located SEM202). ThreadScope no longer names "the borrow taken by
+    the call to 'Spawn'"; it is re-pinned to the structured-child text, with the C9 row
+    `diagnostic/thread-scope-spawn-loan-origin-unnamed`. WitnessUse names the changed field `'h.A'` (more precise);
+    it is re-pinned with no row.
+  - NativeIoCopy S03: `13f68d719`, whose predecessors do not build, so the FR1 RESIDUALS merge `2cd9f4e8a` (entry above).
+  - Already resolved: NativePublishedReader and SemanticExplanation `8d420ceb4` (BP-R220a; FINAL-FIX-3),
+    NativeWriteFailure `ab54437ab` (RELATIONS T4.1, BA11; re-pinned at `90b12ae0d`), RuntimeOracle bp-r61 `d70e3f07d`
+    (OWNERSHIP BP-R61; FINAL-FIX-2), AwaitFact x4 (FINAL-FIX-2), ArtifactEngine/ParityControl `22169c0cc` and
+    ParitySample `818ad7bf6` (FINAL-FIX-4), CompilerCli `5e1bc8cce` (FINAL-FIX-4), CapsuleContractTrust `2bd025cbb`
+    (s3 N1), FfiTests `7ed765394` (BP-R263b), NativeCollection `2a8d607fd` (FINAL-FIX), AsyncExecution `ce42fe61f`.
+
+  SharedWeak, ThreadScope SplitAtMut and WitnessUse pass 37/37 in both modes (Production
+  `.buk/test-results/f084435c4358492ca29df2c8484bf512/`, shadow-assert `d8becbdb3dd942468ed58e00db9a0a41/`); ledger 93/93 in
+  both modes after the census rows.
 
 ### Pre-freeze records (FINAL-INT-7)
 
