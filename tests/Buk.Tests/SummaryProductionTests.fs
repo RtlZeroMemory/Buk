@@ -1048,7 +1048,7 @@ type SummaryProductionTests() =
     member _.``constant-sensitive applications retain visits after nonforwarding components``() =
         let builtins, hir =
             verified
-                "module Main; view struct TestView { Value: i32; } func Keep[T](value: T): T requires T: Copy { return value; } func Independent(): i32 { return 7; } export func Main(): i32 { let s = TestView { Value: 42 }; let v = Keep[TestView](s); return v.Value; }"
+                "module Main; view struct TestView { Value: Span[i32]; } func Keep[T](value: T): T requires T: Copy { return value; } func Independent(): i32 { return 7; } export func Main(): i32 { let a: [i32; 1] = [42; 1]; let s = TestView { Value: a.AsSpan() }; let v = Keep[TestView](s); return i32.Truncate(v.Value.Count()) + 41; }"
 
         let seed = MirLowering.lower builtins hir
         let independent = functionId hir "Independent"
@@ -1061,6 +1061,9 @@ type SummaryProductionTests() =
             seed.FunctionApplications
             |> List.find (fun row -> row.TemplateFunctionId = keep)
 
+        // A real view carrier (BP-R268b): Keep[TestView]'s applications borrow their argument,
+        // so every completed application states SharedBorrow + BackedBy and an incomplete one
+        // keeps its seed; the cutoffs count one substitution of the result per visit.
         let view = seed.Types |> List.find (fun row -> row.Name = "TestView") |> _.TypeId
         let genericType = template.Parameters.Head.TypeId
         let recipe = TypeId.create 90000

@@ -1,0 +1,26 @@
+// corpus: fail
+// expect-error: SEM351 @ 19:5
+// BP-R268b real-program twin of SummaryProduction's Keep[T] over a dependent [T; recipe] at a view
+// carrier (V holds a Span): the application's result keeps the callee frame's array borrowed, so returning it escapes.
+module Main;
+view struct V { S: Span[i32]; }
+func Keep[T, const N: usize](value: [T; N]): [T; N] requires T: Copy { return value; }
+func Keep2[T, const N: usize](value: [T; N + 1]): [T; N + 1] requires T: Copy { return value; }
+func Clobber(): i32
+{
+    var junk: [i32; 64] = [7; 64];
+    var k: usize = 0;
+    while k < 64 { junk[k] = 7; k = k + 1; }
+    return junk[3];
+}
+func Make(): [V; 1]
+{
+    var a: [i32; 2] = [42, 1];
+    return Keep[V, 1]([V { S: a.AsSpan() }]);
+}
+export func Main(): i32
+{
+    let k = Make();
+    let c = Clobber();
+    return k[0].S[0] + c - 7;
+}

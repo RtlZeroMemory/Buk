@@ -883,7 +883,7 @@ module internal MirSummaryScheduler =
                         BodylessReading.bodyBound
                         forwarded
                         parameterTypes
-                        (substituted function'.ResultType)
+                        substitutedResult
                         stated
                     |> Result.map (Option.defaultValue templateRelations)
 
