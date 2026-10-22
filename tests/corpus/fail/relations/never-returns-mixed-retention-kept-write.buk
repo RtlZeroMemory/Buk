@@ -1,0 +1,18 @@
+// corpus: fail
+// expect-error: SEM202 @ 15:5
+// FINAL-FIX-3 unsafe twin: the published retention keeps the argument's array borrowed in the
+// holder; a write to the array while the holder is live is rejected at the caller.
+module Main;
+view struct Holder { Saved: Span[u8]; Count: usize; }
+func Save(change destination: Holder, borrowed: Span[u8]): Span[u8] fails i32 { destination.Saved = borrowed; fail 7; }
+export func Main(): i32
+{
+    let kept: [u8; 2] = [1, 2];
+    var other: [u8; 3] = [1, 2, 3];
+    var holder = Holder { Saved: kept.AsSpan(), Count: 0 };
+    let m = Save(change holder, other.AsSpan()) catch { _ => kept.AsSpan(), };
+    let c = m.Count();
+    other = [9, 9, 9];
+    if holder.Saved.Count() == 3 and c == 2 { return 42; }
+    return 0;
+}
