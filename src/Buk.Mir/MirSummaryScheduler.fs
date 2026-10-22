@@ -773,6 +773,126 @@ module internal MirSummaryScheduler =
             else
                 [ source ]
 
+    // Whether no value of a type can hold a borrow (BP-R236b). The containment walk: fields, case payloads, tuple elements and the payloads of
+    // Box, List, OwnedArray, SmallList, Shared and Atomic. Every other kind (a view, an
+    // opaque or erased type, a raw or C function pointer, a callable, a Weak claim, an
+    // iterator) may hold one; so may a type without a definition (a fixed array, a type
+    // parameter, an associated projection) unless the classifier reads it as holding
+    // no borrow at all (a scalar).
+    let rec private cannotHoldBorrowAt
+        (classifier: BorrowClassifier)
+        (typeDefinitions: Map<TypeId, MirTypeDefinition>)
+        (catalog: RelationInferenceCatalog)
+        visiting
+        typeId
+        =
+        let cannotHoldBorrow = cannotHoldBorrowAt classifier typeDefinitions catalog
+
+        Set.contains typeId visiting
+        || not (catalog.RelationTypes.Contains typeId)
+           && not (catalog.CallableTypes.Contains typeId)
+           && (let visiting = Set.add typeId visiting
+
+               match Map.tryFind typeId typeDefinitions with
+               | None ->
+                   match classifier.BorrowShape typeId with
+                   | NoBorrow -> true
+                   | ReadOnlyBorrow
+                   | WritableBorrow
+                   | UnknownBorrow
+                   | BorrowPaths _ -> false
+               | Some definition ->
+                   let members =
+                       definition.Fields @ (definition.Cases |> List.collect _.Fields)
+                       |> List.map _.Type
+
+                   match definition.Kind with
+                   | MirStruct
+                   | MirEnum
+                   | MirFlagsEnum
+                   | MirUnion
+                   | MirFailureSet _ -> members |> List.forall (cannotHoldBorrow visiting)
+                   | MirTuple elements -> elements @ members |> List.forall (cannotHoldBorrow visiting)
+                   | MirBox payload
+                   | MirList payload
+                   | MirOwnedArray payload
+                   | MirSmallList(payload, _, _)
+                   | MirShared payload
+                   | MirAtomic payload -> cannotHoldBorrow visiting payload
+                   | MirViewStruct
+                   | MirOpaque _
+                   | MirErasedInterface _
+                   | MirView _
+                   | MirMutView _
+                   | MirSpan _
+                   | MirMutableSpan _
+                   | MirSmallListIterator _
+                   | MirWeak _
+                   | MirRawPointer _
+                   | MirCFunctionPointer _
+                   | MirCallable _ -> false)
+
+    // The type at a boundary place of an input (its parameter's substituted type read along
+    // the place's path); None for a root no parameter names or a path that does not resolve.
+    let private boundarySourceType
+        (typeDefinitions: Map<TypeId, MirTypeDefinition>)
+        hasReceiver
+        (parameterTypes: TypeId list)
+        (source: BoundaryPlace)
+        =
+        parameterTypes
+        |> List.indexed
+        |> List.tryPick (fun (index, typeId) ->
+            if BoundarySignature.indexRoot hasReceiver index = source.Root then
+                Some typeId
+            else
+                None)
+        |> Option.bind (fun typeId -> MirRelationCatalog.boundaryTypeAt ignore typeDefinitions typeId source.Path)
+
+    // BP-R236i: the borrow is gone, the dependency is not. A template reading an open-typed
+    // input as an access borrow (a slot's stated `backed_by(out, self)` on a Look `value: T`
+    // whose `out` is returned) cannot tell at template level whether T is a view or an
+    // allocation-backed owner; at an application whose result path holds no borrow
+    // (`holdsBorrow` false), the input's backing can still reach that path (a retained claim
+    // of `value`), so the borrow becomes BackedBy(target, sources), united with the
+    // template's backing of that target. Fail closed: a dependency the result type cannot
+    // carry as a borrow is kept as backing, never discarded; only a source that backs nothing
+    // (`mayBack` false) adds none.
+    let private keptAsBacking holdsBorrow mayBack (stated: BoundaryRelation list) =
+        let converted, kept =
+            stated
+            |> List.partition (function
+                | SharedBorrow({ Root = ResultRoot } as target, _)
+                | ExclusiveBorrow({ Root = ResultRoot } as target, _) -> not (holdsBorrow target)
+                | _ -> false)
+
+        if converted.IsEmpty then
+            stated
+        else
+            let backing =
+                converted
+                |> List.choose (function
+                    | SharedBorrow(target, sources)
+                    | ExclusiveBorrow(target, sources) -> Some(target, List.filter mayBack sources)
+                    | _ -> None)
+                |> List.append (
+                    kept
+                    |> List.choose (function
+                        | BackedBy(target, sources) -> Some(target, sources)
+                        | _ -> None)
+                )
+                |> List.groupBy fst
+                |> List.choose (fun (target, sources) ->
+                    match sources |> List.collect snd |> List.distinct |> List.sort with
+                    | [] -> None
+                    | sources -> Some(BackedBy(target, sources)))
+
+            (kept
+             |> List.filter (function
+                 | BackedBy _ -> false
+                 | _ -> true))
+            @ backing
+
     /// P3c: an application's one contract (GENERIC-CALLABLE-RESULT-001): its template's
     /// contract, completed by the EL1 reading of the substituted signature for every
     /// result path the contract leaves undescribed (a template whose result depends on
@@ -817,124 +937,24 @@ module internal MirSummaryScheduler =
             // not resolved, or reaches a type whose borrows are not known keeps the borrow.
             let substitutedResult = substituted function'.ResultType
 
-            // The containment walk: fields, case payloads, tuple elements and the payloads of
-            // Box, List, OwnedArray, SmallList, Shared and Atomic. Every other kind (a view, an
-            // opaque or erased type, a raw or C function pointer, a callable, a Weak claim, an
-            // iterator) may hold one; so may a type without a definition (a fixed array, a type
-            // parameter, an associated projection) unless the classifier reads it as holding
-            // no borrow at all (a scalar).
-            let rec cannotHoldBorrow visiting typeId =
-                Set.contains typeId visiting
-                || not (catalog.RelationTypes.Contains typeId)
-                   && not (catalog.CallableTypes.Contains typeId)
-                   && (let visiting = Set.add typeId visiting
-
-                       match Map.tryFind typeId typeDefinitions with
-                       | None ->
-                           match classifier.BorrowShape typeId with
-                           | NoBorrow -> true
-                           | ReadOnlyBorrow
-                           | WritableBorrow
-                           | UnknownBorrow
-                           | BorrowPaths _ -> false
-                       | Some definition ->
-                           let members =
-                               definition.Fields @ (definition.Cases |> List.collect _.Fields)
-                               |> List.map _.Type
-
-                           match definition.Kind with
-                           | MirStruct
-                           | MirEnum
-                           | MirFlagsEnum
-                           | MirUnion
-                           | MirFailureSet _ -> members |> List.forall (cannotHoldBorrow visiting)
-                           | MirTuple elements -> elements @ members |> List.forall (cannotHoldBorrow visiting)
-                           | MirBox payload
-                           | MirList payload
-                           | MirOwnedArray payload
-                           | MirSmallList(payload, _, _)
-                           | MirShared payload
-                           | MirAtomic payload -> cannotHoldBorrow visiting payload
-                           | MirViewStruct
-                           | MirOpaque _
-                           | MirErasedInterface _
-                           | MirView _
-                           | MirMutView _
-                           | MirSpan _
-                           | MirMutableSpan _
-                           | MirSmallListIterator _
-                           | MirWeak _
-                           | MirRawPointer _
-                           | MirCFunctionPointer _
-                           | MirCallable _ -> false)
+            let cannotHoldBorrow = cannotHoldBorrowAt classifier typeDefinitions catalog
 
             let holdsBorrow (target: BoundaryPlace) =
                 match MirRelationCatalog.boundaryTypeAt ignore typeDefinitions substitutedResult target.Path with
                 | Some typeId -> not (cannotHoldBorrow Set.empty typeId)
                 | None -> true
 
-            // BP-R236i: the borrow is gone, the dependency is not. A template reading an
-            // open-typed input as an access borrow (a slot's stated `backed_by(out, self)` on a
-            // Look `value: T` whose `out` is returned) cannot tell at template level whether T
-            // is a view or an allocation-backed owner; at an application whose result path
-            // holds no borrow, the input's backing can still reach that path (a retained claim
-            // of `value`), so the borrow becomes BackedBy(target, sources), united with the
-            // template's backing of that target. Fail closed: a dependency the result type
-            // cannot carry as a borrow is kept as backing, never discarded. A source whose
-            // substituted type can neither hold a borrow nor own an allocation (`first: T` at
-            // T = i32) backs nothing, so it adds no backing; an unresolved source is kept.
-            let sourceType (source: BoundaryPlace) =
-                parameterTypes
-                |> List.indexed
-                |> List.tryPick (fun (index, typeId) ->
-                    if BoundarySignature.indexRoot function'.HasReceiver index = source.Root then
-                        Some typeId
-                    else
-                        None)
-                |> Option.bind (fun typeId ->
-                    MirRelationCatalog.boundaryTypeAt ignore typeDefinitions typeId source.Path)
-
+            // BP-R236i (keptAsBacking): a source whose substituted type can neither hold a
+            // borrow nor own an allocation (`first: T` at T = i32) backs nothing; an unresolved
+            // source is kept.
             let mayBack source =
-                match sourceType source with
+                match boundarySourceType typeDefinitions function'.HasReceiver parameterTypes source with
                 | Some typeId ->
                     catalog.AllocationBackedTypes.Contains typeId
                     || not (cannotHoldBorrow Set.empty typeId)
                 | None -> true
 
-            let converted, kept =
-                stated
-                |> List.partition (function
-                    | SharedBorrow({ Root = ResultRoot } as target, _)
-                    | ExclusiveBorrow({ Root = ResultRoot } as target, _) -> not (holdsBorrow target)
-                    | _ -> false)
-
-            let backing =
-                converted
-                |> List.choose (function
-                    | SharedBorrow(target, sources)
-                    | ExclusiveBorrow(target, sources) -> Some(target, List.filter mayBack sources)
-                    | _ -> None)
-                |> List.append (
-                    kept
-                    |> List.choose (function
-                        | BackedBy(target, sources) -> Some(target, sources)
-                        | _ -> None)
-                )
-                |> List.groupBy fst
-                |> List.choose (fun (target, sources) ->
-                    match sources |> List.collect snd |> List.distinct |> List.sort with
-                    | [] -> None
-                    | sources -> Some(BackedBy(target, sources)))
-
-            let stated =
-                if converted.IsEmpty then
-                    stated
-                else
-                    (kept
-                     |> List.filter (function
-                         | BackedBy _ -> false
-                         | _ -> true))
-                    @ backing
+            let stated = keptAsBacking holdsBorrow mayBack stated
 
             let templateRelations =
                 RelationDescriptor.create stated
