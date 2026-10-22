@@ -1923,7 +1923,8 @@ type RuntimeOracleTests() =
     // BP-R73 adds the C33 scratch escape that TOTAL-VERIFY's TV-11 fix unmasked: the ABI002 two-package
     // generic step (n1; its directory holds lib.buk and main.buk).
     // The soundness integration (BORROW-SOUNDNESS-INTEGRATION-001) lands the four repairs and flips
-    // every case except BP-R61 to its rejection; BP-R61 stays an open contract row (BB1).
+    // every case except BP-R61 to its rejection; OWNERSHIP's carriesWriteAuthority (442dde59c) then
+    // flips BP-R61 to SEM174.
     // Each case writes one bp-r32-observation.json that the census anchors.
     [<Theory>]
     [<InlineData("bp-r32-c06-coincident-uaf")>]
@@ -2078,16 +2079,17 @@ type RuntimeOracleTests() =
                 Assert.Equal("rejected", run.outcome)
                 Assert.Contains("SEM174", run.diagnosticIds)
         elif case = "bp-r61-mutview-retention" then
-            // BP-R61: the owner kept through a MutView in caller-local storage is published as Committed(Keep).
-            Assert.Equal<string list>(
-                [ "Save: fallible-take-dispositions = parameter[1]=Committed(Eat)|Committed(Keep)" ],
-                facts
-            )
+            // BP-R61, repaired by OWNERSHIP (442dde59c, carriesWriteAuthority): Keep receives the Take owner
+            // beside a MutView rooted at Save's own frame-local array, so it may keep the owner there and the
+            // call is not Save's disposition. The false Committed(Keep) fact is gone with the program: Save is
+            // SEM174 in both modes, the probe header's verdict. A rejected program publishes no facts, so the
+            // rejection is the assertion (as for Join(a)); the valid twin
+            // run/control/fallible-take-retention-parameter-view keeps Committed(Keep) and runs its failure edge.
+            Assert.Empty facts
 
             for run in runs do
-                Assert.Equal("accepted", run.outcome)
-                Assert.Equal(System.Nullable<int> 42, run.exitCode)
-                Assert.False(NativeSupport.hasRuntimeOracleViolation run.stderr, run.stderr)
+                Assert.Equal("rejected", run.outcome)
+                Assert.Contains("SEM174", run.diagnosticIds)
         elif case = "bp-r49-closure-token-scratch-escape" || library then
             // BP-R49 and BP-R73 C33 cohort, repaired by SCRATCH-CLAIM-CONTAINER-ESCAPE-001 (soundness
             // integration): the creator retains the scratch claim's allocation backing in the captured
