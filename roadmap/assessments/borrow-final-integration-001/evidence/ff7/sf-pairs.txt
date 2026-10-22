@@ -1,0 +1,8 @@
+source-path tests/borrow-matrix/bp-r264/sf-never-returns-mixed-generic-kept-write package rejected ok ['SEM202'] None
+source-path tests/borrow-matrix/bp-r264/sf-never-returns-mixed-generic-valid package accepted ok [] 42
+source-path tests/borrow-matrix/bp-r264/sf-never-returns-mixed-kept-write package rejected ok ['SEM202'] None
+source-path tests/borrow-matrix/bp-r264/sf-never-returns-mixed-valid package accepted ok [] 42
+published-artifact tests/borrow-matrix/bp-r264/sf-never-returns-mixed-generic-kept-write consumer rejected ok ['SEM202'] None
+published-artifact tests/borrow-matrix/bp-r264/sf-never-returns-mixed-generic-valid consumer accepted ok [] 42
+published-artifact tests/borrow-matrix/bp-r264/sf-never-returns-mixed-kept-write consumer rejected ok ['SEM202'] None
+published-artifact tests/borrow-matrix/bp-r264/sf-never-returns-mixed-valid consumer accepted ok [] 42

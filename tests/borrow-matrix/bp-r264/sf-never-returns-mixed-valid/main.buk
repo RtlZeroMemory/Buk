@@ -1,0 +1,13 @@
+// expect-verdict: accept 42
+// BP-R264/BP-R264a source-free pair (rev-fix-36 r1 F3): the library's never-returning Save stores its Look input into the caller's Change holder; the published retention admits the store and the program runs 42.
+module Main;
+import Lib.{Holder, Save};
+export func Main(): i32
+{
+    let kept: [u8; 2] = [1, 2];
+    let other: [u8; 3] = [1, 2, 3];
+    var holder = Holder { Saved: kept.AsSpan(), Count: 0 };
+    let m = Save(change holder, other.AsSpan()) catch { _ => kept.AsSpan(), };
+    if holder.Saved.Count() == 3 and m.Count() == 2 { return 42; }
+    return 0;
+}

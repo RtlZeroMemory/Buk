@@ -293,15 +293,19 @@ module internal MirSummaryScheduler =
         || program.Catalog.AllocationBackedTypes.Contains function'.ResultType
         || program.Catalog.CallableTypes.Contains function'.ResultType
 
+    // Whether some path of a body returns: a body without a return exit (every path fails,
+    // traps or diverges) never hands its result to a caller (NORETURN-CEIL1).
+    let private hasReturnExit (function': MirFunction) =
+        function'.Blocks
+        |> List.exists (fun block ->
+            match block.Terminator with
+            | Some(MirReturn _) -> true
+            | _ -> false)
+
     // A body's result needs an inferred relation contract when its type needs one and
     // some path returns it.
     let private describesResult (program: RelationProgram) (function': MirFunction) =
-        resultNeedsContract program function'
-        && function'.Blocks
-           |> List.exists (fun block ->
-               match block.Terminator with
-               | Some(MirReturn _) -> true
-               | _ -> false)
+        resultNeedsContract program function' && hasReturnExit function'
 
     // P3 reads ordinary callable contracts and initialized-owner backing through
     // separate facts: the initializer and constructor have different argument roots.
@@ -462,15 +466,26 @@ module internal MirSummaryScheduler =
     // reading of its own signature (decision 2 of BA6), checked like a stated contract.
     let private ceiling = signatureCeiling BodylessReading.bodyBound
 
-    // The ceiling of a body with no return exit (NORETURN-CEIL1): the same reading, made the
-    // body bound where that bound is canonical. No return reaches the result, so no return
-    // asks for the bound's exclusive promotion; where the bound would be the mixed-authority
-    // pair (FN3 stage 2), the plain signature reading, which callers apply to a bodyless
-    // boundary of that signature, is the ceiling (it was no contract at all, which dropped
-    // the body's retention and failure facts with it; FINAL-FIX-3). A reading that is not
-    // canonical either stays no contract (fail closed).
-    let private noReturnCeiling =
-        signatureCeiling (fun sources added -> BodylessReading.bodyBound sources added |> Option.orElse (Some added))
+    // The bound a body's result reading is made (NORETURN-CEIL1, one rule): for a body with a
+    // return exit, the body bound (BodylessReading.bodyBound: a return reaches through an
+    // exclusive-capable source exclusively); for a body without one, the plain conservative
+    // signature reading, the one callers apply to a bodyless boundary of that signature. No
+    // return reaches the result, so that contract holds of the body vacuously and no return
+    // asks for the bound's exclusive promotion; promoting a read-only result of a Change-only
+    // signature made a caller's join weaken its source loan (MIR061), and the mixed-authority
+    // pair the bound refuses (FN3 stage 2) dropped the body's retention and failure facts with
+    // the result (BP-R264), for a concrete body and for a template's application alike.
+    let private resultBound (function': MirFunction) =
+        if hasReturnExit function' then
+            BodylessReading.bodyBound
+        else
+            fun _ added -> Some added
+
+    // The ceiling of a body with no return exit (NORETURN-CEIL1): the plain conservative
+    // reading of its own signature (resultBound). A reading that is not canonical stays no
+    // contract (fail closed).
+    let private noReturnCeiling program (function': MirFunction) =
+        signatureCeiling (resultBound function') program function'
 
     // One body's contract, read against the current contracts through the export check's
     // call reading: its result relations (a conformance member's adopted from its slot)
@@ -880,7 +895,7 @@ module internal MirSummaryScheduler =
                     completedReading
                         classifier
                         function'
-                        BodylessReading.bodyBound
+                        (resultBound function')
                         forwarded
                         parameterTypes
                         (substituted function'.ResultType)

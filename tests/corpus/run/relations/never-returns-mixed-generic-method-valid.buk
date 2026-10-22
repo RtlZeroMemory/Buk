@@ -1,0 +1,17 @@
+// corpus: run
+// expect-exit: 42
+// FINAL-FIX-7 (BP-R264a, rev-fix-36 r1 F1): a never-returning generic method storing its Look input into
+// its Change receiver (base: SEM351 at the store).
+module Main;
+view struct Holder { Saved: Span[u8]; Count: usize;
+    func Save[T](change self, borrowed: Span[u8], x: T): Span[u8] fails i32 { self.Saved = borrowed; fail 7; }
+}
+export func Main(): i32
+{
+    let kept: [u8; 2] = [1, 2];
+    let other: [u8; 3] = [1, 2, 3];
+    var holder = Holder { Saved: kept.AsSpan(), Count: 0 };
+    let m = holder.Save[i32](other.AsSpan(), 3) catch { _ => kept.AsSpan(), };
+    if holder.Saved.Count() == 3 and m.Count() == 2 { return 42; }
+    return 0;
+}

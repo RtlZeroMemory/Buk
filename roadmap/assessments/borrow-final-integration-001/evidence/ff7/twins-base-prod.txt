@@ -1,0 +1,7 @@
+g1-generic-failure-payload-valid build=1 ids=[SEM351] at=main.buk:3:95 native=- oracle=- violation=-
+g2-generic-failure-payload-write build=1 ids=[SEM351] at=main.buk:3:95 native=- oracle=- violation=-
+g3-generic-method-valid build=1 ids=[SEM351] at=main.buk:3:79 native=- oracle=- violation=-
+g4-generic-method-kept-write build=1 ids=[SEM351] at=main.buk:3:79 native=- oracle=- violation=-
+w1-concrete-viewstruct-result-valid build=0 ids=[] at= native=42 oracle=42 violation=no
+w2-generic-viewstruct-result-valid build=1 ids=[SEM351] at=main.buk:3:71 native=- oracle=- violation=-
+w3-generic-viewstruct-result-kept-write build=1 ids=[SEM351] at=main.buk:3:71 native=- oracle=- violation=-

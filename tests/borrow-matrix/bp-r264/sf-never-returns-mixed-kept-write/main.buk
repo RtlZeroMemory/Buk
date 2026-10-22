@@ -1,0 +1,15 @@
+// expect-verdict: reject SEM202
+// BP-R264/BP-R264a source-free unsafe twin: the imported retention keeps the array borrowed in the holder; the write while the holder is live is rejected.
+module Main;
+import Lib.{Holder, Save};
+export func Main(): i32
+{
+    let kept: [u8; 2] = [1, 2];
+    var other: [u8; 3] = [1, 2, 3];
+    var holder = Holder { Saved: kept.AsSpan(), Count: 0 };
+    let m = Save(change holder, other.AsSpan()) catch { _ => kept.AsSpan(), };
+    let c = m.Count();
+    other = [9, 9, 9];
+    if holder.Saved.Count() == 3 and c == 2 { return 42; }
+    return 0;
+}

@@ -1,0 +1,15 @@
+// expect-verdict: reject SEM202
+// BP-R264a source-free unsafe twin (rev-fix-36 r1 F1): the generic SaveG's application keeps the array borrowed in the holder; the write while the holder is live is rejected (base: SEM351 inside the library).
+module Main;
+import Lib.{Holder, SaveG};
+export func Main(): i32
+{
+    let kept: [u8; 2] = [1, 2];
+    var other: [u8; 3] = [1, 2, 3];
+    var holder = Holder { Saved: kept.AsSpan(), Count: 0 };
+    let m = SaveG[i32](change holder, other.AsSpan(), 1) catch { _ => kept.AsSpan(), };
+    let c = m.Count();
+    other = [9, 9, 9];
+    if holder.Saved.Count() == 3 and c == 2 { return 42; }
+    return 0;
+}

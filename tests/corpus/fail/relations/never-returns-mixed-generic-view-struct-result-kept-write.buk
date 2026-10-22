@@ -1,0 +1,17 @@
+// corpus: fail
+// expect-error: SEM202 @ 14:5
+// FINAL-FIX-7 (BP-R264a, rev-fix-36 r1 F1) unsafe twin of the view-struct result form: the write while
+// the holder is live is rejected.
+module Main;
+view struct Holder { Saved: Span[u8]; Count: usize; }
+func Save[T](change d: Holder, b: Span[u8], x: T): Holder fails i32 { d.Saved = b; fail 7; }
+export func Main(): i32
+{
+    let kept: [u8; 2] = [1, 2];
+    var other: [u8; 3] = [1, 2, 3];
+    var h = Holder { Saved: kept.AsSpan(), Count: 0 };
+    let m = Save[i32](change h, other.AsSpan(), 3) catch { _ => Holder { Saved: kept.AsSpan(), Count: 5 }, };
+    other = [9, 9, 9];
+    if h.Saved.Count() == 3 and m.Count == 5 { return 42; }
+    return 0;
+}
