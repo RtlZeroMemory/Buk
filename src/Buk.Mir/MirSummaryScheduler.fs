@@ -848,7 +848,27 @@ module internal MirSummaryScheduler =
             // holds no borrow, the input's backing can still reach that path (a retained claim
             // of `value`), so the borrow becomes BackedBy(target, sources), united with the
             // template's backing of that target. Fail closed: a dependency the result type
-            // cannot carry as a borrow is kept as backing, never discarded.
+            // cannot carry as a borrow is kept as backing, never discarded. A source whose
+            // substituted type can neither hold a borrow nor own an allocation (`first: T` at
+            // T = i32) backs nothing, so it adds no backing; an unresolved source is kept.
+            let sourceType (source: BoundaryPlace) =
+                parameterTypes
+                |> List.indexed
+                |> List.tryPick (fun (index, typeId) ->
+                    if BoundarySignature.indexRoot function'.HasReceiver index = source.Root then
+                        Some typeId
+                    else
+                        None)
+                |> Option.bind (fun typeId ->
+                    MirRelationCatalog.boundaryTypeAt ignore typeDefinitions typeId source.Path)
+
+            let mayBack source =
+                match sourceType source with
+                | Some typeId ->
+                    catalog.AllocationBackedTypes.Contains typeId
+                    || not (cannotHoldBorrow Set.empty typeId)
+                | None -> true
+
             let converted, kept =
                 stated
                 |> List.partition (function
@@ -860,7 +880,7 @@ module internal MirSummaryScheduler =
                 converted
                 |> List.choose (function
                     | SharedBorrow(target, sources)
-                    | ExclusiveBorrow(target, sources) -> Some(target, sources)
+                    | ExclusiveBorrow(target, sources) -> Some(target, List.filter mayBack sources)
                     | _ -> None)
                 |> List.append (
                     kept
@@ -869,8 +889,10 @@ module internal MirSummaryScheduler =
                         | _ -> None)
                 )
                 |> List.groupBy fst
-                |> List.map (fun (target, sources) ->
-                    BackedBy(target, sources |> List.collect snd |> List.distinct |> List.sort))
+                |> List.choose (fun (target, sources) ->
+                    match sources |> List.collect snd |> List.distinct |> List.sort with
+                    | [] -> None
+                    | sources -> Some(BackedBy(target, sources)))
 
             let stated =
                 if converted.IsEmpty then
