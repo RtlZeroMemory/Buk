@@ -1,0 +1,40 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+// BP-R262a: a user generic builds an opaque byte writer (List[u8]) through value.Display(change out) from a scratch-backed
+// view hole; the writer copies bytes, so it outlives the scratch region (42 native and in an oracle build).
+module Main;
+import Std.Kernel.Format.{DisplayFormat, TextWriter};
+import Std.Memory.Text.{String};
+opaque Bytes: List[u8]
+{
+    func Create(in storage: Allocator): Bytes fails AllocError { return Bytes { Value: try List[u8].Create(1) }; }
+    func Count(self): usize { return self.Value.Count(); }
+}
+conform Bytes to TextWriter
+{
+    type Error = AllocError;
+    func Write(change self, text: StringView) fails AllocError
+    {
+        try self.Value.Reserve(text.ByteLength());
+        for b in text.AsBytes() { self.Value.AddReserved(b); }
+    }
+}
+func Render[T](value: T, in storage: Allocator): Bytes fails AllocError requires T: DisplayFormat
+{
+    var out = try Bytes.Create();
+    try value.Display(change out);
+    return out;
+}
+func Run(in storage: Allocator): i32 fails AllocError
+{
+    let word = try String.ToOwned("abcdefghijklmnopqrstuvwxyzabcdefghijklmn");
+    var keep = try Bytes.Create();
+    scratch 256 as temp
+    {
+        let local = try String.ToOwned("xy", in: temp);
+        keep = try Render($"{word.AsView()}{local.AsView()}");
+    }
+    return i32.Truncate(keep.Count());
+}
+export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }

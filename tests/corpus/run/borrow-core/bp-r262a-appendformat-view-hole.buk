@@ -1,0 +1,16 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+// BP-R262a: StringBuilder.AppendFormat with a view of an owned String as a hole, then String.Format of the built text.
+module Main;
+import Std.Memory.Text.{String, StringBuilder};
+func Run(in storage: Allocator): i32 fails AllocError
+{
+    let word = try String.ToOwned("abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyz");
+    var builder = try StringBuilder.Create(0);
+    try builder.AppendFormat($"{word.AsView()}-{40}");
+    let text = builder.Build();
+    let formatted = try String.Format($"{text.AsView()}");
+    return i32.Truncate(formatted.ByteLength()) - 13;
+}
+export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }

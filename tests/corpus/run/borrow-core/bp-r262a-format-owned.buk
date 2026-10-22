@@ -1,0 +1,16 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+// BP-R262a (FINAL-FIX): String.Format of an interpolation runs (main 6560eba58 ran it; BP-R211's derived-write join made it SEM358).
+// The Display call receives a write token to the builder (StringBuilder: List[u8], no view) beside a view-only value, so
+// the value adds no backing to the builder (derivedWriteCanCarry).
+module Main;
+import Std.Memory.Text.{String};
+import Std.Kernel.Text.{TextEquals};
+func Success(in storage: Allocator): i32 fails AllocError
+{
+    let text = try String.Format($"{42}");
+    if not TextEquals(text.AsView(), "42") { return 1; }
+    return 42;
+}
+export func Main(in storage: Allocator): i32 { return Success() catch { _ => 0, }; }
