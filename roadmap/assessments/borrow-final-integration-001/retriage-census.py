@@ -127,6 +127,8 @@ def main():
                 structural.append('safety-argument')
             if not row['unsafeTwinRefs'] or not all(x.get('reviewed') for x in row['unsafeTwinRefs']):
                 structural.append('unsafe-twin')
+        if row['censusKind'] != 'false-rejection' and not all(x.get('reviewed') for x in row['unsafeTwinRefs']):
+            structural.append('unsafe-twin')  # an adjudicated row's twins are reviewed (ledger "unreviewed twin")
         if row['id'].startswith(SPRINT_ONE) and not row.get('contractRepair'):
             structural.append('contract-repair')
         keep = list(dict.fromkeys(other + (['current-execution-in-ledger'] if unexecuted else [])))

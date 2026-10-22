@@ -123,6 +123,9 @@ def main():
         row = rows[row_id]
         for case_id, distinction in twins:
             assert case_id in cases, case_id
+            if case_id in row['caseRefs']:
+                row['caseRefs'].remove(case_id)  # a twin is never also a reference (ledger "self twin")
+                report.append('ref moved to twin ' + row_id + ' ' + case_id)
             if all(t['caseId'] != case_id for t in row['unsafeTwinRefs']):
                 row['unsafeTwinRefs'].append({'caseId': case_id, 'mechanism': row['owner'],
                                               'distinction': distinction, 'reviewed': False})

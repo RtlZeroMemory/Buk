@@ -1243,31 +1243,39 @@ PRECHECK GO on the frozen candidate `f25c87075` (tree `f7aa49e7`). Rebuilt and g
     alike);
   - `residual/trusted-stub-trap-body-plain-reading` (C2, BP-R269) and the Std-rewrite note
     `residual/std-runtime-scope-spawn-contract-revisit` (pre-existing; probes `fi12-spawn-s1..s4` accepted and sound).
-- **Item 7, final re-triage (BP-R168, BP-R257(d)) on the final commit `7b55b3377`.** Inputs by script before the
-  run: `retriage-gaps.py` adds the existing pins that execute variants named in the rows' own records and closes
-  gaps whose evidence is a cited review (fr04: rev-residuals r6/r7; BP-R28 MIR032: rev-residuals r3/r4;
-  never-returning MIR062: rev-fix-36 r2), a merged repair (FINAL-FIX-5, CLOSEOUT-TRUST BP-R183, FINAL-FIX-6/8) or a
-  stated argument (RAW-RECONSTRUCTION initialization); `postmerge-census.py` adds the gi02 row
-  `internal-error/gi02-match-move-out-of-look-MIR032` (unassigned, lane L2, stub MATCH-BORROWED-MOVE-OUT-001). One
-  snapshot of every non-test-method census case path (1388, shadow-assert, oracle builds; 750 rejected, 623
+- **Item 7, final re-triage (BP-R168, BP-R257(d)) on the final commit `6b12fb819`.** Inputs by script before the
+  run (the census rebuilt from `3ef4d764c`): `postmerge-census.py` (also the gi02 row
+  `internal-error/gi02-match-move-out-of-look-MIR032`, unassigned, lane L2, stub MATCH-BORROWED-MOVE-OUT-001);
+  `retriage-gaps.py` gives required variants the existing pins that execute them (a `variant:` gap closes only so;
+  an absent historical pin keeps its `missing-pin:` gap) and closes gaps whose evidence is a cited review (fr04:
+  rev-residuals r6/r7; BP-R28 MIR032: rev-residuals r3/r4; never-returning MIR062: rev-fix-36 r2) or a merged repair
+  (FINAL-FIX-5, CLOSEOUT-TRUST BP-R183, FINAL-FIX-6/8); `frozen2-census.py` (rev-final-s3 r3 N7/N8, rev-final-s4 r2
+  F5). One snapshot of every non-test-method census case path (1376, shadow-assert, oracle builds; 739 rejected, 622
   accepted, 13 internal, 2 tool-error), then [retriage-analyze.py](retriage-analyze.py) and the executor
-  [retriage-census.py](retriage-census.py) `--apply`: anchor `final-int-retriage-7b55b3377`, evidence
-  `evidence/retriage-7b55b3377/` (snapshot and report). The analyzer now counts a soundness row's executed unsafe
-  twins as its rejected programs (rows whose references are valid controls); the executor marks a row whose
-  defect reproduces `retriage-7b55b3377-still-reproduces` and an executed row it cannot judge fixed `…-executed-not-judged-fixed`.
-  - 148 rows adjudicated, among them both former accepted-unsound rows (generic-interface-retention-open-input-escape,
-    field-of-call-result-retention-escape), fr04, the two FINAL-FIX-5 MIR062 rows and the BKI201 duplicate.
+  [retriage-census.py](retriage-census.py) `--apply`: anchor `final-int-retriage-6b12fb819`, evidence
+  `evidence/retriage-6b12fb819/` (snapshot and report; the earlier `7b55b3377` run, which closed ledger-guarded gaps,
+  is kept as `evidence/superseded-retriage-7b55b3377/`). A row whose defect reproduces gets
+  `retriage-6b12fb819-still-reproduces`; an executed row that cannot be judged fixed (no verdict header, a different
+  located diagnostic, a soundness row whose references are only valid controls) gets `…-executed-not-judged-fixed`.
+  - 117 rows adjudicated, among them both former accepted-unsound rows (generic-interface-retention-open-input-escape,
+    field-of-call-result-retention-escape), fr04, the three BKI201 rows, the FINAL-FIX-5 MIR062 rows and
+    move-replace-slot MIR032. A fixed row whose unsafe twins are not yet reviewed (never-returning-result-contract
+    MIR062 among them) keeps the gap `unsafe-twin` (ledger: an adjudicated row's twins are reviewed).
     `false-rejection/never-returning-mixed-change-look-ceiling-SEM351` (fixed by FINAL-FIX-3 and FINAL-FIX-7) stays
     open only for its test-method reference and its false-rejection structure (safety argument, unsafe twins).
+    `diagnostic/bp-r245-collect-view-items-write-published-unlocated` stays open (located-diagnostic).
   - Every internal outcome is one of the 11 MIR056 probes or the 2 gi02 cases; the 2 tool errors are the ICE-1/ICE-2
     probes, whose headers carry unknown directives (`pin`, `metadata`), as at `f25c87075`. The BLOCKER-candidate list
-    equals the `f25c87075` dry run's.
-  - **BP-R257(d) listing** (95 internal-error rows): programme-owned 36 closed, 0 still reproduce, 13 open with no
-    internal error for evidence gaps (one T5.6 line each); residual 1 open with no internal error; unassigned 34
-    closed, 2 still reproduce (BP-R257 (c): opaque-mutview-take-store MIR056, gi02 MIR032), 9 open with no internal
-    error or not executed (ICE-1/ICE-2 among them).
-  - Gate rows 1-3, the C4b and derived-write register cells and the FN7 figure are filled in
-    [BORROW-QUALIFY-001](../borrow-qualify-001/README.md); BORROW-CLOSEOUT-002 "Census list at landing" lists the 44
+    equals the `f25c87075` dry run's. No soundness row reproduces.
+  - **BP-R257(d) listing** (95 internal-error rows): programme-owned 22 closed, 0 still reproduce, 27 open with no
+    internal error (3 test-method only; 12 fixed with unreviewed unsafe twins; 12 for evidence gaps, each with a T5.6 line: r6's absent historical pin,
+    FALLIBLE-TAKE-RECLAIM, GENERIC-PANIC-EDGE, RAW-RECONSTRUCTION, RELATION-ANY-SOURCE-002, SPAN-INDEX-VIEW-COPY,
+    TEMPLATE-SUSPENSION-FACTS, VERIFIER-CONFORMANCE-EMPTY-SLOT, closure-await HIR079 and the three
+    missing-executable-pin MIR061/MIR027/MIR079 rows); residual 1 open with no internal error; unassigned 34 closed,
+    2 still reproduce (BP-R257 (c): opaque-mutview-take-store MIR056, gi02 MIR032), 9 open with no internal error or
+    not executed (ICE-1/ICE-2 among them).
+  - Gate rows 1-3 and 7, the C4b and derived-write register cells and the FN7 figure are filled in
+    [BORROW-QUALIFY-001](../borrow-qualify-001/README.md); BORROW-CLOSEOUT-002 "Census list at landing" lists the 45
     carried residual rows.
 
 ### Pre-freeze records (FINAL-INT-7)
