@@ -135,7 +135,7 @@ module internal FactProducerGateAllowlist =
               "rejectDroppedProvenance/ordinaryTerminator", 1, absent
               "unretained/storesDirectBorrow", 1, absent
               "materializedBorrowedCalls", 1, absent
-              "scalarProjectionOf", 1, absent
+              "scalarProjectionOf/reaches", 1, absent
               "directlyCarries", 2, all [ fallsBack; delegates ]
               "argumentsConsumeByLook", 1, absent
               "argumentsConsumeByLook/conflicts", 1, absent
