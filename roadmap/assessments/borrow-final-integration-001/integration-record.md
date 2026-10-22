@@ -981,6 +981,37 @@ PRECHECK GO on the frozen candidate `f25c87075` (tree `f7aa49e7`). Rebuilt and g
   [evidence/m69/bp-r61-mutview-retention-observation.json](evidence/m69/bp-r61-mutview-retention-observation.json).
   It replaces the `int-b4-final` reading (accepted 42/42) as the current anchor. The final re-triage takes it again
   on the final commit and closes the row there (BP-R90).
+- **Surface-1 extras and BP-R263b (FINAL-INT-11, BP-R265 F2/F3/F5).** Probes from `rev-final-s1` r1, each run on the
+  candidate and on main `6560eba58` (`.buk/probe-s1/`):
+  - BA11 fail twins `fail/borrow-precision/ba11-fr-{generic,concrete}-{write,scratch,return}`: the transferred
+    view's loan is kept by the From result, so the source write is SEM202, the store past a scratch region SEM202 +
+    SEM329 and the return past a local SEM351, each located at the consumer. Main refuses the From conformance
+    itself (SEM356 "does not refine its contract"). This is a fail-closed relaxation under BA11 (T4.1): main's
+    refusal moves from the conformance to each misuse. The pair `tests/borrow-matrix/g10r2/sf-ba11-from-view-carrier-write`
+    (imported generic `Conv[High]`) is SEM202 at the consumer in both library modes and both verification modes
+    (oracle build). The seven are unsafe twins of `precision/BA11-unnamed-neighbor/g10r-generic-from-take-t-span-write`.
+  - BP-R254 twin `fail/memory-safety/bp-r254-fixed-array-span-inferred-scratch` (a fixed array of a scratch span
+    stored by inference into a Change field): SEM202 + SEM329, candidate and main alike; an unsafe twin of
+    `false-rejection/bp-r254-generic-member-scalar-retention-SEM356`.
+  - Row `soundness/field-of-call-result-retention-escape` (programme-owned, REPAIR, accepted-unsound, owner
+    FINAL-FIX-6) with the red pin `fail/memory-safety/field-of-call-result-retention-escape` (expects SEM351;
+    accepted today, native 7 and oracle 7 on candidate and main: the read sees a clobbered frame and the oracle
+    reports nothing).
+  - The tw-b row `soundness/generic-interface-retention-open-input-escape` gains the red pins
+    `generic-interface-retention-open-input-{nested-helper,forward-generic}` (a4 and a7: native 42, oracle 125
+    violation, candidate and main alike; expect SEM329).
+  - Row `internal-error/generic-span-retention-MIR062` (programme-owned, REPAIR, BP-R257 (b), owner FINAL-FIX-5) on
+    the probe `probes/a9-span-retention-generic.buk`: MIR062 on candidate and main; the program is unsafe, so a
+    located rejection is expected.
+  - BP-R263b: FfiTests "generic Replace frees one old owner in-package and is SEM358 across packages". The
+    cross-package cell is pinned to the located SEM358 at `SwapSlot[OwnedArray[u8]](slot, take next)` and joins the
+    C2 row `false-rejection/source-free-undescribed-template-own-backing`. The in-package cell (the same `SwapSlot[T]`
+    in the consumer) frees one old owner and exits 42, from source and source-free; the probe
+    `.buk/probe-ffi/swapslot-inpkg.buk` runs 42 natively and in an oracle build on candidate and main.
+
+  Census by `fixround-census.py`. Focused evidence on the tree of this commit, both modes: 12 cases, 8 pass; the 4
+  reds are the intentional red pins (i01, a4, a7 and the existing tw-b escape: "expected compilation to fail, but it
+  succeeded"). Ledger 93/93 in both modes.
 
 ### Pre-freeze records (FINAL-INT-7)
 

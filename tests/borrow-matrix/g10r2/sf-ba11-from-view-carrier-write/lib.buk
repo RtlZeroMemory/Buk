@@ -1,0 +1,7 @@
+module Lib;
+import Std.Kernel.{From};
+export view struct Low { Bytes: Span[u8]; }
+export view struct High { Bytes: Span[u8]; }
+conform High to From[Low] { func From(take value: Low): High { return High { Bytes: value.Bytes }; } }
+export func Conv[T](take v: Low): T requires T: From[Low] { return T.From(take v); }
+export func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }

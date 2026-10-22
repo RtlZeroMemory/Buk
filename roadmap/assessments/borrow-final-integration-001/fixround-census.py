@@ -218,6 +218,119 @@ def main():
     row['openGaps'] = ['repair-owner-FINAL-FIX-5']
     row['sourceRecord']['historicalDiagnosticIds'] = ['MIR062']
 
+    # FINAL-INT-11: rev-final-s1 r1 extras (BP-R265 F2/F3/F5), the BP-R263b FfiTests C2 cell and the a9 MIR062.
+    s1 = {
+        'ba11': ['tests/corpus/fail/borrow-precision/ba11-fr-' + n + '.buk'
+                 for n in ('generic-write', 'concrete-write', 'generic-scratch', 'concrete-scratch', 'generic-return',
+                           'concrete-return')],
+        'ba11sf': 'tests/borrow-matrix/g10r2/sf-ba11-from-view-carrier-write',
+        'r254': 'tests/corpus/fail/memory-safety/bp-r254-fixed-array-span-inferred-scratch.buk',
+        'i01': 'tests/corpus/fail/memory-safety/field-of-call-result-retention-escape.buk',
+        'twb': ['tests/corpus/fail/memory-safety/generic-interface-retention-open-input-nested-helper.buk',
+                'tests/corpus/fail/memory-safety/generic-interface-retention-open-input-forward-generic.buk'],
+        'a9': 'roadmap/assessments/borrow-final-integration-001/probes/a9-span-retention-generic.buk',
+    }
+    wanted = [p for p in s1['ba11'] + [s1['ba11sf'], s1['r254'], s1['i01']] + s1['twb'] + [s1['a9']]
+              if p not in cases]
+    if wanted:
+        os.makedirs('.buk/census', exist_ok=True)
+        with open('.buk/census/fixround-s1-paths.json', 'w', encoding='utf-8') as handle:
+            json.dump(wanted, handle)
+        subprocess.run(['pwsh', '-NoProfile', '-Command',
+                        f'pwsh ./tools/borrow-matrix.ps1 census -Path {wanted[0]} -CensusPaths '
+                        '.buk/census/fixround-s1-paths.json -Output .buk/census/fixround-s1-projection.json'],
+                       check=True, capture_output=True)
+        with open('.buk/census/fixround-s1-projection.json', encoding='utf-8-sig') as handle:
+            projected = {case['id']: case for case in json.load(handle)['cases']}
+        for path in wanted:
+            entry = projected[path]
+            assert not entry['header']['problems'], (path, entry['header']['problems'])
+            command = ('pwsh ./tools/buk.ps1 test -Filter "Category=Corpus&DisplayName~' + path.split('/', 2)[2][:50]
+                       + '"') if path.startswith('tests/corpus/') else (
+                'pwsh ./tools/borrow-matrix.ps1 snapshot -Path ' + path + ' -Output .buk/borrow-baseline-001/replay')
+            census['cases'].append({'id': path, 'kind': entry['kind'], 'path': path, 'variant': 'retained',
+                                    'inputSha256': entry['inputSha256'], 'sourceSha256': entry['sourceSha256'],
+                                    'header': entry['header'], 'reproductionCommand': command, 'route': 'source',
+                                    'execution': None})
+            cases[path] = census['cases'][-1]
+            report.append('case ' + path)
+
+    def twin(row_id, case_id, distinction):
+        row = rows[row_id]
+        if all(t['caseId'] != case_id for t in row['unsafeTwinRefs']):
+            row['unsafeTwinRefs'].append({'caseId': case_id, 'mechanism': row['owner'], 'distinction': distinction,
+                                          'reviewed': False})
+            report.append('twin ' + row_id + ' <- ' + case_id)
+
+    # (a) BA11 fail twins: main 6560eba58 refuses the From conformance itself (SEM356); the candidate admits the
+    # transfer and locates each misuse at the consumer (a fail-closed relaxation under BA11, T4.1).
+    ba11 = 'precision/BA11-unnamed-neighbor/g10r-generic-from-take-t-span-write'
+    for path in s1['ba11']:
+        kind = path.rsplit('-', 1)[1][:-4]
+        twin(ba11, path,
+             {'write': 'the From result keeps the transferred view\'s loan: the source write is SEM202',
+              'scratch': 'the From result stored past its scratch region is SEM202 + SEM329',
+              'return': 'the From result returned past its local source is SEM351'}[kind]
+             + (' (generic Conv[T])' if '-generic-' in path else ' (concrete High.From)'))
+    twin(ba11, s1['ba11sf'],
+         'the imported generic Conv[High] keeps the loan across packages: SEM202 at the consumer in both library modes')
+    # (b) BP-R254: the inferred-retention fixed-array twin.
+    twin('false-rejection/bp-r254-generic-member-scalar-retention-SEM356', s1['r254'],
+         'a fixed array of a scratch span stored by inference into a Change Frontier field outlives its region '
+         '(SEM202, SEM329 at the block)')
+    # (c) BP-R265: the field-of-call-result escape (soundness, never carried), red until FINAL-FIX-6.
+    row = new_row('soundness/field-of-call-result-retention-escape', 'soundness',
+                  'BORROW-FINAL-FIX-006 (BP-R265, projection chain of a stored call result)', [s1['i01']],
+                  'BP-R256 incomplete (rev-final-s1 r1 F1): a field or projection of a borrowing call result stored '
+                  'straight into a Change input (`l.AddReserved(Pk(a.AsSpan()).X)`) keeps a view of the callee '
+                  'frame\'s local past it: native 7, oracle 7 (no violation report; the read sees a clobbered frame), '
+                  'both modes, main 6560eba58 and f25c87075 alike. Pin expects SEM351 once fixed (red until then). '
+                  'Never carried. Record: ' + RECORD + '.',
+                  'BORROW-FINAL-INTEGRATION-001 fix round (BP-R265, FINAL-FIX-6)',
+                  'rev-final-s1 r1 F1 probe i01-field-of-call-result.')
+    row['partition'] = 'programme-owned'
+    row['mechanism']['verdict'] = 'REPAIR'
+    row['openGaps'] = ['accepted-unsound']
+    # The tw-b row gains the a4 (nested helper) and a7 (forwarding generic) routes (BP-R265 F2), red until FINAL-FIX-5.
+    twb = rows['soundness/generic-interface-retention-open-input-escape']
+    for path in s1['twb']:
+        if path not in twb['caseRefs']:
+            twb['caseRefs'].append(path)
+            report.append('tw-b ref ' + path)
+    row = new_row('internal-error/generic-span-retention-MIR062', 'internal-error',
+                  'BORROW-FINAL-FIX-005 (BP-R236 open-typed provenance gate)', [s1['a9']],
+                  'MIR062 "invalid inferred relation summary" (rev-final-s1 r1 F2 a9): a view-struct Src lent through '
+                  'the generic Build[T: Lend] slot backed_by(out, self) returns a scratch-backed span out of its region; '
+                  'the program is unsafe, so the expected outcome is a located rejection. Candidate and main 6560eba58 '
+                  'alike: BP-R257 (b) (a borrow/template-inference owner), fixed before the landing. Probe (never a '
+                  'corpus pin, BP-R129): ' + s1['a9'] + '. Record: ' + RECORD + '.',
+                  'BORROW-FINAL-INTEGRATION-001 fix round (FINAL-FIX-5, BP-R257 (b), BP-R265 F2)',
+                  'rev-final-s1 r1 F2 probe a9-span-retention-generic.')
+    row['partition'] = 'programme-owned'
+    row['mechanism']['verdict'] = 'REPAIR'
+    row['openGaps'] = ['repair-owner-FINAL-FIX-5']
+    row['sourceRecord']['historicalDiagnosticIds'] = ['MIR062']
+    # BP-R263b: the FfiTests cross-package generic Replace cell joins the C2 row as a test-method case.
+    ffi = 'tests/Buk.Tests/FfiTests.fs'
+    ffi_method = 'generic Replace frees one old owner in-package and is SEM358 across packages'
+    cid = 'test/' + ffi + '#' + ffi_method
+    if cid not in cases:
+        census['cases'].append({'id': cid, 'kind': 'test-method', 'path': ffi, 'variant': ffi_method,
+                                'inputSha256': sha(ffi), 'sourceSha256': sha(ffi), 'header': None,
+                                'reproductionCommand': 'pwsh ./tools/buk.ps1 test -Filter "FullyQualifiedName~'
+                                                       'FfiTests.generic Replace frees one old owner"',
+                                'route': 'native', 'execution': None})
+        cases[cid] = census['cases'][-1]
+        report.append('case ' + cid)
+    c2 = rows['false-rejection/source-free-undescribed-template-own-backing']
+    if cid not in c2['caseRefs']:
+        c2['caseRefs'].append(cid)
+        note = (' BP-R263b: the cross-package source build of an imported SwapSlot[T] (`slot.Replace(take next)`) '
+                'is SEM358 at the instantiating call (main accepts it); FfiTests pins it, and its in-package cell '
+                'still runs and frees one old owner, from source and source-free.')
+        c2['mechanism']['reason'] = c2['mechanism']['reason'] + note
+        report.append('C2 ref ' + cid)
+
     acc = census['provisionalAccounting']
     acc['sourceRows'] = len(census['rows'])
     acc['canonicalCases'] = len(census['cases'])
