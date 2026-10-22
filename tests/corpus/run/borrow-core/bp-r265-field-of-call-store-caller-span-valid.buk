@@ -1,0 +1,25 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// BP-R265 valid twin: `h.S = Pk(keep).X` with a caller span into a Change Holder parameter; Clobber runs before the read (stack witness).
+// Unsafe twin: fail/borrow-core/bp-r265-field-of-call-store-escape.
+module Main;
+func Clobber(): i32
+{
+    var junk: [i32; 64] = [7; 64];
+    var k: usize = 0;
+    while k < 64 { junk[k] = 7; k = k + 1; }
+    return junk[3];
+}
+struct Pair { X: Span[i32]; Y: i32; }
+struct Holder { S: Span[i32]; }
+func Pk(s: Span[i32]): Pair { return Pair { X: s, Y: 1 }; }
+func Fill(change h: Holder, keep: Span[i32]) { h.S = Pk(keep).X; }
+export func Main(in storage: Allocator): i32
+{
+    var b: [i32; 2] = [42, 1];
+    var h = Holder { S: b.AsSpan() };
+    var a: [i32; 2] = [42, 1]; Fill(change h, a.AsSpan());
+    let c = Clobber();
+    return h.S[0] + c - 7;
+}

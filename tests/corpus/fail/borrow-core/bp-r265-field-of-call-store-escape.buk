@@ -1,0 +1,25 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM351 @ 17:58
+// BP-R265 (rev-final-s1 r1 F1, BP-R256 incomplete) main miscompile pin (i01e): `h.S = Pk(a.AsSpan()).X` into a Change Holder parameter, a field store of a borrowing call result's field over a local array, escaped the callee's frame (main and f25c87075: native and oracle 7 after Clobber).
+// The field store takes the same stored-call-result check as the retained argument (SEM351); twin run/borrow-core/bp-r265-field-of-call-store-caller-span-valid.
+module Main;
+func Clobber(): i32
+{
+    var junk: [i32; 64] = [7; 64];
+    var k: usize = 0;
+    while k < 64 { junk[k] = 7; k = k + 1; }
+    return junk[3];
+}
+struct Pair { X: Span[i32]; Y: i32; }
+struct Holder { S: Span[i32]; }
+func Pk(s: Span[i32]): Pair { return Pair { X: s, Y: 1 }; }
+func Fill(change h: Holder) { var a: [i32; 2] = [42, 1]; h.S = Pk(a.AsSpan()).X; }
+export func Main(in storage: Allocator): i32
+{
+    var b: [i32; 2] = [42, 1];
+    var h = Holder { S: b.AsSpan() };
+    Fill(change h);
+    let c = Clobber();
+    return h.S[0] + c - 7;
+}
