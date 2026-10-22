@@ -2,7 +2,7 @@
 // deps: Std.Kernel
 // expect-error: SEM329 @ 18:47
 // BP-R262a unsafe twin: a callable input that writes a temp-backed Box through the token into the storage list's
-// element. The binder already refuses the scratch capture; derivedWriteCanCarry keeps every callable input joined.
+// element. The binder already refuses the scratch capture; a callable always holds a possible token (BP-R262c).
 module Main;
 struct Pair { A: i32; B: Box[i32]; }
 interface Applier { func Run(self, f: func(a: MutView[Pair]), a: MutView[Pair]); }
