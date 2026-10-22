@@ -953,6 +953,21 @@ PRECHECK GO on the frozen candidate `f25c87075` (tree `f7aa49e7`). Rebuilt and g
     `members/residuals.md` now records it as fixed by CLOSEOUT-TRUST BP-R183. The row is closed by the
     re-triage executor.
 
+- **MERGE 68** FINAL-FIX-4 `8bd07d7c3` at `cc40bd8dd`. It holds two commits:
+  - `03a5ca0d4`: the guarded or-pattern in `MirSummaryScheduler` becomes an inner `if`, with the same
+    semantics. This fixes CompilerCli "compiler assemblies embed no checkout path".
+  - `ace009db4`: `tests/Buk.Tests/BorrowMatrixArtifact.fs:279` matches `UserDiagnostics` directly again,
+    undoing DIAG's `Helpers.Diagnosed` rewrite from `7bbaea4bc`. The file stays self-contained for
+    `borrow-matrix.ps1`'s `#load`.
+
+  `ace009db4` fixes the BorrowMatrixArtifactEngine "stage package" failure, the 91 parity-sample divergences, the
+  genuine-fixture divergence, and the published-artifact unlocated SEM202 of `sf-collect-view-items-write`. That
+  row closes at the re-triage. Of the 22 files `7bbaea4bc` touched, no other is `#load`-ed standalone. After a
+  rebuild and grants, ArtifactEngine, SnapshotEngine, ParityControl, ParitySample and CompilerCli pass in both
+  modes: 140/140 (Production `.buk/test-results/53c9a1bdcc53487484cc5160465d65cd/`, shadow-assert
+  `229efc3d3512403eb08f631980b991d9/`). The parity sample (188 planned) now passes. The census rows of the fix round
+  are in `fixround-census.py` (`12b70e846`).
+
 ### Pre-freeze records (FINAL-INT-7)
 
 - **Decision-log rows** (`841f72132`): TEMPLATE-DEFER1, TEMPLATE-DROP1, TEMPLATE-PATTERN1, DERIVED-WRITE1, RR29-TEMPLATE1,
