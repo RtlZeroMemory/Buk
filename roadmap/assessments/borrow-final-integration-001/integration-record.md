@@ -1177,6 +1177,22 @@ PRECHECK GO on the frozen candidate `f25c87075` (tree `f7aa49e7`). Rebuilt and g
   NativeIoCopy, AwaitFact, BorrowRelationNative, `Category=BorrowCore`, the ledger (93), and the corpus `generics/`,
   `relations/` and `bp-r268b` cases. The bp-r268b pairs are ok 4/4 in both library modes and both verification modes
   (oracle builds).
+- **MERGE 76** FINAL-FIX-5 `0a26e5c67` (tree `bc77df60`; branch `slice/borrow-final-fix-005`, which contains
+  `b34b6dc23` and FINAL-FIX-9) at `aa1ba81d5` (tree `a9be8855`), the last code merge. BP-R236h/i/j: part 1's gate is on
+  when any parameter's type holds an open type; the BP-R236i instance filter keeps a dependency on a path that cannot
+  hold a borrow as backing instead of dropping it; `MirFacts.holdsOpenTemplateType` uses one global explored set (a
+  hang fix). The member's evidence: corpus 5844/5844 and focused 523/523 in both modes, Std contract diff 0 moves.
+  `census.json` conflicted; FINAL-INT's side was taken and `bp-r236h-census.py --apply` rerun (rows
+  `soundness/generic-interface-retention-open-input-escape`, `internal-error/generic-opaque-views-retention-MIR062`,
+  the three BP-R236j residual and false-rejection rows); the BP-R77 re-pin reports no change. Taking FINAL-INT's side
+  keeps `false-rejection/never-returning-mixed-change-look-ceiling-SEM351`'s open gap as
+  `fixed-by-FINAL-FIX-3-pending-re-triage` (the branch carried FINAL-FIX-7's label); the re-triage settles it. After a
+  rebuild (fresh cache) and grants, the focused set passes 3043/3043 in both modes (Production
+  `.buk/test-results/62a83c1bf4254817a0cb4e8daf96a3cd/`, shadow-assert `0cdfc9090da44cdca65d4c13320c89c4/`): the ledger
+  (93), the parity sample, and the corpus `borrow-closeout/`, `relations/`, `memory-safety/` (all 9
+  `generic-interface-retention-*` cases, so the 3 tw-b pins are green), `generics/`, `interpolation/` and
+  `recursive-storage/` cases. `run/interpolation/all-scalar-displays` compiles and runs in 7.0 s and 9.9 s. The parity
+  sample's store holds 151 pairs; with the 48 seeded draws that is 199 of the ceiling of 200 (unchanged).
 
 ### Pre-freeze records (FINAL-INT-7)
 
