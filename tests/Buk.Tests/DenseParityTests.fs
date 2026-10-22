@@ -472,6 +472,17 @@ type DenseParityTests() =
                 with :? FileNotFoundException ->
                     ParityRender.missing "t3-7" path
 
+        // BUK_PARITY_RECAPTURE (BP-R260) records every row before the first mismatch stops the loop.
+        if ParityRender.recapturing () then
+            for path in corpus do
+                ParityRender.recapture "t3-7" path (DenseParity.caseHash path)
+
+            for key in relations do
+                ParityRender.recapture
+                    "t3-7"
+                    key
+                    (DenseParity.historicalRelationHash (int (key.Substring DenseParity.relationPrefix.Length)))
+
         for path in corpus do
             let hash = DenseParity.caseHash path
             Assert.True((golden[path] = hash), $"{path}: {hash} differs from golden {golden[path]}")

@@ -108,6 +108,7 @@
     <Compile Include="WorkerBudgetTests.fs" />
     <Compile Include="WorkerConfigurationTests.fs" />
     <Compile Include="WorkerEmissionTests.fs" />
+    <Compile Include="ParityRender.fs" />
     <Compile Include="StructuralFingerprintTests.fs" />
     <Compile Include="MaterializationParityTests.fs" />
     <Compile Include="CheckedArithmeticNativeTests.fs" />
@@ -165,7 +166,6 @@
     <Compile Include="NativeOutputParityTests.fs" />
     <Compile Include="NativeSymbolTests.fs" />
     <Compile Include="InterfaceRequestTests.fs" />
-    <Compile Include="ParityRender.fs" />
     <Compile Include="ImportFactsTests.fs" />
     <Compile Include="WireClosureParityTests.fs" />
     <Compile Include="ToolchainFileLeaseTests.fs" />

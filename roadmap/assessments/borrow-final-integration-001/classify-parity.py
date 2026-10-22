@@ -610,7 +610,9 @@ def summarize(name, rows):
     for tags in moved.values():
         cls = {ATTR.get(t, ('?', ''))[0] for t in tags if t != 'see-dense'}
         classes['B' if 'B' in cls else ('?' if '?' in cls else 'A')] += 1
-    return {'rows': len(rows), 'moved': len(moved), 'rowClass': dict(classes), 'tags': dict(counts),
+    row_class = {k: ('B' if 'B' in c else ('?' if '?' in c else 'A'))
+                 for k, c in ((k, {ATTR.get(t, ('?', ''))[0] for t in tags if t != 'see-dense'}) for k, tags in moved.items())}
+    return {'rows': len(rows), 'moved': len(moved), 'movedRows': row_class, 'rowClass': dict(classes), 'tags': dict(counts),
             'semantic': {k: t for k, t in moved.items() if any(ATTR.get(x, ('?',))[0] != 'A' and x != 'see-dense'
                                                                 for x in t)}}
 

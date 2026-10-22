@@ -137,6 +137,9 @@ type MaterializationParityTests() =
     member _.``generic and instantiated fingerprints equal their pre-T1.5 goldens``() =
         let actual = actual ()
 
+        for key, hash in actual do
+            ParityRender.recapture "t1-5" key hash
+
         // BUK_PERF_PARITY_CAPTURE=1 rewrites the goldens; run it only at the parent of a
         // decided change, never to make this test pass.
         if Environment.GetEnvironmentVariable "BUK_PERF_PARITY_CAPTURE" = "1" then

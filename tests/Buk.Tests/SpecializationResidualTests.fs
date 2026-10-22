@@ -179,6 +179,7 @@ type SpecializationResidualTests() =
         (path: string)
         =
         let observation = SpecializationResidual.observe path
+        ParityRender.recapture "t1-6" path observation.Fingerprint
         Assert.Equal(SpecializationResidual.golden () |> Map.find path, observation.Fingerprint)
         Assert.Equal(observation.Full, observation.Residual)
 

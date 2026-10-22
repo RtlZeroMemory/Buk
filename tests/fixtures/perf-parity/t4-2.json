@@ -1,7 +1,7 @@
 {
   "dogfood/Rift": "7b8a3577941a29241e3b6aed77c76eb772721b522b8e17f5c103a5dc35461073",
   "dogfood/bsum": "6772f0fdf1db2ac767a784316f08719c24cce3d7d5ce83808404aa5328b3f830",
-  "lib/Std.Kernel": "c6111b6242c72877fec610a78a332883ae0bb47d447d8676fb2900deab605522",
+  "lib/Std.Kernel": "af2c2fd61f22fb58dc279859fcfd688aaa541c30b6371516bca08f0603987568",
   "lib/Std.Memory": "18208f04003e8b19c61e8989f1df1f8b154e97373147076880be0da1056ce105",
   "lib/Std.Platform": "e48c91a8e12bbc862eac036ca518dbecb25fffea9a7311aa63215e6d6dd3d10d",
   "lib/Std.Sys.Arguments": "b8febffa1fc2abdde6b0bcb2f1972e1cff72bed0a0755c34101a488acfd90a29",
@@ -90,5 +90,7 @@
   "tests/corpus/run/modules-target-files": "f650e2f62e53b796cadd18b0170efe4936407263a8fb3649abe9c89b6a381d68",
   "tests/corpus/run/modules-target-selected-dependency-type": "208c8991934b8893830ff8e291b6f9c5849c5f8612e05140854b43daa12c1462",
   "tests/corpus/run/modules-text-constant-internal": "24dbecc0714397ead8e9b01298c5687bccac0fdb3c30be4c39fbc61a3c7ad638",
-  "tests/corpus/run/modules-three": "5dc1d3f731e3e1ab0b42262c8ddbb1f775ba93825a758c9eb88e2a019e348bf8"
+  "tests/corpus/run/modules-three": "5dc1d3f731e3e1ab0b42262c8ddbb1f775ba93825a758c9eb88e2a019e348bf8",
+  "tests/corpus/run/borrow-witness/sem356-multi-member-permit-access": "135e378eb861080babf550a8b302315c4bf0f614a9b39360b915adb5c9558c0c",
+  "tests/corpus/run/modules-joins-opaque-mixed": "86cc32af4b669d1ae675bb79d98fa20d448d4fa2867c43ded25429e8093d7ad8"
 }

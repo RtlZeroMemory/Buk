@@ -2,7 +2,8 @@
 // The parity render hook of the BP-R150 re-capture (ruling BP-R258): a test-only writer that the
 // text-hashing parity goldens (DenseParity t3-7, PathologyParity t4-11d, MirRenumbering t4-5, the
 // ImportFacts T2.1 selection and the WireClosure T3.13 closure rows, BP-R259f) call with the exact
-// string they hash.
+// string they hash. BUK_PARITY_RECAPTURE=<directory> (BP-R260) records the value each complete-hash
+// parity assertion computes (`recapture`), for the one re-capture's apply script.
 // What it does:
 // When BUK_PARITY_RENDER names a directory, `write` stores one JSON file per golden row under
 // `<directory>/<group>/` holding the row key, the hash the test computes and the hashed text
@@ -66,3 +67,27 @@ module internal ParityRender =
 
     /// Records that golden row `key` of `group` names a corpus file that no longer exists.
     let missing group key = store group key "missing" ""
+
+    let private recaptureDirectory () =
+        match Environment.GetEnvironmentVariable "BUK_PARITY_RECAPTURE" with
+        | null
+        | "" -> None
+        | value -> Some value
+
+    /// True when BUK_PARITY_RECAPTURE is set (the BP-R150 re-capture, ruling BP-R260).
+    let recapturing () = (recaptureDirectory ()).IsSome
+
+    /// Under BUK_PARITY_RECAPTURE, records the value golden `golden` row `key` computes, from the
+    /// same function its assertion compares; the apply script rewrites the fixture from these rows.
+    let recapture (golden: string) (key: string) (value: string) =
+        match recaptureDirectory () with
+        | None -> ()
+        | Some root ->
+            let folder = Path.Combine(root, golden)
+            Directory.CreateDirectory folder |> ignore
+
+            File.WriteAllText(
+                Path.Combine(folder, fileName key),
+                JsonSerializer.Serialize(dict [ "key", key; "hash", value ]),
+                UTF8Encoding(false)
+            )

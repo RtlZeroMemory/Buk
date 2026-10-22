@@ -278,6 +278,9 @@ type SealedShapeParityTests() =
         let parent = PrimitiveParity.golden "t3-fp1"
 
         let actual = SealedShape.rows MaterializationParityTests.Sources |> Map.ofList
+
+        for KeyValue(row, hash) in actual do
+            ParityRender.recapture "t3-fp1" row hash
         Assert.Equal<Set<string>>(parent.Keys |> Set.ofSeq, actual.Keys |> Set.ofSeq)
 
         let differences =
@@ -308,13 +311,20 @@ type SealedShapeParityTests() =
         // PERF-IDENTITY-001 FP1 (R90, #decided-delta): function-local locals (T4.5) and the MIR
         // stable keys (T4.6); PERF-PARALLEL-001 (S5-R23/R46/R118): the StableFunctionKeys and
         // SourceCoordinates metadata fields. The `sealed-phase/*` rows of
-        // MirRenumberingParityTests show the decided forms equal the parent's.
-        Assert.Equal<string list>(
-            [ "8f6d0d4b66442a3839421214aeecef544cd325816e0a7aeeb4ee89385c09deae"
-              "06d680dbe8185da139a0994ed845e668857a98557d56cefffbd7c5ccc53ccede"
-              "6dfec15dcd5c41b4d7ce534e75212b8465188a0a35dc96debf17a680a5d03721"
-              "1bba53e6b0560630a329c375aa5b70b5061be2bf6ad3537790b5791fc1173793"
-              "811e8db13b695eb86efa2b22938c7f12c67baa5c5e09ba3ebf4dbd5b2ef709c7" ],
+        // MirRenumberingParityTests show the decided forms equal the parent's. BORROW-FINAL-INTEGRATION-001
+        // BP-R150: re-captured once; classified in roadmap/assessments/borrow-final-integration-001/bp-r150/.
+        let fingerprints =
             [ box generic; box instantiated; box specialized; box primitive; box ready ]
             |> List.map SealedShape.fingerprint
+
+        fingerprints
+        |> List.iteri (fun index hash -> ParityRender.recapture "sealed-phase-shape" (string index) hash)
+
+        Assert.Equal<string list>(
+            [ "7eb42a4b5efcdfc11a48ac85617b91ac857f8fda2ccd17f4d08829a88a3c41f6"
+              "3e6664bfcf2ab28b1a1ad3f6320367f1491ce01d4b8759bf548bb8d690ece97e"
+              "68adb141dfd133df62e0491e09c9f199f2b2615f5c4c8df957224fe2bbcda9dc"
+              "2db9dc3c033b74aa82d61ad682238bb8d4c745b6525b5d83d82f0529833d9410"
+              "c3f9085d8531997b002dd2049003fb36f276fef20494738fd8bc0baf60aac2f4" ],
+            fingerprints
         )

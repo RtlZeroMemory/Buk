@@ -299,6 +299,8 @@ type PathologyParityTests() =
                       else
                           PathologyParity.caseHash entry.Key
 
+                  ParityRender.recapture "t4-11d" entry.Key hash
+
                   if hash <> entry.Value then
                       $"{entry.Key}: {hash} differs from golden {entry.Value}" ]
 

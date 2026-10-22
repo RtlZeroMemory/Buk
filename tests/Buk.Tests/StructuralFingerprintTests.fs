@@ -362,6 +362,7 @@ type StructuralFingerprintTests() =
             readers |> List.map (fun read -> read () |> ContentHash.value)
 
         let actual = hashes readers
+        actual |> List.iteri (fun index hash -> ParityRender.recapture "sealed-phase-root" (string index) hash)
         Assert.Equal<string list>(actual, hashes readers)
         Assert.Equal<string list>(actual, hashes (fresh ()))
         Assert.Equal(5, actual |> Set.ofList |> Set.count)
@@ -385,11 +386,13 @@ type StructuralFingerprintTests() =
             // PERF-PARALLEL-001 (S5-R23/R46/R118, #decided-delta): every sealed root gains exactly
             // one UncheckedMir.StableFunctionKeys and one (empty) UncheckedMir.SourceCoordinates
             // field; the golden transition's rank-text classification attributes these five rows.
-            [ "cc53dc1dca14fd9789cf3e60787b1cac835d6f5075225792592f13adf36f0abb"
-              "22cc2ee7e61f8c3f5b035c52b4a6478e7e78f17d82996467d1a2630d8329a448"
-              "285598f41d6285eb41f47c9f0ca4d204c350d9a0ed29866fd995f28a555b78db"
-              "9da0760fd9c1b7fdecfa56307d075830e816b7809d5b9b823e98049700a0eacc"
-              "304135579299855953ebf26351edf4136f3a582f6906ed021cd4279a09fe5a48" ]
+            // BORROW-FINAL-INTEGRATION-001 BP-R150 (#decided-delta): the one re-capture; the sealed-phase
+            // rows are classified in roadmap/assessments/borrow-final-integration-001/bp-r150/.
+            [ "7a526b61b6a848f824cf5afa63be3db52a0d7e77c7e88058f20c5162257ac4a5"
+              "e1798b3050852d33bea0b0dcd122db03b9c493e7c636670a979de1ddb19e865f"
+              "f7553d38d9e15b71dc27101d9f8ccbf9db7d2778f719821ae686c287d8b3432e"
+              "d6d223c99cd47b3c519969e126dae66d3004fe30dd2ff8dcb87b07b032a76e4a"
+              "5ef306b99f2664438bc8abd6034c344b8c68fd591b0cdce9f8afb9b73177d4a0" ]
 
         if actual <> expected then
             let captured = String.concat "|" actual

@@ -390,6 +390,10 @@ module internal MirRenumberingParity =
 
         for row, form in actual do
             ParityRender.write "t4-5" row form.Decided form.Rendered
+            ParityRender.recapture "t4-5" row form.Decided
+
+            if List.contains row c5Rows then
+                ParityRender.recapture "t4-5" ("c5/" + row) form.PositionFree
 
         // The t3-7 rows hash the build's SemanticGeneric rejections, explain borrow's one producer
         // (EXPLAIN-BORROW-QUERY-001, ruling BP-R128); they alone are re-captured, by

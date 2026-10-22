@@ -1,0 +1,20 @@
+t1-4: rows 50, rewritten 50 (added 0), classifier moved 50, by class {'A': 49, 'B': 1}
+t3-2: rows 122, rewritten 122 (added 0), classifier moved 122, by class {'A': 119, 'B': 3}
+t3-3: rows 168, rewritten 168 (added 0), classifier moved 168, by class {'A': 168}
+t1-6: rows 50, rewritten 50 (added 0), classifier moved 50, by class {'A': 47, 'B': 3}
+t1-5: rows 20, rewritten 20 (added 0), classifier moved 20, by class {'A': 20}
+t3-fp1: rows 410, rewritten 410 (added 0), classifier moved 410, by class {'A': 403, 'B': 7}
+t4-5: rows 516, rewritten 505 (added 0), classifier moved 505, by class {'A': 408, 'B': 97} [c5 row kept, c5/ position-free row rewritten]
+t3-7: rows 200, rewritten 90 (added 0), classifier moved 90, by class {'B': 90}
+t4-11d: rows 126, rewritten 115 (added 0), classifier moved 115, by class {'B': 115}
+t1-11: rows 460, rewritten 241 (added 0), classifier moved 241, by class {'A': 214, 'B': 27}
+t4-6: rows 44, rewritten 32 (added 0), classifier moved 32, by class {'A': 32} [t4-6 decided LLVM: subset of the T1.11 llvm moves]
+t1-7: rows 69, rewritten 44 (added 0), classifier moved 44, by class {'A': 41, 'B': 3}
+  t2-1: 1 moved rows already re-captured on the branch: ['corpus/fail/memory-safety/g11b/stored-slice-match-change.buk/diagnostics']
+t2-1: rows 560, rewritten 299 (added 0), classifier moved 300, by class {'A': 261, 'B': 38}
+  t3-13: 3 moved rows already re-captured on the branch: ['corpus/fail/borrow-fix-g6a/shared-get-use-owner-escapes.buk/diagnostics', 'corpus/fail/memory-safety/g1a-scope-child-body-view-body-write-no-later-use.buk/diagnostics', 'corpus/fail/std-kernel/memory-root-does-not-reexport-text.buk/closure']
+t3-13: rows 211, rewritten 90 (added 0), classifier moved 93, by class {'A': 72, 'B': 18}
+t4-2: rows 92, rewritten 3 (added 2), classifier moved 3, by class {'A': 2, 'B': 1}
+sealed-phase-shape (tests/Buk.Tests/ApplicationLocalsTests.fs): rewritten 5 of 5, classifier moved 5 sealed-phase rows
+sealed-phase-root (tests/Buk.Tests/StructuralFingerprintTests.fs): rewritten 5 of 5, classifier moved 5 sealed-phase rows
+APPLIED 17 files
