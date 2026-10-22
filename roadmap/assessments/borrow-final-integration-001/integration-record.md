@@ -1041,6 +1041,18 @@ PRECHECK GO on the frozen candidate `f25c87075` (tree `f7aa49e7`). Rebuilt and g
   SEM356 on the conformance (fail-closed) where it was SEM351. The three cells are re-pinned to SEM356 naming
   `'Write'`, from source and source-free; NativeIoCopy S03 passes 20/20 in both modes (Production
   `.buk/test-results/4b1508065ea0475f9f4bbb1603bc8969/`, shadow-assert `6f807ac4c2ba470483996224f0dc449a/`).
+- **MERGE 71** FINAL-FIX-6 `98b2b9a58` (tree `854e3d6d`; it contains `0b7024015`) at `f1f8b3c8a` (tree `d0b4eef8`).
+  BP-R265: `storesBorrowedResult` reads a stored projection of a call result through `MirFacts.projectionChain` (shared
+  with `lentArgumentStorage`) back to its call and keeps the result's lending sources at the paths the selection
+  overlaps. BP-R265a: a Take or Look pass of a scalar projection is exact (`l.AddReserved(Pk(a.AsSpan()).Y)` into a
+  `List[i32]` runs 42). FINAL-FIX-6 extends the row `soundness/field-of-call-result-retention-escape` with its pins,
+  twins and the source-free pair `tests/borrow-matrix/bp-r265/` (`bp-r265-census.py`), and turns the i01 pin green.
+  The census conflict merged by identity with no real conflict (`census-merge.py --apply`); the BP-R77 re-pin against
+  `6560eba58` reports no change. Record: [final-fix-006.md](final-fix-006.md). After a rebuild and grants, the
+  ledger and the corpus `borrow-*`, `memory-safety` and `forwarded-lending` cases pass 4011/4014 in both modes
+  (Production `.buk/test-results/3748ff910df444cd8ef9234b55539275/`, shadow-assert
+  `b6ac24ba8fed4952aa44851df24d84d9/`). The three reds are the red tw-b pins owned by FINAL-FIX-5. The bp-r265
+  matrix pair is ok 2/2 in both library modes and both verification modes (oracle builds).
 
 ### Pre-freeze records (FINAL-INT-7)
 
