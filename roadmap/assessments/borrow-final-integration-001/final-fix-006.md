@@ -54,4 +54,22 @@ the BP-R265 fix. So was its caller-span form, `Pk(keep).Y`. The `let` and `+ 0` 
 
 The rejection came from `exactMaterialization`. `scalarProjectionOf` did not read through the
 argument's passing form, so a Take pass of a scalar projection of the result never counted as an
-exact consumption. Its repair and evidence are recorded below once they have run.
+exact consumption.
+
+**Repair.** `scalarProjectionOf` reads a Take or Look pass of a value as the passed value. A
+Change pass is unchanged. The callee receives a scalar copy, which keeps no borrow.
+
+**Pins.**
+- `run/borrow-core/bp-r265a-plain-field-of-call-arg-valid`: 42.
+- `run/borrow-core/bp-r265a-plain-field-of-call-caller-span-valid`: 42.
+
+These pins are in the row's case list.
+
+## Evidence (final tree, after the merge of FINAL-INT `0b7024015`)
+
+- **Probes.** 31 probes, one at a time, in Production and shadow-assert, with identical results.
+  - y1 and its caller-span form run 42 natively and in the oracle build.
+  - i01, i01d, i01e, i01g and the `.Z` twin are SEM351.
+  - Every other probe gives the same result as on the `f25c87075` base.
+- **rev-places-s3 x/y/z set.** All 50 probes give the same results as on `f25c87075`.
+- **Source-free pair.** Both library modes give `ok`: SEM351 at the producer, and 42.
