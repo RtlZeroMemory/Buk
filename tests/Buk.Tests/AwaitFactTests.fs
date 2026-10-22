@@ -262,7 +262,7 @@ module internal AwaitFacts =
     /// positions that read an invoke's success value, keyed by the invoke's block.
     let loanText (kind: LoanKind, place: Place) = sprintf "%A %A" kind place
 
-    /// R70: a loan covers another of the same kind on the same place or a place inside it
+    /// R70, BP-R266: a loan covers another of the same kind on the same place or a place inside it
     /// (the slot contract's whole-receiver loan covers the method's loan of one field).
     let covers (kind: LoanKind, place: Place) (kind': LoanKind, place': Place) =
         kind = kind'
@@ -652,7 +652,7 @@ type AwaitFactTests() =
     // borrow-matrix case that awaits. At an awaited interface invoke that instantiation
     // devirtualized, every Primitive loan is covered by a SemanticGeneric loan of the same kind
     // on the same place or a place that contains it: CONFREF1 makes the slot's contract cover
-    // the method's (R70), and a slot loan of the whole receiver covers the method's loan of one
+    // the method's (R70, BP-R266), and a slot loan of the whole receiver covers the method's loan of one
     // of its fields.
     [<Theory; MemberData(nameof AwaitFactTests.AwaitLoanCases)>]
     member _.``SemanticGeneric loans of every await equal Primitive's after the strip``(case: string) =
