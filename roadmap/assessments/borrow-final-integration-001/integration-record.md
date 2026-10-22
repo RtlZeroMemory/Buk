@@ -1096,6 +1096,37 @@ PRECHECK GO on the frozen candidate `f25c87075` (tree `f7aa49e7`). Rebuilt and g
     natively and in an oracle build. Probes are in `probes/mir056-*`.
   The BP-R77 re-pin (`integration-census-repin.py 6560eba58 --apply`) re-pins `BorrowRelationTests.fs`, which
   FINAL-FIX changed; every census method body in it is identical. Ledger 93/93 in both modes.
+- **s4 F7: the type-containment exclusion on parameter roots (merge 60, `BorrowRecovery.fs` `reaches`).** Since the
+  single `derivedWriteSites` scan, BP-R238c's exclusion (`tokenMayWriteLocal`, only in `reaches`' unresolved branch)
+  also feeds BP-R252's guard (`parameterElementsWritten`).
+  - **Argument (rev-final-s4).** `mayOwnType` is true for every view, span and MutView type and for every
+    non-aggregate target. So only a token over a concrete aggregate that the parameter's type cannot contain is
+    excluded, and `rawOrigin` keeps every reinterpreting, foreign, callable, interface or unresolved-call provenance
+    conservative. BP-R262c (MERGE 72) leaves `reaches` and `tokenMayWriteLocal` unchanged; it only replaces the holder
+    walk with `MirFacts.writeTokenHolderTypes`.
+  - **Probes** (`.buk/probe-f7/`, candidate after MERGE 72, both modes):
+    - Unrelated-type token writes whose storage resolves (direct `cs.AsMutableSpan().GetMutChecked(0)`, one write;
+      a tuple-held list) are accepted, 42 natively and in an oracle build. This is BP-R252 resolution, not the
+      exclusion: the token's storage resolves to another storage-owning input.
+    - Every route that reaches the unresolved branch is SEM351 (fail-closed) for an unrelated element type too,
+      because `rawOrigin` fires. The routes tried: a token through a call result (`Pick(change w)`, a function or a
+      generic), a Change pass of the token's local, a second path store through the same token local, a token held in
+      a view struct. No source program was found in which the exclusion admits a write, so the exclusion appears
+      unreachable from source today. It can only accept less than the other branch.
+  - **Pins.** Accepted: `run/borrow-core/f7-param-root-unrelated-token-write-valid` (an unrelated Counter token, one
+    write; 42 natively and in an oracle build; main SEM351). Rejected, with the same token shape over the same element
+    type: the existing `fail/memory-safety/carried-loan-look-list-element-stored-set-before-getchecked` (SEM351).
+- **MERGE 73** FINAL-FIX-8 `7cff3ff3c` (tree `0c12f519`; branch `slice/borrow-final-fix-006`, which contains
+  `378fe3969`) at `333abae4a` (tree `43fa1808`). It holds the rev-fix-36 r1 F4 pins (11 fail SEM351 and the e27 run
+  pins) and F5: `BorrowForwarding.scalarProjectionOf` requires only the leaf after a Take or Look pass to fail
+  `canCarryBorrow`, and nested field and case-payload reads only have to reach the call. The census row
+  `soundness/field-of-call-result-retention-escape` gains 16 cases, and the FactProducerGateAllowlist key becomes
+  "scalarProjectionOf/reaches". The census conflict merged by identity with no real conflict; the BP-R77 re-pin
+  reports no change. After a rebuild and grants, the ledger and the corpus `borrow-*`, `memory-safety` and
+  `forwarded-lending` cases (with the F7 pin above) pass 4039/4042 in both modes (Production
+  `.buk/test-results/7f901d86bf624427911a3392bf344810/`, shadow-assert `8aa0930d6bd442fabefdad89e968fb7e/`). The
+  three reds are FINAL-FIX-5's red tw-b pins. The bp-r265 matrix pair is ok 2/2 in both library modes and both
+  verification modes.
 
 ### Pre-freeze records (FINAL-INT-7)
 
