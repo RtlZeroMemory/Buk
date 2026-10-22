@@ -33861,6 +33861,172 @@
       "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~FfiTests.generic Replace frees one old owner\"",
       "route": "native",
       "execution": null
+    },
+    {
+      "id": "tests/corpus/run/relations/never-returns-mixed-retention-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/relations/never-returns-mixed-retention-valid.buk",
+      "variant": "retained",
+      "inputSha256": "44ec9993f2d547fc8f4405beaef4dd2264186d895d06cffdcf908bf34afb4dd8",
+      "sourceSha256": "9a717021b4dc08a8bd3bb7fc473a54ac8842f5329d0a4ba5f713b4542c99bef6",
+      "header": {
+        "stage": null,
+        "deps": [],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~run/relations/never-returns-mixed-retention-valid.\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/relations/never-returns-mixed-retention-failure-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/relations/never-returns-mixed-retention-failure-valid.buk",
+      "variant": "retained",
+      "inputSha256": "f39b4ab17b1919a86ce48949f1bdfdcb2d5219f5f7df83f322af46745dad7f80",
+      "sourceSha256": "b13e57688ec27db597a8d4c7e10a853ebdb0873929109ac7f78d75aeb49c94de",
+      "header": {
+        "stage": null,
+        "deps": [],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~run/relations/never-returns-mixed-retention-failur\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/relations/never-returns-mixed-retention-method-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/relations/never-returns-mixed-retention-method-valid.buk",
+      "variant": "retained",
+      "inputSha256": "19f036c1d083a9cef112e3e6a47172d2709a70eb3b68dcfde782c8f4bacdf74b",
+      "sourceSha256": "5099412f87b4d70c6860e34ef8f86f66b791bec956a65b294e3969cdf39d6747",
+      "header": {
+        "stage": null,
+        "deps": [],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~run/relations/never-returns-mixed-retention-method\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/relations/never-returns-mixed-retention-kept-write.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/relations/never-returns-mixed-retention-kept-write.buk",
+      "variant": "retained",
+      "inputSha256": "cf653cd19a18e30b9ccf19377fb8634ecb968194ac39e5a86ace5a1edece77f6",
+      "sourceSha256": "3a11aad7df14bf023a861b4a790ce242224031f19aef0c23e4d6795532701121",
+      "header": {
+        "stage": null,
+        "deps": [],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~fail/relations/never-returns-mixed-retention-kept-\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/relations/never-returns-mixed-retention-callee-local.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/relations/never-returns-mixed-retention-callee-local.buk",
+      "variant": "retained",
+      "inputSha256": "93b33c188edb8277a6d2d8a105645021fd23c639bdfecc7047ed9e2e114bfc18",
+      "sourceSha256": "7e0072b4f8fe25f6341ad5747138dd05eabf40276e642404c1ab4e8207687f44",
+      "header": {
+        "stage": null,
+        "deps": [],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~fail/relations/never-returns-mixed-retention-calle\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/relations/never-returns-mixed-local-store.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/relations/never-returns-mixed-local-store.buk",
+      "variant": "retained",
+      "inputSha256": "03749ea22d1e7cc1fb8f9551fb7d678dec7e8bd4318a49b8341bc27e4cca9f25",
+      "sourceSha256": "920b946d85773f6d979c5d84a1b548ff217e213511d97e68c2cdd9070b4f092c",
+      "header": {
+        "stage": null,
+        "deps": [],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~fail/relations/never-returns-mixed-local-store.buk\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/relations/never-returns-mixed-change-origin-store.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/relations/never-returns-mixed-change-origin-store.buk",
+      "variant": "retained",
+      "inputSha256": "e47de9b3f1be31f4ae3d2dd503c33cc7bc230022f7b840c551e8a92d1d6ee2e3",
+      "sourceSha256": "edf77feaed0f21c7b7af7659afc6708f477c09419d9b87da5cef5023b01abd23",
+      "header": {
+        "stage": null,
+        "deps": [],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~fail/relations/never-returns-mixed-change-origin-s\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "test/tests/Buk.Tests/SemanticExplanationTests.fs#returned borrow does not authorize a separate parameter store/shape=failure,retain=False",
+      "kind": "test-method",
+      "path": "tests/Buk.Tests/SemanticExplanationTests.fs",
+      "variant": "returned borrow does not authorize a separate parameter store (shape: \"failure\", retain: False)",
+      "inputSha256": "260e5e85c53eaab68c8f750a5b8b9d6fe4b9c5df38afb40d8a3eaf38e1d9cf38",
+      "sourceSha256": "260e5e85c53eaab68c8f750a5b8b9d6fe4b9c5df38afb40d8a3eaf38e1d9cf38",
+      "header": null,
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~SemanticExplanationTests.returned borrow does not authorize\"",
+      "route": "native",
+      "execution": null
     }
   ],
   "rows": [
@@ -78354,6 +78520,134 @@
         "reviewEvidence": null
       },
       "historicalObservations": []
+    },
+    {
+      "id": "false-rejection/never-returning-mixed-change-look-ceiling-SEM351",
+      "sourceKey": "false-rejection/never-returning-mixed-change-look-ceiling-SEM351",
+      "sourceRecord": {
+        "sourceKey": "false-rejection/never-returning-mixed-change-look-ceiling-SEM351",
+        "sourcePath": "roadmap/assessments/borrow-final-integration-001/integration-record.md",
+        "historicalDescription": "Final pre-check red SemanticExplanationTests failure cell (FINAL-FIX-3).",
+        "historicalTree": null,
+        "historicalDiagnosticIds": []
+      },
+      "censusKind": "false-rejection",
+      "rowKind": "production",
+      "caseRefs": [
+        "test/tests/Buk.Tests/SemanticExplanationTests.fs#returned borrow does not authorize a separate parameter store/shape=failure,retain=False",
+        "tests/corpus/run/relations/never-returns-mixed-retention-valid.buk",
+        "tests/corpus/run/relations/never-returns-mixed-retention-failure-valid.buk",
+        "tests/corpus/run/relations/never-returns-mixed-retention-method-valid.buk"
+      ],
+      "historicalPins": [],
+      "contractArgument": null,
+      "unsafeTwinRefs": [
+        {
+          "caseId": "tests/corpus/fail/relations/never-returns-mixed-retention-kept-write.buk",
+          "mechanism": "BORROW-FINAL-FIX-003 (BP-R264, MirSummaryScheduler no-return ceiling)",
+          "distinction": "the published retention keeps the array of the argument borrowed in the holder: a write while the holder is live is SEM202 at the caller",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/relations/never-returns-mixed-retention-callee-local.buk",
+          "mechanism": "BORROW-FINAL-FIX-003 (BP-R264, MirSummaryScheduler no-return ceiling)",
+          "distinction": "a caller hands the retaining body a view of its own local: SEM351, the Change input outlives it",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/relations/never-returns-mixed-local-store.buk",
+          "mechanism": "BORROW-FINAL-FIX-003 (BP-R264, MirSummaryScheduler no-return ceiling)",
+          "distinction": "the body stores a view of its own frame local into the Change input: SEM351",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/relations/never-returns-mixed-change-origin-store.buk",
+          "mechanism": "BORROW-FINAL-FIX-003 (BP-R264, MirSummaryScheduler no-return ceiling)",
+          "distinction": "the stored view comes from another Change input, which no retention admits: SEM351",
+          "reviewed": false
+        }
+      ],
+      "partition": "programme-owned",
+      "owner": "BORROW-FINAL-FIX-003 (BP-R264, MirSummaryScheduler no-return ceiling)",
+      "mechanism": {
+        "verdict": "REPAIR",
+        "reason": "BP-R264 (final pre-check, SemanticExplanation failure cell): a never-returning fallible body with a mixed Change+Look signature that stores a Look parameter under a published backed_by was SEM351 at its fail exit, because the no-return ceiling (BP-R220a) is built by bodyBound, which refuses the mixed pair. FINAL-FIX-3 8db3f96da publishes the plain conservative reading for a never-returning body and keeps its retention and failure facts (Std contract diff 0 over 1176 subjects). Unsafe twins stay rejected. Record: roadmap/assessments/borrow-final-integration-001/integration-record.md.",
+        "trigger": "BORROW-FINAL-INTEGRATION-001 fix round (BP-R263, BP-R264, MERGE 70)",
+        "stdImpact": "none"
+      },
+      "status": "open",
+      "openGaps": [
+        "fixed-by-FINAL-FIX-3-pending-re-triage"
+      ],
+      "observations": [],
+      "shrinkage": null,
+      "sourceInspection": {
+        "tree": null,
+        "kind": "source-inspection",
+        "actualExecution": null,
+        "baseCommit": "5713d1fbe3b986517779ced6c43ee452031c17dc",
+        "sourceChanges": true,
+        "baseTree": "01dc621e577194e89d93b1c1ab6939776cb082f7"
+      },
+      "applicability": {
+        "state": "pending",
+        "candidateKind": "false-rejection",
+        "censusRefs": [
+          "false-rejection/never-returning-mixed-change-look-ceiling-SEM351"
+        ],
+        "reason": "Carried residual added by the BORROW-FINAL-INTEGRATION-001 fix round.",
+        "reviewEvidence": null
+      },
+      "historicalObservations": []
+    },
+    {
+      "id": "residual/budget-ceiling-mixed-change-look-drops-contract",
+      "sourceKey": "residual/budget-ceiling-mixed-change-look-drops-contract",
+      "sourceRecord": {
+        "sourceKey": "residual/budget-ceiling-mixed-change-look-drops-contract",
+        "sourcePath": "roadmap/assessments/borrow-final-integration-001/integration-record.md",
+        "historicalDescription": "FINAL-FIX-3 budget probe (BP-R264).",
+        "historicalTree": null,
+        "historicalDiagnosticIds": []
+      },
+      "censusKind": "false-rejection",
+      "rowKind": "production",
+      "caseRefs": [],
+      "historicalPins": [],
+      "contractArgument": null,
+      "unsafeTwinRefs": [],
+      "partition": "residual",
+      "owner": "BORROW-CLOSEOUT-002 C4b (one plain reading for every ceiling)",
+      "mechanism": {
+        "verdict": "NEW",
+        "reason": "NEW (BP-R264 follow-up): the budget-exhaustion ceiling still drops the whole contract for a mixed Change+Look signature and holds no retention, so an exhausted retaining body is always rejected at its store (fail-closed). The repair is one rule, always the plain reading, as FINAL-FIX-3 now does for no-return bodies. Evidence: roadmap/assessments/borrow-final-integration-001/evidence/m70/budget-probe.log (FINAL-FIX-3 probe, budget 8: Save versus Plain readings). Record: roadmap/assessments/borrow-final-integration-001/integration-record.md.",
+        "trigger": "BORROW-FINAL-INTEGRATION-001 fix round (MERGE 70, coordinator order)",
+        "stdImpact": "none"
+      },
+      "status": "open",
+      "openGaps": [
+        "carried-BORROW-CLOSEOUT-002"
+      ],
+      "observations": [],
+      "shrinkage": null,
+      "sourceInspection": {
+        "tree": null,
+        "kind": "source-inspection",
+        "actualExecution": null,
+        "baseCommit": "5713d1fbe3b986517779ced6c43ee452031c17dc",
+        "sourceChanges": true,
+        "baseTree": "01dc621e577194e89d93b1c1ab6939776cb082f7"
+      },
+      "applicability": {
+        "state": "pending",
+        "candidateKind": "false-rejection",
+        "censusRefs": [
+          "residual/budget-ceiling-mixed-change-look-drops-contract"
+        ],
+        "reason": "Carried residual added by the BORROW-FINAL-INTEGRATION-001 fix round.",
+        "reviewEvidence": null
+      },
+      "historicalObservations": []
     }
   ],
   "evidenceAnchors": [
@@ -79056,24 +79350,24 @@
   "baselineCommit": "687f1f3037a2a1b83632aedea38258c6294467be",
   "provisionalAccounting": {
     "meaning": "Post-performance census counters, recomputed by the ledger test on every run (the block keeps its schema name). Counts are source rows, canonical cases and open links; they are not executed diagnoses. Every row stays open unless adjudicated, and open links may later converge through reviewed canonical reconciliation.",
-    "sourceRows": 656,
-    "canonicalCases": 1320,
-    "applicableOpenSourceRows": 492,
-    "linkedOpenObligationIds": 491,
+    "sourceRows": 658,
+    "canonicalCases": 1328,
+    "applicableOpenSourceRows": 494,
+    "linkedOpenObligationIds": 493,
     "nonCensusSourceRows": 164,
     "candidateSourceRowsByKind": {
       "control": 28,
       "diagnostic-stage": 55,
       "experiment": 2,
-      "false-rejection": 138,
+      "false-rejection": 140,
       "historical": 164,
       "internal-error": 93,
       "soundness": 67,
       "unclassified": 109
     },
     "partitionCounts": {
-      "programme-owned": 199,
-      "residual": 34,
+      "programme-owned": 200,
+      "residual": 35,
       "shrinkage": 0,
       "unassigned": 423
     }

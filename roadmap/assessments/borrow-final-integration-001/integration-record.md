@@ -1012,6 +1012,27 @@ PRECHECK GO on the frozen candidate `f25c87075` (tree `f7aa49e7`). Rebuilt and g
   Census by `fixround-census.py`. Focused evidence on the tree of this commit, both modes: 12 cases, 8 pass; the 4
   reds are the intentional red pins (i01, a4, a7 and the existing tw-b escape: "expected compilation to fail, but it
   succeeded"). Ledger 93/93 in both modes.
+- **MERGE 70** FINAL-FIX-3 `8db3f96da` (tree `41a31a94`) at `5713d1fbe` (tree `01dc621e`). BP-R264: a never-returning
+  body whose signature mixes a Change and a Look source published the no-return ceiling through `bodyBound`, which
+  refuses the mixed pair, so the stored Look parameter was SEM351 at the fail exit (the SemanticExplanation failure
+  cell; MIR061 at a caller on main). `MirSummaryScheduler` now publishes the plain conservative reading for such a
+  body and keeps its retention and failure facts; Std contract diff 0 over 1176 subjects. Seven pins: run
+  `relations/never-returns-mixed-retention-{valid,failure-valid,method-valid}` and fail
+  `relations/never-returns-mixed-{retention-kept-write,retention-callee-local,local-store,change-origin-store}`.
+  After a rebuild and grants (SemanticExplanation, NativePublishedReader, ContractSchedule, BorrowRelationNative, corpus
+  `relations/`, `fr1-`, `never-returns`), 476/479 pass in both modes (Production
+  `.buk/test-results/7cf23ad1564e485991d4c5eafc006df6/`, shadow-assert `2a1654dcd9c74a8682b5fd9a7e82c4cd/`); the i2
+  matrix pair exits 0 in both modes. The three reds are the ContractSchedule charge counts, unchanged by this merge.
+  The multi-test bisect attributes all three to `5e1bc8cce` (the CLOSEOUT-B FIXED-4 merge, BP-R236 provenance rule):
+  1,172 -> 1,180, 1,980 -> 1,998 and 3,453 -> 3,483 appear there and stay unchanged to `f25c87075`. They are re-pinned
+  with that attribution; ContractSchedule + ledger then pass 98/98 in both modes (Production
+  `.buk/test-results/feb6e847365f4ff696b16cda17151a0f/`, shadow-assert `a1247806f5ee4a65b48895d097c5193d/`). Census (`fixround-census.py`): row
+  `false-rejection/never-returning-mixed-change-look-ceiling-SEM351` (programme-owned, REPAIR, closed by the
+  re-triage) holds the SemanticExplanation cell and the three run pins, with the four fail pins as unsafe twins; NEW
+  residual `residual/budget-ceiling-mixed-change-look-drops-contract` (BORROW-CLOSEOUT-002 C4b): the
+  budget-exhaustion ceiling still drops the whole contract for a mixed Change+Look signature and holds no retention, so an
+  exhausted retaining body is always rejected at its store; evidence
+  [evidence/m70/budget-probe.log](evidence/m70/budget-probe.log).
 
 ### Pre-freeze records (FINAL-INT-7)
 

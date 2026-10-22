@@ -102,6 +102,11 @@ is re-derived from the landing's re-triage (FINAL-INT appends it below at commit
   Also exempt a Replace/Swap's own write from the read of its moved-out value (BP-R255: r5-replace-spare-used-before
   lost its BP-R231 precision under the flow-insensitive guard). Pin rev-residuals r7's q6 (closure) and q8 (loop back
   edge) as fail cases.
+- Also (BP-R264 follow-up, MERGE 70): the budget-exhaustion ceiling still drops the whole contract for a mixed
+  Change+Look signature and holds no retention, so an exhausted retaining body is always rejected at its store
+  (fail-closed). Repair with one rule: every ceiling is the plain conservative reading, as FINAL-FIX-3 now does for
+  no-return bodies. Row residual/budget-ceiling-mixed-change-look-drops-contract; evidence
+  [budget-probe.log](../assessments/borrow-final-integration-001/evidence/m70/budget-probe.log).
 
 ### C5. Callable retention and transfer facts (new stub BORROW-CALLABLE-RETENTION-001; owner RESIDUALS/JOINS)
 - **Rows.** backlog/FR-05 (a closure storing its Take input into a Change-captured list: SEM359),

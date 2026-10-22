@@ -1,0 +1,78 @@
+BUILD incremental
+  Buk.Tests -> F:\Buk-worktrees\borrow-final-fix-003\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll
+
+Build succeeded.
+    0 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:02:26.89
+TIMING dotnet build (project tests/Buk.Tests/Buk.Tests.fsproj): 147.8s, exit 0
+BUILD project tests/Buk.Tests/Buk.Tests.fsproj; reference changed: True
+R2R reuse (zero crossgen)
+Test run for F:\Buk-worktrees\borrow-final-fix-003\tests\Buk.Tests\bin\Release\net10.0\win-x64\Buk.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+[xUnit.net 00:00:06.75]     Buk.Tests.ContractScheduleTests.FF3TEMP budget ceiling mixed [FAIL]
+  Failed Buk.Tests.ContractScheduleTests.FF3TEMP budget ceiling mixed [1 s]
+  Error Message:
+   System.Exception : budget 0: Save|RelationDescriptor
+  [SharedBorrow ({ Root = ResultRoot
+                   Path = [] }, [{ Root = ParameterRoot 1
+                                   Path = [] }]);
+   BackedBy ({ Root = ParameterRoot 0
+               Path = [] }, [{ Root = ParameterRoot 1
+                               Path = [] }]);
+   BackedBy ({ Root = ResultRoot
+               Path = [] }, [{ Root = ParameterRoot 1
+                               Path = [] }])]|Unavailable|Verified
+budget 0: Plain|RelationDescriptor
+  [ExclusiveBorrow ({ Root = ResultRoot
+                      Path = [] }, [{ Root = ParameterRoot 0
+                                      Path = [] }]);
+   BackedBy ({ Root = ResultRoot
+               Path = [] }, [{ Root = ParameterRoot 0
+                               Path = [] }])]|Explicit|Verified
+budget 1: Save|RelationDescriptor
+  [SharedBorrow ({ Root = ResultRoot
+                   Path = [] }, [{ Root = ParameterRoot 1
+                                   Path = [] }]);
+   BackedBy ({ Root = ParameterRoot 0
+               Path = [] }, [{ Root = ParameterRoot 1
+                               Path = [] }]);
+   BackedBy ({ Root = ResultRoot
+               Path = [] }, [{ Root = ParameterRoot 1
+                               Path = [] }])]|Verified|Verified
+budget 1: Plain|RelationDescriptor
+  [SharedBorrow ({ Root = ResultRoot
+                   Path = [] }, [{ Root = ParameterRoot 0
+                                   Path = ["Saved"] }]);
+   BackedBy ({ Root = ResultRoot
+               Path = [] }, [{ Root = ParameterRoot 0
+                               Path = ["Saved"] }])]|Verified|Verified
+budget 8: Save|RelationDescriptor
+  [SharedBorrow ({ Root = ResultRoot
+                   Path = [] }, [{ Root = ParameterRoot 1
+                                   Path = [] }]);
+   BackedBy ({ Root = ParameterRoot 0
+               Path = [] }, [{ Root = ParameterRoot 1
+                               Path = [] }]);
+   BackedBy ({ Root = ResultRoot
+               Path = [] }, [{ Root = ParameterRoot 1
+                               Path = [] }])]|Verified|Verified
+budget 8: Plain|RelationDescriptor
+  [SharedBorrow ({ Root = ResultRoot
+                   Path = [] }, [{ Root = ParameterRoot 0
+                                   Path = ["Saved"] }]);
+   BackedBy ({ Root = ResultRoot
+               Path = [] }, [{ Root = ParameterRoot 0
+                               Path = ["Saved"] }])]|Verified|Verified
+  Stack Trace:
+     at Buk.Tests.ContractScheduleTests.FF3TEMP budget ceiling mixed() in /_//tests/Buk.Tests/ContractScheduleTests.fs:line 103
+   at System.RuntimeMethodHandle.InvokeMethod(ObjectHandleOnStack target, Void** arguments, ObjectHandleOnStack sig, BOOL isConstructor, ObjectHandleOnStack result)
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+   at System.Reflection.RuntimeMethodInfo.Invoke(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+Data collector 'Blame' message: All tests finished running, Sequence file will not be generated.
+Results File: F:\Buk-worktrees\borrow-final-fix-003\.buk\test-results\55a949e9b6854759ae10b7fe836cef68\k3nig_NULLPTRXDE_2026-10-22_07_07_14_net10.0.trx
+
+Failed!  - Failed:     1, Passed:     0, Skipped:     0, Total:     1, Duration: 1 s - Buk.Tests.dll (net10.0)
+TIMING dotnet test (tests): 9.9s, exit 1
+buk test failed: dotnet test failed

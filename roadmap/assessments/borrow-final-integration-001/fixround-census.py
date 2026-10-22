@@ -331,6 +331,79 @@ def main():
         c2['mechanism']['reason'] = c2['mechanism']['reason'] + note
         report.append('C2 ref ' + cid)
 
+    # MERGE 70 (FINAL-FIX-3, BP-R264): the never-returning mixed Change+Look false rejection and its seven pins, and
+    # the NEW budget-exhaustion residual (BORROW-CLOSEOUT-002 C4b area).
+    nr = 'tests/corpus/{0}/relations/never-returns-mixed-{1}.buk'
+    nr_run = [nr.format('run', n) for n in ('retention-valid', 'retention-failure-valid', 'retention-method-valid')]
+    nr_fail = [nr.format('fail', n) for n in ('retention-kept-write', 'retention-callee-local', 'local-store',
+                                               'change-origin-store')]
+    wanted = [p for p in nr_run + nr_fail if p not in cases]
+    if wanted:
+        os.makedirs('.buk/census', exist_ok=True)
+        with open('.buk/census/fixround-ff3-paths.json', 'w', encoding='utf-8') as handle:
+            json.dump(wanted, handle)
+        subprocess.run(['pwsh', '-NoProfile', '-Command',
+                        f'pwsh ./tools/borrow-matrix.ps1 census -Path {wanted[0]} -CensusPaths '
+                        '.buk/census/fixround-ff3-paths.json -Output .buk/census/fixround-ff3-projection.json'],
+                       check=True, capture_output=True)
+        with open('.buk/census/fixround-ff3-projection.json', encoding='utf-8-sig') as handle:
+            projected = {case['id']: case for case in json.load(handle)['cases']}
+        for path in wanted:
+            entry = projected[path]
+            assert not entry['header']['problems'], (path, entry['header']['problems'])
+            census['cases'].append({'id': path, 'kind': entry['kind'], 'path': path, 'variant': 'retained',
+                                    'inputSha256': entry['inputSha256'], 'sourceSha256': entry['sourceSha256'],
+                                    'header': entry['header'],
+                                    'reproductionCommand': 'pwsh ./tools/buk.ps1 test -Filter "Category=Corpus&'
+                                                           'DisplayName~' + path.split('/', 2)[2][:50] + '"',
+                                    'route': 'source', 'execution': None})
+            cases[path] = census['cases'][-1]
+            report.append('case ' + path)
+    se = 'tests/Buk.Tests/SemanticExplanationTests.fs'
+    se_method = 'returned borrow does not authorize a separate parameter store'
+    se_cid = 'test/' + se + '#' + se_method + '/shape=failure,retain=False'
+    if se_cid not in cases:
+        census['cases'].append({'id': se_cid, 'kind': 'test-method', 'path': se,
+                                'variant': se_method + ' (shape: "failure", retain: False)',
+                                'inputSha256': sha(se), 'sourceSha256': sha(se), 'header': None,
+                                'reproductionCommand': 'pwsh ./tools/buk.ps1 test -Filter "FullyQualifiedName~'
+                                                       'SemanticExplanationTests.returned borrow does not authorize"',
+                                'route': 'native', 'execution': None})
+        cases[se_cid] = census['cases'][-1]
+        report.append('case ' + se_cid)
+    row = new_row('false-rejection/never-returning-mixed-change-look-ceiling-SEM351', 'false-rejection',
+                  'BORROW-FINAL-FIX-003 (BP-R264, MirSummaryScheduler no-return ceiling)', [se_cid] + nr_run,
+                  'BP-R264 (final pre-check, SemanticExplanation failure cell): a never-returning fallible body with a '
+                  'mixed Change+Look signature that stores a Look parameter under a published backed_by was SEM351 at '
+                  'its fail exit, because the no-return ceiling (BP-R220a) is built by bodyBound, which refuses the '
+                  'mixed pair. FINAL-FIX-3 8db3f96da publishes the plain conservative reading for a never-returning '
+                  'body and keeps its retention and failure facts (Std contract diff 0 over 1176 subjects). Unsafe '
+                  'twins stay rejected. Record: ' + RECORD + '.',
+                  'BORROW-FINAL-INTEGRATION-001 fix round (BP-R263, BP-R264, MERGE 70)',
+                  'Final pre-check red SemanticExplanationTests failure cell (FINAL-FIX-3).')
+    row['partition'] = 'programme-owned'
+    row['mechanism']['verdict'] = 'REPAIR'
+    row['openGaps'] = ['fixed-by-FINAL-FIX-3-pending-re-triage']
+    for path, distinction in zip(nr_fail, (
+            'the published retention keeps the array of the argument borrowed in the holder: a write while the '
+            'holder is live is SEM202 at the caller',
+            'a caller hands the retaining body a view of its own local: SEM351, the Change input outlives it',
+            'the body stores a view of its own frame local into the Change input: SEM351',
+            'the stored view comes from another Change input, which no retention admits: SEM351')):
+        if all(t['caseId'] != path for t in row['unsafeTwinRefs']):
+            row['unsafeTwinRefs'].append({'caseId': path, 'mechanism': row['owner'],
+                                          'distinction': distinction, 'reviewed': False})
+            report.append('twin ' + path)
+    new_row('residual/budget-ceiling-mixed-change-look-drops-contract', 'false-rejection',
+            'BORROW-CLOSEOUT-002 C4b (one plain reading for every ceiling)', [],
+            'NEW (BP-R264 follow-up): the budget-exhaustion ceiling still drops the whole contract for a mixed '
+            'Change+Look signature and holds no retention, so an exhausted retaining body is always rejected at its '
+            'store (fail-closed). The repair is one rule, always the plain reading, as FINAL-FIX-3 now does for '
+            'no-return bodies. Evidence: roadmap/assessments/borrow-final-integration-001/evidence/m70/'
+            'budget-probe.log (FINAL-FIX-3 probe, budget 8: Save versus Plain readings). Record: ' + RECORD + '.',
+            'BORROW-FINAL-INTEGRATION-001 fix round (MERGE 70, coordinator order)',
+            'FINAL-FIX-3 budget probe (BP-R264).')
+
     acc = census['provisionalAccounting']
     acc['sourceRows'] = len(census['rows'])
     acc['canonicalCases'] = len(census['cases'])
