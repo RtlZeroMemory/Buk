@@ -613,10 +613,17 @@ type BorrowBaselineReplayConsumerTests() =
             Assert.Equal("passed", BorrowBaselineLedger.field "replayResult" observation)
 
         // Closing a row that holds a failed observation of any failure class is refused (BP-R234b).
+        // The row is one whose every failed observation (of any anchor) has this class, so the refusal is
+        // this class's own and not another observation's.
         for actual in [ "wrong-code"; "internal-error"; "wrong-diagnostic" ] do
             let failedRow, _ =
                 observations
-                |> List.find (fun (_, observation) -> BorrowBaselineLedger.field "oracleClass" observation = actual)
+                |> List.find (fun (row, observation) ->
+                    BorrowBaselineLedger.field "oracleClass" observation = actual
+                    && BorrowBaselineLedger.items row.["observations"]
+                       |> List.forall (fun other ->
+                           BorrowBaselineLedger.field "replayResult" other <> "failed"
+                           || BorrowBaselineLedger.field "oracleClass" other = actual))
 
             failedRow.["status"] <- JsonValue.Create "adjudicated"
 
