@@ -1127,6 +1127,38 @@ PRECHECK GO on the frozen candidate `f25c87075` (tree `f7aa49e7`). Rebuilt and g
   `.buk/test-results/7f901d86bf624427911a3392bf344810/`, shadow-assert `8aa0930d6bd442fabefdad89e968fb7e/`). The
   three reds are FINAL-FIX-5's red tw-b pins. The bp-r265 matrix pair is ok 2/2 in both library modes and both
   verification modes.
+- **MERGE 74** FINAL-FIX-7 `3d3af8186` (tree `4217a0e3`) at `15b819145` (tree `e47c3874`). BP-R264a:
+  `MirSummaryScheduler.resultBound` is `bodyBound` when the body has a return exit, and otherwise the plain conservative
+  reading; both `noReturnCeiling` and `applicationRelations`' result completion read it. This fixes the generic and
+  the Change-only never-returning cases, including the n24c MIR061. It adds 8 run and 8 fail pins in `relations/` and
+  the source-free pairs `tests/borrow-matrix/bp-r264` (census by `bp-r264a-census.py`). Record:
+  [final-fix-007.md](final-fix-007.md). The census conflict merged by identity with no real conflict; the BP-R77
+  re-pin reports no change. After a rebuild and grants, the focused set passes 629/630 in both modes (Production
+  `.buk/test-results/9b629de5b6c546e383a94a23835a8014/`, shadow-assert `fad4cdd73ce34ad7a40a88faca381e52/`). The set:
+  SemanticExplanation, NativePublishedReader, ContractSchedule, BorrowRelationNative, SummaryProduction, the ledger,
+  the parity sample, and the corpus `relations/`, `fr1-` and `never-returns` cases. The one red is SummaryProduction,
+  kept red under BP-R268b (FINAL-FIX-9). The parity sample passes; FINAL-FIX-7 counts the store at 147 pairs, 195
+  with the draws, against the 200 ceiling. The bp-r264 pairs are ok 4/4 in both library modes and both verification
+  modes.
+- **FINAL-FIX member review (rev-fix-1 r1, CLEAR) minor items.**
+  - F1: the holder shapes are pinned in `borrow-core`. Each pin `bp-r262c-{generic-opaque-struct,nested-opaque,opaque-in-struct}-scratch`
+    is SEM329, and each `-storage-valid` twin runs 42 natively and in an oracle build.
+    **Limitation:** two cells have no passing pin. The undefined-representation arm (an opaque whose representation
+    has no definition may hold a token) has none: deleting it leaves nothing red. The borrow-level callable cell has
+    none either, because `bp-r262a-callable-input-writes-token` and tw-d, tw-d2 and tw-d3 are binder rejections
+    (`SEM329 [binding]`), not joins.
+  - F2: the comment in `MirFacts.writeTokenHolderTypes` now names the builtin scalar and unit representations that
+    also fall into the fail-closed arm (comment only).
+  - F3: f2, f5, f6 and f7 (field stores through opaques over a MutView, plain, generic and inline) join the row
+    `internal-error/opaque-mutview-take-store-MIR056` as probes `probes/mir056-revfix1-*`. They are MIR056 on main and
+    on the candidate, scratch and storage twins alike.
+  - F4 (design note): raw-pointer opaques are no longer write-token holders. This follows `heldPayloads`' design: raw
+    memory is outside the checker, and its provenance is the obligation of the unsafe code. `borrowView` already
+    classes a raw pointer as `BorrowLeaf false`. No Std opaque relies on the old blanket rule.
+  Evidence after a rebuild: the `bp-r262*` corpus pins pass 17/17 in both modes (Production
+  `.buk/test-results/a67500f40b394e5ba3aa0659183724c4/`, shadow-assert `52003eb4c7ff4cef8daf6f1e472989a6/`). The ledger
+  and the FactProducerGate tests pass in both modes (`.buk/test-results/e67b0e2cf13742b9a65d1c6668d6beb9/`,
+  `6821bf19852744afa4e5a50025fa6429/`). The bp-r264 pairs stay ok.
 
 ### Pre-freeze records (FINAL-INT-7)
 

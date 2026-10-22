@@ -35354,6 +35354,250 @@
       "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~never-returns-change-only-gene\"",
       "route": "source",
       "execution": null
+    },
+    {
+      "id": "roadmap/assessments/borrow-final-integration-001/probes/mir056-revfix1-f2-opaque-direct-sv.buk",
+      "kind": "file",
+      "path": "roadmap/assessments/borrow-final-integration-001/probes/mir056-revfix1-f2-opaque-direct-sv.buk",
+      "variant": "retained",
+      "inputSha256": "d6e9df5946700a718542c06bbebd80963c5b26d455cde6acc91a5af462bc249e",
+      "sourceSha256": "fbf701e5b66850f5d7f47fc8b7df718a9ab674f9a0c0fac52520235d2e01caec",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": {
+          "kind": "verdict",
+          "reject": null,
+          "accept": 42,
+          "reason": null
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path roadmap/assessments/borrow-final-integration-001/probes/mir056-revfix1-f2-opaque-direct-sv.buk -Output .buk/borrow-baseline-001/replay",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "roadmap/assessments/borrow-final-integration-001/probes/mir056-revfix1-f2-opaque-direct.buk",
+      "kind": "file",
+      "path": "roadmap/assessments/borrow-final-integration-001/probes/mir056-revfix1-f2-opaque-direct.buk",
+      "variant": "retained",
+      "inputSha256": "f252117cb7b9fe357c3021b4f9949e827437c6ea0da79f0a4596aeb0504e85de",
+      "sourceSha256": "ed02ed0f46c157df8c3a001aa467579c055d460eca5547206477c5f7c5dc7be5",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": {
+          "kind": "verdict",
+          "reject": [
+            "SEM329",
+            "SEM351"
+          ],
+          "accept": null,
+          "reason": null
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path roadmap/assessments/borrow-final-integration-001/probes/mir056-revfix1-f2-opaque-direct.buk -Output .buk/borrow-baseline-001/replay",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "roadmap/assessments/borrow-final-integration-001/probes/mir056-revfix1-f5-generic-opaque-direct-sv.buk",
+      "kind": "file",
+      "path": "roadmap/assessments/borrow-final-integration-001/probes/mir056-revfix1-f5-generic-opaque-direct-sv.buk",
+      "variant": "retained",
+      "inputSha256": "a9e65ed308902ee4ce58c28b5df9872693f7cef2223b8248e3025d645b7b2ef6",
+      "sourceSha256": "b3630cb0ffc25930cbc03c6a738784cc515553c39a012bd3e305e47daf8ce2de",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": {
+          "kind": "verdict",
+          "reject": null,
+          "accept": 42,
+          "reason": null
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path roadmap/assessments/borrow-final-integration-001/probes/mir056-revfix1-f5-generic-opaque-direct-sv.buk -Output .buk/borrow-baseline-001/replay",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "roadmap/assessments/borrow-final-integration-001/probes/mir056-revfix1-f5-generic-opaque-direct.buk",
+      "kind": "file",
+      "path": "roadmap/assessments/borrow-final-integration-001/probes/mir056-revfix1-f5-generic-opaque-direct.buk",
+      "variant": "retained",
+      "inputSha256": "a1af71314032ac2740490d06f51a40720f4b2fc37fd2d780f96a9eae3329b928",
+      "sourceSha256": "883b6df1a8350fb4f056241c7ce8e03d17835410e720c16347b090d16e9a7f72",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": {
+          "kind": "verdict",
+          "reject": [
+            "SEM329",
+            "SEM351"
+          ],
+          "accept": null,
+          "reason": null
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path roadmap/assessments/borrow-final-integration-001/probes/mir056-revfix1-f5-generic-opaque-direct.buk -Output .buk/borrow-baseline-001/replay",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "roadmap/assessments/borrow-final-integration-001/probes/mir056-revfix1-f6-inline-opaque-sv.buk",
+      "kind": "file",
+      "path": "roadmap/assessments/borrow-final-integration-001/probes/mir056-revfix1-f6-inline-opaque-sv.buk",
+      "variant": "retained",
+      "inputSha256": "afeb50ec27792bcc109282c9e1cc709357ff7c01f85356c3eb40877f32501c99",
+      "sourceSha256": "5b27197e61ca24e21bafb821e33670890cb71da1edb78789a04d981a17730b1d",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": {
+          "kind": "verdict",
+          "reject": null,
+          "accept": 42,
+          "reason": null
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path roadmap/assessments/borrow-final-integration-001/probes/mir056-revfix1-f6-inline-opaque-sv.buk -Output .buk/borrow-baseline-001/replay",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "roadmap/assessments/borrow-final-integration-001/probes/mir056-revfix1-f6-inline-opaque.buk",
+      "kind": "file",
+      "path": "roadmap/assessments/borrow-final-integration-001/probes/mir056-revfix1-f6-inline-opaque.buk",
+      "variant": "retained",
+      "inputSha256": "87c478db515fa35de6d3762c50cec4165efc1f8c2d3a0a50ecfafbabe467c1c1",
+      "sourceSha256": "8bdd469bfc92fe5ac59f7d5ce9ff2dfa452638f29343c87db26b4ff7dfdd7cc1",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": {
+          "kind": "verdict",
+          "reject": [
+            "SEM329",
+            "SEM351"
+          ],
+          "accept": null,
+          "reason": null
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path roadmap/assessments/borrow-final-integration-001/probes/mir056-revfix1-f6-inline-opaque.buk -Output .buk/borrow-baseline-001/replay",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "roadmap/assessments/borrow-final-integration-001/probes/mir056-revfix1-f7-inline-generic-opaque-sv.buk",
+      "kind": "file",
+      "path": "roadmap/assessments/borrow-final-integration-001/probes/mir056-revfix1-f7-inline-generic-opaque-sv.buk",
+      "variant": "retained",
+      "inputSha256": "ad8476381bc65bd47bb02a9017400cf7f744b46498dac877e53365a54bfae9bc",
+      "sourceSha256": "38d3864cbab1028b005ea1414ffe9310ea57f58517b2273c32c2841735662e45",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": {
+          "kind": "verdict",
+          "reject": null,
+          "accept": 42,
+          "reason": null
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path roadmap/assessments/borrow-final-integration-001/probes/mir056-revfix1-f7-inline-generic-opaque-sv.buk -Output .buk/borrow-baseline-001/replay",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "roadmap/assessments/borrow-final-integration-001/probes/mir056-revfix1-f7-inline-generic-opaque.buk",
+      "kind": "file",
+      "path": "roadmap/assessments/borrow-final-integration-001/probes/mir056-revfix1-f7-inline-generic-opaque.buk",
+      "variant": "retained",
+      "inputSha256": "3c70ef63c015d292faa00428a156a9962a1766d0fee717eb9a7e7846f6cc1946",
+      "sourceSha256": "16a777907f5dcdb7809ab1d9fc14c8f91e87edb2b0f5711f533f9bc6cefdafce",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": {
+          "kind": "verdict",
+          "reject": [
+            "SEM329",
+            "SEM351"
+          ],
+          "accept": null,
+          "reason": null
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path roadmap/assessments/borrow-final-integration-001/probes/mir056-revfix1-f7-inline-generic-opaque.buk -Output .buk/borrow-baseline-001/replay",
+      "route": "source",
+      "execution": null
     }
   ],
   "rows": [
@@ -80006,7 +80250,7 @@
       },
       "status": "open",
       "openGaps": [
-        "fixed-by-FINAL-FIX-7-pending-re-triage"
+        "fixed-by-FINAL-FIX-3-pending-re-triage"
       ],
       "observations": [],
       "shrinkage": null,
@@ -80252,7 +80496,15 @@
       "caseRefs": [
         "roadmap/assessments/borrow-final-integration-001/probes/mir056-opaque-mutview-take-store-valid.buk",
         "roadmap/assessments/borrow-final-integration-001/probes/mir056-tw-r1-opaque-mutview-interface-valid.buk",
-        "roadmap/assessments/borrow-final-integration-001/probes/mir056-tw-r1-opaque-mutview-interface-scratch.buk"
+        "roadmap/assessments/borrow-final-integration-001/probes/mir056-tw-r1-opaque-mutview-interface-scratch.buk",
+        "roadmap/assessments/borrow-final-integration-001/probes/mir056-revfix1-f2-opaque-direct-sv.buk",
+        "roadmap/assessments/borrow-final-integration-001/probes/mir056-revfix1-f2-opaque-direct.buk",
+        "roadmap/assessments/borrow-final-integration-001/probes/mir056-revfix1-f5-generic-opaque-direct-sv.buk",
+        "roadmap/assessments/borrow-final-integration-001/probes/mir056-revfix1-f5-generic-opaque-direct.buk",
+        "roadmap/assessments/borrow-final-integration-001/probes/mir056-revfix1-f6-inline-opaque-sv.buk",
+        "roadmap/assessments/borrow-final-integration-001/probes/mir056-revfix1-f6-inline-opaque.buk",
+        "roadmap/assessments/borrow-final-integration-001/probes/mir056-revfix1-f7-inline-generic-opaque-sv.buk",
+        "roadmap/assessments/borrow-final-integration-001/probes/mir056-revfix1-f7-inline-generic-opaque.buk"
       ],
       "historicalPins": [],
       "contractArgument": null,
@@ -80261,7 +80513,7 @@
       "owner": "lane L2 OPAQUE-VIEW-TAKE-STORE-001 (lowering of a store through a taken opaque view)",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "Pre-existing outside the programme (BP-R257 (c), BP-R257f): a Take parameter of an opaque over MutView[Pair] that stores through its view (`s.Value.B = take t`, directly or through an interface method) is MIR056 \"invalid storage transfer placement\" at the function, on landed main 6560eba58 (cb3-bisect) and on the candidate, both modes; the opaque-free twin runs 42 natively and in an oracle build. The refusing check MirCleanupVerification.invalidTransferPlacement is byte-unchanged in 6560eba58..HEAD, and no programme hunk of MirLowering.fs touches opaque, transfer or retirement lowering. Fail-closed (the scratch twin is MIR056 too), no wrong-code twin. Follow-up: roadmap/slices/OPAQUE-VIEW-TAKE-STORE-001.md. Record: roadmap/assessments/borrow-final-integration-001/integration-record.md.",
+        "reason": "Pre-existing outside the programme (BP-R257 (c), BP-R257f): a Take parameter of an opaque over MutView[Pair] that stores through its view (`s.Value.B = take t`, directly or through an interface method) is MIR056 \"invalid storage transfer placement\" at the function, on landed main 6560eba58 (cb3-bisect) and on the candidate, both modes; the opaque-free twin runs 42 natively and in an oracle build. The refusing check MirCleanupVerification.invalidTransferPlacement is byte-unchanged in 6560eba58..HEAD, and no programme hunk of MirLowering.fs touches opaque, transfer or retirement lowering. Fail-closed (the scratch twin is MIR056 too), no wrong-code twin. Follow-up: roadmap/slices/OPAQUE-VIEW-TAKE-STORE-001.md. Record: roadmap/assessments/borrow-final-integration-001/integration-record.md. rev-fix-1 r1 F3: the same MIR056 for field stores through an opaque over MutView[Pair] (f2), a generic opaque G[T]: T at MutView (f5), an inline opaque W { M: MutView[Pair]; } (f6) and an inline generic opaque (f7), scratch and storage twins alike, on main and the candidate.",
         "trigger": "BP-R257 (c) (FINAL-FIX tw-r1, MERGE 72)",
         "stdImpact": "none"
       },
@@ -81043,7 +81295,7 @@
   "provisionalAccounting": {
     "meaning": "Post-performance census counters, recomputed by the ledger test on every run (the block keeps its schema name). Counts are source rows, canonical cases and open links; they are not executed diagnoses. Every row stays open unless adjudicated, and open links may later converge through reviewed canonical reconciliation.",
     "sourceRows": 663,
-    "canonicalCases": 1385,
+    "canonicalCases": 1393,
     "applicableOpenSourceRows": 499,
     "linkedOpenObligationIds": 498,
     "nonCensusSourceRows": 164,

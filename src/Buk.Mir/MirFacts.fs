@@ -1575,8 +1575,10 @@ module internal MirFacts =
     /// aggregate, container or view holding one. An opaque type is read through its
     /// representation, an inline one through its fields, as every catalog type here is
     /// (BP-R262c), so a token-free opaque (`StringBuilder: List[u8]`) holds none; one whose
-    /// representation has no definition here (a foreign handle, a type parameter) may hold
-    /// one (fail closed).
+    /// representation has no definition here may hold one (fail closed): a foreign handle, a
+    /// type parameter, and also a builtin scalar or unit representation (`opaque X: usize`, a
+    /// C scalar, an Allocator, a semicolon-only opaque), since builtin scalars have no
+    /// MirTypeDefinition. That costs precision only.
     let writeTokenHolderTypes
         (checkWork: unit -> unit)
         (definitions: Map<TypeId, MirTypeDefinition>)

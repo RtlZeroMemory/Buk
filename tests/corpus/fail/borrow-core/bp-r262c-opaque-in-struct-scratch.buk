@@ -1,0 +1,31 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM329 @ 15:5
+// BP-R262c holder shape (rev-fix-1 r1 F1): a struct W { I: W1 } holding an opaque W1: Holder { M: MutView[Pair] }
+// stays a write-token holder, so a temp-backed Box written through its token into the storage list joins (SEM329).
+// The valid storage twin is run/borrow-core/bp-r262c-opaque-in-struct-storage-valid.
+module Main;
+struct Pair { A: i32; B: Box[i32]; }
+struct Holder { M: MutView[Pair]; }
+opaque W1: Holder;
+struct W { I: W1; }
+export func Main(in storage: Allocator): i32
+{
+    var keep = List[Pair].Create(1, in: storage) catch { _ => trap, };
+    scratch 256 as temp
+    {
+        var xs = List[Pair].Create(1, in: storage) catch { _ => trap, };
+        xs.AddReserved(Pair { A: 0, B: Box[i32].Create(1, in: storage) catch { _ => trap, } });
+        let t = Box[i32].Create(41, in: temp) catch { _ => trap, };
+        var hx = xs.AsMutableSpan();
+        let a = match hx.GetMutChecked(0) { .Some(x) => x, .None => trap, };
+        var w = W { I: W1 { Value: Holder { M: a } } };
+        w.I.Value.M.B = take t;
+        let b = match hx.GetMutChecked(0) { .Some(x) => x, .None => trap, };
+        let n = Pair { A: 0, B: Box[i32].Create(2, in: storage) catch { _ => trap, } };
+        let tb = b.Replace(take n);
+        keep.AddReserved(take tb);
+    }
+    let s = keep.AsSpan();
+    return s[0].B.Get() + 1;
+}

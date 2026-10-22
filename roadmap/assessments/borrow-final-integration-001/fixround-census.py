@@ -515,6 +515,42 @@ def main():
             'BORROW-FINAL-INTEGRATION-001 fix round (MERGE 72, FINAL-FIX)',
             'FINAL-FIX probe tw-r2-opaque-struct-mutview.')
 
+    # rev-fix-1 r1 F3 (FINAL-FIX member review): four more opaque-over-MutView shapes join the MIR056 row.
+    rf = [pr + 'mir056-revfix1-' + n + sv + '.buk'
+          for n in ('f2-opaque-direct', 'f5-generic-opaque-direct', 'f6-inline-opaque', 'f7-inline-generic-opaque')
+          for sv in ('-sv', '')]
+    wanted = [p for p in rf if p not in cases]
+    if wanted:
+        with open('.buk/census/fixround-rf1-paths.json', 'w', encoding='utf-8') as handle:
+            json.dump(wanted, handle)
+        subprocess.run(['pwsh', '-NoProfile', '-Command',
+                        f'pwsh ./tools/borrow-matrix.ps1 census -Path {wanted[0]} -CensusPaths '
+                        '.buk/census/fixround-rf1-paths.json -Output .buk/census/fixround-rf1-projection.json'],
+                       check=True, capture_output=True)
+        with open('.buk/census/fixround-rf1-projection.json', encoding='utf-8-sig') as handle:
+            projected = {case['id']: case for case in json.load(handle)['cases']}
+        for path in wanted:
+            entry = projected[path]
+            assert not entry['header']['problems'], (path, entry['header']['problems'])
+            census['cases'].append({'id': path, 'kind': entry['kind'], 'path': path, 'variant': 'retained',
+                                    'inputSha256': entry['inputSha256'], 'sourceSha256': entry['sourceSha256'],
+                                    'header': entry['header'],
+                                    'reproductionCommand': 'pwsh ./tools/borrow-matrix.ps1 snapshot -Path ' + path
+                                                           + ' -Output .buk/borrow-baseline-001/replay',
+                                    'route': 'source', 'execution': None})
+            cases[path] = census['cases'][-1]
+            report.append('case ' + path)
+    m56row = rows['internal-error/opaque-mutview-take-store-MIR056']
+    for path in rf:
+        if path not in m56row['caseRefs']:
+            m56row['caseRefs'].append(path)
+            report.append('MIR056 ref ' + path)
+    note = (' rev-fix-1 r1 F3: the same MIR056 for field stores through an opaque over MutView[Pair] (f2), a generic '
+            'opaque G[T]: T at MutView (f5), an inline opaque W { M: MutView[Pair]; } (f6) and an inline generic '
+            'opaque (f7), scratch and storage twins alike, on main and the candidate.')
+    if note not in m56row['mechanism']['reason']:
+        m56row['mechanism']['reason'] += note
+
     acc = census['provisionalAccounting']
     acc['sourceRows'] = len(census['rows'])
     acc['canonicalCases'] = len(census['cases'])

@@ -1,0 +1,27 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM329|SEM351
+// Census probe internal-error/opaque-mutview-take-store-MIR056 (rev-fix-1 r1 F3): inline generic opaque G[T] { M: T; }, scratch twin (unsafe);
+// MIR056 on main 6560eba58 and on the candidate. A probe, never a corpus pin (BP-R129).
+module Main;
+struct Pair { A: i32; B: Box[i32]; }
+opaque G[T] { M: T; }
+export func Main(in storage: Allocator): i32
+{
+    var keep = List[Pair].Create(1, in: storage) catch { _ => trap, };
+    scratch 256 as temp
+    {
+        var xs = List[Pair].Create(1, in: storage) catch { _ => trap, };
+        xs.AddReserved(Pair { A: 0, B: Box[i32].Create(1, in: storage) catch { _ => trap, } });
+        let t = Box[i32].Create(41, in: temp) catch { _ => trap, };
+        var hx = xs.AsMutableSpan();
+        let a = match hx.GetMutChecked(0) { .Some(x) => x, .None => trap, };
+        var w = G[MutView[Pair]] { M: a };
+        w.M.B = take t;
+        let b = match hx.GetMutChecked(0) { .Some(x) => x, .None => trap, };
+        let n = Pair { A: 0, B: Box[i32].Create(2, in: storage) catch { _ => trap, } };
+        let tb = b.Replace(take n);
+        keep.AddReserved(take tb);
+    }
+    let s = keep.AsSpan();
+    return s[0].B.Get() + 1;
+}
