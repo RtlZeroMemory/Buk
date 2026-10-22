@@ -1,0 +1,18 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+// BA11 (T4.1): a From member returning the span its consumed view carries is a transfer the slot reads (main
+// 6560eba58 rejected the member with SEM356, NativeWriteFailureTests' stale pin); the result keeps the source's loan
+// until its last use, so a later write of the source is accepted (native 42, oracle build 42).
+module Main;
+import Std.Kernel.{From};
+view struct Low { Bytes: Span[u8]; }
+view struct High { Bytes: Span[u8]; }
+conform High to From[Low] { func From(take value: Low): High { return High { Bytes: value.Bytes }; } }
+export func Main(): i32 {
+    var a: [u8; 2] = [42; 2];
+    let h = High.From(take Low { Bytes: a.AsSpan() });
+    let r = i32.From(h.Bytes[0]);
+    a[0] = 7;
+    return r;
+}

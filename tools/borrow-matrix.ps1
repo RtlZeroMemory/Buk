@@ -1349,7 +1349,7 @@ $ParityLibrarySeed = 1
 # these sizes from families 2 and 3 seeded by the base commit, never above the ceiling.
 $ParitySampleLibrary = 16
 $ParitySampleCorpus = 32
-$ParitySampleCeiling = 160
+$ParitySampleCeiling = 200
 # A side whose own class is one of these is a finding whatever the other side did.
 $ParityFaultClasses = @('internal-error', 'tool-error', 'wrong-code')
 

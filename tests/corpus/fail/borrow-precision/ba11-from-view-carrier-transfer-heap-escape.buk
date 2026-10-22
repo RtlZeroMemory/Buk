@@ -1,0 +1,27 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM351 @ 15:5
+// BA11 (T4.1), unsafe twin: the transferred span of a List that dies with Make escapes through the converted
+// result (heap source; the clobbering call reuses the freed allocation if accepted).
+module Main;
+import Std.Kernel.{From};
+view struct Low { Bytes: Span[u8]; }
+view struct High { Bytes: Span[u8]; }
+conform High to From[Low] { func From(take value: Low): High { return High { Bytes: value.Bytes }; } }
+func Make(in storage: Allocator): High {
+    var list = List[u8].Create(2) catch { _ => trap, };
+    list.AddReserved(42);
+    list.AddReserved(42);
+    return High.From(take Low { Bytes: list.AsSpan() });
+}
+func Clobber(in storage: Allocator): i32 {
+    var other = List[u8].Create(2) catch { _ => trap, };
+    other.AddReserved(9);
+    other.AddReserved(9);
+    return i32.From(other.AsSpan()[0]);
+}
+export func Main(in storage: Allocator): i32 {
+    let h = Make();
+    let c = Clobber();
+    return i32.From(h.Bytes[0]) + c - 9;
+}

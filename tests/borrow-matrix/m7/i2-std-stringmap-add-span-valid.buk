@@ -1,7 +1,9 @@
 // deps: Std.Kernel, Std.Memory
-// expect-verdict: reject SEM351
+// expect-verdict: accept 42
 // CARRIED-LOAN-CONTAINERS-001 item 2 (Change inputs retain transferred values).
-// Rejected for now: StringMap.Add fails with a payload carrying its Take value, and a failure has no relation slot (fail-closed, backlog).
+// Accepted since FR1 (BP-R209, BORROW-PRECISION-001 RESIDUALS): StringMap.Add's failure payload states its relation, so the
+// map retains the span and the later write of `a` after the last read is valid (native 42, oracle build 42). Unsafe twin:
+// i2-std-stringmap-add-span-write.buk (the write while the map is still read is SEM202).
 module Main;
 import Std.Kernel.{Rejected};
 import Std.Memory.Collections.{StringMap};
