@@ -215,7 +215,7 @@
     },
     {
       "path": "tests/Buk.Tests/DenseParityTests.fs",
-      "sha256": "e8daa16d6929e667bc43c2ac83e5117f2ec2d71b094d5e797b009b70bf587e19"
+      "sha256": "2f13cb7292b616c2c2303ce18f8403214609bbf772bcbf96d792627c0865002f"
     },
     {
       "path": "tests/Buk.Tests/BorrowBaselineProductionTests.fs",
@@ -6643,8 +6643,8 @@
       "path": "tests/Buk.Tests/DenseParityTests.fs",
       "method": "Buk.Tests.DenseParityTests.baseline seeded inputs cover every live field with semantic sensitivity",
       "variant": "seeds=1..100/mutations=19",
-      "inputSha256": "e8daa16d6929e667bc43c2ac83e5117f2ec2d71b094d5e797b009b70bf587e19",
-      "sourceSha256": "e8daa16d6929e667bc43c2ac83e5117f2ec2d71b094d5e797b009b70bf587e19",
+      "inputSha256": "2f13cb7292b616c2c2303ce18f8403214609bbf772bcbf96d792627c0865002f",
+      "sourceSha256": "2f13cb7292b616c2c2303ce18f8403214609bbf772bcbf96d792627c0865002f",
       "header": {
         "method": "Buk.Tests.DenseParityTests.baseline seeded inputs cover every live field with semantic sensitivity",
         "variant": "seeds=1..100/mutations=19",
