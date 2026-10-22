@@ -1,0 +1,54 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// Census probe false-rejection/concrete-look-source-stated-retention-read-as-access (BP-R236i condition 3, FINAL-FIX-5;
+// BORROW-CLOSEOUT-002 C2): a1's concrete Build(value: Resource ..) with the claim in the caller's storage is valid but
+// SEM351 'outlives r' on main 6560eba58, f25c87075 and FINAL-FIX-5: the stated backed_by(out, self) of a Look self
+// reads as a shared borrow of the parameter, so the returned list keeps the local r borrowed (REPAIR: read as backing).
+module Main;
+import Std.Kernel.{Discharge};
+struct State { Value: i32; }
+@must_drop struct Resource
+{
+    State: Shared[State];
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap]
+    {
+        self.State.Release();
+        return;
+    }
+}
+enum ResourcePolicy { Active }
+conform ResourcePolicy to Discharge[Resource]
+{
+    func Discharge(take value: Resource) [noalloc, no_panic, no_trap]
+    {
+        value.Close();
+        return;
+    }
+}
+interface Lend { func Into(self, change out: List[Resource]) [backed_by(out, self)]; }
+conform Resource to Lend { func Into(self, change out: List[Resource]) [backed_by(out, self)] { out.AddReserved(Resource { State: self.State.Retain() }); } }
+func Build(value: Resource, using policy: ResourcePolicy, in storage: Allocator): List[Resource] fails AllocError
+{
+    use out = try List[Resource].Create(1);
+    value.Into(change out);
+    return take out;
+}
+func Make(using policy: ResourcePolicy, in storage: Allocator): List[Resource] fails AllocError
+{
+    scratch 256 as temp
+    {
+        use state = try Shared[State].Create(State { Value: 40 }, in: storage);
+        use r = Resource { State: state.Retain() };
+        return try Build(r, policy: policy);
+    }
+}
+func Run(using policy: ResourcePolicy, in storage: Allocator): i32 fails AllocError
+{
+    use items = try Make(policy: policy);
+    return match items.AsSpan().GetChecked(0) { .None => 0, .Some(e) => e.State.Get().Value + 2, };
+}
+export func Main(in storage: Allocator): i32
+{
+    let policy = ResourcePolicy.Active;
+    return Run(policy: policy) catch { _ => 0, };
+}

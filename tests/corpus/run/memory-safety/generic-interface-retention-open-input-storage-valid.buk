@@ -1,7 +1,7 @@
 // corpus: run
 // deps: Std.Kernel
 // expect-exit: 42
-// Storage twin of fail/memory-safety/generic-interface-retention-open-input-escape (BP-R236, FINAL-FIX-5): the Shared
+// Storage twin of fail/memory-safety/generic-interface-retention-open-input-escape (BP-R236h, FINAL-FIX-5): the Shared
 // claim lives in the caller's storage, so the retained list outlives nothing it borrows.
 module Main;
 import Std.Kernel.{Discharge};

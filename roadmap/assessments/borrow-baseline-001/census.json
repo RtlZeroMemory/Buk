@@ -33466,8 +33466,8 @@
       "kind": "file",
       "path": "tests/corpus/fail/memory-safety/generic-interface-retention-open-input-escape.buk",
       "variant": "retained",
-      "inputSha256": "fbe33e77be132f3f4dbb524f7e13ee09356b0f4ce8f178d302b31aa2045a4f2c",
-      "sourceSha256": "1c6225f3eb49e23e72b5cdb2c08cbf0c2a7a2831d523913dc4cebfc94ca0bb57",
+      "inputSha256": "1563aff4237810f8ced9f7363a8d3e9505b0d60416ac111a872f41c325c2dc4a",
+      "sourceSha256": "6dba207c8195edf3d59464c41f8bcacd6c1ea4f6451d31345af8ab9a6b20b194",
       "header": {
         "stage": null,
         "deps": [
@@ -33490,8 +33490,8 @@
       "kind": "file",
       "path": "tests/corpus/run/memory-safety/generic-interface-retention-open-input-storage-valid.buk",
       "variant": "retained",
-      "inputSha256": "a60bc24ea789f180fd5148ee6ae5317f5db1bd751a725e65b5bbe04447db303e",
-      "sourceSha256": "ae866ac5a373c0cce4b83acfc23a95a1079412fce6b8f10b788c1882d2f7871f",
+      "inputSha256": "76e47b0fdd92f16ca48c84502c7ce760939ac147236cdcf00c77259177a7160f",
+      "sourceSha256": "96e350fbfeaeec583e92bf6dacbc01f5bf57c43ab4251040c777c360d5c3a006",
       "header": {
         "stage": null,
         "deps": [
@@ -33774,8 +33774,8 @@
       "kind": "file",
       "path": "tests/corpus/fail/memory-safety/generic-interface-retention-open-input-nested-helper.buk",
       "variant": "retained",
-      "inputSha256": "2b5873001fd8c19f7231a721aaebaad32e7d85c52ff8bd46484b1e6a39b58111",
-      "sourceSha256": "48af0fadc173fbfe80bcbed5d08e252e72bedf6512f3b356d3c71ae42662cbd2",
+      "inputSha256": "d34adca179358a4f63b2cffbb5b5e7008aa25a6b31bc8882bc743dfd3be4b92c",
+      "sourceSha256": "3e12e9f43736e34e5dbb583e34921b0e7892a87ce99312fa549ee48bd6067c96",
       "header": {
         "stage": null,
         "deps": [
@@ -33798,8 +33798,8 @@
       "kind": "file",
       "path": "tests/corpus/fail/memory-safety/generic-interface-retention-open-input-forward-generic.buk",
       "variant": "retained",
-      "inputSha256": "2e537450765950b50a699b6f1848effe6b620f331af97c1e6251e9e5a8be3f9a",
-      "sourceSha256": "e1a8a5b7ecc437a96c2c11ea28d378b17d2788ef201829f9e1ce2f039b11bdbb",
+      "inputSha256": "7e5d0d317779d230616db7d491337c15ca8689dae3b1167f4096c0b342be49db",
+      "sourceSha256": "ae3a7a1ef1729a498c87a2fb9727a6b2232c8464aa1870b189ccf0e8793db4ba",
       "header": {
         "stage": null,
         "deps": [
@@ -33822,8 +33822,8 @@
       "kind": "file",
       "path": "roadmap/assessments/borrow-final-integration-001/probes/a9-span-retention-generic.buk",
       "variant": "retained",
-      "inputSha256": "9f9a2979033d52c03767e1d53d77e88285b233dc270d388f07dd90a6c92824c5",
-      "sourceSha256": "890a062075d4f70352b5fbb0514386ec6053db6662f527c14cdfcccf62dd03ae",
+      "inputSha256": "78e2188a6558f2f823be7d61cbec4c5667f85aaaaa1c7311c9bd956abbf24624",
+      "sourceSha256": "16709bde1aded9960d921b6c8b6b66b7682d1c32f06656add6d44c6abfbee3bc",
       "header": {
         "stage": null,
         "deps": [
@@ -33833,7 +33833,6 @@
         "verdict": {
           "kind": "verdict",
           "reject": [
-            "SEM329",
             "SEM351"
           ],
           "accept": null,
@@ -35596,6 +35595,185 @@
         "problems": []
       },
       "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path roadmap/assessments/borrow-final-integration-001/probes/mir056-revfix1-f7-inline-generic-opaque.buk -Output .buk/borrow-baseline-001/replay",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/memory-safety/generic-interface-retention-open-input-depth3-escape.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/memory-safety/generic-interface-retention-open-input-depth3-escape.buk",
+      "variant": "retained",
+      "inputSha256": "b8123945e083a3a37fba9df1f676a46cfc6663d060e570ac8c95ddb39e6758d2",
+      "sourceSha256": "33227a16fadcad3d13bb8e39228cea48cad042e19cd66d7559f86c5ae1bef1e8",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~fail/memory-safety/generic-interface-retention-ope\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/memory-safety/generic-interface-retention-open-input-nested-helper-storage-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/memory-safety/generic-interface-retention-open-input-nested-helper-storage-valid.buk",
+      "variant": "retained",
+      "inputSha256": "6c10d8ce59484c9dcdcde34dab0606ce17ae561ab650de596631ac6bd9b7d547",
+      "sourceSha256": "a7d425b210ac072d2829ce9a4b81a005dd4c085befa2547bdc83b442c31681db",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~run/memory-safety/generic-interface-retention-open\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/memory-safety/generic-interface-retention-open-input-forward-storage-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/memory-safety/generic-interface-retention-open-input-forward-storage-valid.buk",
+      "variant": "retained",
+      "inputSha256": "31ab6346de5cabf0ad4a77487abc17c2d868b061c64a5fbc254833ff69a9aefd",
+      "sourceSha256": "300d8cd8720558296336da8c59f835a5504fc1979fe8f67e46cc60c6014f12a1",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~run/memory-safety/generic-interface-retention-open\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/memory-safety/generic-interface-retention-open-input-depth3-storage-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/memory-safety/generic-interface-retention-open-input-depth3-storage-valid.buk",
+      "variant": "retained",
+      "inputSha256": "d0473353169547dc8850be1bd9d052caa054bd37cd2d2868c73f46f97113f3b7",
+      "sourceSha256": "e05e1046ec7d92db83073fc8709fbd5d7fd5c2c2fcc55d8e6192b564b19d14dd",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~run/memory-safety/generic-interface-retention-open\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/memory-safety/generic-interface-retention-opaque-views-escape.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/memory-safety/generic-interface-retention-opaque-views-escape.buk",
+      "variant": "retained",
+      "inputSha256": "31abd529d0601c26072898f8c62709f3405b11e42dc407154481796eb835e9a4",
+      "sourceSha256": "dd7d39cdc252db587347a8b06ad88f6cd4841b58f55639722e3e82274b0adaa5",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Memory"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~fail/memory-safety/generic-interface-retention-opa\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "roadmap/assessments/borrow-final-integration-001/probes/fix5-template-stated-retention-read-as-access.buk",
+      "kind": "file",
+      "path": "roadmap/assessments/borrow-final-integration-001/probes/fix5-template-stated-retention-read-as-access.buk",
+      "variant": "retained",
+      "inputSha256": "ade29bd500a37e42b4963b16b6f32cfcabb4f3258c49fa47c2aadea900477efd",
+      "sourceSha256": "34071a6deb8c47795789f768c2245966182bdc7adefcbca2f164cf7de64ed57b",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": {
+          "kind": "verdict",
+          "reject": null,
+          "accept": 42,
+          "reason": null
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path roadmap/assessments/borrow-final-integration-001/probes/fix5-template-stated-retention-read-as-access.buk -Output .buk/borrow-baseline-001/replay",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "roadmap/assessments/borrow-final-integration-001/probes/fix5-concrete-look-source-retention-valid.buk",
+      "kind": "file",
+      "path": "roadmap/assessments/borrow-final-integration-001/probes/fix5-concrete-look-source-retention-valid.buk",
+      "variant": "retained",
+      "inputSha256": "6f37a7ff76985723aa5d0b816925d6dfea18b92dd0db6f7180daf5e657ed83a6",
+      "sourceSha256": "eec4ac1284a405e4ef24464ac99e11613e3a5df8e5e3429eab60d95a3d01c257",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": {
+          "kind": "verdict",
+          "reject": null,
+          "accept": 42,
+          "reason": null
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path roadmap/assessments/borrow-final-integration-001/probes/fix5-concrete-look-source-retention-valid.buk -Output .buk/borrow-baseline-001/replay",
       "route": "source",
       "execution": null
     }
@@ -79899,7 +80077,11 @@
         "tests/corpus/fail/memory-safety/generic-interface-retention-open-input-escape.buk",
         "tests/corpus/run/memory-safety/generic-interface-retention-open-input-storage-valid.buk",
         "tests/corpus/fail/memory-safety/generic-interface-retention-open-input-nested-helper.buk",
-        "tests/corpus/fail/memory-safety/generic-interface-retention-open-input-forward-generic.buk"
+        "tests/corpus/fail/memory-safety/generic-interface-retention-open-input-forward-generic.buk",
+        "tests/corpus/fail/memory-safety/generic-interface-retention-open-input-depth3-escape.buk",
+        "tests/corpus/run/memory-safety/generic-interface-retention-open-input-nested-helper-storage-valid.buk",
+        "tests/corpus/run/memory-safety/generic-interface-retention-open-input-forward-storage-valid.buk",
+        "tests/corpus/run/memory-safety/generic-interface-retention-open-input-depth3-storage-valid.buk"
       ],
       "historicalPins": [],
       "contractArgument": null,
@@ -79952,7 +80134,8 @@
       "censusKind": "internal-error",
       "rowKind": "production",
       "caseRefs": [
-        "roadmap/assessments/borrow-final-integration-001/probes/tw-a-opaque-views-sv.buk"
+        "roadmap/assessments/borrow-final-integration-001/probes/tw-a-opaque-views-sv.buk",
+        "tests/corpus/fail/memory-safety/generic-interface-retention-opaque-views-escape.buk"
       ],
       "historicalPins": [],
       "contractArgument": null,
@@ -80589,6 +80772,161 @@
           "precision/opaque-holder-mutview-take-slot-SEM351"
         ],
         "reason": "Carried residual added by the BORROW-FINAL-INTEGRATION-001 fix round.",
+        "reviewEvidence": null
+      },
+      "historicalObservations": []
+    },
+    {
+      "id": "residual/stated-retention-look-source-read-as-access",
+      "sourceKey": "residual/stated-retention-look-source-read-as-access",
+      "sourceRecord": {
+        "sourceKey": "residual/stated-retention-look-source-read-as-access",
+        "sourcePath": "roadmap/assessments/borrow-final-integration-001/integration-record.md",
+        "historicalDescription": "Coordinator BP-R236h: a slot stated backed_by read as a borrow (should yield backing).",
+        "historicalTree": null,
+        "historicalDiagnosticIds": []
+      },
+      "censusKind": "diagnostic-stage",
+      "rowKind": "production",
+      "caseRefs": [
+        "roadmap/assessments/borrow-final-integration-001/probes/fix5-template-stated-retention-read-as-access.buk"
+      ],
+      "historicalPins": [],
+      "contractArgument": null,
+      "unsafeTwinRefs": [],
+      "partition": "residual",
+      "owner": "BORROW-CLOSEOUT-002 C2 (open-template provenance, defence in depth)",
+      "mechanism": {
+        "verdict": "NEW",
+        "reason": "BP-R236h fact 2 (defence in depth): an interface slot's stated backed_by(out, self) on a Look source reads as an access borrow (MirRelationInference retention origins keep AccessOrigin Look; only Change sources are backing-only, CRS1), so a template Build[T] states SharedBorrow(result, value) where the source reaches the result as backing. Masked for callers by BP-R236i: an application whose result path cannot hold a borrow keeps it as BackedBy (MirSummaryScheduler.applicationRelations). No accepted-unsound program is known. Fix (C2, a new reading): read a stated retention of a Look source as backing plus, when the source can carry a view, its borrow. Probe: roadmap/assessments/borrow-final-integration-001/probes/fix5-template-stated-retention-read-as-access.buk (explain borrow). Record: roadmap/assessments/borrow-final-integration-001/integration-record.md.",
+        "trigger": "BORROW-FINAL-FIX-005 (BP-R236h, BP-R236i)",
+        "stdImpact": "none"
+      },
+      "status": "open",
+      "openGaps": [
+        "carried-BORROW-CLOSEOUT-002"
+      ],
+      "observations": [],
+      "shrinkage": null,
+      "sourceInspection": {
+        "tree": null,
+        "kind": "source-inspection",
+        "actualExecution": null,
+        "baseCommit": "84e4999c7f5ab7e1b895fb11129d734cdeaaeff8",
+        "sourceChanges": true,
+        "baseTree": "77da63039a35d81697f17f96df359dd79cbce334"
+      },
+      "applicability": {
+        "state": "pending",
+        "candidateKind": "diagnostic-stage",
+        "censusRefs": [
+          "residual/stated-retention-look-source-read-as-access"
+        ],
+        "reason": "Carried residual added by BORROW-FINAL-FIX-005 (BP-R236h).",
+        "reviewEvidence": null
+      },
+      "historicalObservations": []
+    },
+    {
+      "id": "residual/export-check-skips-non-explicit-backing",
+      "sourceKey": "residual/export-check-skips-non-explicit-backing",
+      "sourceRecord": {
+        "sourceKey": "residual/export-check-skips-non-explicit-backing",
+        "sourcePath": "roadmap/assessments/borrow-final-integration-001/integration-record.md",
+        "historicalDescription": "Coordinator BP-R236h: the export check skip for non-Explicit allocation-backed results.",
+        "historicalTree": null,
+        "historicalDiagnosticIds": []
+      },
+      "censusKind": "diagnostic-stage",
+      "rowKind": "production",
+      "caseRefs": [
+        "tests/corpus/fail/memory-safety/generic-interface-retention-open-input-escape.buk"
+      ],
+      "historicalPins": [],
+      "contractArgument": null,
+      "unsafeTwinRefs": [],
+      "partition": "residual",
+      "owner": "BORROW-CLOSEOUT-002 C2 (open-template provenance, defence in depth)",
+      "mechanism": {
+        "verdict": "NEW",
+        "reason": "BP-R236h fact 3 (defence in depth): BorrowExports.verifyResultContract skips the comparison for a non-Explicit result that can carry no borrow, so an application whose inferred facts exceed its template's stated set (a BackedBy extra) is not caught there; callers read the completed contract as exact. Before BP-R236h/BP-R236i this let tests/corpus/fail/memory-safety/generic-interface-retention-open-input-escape.buk run (native 42, oracle 125); now masked (the template names the open input and the application keeps it as backing). Fix (C2, a new check): compare BackedBy extras for allocation-backed results. Record: roadmap/assessments/borrow-final-integration-001/integration-record.md.",
+        "trigger": "BORROW-FINAL-FIX-005 (BP-R236h, BP-R236i)",
+        "stdImpact": "none"
+      },
+      "status": "open",
+      "openGaps": [
+        "carried-BORROW-CLOSEOUT-002"
+      ],
+      "observations": [],
+      "shrinkage": null,
+      "sourceInspection": {
+        "tree": null,
+        "kind": "source-inspection",
+        "actualExecution": null,
+        "baseCommit": "84e4999c7f5ab7e1b895fb11129d734cdeaaeff8",
+        "sourceChanges": true,
+        "baseTree": "77da63039a35d81697f17f96df359dd79cbce334"
+      },
+      "applicability": {
+        "state": "pending",
+        "candidateKind": "diagnostic-stage",
+        "censusRefs": [
+          "residual/export-check-skips-non-explicit-backing"
+        ],
+        "reason": "Carried residual added by BORROW-FINAL-FIX-005 (BP-R236h).",
+        "reviewEvidence": null
+      },
+      "historicalObservations": []
+    },
+    {
+      "id": "false-rejection/concrete-look-source-stated-retention-read-as-access",
+      "sourceKey": "false-rejection/concrete-look-source-stated-retention-read-as-access",
+      "sourceRecord": {
+        "sourceKey": "false-rejection/concrete-look-source-stated-retention-read-as-access",
+        "sourcePath": "roadmap/assessments/borrow-final-integration-001/integration-record.md",
+        "historicalDescription": "Coordinator BP-R236i (3): a1 storage twin rejected on main.",
+        "historicalTree": null,
+        "historicalDiagnosticIds": [
+          "SEM351"
+        ]
+      },
+      "censusKind": "false-rejection",
+      "rowKind": "production",
+      "caseRefs": [
+        "roadmap/assessments/borrow-final-integration-001/probes/fix5-concrete-look-source-retention-valid.buk"
+      ],
+      "historicalPins": [],
+      "contractArgument": null,
+      "unsafeTwinRefs": [],
+      "partition": "residual",
+      "owner": "BORROW-CLOSEOUT-002 C2 (open-template provenance, defence in depth)",
+      "mechanism": {
+        "verdict": "NEW",
+        "reason": "BP-R236i condition 3: a concrete Build(value: Resource ..) retaining value through the slot's stated backed_by(out, self) and returning out is rejected SEM351 \"outlives r\" with the claim in the caller's storage (valid), on main 6560eba58, f25c87075 and FINAL-FIX-5 alike: the Look source reads as a shared borrow of the parameter (fact 2 at a concrete function). Fail-closed. Fixed with residual/stated-retention-look-source-read-as-access (C2). Record: roadmap/assessments/borrow-final-integration-001/integration-record.md.",
+        "trigger": "BORROW-FINAL-FIX-005 (BP-R236h, BP-R236i)",
+        "stdImpact": "none"
+      },
+      "status": "open",
+      "openGaps": [
+        "carried-BORROW-CLOSEOUT-002"
+      ],
+      "observations": [],
+      "shrinkage": null,
+      "sourceInspection": {
+        "tree": null,
+        "kind": "source-inspection",
+        "actualExecution": null,
+        "baseCommit": "84e4999c7f5ab7e1b895fb11129d734cdeaaeff8",
+        "sourceChanges": true,
+        "baseTree": "77da63039a35d81697f17f96df359dd79cbce334"
+      },
+      "applicability": {
+        "state": "pending",
+        "candidateKind": "false-rejection",
+        "censusRefs": [
+          "false-rejection/concrete-look-source-stated-retention-read-as-access"
+        ],
+        "reason": "Carried residual added by BORROW-FINAL-FIX-005 (BP-R236h).",
         "reviewEvidence": null
       },
       "historicalObservations": []
@@ -81294,16 +81632,16 @@
   "baselineCommit": "687f1f3037a2a1b83632aedea38258c6294467be",
   "provisionalAccounting": {
     "meaning": "Post-performance census counters, recomputed by the ledger test on every run (the block keeps its schema name). Counts are source rows, canonical cases and open links; they are not executed diagnoses. Every row stays open unless adjudicated, and open links may later converge through reviewed canonical reconciliation.",
-    "sourceRows": 663,
-    "canonicalCases": 1393,
-    "applicableOpenSourceRows": 499,
-    "linkedOpenObligationIds": 498,
+    "sourceRows": 666,
+    "canonicalCases": 1400,
+    "applicableOpenSourceRows": 502,
+    "linkedOpenObligationIds": 501,
     "nonCensusSourceRows": 164,
     "candidateSourceRowsByKind": {
       "control": 28,
-      "diagnostic-stage": 56,
+      "diagnostic-stage": 58,
       "experiment": 2,
-      "false-rejection": 143,
+      "false-rejection": 144,
       "historical": 164,
       "internal-error": 94,
       "soundness": 67,
@@ -81311,7 +81649,7 @@
     },
     "partitionCounts": {
       "programme-owned": 200,
-      "residual": 39,
+      "residual": 42,
       "shrinkage": 0,
       "unassigned": 424
     }

@@ -1,11 +1,11 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM329
-// Census soundness/generic-interface-retention-open-input-escape (BP-R236, FINAL-FIX-5; accepted-unsound today, so
-// this pin is red until the fix): Build[T: Lend] writes value into out through the interface slot's stated
-// backed_by(out, self) and returns out; from a scratch region the list holds a Shared claim of temp (native 42,
-// oracle 125 violation, both modes, main 6560eba58 and f25c87075 alike). Storage twin:
-// run/memory-safety/generic-interface-retention-open-input-storage-valid.
+// expect-error: SEM351 @ 44:9
+// Census soundness/generic-interface-retention-open-input-escape (BP-R236h/BP-R236i, FINAL-FIX-5): Build[T: Lend] writes value into out through the interface
+// slot's stated backed_by(out, self) and returns out; from a scratch region the list held a Shared claim of temp
+// (native 42, oracle 125 violation, both modes, main 6560eba58 and f25c87075 alike). Fixed by the BP-R236h gate (an
+// open-typed input turns part 1 on, so Build names value) and BP-R236i (the application keeps the borrow it cannot
+// carry as backing): SEM351 at Make's return. Storage twin: run/memory-safety/generic-interface-retention-open-input-storage-valid.
 module Main;
 import Std.Kernel.{Discharge};
 struct State { Value: i32; }

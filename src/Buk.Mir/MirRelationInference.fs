@@ -1149,10 +1149,21 @@ module internal MirRelationInference =
         // (`Wrap[T] { Item: T }`, `MapIterator[Self, ...]`) stays with its applications.
         let openTemplateExit = not (typeParameter exitType) && holdsOpen exitType
 
+        // BP-R236h: the gate follows open-typed inputs too. An exit with facts of its own whose
+        // type holds no open type can still receive an open-typed input's backing (a slot's
+        // stated `backed_by(out, self)` writing `value: T` into the returned list, a retention, a
+        // derived write), so a parameter (the receiver included) whose type holds an open type at
+        // any depth turns the gate on as well; part 2 then names every open-typed origin or
+        // defers the exit to its applications.
+        let openTemplateInput =
+            not (typeParameter exitType)
+            && function'.Parameters
+               |> List.exists (fun (parameter: MirParameter) -> holdsOpen parameter.Type)
+
         let openSourceTemplate =
             (catalog.RelationTypes.Contains exitType
              || catalog.AllocationBackedTypes.Contains exitType)
-            && openTemplateExit
+            && (openTemplateExit || openTemplateInput)
 
         // A callable-only exit type that holds an open type (`MapIterator[Self, ...]`): its own
         // facts are its closure's environment, which says nothing about the open value it

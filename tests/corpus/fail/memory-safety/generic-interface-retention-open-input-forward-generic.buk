@@ -1,9 +1,9 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM329
-// Census soundness/generic-interface-retention-open-input-escape (BP-R236h, FINAL-FIX-5; accepted-unsound today, so
-// this pin is red until the fix): the escape route through Build2[T] forwarding to the generic Build[T] (rev-final-s1
-// r1 F2 a7): native 42, oracle 125 violation, main 6560eba58 identical.
+// expect-error: SEM351 @ 43:9
+// Census soundness/generic-interface-retention-open-input-escape (BP-R236h/BP-R236i, FINAL-FIX-5), rev-final-s1 r1 F2: Build2[T] returns try Build[T](value, ..) (a forwarding generic, depth 2);
+// from a scratch region the list held a Shared claim of temp (native 42, oracle 125 before the fix). Storage twin:
+// run/memory-safety/generic-interface-retention-open-input-forward-storage-valid.
 module Main;
 import Std.Kernel.{Discharge};
 struct State { Value: i32; }
