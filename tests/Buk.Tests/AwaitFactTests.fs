@@ -200,29 +200,42 @@ module internal AwaitFacts =
 
         generic, captured.Value.Value
 
-    // The borrow inputs of a body as the borrow verifier forms them (MirAdmission's borrow
-    // conflicts): every function, every materialized application, the aggregate stores.
+    // The borrow inputs of a body as the borrow verifier forms them (MirVerification): every
+    // function and the aggregate stores; a SemanticGeneric body adds its materialized
+    // applications and their definitions. A later body is already concrete: the verifier reads
+    // its own definitions only, and re-materializing it would substitute against templates the
+    // body no longer carries (a tuple field of `Wrap[Resource]` would keep the template's
+    // `(List[T], i32)`).
     let private borrowInputs builtins (body: UncheckedMir) =
         let constantFailures = ResizeArray<Diagnostic>()
 
         let applications =
-            MirMaterialization.materializedApplicationsWithWork ignore builtins constantFailures false body
+            if body.Phase = SemanticGeneric then
+                Some(MirMaterialization.materializedApplicationsWithWork ignore builtins constantFailures false body)
+            else
+                None
 
         let typeDefinitions =
-            body.Types @ applications.Types
+            body.Types @ (applications |> Option.map _.Types |> Option.defaultValue [])
             |> List.map (fun definition -> definition.TypeId, definition)
             |> Map.ofList
 
-        let materialized, _, _, _ =
-            MirMaterialization.materializeFunctionsWithWork
-                ignore
-                None
-                builtins
-                constantFailures
-                false
-                AllApplications
-                (Some applications)
-                body
+        let materialized =
+            match applications with
+            | Some applications ->
+                let materialized, _, _, _ =
+                    MirMaterialization.materializeFunctionsWithWork
+                        ignore
+                        None
+                        builtins
+                        constantFailures
+                        false
+                        AllApplications
+                        (Some applications)
+                        body
+
+                materialized
+            | None -> []
 
         let functions =
             body.Functions @ (body.FunctionTemplates |> List.map _.Function) @ materialized
@@ -244,9 +257,19 @@ module internal AwaitFacts =
         typeDefinitions, functions, aggregateStores
 
     /// The loans issued at each read of an awaited call's success value, per (function,
-    /// invoke block): the read's point and the next one, as (kind, place) texts in canonical
-    /// order. `sites` names, per function, the
+    /// invoke block): the read's point and the next one, as (kind, place) pairs in the
+    /// canonical order of their texts. `sites` names, per function, the
     /// positions that read an invoke's success value, keyed by the invoke's block.
+    let loanText (kind: LoanKind, place: Place) = sprintf "%A %A" kind place
+
+    /// R70, BP-R266: a loan covers another of the same kind on the same place or a place inside it
+    /// (the slot contract's whole-receiver loan covers the method's loan of one field).
+    let covers (kind: LoanKind, place: Place) (kind': LoanKind, place': Place) =
+        kind = kind'
+        && place.Root = place'.Root
+        && place.Projections.Length <= place'.Projections.Length
+        && List.take place.Projections.Length place'.Projections = place.Projections
+
     let private awaitLoans builtins (body: UncheckedMir) sites =
         let typeDefinitions, functions, aggregateStores = borrowInputs builtins body
 
@@ -284,8 +307,8 @@ module internal AwaitFacts =
                             collection.Loans.Issues
                             |> Seq.filter (fun (issue, _) ->
                                 Map.tryFind issue.Point positionOf |> Option.exists region.Contains)
-                            |> Seq.map (fun (issue, _) -> sprintf "%A %A" issue.Kind issue.Place)
-                            |> Seq.sort
+                            |> Seq.map (fun (issue, _) -> issue.Kind, issue.Place)
+                            |> Seq.sortBy loanText
                             |> Seq.toList
 
                         (function'.FunctionId, invokeBlock), issued))
@@ -627,8 +650,10 @@ type AwaitFactTests() =
     // R20: the loans SemanticGeneric forms at each await (the solver's await-stripped body)
     // equal the loans Primitive forms at the same awaited call, over every corpus and
     // borrow-matrix case that awaits. At an awaited interface invoke that instantiation
-    // devirtualized, Primitive's loans are a subset of SemanticGeneric's: CONFREF1 makes the
-    // slot's contract cover the method's (R70).
+    // devirtualized, every Primitive loan is covered by a SemanticGeneric loan of the same kind
+    // on the same place or a place that contains it: CONFREF1 makes the slot's contract cover
+    // the method's (R70, BP-R266), and a slot loan of the whole receiver covers the method's loan of one
+    // of its fields.
     [<Theory; MemberData(nameof AwaitFactTests.AwaitLoanCases)>]
     member _.``SemanticGeneric loans of every await equal Primitive's after the strip``(case: string) =
         let name, write =
@@ -654,12 +679,16 @@ type AwaitFactTests() =
 
             for KeyValue(site, loans) in semantic do
                 if devirtualized.Contains site then
-                    Assert.Subset<string>(
-                        System.Collections.Generic.HashSet<string>(loans),
-                        System.Collections.Generic.HashSet<string>(primitive[site])
-                    )
+                    for loan in primitive[site] do
+                        Assert.True(
+                            loans |> List.exists (fun semanticLoan -> AwaitFacts.covers semanticLoan loan),
+                            $"{site}: Primitive's {AwaitFacts.loanText loan} has no covering SemanticGeneric loan in %A{loans |> List.map AwaitFacts.loanText}"
+                        )
                 else
-                    Assert.Equal<string list>(loans, primitive[site])
+                    Assert.Equal<string list>(
+                        loans |> List.map AwaitFacts.loanText,
+                        primitive[site] |> List.map AwaitFacts.loanText
+                    )
 
             // The await cases are rejected by an awaited result's loans: the comparison sees them.
             if

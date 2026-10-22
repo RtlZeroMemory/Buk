@@ -9,8 +9,9 @@ Run from the worktree root:
   an access borrow, and the export check's skip of a non-Explicit result that can carry no borrow.
 - One REPAIR false rejection for C2 (BP-R236i condition 3): a concrete Look-source stated retention read as access
   (valid storage form rejected SEM351 on main, f25c87075 and the fix).
-- The FINAL-FIX-5 corpus pins join the soundness and MIR062 rows that fixround-census.py (FINAL-INT-10, 12b70e846)
-  adds, when those rows are present (rerun this script after merging both).
+- The FINAL-FIX-5 corpus pins join the soundness and MIR062 rows that fixround-census.py (FINAL-INT, 12b70e846 and
+  0b7024015) adds: the tw-b pins re-pinned to SEM351, the depth-3 pin and the storage twins (soundness row), the tw-a
+  scratch pin (opaque-views MIR062 row). The a9 probe (generic-span MIR062 row) is re-pinned in place.
 Never sets `adjudicated` (the re-triage executor alone does, BP-R90). Idempotent; dry run without --apply.
 """
 import argparse
@@ -26,11 +27,11 @@ PROBES = 'roadmap/assessments/borrow-final-integration-001/probes/'
 FAIL = 'tests/corpus/fail/memory-safety/'
 RUN = 'tests/corpus/run/memory-safety/'
 OPEN = 'generic-interface-retention-open-input'
-ESCAPES = [FAIL + OPEN + suffix + '-escape.buk' for suffix in ('', '-nested-helper', '-forward', '-depth3')]
+ESCAPES = [FAIL + OPEN + suffix for suffix in ('-escape.buk', '-nested-helper.buk', '-forward-generic.buk',
+                                               '-depth3-escape.buk')]
 TWINS = [RUN + OPEN + suffix + '-storage-valid.buk' for suffix in ('', '-nested-helper', '-forward', '-depth3')]
-SPAN = FAIL + 'generic-interface-retention-open-span-escape.buk'
-VIEWS = [FAIL + 'generic-interface-retention-opaque-views-escape.buk',
-         RUN + 'generic-interface-retention-opaque-views-valid.buk']
+VIEWS = [FAIL + 'generic-interface-retention-opaque-views-escape.buk']
+A9 = PROBES + 'a9-span-retention-generic.buk'
 FACT2 = PROBES + 'fix5-template-stated-retention-read-as-access.buk'
 CONCRETE = PROBES + 'fix5-concrete-look-source-retention-valid.buk'
 
@@ -50,30 +51,38 @@ def main():
     head = git('rev-parse', 'HEAD')
     tree = git('rev-parse', 'HEAD^{tree}')
 
-    every = ESCAPES + TWINS + [SPAN] + VIEWS + [FACT2, CONCRETE]
-    wanted = [path for path in every if path not in cases]
-    if wanted:
-        os.makedirs('.buk/census', exist_ok=True)
-        with open('.buk/census/bp-r236h-paths.json', 'w', encoding='utf-8') as handle:
-            json.dump(wanted, handle)
-        subprocess.run(['pwsh', '-NoProfile', '-Command',
-                        f'pwsh ./tools/borrow-matrix.ps1 census -Path {wanted[0]} -CensusPaths '
-                        '.buk/census/bp-r236h-paths.json -Output .buk/census/bp-r236h-projection.json'],
-                       check=True, capture_output=True)
-        with open('.buk/census/bp-r236h-projection.json', encoding='utf-8-sig') as handle:
-            projected = {case['id']: case for case in json.load(handle)['cases']}
-        for path in wanted:
-            entry = projected[path]
-            assert not entry['header']['problems'], (path, entry['header']['problems'])
-            command = ('pwsh ./tools/buk.ps1 test -Filter "Category=Corpus&DisplayName~' + path.split('/', 2)[2][:50]
-                       + '"') if path.startswith('tests/corpus/') else (
-                'pwsh ./tools/borrow-matrix.ps1 snapshot -Path ' + path + ' -Output .buk/borrow-baseline-001/replay')
-            census['cases'].append({'id': path, 'kind': 'file', 'path': path, 'variant': 'retained',
-                                    'inputSha256': entry['inputSha256'], 'sourceSha256': entry['sourceSha256'],
-                                    'header': entry['header'], 'reproductionCommand': command, 'route': 'source',
-                                    'execution': None})
-            cases[path] = census['cases'][-1]
-            report.append('case ' + path)
+    # Every FINAL-FIX-5 case is projected again: a pin FINAL-INT added red is re-pinned here, so its hashes and header
+    # follow the file; a missing case is added.
+    every = ESCAPES + TWINS + VIEWS + [A9, FACT2, CONCRETE]
+    os.makedirs('.buk/census', exist_ok=True)
+    with open('.buk/census/bp-r236h-paths.json', 'w', encoding='utf-8') as handle:
+        json.dump(every, handle)
+    subprocess.run(['pwsh', '-NoProfile', '-Command',
+                    f'pwsh ./tools/borrow-matrix.ps1 census -Path {every[0]} -CensusPaths '
+                    '.buk/census/bp-r236h-paths.json -Output .buk/census/bp-r236h-projection.json'],
+                   check=True, capture_output=True)
+    with open('.buk/census/bp-r236h-projection.json', encoding='utf-8-sig') as handle:
+        projected = {case['id']: case for case in json.load(handle)['cases']}
+    for path in every:
+        entry = projected[path]
+        assert not entry['header']['problems'], (path, entry['header']['problems'])
+        if path in cases:
+            case = cases[path]
+            fresh = {'inputSha256': entry['inputSha256'], 'sourceSha256': entry['sourceSha256'],
+                     'header': entry['header']}
+            if any(case.get(k) != v for k, v in fresh.items()):
+                case.update(fresh)
+                report.append('re-hashed ' + path)
+            continue
+        command = ('pwsh ./tools/buk.ps1 test -Filter "Category=Corpus&DisplayName~' + path.split('/', 2)[2][:50]
+                   + '"') if path.startswith('tests/corpus/') else (
+            'pwsh ./tools/borrow-matrix.ps1 snapshot -Path ' + path + ' -Output .buk/borrow-baseline-001/replay')
+        census['cases'].append({'id': path, 'kind': 'file', 'path': path, 'variant': 'retained',
+                                'inputSha256': entry['inputSha256'], 'sourceSha256': entry['sourceSha256'],
+                                'header': entry['header'], 'reproductionCommand': command, 'route': 'source',
+                                'execution': None})
+        cases[path] = census['cases'][-1]
+        report.append('case ' + path)
 
     def new_row(row_id, kind, verdict, refs, reason, description):
         if row_id in rows:
@@ -126,7 +135,7 @@ def main():
     row['sourceRecord']['historicalDiagnosticIds'] = ['SEM351']
 
     # The coordinator-ordered rows of fixround-census.py gain the FINAL-FIX-5 pins once both are merged.
-    links = {'soundness/generic-interface-retention-open-input-escape': ESCAPES + TWINS + [SPAN],
+    links = {'soundness/generic-interface-retention-open-input-escape': ESCAPES + TWINS,
              'internal-error/generic-opaque-views-retention-MIR062': VIEWS}
     for row_id, refs in links.items():
         if row_id in rows:

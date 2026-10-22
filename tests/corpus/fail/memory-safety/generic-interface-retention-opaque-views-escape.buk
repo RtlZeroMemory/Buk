@@ -4,7 +4,7 @@
 // expect-error: SEM329 @ 28:5
 // FINAL-FIX tw-a (BP-R236h, FINAL-FIX-5; census internal-error/generic-opaque-views-retention-MIR062): an opaque
 // List[StringView] holder filled through a generic slot's stated backed_by(out, self) from a scratch string was MIR062
-// (internal); now located at the scratch region's end. Valid twin: run/memory-safety/generic-interface-retention-opaque-views-valid.
+// (internal); now located at the scratch region's end. Valid twin: probe roadmap/assessments/borrow-final-integration-001/probes/tw-a-opaque-views-sv.buk (42).
 module Main;
 import Std.Memory.Text.{String};
 opaque Views: List[StringView]

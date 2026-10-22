@@ -399,44 +399,9 @@ adjudicate('integration-observation/BP-R53/x-field-loop-view-SEM351', 'REPAIR',
            owner='BORROW-PRECISION-001 PLACES (FIELD-STORE-LOAN-001)')
 # The token residual rows (j1/j2/x11/x8/n1/n3-n5, r3b, q4/q5/r4) belong to CLOSEOUT-C (BP-R173); not touched here.
 
-# BP-R147: the fail-closed BKI201 internal error a source-free v11 probe found (base and branch).
-BKI201 = 'internal-error/cleanup-export-without-must-drop-BKI201'
-BKI201_PROBE = 'roadmap/assessments/borrow-precision-001/members/probes/bki201-cleanup-export-without-must-drop'
-BKI201_OWNER = 'CLOSEOUT-TRUST (BP-R184; same defect as integration-observation/BP-R28/export-cleanup-without-mustdrop-BKI201)'
-if BKI201 not in rows:
-    row = {
-        'id': BKI201, 'sourceKey': BKI201,
-        'sourceRecord': {'sourceKey': BKI201, 'sourcePath': RECORD,
-                         'historicalDescription': 'A library exporting the @cleanup method of a struct without '
-                                                  '@must_drop: the source-free main build fails with bukc exit 2, '
-                                                  'infrastructure VerificationFailed "BKI201 invalid callable '
-                                                  'contract", in both library modes, on 6383be76b and on this branch.',
-                         'historicalTree': None, 'historicalDiagnosticIds': ['BKI201']},
-        'censusKind': 'internal-error', 'rowKind': 'internal-error',
-        'caseRefs': [BKI201_PROBE], 'historicalPins': [], 'contractArgument': None, 'unsafeTwinRefs': [],
-        'partition': 'programme-owned', 'owner': BKI201_OWNER,
-        'mechanism': {'verdict': 'REPAIR',
-                      'reason': 'Fails closed (no wrong code): the interface verifier refuses the projected cleanup '
-                                'contract of an exported cleanup method of a non-must_drop struct; the repair is in '
-                                "the cleanup contract projection, inside today's contract (BP-R147, BP-R141). Not "
-                                'pinned as a fail case (BP-R129). Record: ' + RECORD + '.',
-                      'trigger': 'BP-R147', 'stdImpact': 'exported cleanup methods of non-must_drop library types'},
-        'status': 'open', 'openGaps': ['repair-owner-CLOSEOUT-TRUST'], 'observations': [],
-        'shrinkage': None,
-        'sourceInspection': {'tree': None, 'kind': 'source-inspection', 'actualExecution': None,
-                             'baseCommit': git('rev-parse', base).strip(), 'sourceChanges': True,
-                             'baseTree': git('rev-parse', base + '^{tree}').strip()},
-        'applicability': {'state': 'pending', 'candidateKind': 'internal-error', 'censusRefs': [BKI201],
-                          'reason': 'Fail-closed internal error carried to its follow-up slice (BP-R147).',
-                          'reviewEvidence': None},
-        'historicalObservations': []}
-    census['rows'].append(row)
-    rows[BKI201] = row
-    report.append('added row ' + BKI201)
-if rows[BKI201]['owner'] != BKI201_OWNER:
-    rows[BKI201]['owner'] = BKI201_OWNER
-    rows[BKI201]['openGaps'] = ['repair-owner-CLOSEOUT-TRUST']
-    report.append('owner ' + BKI201)
+# BP-R147: the BKI201 row (internal-error/cleanup-export-without-must-drop-BKI201) is no longer written here: it
+# was added once, CLOSEOUT-TRUST fixed it (BP-R183), and the PRECHECK re-triage executor of
+# BORROW-FINAL-INTEGRATION-001 closes it on an anchored observation (rev-final-s3 r2 N2).
 
 # BP-R220/BP-R220a (2026-10-21): a body with no return exit whose result needs a contract published an empty
 # descriptor (undescribed): its callers with borrowed arguments hit MIR061 and its forwarders MIR062 (internal errors,

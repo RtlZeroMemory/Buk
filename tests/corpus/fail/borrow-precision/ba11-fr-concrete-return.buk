@@ -1,0 +1,20 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM351 @ 14:47
+// BA11 fail twin (rev-final-s1 r1 F3, fail-closed relaxation of SEM356 under BA11): a concrete From result
+// returned past its local source is SEM351.
+module Main;
+import Std.Kernel.{From};
+view struct Low { Bytes: Span[u8]; }
+view struct High { Bytes: Span[u8]; }
+conform High to From[Low] { func From(take value: Low): High { return High { Bytes: value.Bytes }; } }
+func Conv[T](take v: Low): T requires T: From[Low] { return T.From(take v); }
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Clobber(seed: u8): u8 { var junk: [u8; 256] = [seed; 256]; junk[3] = seed + 1; return junk[3] - junk[60]; }
+func Make(): High { var a: [u8; 2] = [42; 2]; return High.From(take Low { Bytes: a.AsSpan() }); }
+export func Main(in storage: Allocator): i32
+{
+    let h = Make();
+    let c = Clobber(3);
+    return i32.From(Head(h.Bytes)) + i32.From(c) - 1;
+}

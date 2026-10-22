@@ -188,8 +188,10 @@ type CapsuleContractTrustTests() =
     // the capsule and verifies the template's body against the published contract: retention by
     // the store check (BorrowForwarding.rejectUnretainedStore), a failure fact by the fail-exit
     // checks (BorrowExports.verifyStatedFailureExit, authenticateReturn). The consumer and the
-    // violation are refused with the codes pinned here (every code in the refusal): SEM351 is the
-    // escape the dropped fact leaves in the capsule body, reported as the consumer's own
+    // violation are refused with the codes pinned here (every code in the refusal): for retention,
+    // SEM351 is the escape the dropped fact leaves in the capsule body; for a failure fact, SEM358
+    // is the fail exit outside the stated failure relation (BP-R245 2bd025cbb made the stated FR1
+    // check report it); both are reported as the consumer's own
     // diagnostic, not as an invalid imported fact (owner decision 9); extending BKI253 to these
     // kinds is BORROW-CLOSEOUT-002 C10. Each genuine twin runs 42 source-free, natively and in a
     // poison-quarantine-v1 build, and its violation stays SEM202. The failure twin is also the
@@ -197,7 +199,7 @@ type CapsuleContractTrustTests() =
     // FR1 failure facts it cannot cover.
     [<Theory; Trait("Category", "BorrowCore"); Trait("Category", "Native"); Trait("Category", "Projection")>]
     [<InlineData("retention", "SEM351", "SEM351")>]
-    [<InlineData("failure", "SEM351", "SEM202")>]
+    [<InlineData("failure", "SEM358", "SEM202")>]
     member _.``a re-signed capsule contract that drops a non-result fact fails closed while its twin runs``
         (kind: string, consumer: string, violation: string)
         =

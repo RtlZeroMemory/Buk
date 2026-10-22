@@ -119,10 +119,12 @@ is re-derived from the landing's re-triage (FINAL-INT appends it below at commit
 - **Rows.** false-rejection/BB2/partial-move-reclaim (PARTIAL-MOVE: binder split, SEM422 reserved; WIP
   f63e60871 on slice/borrow-precision-ownership-001, never merged); false-rejection/BB1/fallible-take-sound-
   false-rejections (general disposition tracking: TakeConsumption summary, projected, HIR049/MIR057 refuse a
-  forged Consumed); false-rejection/keep3-aggregate-token-retention-sem174 (BP-R200);
-  false-rejection/generic-use-policy-discharged-list-SEM164 (a generic `use` of a policy-discharged List,
-  FINAL-ICE BP-R257; probe roadmap/assessments/borrow-final-ice-001/probes/generic-use-policy-discharged-list.buk); diagnostic/generic-return-take-list-without-visible-take-SEM120
-  (a generic return of a `take` List parameter without a visible `take`, FINAL-ICE BP-R257h).
+  forged Consumed); false-rejection/keep3-aggregate-token-retention-sem174 (BP-R200).
+- **Also (BP-R261a/b, NEW):** one classification of a generic policy-discharged `List[T]` (T: MustDrop) across
+  disposition (since BP-R257g an incoming Take parameter needs disposition, so it is discharged only by transfer),
+  `use` (false-rejection/generic-use-policy-discharged-list-SEM164: refused because ruling A reads it as not MustDrop)
+  and visible take (diagnostic/generic-return-take-list-without-visible-take-SEM120: `return a;` accepted, sound, but
+  the concrete MustDrop twin requires `take`); fix SEM170's suspension advice with it (rev-final-s2 r2 N3).
 - **Design.** closeout/designs/ownership-partial-move-and-disposition.md (BP-R181).
 
 ### C7. Joins class D (JOINS area)
@@ -141,6 +143,10 @@ is re-derived from the landing's re-triage (FINAL-INT appends it below at commit
   bare-block statement location; rev-final-s2 F3); BP-R232's SEM351 says "escapes" where nothing escapes (a11);
   BP-R144 per-arm forged-input pins (F8); ergonomics: a borrowed failure payload needs four facts, no
   `.SharedFrom`-style shorthand for failures (F11).
+- Also (rev-final-s2 r2 N1-N3): `compiler/diagnostics.md:140` cites journal ids beside decision ids (FR1/FAIL-EXIT1
+  suffice); SEM358 under an empty failure set says "outside the function's stated failure relation" where nothing was
+  stated (name the owned-payload ceiling); SEM170's suspension advice for a generic `take a: List[T]` suggests
+  `use retained = take a;`, which hits the C6 generic-use SEM164 false rejection (fix the advice with the C6 row).
 - **Why deferred.** Diagnostic quality only (no verdict change).
 
 ### C10. Harness and evidence design (H area)

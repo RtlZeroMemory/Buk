@@ -5099,7 +5099,13 @@ safe = {{ path = "../safe" }}
         Assert.Equal(0, childProcess.ExitCode)
 
     [<Fact; Trait("Category", "MemorySafety"); Trait("Category", "Native"); Trait("Category", "Projection")>]
-    member _.``generic Replace returns one old owner for cleanup from source and source-free``() =
+    member _.``generic Replace frees one old owner in-package and is SEM358 across packages``() =
+        // BP-R263b: the cross-package cell (the consumer instantiates the imported template Write.Model.SwapSlot[T]) is
+        // carried under BORROW-CLOSEOUT-002 C2 (BP-R235 NEW; census row
+        // false-rejection/source-free-undescribed-template-own-backing): an imported template whose result is an
+        // open-typed slot payload publishes no contract, so the instantiation is SEM358 at the call. The in-package
+        // cell (the same SwapSlot[T] declared in the consumer) still returns one old owner for cleanup, from source
+        // and source-free.
         let program =
             """module Main;
 import Write.Model.{FreeCount, SwapSlot};
@@ -5200,11 +5206,32 @@ path = "vendor/{objectName}"
         |> Helpers.get
         |> ignore
 
+        let mainSource = Path.Combine(app, "src", "main.buk")
+        let crossPackage = File.ReadAllText mainSource
+
+        match Service.build manifest (Path.Combine(app, "out-cross")) with
+        | Error(PackageDiagnostics(_, diagnostics)) ->
+            let diagnostic = Assert.Single diagnostics
+            Assert.Equal("SEM358", diagnostic.Id)
+            Assert.Contains("'Write.Model.SwapSlot'", diagnostic.Message)
+            Assert.True(diagnostic.Range.IsSome)
+            let range = diagnostic.Range.Value
+            Assert.Equal("SwapSlot[OwnedArray[u8]](slot, take next)", crossPackage.Substring(range.Start, range.Length))
+        | other -> failwithf "the cross-package SwapSlot instantiation is not the carried C2 SEM358: %A" other
+
+        File.WriteAllText(
+            mainSource,
+            crossPackage.Replace(
+                "import Write.Model.{FreeCount, SwapSlot};",
+                "import Write.Model.{FreeCount}; func SwapSlot[T](slot: MutView[T], take next: T): T { return slot.Replace(take next); }"
+            )
+        )
+
         let output = Path.Combine(app, "out")
         let artifact = Service.build manifest output |> Helpers.get
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
 
-        let consumer = File.ReadAllText(Path.Combine(app, "src", "main.buk"))
+        let consumer = File.ReadAllText mainSource
         File.Delete librarySource
         File.Delete(Path.Combine(app, "src", "main.buk"))
 

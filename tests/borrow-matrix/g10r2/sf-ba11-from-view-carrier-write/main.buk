@@ -1,0 +1,14 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM202
+// BA11 (rev-final-s1 r1 F3), both library modes: the imported generic Conv[High] returns a From result that keeps
+// the transferred view's loan of 'a', so writing 'a' while 'h' is live is SEM202 at the consumer (the single-package
+// fr-* probes are SEM356 at the From conformance on main 6560eba58; a fail-closed relaxation under BA11).
+module Main;
+import Lib.{Low, High, Conv, Head};
+export func Main(): i32
+{
+    var a: [u8; 2] = [42; 2];
+    let h: High = Conv[High](take Low { Bytes: a.AsSpan() });
+    a[0] = 7;
+    return i32.From(Head(h.Bytes));
+}

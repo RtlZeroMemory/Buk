@@ -72,11 +72,13 @@ re-triage.
 | Write-token overwrite (rr23, BA16b) | NEW | C4, [BORROW-TOKEN-OVERWRITE-001](../../slices/BORROW-TOKEN-OVERWRITE-001.md) | BA16b, BP-R221 | plan-disposition/Precision queue: overwritten-carrier/reassignment survivors (rr23/PP-04) | open |
 | Callable retention (FR-05), a consumed environment as transfer source (FR-06), a closure failing with a borrow (IE-40) | NEW | C5, [BORROW-CALLABLE-RETENTION-001](../../slices/BORROW-CALLABLE-RETENTION-001.md) | BP-R221 | backlog/FR-05, backlog/FR-06, backlog/IE-40, live-matrix-mark/… and qualification-residual/…/ie40-scope-fail-span-read-after.buk | open |
 | OWNERSHIP BB2 partial move and Keep3; BB1 general disposition tracking | NEW | C6, [PARTIAL-MOVE-RECLAIM-001](../../slices/PARTIAL-MOVE-RECLAIM-001.md) | BP-R103, BP-R200, BP-R221 | false-rejection/BB2/partial-move-reclaim, false-rejection/keep3-aggregate-token-retention-sem174, false-rejection/BB1/fallible-take-sound-false-rejections | open |
+| A generic policy-discharged `List[T]` (T: MustDrop): `use` refused (SEM164) and `return a;` accepted without the visible `take` the concrete twin requires (SEM120); one classification rule | NEW | C6 | BP-R261a, BP-R261b | false-rejection/generic-use-policy-discharged-list-SEM164, diagnostic/generic-return-take-list-without-visible-take-SEM120 | open |
 | Boundary joins class D | NEW | C7, [BORROW-TOKEN-REFERENT-RETENTION-001](../../slices/BORROW-TOKEN-REFERENT-RETENTION-001.md) | BP-R114, BP-R221 | residual/joins-class-d-retention-into-token-referent | open |
 | Nested-token retention z1, z2, z4 (CLOSEOUT-C) | NEW | C8, [BORROW-TOKEN-REFERENT-RETENTION-001](../../slices/BORROW-TOKEN-REFERENT-RETENTION-001.md) | BP-R92, BP-R194, BP-R221 | residual/token-inside-aggregate-callee-store | open |
 | `explain borrow` E13 pricing window | NEW (measurement) | C9 | BP-R141 | residual/explain-e13-pricing | open |
 | Diagnostic quality (no verdict change), entry by entry below | NEW (diagnostics) | C9, [BORROW-DIAG-REPORT-SPANS-001](../../slices/BORROW-DIAG-REPORT-SPANS-001.md), [DIAG-INLINE-ORIGIN-001](../../slices/DIAG-INLINE-ORIGIN-001.md) | BP-R221 | see the diagnostic register | open |
 | Replay consumer breaks on any Std edit | NEW (tooling) | C10, [BORROW-REPLAY-VERSIONED-001](../../slices/BORROW-REPLAY-VERSIONED-001.md) | BP-R234a | none (test tooling) | open |
+| BKI253 covers result facts only: a re-signed contract dropping a retention or FR1 failure fact fails closed as the consumer's diagnostic (SEM351, SEM358); a forged `Disjoint` on a capsule and deferred-template contracts are not executed | NEW | C10 | BP-R244, rev-final-s3 r2 N5 | residual/bki253-extension-non-result-facts | open |
 
 The failure-set parser defect (`fails A | B [noalloc]`) is not a borrow row and was not introduced
 by the programme; it is lane L1's [FAILS-SET-PARSER-001](../../slices/FAILS-SET-PARSER-001.md).
@@ -102,8 +104,7 @@ gap stays recorded as historical provenance, not as an open obligation.
 | D3-6 shape 2: a located binder error beside PRJ032 for canonical Std packages | diagnostic/d3-6-prj032-attribution-shape-2 |
 | J-1/J-5/J-6: the renderer rows whose pins BP-R192 removed with joins-o1/o5/o6 | diagnostic/j-renderer-pins-removed |
 | g4b2b3: SEM202 located at the `F(change h) catch` expression (14:97, pinned), not at `W(e.Span)` | diagnostic/g4b2b3-fail-change-param-aggregate-unlocated |
-| BP-R245: in published-artifact mode `sf-collect-view-items-write`'s SEM202 and its related spans carry no position | diagnostic/bp-r245-collect-view-items-write-published-unlocated |
-| BP-R255: four `replace-span-payload-*` pins report SEM351 "escapes through this return" where the stated-contract SEM358 named the missing fact | (pins re-pinned; no row) |
+| BP-R255: four `replace-span-payload-*` pins report SEM351 "escapes through this return" where the stated-contract SEM358 named the missing fact | diagnostic/bp-r255-replace-span-payload-escape-wording |
 | `defer`: the SEM202 primary span lands on `let borrowed = Borrow(cell);`, not on the reset (IO-4; the goldens pin the current output) | diagnostic/defer-reset-primary-span |
 | BP-R144: no forged-input pin per unlocated suspension-conflict arm | diagnostic/bp-r144-per-arm-forged-input-pins |
 

@@ -909,6 +909,110 @@ diagnostic-only move: the program stays rejected. It is reported to RESIDUALS.
 - **Item 3** `diag-item3-rewrite.py`: no change (already applied by DIAG).
 - **Item 4** format (two recapture-writer files, the replay test file).
 
+### PRECHECK and fix round (FINAL-INT-10)
+
+PRECHECK GO on the frozen candidate `f25c87075` (tree `f7aa49e7`). Rebuilt and granted first.
+
+- **Item 1, FullSuite** under `BUK_VERIFY=shadow-assert`: 13,476 of 13,505 passed, 29 failed, 0 skipped
+  (`.buk/test-results/79d55b3042ad49e097bff44d57ad2e8b/`, 39.6 min). No corpus case failed. The 23 failing
+  methods (284 tests) all pass on main in both modes (`fi8-base`, which is `6560eba58` plus the test-only render
+  hook). The same 29 fail in Production on the candidate. Each red test is classified in the coordinator's
+  fix-round table (rulings BP-R262, BP-R263). The code rows went to the FINAL-FIX writers. The test, record and
+  census rows are this section's.
+- **Item 2, full matrix snapshot** (shadow-assert, oracle builds, 3,287 cases; `.buk/snap/cand4/`): against
+  `snap-r203` (`0873d6562`, the same src and lib as main) there are 42 verdict-record moves, exactly the
+  attributed BP-R214 set (see "Merges 48-49 and the BP-R214 matrix snapshot"). The only change is that
+  `g4b2b3/fail-change-param-aggregate` is now judged `ok`, since its header was re-pinned (P2-1). Nothing moved
+  from accepted to rejected. Against `2a8d607fd` (3,276 common cases) there are 0 verdict moves and 3 text or
+  position changes. The 11 new cases are all `ok`. `gi02-generic-match-move-out-of-look` is a MIR032 internal
+  error, identical on main and with no census row. BP-R257f: the binder's match arm and
+  `MirFlowVerification.retireOwnedLocal` are unchanged by the programme, so this is BP-R257(c): an unassigned row
+  and the stub MATCH-BORROWED-MOVE-OUT-001.
+- **Re-triage dry run** on the frozen tree (1,267 census case paths, 4.8 min): 0 internal outcomes. It is
+  applied on the fixed tree's re-run, so that the anchor names the final commit.
+- **Fix round, records and re-pins (FINAL-INT-10):**
+  - `NativeWriteFailureTests` "From result cannot borrow storage from its consumed source" (ownsStorage
+    false): a stale pin. RELATIONS T4.1 BA11 reads a consumed view's carried span as a transfer at the slot.
+    Main rejected even the valid use with SEM356. The cell now runs 42, and its twins are pinned:
+    `fail/borrow-precision/ba11-from-view-carrier-transfer-{source-write SEM202, heap-escape SEM351,
+    generic-escape SEM351}` and `run/.../ba11-from-view-carrier-transfer` (native 42 and an oracle build 42).
+    No clobber witness exists, because every unsafe use is rejected.
+  - `CapsuleContractTrustTests` failure cell (rev-final-s3 r2 N1): the consumer's code is SEM358, not SEM351.
+    BP-R245 `2bd025cbb` made the stated FR1 fail-exit check report it, and that merge landed after
+    CLOSEOUT-TRUST `b9d54cf23`. The cell is re-pinned. `compiler/trusted-base.md` (FN7 and the FR1 row) and
+    `members/forgery.md` F17 are corrected. **Miss (BP-R233 lesson):** TrustBoundary was not re-run after that
+    BorrowExports merge.
+  - `m7/i2-std-stringmap-add-span-valid` (rev-final-s4 F2): accepted 42 since FR1 (BP-R209). It is re-pinned
+    to `accept 42`. Its unsafe twin `m7/i2-std-stringmap-add-span-write` (a write while the map is still read)
+    is SEM202 @ 19:5, in both modes and in an oracle run.
+  - The T5.1 parity-sample ceiling is raised from 160 to 200 (BP-R263a, decision PARITY-SAMPLE-CEIL1). The
+    sample holds 188 cases (140 stored pairs, 16 library cells, 32 corpus cases; 376 builds) and ran in 2 m 22 s
+    (Production) and 2 m 5 s (shadow-assert). It still fails for the source-free position loss (91
+    divergences, all "diagnostic positions or messages"), which FINAL-FIX-4 owns.
+  - `members/residuals-census.py` no longer writes or re-gaps the BKI201 row (rev-final-s3 r2 N2).
+    `members/residuals.md` now records it as fixed by CLOSEOUT-TRUST BP-R183. The row is closed by the
+    re-triage executor.
+
+- **MERGE 68** FINAL-FIX-4 `8bd07d7c3` at `cc40bd8dd`. It holds two commits:
+  - `03a5ca0d4`: the guarded or-pattern in `MirSummaryScheduler` becomes an inner `if`, with the same
+    semantics. This fixes CompilerCli "compiler assemblies embed no checkout path".
+  - `ace009db4`: `tests/Buk.Tests/BorrowMatrixArtifact.fs:279` matches `UserDiagnostics` directly again,
+    undoing DIAG's `Helpers.Diagnosed` rewrite from `7bbaea4bc`. The file stays self-contained for
+    `borrow-matrix.ps1`'s `#load`.
+
+  `ace009db4` fixes the BorrowMatrixArtifactEngine "stage package" failure, the 91 parity-sample divergences, the
+  genuine-fixture divergence, and the published-artifact unlocated SEM202 of `sf-collect-view-items-write`. That
+  row closes at the re-triage. Of the 22 files `7bbaea4bc` touched, no other is `#load`-ed standalone. After a
+  rebuild and grants, ArtifactEngine, SnapshotEngine, ParityControl, ParitySample and CompilerCli pass in both
+  modes: 140/140 (Production `.buk/test-results/53c9a1bdcc53487484cc5160465d65cd/`, shadow-assert
+  `229efc3d3512403eb08f631980b991d9/`). The parity sample (188 planned) now passes. The census rows of the fix round
+  are in `fixround-census.py` (`12b70e846`).
+- **MERGE 69** FINAL-FIX-2 `b63a2aa64` (tree `ef95dcd3`) at `41904987d` (tree `bbda05a3`). Tests only:
+  - `AwaitFactTests.fs`: the R20 helper materializes borrow inputs only at SemanticGeneric, as `MirVerification.fs`
+    does. The SemanticGeneric-versus-Primitive loan property is the BP-R266 coverage relation: every Primitive loan
+    has a SemanticGeneric loan of the same kind and root whose projections are a prefix of its own.
+  - `RuntimeOracleTests.fs`: `bp-r61-mutview-retention` is re-pinned to rejected SEM174 (BP-R61 is closed
+    soundness; OWNERSHIP's `carriesWriteAuthority`).
+
+  After a rebuild and grants, AwaitFactTests and RuntimeOracleTests pass in both modes: 552/552 (Production
+  `.buk/test-results/3778324bcbe44e45a45245c4960fe30b/`, shadow-assert `0eabfaf67c8546d1b84737d1a960bd12/`). The i2
+  matrix pair exits 0 in both modes. The run was anchored (`BUK_ORACLE_ANCHOR=final-int-m69-41904987d`, commit and
+  tree of `41904987d`). Its BP-R61 observation records rejected SEM174 in both native modes and no failure facts:
+  [evidence/m69/bp-r61-mutview-retention-observation.json](evidence/m69/bp-r61-mutview-retention-observation.json).
+  It replaces the `int-b4-final` reading (accepted 42/42) as the current anchor. The final re-triage takes it again
+  on the final commit and closes the row there (BP-R90).
+- **Surface-1 extras and BP-R263b (FINAL-INT-11, BP-R265 F2/F3/F5).** Probes from `rev-final-s1` r1, each run on the
+  candidate and on main `6560eba58` (`.buk/probe-s1/`):
+  - BA11 fail twins `fail/borrow-precision/ba11-fr-{generic,concrete}-{write,scratch,return}`: the transferred
+    view's loan is kept by the From result, so the source write is SEM202, the store past a scratch region SEM202 +
+    SEM329 and the return past a local SEM351, each located at the consumer. Main refuses the From conformance
+    itself (SEM356 "does not refine its contract"). This is a fail-closed relaxation under BA11 (T4.1): main's
+    refusal moves from the conformance to each misuse. The pair `tests/borrow-matrix/g10r2/sf-ba11-from-view-carrier-write`
+    (imported generic `Conv[High]`) is SEM202 at the consumer in both library modes and both verification modes
+    (oracle build). The seven are unsafe twins of `precision/BA11-unnamed-neighbor/g10r-generic-from-take-t-span-write`.
+  - BP-R254 twin `fail/memory-safety/bp-r254-fixed-array-span-inferred-scratch` (a fixed array of a scratch span
+    stored by inference into a Change field): SEM202 + SEM329, candidate and main alike; an unsafe twin of
+    `false-rejection/bp-r254-generic-member-scalar-retention-SEM356`.
+  - Row `soundness/field-of-call-result-retention-escape` (programme-owned, REPAIR, accepted-unsound, owner
+    FINAL-FIX-6) with the red pin `fail/memory-safety/field-of-call-result-retention-escape` (expects SEM351;
+    accepted today, native 7 and oracle 7 on candidate and main: the read sees a clobbered frame and the oracle
+    reports nothing).
+  - The tw-b row `soundness/generic-interface-retention-open-input-escape` gains the red pins
+    `generic-interface-retention-open-input-{nested-helper,forward-generic}` (a4 and a7: native 42, oracle 125
+    violation, candidate and main alike; expect SEM329).
+  - Row `internal-error/generic-span-retention-MIR062` (programme-owned, REPAIR, BP-R257 (b), owner FINAL-FIX-5) on
+    the probe `probes/a9-span-retention-generic.buk`: MIR062 on candidate and main; the program is unsafe, so a
+    located rejection is expected.
+  - BP-R263b: FfiTests "generic Replace frees one old owner in-package and is SEM358 across packages". The
+    cross-package cell is pinned to the located SEM358 at `SwapSlot[OwnedArray[u8]](slot, take next)` and joins the
+    C2 row `false-rejection/source-free-undescribed-template-own-backing`. The in-package cell (the same `SwapSlot[T]`
+    in the consumer) frees one old owner and exits 42, from source and source-free; the probe
+    `.buk/probe-ffi/swapslot-inpkg.buk` runs 42 natively and in an oracle build on candidate and main.
+
+  Census by `fixround-census.py`. Focused evidence on the tree of this commit, both modes: 12 cases, 8 pass; the 4
+  reds are the intentional red pins (i01, a4, a7 and the existing tw-b escape: "expected compilation to fail, but it
+  succeeded"). Ledger 93/93 in both modes.
+
 ### Pre-freeze records (FINAL-INT-7)
 
 - **Decision-log rows** (`841f72132`): TEMPLATE-DEFER1, TEMPLATE-DROP1, TEMPLATE-PATTERN1, DERIVED-WRITE1, RR29-TEMPLATE1,

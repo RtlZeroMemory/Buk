@@ -1,8 +1,8 @@
-// corpus: run
 // deps: Std.Kernel, Std.Memory
-// expect-exit: 42
-// Valid twin of fail/memory-safety/generic-interface-retention-opaque-views-escape (tw-a-sv; MIR062 before BP-R236h):
-// 42 native and oracle.
+// expect-verdict: accept 42
+// Census probe internal-error/generic-opaque-views-retention-MIR062 (BP-R257 (b), FINAL-FIX-5; sibling of
+// soundness/generic-interface-retention-open-input-escape): a valid program fails closed with MIR062.
+// Not a corpus pin: an internal error is never pinned (BP-R129).
 module Main;
 import Std.Memory.Text.{String};
 opaque Views: List[StringView]

@@ -1,0 +1,10 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM207
+// Census probe internal-error/gi02-match-move-out-of-look-MIR032 (BP-R257 (c); stub MATCH-BORROWED-MOVE-OUT-001, lane L2):
+// the concrete twin of tests/borrow-matrix/audit/b6/gi02-generic-match-move-out-of-look.buk. Both fail closed with
+// MIR032 "borrowed non-Copy parameter cannot transfer ownership" in both verification modes, on main 6560eba58 and
+// on FINAL-INT f25c87075. Not a corpus pin: an internal error is never pinned (BP-R129).
+module Main;
+@move_only struct Token { Value: i32; }
+func Get(x: Option[Token]): Token { return match x { .Some(v) => v, .None => trap, }; }
+export func Main(): i32 { let o: Option[Token] = .Some(Token { Value: 42 }); let t = Get(o); return t.Value; }

@@ -1,0 +1,28 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM202 @ 20:5
+// expect-error: SEM329 @ 20:5
+// BP-R254 inferred-retention twin (rev-final-s1 r1 F5): a fixed array of a scratch span stored into a Change
+// Frontier field by inference outlives its region (SEM202 + SEM329).
+module Main;
+enum Grow { Value }
+struct Frontier[T,P] { Policy: P; Item: Option[T]; Length: usize; }
+func Push[P](change frontier: Frontier[[Span[u8]; 1], P], take value: [Span[u8]; 1])
+{
+    frontier.Item = Option[[Span[u8]; 1]].Some(value);
+    frontier.Length = frontier.Length + 1;
+}
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Clobber(seed: u8): u8 { var junk: [u8; 256] = [seed; 256]; junk[3] = seed + 1; return junk[3] - junk[60]; }
+export func Main(in storage: Allocator): i32
+{
+    var f = Frontier[[Span[u8]; 1], Grow] { Policy: .Value, Item: Option[[Span[u8]; 1]].None, Length: 0 };
+    scratch 128 as temp
+    {
+        var t = List[u8].Create(4, in: temp) catch { _ => panic, };
+        t.AddReserved(42);
+        Push[Grow](change f, [t.AsSpan()]);
+    }
+    let c = Clobber(3);
+    return match f.Item { .None => 9, .Some(s) => i32.From(Head(s[0])) + i32.From(c) - 1, };
+}

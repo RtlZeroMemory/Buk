@@ -1,9 +1,9 @@
-// corpus: fail
 // deps: Std.Kernel, Std.Memory
-// expect-error: SEM351 @ 25:9
-// rev-final-s1 r1 F2 a9 (BP-R236h, FINAL-FIX-5): a generic Build[T: Lend] retains a view struct's span into a
-// returned List[Span[u8]] through the slot's stated backed_by(out, self); from a scratch list it was MIR062 (internal)
-// on f25c87075 and main; the gate names value, so the escape is SEM351 at Make's return.
+// expect-verdict: reject SEM351
+// Census probe internal-error/generic-span-retention-MIR062 (BP-R257 (b), FINAL-FIX-5; rev-final-s1 r1 F2 a9): a
+// view-struct Src lent through the generic Build[T: Lend] slot backed_by(out, self) returns a scratch-backed span
+// out of its region. MIR062 "invalid inferred relation summary" on f25c87075 and main 6560eba58; since FINAL-FIX-5
+// (BP-R236h gate) a located SEM351 at Make's return. A probe, never a corpus pin (BP-R129).
 module Main;
 view struct Src { S: Span[u8]; }
 interface Lend { func Into(self, change out: List[Span[u8]]) [backed_by(out, self)]; }

@@ -1,0 +1,47 @@
+{
+  "anchorId": "final-int-m69-41904987d",
+  "caseId": "roadmap/assessments/borrow-baseline-integration-001/probes/bp-r61-mutview-retention.buk",
+  "command": "pwsh ./tools/buk.ps1 test -Filter \u0022FullyQualifiedName~AwaitFactTests|FullyQualifiedName~RuntimeOracleTests\u0022",
+  "failureFacts": [],
+  "imagesAfter": {
+    "assembly": "090b7fcdee16405eb5d34bed884e2610ccbd1940256c311154dcd4e30f268602",
+    "cCompiler": "812f6a0e80a5541108c0f4ae31121bcd5b692707041ac83a86e595f4729f5c8a",
+    "compiler": "d816ca2c05a9674fe4b419e4b9598e10b0bb2dd6f9e79005beabb53dd0cc6cd6",
+    "driver": "d5bde4b49ad6fda91fb5664336e6ff29db1e9ae3a4e1ae8b08afb7c179c0c83c",
+    "linker": "89c1209acd8d69b83d7c1a95173c59f036890de4cce713b508270ec4ac71c795"
+  },
+  "imagesBefore": {
+    "assembly": "090b7fcdee16405eb5d34bed884e2610ccbd1940256c311154dcd4e30f268602",
+    "cCompiler": "812f6a0e80a5541108c0f4ae31121bcd5b692707041ac83a86e595f4729f5c8a",
+    "compiler": "d816ca2c05a9674fe4b419e4b9598e10b0bb2dd6f9e79005beabb53dd0cc6cd6",
+    "driver": "d5bde4b49ad6fda91fb5664336e6ff29db1e9ae3a4e1ae8b08afb7c179c0c83c",
+    "linker": "89c1209acd8d69b83d7c1a95173c59f036890de4cce713b508270ec4ac71c795"
+  },
+  "runs": [
+    {
+      "diagnosticIds": [
+        "SEM174"
+      ],
+      "exitCode": null,
+      "mode": "none",
+      "observation": "",
+      "outcome": "rejected",
+      "stderr": "",
+      "stdout": ""
+    },
+    {
+      "diagnosticIds": [
+        "SEM174"
+      ],
+      "exitCode": null,
+      "mode": "poison-quarantine-v1",
+      "observation": "",
+      "outcome": "rejected",
+      "stderr": "",
+      "stdout": ""
+    }
+  ],
+  "sourceCommit": "41904987d91ce97bd411cb1d43200f303051ac97",
+  "sourceSha256": "8797ed1e11b23f360512603e2ac2f16a12a38a06455f4e7d8bb72fa52409f7f1",
+  "tree": "bbda05a351878937f7ad58fed0637e9c2f17d098"
+}
