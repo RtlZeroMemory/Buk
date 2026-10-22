@@ -1516,6 +1516,26 @@ module internal BorrowRecovery =
         |> Option.map resultBorrowSources
         |> Option.filter (List.isEmpty >> not)
 
+    // The arguments a borrowing call's result, or a projection of it (`Pk(a.AsSpan()).X`),
+    // borrows: a projection keeps what the result lends at the paths its field selection
+    // overlaps, as a store of that projection does (projectedResultBorrowSources, BP-R265,
+    // BP-R271). None for any other value.
+    let private projectedBorrowedArguments (boundary: BorrowBoundaryFacts) graph value =
+        match borrowedArguments boundary graph value with
+        | Some arguments -> Some arguments
+        | None ->
+            match MirFacts.projectionChain value with
+            | _, [] -> None
+            | root, fields ->
+                resultCall boundary graph root
+                |> Option.map (fun ((_, resultType, _, _, _) as call) ->
+                    projectedResultBorrowSources
+                        boundary.Calls.Definitions
+                        resultType
+                        (fields |> List.map FieldProjection)
+                        call)
+                |> Option.filter (List.isEmpty >> not)
+
     // FR-04: whether a mutation of a local only advances it as a span iterator: every read of
     // the local in that entry's roots is the operand of a span Next, which moves the iterator in
     // place and never changes what it iterates (any other use, a Change pass, could re-point it).
@@ -3678,26 +3698,7 @@ module internal BorrowRecovery =
         // recovery budget every time another callback-local view is followed.
         work.Value <- work.Value + 1
 
-        // A projection of a borrowing call's result (`Pk(a.AsSpan()).X`) names what the
-        // result lends at the paths its field selection overlaps, as a store of that
-        // projection does (projectedResultBorrowSources, BP-R265, BP-R271).
-        let borrowed =
-            match borrowedArguments context.Boundary calleeGraph origin with
-            | Some arguments -> Some arguments
-            | None ->
-                match MirFacts.projectionChain origin with
-                | _, [] -> None
-                | root, fields ->
-                    resultCall context.Boundary calleeGraph root
-                    |> Option.map (fun ((_, resultType, _, _, _) as call) ->
-                        projectedResultBorrowSources
-                            context.Boundary.Calls.Definitions
-                            resultType
-                            (fields |> List.map FieldProjection)
-                            call)
-                    |> Option.filter (List.isEmpty >> not)
-
-        match borrowed, point with
+        match projectedBorrowedArguments context.Boundary calleeGraph origin, point with
         | _ when
             work.Value > QueryLimits.defaults.MaxMirWork
             || Set.count visited >= QueryLimits.defaults.MaxDepth
