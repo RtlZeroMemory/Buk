@@ -294,7 +294,8 @@ module internal MirSummaryScheduler =
         || program.Catalog.CallableTypes.Contains function'.ResultType
 
     // Whether some path of a body returns: a body without a return exit (every path fails,
-    // traps or diverges) never hands its result to a caller (NORETURN-CEIL1).
+    // traps or diverges, a trap-only trusted stub included) never hands its result to a caller
+    // through that body; resultBound gives it the bodyless boundary reading (NORETURN-CEIL1).
     let private hasReturnExit (function': MirFunction) =
         function'.Blocks
         |> List.exists (fun block ->
@@ -469,9 +470,10 @@ module internal MirSummaryScheduler =
     // The bound a body's result reading is made (NORETURN-CEIL1, one rule): for a body with a
     // return exit, the body bound (BodylessReading.bodyBound: a return reaches through an
     // exclusive-capable source exclusively); for a body without one, the plain conservative
-    // signature reading, the one callers apply to a bodyless boundary of that signature. No
-    // return reaches the result, so that contract holds of the body vacuously and no return
-    // asks for the bound's exclusive promotion; promoting a read-only result of a Change-only
+    // signature reading. A body without a return exit includes a trusted primitive stub whose
+    // source body only traps (Std.Runtime Scope.Spawn, BP-R269). The plain reading is sound
+    // because it is the reading callers already apply to a bodyless boundary of that signature
+    // (EL1), and it asks for no exclusive promotion; promoting a read-only result of a Change-only
     // signature made a caller's join weaken its source loan (MIR061), and the mixed-authority
     // pair the bound refuses (FN3 stage 2) dropped the body's retention and failure facts with
     // the result (BP-R264), for a concrete body and for a template's application alike.

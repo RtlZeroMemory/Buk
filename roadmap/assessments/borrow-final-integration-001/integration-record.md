@@ -1194,6 +1194,56 @@ PRECHECK GO on the frozen candidate `f25c87075` (tree `f7aa49e7`). Rebuilt and g
   `recursive-storage/` cases. `run/interpolation/all-scalar-displays` compiles and runs in 7.0 s and 9.9 s. The parity
   sample's store holds 151 pairs; with the 48 seeded draws that is 199 of the ceiling of 200 (FINAL-FIX-9 added the 4 bp-r268b pairs; the ceiling is unchanged).
 
+### Post-merge pre-check (FINAL-INT-12, final code tree `eb2f40fee`)
+
+- **Item 1, FullSuite under shadow-assert:** 13587/13597 (`.buk/test-results/2fea324a248e4fd4b611ae5a3f3c180b/`). The same
+  10 are red in Production (`.buk/fi12/red-prod.log`); none is a verdict, wrong-code or internal-error failure.
+  - AsyncExecutionTests "fails closed for function-address ingress" expected MIR051 and gets the located SEM421
+    (CLOSEOUT-A BP-R180, bisect `ce42fe61f`; one of the f25c87075 reds, its re-pin was owed). Re-pinned to SEM421.
+  - 9 parity goldens (SealedShape, DeferPlanParity x3, SpecializationResidual, MirRenumbering Defer2, Specialized1 and
+    Dense1, DenseParity) moved after `f25c87075`; see item 3.
+- **Item 2, full matrix snapshot** (`.buk/snap/cand5`, 3299 cases, shadow-assert and oracle builds): 0 verdict and 0
+  text moves against `cand4` (`f25c87075`) on the 3287 common cases. `m7/i2-std-stringmap-add-span-valid` changed only
+  its expectation (reject SEM351 to accept 42, `90b12ae0d`; accepted 42 on both). The 12 new cases are all ok: bp-r264
+  x4 (MERGE 74), bp-r265 x2 (MERGE 73), bp-r268b x4 (MERGE 75), the g10r2 BA11 twin and the i2 write twin. Against
+  snap-r203 the 42 verdict moves are the attributed BP-R214 set, the same ids as cand4.
+- **Item 3, BP-R150:** the render dump of the final tree (`.buk/pr5`) against the first re-capture's dump (`.buk/pr`)
+  moved exactly 5 renders; bisected in scratch `F:/Buk-worktrees/fi12-bisect`.
+  - Four t4-5 rows (t3-2 `runtime-spawn-direct-view-parent-write`, `g1b-runtime-v-helper-span-param-look`,
+    `runtime-scope-child-look-outer-span`; t1-6 `runtime-spawn-direct-view-parent-write`): the Std.Runtime
+    `Scope.Spawn[T,W](change self, take work)` instance relation `result.Capacity.capture0` moved from ExclusiveBorrow
+    to SharedBorrow. MERGE 74 (FINAL-FIX-7, BP-R264a; green at `c3a8dbc60`, moved at `123513466`). Ruling **BP-R269**
+    (rev-fix-36): Scope.Spawn is a @trusted stub whose body only traps, so `resultBound` gives it the plain
+    conservative signature reading, the bodyless boundary reading (EL1). It is sound: writes stay rejected and the work
+    cannot run after Spawn returns. The `resultBound`/`hasReturnExit` comments now say so (comment only).
+  - DenseParity `g10b2b-readline-scratch-outer-reader-escapes`: work 23475 to 23639, admission and diagnostics
+    identical. MERGE 76 (FINAL-FIX-5; green at `84e4999c7`).
+  - `classify-parity.py` gains the tags `spawn-capacity-shared` and `dense-work-fix5` and a `--prev` check (a row moved
+    since the first re-capture needs one of them). It exits 0 with 0 unattributed tags
+    ([classification-postmerge.json](bp-r150/classification-postmerge.json), `8e8bdb37e`). `apply-recapture.py
+    --round2 --apply` rewrote exactly those 19 rows in 5 fixtures (t1-6 1, t3-2 3, t3-7 1, t3-fp1 4, t4-5 5); every
+    other moved row already held its captured value. After a rebuild and grants, the parity classes, PerfParity,
+    AsyncExecution, the ledger and the `generic-interface-retention` corpus pass 619/619 in both modes (Production
+    `.buk/test-results/f28df10b2cbc4bbdbe2c994b924573a1/`, shadow-assert `7673a28da57e440d9c20ae8d48dcf019/`);
+    `format -Check` passes.
+- **Item 4, memory-safety corpus** (shadow-assert): 2273/2273 (`.buk/test-results/68cd679a8c3f412f8d66e4df1e82b5fe/`).
+- **Item 5, T5.5 soak** (seed 1, tree `a7a7d4f0`, code as `eb2f40fee`; `.buk/soak/<target>/fuzz-record.json`):
+  `relation` 100000/100000 clean; `bki-relation` 20000/20000 clean, its native-only genuine twin admitted 41 weakened
+  re-signed contracts of 400 resealed variants (the FN7 figure, equal to soak-bki-4.json's 41), the exchange twin none;
+  `borrow-program` 500/500, 1257 records, matrix ok in jobs4 and jobs1, no findings.
+- **Item 6, BP-R156 parity** (shadow-assert): PASS, 5058/5058 subset cases (stored-pair 151, library-cell 385, corpus
+  4522), 10116 builds, 16 not compared (library rejected), 0 divergences, 0 source-free acceptances of a source
+  rejection (`.buk/parity/full/parity.md`).
+- **Review follow-ups** (rev-final-fix-5 r1 and rev-fix-36), census by `postmerge-census.py`:
+  - pins for the receiver-only, associated-item and opaque-over-Shared routes: each `-escape` is SEM351 at Make's
+    return and each `-storage-valid` twin runs 42 natively and in an oracle build. They join
+    `soundness/generic-interface-retention-open-input-escape`;
+  - `false-rejection/free-function-generic-cleanup-lend-SEM095` (C6): a free function taking `Cell[T]` with a generic
+    `@cleanup ... requires T: Lend` is SEM095, while its receiver form compiles. It is pre-existing (main and candidate
+    alike);
+  - `residual/trusted-stub-trap-body-plain-reading` (C2, BP-R269) and the Std-rewrite note
+    `residual/std-runtime-scope-spawn-contract-revisit` (pre-existing; probes `fi12-spawn-s1..s4` accepted and sound).
+
 ### Pre-freeze records (FINAL-INT-7)
 
 - **Decision-log rows** (`841f72132`): TEMPLATE-DEFER1, TEMPLATE-DROP1, TEMPLATE-PATTERN1, DERIVED-WRITE1, RR29-TEMPLATE1,

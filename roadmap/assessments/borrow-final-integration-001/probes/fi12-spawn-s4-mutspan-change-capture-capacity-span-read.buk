@@ -1,0 +1,29 @@
+// deps: Std.Kernel, Std.Runtime
+// expect-verdict: accept 1
+// Census probe residual/std-runtime-scope-spawn-contract-revisit (BP-R269, rev-fix-36 probe s4-mutspan-change-capture-capacity-span-read): accepted and sound under
+// today's Runtime model (native = oracle = 1, no violation on eb2f40fee); revisit if children may suspend or the parent may run the work.
+module Main;
+import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost, Scope, ScopePolicy, Child, ChildOutcome};
+func Config(): RuntimeConfig { return RuntimeConfig.Create(1, 8, 8, 4096) catch { _ => trap, }; }
+func First(span: Span[i32]): i32 { return match span.GetChecked(0) { .None => 0, .Some(v) => v, }; }
+func Settle(outcome: ChildOutcome[i32,i32]): i32 { return match outcome { .Completed(v) => v, _ => 0, }; }
+func Keep[W](take w: W): i32 { _ = w; return 0; }
+func Poke(change m: MutableSpan[i32]): i32 { m[0] = 7; return 1; }
+func Serve[C](runtime: Runtime[C]): i32 fails i32
+{
+    var values: [i32; 2] = [41, 0];
+    var ms = values.AsMutableSpan();
+    use scope = Scope[i32].Create(ScopePolicy.CollectAll, 1);
+    let seen = match scope.Spawn(|| Poke(change ms)) {
+        .Started(child) => Settle(await child.Join()),
+        .Capacity(work) => { let v = First(values.AsSpan()); Keep(take work) + v + 1 },
+    };
+    use outcome = await scope.Finish();
+    _ = outcome.Count();
+    return seen;
+}
+export func Main(in storage: Allocator): i32
+{
+    let config = Config();
+    return RuntimeHost.Run(config, |runtime| try await Serve(runtime), in: storage) catch { _ => 0, };
+}

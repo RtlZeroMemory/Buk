@@ -1,0 +1,59 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM351 @ 47:9
+// Census soundness/generic-interface-retention-open-input-escape (BP-R236h/i, FINAL-FIX-5; rev-final-fix-5 r1 probe opq-temp): the mayBack refinement at an opaque type over Shared[State] (Build[Handle]).
+// Located at Make's return. Storage twin: run/memory-safety/generic-interface-retention-opaque-shared-storage-valid.
+module Main;
+import Std.Kernel.{Discharge};
+struct State { Value: i32; }
+@must_drop struct Resource
+{
+    State: Shared[State];
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap]
+    {
+        self.State.Release();
+        return;
+    }
+}
+enum ResourcePolicy { Active }
+conform ResourcePolicy to Discharge[Resource]
+{
+    func Discharge(take value: Resource) [noalloc, no_panic, no_trap]
+    {
+        value.Close();
+        return;
+    }
+}
+interface Lend { func Into(self, change out: List[Resource]) [backed_by(out, self)]; }
+@must_drop opaque Handle: Shared[State]
+{
+    func Create(take s: Shared[State]): Handle { return Handle { Value: take s }; }
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap] { self.Value.Release(); }
+}
+conform Handle to Lend { func Into(self, change out: List[Resource]) [backed_by(out, self)] { out.AddReserved(Resource { State: self.Value.Retain() }); } }
+conform Resource to Lend { func Into(self, change out: List[Resource]) [backed_by(out, self)] { out.AddReserved(Resource { State: self.State.Retain() }); } }
+func Build[T](value: T, using policy: ResourcePolicy, in storage: Allocator): List[Resource] fails AllocError requires T: Lend, T: MustDrop
+{
+    use out = try List[Resource].Create(1);
+    value.Into(change out);
+    return take out;
+}
+func Make(using policy: ResourcePolicy, in storage: Allocator): List[Resource] fails AllocError
+{
+    scratch 256 as temp
+    {
+        use state = try Shared[State].Create(State { Value: 40 }, in: temp);
+        use h = Handle.Create(take state.Retain());
+        return try Build[Handle](h, policy: policy);
+    }
+}
+func Run(using policy: ResourcePolicy, in storage: Allocator): i32 fails AllocError
+{
+    use items = try Make(policy: policy);
+    return match items.AsSpan().GetChecked(0) { .None => 0, .Some(e) => e.State.Get().Value + 2, };
+}
+export func Main(in storage: Allocator): i32
+{
+    let policy = ResourcePolicy.Active;
+    return Run(policy: policy) catch { _ => 0, };
+}

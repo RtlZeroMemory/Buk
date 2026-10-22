@@ -968,7 +968,8 @@ type AsyncExecutionTests() =
             |> Pipeline.lower builtins
 
         match generic |> MirText.instantiate |> Result.bind MirText.specialize with
-        | Error message -> Assert.StartsWith("MIR051 unresolved Selectable execution", message)
+        // CLOSEOUT-A BP-R180 (bisect ce42fe61f): runtime-erased Selectable dispatch is a located SEM421, no MIR051.
+        | Error message -> Assert.StartsWith("SEM421 runtime-erased Selectable dispatch", message)
         | Ok _ -> failwith "function-address ingress fabricated an exact callable execution"
 
     [<Fact>]
