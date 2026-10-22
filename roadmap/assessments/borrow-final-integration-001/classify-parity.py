@@ -59,6 +59,14 @@ ATTR = {
                            'temporary (BP-R248/BP-R243, PLACES 9b4bf321f, merge 58 130c8f4ca)'),
     'pinned-file-moved': ('B', 'pinned case fail/borrow-precision/call-result-span-of-indexed-element-field moved to '
                                'run/ (now accepted, BP-R248, PLACES 9b4bf321f): re-key the pin'),
+    'spawn-capacity-shared': ('B', 'Relations of the Std.Runtime Scope.Spawn[T,W](change self, take work) instances: '
+                                   'result.Capacity.capture0 ExclusiveBorrow -> SharedBorrow of the Look-captured work '
+                                   '(MERGE 74 FINAL-FIX-7 3d3af8186, BP-R264a: resultBound is bodyBound with a return exit, '
+                                   'no longer the read-only result promoted to exclusive; bisect: green at c3a8dbc60, moved '
+                                   'at 123513466); verdicts unchanged (matrix snapshot cand5 0 moves, corpus green)'),
+    'dense-work-fix5': ('B', 'work 23475 -> 23639 (+164), verdict, codes and order unchanged (asserted per row): '
+                             'MERGE 76 FINAL-FIX-5 0a26e5c67 (BP-R236h/i/j: the open-typed-parameter gate and the '
+                             'instance-filter conversion add template inference work; bisect: green at 84e4999c7)'),
     'dense-producer-work': ('B', 'work count moved, verdict, codes and order unchanged (asserted per row): the row '
                                  'hashes the build SemanticGeneric rejections (semanticGenericRejectionsWithWork, '
                                  'EXPLAIN-BORROW-QUERY-001, BP-R128) where main hashed borrowConflictsWithWork, plus '
@@ -116,6 +124,9 @@ KNOWN_WORK_ZERO = {
         'Admission SEM356 in both.',
 }
 KNOWN_BODY = {'t1-4/run/memory-safety/for-field-forward-neighbors.buk': 'element-place'}
+KNOWN_WORK = {'fail/borrow-fix-g10b2b/g10b2b-readline-scratch-outer-reader-escapes.buk': 'dense-work-fix5'}
+# Tags that may explain a row moved since the previous final dump (--prev, FINAL-INT-12 pre-check on eb2f40fee).
+NEW_SINCE_PREV = {'spawn-capacity-shared', 'dense-work-fix5'}
 KNOWN_DIAG_IDS = {
     'fail/borrow-aliases/two-live-closures.buk': 'diag-one-per-borrow',
     'fail/borrow-fix-g4b2b5/g4b2b5-whole-alias-union-holder.buk': 'diag-one-per-borrow',
@@ -285,6 +296,30 @@ def deltas_at(a, b, m, na, nb, nm):
 CLEANUP = re.compile(r'CleanupId\(CleanupId=(\d+);')
 
 
+SPAWN_CAPACITY = re.compile(r'(=)ExclusiveBorrow\(ExclusiveBorrow=(BoundaryPlace\(Root=BoundaryRoot\([^()]*\);Path=FSharpList`1\(="Capacity";'
+                            r'[^()]*\);\);)ExclusiveBorrow=')
+
+
+def spawn_capacity_shared(fa, fb):
+    """BP-R264a (MERGE 74): the base functions with each Scope.Spawn instance's result.Capacity borrow read as
+    SharedBorrow, when that rewrite changes something and the rest of body.Functions is then equal or a
+    cleanup relabel; otherwise None."""
+    base = Node(fa.type)
+    changed = False
+    for label, c in fa.kids:
+        text = serialize(c)
+        if '/member/Spawn";' in text:
+            new = SPAWN_CAPACITY.sub(lambda m: m.group(1) + 'SharedBorrow(SharedBorrow=' + m.group(2) + 'SharedBorrow=', text)
+            if new != text:
+                changed, c = True, parse(new)
+        base.kids.append((label, c))
+    if not changed:
+        return None
+    if repr(norm(base)) == repr(norm(fb)):
+        return ['spawn-capacity-shared']
+    return ['spawn-capacity-shared', 'cleanup-relabel'] if cleanup_relabel(base, fb) else None
+
+
 def cleanup_relabel(fa, fb):
     """body.Functions equal per function (StableKey) up to a one-to-one CleanupId renaming inside the function."""
     def by_key(node):
@@ -362,6 +397,9 @@ def classify_mir(base, final, mids=()):
                     tags.add('source-map-points')  # the proof restates SourcePoints/SourceBlocks (checked above)
                 elif name == 'body.Functions':
                     tag = KNOWN_BODY.get(k) or function_tags(xa[name], xb[name]) or                         ('cleanup-relabel' if cleanup_relabel(xa[name], xb[name]) else None)
+                    if not tag and spawn_capacity_shared(xa[name], xb[name]):
+                        tags.update(spawn_capacity_shared(xa[name], xb[name]))
+                        continue
                     tags.add(tag or 'UNATTRIBUTED:body.Functions')
                 elif name == 'authority.CleanupAuthority' and                         norm(parse(CLEANUP.sub('CleanupId(CleanupId=0;', serialize(xa[name]))), top=True) ==                         norm(parse(CLEANUP.sub('CleanupId(CleanupId=0;', serialize(xb[name]))), top=True):
                     tags.add('cleanup-relabel')
@@ -396,7 +434,7 @@ def classify_dense(base, final, group):
             rows[k] = ['pinned-file-moved' if 'call-result-span-of-indexed-element-field' in k else 'UNATTRIBUTED:key']
             continue
         if k not in b:
-            rows[k] = ['UNATTRIBUTED:key']
+            rows[k] = ['pinned-file-moved' if 'call-result-span-of-indexed-element-field' in k else 'UNATTRIBUTED:key']
             continue
         if b[k]['text'] == f[k]['text']:
             rows[k] = []
@@ -413,6 +451,8 @@ def classify_dense(base, final, group):
                 tags.add('dense-work-zero' if k in KNOWN_WORK_ZERO else 'UNATTRIBUTED:work->0')
             else:
                 tags.add('dense-producer-work')
+                if k in KNOWN_WORK:
+                    tags.add(KNOWN_WORK[k])
         rows[k] = sorted(tags) or ['dense-wrapper']
     return rows
 
@@ -597,6 +637,15 @@ def classify_captures(base, final):
     return res
 
 
+def since_prev(prev, final, group, rows):
+    """Rows whose render moved since the previous final dump need a NEW_SINCE_PREV tag (attributed to a merge after
+    the last re-capture); t4-5 rows of t3-7 cases are judged by the dense row."""
+    p, f = load_dir(os.path.join(prev, 'render', group)), load_dir(os.path.join(final, 'render', group))
+    for k in sorted(set(p) & set(f)):
+        if p[k]['text'] != f[k]['text'] and not k.startswith('t3-7/') and not NEW_SINCE_PREV & set(rows.get(k, [])):
+            rows[k] = sorted(set(rows.get(k, [])) | {'UNATTRIBUTED:moved since the previous final dump'})
+
+
 # ---------------------------------------------------------------- report
 CLASS_OF_GROUP = {'t1-4': 'PrimitiveParity t1-4', 't3-2': 'DeferPlanParity t3-2', 't3-3': 'ReclaimPlanParity t3-3',
                   't1-6': 'SpecializationResidual t1-6', 't1-5': 'MaterializationParity t1-5',
@@ -624,14 +673,21 @@ def main():
     ap.add_argument('--out', required=True)
     ap.add_argument('--mid', action='append', default=[],
                     help='<tag>=<dump dir> of an intermediate first-parent merge render, in chain order (BP-R259b/d)')
+    ap.add_argument('--prev', help='the previous final dump (the last re-capture): every render row that moved '
+                    'since it needs a NEW_SINCE_PREV tag')
     args = ap.parse_args()
     mir = classify_mir(args.base, args.final, [tuple(x.split('=', 1)) for x in args.mid])
+    dense = {g: classify_dense(args.base, args.final, g) for g in ('t3-7', 't4-11d')}
+    if args.prev:
+        since_prev(args.prev, args.final, 't4-5', mir)
+        for g, rows in dense.items():
+            since_prev(args.prev, args.final, g, rows)
     report = {}
     for g, label in CLASS_OF_GROUP.items():
         report[label] = summarize(label, {k: t for k, t in mir.items() if k.startswith(g + '/')})
     report['MirRenumbering t4-5 (all rows)'] = summarize('t4-5', mir)
     for g in ('t3-7', 't4-11d'):
-        report[f'Dense/Pathology {g}'] = summarize(g, classify_dense(args.base, args.final, g))
+        report[f'Dense/Pathology {g}'] = summarize(g, dense[g])
     for label, rows in classify_captures(args.base, args.final).items():
         report[label] = summarize(label, rows)
     json.dump({'attribution': ATTR, 'classes': report}, open(args.out, 'w', encoding='utf-8'), indent=1)

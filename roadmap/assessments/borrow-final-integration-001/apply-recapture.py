@@ -179,9 +179,19 @@ def main():
             continue
         old = list(m[0].groups())
         changed = [i for i in range(5) if old[i] != new[i]]
-        log.append(f'{golden} ({src}): rewritten {len(changed)} of 5, classifier moved {len(sealed)} sealed-phase rows')
-        if len(changed) != len(sealed):
-            failures.append(f'{golden}: rewrote {len(changed)}, classifier moved {len(sealed)}')
+        # Rows moved against main whose captured value the list already holds (an earlier re-capture on this
+        # branch): not rewritten again, as for the fixtures.
+        import subprocess
+        main_text = subprocess.run(['git', 'show', f'6560eba58:{src}'], capture_output=True, text=True,
+                                   encoding='utf-8').stdout
+        main_m = list(re.finditer(r'\[ "([0-9a-f]{64})"\s+"([0-9a-f]{64})"\s+"([0-9a-f]{64})"\s+"([0-9a-f]{64})"\s+'
+                                  r'"([0-9a-f]{64})" \]', main_text))
+        main_list = list(main_m[0].groups()) if len(main_m) == 1 else None
+        pre = [i for i in range(5) if i not in changed and main_list is not None and main_list[i] != old[i]]
+        log.append(f'{golden} ({src}): rewritten {len(changed)} of 5, {len(pre)} already re-captured, classifier '
+                   f'moved {len(sealed)} sealed-phase rows')
+        if len(changed) + len(pre) != len(sealed):
+            failures.append(f'{golden}: rewrote {len(changed)} (+{len(pre)} already), classifier moved {len(sealed)}')
         for o, n in zip(old, new):
             text = text.replace(f'"{o}"', f'"{n}"', 1)
         outputs[src] = text
