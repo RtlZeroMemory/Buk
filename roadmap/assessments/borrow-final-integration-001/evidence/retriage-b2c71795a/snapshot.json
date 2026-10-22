@@ -1,0 +1,700 @@
+{
+  "schemaVersion": "buk.borrow-verdict-snapshot.v2",
+  "sources": [
+    "tests/corpus/fail/borrow-core/bp-r271-closure-borrowing-call-arg-escape.buk",
+    "tests/corpus/fail/borrow-core/bp-r271-closure-container-mutator-escape.buk",
+    "tests/corpus/fail/borrow-core/bp-r271-closure-field-of-call-escape.buk",
+    "tests/corpus/fail/borrow-core/bp-r271-closure-heap-span-escape.buk",
+    "tests/corpus/fail/borrow-core/bp-r271-closure-nested-escape.buk",
+    "tests/corpus/fail/borrow-core/bp-r271-closure-scratch-span-escape.buk",
+    "tests/corpus/fail/borrow-core/bp-r271-closure-token-set-escape.buk",
+    "tests/corpus/fail/borrow-core/bp-r271-closure-user-retaining-call-escape.buk",
+    "tests/corpus/run/borrow-core/bp-r271-closure-borrowing-call-param-valid.buk",
+    "tests/corpus/run/borrow-core/bp-r271-closure-container-mutator-param-valid.buk",
+    "tests/corpus/run/borrow-core/bp-r271-closure-field-of-caller-span-valid.buk",
+    "tests/corpus/run/borrow-core/bp-r271-closure-local-list-heap-view-valid.buk",
+    "tests/corpus/run/borrow-core/bp-r271-closure-local-list-local-view-valid.buk",
+    "tests/corpus/run/borrow-core/bp-r271-closure-local-token-set-valid.buk",
+    "tests/corpus/run/borrow-core/bp-r271-closure-nested-param-valid.buk",
+    "tests/corpus/run/borrow-core/bp-r271-closure-scratch-local-valid.buk",
+    "tests/corpus/run/borrow-core/bp-r271-closure-slice-param-valid.buk",
+    "tests/corpus/run/borrow-core/bp-r271-closure-token-set-param-valid.buk",
+    "tests/corpus/run/borrow-core/bp-r271-closure-user-retaining-call-param-valid.buk"
+  ],
+  "cases": [
+    {
+      "id": "tests/corpus/fail/borrow-core/bp-r271-closure-borrowing-call-arg-escape.buk",
+      "inputSha256": "77afaca6674f4972996bce4c76c9e946d8b1f7e1c94580d0c8efaffebfbf3a62",
+      "mode": "source-path",
+      "stage": "package",
+      "execution": null,
+      "outcome": "rejected",
+      "runExit": null,
+      "failure": null,
+      "diagnostics": [
+        {
+          "id": "SEM351",
+          "position": {
+            "path": "pkg/src/main.buk",
+            "line": 18,
+            "column": 67
+          },
+          "message": "'a' in 'Fill' escapes into 'l', which outlives what it borrows from",
+          "related": [
+            {
+              "position": {
+                "path": "pkg/src/main.buk",
+                "line": 18,
+                "column": 11
+              },
+              "label": "'l' is declared here"
+            },
+            {
+              "position": {
+                "path": "pkg/src/main.buk",
+                "line": 18,
+                "column": 40
+              },
+              "label": "'a' is declared here"
+            },
+            {
+              "position": {
+                "path": "pkg/src/main.buk",
+                "line": 18,
+                "column": 1
+              },
+              "label": "'Fill' is declared here"
+            }
+          ],
+          "notes": [
+            "store an owned value instead: a Change input keeps only what an input already holds (retention), never a new borrow of that input"
+          ]
+        }
+      ],
+      "explain": null,
+      "class": "no-verdict",
+      "knownFailure": null,
+      "expected": null,
+      "expectedStage": null,
+      "twinOf": null,
+      "rewrite": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-core/bp-r271-closure-container-mutator-escape.buk",
+      "inputSha256": "4c25c3e033a06c9773955e2429e7b6097c988e66f84709bf118cfde3a816ccdb",
+      "mode": "source-path",
+      "stage": "package",
+      "execution": null,
+      "outcome": "rejected",
+      "runExit": null,
+      "failure": null,
+      "diagnostics": [
+        {
+          "id": "SEM351",
+          "position": {
+            "path": "pkg/src/main.buk",
+            "line": 17,
+            "column": 67
+          },
+          "message": "'a' in 'Fill' escapes into 'l', which outlives what it borrows from",
+          "related": [
+            {
+              "position": {
+                "path": "pkg/src/main.buk",
+                "line": 17,
+                "column": 11
+              },
+              "label": "'l' is declared here"
+            },
+            {
+              "position": {
+                "path": "pkg/src/main.buk",
+                "line": 17,
+                "column": 40
+              },
+              "label": "'a' is declared here"
+            },
+            {
+              "position": {
+                "path": "pkg/src/main.buk",
+                "line": 17,
+                "column": 1
+              },
+              "label": "'Fill' is declared here"
+            }
+          ],
+          "notes": [
+            "store an owned value instead: a Change input keeps only what an input already holds (retention), never a new borrow of that input"
+          ]
+        }
+      ],
+      "explain": null,
+      "class": "no-verdict",
+      "knownFailure": null,
+      "expected": null,
+      "expectedStage": null,
+      "twinOf": null,
+      "rewrite": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-core/bp-r271-closure-field-of-call-escape.buk",
+      "inputSha256": "bbaa2a7d9aa15366108716400c9facac089280b4daa000ad600b85ddb59d2e6d",
+      "mode": "source-path",
+      "stage": "package",
+      "execution": null,
+      "outcome": "rejected",
+      "runExit": null,
+      "failure": null,
+      "diagnostics": [
+        {
+          "id": "SEM351",
+          "position": {
+            "path": "pkg/src/main.buk",
+            "line": 17,
+            "column": 67
+          },
+          "message": "'a' in 'Fill' escapes into 'l', which outlives what it borrows from",
+          "related": [
+            {
+              "position": {
+                "path": "pkg/src/main.buk",
+                "line": 17,
+                "column": 11
+              },
+              "label": "'l' is declared here"
+            },
+            {
+              "position": {
+                "path": "pkg/src/main.buk",
+                "line": 17,
+                "column": 40
+              },
+              "label": "'a' is declared here"
+            },
+            {
+              "position": {
+                "path": "pkg/src/main.buk",
+                "line": 17,
+                "column": 1
+              },
+              "label": "'Fill' is declared here"
+            }
+          ],
+          "notes": [
+            "store an owned value instead: a Change input keeps only what an input already holds (retention), never a new borrow of that input"
+          ]
+        }
+      ],
+      "explain": null,
+      "class": "no-verdict",
+      "knownFailure": null,
+      "expected": null,
+      "expectedStage": null,
+      "twinOf": null,
+      "rewrite": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-core/bp-r271-closure-heap-span-escape.buk",
+      "inputSha256": "45a640523369e634c8bc7e254fa5d86324f750339f362c6f1c706d9e147aadff",
+      "mode": "source-path",
+      "stage": "package",
+      "execution": null,
+      "outcome": "rejected",
+      "runExit": null,
+      "failure": null,
+      "diagnostics": [
+        {
+          "id": "SEM351",
+          "position": {
+            "path": "pkg/src/main.buk",
+            "line": 17,
+            "column": 132
+          },
+          "message": "'t' in 'Fill' escapes into 'l', which outlives 'storage'",
+          "related": [
+            {
+              "position": {
+                "path": "pkg/src/main.buk",
+                "line": 17,
+                "column": 38
+              },
+              "label": "'storage' is declared here"
+            },
+            {
+              "position": {
+                "path": "pkg/src/main.buk",
+                "line": 17,
+                "column": 11
+              },
+              "label": "'l' is declared here"
+            },
+            {
+              "position": {
+                "path": "pkg/src/main.buk",
+                "line": 17,
+                "column": 63
+              },
+              "label": "'t' is declared here"
+            },
+            {
+              "position": {
+                "path": "pkg/src/main.buk",
+                "line": 17,
+                "column": 1
+              },
+              "label": "'Fill' is declared here"
+            }
+          ],
+          "notes": [
+            "store an owned value instead: a Change input keeps only what an input already holds (retention), never a new borrow of that input"
+          ]
+        }
+      ],
+      "explain": null,
+      "class": "no-verdict",
+      "knownFailure": null,
+      "expected": null,
+      "expectedStage": null,
+      "twinOf": null,
+      "rewrite": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-core/bp-r271-closure-nested-escape.buk",
+      "inputSha256": "3e20219fc2c0b71cce4daa8328ca571632a024255d19eb79169e2747dabe66cd",
+      "mode": "source-path",
+      "stage": "package",
+      "execution": null,
+      "outcome": "rejected",
+      "runExit": null,
+      "failure": null,
+      "diagnostics": [
+        {
+          "id": "SEM351",
+          "position": {
+            "path": "pkg/src/main.buk",
+            "line": 17,
+            "column": 67
+          },
+          "message": "'a' in 'Fill' escapes into 'l', which outlives what it borrows from",
+          "related": [
+            {
+              "position": {
+                "path": "pkg/src/main.buk",
+                "line": 17,
+                "column": 11
+              },
+              "label": "'l' is declared here"
+            },
+            {
+              "position": {
+                "path": "pkg/src/main.buk",
+                "line": 17,
+                "column": 40
+              },
+              "label": "'a' is declared here"
+            },
+            {
+              "position": {
+                "path": "pkg/src/main.buk",
+                "line": 17,
+                "column": 1
+              },
+              "label": "'Fill' is declared here"
+            }
+          ],
+          "notes": [
+            "store an owned value instead: a Change input keeps only what an input already holds (retention), never a new borrow of that input"
+          ]
+        }
+      ],
+      "explain": null,
+      "class": "no-verdict",
+      "knownFailure": null,
+      "expected": null,
+      "expectedStage": null,
+      "twinOf": null,
+      "rewrite": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-core/bp-r271-closure-scratch-span-escape.buk",
+      "inputSha256": "c65d12a564cbbed01d19be5a10cdb741a10554f4f7011952a3ae99cd8fa05c07",
+      "mode": "source-path",
+      "stage": "package",
+      "execution": null,
+      "outcome": "rejected",
+      "runExit": null,
+      "failure": null,
+      "diagnostics": [
+        {
+          "id": "SEM351",
+          "position": {
+            "path": "pkg/src/main.buk",
+            "line": 15,
+            "column": 141
+          },
+          "message": "a borrowed value in 'Fill' escapes into storage, a result or a failure, which outlives what it borrows from",
+          "related": [
+            {
+              "position": {
+                "path": "pkg/src/main.buk",
+                "line": 15,
+                "column": 1
+              },
+              "label": "'Fill' is declared here"
+            }
+          ],
+          "notes": [
+            "return or store an owned value instead of the borrowed one"
+          ]
+        }
+      ],
+      "explain": null,
+      "class": "no-verdict",
+      "knownFailure": null,
+      "expected": null,
+      "expectedStage": null,
+      "twinOf": null,
+      "rewrite": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-core/bp-r271-closure-token-set-escape.buk",
+      "inputSha256": "a653350da5ae6f5aa5ab1ba360560dae6ab77d170c16c4b525c4403e6bf92111",
+      "mode": "source-path",
+      "stage": "package",
+      "execution": null,
+      "outcome": "rejected",
+      "runExit": null,
+      "failure": null,
+      "diagnostics": [
+        {
+          "id": "SEM351",
+          "position": {
+            "path": "pkg/src/main.buk",
+            "line": 17,
+            "column": 67
+          },
+          "message": "'a' in 'Fill' escapes into 'l', which outlives what it borrows from",
+          "related": [
+            {
+              "position": {
+                "path": "pkg/src/main.buk",
+                "line": 17,
+                "column": 11
+              },
+              "label": "'l' is declared here"
+            },
+            {
+              "position": {
+                "path": "pkg/src/main.buk",
+                "line": 17,
+                "column": 40
+              },
+              "label": "'a' is declared here"
+            },
+            {
+              "position": {
+                "path": "pkg/src/main.buk",
+                "line": 17,
+                "column": 1
+              },
+              "label": "'Fill' is declared here"
+            }
+          ],
+          "notes": [
+            "store an owned value instead: a Change input keeps only what an input already holds (retention), never a new borrow of that input"
+          ]
+        }
+      ],
+      "explain": null,
+      "class": "no-verdict",
+      "knownFailure": null,
+      "expected": null,
+      "expectedStage": null,
+      "twinOf": null,
+      "rewrite": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-core/bp-r271-closure-user-retaining-call-escape.buk",
+      "inputSha256": "3590288e38a05f0e3d10cfc4cc6cf020e6b327f7665e81ec6a0054d6d1059adf",
+      "mode": "source-path",
+      "stage": "package",
+      "execution": null,
+      "outcome": "rejected",
+      "runExit": null,
+      "failure": null,
+      "diagnostics": [
+        {
+          "id": "SEM351",
+          "position": {
+            "path": "pkg/src/main.buk",
+            "line": 18,
+            "column": 67
+          },
+          "message": "'a' in 'Fill' escapes into 'l', which outlives what it borrows from",
+          "related": [
+            {
+              "position": {
+                "path": "pkg/src/main.buk",
+                "line": 18,
+                "column": 11
+              },
+              "label": "'l' is declared here"
+            },
+            {
+              "position": {
+                "path": "pkg/src/main.buk",
+                "line": 18,
+                "column": 40
+              },
+              "label": "'a' is declared here"
+            },
+            {
+              "position": {
+                "path": "pkg/src/main.buk",
+                "line": 18,
+                "column": 1
+              },
+              "label": "'Fill' is declared here"
+            }
+          ],
+          "notes": [
+            "store an owned value instead: a Change input keeps only what an input already holds (retention), never a new borrow of that input"
+          ]
+        }
+      ],
+      "explain": null,
+      "class": "no-verdict",
+      "knownFailure": null,
+      "expected": null,
+      "expectedStage": null,
+      "twinOf": null,
+      "rewrite": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-core/bp-r271-closure-borrowing-call-param-valid.buk",
+      "inputSha256": "e58dc303d53e10e3c17cd3a35dabfe70c6c8d9dfe28f2ec04021d3bda72b1786",
+      "mode": "source-path",
+      "stage": "package",
+      "execution": null,
+      "outcome": "accepted",
+      "runExit": 42,
+      "failure": null,
+      "diagnostics": [],
+      "explain": null,
+      "class": "no-verdict",
+      "knownFailure": null,
+      "expected": null,
+      "expectedStage": null,
+      "twinOf": null,
+      "rewrite": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-core/bp-r271-closure-container-mutator-param-valid.buk",
+      "inputSha256": "a94540e93fbc7b19450753cf03800009e5ef606df1ad775a97de0d0cfb97619b",
+      "mode": "source-path",
+      "stage": "package",
+      "execution": null,
+      "outcome": "accepted",
+      "runExit": 42,
+      "failure": null,
+      "diagnostics": [],
+      "explain": null,
+      "class": "no-verdict",
+      "knownFailure": null,
+      "expected": null,
+      "expectedStage": null,
+      "twinOf": null,
+      "rewrite": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-core/bp-r271-closure-field-of-caller-span-valid.buk",
+      "inputSha256": "e6926f95e96504d602414717a37e579137b66ae49675841899bab24c0bd73e47",
+      "mode": "source-path",
+      "stage": "package",
+      "execution": null,
+      "outcome": "accepted",
+      "runExit": 42,
+      "failure": null,
+      "diagnostics": [],
+      "explain": null,
+      "class": "no-verdict",
+      "knownFailure": null,
+      "expected": null,
+      "expectedStage": null,
+      "twinOf": null,
+      "rewrite": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-core/bp-r271-closure-local-list-heap-view-valid.buk",
+      "inputSha256": "2458d0da9ef45d2161abf37b7a8e31f9e2264104e27fa7bb56e152a4d7218100",
+      "mode": "source-path",
+      "stage": "package",
+      "execution": null,
+      "outcome": "accepted",
+      "runExit": 42,
+      "failure": null,
+      "diagnostics": [],
+      "explain": null,
+      "class": "no-verdict",
+      "knownFailure": null,
+      "expected": null,
+      "expectedStage": null,
+      "twinOf": null,
+      "rewrite": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-core/bp-r271-closure-local-list-local-view-valid.buk",
+      "inputSha256": "c778bebb538760da966ae361aec237ff8190fe19b9b1e5fb7481c30b7ecd6098",
+      "mode": "source-path",
+      "stage": "package",
+      "execution": null,
+      "outcome": "accepted",
+      "runExit": 42,
+      "failure": null,
+      "diagnostics": [],
+      "explain": null,
+      "class": "no-verdict",
+      "knownFailure": null,
+      "expected": null,
+      "expectedStage": null,
+      "twinOf": null,
+      "rewrite": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-core/bp-r271-closure-local-token-set-valid.buk",
+      "inputSha256": "5778a5e7efb3fac0780007905bc99614be692f459d59f6d7569603a3fc570f7a",
+      "mode": "source-path",
+      "stage": "package",
+      "execution": null,
+      "outcome": "accepted",
+      "runExit": 42,
+      "failure": null,
+      "diagnostics": [],
+      "explain": null,
+      "class": "no-verdict",
+      "knownFailure": null,
+      "expected": null,
+      "expectedStage": null,
+      "twinOf": null,
+      "rewrite": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-core/bp-r271-closure-nested-param-valid.buk",
+      "inputSha256": "bbaab488be6aed26b17b2bfcf1bff93818574e62e135d3d73e7206190574e67b",
+      "mode": "source-path",
+      "stage": "package",
+      "execution": null,
+      "outcome": "accepted",
+      "runExit": 42,
+      "failure": null,
+      "diagnostics": [],
+      "explain": null,
+      "class": "no-verdict",
+      "knownFailure": null,
+      "expected": null,
+      "expectedStage": null,
+      "twinOf": null,
+      "rewrite": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-core/bp-r271-closure-scratch-local-valid.buk",
+      "inputSha256": "9e7adbc04b5e5e06307ec9daf032fa86043a76260190190e6ca51bff4e4a6b33",
+      "mode": "source-path",
+      "stage": "package",
+      "execution": null,
+      "outcome": "accepted",
+      "runExit": 42,
+      "failure": null,
+      "diagnostics": [],
+      "explain": null,
+      "class": "no-verdict",
+      "knownFailure": null,
+      "expected": null,
+      "expectedStage": null,
+      "twinOf": null,
+      "rewrite": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-core/bp-r271-closure-slice-param-valid.buk",
+      "inputSha256": "c405649493072839567d0a098f6173712b9aaae82db05fd6a4a849d3d2c0a60d",
+      "mode": "source-path",
+      "stage": "package",
+      "execution": null,
+      "outcome": "accepted",
+      "runExit": 42,
+      "failure": null,
+      "diagnostics": [],
+      "explain": null,
+      "class": "no-verdict",
+      "knownFailure": null,
+      "expected": null,
+      "expectedStage": null,
+      "twinOf": null,
+      "rewrite": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-core/bp-r271-closure-token-set-param-valid.buk",
+      "inputSha256": "1b616036d380492ffcdbb88f8c17e4b36410a4c900075bd3ee7d78b7e890ddfe",
+      "mode": "source-path",
+      "stage": "package",
+      "execution": null,
+      "outcome": "accepted",
+      "runExit": 42,
+      "failure": null,
+      "diagnostics": [],
+      "explain": null,
+      "class": "no-verdict",
+      "knownFailure": null,
+      "expected": null,
+      "expectedStage": null,
+      "twinOf": null,
+      "rewrite": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-core/bp-r271-closure-user-retaining-call-param-valid.buk",
+      "inputSha256": "511fa21be7b742139cd64830b9161dd5d261741f3e24bd608973da5d24ec5cd7",
+      "mode": "source-path",
+      "stage": "package",
+      "execution": null,
+      "outcome": "accepted",
+      "runExit": 42,
+      "failure": null,
+      "diagnostics": [],
+      "explain": null,
+      "class": "no-verdict",
+      "knownFailure": null,
+      "expected": null,
+      "expectedStage": null,
+      "twinOf": null,
+      "rewrite": null
+    }
+  ],
+  "compiler": {
+    "engine": "in-process",
+    "compiler": "F:\\Buk-worktrees\\borrow-final-integration-001\\tests\\Buk.Tests\\bin\\Release\\net10.0\\win-x64",
+    "compilerSha256": "9066ad94ef06b0f83cc2a7ccf740a64f406b447cb48e6689cdfbda5a5e36cc61",
+    "assemblies": [
+      "Buk.Backend.Llvm.dll 8e6b9fcb9a69f6e39c5ab3952684a053990071fc8b0f66eb664713f35c2ce77a",
+      "Buk.Base.dll b15f8596d2e3e7180d65bf2e0524a8136f3c33674661cb995e1d60bf2ed792ef",
+      "Buk.Codegen.dll e6d24104a6055ecf8762ca9ee58a4949ad9b7badb745910941b9b2313c19bb9c",
+      "bukc-host.dll 75f74bb0127a425c5c39532cd9af6e9dd3408522b7411012b7ec34c60c07e0df",
+      "Buk.Mir.dll 4fef3a322f0e460e21d60cd32ccd587afbb7903b748710b2586fa76f80b82cf7",
+      "Buk.Project.dll b84eb6cb899065cd215d9d6f805d62cf7dc1f76ba9bd674e3df9362655d08604",
+      "Buk.Semantics.dll c489caa8cdc7fecaba84d887d95e9c966de3c2bff174d2c7d5ce693ad86b79ab",
+      "Buk.SourceSyntax.dll 4b11f21322fa40422e443a21e358ac2969bf30ef927ac6abc8c20e538612bb70"
+    ],
+    "commit": "b2c71795a55922a1d92806c528d4cb7a41d4ef17",
+    "sourceChanges": false
+  },
+  "engineBinary": {
+    "path": "F:\\Buk-worktrees\\borrow-final-integration-001\\tests\\Buk.Tests\\bin\\Release\\net10.0\\win-x64\\Buk.Tests.dll",
+    "sha256": "9ed6909c4b81902d935add3949367e3d9ce4642be7138831b89789e656ff2d56"
+  },
+  "libraryInputSha256": "387cef52b879ca873f5897c32dab79f3df3d1a1989f95d6997321ae841ed0fce",
+  "driverSources": {
+    "tests/Buk.Tests/BorrowMatrixArtifact.fs": "e674c0d44e9ac3f5dfab8f0d5004d4b1c4d6856886f47d41a0ef26b9c6d7ce86",
+    "tests/Buk.Tests/BorrowMatrixToolTests.fs": "2c45b9ab5d6364358561873a9e0753a1f85874cffe875b904f6a88f59151314e"
+  },
+  "runnerRevision": "985241acee9834bb02714d41166368a6157310af1ac6bb8f95b5aa83d47eff98",
+  "generatorRevision": "beca3447163808c7019dbfeb2911d60efe8b18a53c8dea1afce84db0ee4abed6"
+}

@@ -63,7 +63,15 @@ def main():
     ap.add_argument('--snapshot', default='.buk/retriage/snap/snapshot.json')
     ap.add_argument('--evidence-dir', required=True)
     ap.add_argument('--apply', action='store_true')
+    # A partial snapshot (FINAL-INT-13: the census cases of one merged fix row) names its path set and command here;
+    # rows without an executed reference are skipped unchanged, as for the full snapshot.
+    ap.add_argument('--scope', help="the snapshot's path set when it is not every census case path")
+    ap.add_argument('--command', help='the snapshot command when --scope is given')
     a = ap.parse_args()
+    global COMMAND
+    if a.scope:
+        assert a.command, '--scope needs --command'
+        COMMAND = a.command
 
     census = json.load(open(CENSUS, encoding='utf-8'))
     table = {t['id']: t for t in json.load(open(a.table, encoding='utf-8'))}
@@ -93,7 +101,7 @@ def main():
               'resultCounts': {'attempted': len(by_case), 'passed': passed, 'failed': len(by_case) - passed},
               'identityBefore': dict(identity), 'identityAfter': dict(identity), 'evidenceKind': 'member-evidence',
               'limitation': ('final re-triage of BORROW-FINAL-INTEGRATION-001 (FINAL-INT-12, BP-R168, BP-R257(d)): one in-process '
-                             'borrow-matrix snapshot of every census case path on the frozen candidate, shadow-assert '
+                             'borrow-matrix snapshot of ' + (a.scope or 'every census case path') + ' on the frozen candidate, shadow-assert '
                              'verification, native runs as oracle builds (poison-quarantine-v1). Counts are distinct '
                              'case references of applicable open rows, judged against their own headers (matrix judge; '
                              'corpus headers for corpus files); driverSha256 hashes ' + DRIVER + '. Test-method '

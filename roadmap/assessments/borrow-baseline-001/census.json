@@ -36775,6 +36775,37 @@
       "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bp-r271-closure-scratch-local-\"",
       "route": "source",
       "execution": null
+    },
+    {
+      "id": "tests/borrow-matrix/bp-r245/sf-collect-view-items-write",
+      "kind": "source-path",
+      "path": "tests/borrow-matrix/bp-r245/sf-collect-view-items-write",
+      "variant": "retained",
+      "inputSha256": "ba24ba31cc79046bfbcc3db705b8692d218735746c04964e9d757ecee7edc91a",
+      "sourceSha256": "460e64224bd83a91024ff1fb2207e65e1ae546df2b136c8b1cd56de1809ec98f",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": {
+          "kind": "verdict",
+          "reject": [
+            "SEM202"
+          ],
+          "accept": null,
+          "reason": null
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 run -Path tests/borrow-matrix/bp-r245/sf-collect-view-items-write -LibraryMode published-artifact",
+      "route": "source",
+      "execution": null
     }
   ],
   "rows": [
@@ -101937,7 +101968,9 @@
       },
       "censusKind": "diagnostic-stage",
       "rowKind": "production",
-      "caseRefs": [],
+      "caseRefs": [
+        "tests/borrow-matrix/bp-r245/sf-collect-view-items-write"
+      ],
       "historicalPins": [],
       "contractArgument": null,
       "unsafeTwinRefs": [],
@@ -101945,15 +101978,36 @@
       "owner": "BORROW-DIAG-REPORT-SPANS-001",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "The verdict is right (SEM202: the collected list holds views of arr, BP-R245) in both library modes, but in published-artifact mode the report and its related spans carry no position. Diagnostic quality only, carried under BP-R221 to BORROW-CLOSEOUT-002 C9 with follow-up BORROW-DIAG-REPORT-SPANS-001. Record: roadmap/assessments/borrow-final-integration-001/integration-record.md.",
+        "reason": "The verdict is right (SEM202: the collected list holds views of arr, BP-R245) in both library modes, but in published-artifact mode the report and its related spans carry no position. Diagnostic quality only, carried under BP-R221 to BORROW-CLOSEOUT-002 C9 with follow-up BORROW-DIAG-REPORT-SPANS-001. Record: roadmap/assessments/borrow-final-integration-001/integration-record.md. Closed by P3-1 (surface 3 r4, FINAL-INT-13, commit b2c71795a, anchor final-int-p3-1-b2c71795a): the published-artifact run of tests/borrow-matrix/bp-r245/sf-collect-view-items-write is rejected with SEM202 located at consumer/main.buk 12:5 and every related span positioned (FINAL-FIX-4 ace009db4 restores the in-process consumer locations).",
         "trigger": "BORROW-FINAL-INTEGRATION-001 BP-R245 cherry-pick",
         "stdImpact": "none"
       },
-      "status": "open",
-      "openGaps": [
-        "located-diagnostic"
+      "status": "adjudicated",
+      "openGaps": [],
+      "observations": [
+        {
+          "phase": "post-performance",
+          "anchorId": "final-int-p3-1-b2c71795a",
+          "caseId": "tests/borrow-matrix/bp-r245/sf-collect-view-items-write",
+          "inputSha256": "ba24ba31cc79046bfbcc3db705b8692d218735746c04964e9d757ecee7edc91a",
+          "sourceCommit": "b2c71795a55922a1d92806c528d4cb7a41d4ef17",
+          "tree": "2b6af302bb59c3f949bdd9aad980a74cceca109b",
+          "compilerSha256": "9066ad94ef06b0f83cc2a7ccf740a64f406b447cb48e6689cdfbda5a5e36cc61",
+          "assemblySha256": "9ed6909c4b81902d935add3949367e3d9ce4642be7138831b89789e656ff2d56",
+          "driverSha256": "985241acee9834bb02714d41166368a6157310af1ac6bb8f95b5aa83d47eff98",
+          "verificationPolicy": "shadow-assert",
+          "route": "source",
+          "command": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path tests/borrow-matrix/bp-r245/sf-collect-view-items-write -LibraryMode published-artifact -Output .buk/fi13/p31-snap (BUK_VERIFY=shadow-assert, BUK_RUNTIME_ORACLE=poison-quarantine-v1)",
+          "outcome": "rejected",
+          "diagnosticIds": [
+            "SEM202"
+          ],
+          "stage": null,
+          "exitCode": null,
+          "evidencePath": "roadmap/assessments/borrow-final-integration-001/evidence/p3-1-b2c71795a/snapshot.json",
+          "classificationArgument": "judged ok against the case header (matrix judge); published-artifact SEM202 located at consumer/main.buk 12:5, every related span positioned"
+        }
       ],
-      "observations": [],
       "shrinkage": null,
       "sourceInspection": {
         "tree": null,
@@ -106268,15 +106322,190 @@
       "owner": "BORROW-FINAL-FIX-010 (BP-R271, closure-retention frame escape)",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "The creator's callback recovery (BorrowRecovery.callbackNamedOrigins) read a retained or borrowed argument with its passing form (`MirPass(Take, a.AsSpan())`) and named it as the capture's own value, which carries no loan, instead of a view of the capture; a projection of a call result (`Pk(..).X`) was unnamed and never followed; a write through a token derived from the capture reached only the backing recovery, whose views rejectInvokedCaptureStores ignored. Repair: the origin is read without its passing form; a projection reads its call root through MirFacts.projectionChain with the one lent-path filter BorrowCalls.projectedResultBorrowSources (shared with storesBorrowedResult); rejectInvokedCaptureStores checks every value the closure stores into an outliving Change capture, a view of a capture too (BorrowRecovery.callbackStoredValues), with the direct-store check rejectUnretainedStore.",
+        "reason": "The creator's callback recovery (BorrowRecovery.callbackNamedOrigins) read a retained or borrowed argument with its passing form (`MirPass(Take, a.AsSpan())`) and named it as the capture's own value, which carries no loan, instead of a view of the capture; a projection of a call result (`Pk(..).X`) was unnamed and never followed; a write through a token derived from the capture reached only the backing recovery, whose views rejectInvokedCaptureStores ignored. Repair: the origin is read without its passing form; a projection reads its call root through MirFacts.projectionChain with the one lent-path filter BorrowCalls.projectedResultBorrowSources (shared with storesBorrowedResult); rejectInvokedCaptureStores checks every value the closure stores into an outliving Change capture, a view of a capture too (BorrowRecovery.callbackStoredValues), with the direct-store check rejectUnretainedStore. Re-triage executor (FINAL-INT-12, final commit b2c71795a, anchor final-int-retriage-b2c71795a): 8 anchored observation(s), defect no longer reproduces; valid controls accepted as stated: tests/corpus/run/borrow-core/bp-r271-closure-field-of-caller-span-valid.buk, tests/corpus/run/borrow-core/bp-r271-closure-container-mutator-param-valid.buk, tests/corpus/run/borrow-core/bp-r271-closure-borrowing-call-param-valid.buk, tests/corpus/run/borrow-core/bp-r271-closure-user-retaining-call-param-valid.buk, tests/corpus/run/borrow-core/bp-r271-closure-token-set-param-valid.buk, tests/corpus/run/borrow-core/bp-r271-closure-nested-param-valid.buk, tests/corpus/run/borrow-core/bp-r271-closure-slice-param-valid.buk, tests/corpus/run/borrow-core/bp-r271-closure-local-list-local-view-valid.buk, tests/corpus/run/borrow-core/bp-r271-closure-local-list-heap-view-valid.buk, tests/corpus/run/borrow-core/bp-r271-closure-local-token-set-valid.buk, tests/corpus/run/borrow-core/bp-r271-closure-scratch-local-valid.buk.",
         "trigger": "BORROW-FINAL-FIX-010 (BP-R271)",
         "stdImpact": "none"
       },
-      "status": "open",
-      "openGaps": [
-        "integration-executed-observation"
+      "status": "adjudicated",
+      "openGaps": [],
+      "observations": [
+        {
+          "phase": "post-performance",
+          "anchorId": "final-int-retriage-b2c71795a",
+          "caseId": "tests/corpus/fail/borrow-core/bp-r271-closure-container-mutator-escape.buk",
+          "inputSha256": "4c25c3e033a06c9773955e2429e7b6097c988e66f84709bf118cfde3a816ccdb",
+          "sourceCommit": "b2c71795a55922a1d92806c528d4cb7a41d4ef17",
+          "tree": "2b6af302bb59c3f949bdd9aad980a74cceca109b",
+          "compilerSha256": "9066ad94ef06b0f83cc2a7ccf740a64f406b447cb48e6689cdfbda5a5e36cc61",
+          "assemblySha256": "9ed6909c4b81902d935add3949367e3d9ce4642be7138831b89789e656ff2d56",
+          "driverSha256": "985241acee9834bb02714d41166368a6157310af1ac6bb8f95b5aa83d47eff98",
+          "verificationPolicy": "shadow-assert",
+          "route": "source",
+          "command": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path <the 19 bp-r271 census case paths> -Output .buk/fi13/r271-snap (BUK_VERIFY=shadow-assert, BUK_RUNTIME_ORACLE=poison-quarantine-v1)",
+          "outcome": "rejected",
+          "diagnosticIds": [
+            "SEM351"
+          ],
+          "stage": null,
+          "exitCode": null,
+          "evidencePath": "roadmap/assessments/borrow-final-integration-001/evidence/retriage-b2c71795a/snapshot.json",
+          "classificationArgument": "judged ok against the case header (corpus:fail)"
+        },
+        {
+          "phase": "post-performance",
+          "anchorId": "final-int-retriage-b2c71795a",
+          "caseId": "tests/corpus/fail/borrow-core/bp-r271-closure-borrowing-call-arg-escape.buk",
+          "inputSha256": "77afaca6674f4972996bce4c76c9e946d8b1f7e1c94580d0c8efaffebfbf3a62",
+          "sourceCommit": "b2c71795a55922a1d92806c528d4cb7a41d4ef17",
+          "tree": "2b6af302bb59c3f949bdd9aad980a74cceca109b",
+          "compilerSha256": "9066ad94ef06b0f83cc2a7ccf740a64f406b447cb48e6689cdfbda5a5e36cc61",
+          "assemblySha256": "9ed6909c4b81902d935add3949367e3d9ce4642be7138831b89789e656ff2d56",
+          "driverSha256": "985241acee9834bb02714d41166368a6157310af1ac6bb8f95b5aa83d47eff98",
+          "verificationPolicy": "shadow-assert",
+          "route": "source",
+          "command": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path <the 19 bp-r271 census case paths> -Output .buk/fi13/r271-snap (BUK_VERIFY=shadow-assert, BUK_RUNTIME_ORACLE=poison-quarantine-v1)",
+          "outcome": "rejected",
+          "diagnosticIds": [
+            "SEM351"
+          ],
+          "stage": null,
+          "exitCode": null,
+          "evidencePath": "roadmap/assessments/borrow-final-integration-001/evidence/retriage-b2c71795a/snapshot.json",
+          "classificationArgument": "judged ok against the case header (corpus:fail)"
+        },
+        {
+          "phase": "post-performance",
+          "anchorId": "final-int-retriage-b2c71795a",
+          "caseId": "tests/corpus/fail/borrow-core/bp-r271-closure-field-of-call-escape.buk",
+          "inputSha256": "bbaa2a7d9aa15366108716400c9facac089280b4daa000ad600b85ddb59d2e6d",
+          "sourceCommit": "b2c71795a55922a1d92806c528d4cb7a41d4ef17",
+          "tree": "2b6af302bb59c3f949bdd9aad980a74cceca109b",
+          "compilerSha256": "9066ad94ef06b0f83cc2a7ccf740a64f406b447cb48e6689cdfbda5a5e36cc61",
+          "assemblySha256": "9ed6909c4b81902d935add3949367e3d9ce4642be7138831b89789e656ff2d56",
+          "driverSha256": "985241acee9834bb02714d41166368a6157310af1ac6bb8f95b5aa83d47eff98",
+          "verificationPolicy": "shadow-assert",
+          "route": "source",
+          "command": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path <the 19 bp-r271 census case paths> -Output .buk/fi13/r271-snap (BUK_VERIFY=shadow-assert, BUK_RUNTIME_ORACLE=poison-quarantine-v1)",
+          "outcome": "rejected",
+          "diagnosticIds": [
+            "SEM351"
+          ],
+          "stage": null,
+          "exitCode": null,
+          "evidencePath": "roadmap/assessments/borrow-final-integration-001/evidence/retriage-b2c71795a/snapshot.json",
+          "classificationArgument": "judged ok against the case header (corpus:fail)"
+        },
+        {
+          "phase": "post-performance",
+          "anchorId": "final-int-retriage-b2c71795a",
+          "caseId": "tests/corpus/fail/borrow-core/bp-r271-closure-user-retaining-call-escape.buk",
+          "inputSha256": "3590288e38a05f0e3d10cfc4cc6cf020e6b327f7665e81ec6a0054d6d1059adf",
+          "sourceCommit": "b2c71795a55922a1d92806c528d4cb7a41d4ef17",
+          "tree": "2b6af302bb59c3f949bdd9aad980a74cceca109b",
+          "compilerSha256": "9066ad94ef06b0f83cc2a7ccf740a64f406b447cb48e6689cdfbda5a5e36cc61",
+          "assemblySha256": "9ed6909c4b81902d935add3949367e3d9ce4642be7138831b89789e656ff2d56",
+          "driverSha256": "985241acee9834bb02714d41166368a6157310af1ac6bb8f95b5aa83d47eff98",
+          "verificationPolicy": "shadow-assert",
+          "route": "source",
+          "command": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path <the 19 bp-r271 census case paths> -Output .buk/fi13/r271-snap (BUK_VERIFY=shadow-assert, BUK_RUNTIME_ORACLE=poison-quarantine-v1)",
+          "outcome": "rejected",
+          "diagnosticIds": [
+            "SEM351"
+          ],
+          "stage": null,
+          "exitCode": null,
+          "evidencePath": "roadmap/assessments/borrow-final-integration-001/evidence/retriage-b2c71795a/snapshot.json",
+          "classificationArgument": "judged ok against the case header (corpus:fail)"
+        },
+        {
+          "phase": "post-performance",
+          "anchorId": "final-int-retriage-b2c71795a",
+          "caseId": "tests/corpus/fail/borrow-core/bp-r271-closure-token-set-escape.buk",
+          "inputSha256": "a653350da5ae6f5aa5ab1ba360560dae6ab77d170c16c4b525c4403e6bf92111",
+          "sourceCommit": "b2c71795a55922a1d92806c528d4cb7a41d4ef17",
+          "tree": "2b6af302bb59c3f949bdd9aad980a74cceca109b",
+          "compilerSha256": "9066ad94ef06b0f83cc2a7ccf740a64f406b447cb48e6689cdfbda5a5e36cc61",
+          "assemblySha256": "9ed6909c4b81902d935add3949367e3d9ce4642be7138831b89789e656ff2d56",
+          "driverSha256": "985241acee9834bb02714d41166368a6157310af1ac6bb8f95b5aa83d47eff98",
+          "verificationPolicy": "shadow-assert",
+          "route": "source",
+          "command": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path <the 19 bp-r271 census case paths> -Output .buk/fi13/r271-snap (BUK_VERIFY=shadow-assert, BUK_RUNTIME_ORACLE=poison-quarantine-v1)",
+          "outcome": "rejected",
+          "diagnosticIds": [
+            "SEM351"
+          ],
+          "stage": null,
+          "exitCode": null,
+          "evidencePath": "roadmap/assessments/borrow-final-integration-001/evidence/retriage-b2c71795a/snapshot.json",
+          "classificationArgument": "judged ok against the case header (corpus:fail)"
+        },
+        {
+          "phase": "post-performance",
+          "anchorId": "final-int-retriage-b2c71795a",
+          "caseId": "tests/corpus/fail/borrow-core/bp-r271-closure-nested-escape.buk",
+          "inputSha256": "3e20219fc2c0b71cce4daa8328ca571632a024255d19eb79169e2747dabe66cd",
+          "sourceCommit": "b2c71795a55922a1d92806c528d4cb7a41d4ef17",
+          "tree": "2b6af302bb59c3f949bdd9aad980a74cceca109b",
+          "compilerSha256": "9066ad94ef06b0f83cc2a7ccf740a64f406b447cb48e6689cdfbda5a5e36cc61",
+          "assemblySha256": "9ed6909c4b81902d935add3949367e3d9ce4642be7138831b89789e656ff2d56",
+          "driverSha256": "985241acee9834bb02714d41166368a6157310af1ac6bb8f95b5aa83d47eff98",
+          "verificationPolicy": "shadow-assert",
+          "route": "source",
+          "command": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path <the 19 bp-r271 census case paths> -Output .buk/fi13/r271-snap (BUK_VERIFY=shadow-assert, BUK_RUNTIME_ORACLE=poison-quarantine-v1)",
+          "outcome": "rejected",
+          "diagnosticIds": [
+            "SEM351"
+          ],
+          "stage": null,
+          "exitCode": null,
+          "evidencePath": "roadmap/assessments/borrow-final-integration-001/evidence/retriage-b2c71795a/snapshot.json",
+          "classificationArgument": "judged ok against the case header (corpus:fail)"
+        },
+        {
+          "phase": "post-performance",
+          "anchorId": "final-int-retriage-b2c71795a",
+          "caseId": "tests/corpus/fail/borrow-core/bp-r271-closure-heap-span-escape.buk",
+          "inputSha256": "45a640523369e634c8bc7e254fa5d86324f750339f362c6f1c706d9e147aadff",
+          "sourceCommit": "b2c71795a55922a1d92806c528d4cb7a41d4ef17",
+          "tree": "2b6af302bb59c3f949bdd9aad980a74cceca109b",
+          "compilerSha256": "9066ad94ef06b0f83cc2a7ccf740a64f406b447cb48e6689cdfbda5a5e36cc61",
+          "assemblySha256": "9ed6909c4b81902d935add3949367e3d9ce4642be7138831b89789e656ff2d56",
+          "driverSha256": "985241acee9834bb02714d41166368a6157310af1ac6bb8f95b5aa83d47eff98",
+          "verificationPolicy": "shadow-assert",
+          "route": "source",
+          "command": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path <the 19 bp-r271 census case paths> -Output .buk/fi13/r271-snap (BUK_VERIFY=shadow-assert, BUK_RUNTIME_ORACLE=poison-quarantine-v1)",
+          "outcome": "rejected",
+          "diagnosticIds": [
+            "SEM351"
+          ],
+          "stage": null,
+          "exitCode": null,
+          "evidencePath": "roadmap/assessments/borrow-final-integration-001/evidence/retriage-b2c71795a/snapshot.json",
+          "classificationArgument": "judged ok against the case header (corpus:fail)"
+        },
+        {
+          "phase": "post-performance",
+          "anchorId": "final-int-retriage-b2c71795a",
+          "caseId": "tests/corpus/fail/borrow-core/bp-r271-closure-scratch-span-escape.buk",
+          "inputSha256": "c65d12a564cbbed01d19be5a10cdb741a10554f4f7011952a3ae99cd8fa05c07",
+          "sourceCommit": "b2c71795a55922a1d92806c528d4cb7a41d4ef17",
+          "tree": "2b6af302bb59c3f949bdd9aad980a74cceca109b",
+          "compilerSha256": "9066ad94ef06b0f83cc2a7ccf740a64f406b447cb48e6689cdfbda5a5e36cc61",
+          "assemblySha256": "9ed6909c4b81902d935add3949367e3d9ce4642be7138831b89789e656ff2d56",
+          "driverSha256": "985241acee9834bb02714d41166368a6157310af1ac6bb8f95b5aa83d47eff98",
+          "verificationPolicy": "shadow-assert",
+          "route": "source",
+          "command": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path <the 19 bp-r271 census case paths> -Output .buk/fi13/r271-snap (BUK_VERIFY=shadow-assert, BUK_RUNTIME_ORACLE=poison-quarantine-v1)",
+          "outcome": "rejected",
+          "diagnosticIds": [
+            "SEM351"
+          ],
+          "stage": null,
+          "exitCode": null,
+          "evidencePath": "roadmap/assessments/borrow-final-integration-001/evidence/retriage-b2c71795a/snapshot.json",
+          "classificationArgument": "judged ok against the case header (corpus:fail)"
+        }
       ],
-      "observations": [],
       "shrinkage": null,
       "sourceInspection": {
         "tree": null,
@@ -107037,15 +107266,103 @@
         "identitySource": "request",
         "qualification": "in-process engine build and native execution of the frozen commit"
       }
+    },
+    {
+      "id": "final-int-retriage-b2c71795a",
+      "sourceCommit": "b2c71795a55922a1d92806c528d4cb7a41d4ef17",
+      "tree": "2b6af302bb59c3f949bdd9aad980a74cceca109b",
+      "compilerSha256": "9066ad94ef06b0f83cc2a7ccf740a64f406b447cb48e6689cdfbda5a5e36cc61",
+      "assemblySha256": "9ed6909c4b81902d935add3949367e3d9ce4642be7138831b89789e656ff2d56",
+      "driverSha256": "985241acee9834bb02714d41166368a6157310af1ac6bb8f95b5aa83d47eff98",
+      "verificationPolicy": "shadow-assert",
+      "route": "source",
+      "command": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path <the 19 bp-r271 census case paths> -Output .buk/fi13/r271-snap (BUK_VERIFY=shadow-assert, BUK_RUNTIME_ORACLE=poison-quarantine-v1)",
+      "evidencePath": "roadmap/assessments/borrow-final-integration-001/evidence/retriage-b2c71795a/snapshot.json",
+      "evidenceSha256": "07e653758fe565f446c4dc9b81c3c16199d08898b5efc69c1196ecf411f1ea38",
+      "resultCounts": {
+        "attempted": 19,
+        "passed": 19,
+        "failed": 0
+      },
+      "identityBefore": {
+        "sourceCommit": "b2c71795a55922a1d92806c528d4cb7a41d4ef17",
+        "tree": "2b6af302bb59c3f949bdd9aad980a74cceca109b",
+        "compilerSha256": "9066ad94ef06b0f83cc2a7ccf740a64f406b447cb48e6689cdfbda5a5e36cc61",
+        "assemblySha256": "9ed6909c4b81902d935add3949367e3d9ce4642be7138831b89789e656ff2d56",
+        "driverSha256": "985241acee9834bb02714d41166368a6157310af1ac6bb8f95b5aa83d47eff98",
+        "verificationPolicy": "shadow-assert",
+        "route": "source"
+      },
+      "identityAfter": {
+        "sourceCommit": "b2c71795a55922a1d92806c528d4cb7a41d4ef17",
+        "tree": "2b6af302bb59c3f949bdd9aad980a74cceca109b",
+        "compilerSha256": "9066ad94ef06b0f83cc2a7ccf740a64f406b447cb48e6689cdfbda5a5e36cc61",
+        "assemblySha256": "9ed6909c4b81902d935add3949367e3d9ce4642be7138831b89789e656ff2d56",
+        "driverSha256": "985241acee9834bb02714d41166368a6157310af1ac6bb8f95b5aa83d47eff98",
+        "verificationPolicy": "shadow-assert",
+        "route": "source"
+      },
+      "evidenceKind": "member-evidence",
+      "limitation": "final re-triage of BORROW-FINAL-INTEGRATION-001 (FINAL-INT-12, BP-R168, BP-R257(d)): one in-process borrow-matrix snapshot of the 19 census case paths of soundness/closure-retention-frame-escape (FINAL-FIX-10 merge, BP-R271) on the frozen candidate, shadow-assert verification, native runs as oracle builds (poison-quarantine-v1). Counts are distinct case references of applicable open rows, judged against their own headers (matrix judge; corpus headers for corpus files); driverSha256 hashes tools/borrow-matrix.ps1. Test-method references are executed by the PRECHECK full suite, not by this anchor.",
+      "routeProvenance": {
+        "state": "captured-source",
+        "physicalRoute": "service-source",
+        "identitySource": "request",
+        "qualification": "in-process engine build and native execution of the frozen commit"
+      }
+    },
+    {
+      "id": "final-int-p3-1-b2c71795a",
+      "sourceCommit": "b2c71795a55922a1d92806c528d4cb7a41d4ef17",
+      "tree": "2b6af302bb59c3f949bdd9aad980a74cceca109b",
+      "compilerSha256": "9066ad94ef06b0f83cc2a7ccf740a64f406b447cb48e6689cdfbda5a5e36cc61",
+      "assemblySha256": "9ed6909c4b81902d935add3949367e3d9ce4642be7138831b89789e656ff2d56",
+      "driverSha256": "985241acee9834bb02714d41166368a6157310af1ac6bb8f95b5aa83d47eff98",
+      "verificationPolicy": "shadow-assert",
+      "route": "source",
+      "command": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path tests/borrow-matrix/bp-r245/sf-collect-view-items-write -LibraryMode published-artifact -Output .buk/fi13/p31-snap (BUK_VERIFY=shadow-assert, BUK_RUNTIME_ORACLE=poison-quarantine-v1)",
+      "evidencePath": "roadmap/assessments/borrow-final-integration-001/evidence/p3-1-b2c71795a/snapshot.json",
+      "evidenceSha256": "bbb5f2f5bcc542c95ce916c38dcfce5cdc3fceb857cf92b479879bd68ce4ecb1",
+      "resultCounts": {
+        "attempted": 1,
+        "passed": 1,
+        "failed": 0
+      },
+      "identityBefore": {
+        "sourceCommit": "b2c71795a55922a1d92806c528d4cb7a41d4ef17",
+        "tree": "2b6af302bb59c3f949bdd9aad980a74cceca109b",
+        "compilerSha256": "9066ad94ef06b0f83cc2a7ccf740a64f406b447cb48e6689cdfbda5a5e36cc61",
+        "assemblySha256": "9ed6909c4b81902d935add3949367e3d9ce4642be7138831b89789e656ff2d56",
+        "driverSha256": "985241acee9834bb02714d41166368a6157310af1ac6bb8f95b5aa83d47eff98",
+        "verificationPolicy": "shadow-assert",
+        "route": "source"
+      },
+      "identityAfter": {
+        "sourceCommit": "b2c71795a55922a1d92806c528d4cb7a41d4ef17",
+        "tree": "2b6af302bb59c3f949bdd9aad980a74cceca109b",
+        "compilerSha256": "9066ad94ef06b0f83cc2a7ccf740a64f406b447cb48e6689cdfbda5a5e36cc61",
+        "assemblySha256": "9ed6909c4b81902d935add3949367e3d9ce4642be7138831b89789e656ff2d56",
+        "driverSha256": "985241acee9834bb02714d41166368a6157310af1ac6bb8f95b5aa83d47eff98",
+        "verificationPolicy": "shadow-assert",
+        "route": "source"
+      },
+      "evidenceKind": "member-evidence",
+      "limitation": "surface 3 r4 P3-1 (FINAL-INT-13): one in-process borrow-matrix snapshot of the BP-R245 matrix pair in published-artifact library mode (the consumer sees Probe.Lib only as its artifact, sourceUnavailable) on the clean candidate commit, shadow-assert verification, oracle builds (poison-quarantine-v1); route \"source\" names the in-process engine built from that commit. driverSha256 hashes tools/borrow-matrix.ps1.",
+      "routeProvenance": {
+        "state": "captured-source",
+        "physicalRoute": "service-source",
+        "identitySource": "request",
+        "qualification": "in-process engine build and native execution of the frozen commit"
+      }
     }
   ],
   "baselineCommit": "687f1f3037a2a1b83632aedea38258c6294467be",
   "provisionalAccounting": {
     "meaning": "Post-performance census counters, recomputed by the ledger test on every run (the block keeps its schema name). Counts are source rows, canonical cases and open links; they are not executed diagnoses. Every row stays open unless adjudicated, and open links may later converge through reviewed canonical reconciliation.",
     "sourceRows": 672,
-    "canonicalCases": 1439,
-    "applicableOpenSourceRows": 392,
-    "linkedOpenObligationIds": 392,
+    "canonicalCases": 1440,
+    "applicableOpenSourceRows": 390,
+    "linkedOpenObligationIds": 390,
     "nonCensusSourceRows": 164,
     "candidateSourceRowsByKind": {
       "control": 31,
