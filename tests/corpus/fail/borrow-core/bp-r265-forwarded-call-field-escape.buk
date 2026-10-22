@@ -1,0 +1,27 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM351 @ 19:58
+// BP-R265 pin (rev-fix-36 r1 F4, probe e21): `h.S = Vw(a.AsSpan()).X`: a field of a call whose result forwards its argument through two helpers (Pk(Id2(s))).
+// base f25c87075: native 7 / oracle 7 after Clobber (accepted wrong code); the stored projection is read to its call through MirFacts.projectionChain and the overlapping lending paths are checked (SEM351).
+module Main;
+func Clobber(): i32
+{
+    var junk: [i32; 64] = [7; 64];
+    var k: usize = 0;
+    while k < 64 { junk[k] = 7; k = k + 1; }
+    return junk[3];
+}
+struct Pair { X: Span[i32]; Y: i32; }
+func Pk(s: Span[i32]): Pair { return Pair { X: s, Y: 1 }; }
+view struct Holder { S: Span[i32]; }
+func Id2(s: Span[i32]): Span[i32] { return s; }
+func Vw(s: Span[i32]): Pair { return Pk(Id2(s)); }
+func Fill(change h: Holder) { var a: [i32; 2] = [42, 1]; h.S = Vw(a.AsSpan()).X; }
+export func Main(): i32
+{
+    let k: [i32; 1] = [9];
+    var h = Holder { S: k.AsSpan() };
+    Fill(change h);
+    let c = Clobber();
+    return h.S[0] + c - 7;
+}
