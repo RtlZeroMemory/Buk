@@ -840,12 +840,46 @@ module internal MirSummaryScheduler =
                 | Some typeId -> not (cannotHoldBorrow Set.empty typeId)
                 | None -> true
 
-            let stated =
+            // BP-R236i: the borrow is gone, the dependency is not. A template reading an
+            // open-typed input as an access borrow (a slot's stated `backed_by(out, self)` on a
+            // Look `value: T` whose `out` is returned) cannot tell at template level whether T
+            // is a view or an allocation-backed owner; at an application whose result path
+            // holds no borrow, the input's backing can still reach that path (a retained claim
+            // of `value`), so the borrow becomes BackedBy(target, sources), united with the
+            // template's backing of that target. Fail closed: a dependency the result type
+            // cannot carry as a borrow is kept as backing, never discarded.
+            let converted, kept =
                 stated
-                |> List.filter (function
+                |> List.partition (function
                     | SharedBorrow({ Root = ResultRoot } as target, _)
-                    | ExclusiveBorrow({ Root = ResultRoot } as target, _) -> holdsBorrow target
-                    | _ -> true)
+                    | ExclusiveBorrow({ Root = ResultRoot } as target, _) -> not (holdsBorrow target)
+                    | _ -> false)
+
+            let backing =
+                converted
+                |> List.choose (function
+                    | SharedBorrow(target, sources)
+                    | ExclusiveBorrow(target, sources) -> Some(target, sources)
+                    | _ -> None)
+                |> List.append (
+                    kept
+                    |> List.choose (function
+                        | BackedBy(target, sources) -> Some(target, sources)
+                        | _ -> None)
+                )
+                |> List.groupBy fst
+                |> List.map (fun (target, sources) ->
+                    BackedBy(target, sources |> List.collect snd |> List.distinct |> List.sort))
+
+            let stated =
+                if converted.IsEmpty then
+                    stated
+                else
+                    (kept
+                     |> List.filter (function
+                         | BackedBy _ -> false
+                         | _ -> true))
+                    @ backing
 
             let templateRelations =
                 RelationDescriptor.create stated

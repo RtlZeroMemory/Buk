@@ -1,0 +1,56 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM351 @ 44:9
+// Census soundness/generic-interface-retention-open-input-escape (BP-R236h/BP-R236i, FINAL-FIX-5): Build[T: Lend] writes value into out through the interface
+// slot's stated backed_by(out, self) and returns out; from a scratch region the list held a Shared claim of temp
+// (native 42, oracle 125 violation, both modes, main 6560eba58 and f25c87075 alike). Fixed by the BP-R236h gate (an
+// open-typed input turns part 1 on, so Build names value) and BP-R236i (the application keeps the borrow it cannot
+// carry as backing): SEM351 at Make's return. Storage twin: run/memory-safety/generic-interface-retention-open-input-storage-valid.
+module Main;
+import Std.Kernel.{Discharge};
+struct State { Value: i32; }
+@must_drop struct Resource
+{
+    State: Shared[State];
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap]
+    {
+        self.State.Release();
+        return;
+    }
+}
+enum ResourcePolicy { Active }
+conform ResourcePolicy to Discharge[Resource]
+{
+    func Discharge(take value: Resource) [noalloc, no_panic, no_trap]
+    {
+        value.Close();
+        return;
+    }
+}
+interface Lend { func Into(self, change out: List[Resource]) [backed_by(out, self)]; }
+conform Resource to Lend { func Into(self, change out: List[Resource]) [backed_by(out, self)] { out.AddReserved(Resource { State: self.State.Retain() }); } }
+func Build[T](value: T, using policy: ResourcePolicy, in storage: Allocator): List[Resource] fails AllocError requires T: Lend, T: MustDrop
+{
+    use out = try List[Resource].Create(1);
+    value.Into(change out);
+    return take out;
+}
+func Make(using policy: ResourcePolicy, in storage: Allocator): List[Resource] fails AllocError
+{
+    scratch 256 as temp
+    {
+        use state = try Shared[State].Create(State { Value: 40 }, in: temp);
+        use r = Resource { State: state.Retain() };
+        return try Build(r, policy: policy);
+    }
+}
+func Run(using policy: ResourcePolicy, in storage: Allocator): i32 fails AllocError
+{
+    use items = try Make(policy: policy);
+    return match items.AsSpan().GetChecked(0) { .None => 0, .Some(e) => e.State.Get().Value + 2, };
+}
+export func Main(in storage: Allocator): i32
+{
+    let policy = ResourcePolicy.Active;
+    return Run(policy: policy) catch { _ => 0, };
+}

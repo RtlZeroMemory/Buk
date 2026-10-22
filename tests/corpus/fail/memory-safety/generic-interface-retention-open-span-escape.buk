@@ -1,0 +1,33 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM351 @ 25:9
+// rev-final-s1 r1 F2 a9 (BP-R236h, FINAL-FIX-5): a generic Build[T: Lend] retains a view struct's span into a
+// returned List[Span[u8]] through the slot's stated backed_by(out, self); from a scratch list it was MIR062 (internal)
+// on f25c87075 and main; the gate names value, so the escape is SEM351 at Make's return.
+module Main;
+view struct Src { S: Span[u8]; }
+interface Lend { func Into(self, change out: List[Span[u8]]) [backed_by(out, self)]; }
+conform Src to Lend { func Into(self, change out: List[Span[u8]]) [backed_by(out, self)] { out.AddReserved(self.S); } }
+func Build[T](value: T, in storage: Allocator): List[Span[u8]] fails AllocError requires T: Lend
+{
+    var out = try List[Span[u8]].Create(1);
+    value.Into(change out);
+    return take out;
+}
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Clobber(seed: u8): u8 { var junk: [u8; 256] = [seed; 256]; junk[3] = seed + 1; return junk[3] - junk[60]; }
+func Make(in storage: Allocator): List[Span[u8]] fails AllocError
+{
+    scratch 128 as temp
+    {
+        var t = List[u8].Create(4, in: temp) catch { _ => panic, };
+        t.AddReserved(42);
+        return try Build[Src](Src { S: t.AsSpan() });
+    }
+}
+export func Main(in storage: Allocator): i32
+{
+    let l = Make() catch { _ => trap, };
+    let c = Clobber(3);
+    return match l.AsSpan().GetChecked(0) { .None => 9, .Some(s) => i32.From(Head(s)) + i32.From(c) - 1, };
+}

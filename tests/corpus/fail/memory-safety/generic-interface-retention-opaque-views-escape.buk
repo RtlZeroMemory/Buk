@@ -1,0 +1,36 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM202 @ 28:5
+// expect-error: SEM329 @ 28:5
+// FINAL-FIX tw-a (BP-R236h, FINAL-FIX-5; census internal-error/generic-opaque-views-retention-MIR062): an opaque
+// List[StringView] holder filled through a generic slot's stated backed_by(out, self) from a scratch string was MIR062
+// (internal); now located at the scratch region's end. Valid twin: run/memory-safety/generic-interface-retention-opaque-views-valid.
+module Main;
+import Std.Memory.Text.{String};
+opaque Views: List[StringView]
+{
+    func Create(in storage: Allocator): Views fails AllocError { return Views { Value: try List[StringView].Create(1) }; }
+    func Push(change self, text: StringView) { self.Value.AddReserved(text); }
+    func First(self): usize { let first = self.Value.AsSpan()[0]; return first.ByteLength(); }
+}
+interface Lend { func Into(self, change out: Views) [backed_by(out, self)]; }
+struct Holder { Text: StringView; }
+conform Holder to Lend { func Into(self, change out: Views) [backed_by(out, self)] { out.Push(self.Text); } }
+func Build[T](value: T, in storage: Allocator): Views fails AllocError requires T: Lend
+{
+    var out = try Views.Create();
+    value.Into(change out);
+    return out;
+}
+func Run(in storage: Allocator): i32 fails AllocError
+{
+    var keep = try Views.Create();
+    scratch 256 as temp
+    {
+        let s = try String.ToOwned("abcdefghijklmnopqrstuvwxyzabcdefghijklmnop", in: temp);
+        let v = try Build(Holder { Text: s.AsView() });
+        keep = v;
+    }
+    return i32.Truncate(keep.First());
+}
+export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }
