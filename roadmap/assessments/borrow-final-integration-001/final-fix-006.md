@@ -73,3 +73,70 @@ These pins are in the row's case list.
   - Every other probe gives the same result as on the `f25c87075` base.
 - **rev-places-s3 x/y/z set.** All 50 probes give the same results as on `f25c87075`.
 - **Source-free pair.** Both library modes give `ok`: SEM351 at the producer, and 42.
+
+## FINAL-FIX-8: review rev-fix-36 r1 F4 and F5
+
+Same branch after the merge of FINAL-INT `378fe3969` (which carries FINAL-FIX-6's merge).
+
+### F4: the other base miscompiles BP-R265 closed (tests)
+
+Each probe below was `native 7 / oracle 7` on `f25c87075` (rev-fix-36's base run) and is SEM351
+with the repair. They are now pins in `fail/borrow-core/`, and the row's case list names them.
+
+| Pin | Probe | What it stores |
+| --- | --- | --- |
+| `bp-r265-tuple-elem-of-call-arg-escape` | e01 | a tuple element of a call result, retained by `AddReserved` |
+| `bp-r265-tuple-elem-of-call-store-escape` | e02 | a tuple element of a call result, field-stored |
+| `bp-r265-lending-field-of-call-escape` | e07 | the field that lends the callee's local (field precision) |
+| `bp-r265-crossed-field-of-call-escape` | e08 | the same through crossed sources |
+| `bp-r265-nested-view-struct-field-of-call-escape` | e11 | `.I.S`, a field of a view-struct field |
+| `bp-r265-view-struct-field-of-call-whole-escape` | e12 | `.I`, a selection shorter than its lending path `.I.S` (`selectCarrierPath`'s `_, [] -> Some []` arm) |
+| `bp-r265-union-field-of-call-escape` | e13 | `.V`, a union field: a FieldProjection selection checked against a CaseFieldProjection path |
+| `bp-r265-method-result-field-escape` | e15 | a field of a method result |
+| `bp-r265-forwarded-call-field-escape` | e21 | a field of a call that forwards its argument through two helpers |
+| `bp-r265-tuple-elem-of-field-of-call-escape` | e24 | `.T.0`, a tuple element of a field |
+| `bp-r265-view-struct-result-field-escape` | e26 | the lending field of a view-struct result |
+
+The valid twin `run/borrow-core/bp-r265-view-struct-result-disjoint-field-valid` (e27, 42 on
+the base and here) stores the field that lends only the caller's span.
+
+### F5: a nested scalar projection (false rejection, REPAIR)
+
+`l.AddReserved(Pq(a.AsSpan()).P.Y)` (e33) was SEM351 on `f25c87075` and after BP-R265a.
+`scalarProjectionOf` required every projection in the chain to hold no view, so the `Pair`-typed
+`.P` stopped it.
+
+**Repair.** Only the projected leaf (after a Take or Look pass) must hold no view. The field and
+case-payload reads under it only need to reach the call result. They are read, not kept.
+`MirFacts.projectionChain` is not reused here because it reads no case payloads, which this
+reading accepts already. The change is monotone: it accepts every case the old reading accepted,
+and a leaf that can hold a view stays rejected.
+
+**Pins** (`run/borrow-core/`, each 42; each SEM351 before this fix on `378fe3969`):
+- `bp-r265a-nested-scalar-projection-of-call-valid` (e33);
+- `bp-r265a-nested-scalar-projection-caller-span-valid` (`Pq(keep).P.Y`);
+- `bp-r265a-three-deep-scalar-projection-of-call-valid` (`.Q.P.Y`);
+- `bp-r265a-tuple-scalar-projection-of-call-valid` (`.T.1`).
+
+The view-leaf twins stay SEM351: e31 (Take of `.X` to a retaining user function), e01, the
+nested `.P.X` probe f4, and the i01d pin.
+
+### Evidence
+
+- **Probes.** 114 probes (rev-fix-36's e set, its BP-R233 set listrr: rev-final-s1 i01*/i02/i03/i09/fr-*
+  and rev-places-s3 x/y/z, plus five F5 twins), one at a time. They ran before the fix
+  (Production) and after it in both modes, using the runner at `.buk/ff8/run.sh`.
+  - Before the fix, every probe that compiles matches rev-fix-36's h4 table.
+  - After the fix, only e33, f2, f3 and f5 move, each from SEM351 to 42 natively and in the
+    oracle build.
+  - Shadow-assert gives the same results as Production.
+  - Oracle violations: 0.
+- **Pins.** `DisplayName~bp-r265|field-of-call`: 27/27 in both modes.
+- **Focused.** `Category=BorrowBaselineLedger`, plus the corpus `borrow-`, `forwarded-lending` and
+  `memory-safety` cases: 4095/4098 in both modes.
+  - Production TRX: `.buk/test-results/cebf947a551a4add913b70cbdace5d33`.
+  - Shadow-assert TRX: `.buk/test-results/d70e6a216f9d4093bc98899006c502e1`.
+  - The 3 failures are FINAL-FIX-5's red `generic-interface-retention-open-input-*` pins.
+- **Fact-producer gate.** The one catch-all arm of `scalarProjectionOf` moved into its nested
+  `reaches`. Its allowlist entry is renamed to `scalarProjectionOf/reaches`, with count 1 and the
+  reason unchanged. `check` passes.

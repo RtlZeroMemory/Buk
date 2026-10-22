@@ -1,0 +1,29 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM351 @ 21:54
+// BP-R265 pin (rev-fix-36 r1 F4, probe e12): `h.I = Ok2(a.AsSpan()).I`: a whole view-struct field whose lending path `.I.S` is longer than the selection `.I` (selectCarrierPath's shorter-selection arm).
+// base f25c87075: native 7 / oracle 7 after Clobber (accepted wrong code); the stored projection is read to its call through MirFacts.projectionChain and the overlapping lending paths are checked (SEM351).
+module Main;
+func Clobber(): i32
+{
+    var junk: [i32; 64] = [7; 64];
+    var k: usize = 0;
+    while k < 64 { junk[k] = 7; k = k + 1; }
+    return junk[3];
+}
+struct Pair { X: Span[i32]; Y: i32; }
+func Pk(s: Span[i32]): Pair { return Pair { X: s, Y: 1 }; }
+view struct Holder { S: Span[i32]; }
+view struct In { S: Span[i32]; }
+struct Outer { I: In; N: i32; }
+view struct HI { I: In; }
+func Ok2(s: Span[i32]): Outer { return Outer { I: In { S: s }, N: 1 }; }
+func Fill(change h: HI) { var a: [i32; 2] = [42, 1]; h.I = Ok2(a.AsSpan()).I; }
+export func Main(): i32
+{
+    let k: [i32; 1] = [9];
+    var h = HI { I: In { S: k.AsSpan() } };
+    Fill(change h);
+    let c = Clobber();
+    return h.I.S[0] + c - 7;
+}

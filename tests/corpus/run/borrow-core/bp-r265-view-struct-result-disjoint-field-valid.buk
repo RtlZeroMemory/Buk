@@ -1,0 +1,28 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// BP-R265 valid twin (rev-fix-36 r1 F4, probe e27): `h.S = Vk(keep, a.AsSpan()).X`: the selected field of a view-struct result lends only the caller's span (the twin of bp-r265-view-struct-result-field-escape); base f25c87075: native 42 / oracle 42.
+// Field precision keeps it: only the lending paths the selection overlaps are checked; Clobber runs before the read.
+module Main;
+func Clobber(): i32
+{
+    var junk: [i32; 64] = [7; 64];
+    var k: usize = 0;
+    while k < 64 { junk[k] = 7; k = k + 1; }
+    return junk[3];
+}
+struct Pair { X: Span[i32]; Y: i32; }
+func Pk(s: Span[i32]): Pair { return Pair { X: s, Y: 1 }; }
+view struct Holder { S: Span[i32]; }
+view struct VP { X: Span[i32]; Y: Span[i32]; }
+func Vk(s: Span[i32], t: Span[i32]): VP { return VP { X: s, Y: t }; }
+func Fill(change h: Holder, keep: Span[i32]) { var a: [i32; 2] = [42, 1]; h.S = Vk(keep, a.AsSpan()).X; }
+export func Main(): i32
+{
+    let k: [i32; 1] = [42];
+    let z: [i32; 1] = [0];
+    var h = Holder { S: z.AsSpan() };
+    Fill(change h, k.AsSpan());
+    let c = Clobber();
+    return h.S[0] + c - 7;
+}

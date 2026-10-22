@@ -32,6 +32,22 @@ REFS = [
     RUN + 'bp-r265-plain-field-of-call-store-valid.buk',
     RUN + 'bp-r265a-plain-field-of-call-arg-valid.buk',
     RUN + 'bp-r265a-plain-field-of-call-caller-span-valid.buk',
+    FAIL + 'bp-r265-crossed-field-of-call-escape.buk',
+    FAIL + 'bp-r265-forwarded-call-field-escape.buk',
+    FAIL + 'bp-r265-lending-field-of-call-escape.buk',
+    FAIL + 'bp-r265-method-result-field-escape.buk',
+    FAIL + 'bp-r265-nested-view-struct-field-of-call-escape.buk',
+    FAIL + 'bp-r265-tuple-elem-of-call-arg-escape.buk',
+    FAIL + 'bp-r265-tuple-elem-of-call-store-escape.buk',
+    FAIL + 'bp-r265-tuple-elem-of-field-of-call-escape.buk',
+    FAIL + 'bp-r265-union-field-of-call-escape.buk',
+    FAIL + 'bp-r265-view-struct-field-of-call-whole-escape.buk',
+    FAIL + 'bp-r265-view-struct-result-field-escape.buk',
+    RUN + 'bp-r265-view-struct-result-disjoint-field-valid.buk',
+    RUN + 'bp-r265a-nested-scalar-projection-caller-span-valid.buk',
+    RUN + 'bp-r265a-nested-scalar-projection-of-call-valid.buk',
+    RUN + 'bp-r265a-three-deep-scalar-projection-of-call-valid.buk',
+    RUN + 'bp-r265a-tuple-scalar-projection-of-call-valid.buk',
     'tests/borrow-matrix/bp-r265/sf-field-of-call',
     'tests/borrow-matrix/bp-r265/sf-field-of-call-valid',
 ]
@@ -42,7 +58,10 @@ HISTORY = (
     "field-precision twin `Pm(keep, a.AsSpan()).Z`: accepted on main 6560eba58 and f25c87075 in Production and "
     "shadow-assert, native and oracle build exit 7 after a stack Clobber; the source-free pair sf/i01-field-of-call was "
     "wrong-code in both library modes. The `let` form (i01b), a literal's field (i01c), a returned field (i01f), match "
-    "and value-if forms (i02, i03) were already SEM351.")
+    "and value-if forms (i02, i03) were already SEM351. Review rev-fix-36 r1 F4 (FINAL-FIX-8): eleven more base "
+    "miscompiles closed by the same repair, native 7 / oracle 7 on f25c87075 (tuple elements e01/e02/e24, lending and "
+    "crossed fields e07/e08, nested view-struct field e11, whole view-struct field e12, union field e13, method result "
+    "field e15, forwarded call e21, view-struct result e26), pinned with the valid twin e27.")
 CONTRACT = ("A value a call retains into a Change input keeps what it borrows past the call; a projection of a "
             "borrowing call result keeps what the call lends at the paths it selects, whether it is held in a local "
             "first or stored directly (G2c3, BP-R256, BP-R265).")
@@ -55,7 +74,8 @@ REASON = (
     "projection that can hold no view keeps no borrow (BP-R254). BP-R265a (same area, false rejection on main): "
     "exactMaterialization's scalarProjectionOf reads a Take or Look pass of a scalar projection as that projection, so "
     "`l.AddReserved(Pk(a.AsSpan()).Y)` into List[i32] (and its caller-span form) is an exact consumption (run pins "
-    "bp-r265a-*). Record: roadmap/assessments/borrow-final-integration-001/final-fix-006.md.")
+    "bp-r265a-*). rev-fix-36 r1 F5 (FINAL-FIX-8): only the projected leaf must hold no view; the field and "
+    "case-payload reads under it may carry borrows, so `Pq(a.AsSpan()).P.Y` is exact too (e33 and twins). Record: roadmap/assessments/borrow-final-integration-001/final-fix-006.md.")
 
 
 def git(*args):
@@ -77,7 +97,7 @@ if (row['caseRefs'], row['mechanism']['reason']) != (refs, REASON):
     row['sourceRecord']['historicalDescription'] = HISTORY
     row['contractArgument'] = {'path': 'language/borrowing.md', 'section': 'Boundary relations', 'text': CONTRACT}
     row['mechanism']['reason'] = REASON
-    row['mechanism']['trigger'] = 'BORROW-FINAL-FIX-006 (BP-R265, BP-R265a)'
+    row['mechanism']['trigger'] = 'BORROW-FINAL-FIX-006 (BP-R265, BP-R265a, rev-fix-36 F4/F5)'
     # Repaired: the accepted-unsound gap closes; the row stays open for the integration's executed observation.
     row['openGaps'] = ['integration-executed-observation']
     row['applicability']['reason'] = 'Repaired by BORROW-FINAL-FIX-006 (BP-R265), open until the integration observes it.'
