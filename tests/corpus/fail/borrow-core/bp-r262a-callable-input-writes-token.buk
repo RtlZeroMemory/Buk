@@ -1,0 +1,30 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM329 @ 18:47
+// BP-R262a unsafe twin: a callable input that writes a temp-backed Box through the token into the storage list's
+// element. The binder already refuses the scratch capture; derivedWriteCanCarry keeps every callable input joined.
+module Main;
+struct Pair { A: i32; B: Box[i32]; }
+interface Applier { func Run(self, f: func(a: MutView[Pair]), a: MutView[Pair]); }
+struct P1 { V: i32; }
+conform P1 to Applier { func Run(self, f: func(a: MutView[Pair]), a: MutView[Pair]) { f(a); } }
+export func Main(in storage: Allocator): i32
+{
+    var keep = List[Pair].Create(1, in: storage) catch { _ => trap, };
+    scratch 256 as temp
+    {
+        var xs = List[Pair].Create(1, in: storage) catch { _ => trap, };
+        xs.AddReserved(Pair { A: 0, B: Box[i32].Create(1, in: storage) catch { _ => trap, } });
+        let f: func(a: MutView[Pair]) = |a| { a.B = Box[i32].Create(41, in: temp) catch { _ => trap, }; };
+        var hx = xs.AsMutableSpan();
+        let a = match hx.GetMutChecked(0) { .Some(x) => x, .None => trap, };
+        let p = P1 { V: 1 };
+        p.Run(f, a);
+        let b = match hx.GetMutChecked(0) { .Some(x) => x, .None => trap, };
+        let n = Pair { A: 0, B: Box[i32].Create(2, in: storage) catch { _ => trap, } };
+        let tb = b.Replace(take n);
+        keep.AddReserved(take tb);
+    }
+    let s = keep.AsSpan();
+    return s[0].B.Get() + 1;
+}

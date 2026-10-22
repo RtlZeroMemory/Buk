@@ -2174,6 +2174,43 @@ module internal BorrowRecovery =
 
         ownsElement point token
 
+    // BP-R262a/BP-R262b, the type-containment half of BP-R238c for a joined value (the
+    // derived-write analogue of PLAIN-RETENTION1): a write through a token into local L can
+    // carry an input's backing into L only through a value L's type can hold. The join adds an input's view backing only if L's type may hold a
+    // borrow-carrying part (the catalog's canCarryView, which reads an opaque type through
+    // its representation, so `StringBuilder: List[u8]` holds none), and its allocation
+    // backing only if the input can hand L allocation-backed storage or an allocator: an
+    // allocation-backed owner or claim reachable from it (AllocationBackedTypes, through
+    // views, so a MutableSpan[List[u8]] whose element is swapped into L joins), a callable
+    // (its captures), the Allocator, or a value that may name any storage
+    // (mayHoldUnknownReference). An open part of L's type, or an unknown L, joins every
+    // input (fail closed). Only the joined inputs are filtered; every write site stays, so
+    // parameterElementsWritten (BP-R252) reads the same sites.
+    let private derivedWriteCanCarry (recovery: BorrowValueRecovery) local (input: MirValue) =
+        let context = recovery.Facts
+        let typeDefinitions = context.Boundary.Calls.Definitions
+        let fixedArrays = context.Boundary.FixedArrays
+
+        match Map.tryFind local recovery.Graph.LocalTypes with
+        | None -> true
+        | Some localType ->
+            canCarryView context localType
+            || MirFacts.holdsOpenTemplateType
+                context.TypeParameters
+                context.Boundary.TypeApplications
+                typeDefinitions
+                fixedArrays
+                localType
+            || context.AllocationBackedTypes.Contains input.Type
+            || context.CallableTypes.Contains input.Type
+            || input.Type = context.Builtins.Allocator
+            || mayHoldUnknownReference
+                typeDefinitions
+                fixedArrays
+                context.TypeParameters
+                (fun typeId -> typeId = context.Builtins.Allocator)
+                input.Type
+
     // BP-R211: the writes the body makes into a local's storage through a token derived from
     // it, each with its point and the values it may store there: every payload write and
     // every store through a token (a field path that passes a token-typed place: `a.B = t`,
@@ -3554,7 +3591,10 @@ module internal BorrowRecovery =
 
             let inputs =
                 derivedWriteSites recovery local
-                |> List.collect (fun (point, incoming) -> incoming |> List.map (fun value -> point, value))
+                |> List.collect (fun (point, incoming) ->
+                    incoming
+                    |> List.filter (derivedWriteCanCarry recovery local)
+                    |> List.map (fun value -> point, value))
 
             recovery.DerivedJoins.Inputs[key] <- inputs
             inputs
