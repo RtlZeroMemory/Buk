@@ -78559,8 +78559,8 @@
       "partition": "residual",
       "owner": "BORROW-CLOSEOUT-002 C2 (open-template provenance, defence in depth)",
       "mechanism": {
-        "verdict": "REPAIR",
-        "reason": "BP-R236h fact 2 (defence in depth): an interface slot's stated backed_by(out, self) on a Look source reads as an access borrow (MirRelationInference retention origins keep AccessOrigin Look; only Change sources are backing-only, CRS1), so a template Build[T] states SharedBorrow(result, value) where the source reaches the result as backing. Masked for callers by BP-R236i: an application whose result path cannot hold a borrow keeps it as BackedBy (MirSummaryScheduler.applicationRelations). No accepted-unsound program is known. REPAIR: read a stated retention of a Look source as backing plus, when the source can carry a view, its borrow. Probe: roadmap/assessments/borrow-final-integration-001/probes/fix5-template-stated-retention-read-as-access.buk (explain borrow). Record: roadmap/assessments/borrow-final-integration-001/integration-record.md.",
+        "verdict": "NEW",
+        "reason": "BP-R236h fact 2 (defence in depth): an interface slot's stated backed_by(out, self) on a Look source reads as an access borrow (MirRelationInference retention origins keep AccessOrigin Look; only Change sources are backing-only, CRS1), so a template Build[T] states SharedBorrow(result, value) where the source reaches the result as backing. Masked for callers by BP-R236i: an application whose result path cannot hold a borrow keeps it as BackedBy (MirSummaryScheduler.applicationRelations). No accepted-unsound program is known. Fix (C2, a new reading): read a stated retention of a Look source as backing plus, when the source can carry a view, its borrow. Probe: roadmap/assessments/borrow-final-integration-001/probes/fix5-template-stated-retention-read-as-access.buk (explain borrow). Record: roadmap/assessments/borrow-final-integration-001/integration-record.md.",
         "trigger": "BORROW-FINAL-FIX-005 (BP-R236h, BP-R236i)",
         "stdImpact": "none"
       },
@@ -78610,8 +78610,8 @@
       "partition": "residual",
       "owner": "BORROW-CLOSEOUT-002 C2 (open-template provenance, defence in depth)",
       "mechanism": {
-        "verdict": "REPAIR",
-        "reason": "BP-R236h fact 3 (defence in depth): BorrowExports.verifyResultContract skips the comparison for a non-Explicit result that can carry no borrow, so an application whose inferred facts exceed its template's stated set (a BackedBy extra) is not caught there; callers read the completed contract as exact. Before BP-R236h/BP-R236i this let tests/corpus/fail/memory-safety/generic-interface-retention-open-input-escape.buk run (native 42, oracle 125); now masked (the template names the open input and the application keeps it as backing). REPAIR: compare BackedBy extras for allocation-backed results. Record: roadmap/assessments/borrow-final-integration-001/integration-record.md.",
+        "verdict": "NEW",
+        "reason": "BP-R236h fact 3 (defence in depth): BorrowExports.verifyResultContract skips the comparison for a non-Explicit result that can carry no borrow, so an application whose inferred facts exceed its template's stated set (a BackedBy extra) is not caught there; callers read the completed contract as exact. Before BP-R236h/BP-R236i this let tests/corpus/fail/memory-safety/generic-interface-retention-open-input-escape.buk run (native 42, oracle 125); now masked (the template names the open input and the application keeps it as backing). Fix (C2, a new check): compare BackedBy extras for allocation-backed results. Record: roadmap/assessments/borrow-final-integration-001/integration-record.md.",
         "trigger": "BORROW-FINAL-FIX-005 (BP-R236h, BP-R236i)",
         "stdImpact": "none"
       },
@@ -78663,8 +78663,8 @@
       "partition": "residual",
       "owner": "BORROW-CLOSEOUT-002 C2 (open-template provenance, defence in depth)",
       "mechanism": {
-        "verdict": "REPAIR",
-        "reason": "BP-R236i condition 3: a concrete Build(value: Resource ..) retaining value through the slot's stated backed_by(out, self) and returning out is rejected SEM351 \"outlives r\" with the claim in the caller's storage (valid), on main 6560eba58, f25c87075 and FINAL-FIX-5 alike: the Look source reads as a shared borrow of the parameter (fact 2 at a concrete function). Fail-closed. REPAIR with residual/stated-retention-look-source-read-as-access. Record: roadmap/assessments/borrow-final-integration-001/integration-record.md.",
+        "verdict": "NEW",
+        "reason": "BP-R236i condition 3: a concrete Build(value: Resource ..) retaining value through the slot's stated backed_by(out, self) and returning out is rejected SEM351 \"outlives r\" with the claim in the caller's storage (valid), on main 6560eba58, f25c87075 and FINAL-FIX-5 alike: the Look source reads as a shared borrow of the parameter (fact 2 at a concrete function). Fail-closed. Fixed with residual/stated-retention-look-source-read-as-access (C2). Record: roadmap/assessments/borrow-final-integration-001/integration-record.md.",
         "trigger": "BORROW-FINAL-FIX-005 (BP-R236h, BP-R236i)",
         "stdImpact": "none"
       },

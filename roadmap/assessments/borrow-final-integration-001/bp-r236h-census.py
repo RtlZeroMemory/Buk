@@ -86,7 +86,12 @@ def main():
 
     def new_row(row_id, kind, verdict, refs, reason, description):
         if row_id in rows:
-            return rows[row_id]
+            row = rows[row_id]
+            if row['mechanism']['verdict'] != verdict or row['mechanism']['reason'] != reason:
+                row['mechanism']['verdict'] = verdict
+                row['mechanism']['reason'] = reason
+                report.append('updated ' + row_id)
+            return row
         row = {
             'id': row_id, 'sourceKey': row_id,
             'sourceRecord': {'sourceKey': row_id, 'sourcePath': RECORD, 'historicalDescription': description,
@@ -107,30 +112,30 @@ def main():
         report.append('added ' + row_id)
         return row
 
-    new_row('residual/stated-retention-look-source-read-as-access', 'diagnostic-stage', 'REPAIR', [FACT2],
+    new_row('residual/stated-retention-look-source-read-as-access', 'diagnostic-stage', 'NEW', [FACT2],
             "BP-R236h fact 2 (defence in depth): an interface slot's stated backed_by(out, self) on a Look source reads "
             'as an access borrow (MirRelationInference retention origins keep AccessOrigin Look; only Change sources '
             'are backing-only, CRS1), so a template Build[T] states SharedBorrow(result, value) where the source reaches '
             'the result as backing. Masked for callers by BP-R236i: an application whose result path cannot hold a '
             'borrow keeps it as BackedBy (MirSummaryScheduler.applicationRelations). No accepted-unsound program is '
-            'known. REPAIR: read a stated retention of a Look source as backing plus, when the source can carry a '
+            'known. Fix (C2, a new reading): read a stated retention of a Look source as backing plus, when the source can carry a '
             'view, its borrow. Probe: ' + FACT2 + ' (explain borrow). Record: ' + RECORD + '.',
             'Coordinator BP-R236h: a slot stated backed_by read as a borrow (should yield backing).')
-    new_row('residual/export-check-skips-non-explicit-backing', 'diagnostic-stage', 'REPAIR', [ESCAPES[0]],
+    new_row('residual/export-check-skips-non-explicit-backing', 'diagnostic-stage', 'NEW', [ESCAPES[0]],
             'BP-R236h fact 3 (defence in depth): BorrowExports.verifyResultContract skips the comparison for a '
             'non-Explicit result that can carry no borrow, so an application whose inferred facts exceed its '
             "template's stated set (a BackedBy extra) is not caught there; callers read the completed contract as "
             'exact. Before BP-R236h/BP-R236i this let ' + ESCAPES[0] + ' run (native 42, oracle 125); now masked '
-            '(the template names the open input and the application keeps it as backing). REPAIR: compare BackedBy '
+            '(the template names the open input and the application keeps it as backing). Fix (C2, a new check): compare BackedBy '
             'extras for allocation-backed results. Record: ' + RECORD + '.',
             'Coordinator BP-R236h: the export check skip for non-Explicit allocation-backed results.')
-    row = new_row('false-rejection/concrete-look-source-stated-retention-read-as-access', 'false-rejection', 'REPAIR',
+    row = new_row('false-rejection/concrete-look-source-stated-retention-read-as-access', 'false-rejection', 'NEW',
                   [CONCRETE],
                   "BP-R236i condition 3: a concrete Build(value: Resource ..) retaining value through the slot's "
                   'stated backed_by(out, self) and returning out is rejected SEM351 "outlives r" with the claim in '
                   "the caller's storage (valid), on main 6560eba58, f25c87075 and FINAL-FIX-5 alike: the Look "
                   'source reads as a shared borrow of the parameter (fact 2 at a concrete function). Fail-closed. '
-                  'REPAIR with residual/stated-retention-look-source-read-as-access. Record: ' + RECORD + '.',
+                  'Fixed with residual/stated-retention-look-source-read-as-access (C2). Record: ' + RECORD + '.',
                   'Coordinator BP-R236i (3): a1 storage twin rejected on main.')
     row['sourceRecord']['historicalDiagnosticIds'] = ['SEM351']
 
