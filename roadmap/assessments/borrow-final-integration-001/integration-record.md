@@ -1192,7 +1192,7 @@ PRECHECK GO on the frozen candidate `f25c87075` (tree `f7aa49e7`). Rebuilt and g
   (93), the parity sample, and the corpus `borrow-closeout/`, `relations/`, `memory-safety/` (all 9
   `generic-interface-retention-*` cases, so the 3 tw-b pins are green), `generics/`, `interpolation/` and
   `recursive-storage/` cases. `run/interpolation/all-scalar-displays` compiles and runs in 7.0 s and 9.9 s. The parity
-  sample's store holds 151 pairs; with the 48 seeded draws that is 199 of the ceiling of 200 (unchanged).
+  sample's store holds 151 pairs; with the 48 seeded draws that is 199 of the ceiling of 200 (FINAL-FIX-9 added the 4 bp-r268b pairs; the ceiling is unchanged).
 
 ### Pre-freeze records (FINAL-INT-7)
 
