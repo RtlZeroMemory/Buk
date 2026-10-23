@@ -12,9 +12,9 @@ of its gaps (E, D, C, B, A), unless the script's override table names it with a 
 | A | pin an existing case and execute | 57 | 16 | 11 | 30 |
 | B | write a twin, variant or headed case, then execute | 34 | 18 | 8 | 8 |
 | C | needs a reviewed argument | 18 | 3 | 12 | 3 |
-| D | owned by a member (C1-C11) | 15 | 3 | 5 | 7 |
+| D | owned by a member (C1-C11) | 17 | 4 | 6 | 7 |
 | E | unreachable or obsolete, with an argument | 3 | 0 | 3 | 0 |
-| all | | 127 | 40 | 39 | 48 |
+| all | | 129 | 41 | 40 | 48 |
 
 ## Group A: pin an existing case and execute
 
@@ -144,6 +144,7 @@ of its gaps (E, D, C, B, A), unless the script's override table names it with a 
 
 | Row | Gate | Partition | Twins (reviewed) | Gaps and closing actions | Last executed |
 | --- | --- | --- | --- | --- | --- |
+| `soundness/element-move-out-drops-allocation-backing` | 1 | programme-owned | 0 (0) | **C1**; `integration-executed-observation` (A): execute the existing references on the integrated tree (re-triage executor) | - |
 | `soundness/owned-array-initializer-element-backing` | 1 | programme-owned | 0 (0) | **C1**; `integration-executed-observation` (A): execute the existing references on the integrated tree (re-triage executor) | - |
 | `soundness/view-struct-field-store-call-result-loan` | 1 | programme-owned | 0 (0) | `repair-owner-FIX-1` (D): closed by the owning member's merge and its executed anchors | - |
 | `wrong-code/concrete-list-intoiter-next-return-reclaim` | 1 | programme-owned | 0 (0) | **C11**; `integration-executed-observation` (A): execute the existing references on the integrated tree (re-triage executor) | - |
@@ -152,6 +153,7 @@ of its gaps (E, D, C, B, A), unless the script's override table names it with a 
 | `internal-error/closure-env-associated-constraint-HIR023` | 2 | programme-owned | 0 (0) | **C11**; `integration-executed-observation` (A): execute the existing references on the integrated tree (re-triage executor) | - |
 | `internal-error/gi02-match-move-out-of-look-MIR032` | 2 | programme-owned | 0 (0) | **C11**; `repair-owner-MATCH-BORROWED-MOVE-OUT-001` (D): closed by the owning member's merge and its executed anchors; `retriage-6b12fb819-still-reproduces` (D): the defect still reproduces: needs its owning repair | gi02-generic-match-move-out-of-look.buk: internal-error MIR032; gi02-concrete-match-move-out-of-look.buk: internal-error MIR032 |
 | `internal-error/opaque-mutview-take-store-MIR056` | 2 | programme-owned | 0 (0) | **C11**; `repair-owner-OPAQUE-VIEW-TAKE-STORE-001` (D): closed by the owning member's merge and its executed anchors; `retriage-6b12fb819-still-reproduces` (D): the defect still reproduces: needs its owning repair | mir056-opaque-mutview-take-store-valid.buk: internal-error MIR056; mir056-tw-r1-opaque-mutview-interface-valid.buk: internal-error MIR056; mir056-tw-r1-opaque-mutview-interface-scratch.buk: internal-error MIR056; mir056-revfix1-f2-opaque-direct-sv.buk: internal-error MIR056; mir056-revfix1-f2-opaque-direct.buk: internal-error MIR056; mir056-revfix1-f5-generic-opaque-direct-sv.buk: internal-error MIR056; mir056-revfix1-f5-generic-opaque-direct.buk: internal-error MIR056; mir056-revfix1-f6-inline-opaque-sv.buk: internal-error MIR056; mir056-revfix1-f6-inline-opaque.buk: internal-error MIR056; mir056-revfix1-f7-inline-generic-opaque-sv.buk: internal-error MIR056; mir056-revfix1-f7-inline-generic-opaque.buk: internal-error MIR056 |
+| `internal-error/smalllist-intoiter-direct-return-MIR062` | 2 | programme-owned | 0 (0) | **C1**; `integration-executed-observation` (A): execute the existing references on the integrated tree (re-triage executor) | - |
 | `false-rejection/slot-box-option-open-item-sem351` | 3 | programme-owned | 0 (0) | **sprint spec C2 names slot-box-option-open-item-sem351 (boxopt-storage) (C2)**; `owning-repair` (C): state which landed repair closes it (argument) or route it to a member | - |
 | `false-rejection/template-fixed-array-T-retention-not-inferred` | 3 | programme-owned | 0 (0) | **C4b**; `repair-owner-C4b` (D): closed by the owning member's merge and its executed anchors; `structural:safety-argument` (C): adjudication needs a safety argument | - |
 | `live-matrix-mark/tests/borrow-matrix/box-take/assign-field-valid.buk` | 3 | programme-owned | 14 (0) | `safety-argument` (C): write the safety argument (contractArgument) for reviewer acceptance; `unsafe-twin` (C): review the 14 pinned unsafe twin(s) (reviewer batch), then mark them reviewed; `repair-owner-FIX-1` (D): closed by the owning member's merge and its executed anchors | assign-field-valid.buk: accepted exit 42 |

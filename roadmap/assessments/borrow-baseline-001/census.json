@@ -1145,7 +1145,7 @@
     },
     {
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
-      "sha256": "e6bb5c61610e27ea1a82503dcb40c77afcffe94de14cc90e62420c2ab92242bc"
+      "sha256": "368eb75adaf65a0c93a834a2de5dfc93ece807d90342ede5df1d534c5768027c"
     },
     {
       "path": "tests/Buk.Tests/DenseParityTests.fs",
@@ -7397,8 +7397,8 @@
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
       "method": "Buk.Tests.BorrowRelationTests.C04 raw duplicate loan with access is DuplicateLoan and never throws",
       "variant": "reservation=False/access=Read",
-      "inputSha256": "e6bb5c61610e27ea1a82503dcb40c77afcffe94de14cc90e62420c2ab92242bc",
-      "sourceSha256": "e6bb5c61610e27ea1a82503dcb40c77afcffe94de14cc90e62420c2ab92242bc",
+      "inputSha256": "368eb75adaf65a0c93a834a2de5dfc93ece807d90342ede5df1d534c5768027c",
+      "sourceSha256": "368eb75adaf65a0c93a834a2de5dfc93ece807d90342ede5df1d534c5768027c",
       "header": {
         "method": "Buk.Tests.BorrowRelationTests.C04 raw duplicate loan with access is DuplicateLoan and never throws",
         "variant": "reservation=False/access=Read",
@@ -7412,8 +7412,8 @@
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
       "method": "Buk.Tests.BorrowRelationTests.C04 raw duplicate loan with access is DuplicateLoan and never throws",
       "variant": "reservation=True/access=Read",
-      "inputSha256": "e6bb5c61610e27ea1a82503dcb40c77afcffe94de14cc90e62420c2ab92242bc",
-      "sourceSha256": "e6bb5c61610e27ea1a82503dcb40c77afcffe94de14cc90e62420c2ab92242bc",
+      "inputSha256": "368eb75adaf65a0c93a834a2de5dfc93ece807d90342ede5df1d534c5768027c",
+      "sourceSha256": "368eb75adaf65a0c93a834a2de5dfc93ece807d90342ede5df1d534c5768027c",
       "header": {
         "method": "Buk.Tests.BorrowRelationTests.C04 raw duplicate loan with access is DuplicateLoan and never throws",
         "variant": "reservation=True/access=Read",
@@ -7427,8 +7427,8 @@
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
       "method": "Buk.Tests.BorrowRelationTests.C04 raw duplicate loan with access is DuplicateLoan and never throws",
       "variant": "reservation=False/access=empty",
-      "inputSha256": "e6bb5c61610e27ea1a82503dcb40c77afcffe94de14cc90e62420c2ab92242bc",
-      "sourceSha256": "e6bb5c61610e27ea1a82503dcb40c77afcffe94de14cc90e62420c2ab92242bc",
+      "inputSha256": "368eb75adaf65a0c93a834a2de5dfc93ece807d90342ede5df1d534c5768027c",
+      "sourceSha256": "368eb75adaf65a0c93a834a2de5dfc93ece807d90342ede5df1d534c5768027c",
       "header": {
         "method": "Buk.Tests.BorrowRelationTests.C04 raw duplicate loan with access is DuplicateLoan and never throws",
         "variant": "reservation=False/access=empty",
@@ -7442,8 +7442,8 @@
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
       "method": "Buk.Tests.BorrowRelationTests.C05 raw dead alias authorizes no write through",
       "variant": "killAtWrite=False",
-      "inputSha256": "e6bb5c61610e27ea1a82503dcb40c77afcffe94de14cc90e62420c2ab92242bc",
-      "sourceSha256": "e6bb5c61610e27ea1a82503dcb40c77afcffe94de14cc90e62420c2ab92242bc",
+      "inputSha256": "368eb75adaf65a0c93a834a2de5dfc93ece807d90342ede5df1d534c5768027c",
+      "sourceSha256": "368eb75adaf65a0c93a834a2de5dfc93ece807d90342ede5df1d534c5768027c",
       "header": {
         "method": "Buk.Tests.BorrowRelationTests.C05 raw dead alias authorizes no write through",
         "variant": "killAtWrite=False",
@@ -7457,8 +7457,8 @@
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
       "method": "Buk.Tests.BorrowRelationTests.C05 raw dead alias authorizes no write through",
       "variant": "killAtWrite=True",
-      "inputSha256": "e6bb5c61610e27ea1a82503dcb40c77afcffe94de14cc90e62420c2ab92242bc",
-      "sourceSha256": "e6bb5c61610e27ea1a82503dcb40c77afcffe94de14cc90e62420c2ab92242bc",
+      "inputSha256": "368eb75adaf65a0c93a834a2de5dfc93ece807d90342ede5df1d534c5768027c",
+      "sourceSha256": "368eb75adaf65a0c93a834a2de5dfc93ece807d90342ede5df1d534c5768027c",
       "header": {
         "method": "Buk.Tests.BorrowRelationTests.C05 raw dead alias authorizes no write through",
         "variant": "killAtWrite=True",
@@ -7472,8 +7472,8 @@
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
       "method": "Buk.Tests.BorrowRelationTests.C05 raw dead alias authorizes no write through",
       "variant": "killAtWrite=False/control=liveSelf",
-      "inputSha256": "e6bb5c61610e27ea1a82503dcb40c77afcffe94de14cc90e62420c2ab92242bc",
-      "sourceSha256": "e6bb5c61610e27ea1a82503dcb40c77afcffe94de14cc90e62420c2ab92242bc",
+      "inputSha256": "368eb75adaf65a0c93a834a2de5dfc93ece807d90342ede5df1d534c5768027c",
+      "sourceSha256": "368eb75adaf65a0c93a834a2de5dfc93ece807d90342ede5df1d534c5768027c",
       "header": {
         "method": "Buk.Tests.BorrowRelationTests.C05 raw dead alias authorizes no write through",
         "variant": "killAtWrite=False/control=liveSelf",
@@ -7487,8 +7487,8 @@
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
       "method": "Buk.Tests.BorrowRelationTests.C06 raw use before kill at one instruction differs from use after kill",
       "variant": "use=kill=write=p1",
-      "inputSha256": "e6bb5c61610e27ea1a82503dcb40c77afcffe94de14cc90e62420c2ab92242bc",
-      "sourceSha256": "e6bb5c61610e27ea1a82503dcb40c77afcffe94de14cc90e62420c2ab92242bc",
+      "inputSha256": "368eb75adaf65a0c93a834a2de5dfc93ece807d90342ede5df1d534c5768027c",
+      "sourceSha256": "368eb75adaf65a0c93a834a2de5dfc93ece807d90342ede5df1d534c5768027c",
       "header": {
         "method": "Buk.Tests.BorrowRelationTests.C06 raw use before kill at one instruction differs from use after kill",
         "variant": "use=kill=write=p1",
@@ -7502,8 +7502,8 @@
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
       "method": "Buk.Tests.BorrowRelationTests.C06 raw use before kill at one instruction differs from use after kill",
       "variant": "kill=p1/use=p2",
-      "inputSha256": "e6bb5c61610e27ea1a82503dcb40c77afcffe94de14cc90e62420c2ab92242bc",
-      "sourceSha256": "e6bb5c61610e27ea1a82503dcb40c77afcffe94de14cc90e62420c2ab92242bc",
+      "inputSha256": "368eb75adaf65a0c93a834a2de5dfc93ece807d90342ede5df1d534c5768027c",
+      "sourceSha256": "368eb75adaf65a0c93a834a2de5dfc93ece807d90342ede5df1d534c5768027c",
       "header": {
         "method": "Buk.Tests.BorrowRelationTests.C06 raw use before kill at one instruction differs from use after kill",
         "variant": "kill=p1/use=p2",
@@ -7517,8 +7517,8 @@
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
       "method": "Buk.Tests.BorrowRelationTests.C07 raw reservation own use before activation differs from use at kill",
       "variant": "reserved/use=p0/activate=p1",
-      "inputSha256": "e6bb5c61610e27ea1a82503dcb40c77afcffe94de14cc90e62420c2ab92242bc",
-      "sourceSha256": "e6bb5c61610e27ea1a82503dcb40c77afcffe94de14cc90e62420c2ab92242bc",
+      "inputSha256": "368eb75adaf65a0c93a834a2de5dfc93ece807d90342ede5df1d534c5768027c",
+      "sourceSha256": "368eb75adaf65a0c93a834a2de5dfc93ece807d90342ede5df1d534c5768027c",
       "header": {
         "method": "Buk.Tests.BorrowRelationTests.C07 raw reservation own use before activation differs from use at kill",
         "variant": "reserved/use=p0/activate=p1",
@@ -7532,8 +7532,8 @@
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
       "method": "Buk.Tests.BorrowRelationTests.C07 raw reservation own use before activation differs from use at kill",
       "variant": "activate=kill=use=p1",
-      "inputSha256": "e6bb5c61610e27ea1a82503dcb40c77afcffe94de14cc90e62420c2ab92242bc",
-      "sourceSha256": "e6bb5c61610e27ea1a82503dcb40c77afcffe94de14cc90e62420c2ab92242bc",
+      "inputSha256": "368eb75adaf65a0c93a834a2de5dfc93ece807d90342ede5df1d534c5768027c",
+      "sourceSha256": "368eb75adaf65a0c93a834a2de5dfc93ece807d90342ede5df1d534c5768027c",
       "header": {
         "method": "Buk.Tests.BorrowRelationTests.C07 raw reservation own use before activation differs from use at kill",
         "variant": "activate=kill=use=p1",
@@ -7547,8 +7547,8 @@
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
       "method": "Buk.Tests.BorrowRelationTests.C09 raw maximal point loan product pins work and shape without a time gate",
       "variant": "P=32768/L=64",
-      "inputSha256": "e6bb5c61610e27ea1a82503dcb40c77afcffe94de14cc90e62420c2ab92242bc",
-      "sourceSha256": "e6bb5c61610e27ea1a82503dcb40c77afcffe94de14cc90e62420c2ab92242bc",
+      "inputSha256": "368eb75adaf65a0c93a834a2de5dfc93ece807d90342ede5df1d534c5768027c",
+      "sourceSha256": "368eb75adaf65a0c93a834a2de5dfc93ece807d90342ede5df1d534c5768027c",
       "header": {
         "method": "Buk.Tests.BorrowRelationTests.C09 raw maximal point loan product pins work and shape without a time gate",
         "variant": "P=32768/L=64",
@@ -7562,8 +7562,8 @@
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
       "method": "Buk.Tests.BorrowRelationTests.C09 raw maximal point loan product pins work and shape without a time gate",
       "variant": "P=32768/L=65",
-      "inputSha256": "e6bb5c61610e27ea1a82503dcb40c77afcffe94de14cc90e62420c2ab92242bc",
-      "sourceSha256": "e6bb5c61610e27ea1a82503dcb40c77afcffe94de14cc90e62420c2ab92242bc",
+      "inputSha256": "368eb75adaf65a0c93a834a2de5dfc93ece807d90342ede5df1d534c5768027c",
+      "sourceSha256": "368eb75adaf65a0c93a834a2de5dfc93ece807d90342ede5df1d534c5768027c",
       "header": {
         "method": "Buk.Tests.BorrowRelationTests.C09 raw maximal point loan product pins work and shape without a time gate",
         "variant": "P=32768/L=65",
@@ -39686,6 +39686,906 @@
         "problems": []
       },
       "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~list-intoiter-next-twice-return\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/borrow-matrix/c1/sf-oainit-g",
+      "kind": "source-path",
+      "path": "tests/borrow-matrix/c1/sf-oainit-g",
+      "variant": "retained",
+      "inputSha256": "0a70e8eba7b728cd3925930531faea6eac348295bd8b0a0e234221afc0a88f1c",
+      "sourceSha256": "3665e3dbca682ed5838b0cb5a1a529ba6a71b0fc27a24f6cc1394d45c989a0c1",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": {
+          "kind": "verdict",
+          "reject": [
+            "SEM329"
+          ],
+          "accept": null,
+          "reason": null
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path tests/borrow-matrix/c1/sf-oainit-g -Output .buk/census/replay",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/borrow-matrix/c1/sf-oainit-g-valid",
+      "kind": "source-path",
+      "path": "tests/borrow-matrix/c1/sf-oainit-g-valid",
+      "variant": "retained",
+      "inputSha256": "255ffd76c143ca2e9e7789658161383cdc3b86d4bacaabed8b1a28eca38be6cf",
+      "sourceSha256": "728d66776dd28aa0a8f50d061b37fdc224ce6e6d30a8cb68920a7c5aae8b5f7a",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": {
+          "kind": "verdict",
+          "reject": null,
+          "accept": 42,
+          "reason": null
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path tests/borrow-matrix/c1/sf-oainit-g-valid -Output .buk/census/replay",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-closeout/c1-f1-owned-array-initializer-temp-iter.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-closeout/c1-f1-owned-array-initializer-temp-iter.buk",
+      "variant": "retained",
+      "inputSha256": "c2b23c08f729ea2f4b04eb87582c056d975fe366fe44a4d23c52db5f8f420711",
+      "sourceSha256": "3d5a38bc4561e3864aebf1bc164b6a0b6ad13a82bbf0054c26fd956ffd9414ce",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~c1-f1-owned-array-initializer-temp-iter\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-closeout/c1-f1b-drain-helper-slot-temp.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-closeout/c1-f1b-drain-helper-slot-temp.buk",
+      "variant": "retained",
+      "inputSha256": "175c3ecaa08ef16f66985557cee8963ecb7a3ef3e95df6374c78b22057a6c384",
+      "sourceSha256": "2d590fac6e4aecf16a8a52a5c69c44c870e94c91dcfb3e805654faa133320a0d",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~c1-f1b-drain-helper-slot-temp\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-closeout/c1-f1b-small-list-drain-slot-temp.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-closeout/c1-f1b-small-list-drain-slot-temp.buk",
+      "variant": "retained",
+      "inputSha256": "99c9f7b8e0288e01c247520fb0ba03a8b4ee90eeb6faa4823bd167d692526b1a",
+      "sourceSha256": "09d412dcb7a80d9ed39ee1ad5f98809898b2a317da56b4c3a03c2a40f961dd09",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~c1-f1b-small-list-drain-slot-temp\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-closeout/c1-f1c-owned-array-init-helper-generic-callee-struct-temp.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-closeout/c1-f1c-owned-array-init-helper-generic-callee-struct-temp.buk",
+      "variant": "retained",
+      "inputSha256": "c289cb5a8023052f82dbb549ab18f7eaff42889cc13bd02c4805bf25f27d5625",
+      "sourceSha256": "8da9ce70ff4eb5439cff775bce8d54116fc6cab84aeefcab8f614c7cb9fcb805",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~c1-f1c-owned-array-init-helper-generic-callee-stru\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-closeout/c1-f1c-owned-array-init-helper-generic-temp.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-closeout/c1-f1c-owned-array-init-helper-generic-temp.buk",
+      "variant": "retained",
+      "inputSha256": "4a5e2b47d95b9f4d3232a6f555889dffd8a8d3a5219816b367e2380e76e0fb8b",
+      "sourceSha256": "c1bbaff5560d44fd7c07944d06fa5955a44599ecd3b5d4a72c805b49bdd2ec10",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~c1-f1c-owned-array-init-helper-generic-temp\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-closeout/c1-f1c-owned-array-init-helper-template-callee-temp.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-closeout/c1-f1c-owned-array-init-helper-template-callee-temp.buk",
+      "variant": "retained",
+      "inputSha256": "c5698fce583a47adda724790107a727d98cfce23d3e914ea63db04854f3aaa79",
+      "sourceSha256": "e2f2fd36fb8d3de8325150b88e56c18f3f2d34d19fe808cf7651f1d6a338aef8",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~c1-f1c-owned-array-init-helper-template-callee-tem\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-closeout/c1-f2-generic-make-iter-next-temp.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-closeout/c1-f2-generic-make-iter-next-temp.buk",
+      "variant": "retained",
+      "inputSha256": "8da699ab15142001ad12a93897b4b2a57f455375b7a6a801cf0d178ef5e7d2bd",
+      "sourceSha256": "80dfcf0488cd696b0226f9de30e0e4201c7e0c804c08e526c7b4f992aada2669",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~c1-f2-generic-make-iter-next-temp\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-closeout/c1-f2-list-add-iter-next-temp.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-closeout/c1-f2-list-add-iter-next-temp.buk",
+      "variant": "retained",
+      "inputSha256": "d1f8131e8ccfc6d168e1c368cd7e8c0ecf34cecfd1d57393150e48d7ebd0e502",
+      "sourceSha256": "dbeee0ccf0f656c9d8117bc9010ab317b646db9a0d0026c952371000013462b5",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~c1-f2-list-add-iter-next-temp\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-closeout/c1-f2-list-for-take-temp.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-closeout/c1-f2-list-for-take-temp.buk",
+      "variant": "retained",
+      "inputSha256": "abfbfc8f633518e298fe774787b9666102fdd0da4a94d12c30cd4f128d3eb640",
+      "sourceSha256": "9dea8e9f290feff1058c1cd4706ac268fb0c1b489b74c9f89115f32d1d14031e",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~c1-f2-list-for-take-temp\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-closeout/c1-f2-list-struct-element-field-temp.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-closeout/c1-f2-list-struct-element-field-temp.buk",
+      "variant": "retained",
+      "inputSha256": "f86291505e3c30ad7dd5608a3c9d4cde0472a99041da21fa2c7463c499f72371",
+      "sourceSha256": "f666fd51921c842bd1fd68807de04ecba09e677ab1f3c0c95b6a5187f129332c",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~c1-f2-list-struct-element-field-temp\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-closeout/c1-f2-owned-array-for-take-temp.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-closeout/c1-f2-owned-array-for-take-temp.buk",
+      "variant": "retained",
+      "inputSha256": "bb3ba380c69d90f0842218ddd029ede0c796ddd22ebe8dd0246f8ace523b5211",
+      "sourceSha256": "b9ccc8a99b6a3c7edb4152224cb62fceb408fdc441e06a3d4e132aa84945592c",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~c1-f2-owned-array-for-take-temp\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-closeout/c1-f2-owned-array-from-list-iter-next-temp.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-closeout/c1-f2-owned-array-from-list-iter-next-temp.buk",
+      "variant": "retained",
+      "inputSha256": "8fce488bd047e73976d47fe1bafa605df824beedd5d03549c1d36625f5d3b7f4",
+      "sourceSha256": "42d9c3afa29fcad0898d55bee55f1739b0fc1beaecfb4446c06c2631311576f5",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~c1-f2-owned-array-from-list-iter-next-temp\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-closeout/c1-f2-small-list-for-take-temp.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-closeout/c1-f2-small-list-for-take-temp.buk",
+      "variant": "retained",
+      "inputSha256": "05dbdf0c66a7197872531e5d0ca1d11d51471d74ca4735a5d0e142dcaf094f1b",
+      "sourceSha256": "4de0e51347f98b02fd19d4975ee2467e8e652b3bca88b50d013bf03eb50e0b2b",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~c1-f2-small-list-for-take-temp\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-closeout/c1-f2-small-list-iter-next-temp.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-closeout/c1-f2-small-list-iter-next-temp.buk",
+      "variant": "retained",
+      "inputSha256": "a0f86025f7b7bb594afcc21431432b76adc1c30e83fa6e880ea79178523d5522",
+      "sourceSha256": "aca228753b91de1f2e42cafabd504cfbf9459e194010652e5696e7f88608c761",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~c1-f2-small-list-iter-next-temp\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-closeout-gates/gates-c1-i01-small-list-intoiter-direct-return-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-closeout-gates/gates-c1-i01-small-list-intoiter-direct-return-valid.buk",
+      "variant": "retained",
+      "inputSha256": "5a90e786a4d380ad147a78d14ec5edd7dc9d5312c00b70655452b43bb65201bc",
+      "sourceSha256": "18c6cbc3bb616720b4b3ce631b03fa32f7c991a76640e0513c9bae3c476d104b",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~gates-c1-i01-small-list-intoiter-direct-return-val\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-closeout/c1-f1-owned-array-initializer-storage-iter-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-closeout/c1-f1-owned-array-initializer-storage-iter-valid.buk",
+      "variant": "retained",
+      "inputSha256": "e04efe8cb7ee0c46a577b055d127d5a174d7cacc75d3958861a5cc97dd9f1709",
+      "sourceSha256": "5e775a1d20d258f1a5eabef1b8d438fc2b0c329db75d82ed38c5d1ce84ee98f4",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~c1-f1-owned-array-initializer-storage-iter-valid\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-closeout/c1-f1b-drain-helper-slot-storage-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-closeout/c1-f1b-drain-helper-slot-storage-valid.buk",
+      "variant": "retained",
+      "inputSha256": "db15f0c1f1cc17a8a0ad919179cd02e1c421c7285fe67f1a04e92411dfa0c57d",
+      "sourceSha256": "0e99fc69f465d3b22d8375cad20060743fc4e6f759828bd87e98e7ab91c1471f",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~c1-f1b-drain-helper-slot-storage-valid\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-closeout/c1-f1b-drain-plain-i32-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-closeout/c1-f1b-drain-plain-i32-valid.buk",
+      "variant": "retained",
+      "inputSha256": "4d270489b81f5ef7de01868a6c14c509eeb854a8358455b7225321eecbe28030",
+      "sourceSha256": "c75034c7fc6bc3ec400d85977c04b22973b78815e1b43573c1d12f892af01ca2",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~c1-f1b-drain-plain-i32-valid\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-closeout/c1-f1b-small-list-drain-slot-storage-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-closeout/c1-f1b-small-list-drain-slot-storage-valid.buk",
+      "variant": "retained",
+      "inputSha256": "c51e165e5dd6549e59755fb9b73eae95dc00a0842c4190f9691fc68fb83cf2d8",
+      "sourceSha256": "d5439a6446cb5ae22f9757cb0c2f9f3a8553b12d746a3a6e7b90e02080074698",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~c1-f1b-small-list-drain-slot-storage-valid\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-closeout/c1-f1c-owned-array-init-helper-generic-callee-struct-storage-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-closeout/c1-f1c-owned-array-init-helper-generic-callee-struct-storage-valid.buk",
+      "variant": "retained",
+      "inputSha256": "2d464e66e0f31473e6f1ab7883e9276355f58dfff88bfb6323165ba9a6ca328e",
+      "sourceSha256": "12e0bc23a50aad09bc1bd363def9ed9b15a8e241d435e45d4c9b9f65613b76e2",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~c1-f1c-owned-array-init-helper-generic-callee-stru\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-closeout/c1-f1c-owned-array-init-helper-generic-storage-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-closeout/c1-f1c-owned-array-init-helper-generic-storage-valid.buk",
+      "variant": "retained",
+      "inputSha256": "c27a7e7b35f3746435d936e3727ec4d8fc2d65e44bc27b4f898cc4b25b5c6c59",
+      "sourceSha256": "4cc9fc83c6e9aa8a5f02084c47b1e733528c81c546c6394c6ded95423bea6a45",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~c1-f1c-owned-array-init-helper-generic-storage-val\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-closeout/c1-f1c-owned-array-init-helper-template-callee-storage-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-closeout/c1-f1c-owned-array-init-helper-template-callee-storage-valid.buk",
+      "variant": "retained",
+      "inputSha256": "c93a361b695316f9acd31c02ac24c86d5f3ae26a1e63ec45048102822123a60c",
+      "sourceSha256": "8a420432d07eb7514f7a719191e53c3e09bb845f853f55603ad88e6d32f827ca",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~c1-f1c-owned-array-init-helper-template-callee-sto\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-closeout/c1-f2-generic-make-iter-next-storage-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-closeout/c1-f2-generic-make-iter-next-storage-valid.buk",
+      "variant": "retained",
+      "inputSha256": "3e7f8863cd43a3c661c322fa6cb4696d53fd5edb965b9c3d3cf5d98459117607",
+      "sourceSha256": "08c39db4d92aeda141ed77b33b317dad3c142cca3b0c65e6ec28f1d99f2ad945",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~c1-f2-generic-make-iter-next-storage-valid\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-closeout/c1-f2-list-add-iter-next-storage-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-closeout/c1-f2-list-add-iter-next-storage-valid.buk",
+      "variant": "retained",
+      "inputSha256": "e9b44f6ffa2dbfc767cccfef45be2f7cef93d945cb934d6d75b39531e2bedd82",
+      "sourceSha256": "9cffe2a4ddf47dcff1255a378223531dcae101fd7ec8cb28b5ed54b396ed3226",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~c1-f2-list-add-iter-next-storage-valid\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-closeout/c1-f2-list-for-take-storage-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-closeout/c1-f2-list-for-take-storage-valid.buk",
+      "variant": "retained",
+      "inputSha256": "da6d54d90779bd5d24cec6426ee5ed738f64e32ae9736e8377dfccf91d6eb70d",
+      "sourceSha256": "286ecdb8e1f086977d7ea785b17638367455ec75b834566214059dc063d43e74",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~c1-f2-list-for-take-storage-valid\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-closeout/c1-f2-list-storage-box-iterated-after-region-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-closeout/c1-f2-list-storage-box-iterated-after-region-valid.buk",
+      "variant": "retained",
+      "inputSha256": "885e5ae1c2cfd4304f48f1bb48331a938fa7aef8be1f94041c3ca2f6b1425e83",
+      "sourceSha256": "5edf0d9ae52e4c3715f668b1b7c39c939d1a9eae5abea2e3005d303dc30c38f4",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~c1-f2-list-storage-box-iterated-after-region-valid\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-closeout/c1-f2-list-struct-element-field-storage-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-closeout/c1-f2-list-struct-element-field-storage-valid.buk",
+      "variant": "retained",
+      "inputSha256": "da1cd86c28fb4fc0bc60c64aff68beeaddf081611cdeae2db8e749d9c7313526",
+      "sourceSha256": "6bf62a57dfeffb4b4f7618606c8bb6bc525c6431554e328570ea152e9edd08c5",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~c1-f2-list-struct-element-field-storage-valid\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-closeout/c1-f2-owned-array-for-take-storage-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-closeout/c1-f2-owned-array-for-take-storage-valid.buk",
+      "variant": "retained",
+      "inputSha256": "1e72339f5e060a5158555068ecd9a06a0eab234aadd26add9bd448758cbff09d",
+      "sourceSha256": "f8926338472adba9ed47054f01282847202113ccaa40f74541a3fb89c8bc3554",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~c1-f2-owned-array-for-take-storage-valid\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-closeout/c1-f2-owned-array-from-list-iter-next-storage-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-closeout/c1-f2-owned-array-from-list-iter-next-storage-valid.buk",
+      "variant": "retained",
+      "inputSha256": "a33304ede9ef0ecc9fec9d160b3aa855d80990904174d4c38de1fe8cb1ffdfe3",
+      "sourceSha256": "0c41c0bbcc8a0107bfb8d5f63d6d8a08cdf0ae1baceecd63aec092aa201972f6",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~c1-f2-owned-array-from-list-iter-next-storage-vali\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-closeout/c1-f2-plain-i32-list-temp-iterated-out-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-closeout/c1-f2-plain-i32-list-temp-iterated-out-valid.buk",
+      "variant": "retained",
+      "inputSha256": "bf7a149e090cd410884a179733ef6438c6335ee7685fa2dd121e4dd346688812",
+      "sourceSha256": "ef34f63db25319a5f1c0320070c688e268acdf4985714ae6761e616effe37a3f",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~c1-f2-plain-i32-list-temp-iterated-out-valid\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-closeout/c1-f2-small-list-for-take-storage-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-closeout/c1-f2-small-list-for-take-storage-valid.buk",
+      "variant": "retained",
+      "inputSha256": "b12e291d763d53d99b8ea032cdbb4833f0f358664a141277f47ad79e24beb7ef",
+      "sourceSha256": "695acb769bc175e0da278a08b46724643e16f1c999fdd9dee41804d880701f89",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~c1-f2-small-list-for-take-storage-valid\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-closeout/c1-f2-small-list-iter-next-storage-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-closeout/c1-f2-small-list-iter-next-storage-valid.buk",
+      "variant": "retained",
+      "inputSha256": "efc622736051cb08ea70503ed9d3be62086920714a0dda6d4b429c231c621efe",
+      "sourceSha256": "7e1ea4a97fc217ae937ba05bc604944524e52ed53f6979c0fe4a7c958a825b88",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~c1-f2-small-list-iter-next-storage-valid\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-closeout/c1-mir062-fixed-array-for-take-return-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-closeout/c1-mir062-fixed-array-for-take-return-valid.buk",
+      "variant": "retained",
+      "inputSha256": "956976a46f394a7161c976d9bc6a433ef6de3b89b829625e46f46f6ad3b5fcf8",
+      "sourceSha256": "5bc7d396bee39edfe9e35a6cf2dbdc0a2e9c1ce73a99d1bbd1ac13f3019cb9b6",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~c1-mir062-fixed-array-for-take-return-valid\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-closeout/c1-mir062-small-list-intoiter-next-let-return-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-closeout/c1-mir062-small-list-intoiter-next-let-return-valid.buk",
+      "variant": "retained",
+      "inputSha256": "80dc92296eab0e3ada68b6cbb48c4522a8fc2b17b43ebda6898ea3b655f389d6",
+      "sourceSha256": "c9ada04411b25598a73e1f1e41e25d1fea0ab584b13c75356a717d4946ace756",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~c1-mir062-small-list-intoiter-next-let-return-vali\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-closeout/c1-mir062-small-list-remove-return-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-closeout/c1-mir062-small-list-remove-return-valid.buk",
+      "variant": "retained",
+      "inputSha256": "d726dda0f671887206d05741948f9c2dd9ad7efd3c645dcd0c0db4ce1c9d3ae1",
+      "sourceSha256": "9afda92b666d6bceec9607045c0bb505b9f89c1f63def9d57d504afbacd00049",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~c1-mir062-small-list-remove-return-valid\"",
       "route": "source",
       "execution": null
     }
@@ -110058,6 +110958,167 @@
         "reviewEvidence": null
       },
       "historicalObservations": []
+    },
+    {
+      "id": "soundness/element-move-out-drops-allocation-backing",
+      "sourceKey": "soundness/element-move-out-drops-allocation-backing",
+      "sourceRecord": {
+        "sourceKey": "soundness/element-move-out-drops-allocation-backing",
+        "sourcePath": "roadmap/assessments/borrow-closeout-002/members/c1-matrix.md",
+        "historicalDescription": "BORROW-CLOSEOUT-002 C1 (CO-R12, CO-R16 F2): accepted wrong code on main 3cf422e1c. An element moved out of a List, OwnedArray or SmallList (IntoIter/Next, consuming for, the SmallList step, a field moved out of a struct element, a SmallList.Drain callback payload, an OwnedArray initializer callback's undescribed result) dropped the container's element backing: a temp-backed element read after the scratch region ran native 42 and in the oracle build 0xDDDDDDDD+41 (no VIOLATION line).",
+        "historicalTree": null,
+        "historicalDiagnosticIds": []
+      },
+      "censusKind": "soundness",
+      "rowKind": "production",
+      "caseRefs": [
+        "tests/corpus/fail/borrow-closeout/c1-f1-owned-array-initializer-temp-iter.buk",
+        "tests/corpus/fail/borrow-closeout/c1-f2-list-add-iter-next-temp.buk",
+        "tests/corpus/fail/borrow-closeout/c1-f2-generic-make-iter-next-temp.buk",
+        "tests/corpus/fail/borrow-closeout/c1-f2-owned-array-from-list-iter-next-temp.buk",
+        "tests/corpus/fail/borrow-closeout/c1-f2-list-for-take-temp.buk",
+        "tests/corpus/fail/borrow-closeout/c1-f2-owned-array-for-take-temp.buk",
+        "tests/corpus/fail/borrow-closeout/c1-f2-small-list-for-take-temp.buk",
+        "tests/corpus/fail/borrow-closeout/c1-f2-small-list-iter-next-temp.buk",
+        "tests/corpus/fail/borrow-closeout/c1-f2-list-struct-element-field-temp.buk",
+        "tests/corpus/fail/borrow-closeout/c1-f1b-drain-helper-slot-temp.buk",
+        "tests/corpus/fail/borrow-closeout/c1-f1b-small-list-drain-slot-temp.buk",
+        "tests/corpus/fail/borrow-closeout/c1-f1c-owned-array-init-helper-generic-callee-struct-temp.buk",
+        "tests/corpus/fail/borrow-closeout/c1-f1c-owned-array-init-helper-generic-temp.buk",
+        "tests/corpus/fail/borrow-closeout/c1-f1c-owned-array-init-helper-template-callee-temp.buk",
+        "tests/corpus/run/borrow-closeout/c1-f1-owned-array-initializer-storage-iter-valid.buk",
+        "tests/corpus/run/borrow-closeout/c1-f2-list-add-iter-next-storage-valid.buk",
+        "tests/corpus/run/borrow-closeout/c1-f2-generic-make-iter-next-storage-valid.buk",
+        "tests/corpus/run/borrow-closeout/c1-f2-owned-array-from-list-iter-next-storage-valid.buk",
+        "tests/corpus/run/borrow-closeout/c1-f2-list-for-take-storage-valid.buk",
+        "tests/corpus/run/borrow-closeout/c1-f2-owned-array-for-take-storage-valid.buk",
+        "tests/corpus/run/borrow-closeout/c1-f2-small-list-for-take-storage-valid.buk",
+        "tests/corpus/run/borrow-closeout/c1-f2-small-list-iter-next-storage-valid.buk",
+        "tests/corpus/run/borrow-closeout/c1-f2-list-struct-element-field-storage-valid.buk",
+        "tests/corpus/run/borrow-closeout/c1-f2-plain-i32-list-temp-iterated-out-valid.buk",
+        "tests/corpus/run/borrow-closeout/c1-f2-list-storage-box-iterated-after-region-valid.buk",
+        "tests/corpus/run/borrow-closeout/c1-f1b-drain-helper-slot-storage-valid.buk",
+        "tests/corpus/run/borrow-closeout/c1-f1b-drain-plain-i32-valid.buk",
+        "tests/corpus/run/borrow-closeout/c1-f1b-small-list-drain-slot-storage-valid.buk",
+        "tests/corpus/run/borrow-closeout/c1-f1c-owned-array-init-helper-generic-callee-struct-storage-valid.buk",
+        "tests/corpus/run/borrow-closeout/c1-f1c-owned-array-init-helper-generic-storage-valid.buk",
+        "tests/corpus/run/borrow-closeout/c1-f1c-owned-array-init-helper-template-callee-storage-valid.buk",
+        "tests/borrow-matrix/c1/sf-oainit-g",
+        "tests/borrow-matrix/c1/sf-oainit-g-valid"
+      ],
+      "historicalPins": [],
+      "contractArgument": {
+        "path": "language/borrowing.md",
+        "section": "Boundary relations",
+        "text": "An element moved out of a container keeps the container's element backing."
+      },
+      "unsafeTwinRefs": [],
+      "partition": "programme-owned",
+      "owner": "BORROW-CLOSEOUT-002 C1 (BORROW-ELEMENT-BACKING-001)",
+      "mechanism": {
+        "verdict": "REPAIR",
+        "reason": "BorrowRecovery.recoverAggregate reads MirListIntoIter/MirSmallListIntoIter as their collection and a step (MirListNext, MirSmallListRemove) as an element of the iterator, in both recoveries (F2); element flow is stated once (MirOperation.elements) and fixed-array consuming iteration keeps the element backing (F-3, F-1a); a SmallList.Drain callback's Take payload is an element of the receiver (F-1b); an initializer callback's undescribed result keeps its captures' backing at the boundary (F-1c, F-5). Rejection-only: the pins are SEM329 at the scratch statement (native and oracle builds); the storage twins and PLAIN-RETENTION1 twins run 42 natively and in oracle builds (C1 matrix).",
+        "trigger": "BORROW-CLOSEOUT-002 C1 F2, F-3/F-1a, F-1b, F-1c/F-5 (merge of c7ca06273)",
+        "stdImpact": "none"
+      },
+      "status": "open",
+      "openGaps": [
+        "integration-executed-observation"
+      ],
+      "observations": [],
+      "shrinkage": null,
+      "sourceInspection": {
+        "tree": null,
+        "kind": "source-inspection",
+        "actualExecution": null,
+        "baseCommit": "3cf422e1c",
+        "sourceChanges": true,
+        "baseTree": "44546c1957bfb5ddbbff06d8ad28e2ac44a0c4a6"
+      },
+      "applicability": {
+        "state": "pending",
+        "candidateKind": "soundness",
+        "censusRefs": [
+          "soundness/element-move-out-drops-allocation-backing"
+        ],
+        "reason": "Member record row (BORROW-CLOSEOUT-002), open until the integration observes it.",
+        "reviewEvidence": null
+      },
+      "historicalObservations": []
+    },
+    {
+      "id": "internal-error/smalllist-intoiter-direct-return-MIR062",
+      "sourceKey": "internal-error/smalllist-intoiter-direct-return-MIR062",
+      "sourceRecord": {
+        "sourceKey": "internal-error/smalllist-intoiter-direct-return-MIR062",
+        "sourcePath": "roadmap/assessments/borrow-closeout-002/members/c11-matrix.md",
+        "historicalDescription": "BORROW-CLOSEOUT-002 C11 matrix (CO-R25): a VALID program, a SmallList IntoIter with a direct `return it.Next();`, was an internal error on the integration (MIR062: the relation contract of the function was not produced); siblings: a SmallList Remove returned from a concrete helper (SmallRemoveC) and a fixed-array consuming for returning the element (FixedC).",
+        "historicalTree": null,
+        "historicalDiagnosticIds": [
+          "MIR062"
+        ]
+      },
+      "censusKind": "internal-error",
+      "rowKind": "production",
+      "caseRefs": [
+        "tests/corpus/run/borrow-closeout-gates/gates-c1-i01-small-list-intoiter-direct-return-valid.buk",
+        "tests/corpus/run/borrow-closeout/c1-mir062-small-list-intoiter-next-let-return-valid.buk",
+        "tests/corpus/run/borrow-closeout/c1-mir062-small-list-remove-return-valid.buk",
+        "tests/corpus/run/borrow-closeout/c1-mir062-fixed-array-for-take-return-valid.buk"
+      ],
+      "historicalPins": [],
+      "contractArgument": null,
+      "unsafeTwinRefs": [],
+      "partition": "programme-owned",
+      "owner": "BORROW-CLOSEOUT-002 C1 (BORROW-ELEMENT-BACKING-001)",
+      "mechanism": {
+        "verdict": "REPAIR",
+        "reason": "Fixed by the C1 move-out primitives (F2: MirSmallListIntoIter and the SmallList step read as their collection and an element of it), so the relation contract of the returning function is produced. Pins: the integration case gates-c1-i01 (direct return, C1 probe .buk/c1/mir062/i01-small-intoiter-return.buk), i01c (let then return), i02r (SmallRemoveC) and i03r (FixedC) run 42 natively and in oracle builds.",
+        "trigger": "BORROW-CLOSEOUT-002 C1 (CO-R25, merge of c7ca06273)",
+        "stdImpact": "none"
+      },
+      "status": "open",
+      "openGaps": [
+        "integration-executed-observation"
+      ],
+      "observations": [],
+      "shrinkage": null,
+      "sourceInspection": {
+        "tree": null,
+        "kind": "source-inspection",
+        "actualExecution": null,
+        "baseCommit": "3cf422e1c",
+        "sourceChanges": true,
+        "baseTree": "44546c1957bfb5ddbbff06d8ad28e2ac44a0c4a6"
+      },
+      "applicability": {
+        "state": "pending",
+        "candidateKind": "internal-error",
+        "censusRefs": [
+          "internal-error/smalllist-intoiter-direct-return-MIR062"
+        ],
+        "reason": "Member record row (BORROW-CLOSEOUT-002), open until the integration observes it.",
+        "reviewEvidence": null
+      },
+      "historicalObservations": [],
+      "requiredVariants": [
+        {
+          "id": "small-list-remove-c",
+          "caseRefs": [
+            "tests/corpus/run/borrow-closeout/c1-mir062-small-list-remove-return-valid.buk"
+          ],
+          "status": "covered",
+          "reason": "SmallRemoveC: a SmallList Remove returned from a concrete helper (C1 pin i02r)."
+        },
+        {
+          "id": "fixed-array-for-take-c",
+          "caseRefs": [
+            "tests/corpus/run/borrow-closeout/c1-mir062-fixed-array-for-take-return-valid.buk"
+          ],
+          "status": "covered",
+          "reason": "FixedC: a fixed-array consuming for returning the element (C1 pin i03r)."
+        }
+      ]
     }
   ],
   "evidenceAnchors": [
@@ -110892,10 +111953,10 @@
   "baselineCommit": "687f1f3037a2a1b83632aedea38258c6294467be",
   "provisionalAccounting": {
     "meaning": "Post-performance census counters, recomputed by the ledger test on every run (the block keeps its schema name). Counts are source rows, canonical cases and open links; they are not executed diagnoses. Every row stays open unless adjudicated, and open links may later converge through reviewed canonical reconciliation.",
-    "sourceRows": 678,
-    "canonicalCases": 1522,
-    "applicableOpenSourceRows": 396,
-    "linkedOpenObligationIds": 396,
+    "sourceRows": 680,
+    "canonicalCases": 1559,
+    "applicableOpenSourceRows": 398,
+    "linkedOpenObligationIds": 398,
     "nonCensusSourceRows": 164,
     "candidateSourceRowsByKind": {
       "control": 32,
@@ -110903,12 +111964,12 @@
       "experiment": 2,
       "false-rejection": 146,
       "historical": 164,
-      "internal-error": 95,
-      "soundness": 71,
+      "internal-error": 96,
+      "soundness": 72,
       "unclassified": 109
     },
     "partitionCounts": {
-      "programme-owned": 209,
+      "programme-owned": 211,
       "residual": 48,
       "shrinkage": 0,
       "unassigned": 421

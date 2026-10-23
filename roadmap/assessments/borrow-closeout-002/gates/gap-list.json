@@ -21,9 +21,9 @@
       "gate3": 3
     },
     "D": {
-      "total": 15,
-      "gate1": 3,
-      "gate2": 5,
+      "total": 17,
+      "gate1": 4,
+      "gate2": 6,
       "gate3": 7
     },
     "E": {
@@ -3037,6 +3037,29 @@
       }
     },
     {
+      "id": "soundness/element-move-out-drops-allocation-backing",
+      "gate": 1,
+      "kind": "soundness",
+      "partition": "programme-owned",
+      "owner": "BORROW-CLOSEOUT-002 C1 (BORROW-ELEMENT-BACKING-001)",
+      "verdict": "REPAIR",
+      "group": "D",
+      "member": "C1",
+      "override": null,
+      "caseRefs": 33,
+      "twins": 0,
+      "reviewedTwins": 0,
+      "hasSafetyArgument": true,
+      "gaps": [
+        {
+          "gap": "integration-executed-observation",
+          "group": "A",
+          "action": "execute the existing references on the integrated tree (re-triage executor)"
+        }
+      ],
+      "observed": {}
+    },
+    {
       "id": "soundness/owned-array-initializer-element-backing",
       "gate": 1,
       "kind": "soundness",
@@ -3256,6 +3279,29 @@
         "roadmap/assessments/borrow-final-integration-001/probes/mir056-revfix1-f7-inline-generic-opaque-sv.buk": "internal-error MIR056",
         "roadmap/assessments/borrow-final-integration-001/probes/mir056-revfix1-f7-inline-generic-opaque.buk": "internal-error MIR056"
       }
+    },
+    {
+      "id": "internal-error/smalllist-intoiter-direct-return-MIR062",
+      "gate": 2,
+      "kind": "internal-error",
+      "partition": "programme-owned",
+      "owner": "BORROW-CLOSEOUT-002 C1 (BORROW-ELEMENT-BACKING-001)",
+      "verdict": "REPAIR",
+      "group": "D",
+      "member": "C1",
+      "override": null,
+      "caseRefs": 4,
+      "twins": 0,
+      "reviewedTwins": 0,
+      "hasSafetyArgument": false,
+      "gaps": [
+        {
+          "gap": "integration-executed-observation",
+          "group": "A",
+          "action": "execute the existing references on the integrated tree (re-triage executor)"
+        }
+      ],
+      "observed": {}
     },
     {
       "id": "false-rejection/slot-box-option-open-item-sem351",

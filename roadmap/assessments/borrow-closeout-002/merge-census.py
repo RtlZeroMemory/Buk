@@ -89,6 +89,36 @@ MERGES = {
                     'SEM351; the source-free FirstG pair is ok in both library modes (C11 matrix).',
                     'BORROW-CLOSEOUT-002 C11 (CO-R18, merge of 83c91d018)',
                     owner='BORROW-CLOSEOUT-002 C11')}}},
+    'c1-wave3': {
+        'add': {
+            'soundness/element-move-out-drops-allocation-backing': {
+                'refs': [C1F % name for name in ['c1-f1-owned-array-initializer-temp-iter', 'c1-f2-list-add-iter-next-temp', 'c1-f2-generic-make-iter-next-temp', 'c1-f2-owned-array-from-list-iter-next-temp', 'c1-f2-list-for-take-temp', 'c1-f2-owned-array-for-take-temp', 'c1-f2-small-list-for-take-temp', 'c1-f2-small-list-iter-next-temp', 'c1-f2-list-struct-element-field-temp', 'c1-f1b-drain-helper-slot-temp', 'c1-f1b-small-list-drain-slot-temp', 'c1-f1c-owned-array-init-helper-generic-callee-struct-temp', 'c1-f1c-owned-array-init-helper-generic-temp', 'c1-f1c-owned-array-init-helper-template-callee-temp']] + [C1R % name for name in ['c1-f1-owned-array-initializer-storage-iter-valid', 'c1-f2-list-add-iter-next-storage-valid', 'c1-f2-generic-make-iter-next-storage-valid', 'c1-f2-owned-array-from-list-iter-next-storage-valid', 'c1-f2-list-for-take-storage-valid', 'c1-f2-owned-array-for-take-storage-valid', 'c1-f2-small-list-for-take-storage-valid', 'c1-f2-small-list-iter-next-storage-valid', 'c1-f2-list-struct-element-field-storage-valid', 'c1-f2-plain-i32-list-temp-iterated-out-valid', 'c1-f2-list-storage-box-iterated-after-region-valid', 'c1-f1b-drain-helper-slot-storage-valid', 'c1-f1b-drain-plain-i32-valid', 'c1-f1b-small-list-drain-slot-storage-valid', 'c1-f1c-owned-array-init-helper-generic-callee-struct-storage-valid', 'c1-f1c-owned-array-init-helper-generic-storage-valid', 'c1-f1c-owned-array-init-helper-template-callee-storage-valid']]
+                        + ['tests/borrow-matrix/c1/sf-oainit-g', 'tests/borrow-matrix/c1/sf-oainit-g-valid'],
+                'row': lambda refs: soundness_row(
+                    'soundness/element-move-out-drops-allocation-backing', refs,
+                    'roadmap/assessments/borrow-closeout-002/members/c1-matrix.md',
+                    'BORROW-CLOSEOUT-002 C1 (CO-R12, CO-R16 F2): accepted wrong code on main 3cf422e1c. An element '
+                    'moved out of a List, OwnedArray or SmallList (IntoIter/Next, consuming for, the SmallList step, a '
+                    'field moved out of a struct element, a SmallList.Drain callback payload, an OwnedArray '
+                    "initializer callback's undescribed result) dropped the container's element backing: a temp-"
+                    'backed element read after the scratch region ran native 42 and in the oracle build 0xDDDDDDDD+41 '
+                    '(no VIOLATION line).',
+                    "An element moved out of a container keeps the container's element backing.",
+                    'BorrowRecovery.recoverAggregate reads MirListIntoIter/MirSmallListIntoIter as their collection and a '
+                    'step (MirListNext, MirSmallListRemove) as an element of the iterator, in both recoveries (F2); '
+                    'element flow is stated once (MirOperation.elements) and fixed-array consuming iteration keeps the '
+                    "element backing (F-3, F-1a); a SmallList.Drain callback's Take payload is an element of the "
+                    "receiver (F-1b); an initializer callback's undescribed result keeps its captures' backing at the "
+                    'boundary (F-1c, F-5). Rejection-only: the pins are SEM329 at the scratch statement (native and '
+                    'oracle builds); the storage twins and PLAIN-RETENTION1 twins run 42 natively and in oracle builds '
+                    '(C1 matrix).',
+                    'BORROW-CLOSEOUT-002 C1 F2, F-3/F-1a, F-1b, F-1c/F-5 (merge of c7ca06273)')},
+            'internal-error/smalllist-intoiter-direct-return-MIR062': {
+                'refs': ['tests/corpus/run/borrow-closeout-gates/gates-c1-i01-small-list-intoiter-direct-return-valid.buk',
+                         C1R % 'c1-mir062-small-list-intoiter-next-let-return-valid',
+                         C1R % 'c1-mir062-small-list-remove-return-valid',
+                         C1R % 'c1-mir062-fixed-array-for-take-return-valid'],
+                'row': lambda refs: mir062_row(refs)}}},
 }
 
 
@@ -112,6 +142,35 @@ def soundness_row(row_id, refs, record, history, contract, reason, trigger,
                           'reason': 'Member record row (BORROW-CLOSEOUT-002), open until the integration observes it.',
                           'reviewEvidence': None},
         'historicalObservations': []}
+
+
+
+def mir062_row(refs):
+    """CO-R25: the SmallList IntoIter direct-return MIR062 family, with its two sibling variants."""
+    row = soundness_row(
+        'internal-error/smalllist-intoiter-direct-return-MIR062', refs,
+        'roadmap/assessments/borrow-closeout-002/members/c11-matrix.md',
+        'BORROW-CLOSEOUT-002 C11 matrix (CO-R25): a VALID program, a SmallList IntoIter with a direct `return '
+        'it.Next();`, was an internal error on the integration (MIR062: the relation contract of the function was not '
+        'produced); siblings: a SmallList Remove returned from a concrete helper (SmallRemoveC) and a fixed-array '
+        'consuming for returning the element (FixedC).',
+        'Every valid program of the family compiles and runs (no internal error); the relation contract of each '
+        'function is produced.',
+        'Fixed by the C1 move-out primitives (F2: MirSmallListIntoIter and the SmallList step read as their '
+        'collection and an element of it), so the relation contract of the returning function is produced. Pins: '
+        'the integration case gates-c1-i01 (direct return, C1 probe .buk/c1/mir062/i01-small-intoiter-return.buk), '
+        'i01c (let then return), i02r (SmallRemoveC) and i03r (FixedC) run 42 natively and in oracle builds.',
+        'BORROW-CLOSEOUT-002 C1 (CO-R25, merge of c7ca06273)')
+    row['censusKind'] = 'internal-error'
+    row['applicability']['candidateKind'] = 'internal-error'
+    row['sourceRecord']['historicalDiagnosticIds'] = ['MIR062']
+    row['contractArgument'] = None
+    row['requiredVariants'] = [
+        {'id': 'small-list-remove-c', 'caseRefs': [refs[2]], 'status': 'covered',
+         'reason': 'SmallRemoveC: a SmallList Remove returned from a concrete helper (C1 pin i02r).'},
+        {'id': 'fixed-array-for-take-c', 'caseRefs': [refs[3]], 'status': 'covered',
+         'reason': 'FixedC: a fixed-array consuming for returning the element (C1 pin i03r).'}]
+    return row
 
 
 def project(paths, tag):
