@@ -3848,7 +3848,6 @@ module internal MirRelationInference =
                     | Disjoint _
                     | NoSuspendWhileLive _
                     | CrossingRequirement _
-                    | DeferredOpen _
                     | FailureRelation _ -> false)
                 |> List.map FailureRelation
             | Ok ExitInference.Deferred

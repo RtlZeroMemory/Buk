@@ -55,12 +55,6 @@ type BoundaryRelation =
     | Disjoint of BoundaryPlace * BoundaryPlace
     | NoSuspendWhileLive of BoundaryPlace
     | CrossingRequirement of BoundaryPlace * CrossingFact
-    // BORROW-CLOSEOUT-002 C2 (BP-R236): the values of open types reachable at or under this
-    // result path are completed by each application of the template, from that
-    // application's own body; the template's other facts describe everything else. Only a
-    // template's contract states it (RelationDescriptor.create admits only a ResultRoot
-    // target); a reader that cannot complete it applies the caller default to that path.
-    | DeferredOpen of BoundaryPlace
     // Decision FR1: a fact of the typed failure payload, the function's second exit value.
     // The inner relation is result-shaped (its target is rooted at ResultRoot and means the
     // failure payload's path) and is one of Owned, SharedBorrow, ExclusiveBorrow and
@@ -174,7 +168,6 @@ type RelationDescriptorError =
     | ConflictingBoundaryBorrow of BoundaryPlace
     | ContradictoryBoundaryDisjoint of BoundaryPlace * BoundaryPlace
     | InvalidFailureRelation of BoundaryRelation
-    | InvalidDeferredOpen of BoundaryPlace
 
 [<RequireQualifiedAccess>]
 module RelationDescriptorError =
@@ -193,8 +186,6 @@ module RelationDescriptorError =
         // FR1: a failure fact wraps one result-shaped borrow, exclusive borrow, backing or owned fact.
         | InvalidFailureRelation _ ->
             "a failure fact names the failure payload with one borrow, exclusive borrow, backing or owned fact"
-        | InvalidDeferredOpen target ->
-            $"'{place target}' cannot defer its open-typed contents: only a template's result path can"
 
 /// The passing modes of one boundary's inputs, as its callers pass them.
 /// ParameterModes follows the argument order, with a method receiver first; a
@@ -316,7 +307,6 @@ module RelationDescriptor =
         | FailureRelation inner -> places inner
         | Owned place
         | NoSuspendWhileLive place
-        | DeferredOpen place
         | CrossingRequirement(place, _) -> [ place ]
         | SharedBorrow(place, sources)
         | ExclusiveBorrow(place, sources)
@@ -358,7 +348,6 @@ module RelationDescriptor =
         | Disjoint(left, right) -> Disjoint(place left, place right)
         | NoSuspendWhileLive value -> NoSuspendWhileLive(place value)
         | CrossingRequirement(value, fact) -> CrossingRequirement(place value, fact)
-        | DeferredOpen value -> DeferredOpen(place value)
 
     let private createPlain relations =
         let rec prefix left right =
@@ -435,7 +424,6 @@ module RelationDescriptor =
                   | ExclusiveBorrow(place, [])
                   | BackedBy(place, []) -> yield EmptyBoundarySources place
                   | Disjoint(left, right) when overlaps left right -> yield ContradictoryBoundaryDisjoint(left, right)
-                  | DeferredOpen target when target.Root <> ResultRoot -> yield InvalidDeferredOpen target
                   | _ -> ()
 
                   match relation with
@@ -605,7 +593,6 @@ module RelationDescriptor =
             | NoSuspendWhileLive value -> place value |> Option.map NoSuspendWhileLive
             | CrossingRequirement(value, fact) ->
                 place value |> Option.map (fun value -> CrossingRequirement(value, fact))
-            | DeferredOpen value -> place value |> Option.map DeferredOpen
 
         relations descriptor
         |> List.fold
@@ -784,7 +771,6 @@ module RelationDescriptor =
                     covers leftTarget rightTarget && eventCovers leftEvent rightEvent
                 | CrossingRequirement(left, leftFact), CrossingRequirement(right, rightFact) ->
                     leftFact = rightFact && covers left right
-                | DeferredOpen left, DeferredOpen right -> covers left right
                 | _ -> false
 
             // An until-change list invalidates the result at the next change of every
@@ -1390,7 +1376,6 @@ module RelationDescriptor =
                         | NoSuspendWhileLive value -> place value |> Result.map NoSuspendWhileLive
                         | CrossingRequirement(value, fact) ->
                             place value |> Result.map (fun value -> CrossingRequirement(value, fact))
-                        | DeferredOpen value -> place value |> Result.map DeferredOpen
                         |> Result.map (fun relation -> relation :: values)))
                 (Ok [])
             |> Result.mapError List.singleton
@@ -1518,8 +1503,7 @@ module RelationDescriptor =
                 | PriorBackedBy(value, source) -> Some(PriorBackedBy(place value, place source))
                 | Disjoint(left, right) -> Some(Disjoint(place left, place right))
                 | NoSuspendWhileLive value -> Some(NoSuspendWhileLive(place value))
-                | CrossingRequirement(value, fact) -> Some(CrossingRequirement(place value, fact))
-                | DeferredOpen value -> Some(DeferredOpen(place value)))
+                | CrossingRequirement(value, fact) -> Some(CrossingRequirement(place value, fact)))
             |> create
 
     let flatMapCanStoreInner stableBacking descriptor =
@@ -1600,7 +1584,6 @@ module RelationAtom =
                 | StableAddressRequired -> "stable"
 
             "crossing|" + ofPlace place + "|" + value
-        | DeferredOpen place -> "deferred|" + ofPlace place
 
 // AccessSummary removes covered accesses and checks actual accesses against a ceiling; root/path
 // prefixes and authority define coverage without body or type information.

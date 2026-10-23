@@ -1979,17 +1979,8 @@ module internal BorrowRecovery =
             | Disjoint _
             | NoSuspendWhileLive _
             | CrossingRequirement _
-            | DeferredOpen _
             // FR1: a failure fact describes the failure payload, never the result.
             | FailureRelation _ -> false)
-        // C2: a contract that defers open contents to its applications is never read as
-        // exact; its reader adds the caller default (G10B) to the facts it states.
-        && not (
-            RelationDescriptor.relations relations
-            |> List.exists (function
-                | DeferredOpen _ -> true
-                | _ -> false)
-        )
 
     let private undescribedBacking (recovery: BorrowValueRecovery) (value: MirValue) =
         let facts = recovery.Facts

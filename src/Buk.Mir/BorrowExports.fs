@@ -1409,7 +1409,6 @@ module internal BorrowExports =
                         | Disjoint _
                         | NoSuspendWhileLive _
                         | CrossingRequirement _
-                        | DeferredOpen _
                         | FailureRelation _ -> true)
                 )
 

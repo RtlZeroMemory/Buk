@@ -4268,38 +4268,6 @@ type ProjectionHostileTests() =
         | Error(VerificationFailed message) -> Assert.StartsWith("BKI117", message)
         | result -> failwithf "a subsumed source row was admitted: %A" result
 
-    // BORROW-CLOSEOUT-002 C2: the deferred-open atom has one wire row, `deferred|<result path>`
-    // (relation-4). It round-trips; a row naming an input, or a malformed row, is refused.
-    [<Fact; Trait("Category", "Projection"); Trait("Category", "BorrowCore")>]
-    member _.``deferred open rows round-trip on result paths and are refused elsewhere``() =
-        let decode (rows: string list) =
-            (rows |> String.concat "\n") + "\n"
-            |> Encoding.UTF8.GetBytes
-            |> ProjectionCodec.decodeRelation
-
-        let result = { Root = ResultRoot; Path = [] }
-
-        let deferred =
-            RelationDescriptor.create
-                [ BackedBy(result, [ { Root = ParameterRoot 1; Path = [] } ])
-                  DeferredOpen result ]
-            |> ProjectionFixture.get
-
-        let rows = RelationDescriptor.relations deferred |> List.map RelationAtom.render
-
-        Assert.Contains("deferred|o", rows)
-
-        match decode rows with
-        | Ok descriptor -> Assert.Equal(deferred, descriptor)
-        | Error problem -> failwithf "the deferred-open row was refused: %A" problem
-
-        for rows in [ [ "deferred|p0" ]; [ "deferred|o|p0" ]; [ "deferred|" ]; [ "deferred" ] ] do
-            match decode rows with
-            | Error(Malformed message)
-            | Error(VerificationFailed message) -> Assert.StartsWith("BKI", message)
-            | Error other -> failwithf "rows %A were refused for another reason: %A" rows other
-            | Ok _ -> failwithf "malformed deferred-open rows %A were admitted" rows
-
     // FN2: a published `prior_backed_by` names one whole Change write token. A forged
     // descriptor that names the Look span instead claims a prior payload of a value that has
     // no referent; the importer refuses it (BKI223).

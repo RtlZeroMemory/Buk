@@ -268,8 +268,6 @@ module internal BorrowCalls =
                 | Disjoint _
                 | NoSuspendWhileLive _
                 | CrossingRequirement _
-                // C2: deferred open contents are each application's to describe.
-                | DeferredOpen _
                 // FR1: a failure fact describes the failure payload, never the result.
                 | FailureRelation _ -> false)
 
