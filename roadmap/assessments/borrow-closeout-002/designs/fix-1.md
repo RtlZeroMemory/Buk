@@ -1,0 +1,51 @@
+# FIX-1 design: a holder's parts keep their loans through calls (BORROW-CLOSEOUT-002-FIX-001)
+
+Rulings: CO-R23 (Initializers), CO-R27 (WC-15 at the caller). Finding: rev-gates-1 F1. No public
+semantics change: both repairs make the checker meet what `language/borrowing.md` already states
+(a write while a loan is live is rejected; a Change input may hold any value it held, decision BA8,
+WC-15). Neither rule is a shape list; each is one provenance invariant.
+
+## 1. Initializers are values only for immutable locals (commit 317206d51)
+
+Invariant: a local's one whole definition stands for its value only when that definition is its
+only write. A mutable local can be written in part after it (a field store, a `change` pass, a
+write through a view or token of it), so it has no initializer.
+
+- Owner: `MirBorrow` builds `BorrowOriginFacts.Initializers` from the MIR single-definition map;
+  it now drops every mutable local (`mutableLocals`: `var` locals and Change parameters).
+- The defect: `BorrowCalls.valueBoundaryAt` resolved a call argument's view-struct path through
+  the local's initializer, so `v.A = a.AsSpan(); GetA(v)` borrowed the initializer's source `c`,
+  not `a` (accepted, exit 7; with a reallocating List, a read of freed memory, oracle 221). The
+  same stale value made writing the old source `c` a false SEM202 (now accepted, pinned).
+- Every consumer of Initializers now reads a mutable local's reaching stores instead. One consumer
+  needed the stored values themselves: `BorrowExports.scanLocalBacking` (the local-backing escape
+  scan) reads a once-defined local's definition and every field store into it, so a returned
+  holder whose part was stored or rearranged still finds its local source (SEM351).
+
+## 2. WC-15 at the caller (commit 108739455 and its successor)
+
+Invariant: after a call that receives a root with Change authority, every loan a part of the root
+carried before the call is carried by every part of it that can hold that loan; no published
+contract states a finer per-field result for a Change input.
+
+- Change authority (`BorrowIssue.changeAuthorityRoots`): a call's Change argument or receiver, a
+  mutator terminator, a closure environment's Change capture passed to a call
+  (`BorrowRecovery.opaqueChangedRootsAt`), and a write token passed to a call (the roots of the
+  places it views, never the holder the token is read from). A directly invoked closure literal
+  is not widened: `callbackReplaces` and `callbackStoredCaptures` follow its stores exactly.
+- One rule (`BorrowIssue.widenChangedRoots`), applied in collection (before the copied-descriptor
+  fixpoint) and in the forwarding fixpoint (`BorrowForwarding.propagateCarriers`). Each widened
+  carrier is entered at the change point, so reaching questions after the call see it.
+- Parts are `storedViewPaths` of the root type: a part that can hold no loan (an integer field)
+  receives none, so reading it does not keep the loan live.
+- Copied descriptors (a Look helper or identity result) are re-applied inside the forwarding
+  fixpoint (`collectLoans` returns `recopyDescriptors`), so they read the carriers forwarding adds
+  too; before, a closure's capture store into a field was invisible to a later helper copy.
+
+## Limits and notes
+
+- `take` of a field (C6's partial moves) is not a write of the remaining parts; CO-INT re-checks
+  the Initializers rule against C6 when it merges (a moved-out field must not resurrect an
+  initializer).
+- Census-pinned docs (`language/borrowing.md`, `compiler/borrow-solver.md`) are not edited here;
+  CO-INT may add the caller-side WC-15 sentence beside the solver's inference paragraph.

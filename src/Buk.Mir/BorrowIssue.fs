@@ -657,16 +657,17 @@ module internal BorrowIssue =
     let internal viewedAliases origins target = viewedAliasesWith true origins target
 
     // WC-15 at the caller (CO-R27): a call that receives a root with Change authority (a
-    // Change argument or receiver, a mutator, an invoked environment's Change capture, or a
-    // write token that views the root or a part of it) may return it holding any value it
-    // held, in any of its parts (`Shift(change h)` may run `h.Left = h.Right`). No published
+    // Change argument or receiver, a mutator, a closure environment's Change capture passed to
+    // a call, or a write token that views the root or a part of it) may return it holding any
+    // value it held, in any of its parts (`Shift(change h)` may run `h.Left = h.Right`). A
+    // directly invoked closure literal is followed store by store instead. No published
     // contract states a finer per-field result for a Change input, so every loan a part of
-    // the root carries before the call is carried by the whole root from the call on.
-    // changeAuthorityRoots names the roots a point changes so; a token's roots are the
-    // places it views.
+    // the root carries before the call is carried by every part of it that can hold the loan
+    // from the call on. changeAuthorityRoots names the roots a point changes so; a token's
+    // roots are the places it views.
     let internal changeAuthorityRoots (origins: BorrowOriginFacts) recovery (graph: BorrowStoreGraph) pointId =
         let typeDefinitions = origins.Boundary.Calls.Definitions
-        let changed = changedRootsAt recovery graph pointId |> Seq.toList
+        let changed = opaqueChangedRootsAt recovery graph pointId
         let _, values = graph.Entries[pointId]
         let tokens = HashSet<Place>()
 
@@ -680,8 +681,15 @@ module internal BorrowIssue =
 
         values |> List.iter visit
 
+        // A token passed to a call gives Change authority over what it views, not over the
+        // holder it is read from.
         let viewed =
-            tokens |> Seq.toList |> List.collect (viewedAliases origins) |> List.map _.Root
+            tokens
+            |> Seq.toList
+            |> List.collect (fun token ->
+                viewedAliases origins token
+                |> List.filter (fun (viewed: Place) -> viewed.Root <> token.Root)
+                |> List.map _.Root)
 
         changed @ viewed |> List.distinct
 
@@ -694,39 +702,64 @@ module internal BorrowIssue =
             | roots -> Some(point, roots))
 
     /// The one widening rule (changeAuthorityRoots): each loan, apart from carrier guards, that
-    /// a part of a changed root carries where the change happens (`reaches`) is given the whole
-    /// root as a carrier there (`record`). A raw pointer's loan is given only a root that can
-    /// hold a view. Returns whether a carrier was added; collection and forwarding both apply it.
+    /// a part of a changed root carries where the change happens (`reaches`) is given every
+    /// part of the root that can hold it (storedViewPaths: a part that can hold no loan, such
+    /// as an integer field, cannot receive it) as a carrier there (`record`). A raw pointer's
+    /// loan goes only to parts that can hold a view. Returns whether a carrier was added;
+    /// collection and forwarding both apply it.
     let internal widenChangedRoots
+        (origins: BorrowOriginFacts)
         (recovery: BorrowRecoveryFacts)
         (state: BorrowCollectedLoans)
         reaches
         record
         (points: (PointId * LocalId list) list)
         =
+        let typeDefinitions = origins.Boundary.Calls.Definitions
         let mutable changed = false
+
+        let parts canCarry root =
+            Map.tryFind root state.LocalTypes
+            |> Option.map (storedViewPaths canCarry typeDefinitions Set.empty)
+            |> Option.defaultValue []
+            |> List.map (fun path -> { Root = root; Projections = path })
+
 
         for pointId, roots in points do
             for root in roots do
-                let whole = { Root = root; Projections = [] }
-
-                let holdsView () =
-                    Map.tryFind root state.LocalTypes |> Option.exists (canCarryView recovery)
+                let loanParts = lazy (parts (canCarryLoan recovery Set.empty) root)
+                let viewParts = lazy (parts (canCarryView recovery) root)
 
                 for issue, carriers in state.Issues |> Seq.toList do
                     if
                         not (state.CarrierGuardIds.Contains issue.Loan)
-                        && not (carriers.Contains whole)
-                        && (not (state.RawPointerLoans.Contains issue.Loan) || holdsView ())
                         && carriers
                            |> Seq.toList
                            |> List.exists (fun (carrier: Place) ->
                                carrier.Root = root
                                && not carrier.Projections.IsEmpty
                                && reaches issue carrier pointId)
-                        && record pointId issue carriers whole
                     then
-                        changed <- true
+                        let targets =
+                            if state.RawPointerLoans.Contains issue.Loan then
+                                viewParts.Value
+                            else
+                                loanParts.Value
+
+                        // A part already covered by a shallower carrier needs nothing; every other
+                        // part (the carrier itself included) is entered here, where the loan may
+                        // have moved into it.
+                        for target in targets do
+                            if
+                                not (
+                                    carriers
+                                    |> Seq.exists (fun carrier ->
+                                        carries target carrier
+                                        && carrier.Projections.Length < target.Projections.Length)
+                                )
+                                && record pointId issue carriers target
+                            then
+                                changed <- true
 
         changed
 
@@ -2488,6 +2521,20 @@ module internal BorrowIssue =
         context.CopiedDescriptors.Add descriptor
         copyReachingLoans context descriptor |> ignore
 
+    // Copied descriptors also read the carriers forwarding adds (a directly invoked closure's
+    // capture store, a forwarded store, a widened Change root): forwarding re-applies
+    // copyReachingLoans in its fixpoint through this function. The reach memo is cleared
+    // first, since forwarding adds the entered points it treated as fixed.
+    let private recopyDescriptors (context: LoanIssueContext) () =
+        context.CopiedDescriptorReach.Clear()
+        let mutable changed = false
+
+        for descriptor in context.CopiedDescriptors |> Seq.toList do
+            if copyReachingLoans context descriptor then
+                changed <- true
+
+        changed
+
     // Issue order is entry order, so a loan a later store gives a copied descriptor's
     // source (the loop-carried `s = list.AsSpan()` read by `let v = Pass(s)` on the next
     // trip, LOOP-CALL-RESULT-ORIGINS-001) was not issued when forwardCopiedDescriptor ran.
@@ -3674,17 +3721,38 @@ module internal BorrowIssue =
         // A changed root carries what its parts carried (changeAuthorityRoots) before a copied
         // descriptor of it reads them. Forwarding applies the same rule to the carriers it adds.
         let changeAuthority =
-            changeAuthorityPoints origins recovery (graphFor recovery.Boundary recovery.Graphs recovery.Function) entries
+            changeAuthorityPoints
+                origins
+                recovery
+                (graphFor recovery.Boundary recovery.Graphs recovery.Function)
+                entries
 
         widenChangedRoots
+            origins
             recovery
             state
             (fun issue carrier at -> carrierReaches recovery state.CarrierOrigins issue carrier at)
-            (fun _ _ carriers whole ->
-                carriers.Add whole
-                true)
+            (fun point issue carriers (target: Place) ->
+                let added = not (carriers.Contains target)
+
+                if added then
+                    carriers.Add target
+
+                let forwarded = state.CarrierOrigins.ForwardedAt
+
+                let entered =
+                    match forwarded.TryGetValue((issue.Loan, target.Root)) with
+                    | true, points -> points.Add point
+                    | _ ->
+                        forwarded.Add((issue.Loan, target.Root), HashSet [ point ])
+                        true
+
+                added || entered)
             changeAuthority
         |> ignore
+
+        // The reach memo assumed store facts only; the widening added entered points.
+        context.CopiedDescriptorReach.Clear()
 
         issueCopiedDescriptorLoans context
 
@@ -3695,6 +3763,8 @@ module internal BorrowIssue =
         rejectExitScratchHolders context
 
         addAliasAuthorities context
+
+        recopyDescriptors context
 
 
     let internal carriesImportedLoan

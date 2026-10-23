@@ -1,0 +1,20 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// Valid twin of fail/borrow-closeout-fix1/view-field-store-box-list-realloc.buk: the same program without the stale write.
+module Main;
+import Std.Kernel.{Rejected};
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+view struct V { A: Span[u8]; N: i32; }
+func GetA(v: V): Span[u8] { return v.A; }
+export func Main(in storage: Allocator): i32
+{
+    var list = List[u8].Create(1) catch { _ => trap, };
+    list.AddReserved(42);
+    let c: [u8; 4] = [1; 4];
+    var v = V { A: c.AsSpan(), N: 1 };
+    let b = Box[Span[u8]].Create(list.AsSpan()) catch { _ => trap, };
+    v.A = b.IntoInner();
+    let s = GetA(v);
+    return i32.From(Head(s));
+}

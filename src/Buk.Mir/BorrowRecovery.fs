@@ -707,12 +707,6 @@ module internal BorrowRecovery =
         let struct (unknownCaptures, changed) = pointChangesAt context graph at
         unknownCaptures || changed.Contains local
 
-    /// The locals a point changes in place without a store of them (a call's Change argument
-    /// or receiver, a mutator terminator, an invoked environment's Change capture): the
-    /// changed roots storeChangedAt reads, apart from an unknown callable's captures.
-    let internal changedRootsAt (context: BorrowRecoveryFacts) (graph: BorrowStoreGraph) at =
-        let struct (_, changed) = pointChangesAt context graph at
-        changed :> IReadOnlyCollection<LocalId>
 
 
     let private invokedClosure (context: BorrowRecoveryFacts) (graph: BorrowStoreGraph) at =
@@ -756,6 +750,27 @@ module internal BorrowRecovery =
                 | _ -> None
 
         callable |> Option.bind (literal 0 at)
+
+    /// The locals a point changes in place through an effect the body does not model store by
+    /// store: a call's Change argument or receiver, a mutator terminator, and the Change
+    /// captures of an environment passed to a call. A directly invoked closure literal's
+    /// Change captures are left out: callbackReplaces and callbackStoredCaptures follow its
+    /// body's stores exactly.
+    let internal opaqueChangedRootsAt (context: BorrowRecoveryFacts) (graph: BorrowStoreGraph) at =
+        let _, roots = graph.Entries[at]
+        let direct = invokedClosure context graph at
+
+        (roots |> List.collect (changedCallRootsInValue context.Boundary.Calls))
+        @ (DenseMap.tryFind at graph.Terminators
+           |> Option.map (fun terminator ->
+               changedRootsAfterTerminator context.Boundary.Calls terminator
+               @ mutatorChangedRoots terminator)
+           |> Option.defaultValue [])
+        @ (graph.Environments[at]
+           |> List.filter (fun environment -> Some environment <> direct)
+           |> List.collect (changedCapturePlaces context)
+           |> List.map _.Root)
+        |> List.distinct
 
     // A directly invoked literal can replace a captured descriptor. Prove the
     // selected store on every normal callee exit and apply it only after success;

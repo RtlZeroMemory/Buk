@@ -30,6 +30,8 @@ module internal BorrowForwarding =
           Entries: (PointId * PointId option * MirInstruction option * MirValue list) list
           Retentions: CallRetention list
           InvokedEnvironments: DenseMap<PointId, (FunctionId * MirValue list) list>
+          // Collection's copied-descriptor rule, re-applied over the carriers forwarding adds.
+          RecopyDescriptors: unit -> bool
           // recursionCut's result per carrier place: a pure function of the context's local
           // types (State.LocalTypes) and boundary type facts (Origins.Boundary.Calls
           // .Definitions, Origins.Boundary.FixedArrays); a context is built once per body
@@ -684,6 +686,7 @@ module internal BorrowForwarding =
 
         let forwardChangedRoots () =
             widenChangedRoots
+                context.Origins
                 context.Recovery
                 state
                 (reachesLoad context propagation)
@@ -697,6 +700,9 @@ module internal BorrowForwarding =
                 changed <- true
 
             if forwardChangedRoots () then
+                changed <- true
+
+            if context.RecopyDescriptors() then
                 changed <- true
 
             if forwardStores context propagation then
@@ -2771,6 +2777,7 @@ module internal BorrowForwarding =
         entries
         (retentions: CallRetention list)
         (invokedEnvironments: DenseMap<PointId, (FunctionId * MirValue list) list>)
+        recopyDescriptors
         =
         let context: ForwardingContext =
             { Origins = origins
@@ -2782,6 +2789,7 @@ module internal BorrowForwarding =
               Entries = entries
               Retentions = retentions
               InvokedEnvironments = invokedEnvironments
+              RecopyDescriptors = recopyDescriptors
               RecursionCuts = Dictionary() }
 
         propagateCarriers context

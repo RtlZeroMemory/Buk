@@ -1,0 +1,20 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 18:5
+// FIX-1 w3 (CO-R27, WC-15 at the caller): a Change route moves Right into Left; a read of Left keeps the moved loan. Accepted on base (exit 7).
+// Probe note: FIX-1 route: Right gets the view by a field store, a change helper moves Right into Left, Left read directly, source written.
+module Main;
+view struct H { Left: Span[u8]; Right: Span[u8]; }
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Shift(change h: H) { h.Left = h.Right; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let c: [u8; 4] = [1; 4];
+    var h = H { Left: c.AsSpan(), Right: c.AsSpan() };
+    h.Right = a.AsSpan();
+    Shift(change h);
+    let s = h.Left;
+    a[0] = 7;
+    return i32.From(Head(s));
+}

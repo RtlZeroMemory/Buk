@@ -1079,11 +1079,7 @@ module internal BorrowExports =
             |> List.choose (fun (local, definitions) ->
                 match definitions with
                 | [ _, definition ] ->
-                    Some(
-                        local,
-                        definition
-                        :: (fieldStores |> List.filter (fst >> (=) local) |> List.map snd)
-                    )
+                    Some(local, definition :: (fieldStores |> List.filter (fst >> (=) local) |> List.map snd))
                 | _ -> None)
             |> Map.ofList
 

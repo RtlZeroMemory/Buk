@@ -1,0 +1,18 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// Valid twin of fail/borrow-closeout-fix1/view-field-store-nested-field.buk: the same program without the stale write.
+module Main;
+view struct In { A: Span[u8]; }
+view struct V { I: In; N: i32; }
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func GetA(v: V): Span[u8] { return v.I.A; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let c: [u8; 4] = [1; 4];
+    var v = V { I: In { A: c.AsSpan() }, N: 1 };
+    v.I.A = a.AsSpan();
+    let s = GetA(v);
+    return i32.From(Head(s));
+}
