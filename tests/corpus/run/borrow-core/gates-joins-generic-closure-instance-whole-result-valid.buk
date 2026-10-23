@@ -1,0 +1,11 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+// BORROW-CLOSEOUT-002 T5.6 gate case for census row internal/generic-closure-instance-whole-result-MIR079: reconstructed from roadmap/assessments/borrow-precision-001/probes/generic-closure-instance-whole-result-MIR079.buk (BP-R129 probe, then an internal error), headed and pinned.
+// Valid program (the probe record: should run 42); executed 42 natively and in a poison-quarantine oracle build.
+module Main;
+func Byte(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+view struct Two[T] { A: Span[u8]; B: Option[T]; }
+func Mk[T](a: Span[u8]): Two[T] { return Two[T] { A: a, B: Option[T].None }; }
+func Use[T](): i32 { let x: [u8; 2] = [42; 2]; let f: func(Span[u8]): Two[T] = |a| Two[T] { A: a, B: Option[T].None }; let t = f(x.AsSpan()); return i32.From(Byte(t.A)); }
+export func Main(): i32 { return Use[Span[u8]](); }

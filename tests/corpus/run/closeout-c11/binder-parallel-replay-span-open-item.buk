@@ -1,0 +1,91 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// Census probe internal-error/binder-parallel-replay-duplicate-type (BINDER-PARALLEL-REPLAY-001):
+// FillView[Resources] creates Span[Resources.Item] = Span[Resource] inside its application entry
+// after Look's body created Span[Resource]; at the default job count the merge failed with CMP001.
+module Main;
+import Std.Kernel.{Discharge, Iterator};
+
+struct State { Value: i32; }
+
+@must_drop struct Resource
+{
+    State: Shared[State];
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap]
+    {
+        self.State.Release();
+        return;
+    }
+}
+
+enum ResourcePolicy { Active }
+conform ResourcePolicy to Discharge[Resource]
+{
+    func Discharge(take value: Resource) [noalloc, no_panic, no_trap]
+    {
+        value.Close();
+        return;
+    }
+}
+
+struct Resources
+{
+    Remaining: i32;
+    State: Shared[State];
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap]
+    {
+        self.State.Release();
+        return;
+    }
+
+    func Create(take state: Shared[State]): Resources
+    {
+        return Resources { Remaining: 2, State: take state };
+    }
+
+    func Next(change self): Option[Resource]
+    {
+        if self.Remaining <= 0 { return .None; }
+        self.Remaining = self.Remaining - 1;
+        return .Some(Resource { State: self.State.Retain() });
+    }
+}
+conform Resources to Iterator;
+
+func FillView[I](change iterator: I, change items: List[I.Item]): Span[I.Item] fails I.Error
+    requires I: Iterator + MustDrop
+{
+    let got = try match (await I.Next(change iterator))
+    {
+        .None => false,
+        .Some(x) => { items.AddReserved(take x); true },
+    };
+    if not got { return items.AsSpan(); }
+    return items.AsSpan();
+}
+
+func Look(items: List[Resource]): i32
+{
+    return match items.AsSpan().GetChecked(0) { .None => 0, .Some(e) => e.State.Get().Value + 2, };
+}
+
+func Run(using policy: ResourcePolicy, in storage: Allocator): i32 fails AllocError
+{
+    use items = try List[Resource].Create(1, discharge: policy);
+    try items.Reserve(1);
+    scratch 256 as temp
+    {
+        use state = try Shared[State].Create(State { Value: 40 }, in: storage);
+        use source = Resources.Create(take state.Retain());
+        let s = try FillView[Resources](change source, change items);
+        if s.Count() != 1 { return 0; }
+    }
+    return Look(items);
+}
+
+export func Main(in storage: Allocator): i32
+{
+    let policy = ResourcePolicy.Active;
+    return await Run(policy: policy) catch { _ => 0, };
+}

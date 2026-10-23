@@ -1,0 +1,16 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM095
+// BORROW-CLOSEOUT-002 T5.6 gate case (CO-R20), reconstructed from roadmap/assessments/borrow-qualification-001/reconciled/fx03-generic-box-mustdrop.buk.
+// WC-09: an unbounded Wrap[T] receives a @must_drop Handle and boxes it (the payload cleanup would never run). Located SEM095 at the application. Neighbours: gates-wc09-fx03-plain-box-valid (no obligation, 42), gates-wc09-fx03-bounded-box-mustdrop (bounded body, SEM166).
+module Main;
+@must_drop struct Handle { Value: i32; @cleanup func Close(take self) { return; } }
+func Wrap[T](take v: T, in storage: Allocator): i32
+{
+    let b = Box[T].Create(take v) catch { _ => panic, };
+    return 42;
+}
+export func Main(in storage: Allocator): i32
+{
+    return Wrap(take Handle { Value: 42 }, in: storage);
+}

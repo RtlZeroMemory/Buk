@@ -1,0 +1,20 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// C1 valid twin: elements in storage, array in temp.
+// element moved out through a token and kept past the region must stay rejected under EB.
+module Main;
+export func Main(in storage: Allocator): i32
+{
+    var keep = List[Box[i32]].Create(1, in: storage) catch { _ => trap, };
+    scratch 256 as temp
+    {
+        var xs = OwnedArray[Box[i32]].Create(1, |i| Box[i32].Create(1, in: storage) catch { _ => trap, }, in: temp) catch { _ => trap, };
+        let e = Box[i32].Create(40, in: storage) catch { _ => trap, };
+        var h = xs.AsMutableSpan();
+        let a = match h.GetMutChecked(0) { .Some(x) => x, .None => trap, };
+        let o = a.Replace(take e);
+        keep.AddReserved(take o);
+    }
+    let s = keep.AsSpan();
+    return s[0].Get() + 41;
+}

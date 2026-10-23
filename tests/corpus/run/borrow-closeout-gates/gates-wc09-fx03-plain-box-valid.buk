@@ -1,0 +1,16 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+// BORROW-CLOSEOUT-002 T5.6 gate case (CO-R20), reconstructed from roadmap/assessments/borrow-qualification-001/reconciled/fx03-generic-box-mustdrop.buk.
+// WC-09 valid neighbour: the same generic Box of a Handle without a cleanup obligation runs 42 natively and in a poison-quarantine oracle build.
+module Main;
+struct Handle { Value: i32; }
+func Wrap[T](take v: T, in storage: Allocator): i32
+{
+    let b = Box[T].Create(take v) catch { _ => panic, };
+    return 42;
+}
+export func Main(in storage: Allocator): i32
+{
+    return Wrap(take Handle { Value: 42 }, in: storage);
+}

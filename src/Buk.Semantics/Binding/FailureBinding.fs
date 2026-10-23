@@ -250,7 +250,7 @@ module internal FailureBinding =
             local.Available <- false
             local.Retirements <- local.Retirements + 1
             Ok()
-        | true, _ -> Error(diagnostic "SEM117" tree token.Range $"binding '{token.Text}' was retired")
+        | true, _ -> Error(BodyState.retiredUse state tree token)
         | _ when BodyState.isPoisoned state token.Text -> Error(BodyState.poisonedUse state tree token.Range token.Text)
         | _ -> Error(diagnostic "SEM015" tree token.Range $"unknown value '{token.Text}'")
 

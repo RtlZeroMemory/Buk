@@ -429,6 +429,7 @@ type BinderNodeTests() =
     [<InlineData("typeadopt")>]
     [<InlineData("failmerge")>]
     [<InlineData("failpenultimate")>]
+    [<InlineData("nestedadopt")>]
     member _.``private worker bodies merge to the serial bind at every job count``(scenario: string) =
         // T5.2 fork/merge behavioral proof: bodies bind privately on worker forks at
         // width and merge canonically; the result (module fingerprint, diagnostics, and
@@ -544,6 +545,17 @@ type BinderNodeTests() =
                 + "func Second(): i32 { return First() + 1; } "
                 + "func Bad(): i32 { let values: [i32; Count] = [20; Count]; return Missing(values[0]); } "
                 + "export func Main(): i32 { let values: [i32; Count] = [20; Count]; return values[0] + Second(); }"
+            | "nestedadopt" ->
+                // BINDER-PARALLEL-REPLAY-001 (C11, CMP001): A creates Span[CrateX]; B's
+                // instantiation of Fill[CrateX] creates the same shape while the application
+                // entry is still being created. The shape's adoption writes are consequences of
+                // the shape entry, so B's merge skips them with it instead of replaying a
+                // duplicate application into A's.
+                "struct CrateX { Value: i32; } "
+                + "func Fill[T](items: List[T]): Span[T] { return items.AsSpan(); } "
+                + "func A(items: List[CrateX]): usize { let s = items.AsSpan(); return s.Count(); } "
+                + "func B(items: List[CrateX]): usize { let s = Fill[CrateX](items); return s.Count(); } "
+                + "export func Main(): i32 { return 42; }"
             | _ -> invalidOp "unknown merge scenario"
 
         let serial = bindJobs 1 source

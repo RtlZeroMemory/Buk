@@ -1,0 +1,18 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// C1 soundness F1 storage twin of fail/borrow-closeout/c1-f1-owned-array-initializer-temp-move: the initializer
+// allocates in storage.
+module Main;
+export func Main(in storage: Allocator): i32
+{
+    var keep = List[OwnedArray[Box[i32]]].Create(1, in: storage) catch { _ => trap, };
+    scratch 256 as temp
+    {
+        var xs = OwnedArray[Box[i32]].Create(1, |i| Box[i32].Create(1, in: storage) catch { _ => trap, }, in: storage) catch { _ => trap, };
+        keep.AddReserved(take xs);
+    }
+    let k = keep.AsSpan();
+    let s = k[0].AsSpan();
+    return s[0].Get() + 41;
+}

@@ -1,0 +1,19 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// wrong-code/concrete-list-intoiter-next-return-reclaim (C11): a library generic returns `it.Next()`
+// of the List it takes; the exit evaluates that value before it reclaims the iterator. Before
+// the fix: native 0xC0000374, oracle 0xC0000005 (review rev-c1-1 O-2).
+module Main;
+import Lib.{FirstG};
+export func Main(in storage: Allocator): i32
+{
+    var keep = List[Box[i32]].Create(2, in: storage) catch { _ => trap, };
+    scratch 256 as temp
+    {
+        var xs = List[Box[i32]].Create(1, in: storage) catch { _ => trap, };
+        xs.AddReserved(Box[i32].Create(1, in: storage) catch { _ => trap, });
+        match FirstG[Box[i32]](take xs) { .Some(b) => keep.AddReserved(take b), .None => trap, };
+    }
+    let s = keep.AsSpan();
+    return s[0].Get() + 41;
+}
