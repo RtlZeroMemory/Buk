@@ -40,8 +40,9 @@ were closed before landing). The sprint lands as one integration (orchestration.
   invariants, never as shape lists; each member design names its invariant in one sentence.
 - Members whose change can move many verdicts run the full borrow-matrix snapshot against the landed tree.
 - **Scope rule (owner, 2026-10-22; CLOSEOUT-NEXT2, BP-R267):** today's `lib/` Std is replaced by the rewrite
-  after this sprint. A row whose cause lives only in today's Std source is recorded and carried to the rewrite,
-  not fixed; compiler, borrow and language roots are fixed here.
+  after this sprint. A row whose cause lives only in today's Std source is carried to the rewrite or dropped with
+  a one-line record, not fixed; compiler, borrow and language roots are fixed here. Std must still build and the
+  corpus and dogfood gates must pass.
 
 ## Members (one per owner area; designs exist unless noted)
 Census row keys are the live census (`roadmap/assessments/borrow-baseline-001/census.json`); the final list
