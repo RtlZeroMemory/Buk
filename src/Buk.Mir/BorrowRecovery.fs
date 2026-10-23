@@ -695,16 +695,24 @@ module internal BorrowRecovery =
 
     // Computed once per point of the graph (BorrowStoreGraph.PointChanges): reaching
     // walks ask it for every point they visit.
-    let private storeChangedAt (context: BorrowRecoveryFacts) (graph: BorrowStoreGraph) local at =
-        let struct (unknownCaptures, changed) =
-            match graph.PointChanges.TryGetValue at with
-            | true, known -> known
-            | _ ->
-                let known = pointChanges context graph at
-                graph.PointChanges[at] <- known
-                known
+    let private pointChangesAt (context: BorrowRecoveryFacts) (graph: BorrowStoreGraph) at =
+        match graph.PointChanges.TryGetValue at with
+        | true, known -> known
+        | _ ->
+            let known = pointChanges context graph at
+            graph.PointChanges[at] <- known
+            known
 
+    let private storeChangedAt (context: BorrowRecoveryFacts) (graph: BorrowStoreGraph) local at =
+        let struct (unknownCaptures, changed) = pointChangesAt context graph at
         unknownCaptures || changed.Contains local
+
+    /// The locals a point changes in place without a store of them (a call's Change argument
+    /// or receiver, a mutator terminator, an invoked environment's Change capture): the
+    /// changed roots storeChangedAt reads, apart from an unknown callable's captures.
+    let internal changedRootsAt (context: BorrowRecoveryFacts) (graph: BorrowStoreGraph) at =
+        let struct (_, changed) = pointChangesAt context graph at
+        changed :> IReadOnlyCollection<LocalId>
 
 
     let private invokedClosure (context: BorrowRecoveryFacts) (graph: BorrowStoreGraph) at =

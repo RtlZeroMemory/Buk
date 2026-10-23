@@ -677,10 +677,26 @@ module internal BorrowForwarding =
         let mutable changed = true
         let closureSources = closureSources context
 
+        // Roots changed with Change authority carry what their parts carry (WC-15 at the
+        // caller, BorrowIssue.changeAuthorityRoots), for the carriers forwarding adds too.
+        let changeAuthority =
+            changeAuthorityPoints context.Origins context.Recovery graph context.Entries
+
+        let forwardChangedRoots () =
+            widenChangedRoots
+                context.Recovery
+                state
+                (reachesLoad context propagation)
+                (fun point issue carriers whole -> recordCarrier context point None issue.Loan carriers whole)
+                changeAuthority
+
         while changed do
             changed <- false
 
             if forwardClosureSources context closureSources then
+                changed <- true
+
+            if forwardChangedRoots () then
                 changed <- true
 
             if forwardStores context propagation then
