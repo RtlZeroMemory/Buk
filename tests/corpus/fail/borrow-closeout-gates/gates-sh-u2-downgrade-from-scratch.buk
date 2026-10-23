@@ -1,0 +1,20 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM351 @ 13:9
+// BORROW-CLOSEOUT-002 T5.6 gate case, pinned from F:/Buk-worktrees/rev-gates-3/.buk/rev/probes/sh-u2-downgrade-from-scratch.buk (reviewer rev-gates-3 r1 P3-5).
+// shared-retain neighbour: Downgrade (a Weak handle) of a scratch Shared returned out of the region (SEM351).
+module Main;
+struct State { Value: i32; }
+func First(in storage: Allocator): Weak[State] fails AllocError
+{
+    scratch 256 as temp
+    {
+        use state = try Shared[State].Create(State { Value: 40 }, in: temp);
+        return state.Downgrade();
+    }
+}
+export func Main(in storage: Allocator): i32
+{
+    use w = First() catch { _ => trap, };
+    return 42;
+}

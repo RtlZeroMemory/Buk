@@ -346,9 +346,41 @@ module internal BorrowCalls =
                     Path = [] } ]
             ))
 
-    let private ownerBackingCall typeDefinitions ownerType arguments =
+    // C1 (soundness F1): an initialized collection's elements are the initializer's results,
+    // so the owner is also backed by what each result of the initializer callback (the
+    // argument that calls the plan's initializer, F-5) may live in: the callback's result
+    // reading (its contract, or the caller default for a result it does not describe, G10B).
+    // The StorageDestination alone backs only the buffer, never what was put in it. An
+    // initializer no argument calls names every argument (fail closed).
+    let private ownerBackingCall
+        typeDefinitions
+        ownerType
+        (initializer: MirInitializationPlan option)
+        (arguments: MirValue list)
+        =
         storageOwnerBacking typeDefinitions ownerType arguments
         |> Option.map (fun backing ->
+            let backing =
+                match backing, initializer with
+                | BackedBy(target, sources), Some plan ->
+                    let callback =
+                        arguments
+                        |> List.tryFindIndex (fun argument ->
+                            match argument.Kind with
+                            | MirCall(callee, _) -> callee = plan.Initializer
+                            | _ -> false)
+
+                    let initializerSources =
+                        match callback with
+                        | Some index -> [ index ]
+                        | None -> List.init arguments.Length id
+                        |> List.map (fun index ->
+                            { Root = ParameterRoot index
+                              Path = [] })
+
+                    BackedBy(target, sources @ initializerSources |> List.distinct)
+                | backing, _ -> backing
+
             let relations =
                 RelationDescriptor.create [ backing ]
                 |> Result.defaultWith (fun _ -> invalidOp "invalid initialized owner backing")
@@ -397,10 +429,10 @@ module internal BorrowCalls =
         | Some(MirBoxCreate(_, ownerType, arguments, _, _, None))
         | Some(MirSystemBoxAllocate(_, ownerType, arguments, _, _, None)) ->
             ownerCreation context.Calls.Definitions ownerType arguments,
-            ownerBackingCall context.Calls.Definitions ownerType arguments
-        | Some(MirBoxCreate(_, ownerType, arguments, _, _, Some _))
-        | Some(MirSystemBoxAllocate(_, ownerType, arguments, _, _, Some _)) ->
-            None, ownerBackingCall context.Calls.Definitions ownerType arguments
+            ownerBackingCall context.Calls.Definitions ownerType None arguments
+        | Some(MirBoxCreate(_, ownerType, arguments, _, _, (Some _ as plan)))
+        | Some(MirSystemBoxAllocate(_, ownerType, arguments, _, _, (Some _ as plan))) ->
+            None, ownerBackingCall context.Calls.Definitions ownerType plan arguments
         | Some terminator ->
             match BorrowForms.terminatorCall terminator with
             | ValueCall.DirectCall(target, arguments) -> callable context.Calls target arguments, None
@@ -430,6 +462,31 @@ module internal BorrowCalls =
 
     let internal terminatorCall (context: BorrowBoundaryFacts) terminator =
         terminatorCallReadings context terminator |> fst
+
+    // C1 (EB(C), change A): the StorageDestination argument of a compiler-owned collection
+    // creation (List, OwnedArray). That allocator backs the collection's buffer only: no
+    // collection operation exposes it or stores a value allocated from it into an element,
+    // so it is no source of what an element holds (its element backing).
+    let internal collectionStorageDestination (context: BorrowBoundaryFacts) terminator =
+        match terminator with
+        | Some(MirBoxCreate(_, ownerType, arguments, _, _, _))
+        | Some(MirSystemBoxAllocate(_, ownerType, arguments, _, _, _)) ->
+            match Map.tryFind ownerType context.Calls.Definitions |> Option.map _.Kind with
+            | Some(MirList _)
+            | Some(MirOwnedArray _) ->
+                storageOwnerParameterRoles context.Calls.Definitions ownerType
+                |> Option.filter (fun roles -> roles.Length = arguments.Length)
+                |> Option.bind (List.tryFindIndex ((=) StorageDestination))
+                |> Option.map (fun index -> List.item index arguments)
+            | _ -> None
+        | _ -> None
+
+    // The compiler-owned storage contract of an owner creation (constructor storage plus,
+    // for an initialized collection, its initializer: ownerBackingCall). An initialized
+    // creation has no call reading (its callback is invoked per element), so the backing
+    // recovery reads its result through this contract (C1 soundness F1).
+    let internal terminatorOwnerBacking (context: BorrowBoundaryFacts) terminator =
+        terminatorCallReadings context terminator |> snd
 
     let internal initializerStorageBacking (context: BorrowOriginFacts) (value: MirValue) =
         match BorrowForms.call value with
@@ -1243,13 +1300,22 @@ module internal BorrowCalls =
 
             signature, pairs, summary, arguments
 
-        match instruction with
-        | Some _ ->
+        // A callback that receives an operand's elements retains them as it retains its
+        // trailing Take parameter (MirOperation.callbackArguments, C1 F-1b).
+        let callbacks = roots |> List.collect MirOperation.elementCallbacks
+
+        let directCalls =
             [ for value in roots |> List.collect values do
                   match directCall boundary value with
                   | Some(signature, _, relations, summary, arguments) ->
-                      yield retained (unverifiedValue value) (signature, relations, summary, arguments)
+                      yield
+                          retained
+                              (unverifiedValue value)
+                              (signature, relations, summary, MirOperation.callbackArguments callbacks value arguments)
                   | None -> () ]
+
+        match instruction with
+        | Some _ -> directCalls
         | None ->
             let unverifiedCall =
                 match terminator with
@@ -1271,11 +1337,7 @@ module internal BorrowCalls =
              )
              |> Option.map (retained unverifiedCall)
              |> Option.toList)
-            @ [ for value in roots |> List.collect values do
-                    match directCall boundary value with
-                    | Some(signature, _, relations, summary, arguments) ->
-                        yield retained (unverifiedValue value) (signature, relations, summary, arguments)
-                    | None -> () ]
+            @ directCalls
 
     /// The place a retention's Change argument names: its own place (`ownPlace`: the
     /// argument place, which names a field through a fixed-array element, `change hs[0].S`,

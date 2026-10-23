@@ -1242,6 +1242,17 @@ type MirOperationClassification =
         PreservesPlace: bool
     }
 
+/// How a compiler-known operation moves a collection's elements (C1, F-3): the one statement
+/// of element flow, read by the backing recovery and by contract inference alike.
+type MirOperationElements =
+    /// The result holds the operand's storage and its elements (a consuming IntoIter).
+    | HoldsElements
+    /// The result, at this path, is one element moved out of the operand (an iterator step,
+    /// a SmallList Remove).
+    | MovesElementOut of MirOperationLoanPath
+    /// The operation moves the operand's elements into a callback's Take parameter (Drain).
+    | MovesElementsToCallback
+
 type MirOperationValueClassification =
     { Operand: MirValue
       Classification: MirOperationClassification }
@@ -1572,6 +1583,41 @@ module MirOperation =
         | MirInvokeFailure _
         | MirAwait _
         | MirScratchAllocator _ -> None
+
+    /// The element flow of a compiler-known operation and its operand (MirOperationElements):
+    /// every primitive that moves an element out of a collection, or takes a collection's
+    /// elements over, is listed here and nowhere else.
+    let elements (kind: MirValueKind) =
+        match kind with
+        | MirUnary((MirListIntoIter | MirSmallListIntoIter), operand)
+        | MirBinary(operand, MirFixedArrayIntoIter, _) -> Some(operand, HoldsElements)
+        | MirUnary(MirListNext, operand)
+        | MirBinary(operand, MirSmallListRemove, _) -> Some(operand, MovesElementOut payload)
+        | MirBinary(operand, MirSmallListDrain, _) -> Some(operand, MovesElementsToCallback)
+        | _ -> None
+
+    /// The callback calls under `value` that receive an operand's elements
+    /// (MovesElementsToCallback), each with that operand. The call passes only the
+    /// callback's captures; its trailing Take parameter receives one element of the operand
+    /// (C1 F-1b).
+    let rec elementCallbacks (value: MirValue) =
+        let nested = MirValue.children value |> List.collect elementCallbacks
+
+        match elements value.Kind, value.Kind with
+        | Some(operand, MovesElementsToCallback), MirBinary(_, _, ({ Kind = MirCall _ } as callback)) ->
+            (callback, operand) :: nested
+        | _ -> nested
+
+    /// A call's arguments as its callee's parameters receive them: a callback that receives
+    /// an operand's elements (elementCallbacks) takes, as its trailing argument, the operand,
+    /// which stands for every element it may receive (an upper bound of the element's backing).
+    let callbackArguments (callbacks: (MirValue * MirValue) list) (call: MirValue) (arguments: MirValue list) =
+        match
+            callbacks
+            |> List.tryFind (fun (callback, _) -> LanguagePrimitives.PhysicalEquality callback call)
+        with
+        | Some(_, operand) -> arguments @ [ operand ]
+        | None -> arguments
 
     let unaryClassification = classifyUnary
 

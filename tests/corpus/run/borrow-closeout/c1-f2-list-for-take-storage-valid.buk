@@ -1,0 +1,18 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// C1 soundness F2 storage twin of fail/borrow-closeout/c1-f2-list-for-take-temp: the element lives in storage.
+// (one more header line so both files share line numbers)
+module Main;
+export func Main(in storage: Allocator): i32
+{
+    var keep = List[Box[i32]].Create(1, in: storage) catch { _ => trap, };
+    scratch 256 as temp
+    {
+        var xs = List[Box[i32]].Create(1, in: storage) catch { _ => trap, };
+        xs.AddReserved(Box[i32].Create(1, in: storage) catch { _ => trap, });
+        for b in take xs { keep.AddReserved(take b); }
+    }
+    let s = keep.AsSpan();
+    return s[0].Get() + 41;
+}
