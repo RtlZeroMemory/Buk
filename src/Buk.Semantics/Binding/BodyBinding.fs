@@ -2473,6 +2473,14 @@ module internal BodyBinding =
                     tryDefinition typeId
                     |> Option.filter (fun definition ->
                         (definition.Kind.IsStructType || definition.Kind.IsTupleType)
+                        // A struct declared in this package only (rev-c6-2 F2): the representation
+                        // check knows only local headers, so an imported type never splits.
+                        && (definition.Kind.IsTupleType
+                            || (DeclarationIndex.localTypeHeader
+                                    declarationState.Names
+                                    declarationState.SourceApplications
+                                    typeId)
+                                .IsSome)
                         && (bodyPrivateRepresentation typeId (expressionRange place)).IsNone
                         && not hasCleanup
                         && not definition.MustDropRoot
