@@ -164,6 +164,10 @@ type internal BoundaryLoanProgram =
       // The SemanticGeneric templates: one may leave its result undescribed for its
       // applications to complete (P3c).
       Templates: Set<FunctionId>
+      // The applications of templates (P3c): each one's contract is its template's,
+      // completed at its substitution, so a body outside it is located at the template's
+      // return (BorrowExports.verifyResultContract).
+      Applications: Set<FunctionId>
       // The templates' type parameters, whose borrow shape substitution decides, and the
       // Copy bounds they state: argument authority reads both (BORROW-OWNERS-002).
       TypeParameters: Set<TypeId>
@@ -685,6 +689,7 @@ module internal BorrowModel =
           DeclaredLocals = declaredLocals
           PatternLocals = perFunction patternLocals
           Templates = templates
+          Applications = applications |> List.map _.FunctionId |> Set.ofList
           TypeParameters = typeParameters
           CopyBound = copyBound
           Copy = copy

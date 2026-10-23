@@ -98,6 +98,10 @@ module internal BorrowExports =
         { Catalog: RelationInferenceCatalog
           ContractState: ContractState option
           Template: bool
+          // A template's application (P3c): its contract is its template's completed at its
+          // substitution, so a return outside it is the source program's (SEM358 at the
+          // template's return), never an invariant failure.
+          Application: bool
           // A body reached only as a closure (MirFacts.closureCaptureParameters): every caller
           // reads its callable type's contract through the caller default (BP-R105), never as
           // exact, so the BP-R111 comparison of a stated allocation-backed result skips it.
@@ -666,8 +670,11 @@ module internal BorrowExports =
                 RecoveryProblem.set recoveryProblem
                 <| Some "MIR061 forwarded relation cannot weaken its source loan"
             | Some inferred when not (authenticated inferred) ->
+                // An application's contract is its template's completed at its substitution
+                // (P3c): a return outside it is located at the template's return, as a stated
+                // template's would be (fail closed; C11 E2).
                 match
-                    (if contractState = Some Explicit then
+                    (if contractState = Some Explicit || context.Application then
                          statedWitness ()
                      else
                          None)
@@ -1472,6 +1479,7 @@ module internal BorrowExports =
         (catalog: RelationInferenceCatalog)
         (contractState: ContractState option)
         (template: bool)
+        (application: bool)
         (closureOnly: bool)
         (origins: BorrowOriginFacts)
         (recovery: BorrowRecoveryFacts)
@@ -1486,6 +1494,7 @@ module internal BorrowExports =
             { Catalog = catalog
               ContractState = contractState
               Template = template
+              Application = application
               ClosureOnly = closureOnly
               Origins = origins
               Recovery = recovery
