@@ -428,9 +428,15 @@ module internal BorrowPlaces =
             | _ -> None
 
 
+    /// The paths to the parts of a value of `typeId` that can carry a view (`canCarryView`),
+    /// to the depth where a part holds no further such part (the empty path): its product
+    /// fields; with `elements` (the fixed arrays), also every element of a fixed array or span
+    /// (the all-elements range, as an initialized array result carries them) and a view's
+    /// referent parts (`slot.In.Left`).
     let rec internal storedViewPaths
         (canCarryView: TypeId -> bool)
         (typeDefinitions: Map<TypeId, MirTypeDefinition>)
+        (elements: Map<TypeId, MirFixedArray> option)
         visiting
         typeId
         =
@@ -439,17 +445,26 @@ module internal BorrowPlaces =
         elif Set.contains typeId visiting then
             [ [] ]
         else
-            let fields =
-                match Map.tryFind typeId typeDefinitions with
+            let walk =
+                storedViewPaths canCarryView typeDefinitions elements (Set.add typeId visiting)
+
+            let everyElement = RangeProjection(0UL, System.UInt64.MaxValue)
+
+            let nested =
+                match Map.tryFind typeId typeDefinitions, elements |> Option.bind (Map.tryFind typeId) with
                 | Some { Kind = (MirStruct | MirViewStruct | MirTuple _)
-                         Fields = fields } ->
+                         Fields = fields },
+                  _ ->
                     fields
                     |> List.collect (fun field ->
-                        storedViewPaths canCarryView typeDefinitions (Set.add typeId visiting) field.Type
-                        |> List.map (fun path -> FieldProjection field.FieldId :: path))
+                        walk field.Type |> List.map (fun path -> FieldProjection field.FieldId :: path))
+                | _, Some array -> walk array.ElementTypeId |> List.map (fun path -> everyElement :: path)
+                | Some { Kind = (MirView payload | MirMutView payload) }, None when elements.IsSome -> walk payload
+                | Some { Kind = (MirSpan element | MirMutableSpan element) }, None when elements.IsSome ->
+                    walk element |> List.map (fun path -> everyElement :: path)
                 | _ -> []
 
-            if fields.IsEmpty then [ [] ] else fields
+            if nested.IsEmpty then [ [] ] else nested
 
 
     let rec internal typeAtPlace

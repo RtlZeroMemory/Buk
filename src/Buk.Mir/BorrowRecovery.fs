@@ -3253,7 +3253,7 @@ module internal BorrowRecovery =
         let storesReaching = storesReaching context
         let typeAtPlace = typeAtPlace typeDefinitions context.Boundary.FixedArrays
 
-        let storedViewPaths = storedViewPaths (carriesBacking recovery) typeDefinitions
+        let storedViewPaths = storedViewPaths (carriesBacking recovery) typeDefinitions None
 
         let pending = recovery.Pending
         let found = recovery.Found

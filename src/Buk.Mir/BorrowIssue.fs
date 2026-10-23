@@ -643,7 +643,9 @@ module internal BorrowIssue =
     // Change argument or receiver, a mutator, a closure environment's Change capture passed to
     // a call, or a write token that views the root or a part of it) may return it holding any
     // value it held, in any of its parts (`Shift(change h)` may run `h.Left = h.Right`). A
-    // directly invoked closure literal is followed store by store instead. No published
+    // directly invoked closure literal whose body makes no opaque change, defers no change and
+    // passes no write token (BorrowRecovery.bodyChangesCaptures) is followed store by store
+    // instead. No published
     // contract states a finer per-field result for a Change input, so every loan a part of
     // the root carries before the call is carried by every part of it that can hold the loan
     // from the call on. changeAuthorityRoots names the roots a point changes so; a token's
@@ -687,9 +689,10 @@ module internal BorrowIssue =
 
     /// The one widening rule (changeAuthorityRoots): each loan, apart from carrier guards, that
     /// a part of a changed root carries where the change happens (`reaches`) is given every
-    /// part of the root that can hold it (loanParts: a part that can hold no loan, such as an
-    /// integer field, cannot receive it) as a carrier there (`record`). A raw pointer's
-    /// loan goes only to parts that can hold a view. Returns whether a carrier was added;
+    /// part of the root that can hold it (BorrowPlaces.storedViewPaths through elements and
+    /// referents: a part that can hold no loan, such as an integer field, cannot receive it)
+    /// as a carrier there (`record`). A raw pointer's loan goes only to parts that can hold a
+    /// view. Returns whether a carrier was added;
     /// collection and forwarding both apply it.
     let internal widenChangedRoots
         (origins: BorrowOriginFacts)
@@ -702,44 +705,9 @@ module internal BorrowIssue =
         let typeDefinitions = origins.Boundary.Calls.Definitions
         let mutable changed = false
 
-        let fixedArrays = origins.Boundary.FixedArrays
-
-        // The parts of a value that can hold a loan: its product fields, every element of a fixed
-        // array or span (the range of all elements, as an initialized array result carries them)
-        // and a view's referent parts, to the depth where the value holds no further such part.
-        let rec loanParts canCarry visiting typeId =
-            if not (canCarry typeId) then
-                []
-            elif Set.contains typeId visiting then
-                [ [] ]
-            else
-                let visiting = Set.add typeId visiting
-
-                let nested =
-                    match Map.tryFind typeId typeDefinitions, Map.tryFind typeId fixedArrays with
-                    | Some { Kind = (MirStruct | MirViewStruct | MirTuple _)
-                             Fields = fields },
-                      _ ->
-                        fields
-                        |> List.collect (fun field ->
-                            loanParts canCarry visiting field.Type
-                            |> List.map (fun path -> FieldProjection field.FieldId :: path))
-                    | _, Some array ->
-                        loanParts canCarry visiting array.ElementTypeId
-                        |> List.map (fun path -> RangeProjection(0UL, System.UInt64.MaxValue) :: path)
-                    // A view's places are its referent's (`slot.In.Left`); a span's are its elements'.
-                    | Some { Kind = (MirView payload | MirMutView payload) }, None ->
-                        loanParts canCarry visiting payload
-                    | Some { Kind = (MirSpan element | MirMutableSpan element) }, None ->
-                        loanParts canCarry visiting element
-                        |> List.map (fun path -> RangeProjection(0UL, System.UInt64.MaxValue) :: path)
-                    | _ -> []
-
-                if nested.IsEmpty then [ [] ] else nested
-
         let parts canCarry root =
             Map.tryFind root state.LocalTypes
-            |> Option.map (loanParts canCarry Set.empty)
+            |> Option.map (storedViewPaths canCarry typeDefinitions (Some origins.Boundary.FixedArrays) Set.empty)
             |> Option.defaultValue []
             |> List.map (fun path -> { Root = root; Projections = path })
 
