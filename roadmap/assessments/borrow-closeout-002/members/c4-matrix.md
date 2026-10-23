@@ -11,6 +11,11 @@ Rows are applied to the census by CO-INT.
 | `qualification-historical/roadmap/assessments/borrow-re-review-2026-09-probes/rr23-token-var-reassigned-old-reborrow.buk` | closed: the original oracle (accept 42) now holds | as above | `tests/corpus/run/closeout-c4/token-overwrite-shared-reborrow-valid.buk` (the same program) | original probe and its reconciled successor: SEM202 -> 42 (native and oracle) |
 | reconciled pin `roadmap/assessments/borrow-qualification-001/reconciled/rr23-token-var-reassigned-old-reborrow.buk` (`expect-verdict: reject SEM202`) | census-pinned file, not edited (CO-R6): CO-INT re-pins it to `accept 42` | none here | none | executes accept 42 on this branch |
 
+Stub `roadmap/slices/BORROW-TOKEN-OVERWRITE-001.md`: satisfied by this branch (CO-INT retires it at the freeze with the
+census closure). Evidence: rr23 neighbour and 11 valid twins SEM202 -> 42 native and oracle (`c4-probes/results/compare-base-fix2.txt`,
+`p2-base.txt`/`p2-fix.txt`, `accepted-oracle.txt`); every unsafe twin rejected; `closeout-c4` corpus 35/35 under shadow-assert;
+full corpus shadow run 6091/6093 (the 2 failures are not C4, see Evidence).
+
 Precision note (CO-R83, not a row): a shared reborrow of an exclusive token keeps the exclusive restriction
 of the referent while it lives (`v05`: reading `a` while `r` lives stays SEM202, exactly as without any
 overwrite); a shared downgrade would be a new loan issue at the overwrite, outside BA16b.
