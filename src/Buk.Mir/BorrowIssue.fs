@@ -893,10 +893,35 @@ module internal BorrowIssue =
                       yield token
                       yield! held[index] ]
 
+        // A closure body may store a view of a by-reference capture's own storage (a Look or
+        // Change capture of an owner: an array, a collection, an aggregate) through a captured
+        // token, and `keeps` names only the loans that capture carries, not its storage.
+        // Until the invocation retains that storage, such a closure is refused where it is
+        // invoked or handed to a call (soundness defect #11, CO-R70; fail closed).
+        let byReferenceOwner (value: MirValue) =
+            match value.Kind with
+            | MirPass(_, (Look | Change), _, _, _) ->
+                not (BorrowCalls.borrowLeaf definitions value.Type)
+                && not (holdsWriteToken origins value.Type)
+            | _ -> false
+
         [ for token in targets do
               match capacity token with
-              | Some capacity' when capacity' <> (false, false) ->
+              | Some((views, _) as capacity') when capacity' <> (false, false) ->
                   let sources = sourcesOf capacity' token
+
+                  if
+                      call.IsNone
+                      && views
+                      && inputs |> List.exists (fun input -> input <> token && byReferenceOwner input)
+                  then
+                      RecoveryProblem.setRule
+                          recovery.Problem
+                          (BorrowRecoveryFacts.violation
+                              recovery
+                              (BorrowedResultEscape BorrowEscapeWitness.unnamed)
+                              (BorrowRecoveryFacts.locationOf recovery point))
+                          "MIR061 a closure that writes through a captured token beside a by-reference owner capture is not admitted"
 
                   match argumentPlace token with
                   | Some targetPlace ->
