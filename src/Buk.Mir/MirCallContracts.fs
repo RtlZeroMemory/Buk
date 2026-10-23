@@ -377,35 +377,41 @@ module internal MirCallContracts =
             let carrierTerminators =
                 function'.Blocks
                 |> List.choose (fun block ->
-                    match block.Terminator with
-                    | Some(MirInvokePanic(target, values, _, _))
-                    | Some(MirInvokeNoPanic(target, values, _)) -> Some(block.Id, (target, values))
-                    | _ -> None)
+                    block.Terminator
+                    |> Option.bind MirTerminator.directInvoke
+                    |> Option.map (fun invoke -> block.Id, invoke))
                 |> Map.ofList
-
 
             // A hands-back carrier (BORROW-CLOSEOUT-002 C6 B1, FunctionSummaries.handsBackCarrier):
             // the owner taken by an infallible callee that may hand it back, directly or through
             // another such call's result passed by `take`, beside no argument the callee may keep
             // it in. The site the call's value reaches is the owner's disposition site.
-            let rec handsBackCarrier (value: MirValue) =
-                match value.Kind with
-                | MirPass(_, Take, _, _, nested)
-                | MirTransfer(_, _, nested) -> handsBackCarrier nested
-                | MirCall(target, values) ->
-                    takeHandsBack target
-                    && (directTakeDisposition target).IsSome
-                    && not (retainedLocally values)
-                    && List.exists carriesOwner values
-                | MirProduct(_, fields) -> fields |> List.exists (snd >> carriesOwner)
-                | MirInvokeSuccess predecessor ->
-                    match Map.tryFind predecessor carrierTerminators with
-                    | Some(target, values) ->
-                        handsBackCarrier
-                            { value with
-                                Kind = MirCall(target, values) }
-                    | None -> false
-                | _ -> false
+            // A carrier call: an infallible callee with a direct disposition that may hand the owner
+            // back, beside no argument it may keep it in.
+            let rec carrierCall target values =
+                takeHandsBack target
+                && (directTakeDisposition target).IsSome
+                && not (retainedLocally values)
+                && List.exists carriesOwner values
+
+            and handsBackCarrier (value: MirValue) =
+                match BorrowForms.passing value with
+                | ValuePassing.PassedArgument(_, mode, _, _, nested) -> mode = Take && handsBackCarrier nested
+                | ValuePassing.NoPassingForm ->
+                    match BorrowForms.parts value with
+                    | ValueParts.Wrapped nested -> handsBackCarrier nested
+                    | ValueParts.Product fields -> fields |> List.exists (snd >> carriesOwner)
+                    | ValueParts.Captures _
+                    | ValueParts.NoParts ->
+                        match BorrowForms.call value with
+                        | ValueCall.DirectCall(target, values) -> carrierCall target values
+                        | ValueCall.InvokedCall predecessor ->
+                            Map.tryFind predecessor carrierTerminators
+                            |> Option.exists (fun (target, values) -> carrierCall target values)
+                        | ValueCall.InterfaceCall _
+                        | ValueCall.CallableCall _
+                        | ValueCall.ScopeCall _
+                        | ValueCall.NotACall -> false
 
             and carriesOwner (value: MirValue) =
                 movesOwner value || handsBackCarrier value
@@ -413,18 +419,25 @@ module internal MirCallContracts =
             // A move of the owner or of a carrier local: a retiring `take` or a transfer.
             and movesOwner (value: MirValue) =
                 (dispositionTakenLocal value |> Option.exists (snd >> ownerLocal))
-                || (match value.Kind with
-                    | MirTransfer(true, _, { Kind = MirLoadLocal local }) -> ownerLocal local
-                    | _ -> false)
+                || (BorrowForms.movedLocal value |> Option.exists ownerLocal)
 
             // The values a carrier chain evaluates beside the owner (FunctionSummaries.carrierRest).
             let rec carrierRest (value: MirValue) =
-                match value.Kind with
-                | MirPass(_, Take, _, _, nested)
-                | MirTransfer(_, _, nested) -> carrierRest nested
-                | MirCall(_, values) -> carrierOperands values
-                | MirProduct(_, fields) -> carrierOperands (List.map snd fields)
-                | _ -> []
+                match BorrowForms.passing value with
+                | ValuePassing.PassedArgument(_, _, _, _, nested) -> carrierRest nested
+                | ValuePassing.NoPassingForm ->
+                    match BorrowForms.parts value with
+                    | ValueParts.Wrapped nested -> carrierRest nested
+                    | ValueParts.Product fields -> carrierOperands (List.map snd fields)
+                    | ValueParts.Captures _
+                    | ValueParts.NoParts ->
+                        match BorrowForms.call value with
+                        | ValueCall.DirectCall(_, values) -> carrierOperands values
+                        | ValueCall.InvokedCall _
+                        | ValueCall.InterfaceCall _
+                        | ValueCall.CallableCall _
+                        | ValueCall.ScopeCall _
+                        | ValueCall.NotACall -> []
 
             and carrierOperands (values: MirValue list) =
                 values
@@ -446,10 +459,17 @@ module internal MirCallContracts =
             let ownerPositions (values: MirValue list) =
                 values
                 |> List.choose (fun value ->
-                    match dispositionTakenLocal value, value.Kind with
-                    | Some(index, local), _ when ownerLocal local -> Some index
-                    | _, MirPass(index, Take, _, _, _) when handsBackCarrier value -> Some index
-                    | _ -> None)
+                    match dispositionTakenLocal value with
+                    | Some(index, local) when ownerLocal local -> Some index
+                    | Some _
+                    | None ->
+                        match BorrowForms.passing value with
+                        | ValuePassing.PassedArgument(index, mode, _, _, _) when
+                            mode = Take && handsBackCarrier value
+                            ->
+                            Some index
+                        | ValuePassing.PassedArgument _
+                        | ValuePassing.NoPassingForm -> None)
 
             // A carrier temporary: a local initialized from a carrier call's value (nested, or the
             // success value of its invoke terminator), so a later `take` of it or its transfer into
@@ -457,10 +477,7 @@ module internal MirCallContracts =
             let carrierInitializers =
                 function'.Blocks
                 |> List.collect (fun block ->
-                    block.Instructions
-                    |> List.choose (function
-                        | MirInitializeLocal(local, value) -> Some(local, value)
-                        | _ -> None))
+                    block.Instructions |> List.choose MirInstruction.wholeDefinition)
 
             let mutable growing = true
 
@@ -732,7 +749,20 @@ module internal MirCallContracts =
                 let ownReclaim =
                     function
                     | MirStorageReclaim reclaim -> reclaim.Root = local
-                    | _ -> false
+                    | MirDeclareLocal _
+                    | MirInitializeLocal _
+                    | MirStoreLocal _
+                    | MirSnapshotLocal _
+                    | MirStoreField _
+                    | MirEvaluate _
+                    | MirRegisterCleanup _
+                    | MirRunCleanups _
+                    | MirRetireLocal _
+                    | MirStorageDead _
+                    | MirReserveArgument _
+                    | MirReleaseArgument _
+                    | MirCancellationSnapshot _
+                    | MirSuspendPoint _ -> false
 
                 instructions
                 |> List.skip (index + 1)
@@ -768,9 +798,12 @@ module internal MirCallContracts =
                 // `use h = Holder { F: take owner, ... }` (BORROW-CLOSEOUT-002 C6 B1, UseCleanup): the
                 // registered aggregate holds the owner as a direct field, as FunctionSummaries.ownerUse
                 // reads it.
-                match value.Kind with
-                | MirProduct(_, fields) when fields |> List.exists (snd >> movesOwner) -> registered
-                | _ ->
+                match BorrowForms.parts value with
+                | ValueParts.Product fields when fields |> List.exists (snd >> movesOwner) -> registered
+                | ValueParts.Product _
+                | ValueParts.Wrapped _
+                | ValueParts.Captures _
+                | ValueParts.NoParts ->
 
                     match BorrowForms.call value with
                     | ValueCall.DirectCall(target, values) when handsBackOwner target values -> registered

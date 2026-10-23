@@ -1425,6 +1425,11 @@ module internal FunctionSummaries =
         | Projected of BoundExpression
         // Operands whose values become part of this value.
         | Carried of BoundExpression list
+        // A `take`/transfer of a value that is no local (a call result, an aggregate); `Some index`
+        // for a `take` argument at that position (BORROW-CLOSEOUT-002 C6 B1 carriers).
+        | Handed of int option * BoundExpression
+        // An aggregate literal's field values (a carrier when one holds the owner, C6 B1).
+        | Aggregate of BoundExpression list
         // Operands consumed as temporaries of this expression.
         | Operands of BoundExpression list
         | Matched of subject: BoundExpression * conditions: BoundExpression list * values: BoundExpression list
@@ -1473,7 +1478,7 @@ module internal FunctionSummaries =
         | BoundAttempt(nested, _, _, _, _)
         | BoundAwait(_, nested) -> Carried [ nested ]
         | BoundClosedThunk(thunk, captures, _, _) -> Closure(thunk, List.map snd captures)
-        | BoundProduct(_, fields) -> Carried(List.map snd fields)
+        | BoundProduct(_, fields) -> Aggregate(List.map snd fields)
         | BoundSumCase(_, _, values)
         | BoundFixedArray values -> Carried values
         | BoundCatch(nested, _, handler, _) -> Carried [ nested; handler ]
@@ -1532,9 +1537,9 @@ module internal FunctionSummaries =
         | Projected owner when retires ->
             match projectedRoot owner with
             | Some local -> MovedLocal(local, index)
-            | None -> Carried [ nested ]
+            | None -> Handed(index, nested)
         | Closure(thunk, captures) when index.IsSome -> TakenThunk(index.Value, thunk, captures)
-        | _ -> Carried [ nested ]
+        | _ -> Handed(index, nested)
 
 
     // The recognised-site facts the owner-flow walk reads from its caller: a callee's direct
@@ -1609,17 +1614,53 @@ module internal FunctionSummaries =
     // an await), after its operands.
     let private failsHere (value: BoundExpression) =
         match value.Kind with
-        | BoundCall(_, _, Some failure, _)
-        | BoundCallableCall(_, _, Some failure, _)
-        | BoundInterfaceCall(_, _, _, _, Some failure, _, _) -> propagates failure
+        | BoundCall(_, _, failure, _)
+        | BoundCallableCall(_, _, failure, _)
+        | BoundInterfaceCall(_, _, _, _, failure, _, _) -> failure |> Option.exists propagates
         | BoundBoxCreate(_, failure, _)
         | BoundListReserve(_, _, failure)
         | BoundListAdd(_, _, _, _, _, _, failure)
         | BoundSmallListSet(_, _, _, _, _, _, failure)
+        | BoundMutableSpanGetDisjointMutChecked(_, _, _, _, _, failure)
         | BoundFail(_, _, _, failure)
         | BoundTryResult(_, _, _, _, _, _, _, failure) -> propagates failure
         | BoundAwait _ -> true
-        | _ -> false
+        | BoundConstantParameter _
+        | BoundAssociatedConstant _
+        | BoundInt32Constant _
+        | BoundFloatConstant _
+        | BoundInt64Constant _
+        | BoundUnsignedConstant _
+        | BoundStringConstant _
+        | BoundBooleanConstant _
+        | BoundUnitConstant
+        | BoundLocal _
+        | BoundFunctionAddress _
+        | BoundInterfaceMethodAddress _
+        | BoundTransfer _
+        | BoundPass _
+        | BoundClosedThunk _
+        | BoundOpaquePack _
+        | BoundErasedPack _
+        | BoundUnary _
+        | BoundBinary _
+        | BoundAtomicOperation _
+        | BoundStructuredCallbackScope _
+        | BoundProduct _
+        | BoundFixedArray _
+        | BoundFixedArrayRepeat _
+        | BoundIntegerNamed _
+        | BoundFloatOperation _
+        | BoundField _
+        | BoundSumCase _
+        | BoundMatch _
+        | BoundBlockValue _
+        | BoundIs _
+        | BoundCatch _
+        | BoundAttempt _
+        | BoundScratchAllocator _
+        | BoundPanic
+        | BoundTrap -> false
 
     // Whether a value may leave by a failure anywhere inside it; a block or a match counts as one.
     let rec private hasFailurePoint (value: BoundExpression) =
@@ -1634,7 +1675,9 @@ module internal FunctionSummaries =
            | Unwrapped nested
            | Failed(nested, _)
            | TriedResult(nested, _) -> hasFailurePoint nested
+           | Handed(_, nested) -> hasFailurePoint nested
            | Carried values
+           | Aggregate values
            | Operands values
            | Closure(_, values)
            | TakenThunk(_, _, values)
@@ -1730,18 +1773,17 @@ module internal FunctionSummaries =
         moved walk value || handsBackCarrier walk value
 
     and private handsBackCarrier (walk: OwnerWalk) (value: BoundExpression) =
-        match value.Kind with
-        | BoundPass(_, Take, _, _, nested)
-        | BoundTransfer(_, _, nested) -> handsBackCarrier walk nested
-        | BoundCall(target, _, _, values) ->
+        match ownerStep value with
+        | Handed(_, nested) -> handsBackCarrier walk nested
+        | Called(target, values) ->
             walk.Sites.HandsBack target
             && (walk.Sites.Direct target).IsSome
             && not (retainsLocally walk values)
             && List.exists (carriesOwner walk) values
             && not (List.exists hasFailurePoint values)
-        | BoundProduct(_, fields) ->
-            fields |> List.exists (snd >> carriesOwner walk)
-            && not (fields |> List.exists (snd >> hasFailurePoint))
+        | Aggregate fields ->
+            fields |> List.exists (carriesOwner walk)
+            && not (fields |> List.exists hasFailurePoint)
         | _ -> false
 
     // The values a carrier chain evaluates beside the owner: the operands of each call or aggregate
@@ -1759,11 +1801,10 @@ module internal FunctionSummaries =
                 else
                     [ argument ])
 
-        match value.Kind with
-        | BoundPass(_, Take, _, _, nested)
-        | BoundTransfer(_, _, nested) -> carrierRest walk nested
-        | BoundCall(_, _, _, values) -> operands values
-        | BoundProduct(_, fields) -> operands (List.map snd fields)
+        match ownerStep value with
+        | Handed(_, nested) -> carrierRest walk nested
+        | Called(_, values)
+        | Aggregate values -> operands values
         | _ -> []
 
     // A value's operands, then the value itself: a failure edge it may leave by sees the carriers
@@ -1792,7 +1833,9 @@ module internal FunctionSummaries =
         | Projected nested ->
             if not (moved walk nested) then
                 kept nested
+        | Handed(_, nested) -> expression site nested
         | Carried values
+        | Aggregate values
         | Closure(_, values)
         | TakenThunk(_, _, values) -> values |> List.iter (expression site)
         | Unwrapped nested -> expression site nested
@@ -1886,12 +1929,13 @@ module internal FunctionSummaries =
 
                         retire walk capture
                     | _ -> ownerExpression walk StoredSite capture
-            | _ when handsBackCarrier walk argument ->
+            | Handed(Some position, _) when handsBackCarrier walk argument ->
                 carrierRest walk argument |> List.iter (ownerExpression walk StoredSite)
 
-                match argument.Kind with
-                | BoundPass(position, Take, _, _, _) when not retainedLocally -> consumedBy walk target position site
-                | _ -> place walk StoredSite
+                if retainedLocally then
+                    place walk StoredSite
+                else
+                    consumedBy walk target position site
             | _ -> ownerExpression walk StoredSite argument
 
     // An insertion: a propagated failure returns the inserted value, owner included, in its payload;
@@ -2005,19 +2049,12 @@ module internal FunctionSummaries =
         // `use h = Holder { F: take owner, ... }`: the registered aggregate holds the owner as a
         // direct field, so its cleanup discharges it on every later edge (BORROW-CLOSEOUT-002 C6 B1,
         // UseCleanup), as `use` of the bare owner does.
-        | _ when
-            (match target with
-             | StaticCleanupTarget _ -> true
-             | CallableEnvironmentCleanupTarget _ -> false)
-            && (match value.Kind with
-                | BoundProduct(_, fields) -> fields |> List.exists (snd >> moved walk)
-                | _ -> false)
-            ->
-            match target, value.Kind with
-            | StaticCleanupTarget cleanup, BoundProduct _ ->
+        | Aggregate fields when List.exists (moved walk) fields ->
+            match target with
+            | StaticCleanupTarget cleanup ->
                 dispose walk (Discharged cleanup)
                 carrierRest walk value |> List.iter (ownerExpression walk StoredSite)
-            | _ -> ()
+            | CallableEnvironmentCleanupTarget _ -> ownerExpression walk StoredSite value
         // `use x = Keep(take owner)` or `use x = T.Create(take owner)` (BB1 priority shape, BP-R87):
         // an infallible callee that may hand the owner back either consumed it or returns it inside
         // the value `use` registers, whose cleanup then discharges it on every later edge. Beside a
