@@ -1,0 +1,128 @@
+// BORROW-CLOSEOUT-002 C2 (CO-R72, CO-R78; row soundness/described-exit-beside-callable-result-unbacked): valid twin (the captured Shared lives in `storage`).
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+module Main;
+import Std.Kernel.{Discharge};
+
+// Std-rewrite shape (List/Map): a generic container whose methods return element views while their own
+// facts name a field of the receiver.
+export struct Hit[V]
+    requires V: MustDrop
+{ Item: View[V]; Label: View[List[u8]]; }
+export struct Entry[V]
+    requires V: MustDrop
+{ Value: V; Label: View[List[u8]]; }
+
+@must_drop export struct Bag[V]
+    requires V: MustDrop
+{
+    Items: List[V];
+    Label: List[u8];
+
+    @cleanup export func Close(take self) { return; }
+
+    export func Create(take items: List[V], take label: List[u8]): Bag[V]
+    {
+        return Bag[V] { Items: take items, Label: take label };
+    }
+
+    // Element view: backed by the field Items.
+    export func First(self): Option[View[V]]
+    {
+        for item in self.Items { return Option[View[V]].Some(item); }
+        return Option[View[V]].None;
+    }
+
+    // Two fields: an element view of Items and a view of Label.
+    export func Find(self): Option[Hit[V]]
+    {
+        for item in self.Items { return Option[Hit[V]].Some(Hit[V] { Item: item, Label: self.Label }); }
+        return Option[Hit[V]].None;
+    }
+
+    // Insert-or-get: the element comes from a callable (an origin template inference cannot name);
+    // the returned view is of the field Items.
+    export func GetOrAdd(change self, make: (scoped func(): V)): View[V] fails AllocError
+    {
+        try self.Items.Reserve(1);
+        self.Items.AddReserved(make());
+        let last = self.Items.Count() - 1;
+        return match self.Items.AsSpan().GetChecked(last) { .None => panic, .Some(v) => v, };
+    }
+
+    // An open value of unnamed origin beside a view of a field: the DeferredOpen shape.
+    export func Pull(self, make: (scoped func(): V)): Entry[V]
+    {
+        return Entry[V] { Value: make(), Label: self.Label };
+    }
+}
+
+// Generic callers (templates over the container's methods).
+export func PeekFirst[V](bag: Bag[V]): Option[View[V]] 
+    requires V: MustDrop
+{ return bag.First(); }
+export func PeekHit[V](bag: Bag[V]): Option[Hit[V]] 
+    requires V: MustDrop
+{ return bag.Find(); }
+export func PullVia[V](bag: Bag[V], make: (scoped func(): V)): Entry[V] 
+    requires V: MustDrop
+{ return bag.Pull(make); }
+
+export struct Plain[V]
+    requires V: MustDrop
+{ Value: V; Tag: i32; }
+export func PlainVia[V](make: (scoped func(): V)): Plain[V]
+    requires V: MustDrop
+{ return Plain[V] { Value: make(), Tag: 1 }; }
+export func EntryOf[V](make: (scoped func(): V), label: View[List[u8]]): Entry[V]
+    requires V: MustDrop
+{ return Entry[V] { Value: make(), Label: label }; }
+
+struct State { Value: i32; }
+
+@must_drop struct Resource
+{
+    State: Shared[State];
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap]
+    {
+        self.State.Release();
+        return;
+    }
+}
+
+enum ResourcePolicy { Active }
+conform ResourcePolicy to Discharge[Resource]
+{
+    func Discharge(take value: Resource) [noalloc, no_panic, no_trap]
+    {
+        value.Close();
+        return;
+    }
+}
+
+func Make(using policy: ResourcePolicy, in storage: Allocator): Resource fails AllocError
+{
+    use items = try List[Resource].Create(0, discharge: policy);
+    var label = try List[u8].Create(1);
+    use bag = Bag[Resource].Create(take items, take label);
+    var label2 = try List[u8].Create(1);
+    scratch 256 as temp
+    {
+        use state = try Shared[State].Create(State { Value: 40 }, in: storage);
+        let mk: scoped func(): Resource = [state] || Resource { State: state.Retain() };
+        return match bag.Pull(mk) { Entry { Value: v, Label: _ } => v, };
+    }
+}
+
+func Run(using policy: ResourcePolicy, in storage: Allocator): i32 fails AllocError
+{
+    use r = try Make(policy: policy);
+    return r.State.Get().Value + 2;
+}
+
+export func Main(in storage: Allocator): i32
+{
+    let policy = ResourcePolicy.Active;
+    return await Run(policy: policy) catch { _ => 0, };
+}
