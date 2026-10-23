@@ -1481,11 +1481,58 @@ module internal MirRelationInference =
                         else
                             None))
 
+        // BORROW-CLOSEOUT-002 C2 (CO-R33, N-2): a call whose contract names no result source
+        // for an allocation-backed result that holds no view (a template application whose
+        // result depends on its type arguments, a body that states none) leaves that result to
+        // the caller default (G10B), as the in-body recovery reads it
+        // (BorrowRecovery.undescribedBacking): backed by every argument that can carry a
+        // relation or allocation backing, or is an allocator. Read as independent, an exit
+        // beside a described one (`Mix` returning a storage box or `Head[Box[i32]](change it)`)
+        // published only the described exit's backing, which its callers read as exact.
+        let undescribedCallDefault (value: MirValue) =
+            resolveCall value
+            |> Option.bind
+                (fun ((signature: BoundarySignature), resultType, relations, (arguments: MirValue list), isForeign) ->
+                    // The call value's own type: a template application's signature names its
+                    // template's result type (`T` of `Head[T]`).
+                    let undescribed =
+                        not isForeign
+                        && undescribedIndependent value.Type
+                        && catalog.AllocationBackedTypes.Contains value.Type
+                        // An open-typed value is BP-R236 part 2's (noteUnnamedOpenOrigin).
+                        && not (holdsOpen value.Type)
+                        && InferredBorrowOrigin.resultOrigins signature relations
+                           |> List.forall (fun (_, origin) -> Option.isNone origin)
+
+                    let sources =
+                        arguments
+                        |> List.indexed
+                        // A callable-only argument's environment is no source of what the
+                        // call returns in inference (only a closure literal carries its
+                        // captures, BA11), so the default names it no more than a described
+                        // call does.
+                        |> List.filter (fun (_, argument) ->
+                            not (callableOnly argument.Type)
+                            && (mayCarryRelation Set.empty argument.Type
+                                || catalog.AllocationBackedTypes.Contains argument.Type
+                                || argument.Type = builtins.Allocator))
+                        |> List.map (fun (index, _) ->
+                            { Root = BoundarySignature.indexRoot signature.HasReceiver index
+                              Path = [] })
+
+                    if undescribed && not sources.IsEmpty then
+                        RelationDescriptor.create [ BackedBy({ Root = ResultRoot; Path = [] }, sources) ]
+                        |> Result.toOption
+                        |> Option.map (fun relations -> signature, resultType, relations, arguments, isForeign)
+                    else
+                        None)
+
         let relationCall value =
             let calls =
                 [ resolveCall value
                   resolveOwnerBacking value
                   initializerCallbackDefault value
+                  undescribedCallDefault value
                   failurePayloadCall value ]
                 |> List.choose id
 

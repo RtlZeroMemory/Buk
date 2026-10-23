@@ -477,25 +477,14 @@ module internal BorrowExports =
     // that can carry backing. That covers a returned backing only when its source is a
     // parameter whose value holds no view: a token's referent (a MutView passed to a
     // generic Replace, BP-R158) is not followed, so such a backing is still compared.
-    let private callerDefaultBacks
-        (recovery: BorrowRecoveryFacts)
-        canCarryBorrow
-        (function': MirFunction)
+    let private callerDefaultBacks (recovery: BorrowRecoveryFacts) (function': MirFunction)
         (source: BoundaryPlace)
         =
         not (statesResultFact function'.Relations)
         && BoundarySignature.item function'.HasReceiver source function'.Parameters
-           |> Option.exists (fun parameter ->
-               parameter.Type = recovery.Builtins.Allocator
-               || recovery.AllocationBackedTypes.Contains parameter.Type
-                  && not (canCarryBorrow Set.empty parameter.Type))
+           |> Option.exists (fun parameter -> callerDefaultFollows recovery parameter.Type)
 
-    let private callerDefaultCovers
-        (recovery: BorrowRecoveryFacts)
-        canCarryBorrow
-        (function': MirFunction)
-        (inferred: Lazy<_>)
-        =
+    let private callerDefaultCovers (recovery: BorrowRecoveryFacts) (function': MirFunction) (inferred: Lazy<_>) =
         not (statesResultFact function'.Relations)
         && (match
                 inferred.Value
@@ -507,7 +496,7 @@ module internal BorrowExports =
                 |> List.forall (function
                     | Owned _ -> true
                     | BackedBy({ Root = ResultRoot }, sources) ->
-                        sources |> List.forall (callerDefaultBacks recovery canCarryBorrow function')
+                        sources |> List.forall (callerDefaultBacks recovery function')
                     | _ -> false)
             | None -> false)
 
@@ -611,7 +600,7 @@ module internal BorrowExports =
              || ((contractState = Some Explicit || contractState = None)
                  && not context.ClosureOnly
                  && recovery.AllocationBackedTypes.Contains function'.ResultType
-                 && not (callerDefaultCovers recovery canCarryBorrow function' inferred)))
+                 && not (callerDefaultCovers recovery function' inferred)))
             && not returned.IsEmpty
         then
             // Retention is checked store by store (rejectUnretainedStore in forwardLoans);
@@ -675,7 +664,7 @@ module internal BorrowExports =
             | Some _ when
                 contractState <> Some Explicit
                 && not context.Template
-                && callerDefaultCovers recovery canCarryBorrow function' inferred
+                && callerDefaultCovers recovery function' inferred
                 ->
                 ()
             // A stated contract's weakened source is the source program's violation (SEM358,
@@ -937,7 +926,7 @@ module internal BorrowExports =
                        { Root = BoundarySignature.indexRoot function'.HasReceiver index
                          Path = [] }
 
-                   callerDefaultBacks context.Recovery (canCarryBorrow context.Recovery) function' boundary
+                   callerDefaultBacks context.Recovery function' boundary
                    && sourceCovered boundary))
 
     // A Take parameter's storage dies with the callee: a result backed by it

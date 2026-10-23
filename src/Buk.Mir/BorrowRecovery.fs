@@ -1982,6 +1982,17 @@ module internal BorrowRecovery =
             // FR1: a failure fact describes the failure payload, never the result.
             | FailureRelation _ -> false)
 
+    /// The arguments the caller default (G10B) follows for a call's undescribed
+    /// allocation-backed result: every one that can carry a loan (a view or what can hold one,
+    /// an allocation-backed owner), a callable (its closure's captures can carry allocation
+    /// backing), and the allocator the call allocates in (BP-R236b). The one reading of
+    /// undescribedBacking and of the export check's BorrowExports.callerDefaultBacks
+    /// (BORROW-CLOSEOUT-002 C2).
+    let internal callerDefaultFollows (context: BorrowRecoveryFacts) typeId =
+        canCarryLoan context Set.empty typeId
+        || context.CallableTypes.Contains typeId
+        || typeId = context.Builtins.Allocator
+
     let private undescribedBacking (recovery: BorrowValueRecovery) (value: MirValue) =
         let facts = recovery.Facts
 
@@ -2008,11 +2019,7 @@ module internal BorrowRecovery =
                     || readsContract (fun block -> Map.tryFind block recovery.Graph.BlocksById) value)
                 ->
                 arguments @ callee
-                |> List.filter (fun argument ->
-                    carriesBacking recovery argument.Type
-                    // The allocator the call allocates in (`in storage`): an undescribed
-                    // result may live there (BP-R236b, BorrowExports.callerDefaultBacks).
-                    || argument.Type = facts.Builtins.Allocator)
+                |> List.filter (fun argument -> callerDefaultFollows facts argument.Type)
                 |> List.map (fun argument -> [], argument, [])
             | Some _
             | None -> []
