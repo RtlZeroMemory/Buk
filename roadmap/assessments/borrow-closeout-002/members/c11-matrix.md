@@ -203,7 +203,48 @@ Member C11 (CLOSEOUT-NEXT3): four pre-existing, fail-closed internal errors. Wri
   borrow-aliases | t212b | borrow-core-exits), one run per mode, 153 tests each: every corpus case
   passed under shadow-assert, paranoid and Production (no verdict moved); the only failures were the
   FactProducerGate catch-all/size rows (fixed by keeping addReclaims' record form and selecting
-  through MirInstruction/MirTerminator helpers) and the perf-parity golden above. Post-fix rerun: FOCUSED_RERUN
+  through MirInstruction/MirTerminator helpers) and the perf-parity golden above. Post-fix rerun (C11-4, build of the BKI201 head, `BUK_VERIFY=shadow-assert`,
+  same filter): 153 results, 152 passed, 1 failed, counted from
+  `.buk/test-results/5f9c60eaffc2412cb8adb33276a0565d/k3nig_NULLPTRXDE_2026-10-23_19_45_15_net10.0.trx`;
+  the FactProducerGate rows (28) and every `closeout-c11` result (53) pass; the one failure is the
+  expected DeferPlanParity golden `run/borrow-aliases/match-alias-defer.buk` (CO-R43, CO-INT
+  re-captures).
+- Projection selection (`FullyQualifiedName~ProjectionHostile|~ProjectionFormat|~ProjectionGeneric`,
+  after the BKI201 fix): 159/159 passed, counted from
+  `.buk/test-results/ebd29fa205ac4244b6b594023bb74b52/k3nig_NULLPTRXDE_2026-10-23_19_42_53_net10.0.trx`.
+
+## BKI201: a capsule's private opaque owner (review rev-c11-1 "Elsewhere", CO-R38 triage)
+
+- Cause (owned by the projection contract check, so fixed here): `ProjectionIndexVerify.validOpaqueAccess`
+  looked each OpaqueAccess owner up in the PUBLIC index. An exported generic that constructs or opens an
+  opaque type its package keeps private (`opaque G[T]: MutView[T]`, or a non-generic private opaque)
+  names an owner that is absent there, so the library failed with `BKI201 invalid callable contract`
+  in both library modes, on base and candidate alike.
+- Fix (invariant: every OpaqueAccess row is authenticated by the one check that can see its owner): for
+  a declaration with a generic capsule, an owner this package owns and the public index lacks is left to
+  the capsule check. That check binds the declaration row to the capsule definition
+  (`ProjectionConformanceVerify`, `contract.OpaqueAccess = definition.OpaqueAccess`) and the capsule row
+  to the facts it derives from the body against the capsule's private declarations
+  (`ProjectionGenericVerify.invalidDefinitionOpaqueAccess`, `rowMismatch`). The precedent is
+  the callable-type check's `|| declaration.GenericCapsule.IsSome`. A foreign owner, and every owner of
+  a non-capsule declaration, are checked as before.
+- Hostile test `ProjectionHostileTests.generic capsule admits a private opaque owner and rejects forged
+  private owner rows`: the honest capsule loads (before the fix: `VerificationFailed "BKI201 invalid
+  callable contract: Read"`, verified by disabling the rule and rebuilding); five forged private-owner
+  rows (unknown field, an unread field, construction of a missing type, forged change and take
+  operations), each on the declaration alone and on declaration and capsule together, are rejected.
+- Source-free pins (`tools/borrow-matrix.ps1 run`, source-path and published-artifact): committed
+  `tests/borrow-matrix/closeout-c11/sf-private-opaque-replace-scratch` (reviewer's bm2 scratch pair;
+  before: BKI201 in both modes) is ok, SEM329 at the scratch end, in both modes; `sf-first-g-valid`
+  stays ok.
+- Census row `false-rejection/source-free-generic-opaque-replace-SEM358` (owner BORROW-CLOSEOUT-002 C11
+  (open)): the reviewer's storage pair (`.buk/c11-3/bm2/sf-generic-opaque-replace-storage`, expected
+  42) is a located SEM358 at the consumer's `Put` call ("this return in 'Lib.Put' borrows from a source
+  outside the function's stated result relation") in both library modes; the same body in one package
+  runs 42 (review), and with `G` exported the verdict is the same SEM358 (C11-3), so it is independent of
+  the BKI201 fix. REPAIR (likely): the source-free instantiation of `Put` reads `Replace`'s owned result
+  through the opaque holder as a borrow of `v`, where the source path does not; fail-closed, no wrong
+  code. Not fixed here (precision; no runtime claim made, so no oracle build applies).
 
 ## Carried
 
