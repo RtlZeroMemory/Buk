@@ -296,6 +296,122 @@ MERGES = {
                     'registration (a per-instance cleanup slot checked by HIR/MIR cleanup verification and projected in '
                     'capsules). Admitted meanwhile: visible transfers (return take a, a store, a Take call). Std-rewrite '
                     'impact: STD-REWRITE-OWNERS-001 designs generic resource scoping on transfer, not generic `use`.')}}},
+    'c11-fix': {
+        'update': {
+            'wrong-code/concrete-list-intoiter-next-return-reclaim': {
+                'refs': [C11 % ('run', name) for name in (
+                    'list-intoiter-next-return-change-helper', 'list-intoiter-next-return-change-helper-generic',
+                    'list-intoiter-next-return-in-loop', 'list-intoiter-next-return-two-owners',
+                    'list-intoiter-next-return-after-await', 'list-next-fail-exit')],
+                'twins': [(C11 % ('fail', 'exit-spill-twin-' + name),
+                           'C11-3 (CO-R38): a helper result borrowing its change input through ' + why
+                           + ' is returned from the exit spill; SEM351 at the return in Production, paranoid, '
+                           'shadow-assert and oracle builds')
+                          for name, why in (('arr-plain-direct', 'a local fixed array (direct return)'),
+                                            ('list-plain-direct', 'a span of a local List (direct return)'),
+                                            ('list-plain-let', 'a span of a local List (let then return)'),
+                                            ('list-some-direct', 'an Option payload (direct return)'),
+                                            ('list-some-let', 'an Option payload (let then return)'),
+                                            ('list-struct-direct', 'a struct field (direct return)'),
+                                            ('list-struct-let', 'a struct field (let then return)'))],
+                'close': [],
+                'note': ('C11-3 fix round (merge of 4e044ffeb, CO-R38/CO-R43): MirFunction.ExitSpills records the exit '
+                         'spills addReclaims creates (MirReclaimPlan.spillExit); MirReclaimPlan.unspilled gives the borrow '
+                         'solve the exit value itself, so Production, paranoid, shadow-assert and oracle builds agree '
+                         '(wc-b5 was 42 / SEM351 / internal error / 42). Six F2 pins run 42 in all four modes; seven '
+                         'exit-spill twins stay SEM351 (C11 matrix, Fix round C11-3).')}},
+        'add': {
+            'false-rejection/let-bound-change-call-result-return': {
+                'refs': [],
+                'row': lambda refs: member_open_row(
+                    'false-rejection/let-bound-change-call-result-return', 'false-rejection',
+                    'roadmap/assessments/borrow-closeout-002/members/c11-matrix.md',
+                    'BORROW-CLOSEOUT-002 C11-3 (CO-R43, u1): `let r = NextOf(change it); return r;` is SEM351 in every '
+                    'mode on base and candidate while the direct `return NextOf(change it)` runs 42 (probe '
+                    'F:/Buk-worktrees/borrow-closeout-002-c11-002/.buk/c11-3/probes/u1-let-return.buk, not committed).',
+                    'REPAIR: BorrowExports.authenticateReturn already follows a returned let to its call '
+                    '(returnedCallPaths) but judges the change call\'s ExclusiveLoan carried into `r` against BackedBy, '
+                    'which authorizes only backing loans, where the direct form is judged by backedByLocal; the let form '
+                    'should be judged the same way. Fail closed meanwhile.',
+                    'BORROW-CLOSEOUT-002 C11 (CO-R43, merge of 4e044ffeb)', 'BORROW-CLOSEOUT-002 C11')},
+            'false-rejection/source-free-generic-opaque-replace-SEM358': {
+                'refs': [],
+                'row': lambda refs: member_open_row(
+                    'false-rejection/source-free-generic-opaque-replace-SEM358', 'false-rejection',
+                    'roadmap/assessments/borrow-closeout-002/members/c11-matrix.md',
+                    'BORROW-CLOSEOUT-002 C11-3 (review rev-c11-1): the storage pair '
+                    'F:/Buk-worktrees/borrow-closeout-002-c11-002/.buk/c11-3/bm2/sf-generic-opaque-replace-storage '
+                    '(expected 42, not committed) is a located SEM358 at the consumer\'s `Put` call in both library '
+                    'modes (source-path included); the same body in one package runs 42; with `G` exported the verdict '
+                    'is the same.',
+                    'REPAIR (likely): instantiating the library\'s `Put` for the consumer reads Replace\'s owned result '
+                    'through the opaque holder as a borrow of `v`, where the same-package instantiation does not. Axis: '
+                    'same-package versus library-consumer instantiation. Fail closed, no wrong code.',
+                    'BORROW-CLOSEOUT-002 C11 (merge of 4e044ffeb)', 'BORROW-CLOSEOUT-002 C11')}}},
+    'c6-fix': {
+        'update': {
+            'soundness/partial-move-stale-split-after-reassignment': {
+                'refs': ['tests/corpus/run/partial-move/%s.buk' % name for name in (
+                    'var-reassign-after-split-read', 'var-reassign-after-split-resplit', 'var-reassign-after-is-split')],
+                'twins': [('tests/corpus/fail/partial-move/reassigned-split-owner-moved-whole.buk',
+                           'rev-c6-1 F1 a03b: a reassigned split owner moved whole is SEM117'),
+                          ('tests/corpus/fail/partial-move/reassigned-split-owner-field-take.buk',
+                           'rev-c6-1 F1 a02 as written: SEM124, as the base for an unsplit owner')],
+                'close': ['repair-owner-C6-3'],
+                'note': ('Fixed by BORROW-CLOSEOUT-002 C6-3 (e827145ca, merge of 1c2679acf): BodyBinding splitTarget routes '
+                         '`o.<field>` to the hidden local only while the owner local is retired; a whole reassignment '
+                         'ends the split. a01/a02/a03c run 42 natively and in oracle builds (C6 matrix F1).')},
+            'diagnostic/partial-move-split-bypasses-representation-privacy': {
+                'refs': ['tests/corpus/fail/modules-partial-move-private-representation',
+                         'tests/corpus/fail/modules-partial-move-private-representation-read'],
+                'close': ['repair-owner-C6-3'],
+                'note': ('Fixed by BORROW-CLOSEOUT-002 C6-3 (0139a05b0, merge of 1c2679acf): splitPlan.splittable requires '
+                         'the representation visible in this module (the SEM369 predicate); the two-module pins are '
+                         'SEM369 (C6 matrix F2).')},
+            'soundness/hands-back-carrier-false-discharged': {
+                'refs': ['tests/corpus/fail/fallible-take-routes/b11-carrier-divert-into-change-param.buk',
+                         'tests/corpus/fail/fallible-take-routes/bb1-u7-change-param-divert.buk',
+                         'tests/corpus/fail/fallible-take-routes/bb1-u8-receiver-param-divert.buk'],
+                'close': ['repair-owner-C6-3'],
+                'note': ('Fixed by BORROW-CLOSEOUT-002 C6-3 (05b172a47, c7f882bec, merge of 1c2679acf; CO-R50, decision '
+                         'CLOSEOUT-C6-HANDBACK1): one writeCapable predicate (binder FunctionSummaries, HIR '
+                         'HirCallContracts, MIR MirCallContracts) makes a hands-back call beside an argument reaching '
+                         'write authority, the owner\'s own included, no disposition; b11, bb1-u7 and bb1-u8 are SEM174. '
+                         'F4 (MIR re-derivation at failure exits) is carried NEW as residual/mir-hands-back-carrier-'
+                         'failure-exit (C6 matrix F3, F4).')},
+            'residual/BB1/take-consumption-summary': {
+                'refs': ['tests/corpus/fail/fallible-take-routes/%s.buk' % name for name in (
+                    'bb1-u2-change-param-keep', 'bb1-u3-change-receiver-param-keep', 'bb1-u7-change-param-divert',
+                    'bb1-u8-receiver-param-divert')]
+                        + ['tests/corpus/fail/control/fallible-take-use-%s.buk' % name for name in (
+                            'handed-back-owner', 'hand-back-param-change', 'hand-back-param-change-store')],
+                'close': [], 'carried': True,
+                'note': ('Precision this summary returns (CO-R42/CO-R50, C6 matrix B2): bb1-u2/u3/u7/u8 and '
+                         'fail/control/fallible-take-use-{handed-back-owner, hand-back-param-change, '
+                         'hand-back-param-change-store} were accepted on the base and are SEM174 since C6-3; only a '
+                         'callee non-retention summary separates u2/u3 (keep nothing) from u7/u8/b11 (divert).')},
+            'false-rejection/BB1/fallible-take-use-handed-back-owner': {
+                'refs': [],
+                'retarget': {'tests/corpus/run/control/fallible-take-use-handed-back-owner.buk':
+                             'tests/corpus/fail/control/fallible-take-use-handed-back-owner.buk'},
+                'close': [],
+                'note': ('BORROW-CLOSEOUT-002 C6-3 (CO-R50, merge of 1c2679acf): the RwLock[Cell] form `use lock = '
+                         'Keep(take incoming)` is SEM174 again (the owner carries its own write authority, so the '
+                         'hands-back call is no disposition, CLOSEOUT-C6-HANDBACK1); its pin moved to fail/control. The '
+                         'mutex and constructor-result forms still run. Re-admission needs the TakeConsumption summary '
+                         '(residual/BB1/take-consumption-summary).')}},
+        'add': {
+            'residual/mir-hands-back-carrier-failure-exit': {
+                'refs': [],
+                'row': lambda refs: residual_row(
+                    'residual/mir-hands-back-carrier-failure-exit', refs,
+                    'rev-c6-1 F4 (P2): MIR at SemanticGeneric does not re-derive non-MustDrop hands-back carriers at '
+                    'failure edges; binder and HIR (SEM174, HIR049) enforce carrier disposition there.',
+                    'NEW (CO-R50, C6 matrix F4): it needs MIR\'s own disposition-site classification shared with '
+                    'analyzeTakeDisposition (discard-reclaimed `_` locals, cleanup-registered carriers); the naive arm '
+                    'over every carrier local at a failure exit (d067a154e, reverted) rejected valid run/control '
+                    'discard and reclaim cases and five MustDropUseTests. Defence in depth: no unsound acceptance known. '
+                    'Owner: lane C MIR verification follow-up.')}}},
     'rev-c6-1': {
         'add': {
             'soundness/partial-move-stale-split-after-reassignment': {
@@ -384,6 +500,17 @@ def mir062_row(refs):
          'reason': 'SmallRemoveC: a SmallList Remove returned from a concrete helper (C1 pin i02r).'},
         {'id': 'fixed-array-for-take-c', 'caseRefs': [refs[3]], 'status': 'covered',
          'reason': 'FixedC: a fixed-array consuming for returning the element (C1 pin i03r).'}]
+    return row
+
+
+def member_open_row(row_id, kind, record, history, reason, trigger, owner):
+    """An open row a member found and owns (no committed pin yet): REPAIR, fail closed until the owner fixes it."""
+    row = soundness_row(row_id, [], record, history, 'Fail closed: the program stays rejected until the repair lands.',
+                        reason, trigger, owner=owner)
+    row['censusKind'] = kind
+    row['applicability']['candidateKind'] = kind
+    row['contractArgument'] = None
+    row['openGaps'] = ['repair-owner-' + owner.replace(' ', '-')]
     return row
 
 

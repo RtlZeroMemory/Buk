@@ -21,10 +21,10 @@
       "gate3": 3
     },
     "D": {
-      "total": 11,
+      "total": 13,
       "gate1": 3,
       "gate2": 1,
-      "gate3": 7
+      "gate3": 9
     },
     "E": {
       "total": 3,
@@ -452,19 +452,19 @@
       "observed": {}
     },
     {
-      "id": "soundness/owned-array-initializer-element-backing",
+      "id": "soundness/hands-back-carrier-false-discharged",
       "gate": 1,
       "kind": "soundness",
       "partition": "programme-owned",
-      "owner": "BORROW-CLOSEOUT-002 C1 (BORROW-ELEMENT-BACKING-001)",
+      "owner": "BORROW-CLOSEOUT-002 C6-3",
       "verdict": "REPAIR",
       "group": "A",
-      "member": "C1",
+      "member": "C6-3",
       "override": null,
-      "caseRefs": 4,
+      "caseRefs": 3,
       "twins": 0,
       "reviewedTwins": 0,
-      "hasSafetyArgument": true,
+      "hasSafetyArgument": false,
       "gaps": [
         {
           "gap": "integration-executed-observation",
@@ -475,16 +475,16 @@
       "observed": {}
     },
     {
-      "id": "wrong-code/concrete-list-intoiter-next-return-reclaim",
+      "id": "soundness/owned-array-initializer-element-backing",
       "gate": 1,
       "kind": "soundness",
       "partition": "programme-owned",
-      "owner": "BORROW-CLOSEOUT-002 C11",
+      "owner": "BORROW-CLOSEOUT-002 C1 (BORROW-ELEMENT-BACKING-001)",
       "verdict": "REPAIR",
       "group": "A",
-      "member": "C11",
+      "member": "C1",
       "override": null,
-      "caseRefs": 8,
+      "caseRefs": 4,
       "twins": 0,
       "reviewedTwins": 0,
       "hasSafetyArgument": true,
@@ -943,7 +943,6 @@
         }
       ],
       "observed": {
-        "tests/corpus/run/control/fallible-take-use-handed-back-owner.buk": "accepted exit 42",
         "tests/corpus/run/control/fallible-take-use-handed-back-owner-mutex.buk": "accepted exit 42",
         "tests/corpus/run/control/fallible-take-use-constructor-result-owner.buk": "accepted exit 42"
       }
@@ -3231,29 +3230,6 @@
       }
     },
     {
-      "id": "soundness/hands-back-carrier-false-discharged",
-      "gate": 1,
-      "kind": "soundness",
-      "partition": "programme-owned",
-      "owner": "BORROW-CLOSEOUT-002 C6-3",
-      "verdict": "REPAIR",
-      "group": "D",
-      "member": "C6-3",
-      "override": null,
-      "caseRefs": 0,
-      "twins": 0,
-      "reviewedTwins": 0,
-      "hasSafetyArgument": false,
-      "gaps": [
-        {
-          "gap": "repair-owner-C6-3",
-          "group": "D",
-          "action": "closed by the owning member's merge and its executed anchors"
-        }
-      ],
-      "observed": {}
-    },
-    {
       "id": "soundness/partial-move-stale-split-after-reassignment",
       "gate": 1,
       "kind": "soundness",
@@ -3263,15 +3239,20 @@
       "group": "D",
       "member": "C6-3",
       "override": null,
-      "caseRefs": 0,
-      "twins": 0,
+      "caseRefs": 3,
+      "twins": 2,
       "reviewedTwins": 0,
       "hasSafetyArgument": false,
       "gaps": [
         {
-          "gap": "repair-owner-C6-3",
-          "group": "D",
-          "action": "closed by the owning member's merge and its executed anchors"
+          "gap": "integration-executed-observation",
+          "group": "A",
+          "action": "execute the existing references on the integrated tree (re-triage executor)"
+        },
+        {
+          "gap": "structural:twin-review",
+          "group": "C",
+          "action": "adjudication needs every pinned twin reviewed"
         }
       ],
       "observed": {}
@@ -3295,6 +3276,34 @@
           "gap": "repair-owner-FIX-1",
           "group": "D",
           "action": "closed by the owning member's merge and its executed anchors"
+        }
+      ],
+      "observed": {}
+    },
+    {
+      "id": "wrong-code/concrete-list-intoiter-next-return-reclaim",
+      "gate": 1,
+      "kind": "soundness",
+      "partition": "programme-owned",
+      "owner": "BORROW-CLOSEOUT-002 C11",
+      "verdict": "REPAIR",
+      "group": "D",
+      "member": "C11",
+      "override": null,
+      "caseRefs": 14,
+      "twins": 7,
+      "reviewedTwins": 0,
+      "hasSafetyArgument": true,
+      "gaps": [
+        {
+          "gap": "integration-executed-observation",
+          "group": "A",
+          "action": "execute the existing references on the integrated tree (re-triage executor)"
+        },
+        {
+          "gap": "structural:twin-review",
+          "group": "C",
+          "action": "adjudication needs every pinned twin reviewed"
         }
       ],
       "observed": {}
@@ -3335,6 +3344,34 @@
       }
     },
     {
+      "id": "false-rejection/let-bound-change-call-result-return",
+      "gate": 3,
+      "kind": "false-rejection",
+      "partition": "programme-owned",
+      "owner": "BORROW-CLOSEOUT-002 C11",
+      "verdict": "REPAIR",
+      "group": "D",
+      "member": "C11",
+      "override": null,
+      "caseRefs": 0,
+      "twins": 0,
+      "reviewedTwins": 0,
+      "hasSafetyArgument": false,
+      "gaps": [
+        {
+          "gap": "repair-owner-BORROW-CLOSEOUT-002-C11",
+          "group": "D",
+          "action": "closed by the owning member's merge and its executed anchors"
+        },
+        {
+          "gap": "structural:safety-argument",
+          "group": "C",
+          "action": "adjudication needs a safety argument"
+        }
+      ],
+      "observed": {}
+    },
+    {
       "id": "false-rejection/slot-box-option-open-item-sem351",
       "gate": 3,
       "kind": "false-rejection",
@@ -3353,6 +3390,34 @@
           "gap": "owning-repair",
           "group": "C",
           "action": "state which landed repair closes it (argument) or route it to a member"
+        }
+      ],
+      "observed": {}
+    },
+    {
+      "id": "false-rejection/source-free-generic-opaque-replace-SEM358",
+      "gate": 3,
+      "kind": "false-rejection",
+      "partition": "programme-owned",
+      "owner": "BORROW-CLOSEOUT-002 C11",
+      "verdict": "REPAIR",
+      "group": "D",
+      "member": "C11",
+      "override": null,
+      "caseRefs": 0,
+      "twins": 0,
+      "reviewedTwins": 0,
+      "hasSafetyArgument": false,
+      "gaps": [
+        {
+          "gap": "repair-owner-BORROW-CLOSEOUT-002-C11",
+          "group": "D",
+          "action": "closed by the owning member's merge and its executed anchors"
+        },
+        {
+          "gap": "structural:safety-argument",
+          "group": "C",
+          "action": "adjudication needs a safety argument"
         }
       ],
       "observed": {}
