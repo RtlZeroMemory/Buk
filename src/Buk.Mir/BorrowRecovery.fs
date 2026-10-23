@@ -3168,10 +3168,13 @@ module internal BorrowRecovery =
 
             // A Replace's own write stores its incoming value after it reads the moved-out
             // one (BP-R255).
+            // Its own pair is the last payload write of `value`; a read's nested writes never
+            // name `operand` as their receiver.
             let exempt =
-                match value.Kind, at with
-                | MirBinary(_, MirViewReplace, incoming), Some point -> Some(point, [ incoming ])
-                | _ -> None
+                MirOperation.payloadWrites value
+                |> List.tryLast
+                |> Option.filter (fun (receiver, _) -> receiver = operand)
+                |> Option.map2 (fun point (_, incoming) -> point, [ incoming ]) at
 
             recoverPayloadRead recovery strict exempt (prefix, selection, at, fallback, visiting) operand
         // A shared partition of a span (`src[0..1]`) produces no borrow of its own: it
@@ -3249,11 +3252,17 @@ module internal BorrowRecovery =
 
         // The call's own write into the token's referent follows its read of the prior
         // payload (BP-R255): its other inputs are exempt from that read.
+        let writtenArguments =
+            match BorrowForms.call value with
+            | ValueCall.DirectCall(_, arguments)
+            | ValueCall.InterfaceCall(_, _, _, arguments, _) -> Some arguments
+            | ValueCall.ScopeCall _
+            | ValueCall.CallableCall _
+            | ValueCall.InvokedCall _
+            | ValueCall.NotACall -> None
+
         let exempt =
-            match producedAt, BorrowForms.call value with
-            | Some point, (ValueCall.DirectCall(_, arguments) | ValueCall.InterfaceCall(_, _, _, arguments, _)) ->
-                Some(point, arguments)
-            | _ -> None
+            Option.map2 (fun point arguments -> point, arguments) producedAt writtenArguments
 
         for operand in priorPayloads do
             recoverPayloadRead recovery false exempt (prefix, selection, producedAt, fallback, visiting) operand
