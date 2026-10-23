@@ -39491,6 +39491,203 @@
       "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~fr1-stated-failure-borrow-write\"",
       "route": "source",
       "execution": null
+    },
+    {
+      "id": "tests/borrow-matrix/closeout-c11/sf-first-g-valid",
+      "kind": "source-path",
+      "path": "tests/borrow-matrix/closeout-c11/sf-first-g-valid",
+      "variant": "retained",
+      "inputSha256": "fa1cc950dd0ccc6aa592981c5fa5784f04f6acf2725341dc62d9b7a4d1656fa8",
+      "sourceSha256": "b15f04edcca6205b2102b40992e0de9a36dde57f7b8ce7754647be261a840339",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": {
+          "kind": "verdict",
+          "reject": null,
+          "accept": 42,
+          "reason": null
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path tests/borrow-matrix/closeout-c11/sf-first-g-valid -Output .buk/census/replay",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/closeout-c11/list-intoiter-return-span-of-local.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/closeout-c11/list-intoiter-return-span-of-local.buk",
+      "variant": "retained",
+      "inputSha256": "36d63d1ef9e6d44bc4dbc5d1e430ae6dcc82b74fac6aa8fe54c6fc62a62f171b",
+      "sourceSha256": "5dea41d77ef2f0e5686b8a435a75227868b787dd677e6f3f09b5386d9211efda",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~list-intoiter-return-span-of-local\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/closeout-c11/list-intoiter-next-return-concrete.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/closeout-c11/list-intoiter-next-return-concrete.buk",
+      "variant": "retained",
+      "inputSha256": "7dc69505c2bebbd51372688545ccb9a6edf36abc6e684f0325dd7a5748b2c5a2",
+      "sourceSha256": "6a2f9d8877484f02a47d5f9b784f05fa13be525a3cc4db138a2d8188b19eafc7",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~list-intoiter-next-return-concrete\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/closeout-c11/list-intoiter-next-return-generic.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/closeout-c11/list-intoiter-next-return-generic.buk",
+      "variant": "retained",
+      "inputSha256": "5f0fb1245325b0522d922da3500d7eed69fdf16172eccce95a01b1b43559f6e0",
+      "sourceSha256": "4adbed447780740cd21644b78b9ff7f481c803c80787435073ac610f384d368a",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~list-intoiter-next-return-generic\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/closeout-c11/list-intoiter-next-return-some-wrap.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/closeout-c11/list-intoiter-next-return-some-wrap.buk",
+      "variant": "retained",
+      "inputSha256": "5798269696fd897f1aaae0a065d92e825eb2a5b605fb171b0fd611cec4722d1c",
+      "sourceSha256": "575b36d25d27e264d8f81efc100d602d8eea6601575bf8fad7bb4524cc176802",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~list-intoiter-next-return-some-wrap\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/closeout-c11/list-intoiter-next-return-struct-literal.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/closeout-c11/list-intoiter-next-return-struct-literal.buk",
+      "variant": "retained",
+      "inputSha256": "f4b43fa9a34826b9a527a44a3f9b281d1feb734d4eec876d282cef2184e89d9b",
+      "sourceSha256": "5f8d542adea68d1ce4d3174a0bd7e1c81df2eec56fda9cdff269041580eee933",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~list-intoiter-next-return-struct-literal\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/closeout-c11/list-intoiter-next-return-tuple.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/closeout-c11/list-intoiter-next-return-tuple.buk",
+      "variant": "retained",
+      "inputSha256": "b73f00b1c55a402dde44144b020670571bc033023dfb41f57ea54cbd11af65d6",
+      "sourceSha256": "fe22b029a3905be26d7e81dbd42c4b58b9bf09f575323840f0f1b1e9b863c64b",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~list-intoiter-next-return-tuple\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/closeout-c11/list-intoiter-next-twice-return.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/closeout-c11/list-intoiter-next-twice-return.buk",
+      "variant": "retained",
+      "inputSha256": "50c5241320ab54912ae558974c05e21d0fe45a2a2e50650d239dc6cdf67d6bec",
+      "sourceSha256": "7c36e5db085c9b247bce7507fa647718ee68a399862b469c1d15765323537f13",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~list-intoiter-next-twice-return\"",
+      "route": "source",
+      "execution": null
     }
   ],
   "rows": [
@@ -109807,6 +110004,68 @@
         "reviewEvidence": null
       },
       "historicalObservations": []
+    },
+    {
+      "id": "wrong-code/concrete-list-intoiter-next-return-reclaim",
+      "sourceKey": "wrong-code/concrete-list-intoiter-next-return-reclaim",
+      "sourceRecord": {
+        "sourceKey": "wrong-code/concrete-list-intoiter-next-return-reclaim",
+        "sourcePath": "roadmap/assessments/borrow-closeout-002/members/c11-matrix.md",
+        "historicalDescription": "BORROW-CLOSEOUT-002 C1 (CO-R18, wrong code on main 3cf422e1c): a VALID program crashed: `var it = l.IntoIter(); return it.Next();` over a List[Box[i32]] in storage exited 0xC0000374 (heap corruption) natively and 0xC0000005 in the oracle build; the exit reclaimed the iterator before the return value read it (a use after free, then a double free of the returned Box). Probe F:/Buk-worktrees/borrow-closeout-002-c1-001/.buk/c1/m6/v-concrete-first-option.buk.",
+        "historicalTree": null,
+        "historicalDiagnosticIds": []
+      },
+      "censusKind": "soundness",
+      "rowKind": "production",
+      "caseRefs": [
+        "tests/corpus/run/closeout-c11/list-intoiter-next-return-concrete.buk",
+        "tests/corpus/run/closeout-c11/list-intoiter-next-return-generic.buk",
+        "tests/corpus/run/closeout-c11/list-intoiter-next-return-some-wrap.buk",
+        "tests/corpus/run/closeout-c11/list-intoiter-next-return-struct-literal.buk",
+        "tests/corpus/run/closeout-c11/list-intoiter-next-return-tuple.buk",
+        "tests/corpus/run/closeout-c11/list-intoiter-next-twice-return.buk",
+        "tests/corpus/fail/closeout-c11/list-intoiter-return-span-of-local.buk",
+        "tests/borrow-matrix/closeout-c11/sf-first-g-valid"
+      ],
+      "historicalPins": [],
+      "contractArgument": {
+        "path": "language/borrowing.md",
+        "section": "Boundary relations",
+        "text": "An exit terminator never reads storage its own reclaims freed."
+      },
+      "unsafeTwinRefs": [],
+      "partition": "programme-owned",
+      "owner": "BORROW-CLOSEOUT-002 C11",
+      "mechanism": {
+        "verdict": "REPAIR",
+        "reason": "MirTransforms.addReclaims (after the borrow solve, so no verdict moves): an exit whose returned or failed value reads in place a local the exit reclaims evaluates the value into a fresh local before the reclaims. The concrete, generic, next-twice, `.Some(it.Next())`, struct-literal and tuple returns exited 0xC0000374 before (C11 experiment build) and run 42 in Production, shadow-assert and oracle builds after; the twin (a view of the owned iterator returned) stays SEM351; the source-free FirstG pair is ok in both library modes (C11 matrix).",
+        "trigger": "BORROW-CLOSEOUT-002 C11 (CO-R18, merge of 83c91d018)",
+        "stdImpact": "none"
+      },
+      "status": "open",
+      "openGaps": [
+        "integration-executed-observation"
+      ],
+      "observations": [],
+      "shrinkage": null,
+      "sourceInspection": {
+        "tree": null,
+        "kind": "source-inspection",
+        "actualExecution": null,
+        "baseCommit": "3cf422e1c",
+        "sourceChanges": true,
+        "baseTree": "44546c1957bfb5ddbbff06d8ad28e2ac44a0c4a6"
+      },
+      "applicability": {
+        "state": "pending",
+        "candidateKind": "soundness",
+        "censusRefs": [
+          "wrong-code/concrete-list-intoiter-next-return-reclaim"
+        ],
+        "reason": "Member record row (BORROW-CLOSEOUT-002), open until the integration observes it.",
+        "reviewEvidence": null
+      },
+      "historicalObservations": []
     }
   ],
   "evidenceAnchors": [
@@ -110641,10 +110900,10 @@
   "baselineCommit": "687f1f3037a2a1b83632aedea38258c6294467be",
   "provisionalAccounting": {
     "meaning": "Post-performance census counters, recomputed by the ledger test on every run (the block keeps its schema name). Counts are source rows, canonical cases and open links; they are not executed diagnoses. Every row stays open unless adjudicated, and open links may later converge through reviewed canonical reconciliation.",
-    "sourceRows": 677,
-    "canonicalCases": 1514,
-    "applicableOpenSourceRows": 395,
-    "linkedOpenObligationIds": 395,
+    "sourceRows": 678,
+    "canonicalCases": 1522,
+    "applicableOpenSourceRows": 396,
+    "linkedOpenObligationIds": 396,
     "nonCensusSourceRows": 164,
     "candidateSourceRowsByKind": {
       "control": 32,
@@ -110653,11 +110912,11 @@
       "false-rejection": 146,
       "historical": 164,
       "internal-error": 95,
-      "soundness": 70,
+      "soundness": 71,
       "unclassified": 109
     },
     "partitionCounts": {
-      "programme-owned": 208,
+      "programme-owned": 209,
       "residual": 48,
       "shrinkage": 0,
       "unassigned": 421

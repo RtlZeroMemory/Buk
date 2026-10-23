@@ -61,10 +61,39 @@ MERGES = {
                     '(BorrowCalls.terminatorOwnerBacking). Rejection-only: the pins are SEM329 located at 10:5 '
                     '(native and oracle builds); the storage twins run 42 natively and in oracle builds (C1 matrix).',
                     'BORROW-CLOSEOUT-002 C1 F1 (CO-R12, merge of ae5bf5fe5)')}}},
+    'c11-wrong-code': {
+        'add': {
+            'wrong-code/concrete-list-intoiter-next-return-reclaim': {
+                'refs': [C11 % ('run', 'list-intoiter-next-return-concrete'),
+                         C11 % ('run', 'list-intoiter-next-return-generic'),
+                         C11 % ('run', 'list-intoiter-next-return-some-wrap'),
+                         C11 % ('run', 'list-intoiter-next-return-struct-literal'),
+                         C11 % ('run', 'list-intoiter-next-return-tuple'),
+                         C11 % ('run', 'list-intoiter-next-twice-return'),
+                         C11 % ('fail', 'list-intoiter-return-span-of-local'),
+                         'tests/borrow-matrix/closeout-c11/sf-first-g-valid'],
+                'row': lambda refs: soundness_row(
+                    'wrong-code/concrete-list-intoiter-next-return-reclaim', refs,
+                    'roadmap/assessments/borrow-closeout-002/members/c11-matrix.md',
+                    'BORROW-CLOSEOUT-002 C1 (CO-R18, wrong code on main 3cf422e1c): a VALID program crashed: '
+                    '`var it = l.IntoIter(); return it.Next();` over a List[Box[i32]] in storage exited 0xC0000374 '
+                    '(heap corruption) natively and 0xC0000005 in the oracle build; the exit reclaimed the iterator '
+                    'before the return value read it (a use after free, then a double free of the returned Box). '
+                    'Probe F:/Buk-worktrees/borrow-closeout-002-c1-001/.buk/c1/m6/v-concrete-first-option.buk.',
+                    'An exit terminator never reads storage its own reclaims freed.',
+                    'MirTransforms.addReclaims (after the borrow solve, so no verdict moves): an exit whose returned or '
+                    'failed value reads in place a local the exit reclaims evaluates the value into a fresh local '
+                    'before the reclaims. The concrete, generic, next-twice, `.Some(it.Next())`, struct-literal and '
+                    'tuple returns exited 0xC0000374 before (C11 experiment build) and run 42 in Production, '
+                    'shadow-assert and oracle builds after; the twin (a view of the owned iterator returned) stays '
+                    'SEM351; the source-free FirstG pair is ok in both library modes (C11 matrix).',
+                    'BORROW-CLOSEOUT-002 C11 (CO-R18, merge of 83c91d018)',
+                    owner='BORROW-CLOSEOUT-002 C11')}}},
 }
 
 
-def soundness_row(row_id, refs, record, history, contract, reason, trigger):
+def soundness_row(row_id, refs, record, history, contract, reason, trigger,
+                  owner='BORROW-CLOSEOUT-002 C1 (BORROW-ELEMENT-BACKING-001)'):
     base = '3cf422e1c'
     tree = subprocess.run(['git', 'rev-parse', base + '^{tree}'], capture_output=True, text=True,
                           check=True).stdout.strip()
@@ -74,7 +103,7 @@ def soundness_row(row_id, refs, record, history, contract, reason, trigger):
                          'historicalTree': None, 'historicalDiagnosticIds': []},
         'censusKind': 'soundness', 'rowKind': 'production', 'caseRefs': list(refs), 'historicalPins': [],
         'contractArgument': {'path': 'language/borrowing.md', 'section': 'Boundary relations', 'text': contract},
-        'unsafeTwinRefs': [], 'partition': 'programme-owned', 'owner': 'BORROW-CLOSEOUT-002 C1 (BORROW-ELEMENT-BACKING-001)',
+        'unsafeTwinRefs': [], 'partition': 'programme-owned', 'owner': owner,
         'mechanism': {'verdict': 'REPAIR', 'reason': reason, 'trigger': trigger, 'stdImpact': 'none'},
         'status': 'open', 'openGaps': [EXEC_GAP], 'observations': [], 'shrinkage': None,
         'sourceInspection': {'tree': None, 'kind': 'source-inspection', 'actualExecution': None, 'baseCommit': base,
@@ -116,11 +145,15 @@ def main():
         for path in wanted:
             entry = projected[path]
             assert not (entry['header'] or {}).get('problems'), (path, entry['header'])
-            cases[path] = {'id': path, 'kind': 'file', 'path': path, 'variant': 'retained',
+            matrix = os.path.isdir(path) or path.startswith('tests/borrow-matrix')
+            cases[path] = {'id': path, 'kind': 'source-path' if os.path.isdir(path) else 'file', 'path': path,
+                           'variant': 'retained',
                            'inputSha256': entry['inputSha256'], 'sourceSha256': entry['sourceSha256'],
                            'header': entry['header'],
-                           'reproductionCommand': 'pwsh ./tools/buk.ps1 test -Filter "Category=Corpus&DisplayName~'
-                                                  + os.path.basename(path)[:-4][:50] + '"',
+                           'reproductionCommand': ('pwsh ./tools/borrow-matrix.ps1 snapshot -Path ' + path
+                                                   + ' -Output .buk/census/replay') if matrix else
+                                                  ('pwsh ./tools/buk.ps1 test -Filter "Category=Corpus&DisplayName~'
+                                                   + os.path.basename(path)[:-4][:50] + '"'),
                            'route': 'source', 'execution': None}
             census['cases'].append(cases[path])
             report.append('case ' + path)

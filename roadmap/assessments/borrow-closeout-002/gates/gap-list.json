@@ -21,8 +21,8 @@
       "gate3": 11
     },
     "D": {
-      "total": 14,
-      "gate1": 2,
+      "total": 15,
+      "gate1": 3,
       "gate2": 5,
       "gate3": 7
     },
@@ -3118,6 +3118,29 @@
           "gap": "repair-owner-FIX-1",
           "group": "D",
           "action": "closed by the owning member's merge and its executed anchors"
+        }
+      ],
+      "observed": {}
+    },
+    {
+      "id": "wrong-code/concrete-list-intoiter-next-return-reclaim",
+      "gate": 1,
+      "kind": "soundness",
+      "partition": "programme-owned",
+      "owner": "BORROW-CLOSEOUT-002 C11",
+      "verdict": "REPAIR",
+      "group": "D",
+      "member": "C11",
+      "override": null,
+      "caseRefs": 8,
+      "twins": 0,
+      "reviewedTwins": 0,
+      "hasSafetyArgument": true,
+      "gaps": [
+        {
+          "gap": "integration-executed-observation",
+          "group": "A",
+          "action": "execute the existing references on the integrated tree (re-triage executor)"
         }
       ],
       "observed": {}

@@ -12,9 +12,9 @@ of its gaps (E, D, C, B, A), unless the script's override table names it with a 
 | A | pin an existing case and execute | 49 | 16 | 11 | 22 |
 | B | write a twin, variant or headed case, then execute | 34 | 18 | 8 | 8 |
 | C | needs a reviewed argument | 26 | 3 | 12 | 11 |
-| D | owned by a member (C1-C11) | 14 | 2 | 5 | 7 |
+| D | owned by a member (C1-C11) | 15 | 3 | 5 | 7 |
 | E | unreachable or obsolete, with an argument | 3 | 0 | 3 | 0 |
-| all | | 126 | 39 | 39 | 48 |
+| all | | 127 | 40 | 39 | 48 |
 
 ## Group A: pin an existing case and execute
 
@@ -146,6 +146,7 @@ of its gaps (E, D, C, B, A), unless the script's override table names it with a 
 | --- | --- | --- | --- | --- | --- |
 | `soundness/owned-array-initializer-element-backing` | 1 | programme-owned | 0 (0) | **C1**; `integration-executed-observation` (A): execute the existing references on the integrated tree (re-triage executor) | - |
 | `soundness/view-struct-field-store-call-result-loan` | 1 | programme-owned | 0 (0) | `repair-owner-FIX-1` (D): closed by the owning member's merge and its executed anchors | - |
+| `wrong-code/concrete-list-intoiter-next-return-reclaim` | 1 | programme-owned | 0 (0) | **C11**; `integration-executed-observation` (A): execute the existing references on the integrated tree (re-triage executor) | - |
 | `backlog/IE-40` | 2 | residual | 1 (0) | **C5**; `carried-BORROW-CLOSEOUT-002` (D): closed by the owning member's merge and its executed anchors; `unsafe-twin` (C): review the 1 pinned unsafe twin(s) (reviewer batch), then mark them reviewed; `retriage-6b12fb819-executed-not-judged-fixed` (B): executed but not judgeable: give the reference a verdict header (or the located diagnostic it now reports, with a reviewed reason) and re-execute | ie40-scope-fail-span-read-after.buk: rejected SEM351 |
 | `internal-error/binder-parallel-replay-duplicate-type` | 2 | programme-owned | 0 (0) | **C11**; `repair-owner-BINDER-PARALLEL-REPLAY-001` (D): closed by the owning member's merge and its executed anchors | - |
 | `internal-error/closure-env-associated-constraint-HIR023` | 2 | programme-owned | 0 (0) | **C11**; `integration-executed-observation` (A): execute the existing references on the integrated tree (re-triage executor) | - |
