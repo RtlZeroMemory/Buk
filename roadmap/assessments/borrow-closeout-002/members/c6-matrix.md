@@ -16,7 +16,7 @@ branch build (Production mode); the shadow-assert focused run, BP-R233 reruns an
 | C3 | rev-final-s2 r2 N3 (SEM170 advice) | closed: advice offers `use` only for a registrable type | `OwnershipPrecisionTests` advice test | - | 2/2 | implemented |
 | D | `false-rejection/free-function-generic-cleanup-lend-SEM095` | closed for the field form; the nested probe is a correct rejection (Cell[Cell[T]] needs Cell[T]: Lend; concrete twin SEM095 too) | `run/generic-cleanup/free-function-cleanup-lend-field` | `fail/generic-cleanup/free-function-cleanup-lend-{field-temp (SEM351), nest (SEM095), nest-temp (SEM095), missing-bound (SEM095)}` | generic-cleanup 6/6, generics 130/130, interfaces 38/38, memory-safety, callable-env-drop 354/355 (the 1 = moved pin), binder-facts, text, derive-container pass | implemented |
 | E1 | - | focused selection once under `BUK_VERIFY=shadow-assert` | | | | open |
-| E2 | - | BP-R233 rerun: OWNERSHIP, BF-G3, FALLIBLE-TAKE probe sets + axes | | | | open |
+| E2 | - | BP-R233 rerun: OWNERSHIP, BF-G3, FALLIBLE-TAKE probe sets + axes | `c6-evidence/bp-r233-probes.{py,log}`: 65 probes (borrow-baseline-001 `fallible-probes` 16; rev-gates-3 reviewer set 49 incl. 3 source-free-route packages) built under shadow-assert, accepted ones run natively and in an oracle build. Verdict moves vs the probes' expectations: bb1-u2/u3 (expect reject) accepted, already accepted on the base and sound (parameter-reached storage), 42 native and oracle; bb1-u4 accepted (intended, B1); g10b2-p0 SEM351 vs expect accept (outside C6: G10B2 token rows, unchanged by this branch). No ICE, no unsafe probe accepted. Corpus `fail/control/fallible-take-*` + `run/control` + `fallible` + `fallible-take-routes` under shadow-assert (E1) | | | 65/65 as listed | done |
 | E3 | - | borrow-matrix sample (heavy) once before READY | | | | open |
 | E4 | - | `pwsh ./tools/buk.ps1 check` | | | | open |
 
@@ -61,3 +61,13 @@ Residual record (carried NEW), key `residual/generic-use-open-obligation-cleanup
 Other executed results: oracle `run/partial-move` 12/12, `run/generic-policy-list` 3/3, `run/generic-cleanup` 1/1,
 `is-take-field-storage-sibling` 1/1; native generics 130/130, borrow-closeout 206/206, borrow-fix-g5 44/44, control 112/112,
 borrow-fix-g1c* 85/88 (the 3 parity goldens above); `OwnershipPrecisionTests` 2/2; grants PASS.
+
+Parity goldens (BP-R263; CO-INT re-pins at integration, attributed to CLOSEOUT-C6-LIST1): every failing T1.11/T1.7/T2.1/T3.13
+row differs only in `Buk.Std.Kernel.bki#payload`, hash `a09e65bb6f26...` -> `f79754d7846d...` (the Iterator.Collect capsule
+above); rows of that hash: `t1-11.json` 17, `t1-7.json` 1, `t2-1.json` 27, `t3-13.json` 14. Objects and executables are
+unchanged in every observed failure (position 0 is the only differing tuple).
+
+Findings outside C6 (one line each): `g10b2-p0-trap-replacement` (rev-gates-3) is SEM351 where its probe expects accept (G10B2
+token rows, not touched here). A fallible Take owner (or carrier) passed by `take` beside a later argument with a propagating
+`try` publishes the callee's disposition although the argument temporary is reclaimed on that failure (pre-existing for the
+owner itself; carriers are gated: a call carrier needs a failure-free argument list); memory-safe, a precision of the fact only.
