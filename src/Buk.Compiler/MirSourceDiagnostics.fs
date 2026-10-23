@@ -571,7 +571,8 @@ module internal MirSourceDiagnostics =
                 related (
                     [ origins.IssuedOrigin,
                       (match reservation, startCall with
-                       | true, Some call -> $"the call to '{call}' starts a structured child that reserves {sourceText} here"
+                       | true, Some call ->
+                           $"the call to '{call}' starts a structured child that reserves {sourceText} here"
                        | _ -> $"{sourceText} is borrowed here")
                       origins.ActivatedOrigin, $"the structured child's change of {sourceText} becomes active here"
                       origins.WitnessUseOrigin, $"{itemText} is used later here"
@@ -752,8 +753,7 @@ module internal MirSourceDiagnostics =
                 | BorrowedResultEscape _ -> allocatorDeclaration tokens sourced.SourceOrigin
                 | _ -> false
 
-            let sourceOrigin =
-                if allocatorSource then None else sourced.SourceOrigin
+            let sourceOrigin = if allocatorSource then None else sourced.SourceOrigin
 
             let backing = quoted "what it borrows from" (nameIn tokens sourceOrigin)
             // A write token's referent is the caller's storage: the token names it.
@@ -810,7 +810,8 @@ module internal MirSourceDiagnostics =
                             | EscapesIntoPlace _ ->
                                 $"into {destination}",
                                 "store an owned value instead: a Change input keeps only what an input already holds (retention), never a new borrow of that input"
-                            | EscapesByReturn -> "through this return", "return an owned value instead of the borrowed one"
+                            | EscapesByReturn ->
+                                "through this return", "return an owned value instead of the borrowed one"
                             | EscapesByFailure ->
                                 "through this failure", "fail with an owned value instead of the borrowed one"
                             | _ ->

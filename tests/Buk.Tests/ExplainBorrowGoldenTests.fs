@@ -229,8 +229,7 @@ type ExplainPricingTests() =
 
     let document (report: Result<SemanticExplanationReportV1, _>) =
         match report with
-        | Ok report ->
-            (Service.renderSemanticExplanation true report).Replace(report.SnapshotIdentity, "<snapshot>")
+        | Ok report -> (Service.renderSemanticExplanation true report).Replace(report.SnapshotIdentity, "<snapshot>")
         | Error failure -> $"failure: %A{failure}"
 
     [<Fact>]
@@ -274,8 +273,7 @@ type ExplainPricingTests() =
                             session))
 
                 let afterBuild, explainMs, explainBytes =
-                    measured (fun () ->
-                        session |> Result.bind (SemanticOperations.explainWithRepairs "borrow"))
+                    measured (fun () -> session |> Result.bind (SemanticOperations.explainWithRepairs "borrow"))
 
                 Assert.Equal(document fresh, document afterBuild)
 
@@ -287,7 +285,8 @@ type ExplainPricingTests() =
         | null
         | "" -> ()
         | path ->
-            Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath path)) |> ignore
+            Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath path))
+            |> ignore
 
             File.WriteAllText(
                 path,

@@ -717,8 +717,7 @@ func Work(take owner: Cell, change holder: Holder, value: Span[u8]) { return; }
     // names the lost backing; nothing escapes, so the text never says "escapes".
     [<Fact>]
     member _.``a reborrow that loses its backing names the backing, not an escape``() =
-        let source =
-            read "tests/corpus/fail/borrow-core/bp-r232-var-holder-box-get-is.buk"
+        let source = read "tests/corpus/fail/borrow-core/bp-r232-var-holder-box-get-is.buk"
 
         let value = rejected source |> diagnostic "SEM351"
 
@@ -768,7 +767,11 @@ func Work(take owner: Cell, change holder: Holder, value: Span[u8]) { return; }
 
         if id = "SEM125" then
             Assert.Contains("the arguments of this call use 'bx' at the same time", value.Message)
-            Assert.Contains("pass disjoint places or end the conflicting borrow before this call", String.concat " " value.Notes)
+
+            Assert.Contains(
+                "pass disjoint places or end the conflicting borrow before this call",
+                String.concat " " value.Notes
+            )
 
         if binder then
             Assert.Equal(
@@ -777,4 +780,3 @@ func Work(take owner: Cell, change holder: Holder, value: Span[u8]) { return; }
             )
 
             related source "take bx" value
-
