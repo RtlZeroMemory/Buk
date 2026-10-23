@@ -695,18 +695,22 @@ module internal BorrowIssue =
 
                 let rest = List.skip length target.Projections
 
-                // The first write token below the token's referent along `rest`.
-                let referentPayload =
-                    match typeOf token |> Option.bind (fun typeId -> Map.tryFind typeId typeDefinitions) with
-                    | Some { Kind = MirMutView payload } -> Some payload
+                // The first write token below the token's referent along `rest`: a MutView's
+                // payload, or a span's element after its element step.
+                let referent =
+                    match typeOf token |> Option.bind (fun typeId -> Map.tryFind typeId typeDefinitions), rest with
+                    | Some { Kind = MirMutView payload }, _ -> Some(payload, 0)
+                    | Some { Kind = MirMutableSpan payload },
+                      (IndexProjection _ | RangeProjection _ | AffineIndexProjection _ | AffineRangeProjection _) :: _ ->
+                        Some(payload, 1)
                     | _ -> None
 
                 let segment =
-                    referentPayload
-                    |> Option.bind (fun payload ->
-                        [ 1 .. rest.Length ]
+                    referent
+                    |> Option.bind (fun (payload, skip) ->
+                        [ skip + 1 .. rest.Length ]
                         |> List.tryFind (fun count ->
-                            typeAtPlace typeDefinitions fixedArrays payload (List.take count rest)
+                            typeAtPlace typeDefinitions fixedArrays payload (List.take count rest |> List.skip skip)
                             |> Option.exists (MirParameterPassing.writeToken typeDefinitions)))
                     |> Option.defaultValue rest.Length
 
@@ -718,10 +722,21 @@ module internal BorrowIssue =
                         { step with
                             Projections = step.Projections @ path @ below }
 
+                    // A span's place names its elements through an element step; a view's
+                    // place names its payload.
+                    let element, fields =
+                        match held with
+                        | (IndexProjection _ | RangeProjection _ | AffineIndexProjection _ | AffineRangeProjection _ as elementStep) :: fields ->
+                            Some elementStep, fields
+                        | fields -> None, fields
+
                     match typeOf step |> Option.bind (fun typeId -> Map.tryFind typeId typeDefinitions) with
-                    | Some { Kind = MirMutView _ } -> [ extend held ]
+                    | Some { Kind = MirMutView _ } -> [ extend fields ]
                     | Some { Kind = MirMutableSpan _ } ->
-                        [ extend (RangeProjection(0UL, System.UInt64.MaxValue) :: held) ]
+                        [ extend (
+                              (element |> Option.defaultValue (RangeProjection(0UL, System.UInt64.MaxValue)))
+                              :: fields
+                          ) ]
                     | _ ->
                         match typeOf step with
                         | Some typeId ->
