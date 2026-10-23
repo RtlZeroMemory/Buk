@@ -297,7 +297,7 @@ module internal BorrowForwarding =
                  Some(point, { Root = target; Projections = [] }, value)
              | _ -> None))
         @ (context.Retentions
-           |> List.filter (fun retention -> retention.Keeps <> RetainedDependencies.ReferentBacking)
+           |> List.filter (fun retention -> RetainedDependencies.keepsValue retention.Keeps)
            |> List.map (fun retention -> retention.Point, retention.Target, retention.Value))
         |> List.choose (fun (point, target, value) ->
             match captureDependenciesAt context.Recovery context.Origins (Some point) value with
@@ -582,6 +582,7 @@ module internal BorrowForwarding =
             | RetainedDependencies.ViewLoans -> preservePayloadDependencies && not backing
             | RetainedDependencies.AllocationBacking
             | RetainedDependencies.ReferentBacking -> backing
+            | RetainedDependencies.EnvironmentPlace _ -> false
 
         let forward (retention: CallRetention) source preservePayloadDependencies =
             for issue, carriers in context.State.Issues do
@@ -607,6 +608,8 @@ module internal BorrowForwarding =
                     for viewed in viewedAliases context.Origins token do
                         forward retention viewed false
                 | None -> ()
+            // Issued directly to the target (BorrowIssue); nothing of the callable is forwarded.
+            | RetainedDependencies.EnvironmentPlace _ -> ()
             | RetainedDependencies.Everything
             | RetainedDependencies.ViewLoans
             | RetainedDependencies.AllocationBacking ->
@@ -1089,7 +1092,9 @@ module internal BorrowForwarding =
 
     // Whether a loan of a parameter place borrows the referent the parameter's value
     // carries (a view, a view struct, StringView) rather than storage the parameter
-    // owns (an array, a collection): only a referent may be retained.
+    // owns (an array, a collection): only a referent may be retained. A callable
+    // parameter's loan is a loan of its environment, which its caller owns and resolves
+    // to what the captures hold where the closure was created (C5 (a), CENV1).
     let private referentPlace (context: ForwardingContext) (source: Place) =
         let origins = context.Origins
         let typeDefinitions = origins.Boundary.Calls.Definitions
@@ -1104,7 +1109,11 @@ module internal BorrowForwarding =
                     typeId = builtins.StringView
                     || (Map.tryFind typeId typeDefinitions
                         |> Option.exists (fun definition ->
-                            definition.Kind = MirViewStruct || MirFacts.isViewDescriptor definition.Kind)))))
+                            definition.Kind = MirViewStruct
+                            || MirFacts.isViewDescriptor definition.Kind
+                            || (match definition.Kind with
+                                | MirCallable _ -> source.Projections.IsEmpty
+                                | _ -> false))))))
 
     // The parameter place a store into `destination` replaces: a view local's store lands
     // on the place it views.
@@ -1900,7 +1909,7 @@ module internal BorrowForwarding =
         |> List.exists (fun local ->
             check.Context.Retentions
             |> List.filter (fun retention ->
-                retention.Keeps <> RetainedDependencies.ReferentBacking
+                RetainedDependencies.keepsValue retention.Keeps
                 && retention.Target.Root = local
                 && storedPlaces
                    |> List.exists (fun source ->
@@ -1978,15 +1987,33 @@ module internal BorrowForwarding =
                 | Some captures -> List.map snd captures
                 | None -> [ argument ])
             |> List.exists (fun argument ->
-                if canCarryBorrow context.Recovery Set.empty argument.Type then
+                // A callable parameter of unknown origin lends its environment, which its
+                // caller resolves where the closure was created (C5 (a), CENV1): the store
+                // is the parameter's retention into the target (`backed_by(l, f)`), stated
+                // or inferred, and escapes without one.
+                let callableParameter =
+                    if context.Recovery.CallableTypes.Contains argument.Type then
+                        storedPlace context.Origins argument
+                        |> Option.filter (fun source ->
+                            source.Projections.IsEmpty
+                            && context.Recovery.Function.Parameters
+                               |> List.exists (fun parameter -> parameter.LocalId = source.Root))
+                    else
+                        None
+
+                match callableParameter with
+                | Some source -> not (retainedSource check target source)
+                | None when canCarryBorrow context.Recovery Set.empty argument.Type ->
                     unretained check visited target throughToken destination pointId argument
-                else
+                | None ->
                     storedPlace context.Origins argument
                     |> Option.exists (fun source ->
                         not (ownStoreRoot context (lazy (tokenHolders context)) target destination source)))
         | None -> false
 
-    let private rejectUnretainedStore
+    // Reports `value` stored into `written` when `escapes` says it outlives what it borrows.
+    let private rejectStoreWhen
+        escapes
         (check: RetentionCheck)
         target
         throughToken
@@ -1999,7 +2026,7 @@ module internal BorrowForwarding =
         let function' = recovery.Function
         let recoveryProblem = recovery.Problem
 
-        if unretained check Set.empty target throughToken written pointId value then
+        if escapes check target throughToken written pointId value then
             // A stored closure whose environment lives in this frame is named as such (G12).
             let stored = valuePlaces recovery.Boundary.Calls.Definitions value
 
@@ -2113,6 +2140,41 @@ module internal BorrowForwarding =
                     |> Option.orElse localRegion
                     |> Option.orElse (if frameEnvironment then None else borrowedSource ()) }
                 $"MIR061 borrowed result cannot escape into {destination}"
+
+    let private rejectUnretainedStore check =
+        rejectStoreWhen
+            (fun check target throughToken written pointId value ->
+                unretained check Set.empty target throughToken written pointId value)
+            check
+
+    // C5 (a), CENV1: a callable retained where it cannot be held keeps its environment's
+    // backing (RetainedDependencies.EnvironmentPlace), so the store is checked as its
+    // captures' would be (storesBorrowedResult): a by-value view or a borrow-capable capture
+    // as a stored value, and a borrowed capture's own storage as a direct borrow of it.
+    let private environmentEscape check target throughToken written pointId (value: MirValue) =
+        let context = check.Context
+
+        match
+            closureEnvironmentCaptures
+                context.Origins.Boundary.Calls.Definitions
+                context.Origins.Blocks
+                context.Origins.Initializers
+                value
+        with
+        | Some captures ->
+            captures
+            |> List.tryFind (fun (byReference, captured) ->
+                if canCarryBorrow context.Recovery Set.empty captured.Type then
+                    unretained check Set.empty target throughToken written pointId captured
+                else
+                    byReference
+                    && storedPlace context.Origins captured
+                       |> Option.exists (fun source ->
+                           not (ownStoreRoot context (lazy (tokenHolders context)) target written source)))
+            |> Option.map snd
+        | None ->
+            Some value
+            |> Option.filter (unretained check Set.empty target throughToken written pointId)
 
     // A call result whose only dependency is the storage of this body's own allocator
     // parameters (`Inner(take a)` allocating in the caller-supplied `storage`) borrows
@@ -2658,8 +2720,7 @@ module internal BorrowForwarding =
         let retainedStores =
             context.Retentions
             |> List.filter (fun retention ->
-                retention.Point = pointId
-                && retention.Keeps <> RetainedDependencies.ReferentBacking)
+                retention.Point = pointId && RetainedDependencies.keepsValue retention.Keeps)
             |> List.choose (fun retention ->
                 let written = writtenPlace context retention.Target
 
@@ -2678,6 +2739,21 @@ module internal BorrowForwarding =
                 |> Option.map (fun parameter ->
                     parameter, written, throughToken, retention.Point, retention.Value, "Change storage"))
             |> List.distinctBy (fun (target, written, _, _, value, _) -> target, written, value)
+
+        // The environment retentions of this point (EnvironmentPlace), one per callable.
+        let environmentStores =
+            context.Retentions
+            |> List.filter (fun retention ->
+                retention.Point = pointId
+                && (match retention.Keeps with
+                    | RetainedDependencies.EnvironmentPlace _ -> true
+                    | _ -> false))
+            |> List.choose (fun retention ->
+                let written = writtenPlace context retention.Target
+
+                writtenParameter retention.Target.Root
+                |> Option.map (fun parameter -> parameter, written, retention.Point, retention.Value))
+            |> List.distinctBy (fun (target, written, _, value) -> target, written, value)
 
         // An allocation-backed owner carries its allocation's backing loans (G10B2): a
         // scratch allocation stored into a Change parameter escapes the block. A retained
@@ -2705,6 +2781,20 @@ module internal BorrowForwarding =
                     || value.Type = recovery.Builtins.Allocator)
             then
                 rejectUnretainedStore check target throughToken written point value destination
+
+        for target, written, point, value in environmentStores do
+            if survivesBoundary target point then
+                environmentEscape check target false written point value
+                |> Option.iter (fun escaping ->
+                    rejectStoreWhen
+                        (fun _ _ _ _ _ _ -> true)
+                        check
+                        target
+                        false
+                        written
+                        point
+                        escaping
+                        "Change storage")
 
     // A closure invoked here that stores a captured value, or a compiler-known view of a
     // capture, into a Change capture naming a writable parameter's storage stores it there

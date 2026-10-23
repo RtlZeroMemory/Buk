@@ -159,6 +159,7 @@
     <Compile Include="ModuleNamespaceTests.fs" />
     <Compile Include="MemberResolutionTests.fs" />
     <Compile Include="CorpusTests.fs" />
+    <Compile Include="CallableEnvironmentTests.fs" />
     <Compile Include="BorrowBaselineContractTests.fs" />
     <Compile Include="WitnessDiagnosticTests.fs" />
     <Compile Include="ModeParityTests.fs" />

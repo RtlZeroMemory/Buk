@@ -92,6 +92,7 @@
     { "pattern": "^tests/Buk\\.Tests/(ProjectionExecution|ProjectionFormat|ProjectionHostile)Tests\\.fs$", "filters": ["Slice=projection"] },
     { "pattern": "^tests/Buk\\.Tests/ImportAdmissionTests\\.fs$", "filters": ["Slice=projection", "Category=Projection"] },
     { "pattern": "^tests/Buk\\.Tests/CallableIdentityTests\\.fs$", "filters": ["Category=CallableIdentity"] },
+    { "pattern": "^tests/Buk\\.Tests/CallableEnvironmentTests\\.fs$", "filters": ["Category=CallableEnvironment"] },
     { "pattern": "^tests/Buk\\.Tests/LibraryArtifactCacheTests\\.fs$", "filters": ["Category=LibraryCache"] },
     { "pattern": "^tests/Buk\\.Tests/LinkReceiptTests\\.fs$", "filters": ["Category=LinkReceipt"] },
     { "pattern": "^tests/Buk\\.Tests/CompilationDriverTests\\.fs$", "filters": ["Category=Driver"] },
