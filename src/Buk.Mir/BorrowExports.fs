@@ -589,7 +589,7 @@ module internal BorrowExports =
         elif
             (canCarryBorrow Set.empty function'.ResultType
              || recovery.CallableTypes.Contains function'.ResultType
-             || (contractState = Some Explicit
+             || ((contractState = Some Explicit || contractState = None)
                  && not context.ClosureOnly
                  && recovery.AllocationBackedTypes.Contains function'.ResultType
                  && not (callerDefaultCovers recovery canCarryBorrow function' inferred)))
@@ -597,6 +597,9 @@ module internal BorrowExports =
         then
             // Retention is checked store by store (rejectUnretainedStore in forwardLoans);
             // the result relations are compared here, never skipped for an empty contract.
+            // A body with no contract state of its own (an in-package application, whose
+            // contract its template's completes) is compared like a stated one: its callers
+            // read that completed contract as exact (BP-R236h fact 3, BORROW-CLOSEOUT-002 C2).
             // A callable result carries its closure's environment (RR-10). A stated contract
             // of an allocation-backed result that holds no view is compared too (BP-R111): a
             // direct caller reads it as exact, so one that omits a Take transfer or a backing

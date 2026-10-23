@@ -446,6 +446,7 @@ module internal MirRelationInference =
         | All
         | Hidden
         | BackingOnlyCalls
+        | LookSourceCalls
 
     // Retention flows (CARRIED-LOAN-CONTAINERS-001, BA8): the values a body stores into
     // a local other than by the local's whole stores, as (root local, stored value):
@@ -465,7 +466,11 @@ module internal MirRelationInference =
         =
         let elementRoot = elementRootOf typeDefinitions function'
         let uncalled = uncalledClosures function'
-        let backingOnlyCalls = selection = RetentionFlowSelection.BackingOnlyCalls
+        let lookSourceCalls = selection = RetentionFlowSelection.LookSourceCalls
+
+        let backingOnlyCalls =
+            selection = RetentionFlowSelection.BackingOnlyCalls || lookSourceCalls
+
         let hiddenOnly = selection <> RetentionFlowSelection.All
 
         let closureFlows value =
@@ -475,7 +480,9 @@ module internal MirRelationInference =
                 closureFlows typeDefinitions canHold resolveCall value
 
         let callFlows call =
-            if backingOnlyCalls then
+            if lookSourceCalls then
+                callFlowsWhere (fun signature place -> BoundarySignature.modeOf signature place = Some Look) call
+            elif backingOnlyCalls then
                 callFlowsWhere BoundarySignature.isBackingOnlyRetentionSource call
             else
                 callFlows call
@@ -1980,9 +1987,53 @@ module internal MirRelationInference =
             |> List.map (fun (_, local, value) -> local, value)
             |> Set.ofList
 
+        // A call retention of a Look source (a slot's stated `backed_by(out, self)`) keeps the
+        // source's backing in the target; it keeps a shared borrow of the source only when the
+        // target's value can hold one (a view type, a callable, or an open type an application
+        // may make one), as an application's contract keeps a borrow only on a path whose type
+        // can hold it (BP-R236i). A target that cannot (`out: List[Resource]`) keeps the source's
+        // backing alone (BP-R236h fact 2, BP-R236i condition 3): the template and each
+        // application then read the same flow.
+        let lookSourceFlows =
+            partialRetentionFlowsAt
+                RetentionFlowSelection.LookSourceCalls
+                graph
+                builtins
+                typeDefinitions
+                (mayCarryRelation Set.empty)
+                resolveCall
+                function'
+            |> List.map (fun (_, local, value) -> local, value)
+            |> Set.ofList
+
+        let localTypes =
+            (function'.Parameters
+             |> List.map (fun parameter -> parameter.LocalId, parameter.Type))
+            @ [ for block in function'.Blocks do
+                    for instruction in block.Instructions do
+                        match instruction with
+                        | MirDeclareLocal(local, _, typeId) -> yield local, typeId
+                        | _ -> () ]
+            |> Map.ofList
+
+        let canHoldView typeId =
+            relationTypes.Contains typeId
+            || catalog.CallableTypes.Contains typeId
+            || holdsOpen typeId
+
         let retainedAs local (value: MirValue) (origins: (BoundaryPlace * InferredBorrowOrigin) list) =
             if backingOnlyFlows.Contains(local, value) then
                 origins |> List.map (fun (source, _) -> source, BackingOrigin)
+            elif lookSourceFlows.Contains(local, value) then
+                let holdsView = Map.tryFind local localTypes |> Option.forall canHoldView
+
+                origins
+                |> List.collect (fun (source, origin) ->
+                    match origin with
+                    | AccessOrigin Look when holdsView -> [ source, origin; source, BackingOrigin ]
+                    | AccessOrigin Look -> [ source, BackingOrigin ]
+                    | _ -> [ source, origin ])
+                |> List.distinct
             else
                 origins
 
