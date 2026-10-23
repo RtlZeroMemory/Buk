@@ -1421,10 +1421,15 @@ module internal MirRelationInference =
             | MirUnary(MirViewRead, nested)
             // An interpolation capture is a readonly view of its operand's place.
             | MirUnary(MirBorrowPlace, nested)
-            | MirUnary((MirPointerNullable | MirAssumeNonNull | MirPointerReinterpret | MirViewFromRaw _ | MirMutViewFromRaw _ | MirStringAsBytes | MirMutableSpanAsSpan | MirSpanAsPointer | MirMutableSpanAsPointer | MirOwnedArrayAsPointer | MirSpanUtf8View | MirSpanIter | MirMutableSpanIter | MirMutableSpanMut | MirFixedArrayAsSpan | MirFixedArrayAsMutableSpan | MirListAsSpan | MirListAsMutableSpan | MirListIntoIter | MirSmallListIntoIter | MirSmallListAsSpan | MirSmallListAsMutableSpan | MirSharedGet | MirBoxGet | MirBoxGetMut),
+            | MirUnary((MirPointerNullable | MirAssumeNonNull | MirPointerReinterpret | MirViewFromRaw _ | MirMutViewFromRaw _ | MirStringAsBytes | MirMutableSpanAsSpan | MirSpanAsPointer | MirMutableSpanAsPointer | MirOwnedArrayAsPointer | MirSpanUtf8View | MirSpanIter | MirMutableSpanIter | MirMutableSpanMut | MirFixedArrayAsSpan | MirFixedArrayAsMutableSpan | MirListAsSpan | MirListAsMutableSpan | MirSmallListAsSpan | MirSmallListAsMutableSpan | MirSharedGet | MirBoxGet | MirBoxGetMut),
                        nested)
             | MirBinary(nested, (MirSpanFromRaw _ | MirMutableSpanFromRaw _), _) -> Some nested
-            | _ -> None
+            // A consuming iterator holds its collection's storage and elements (MirOperation.elements).
+            | _ ->
+                match MirOperation.elements value.Kind with
+                | Some(nested, HoldsElements) -> Some nested
+                | Some(_, (MovesElementOut _ | MovesElementsToCallback))
+                | None -> None
 
         let operationBacking (value: MirValue) =
             let value = checkedPredecessorValue blocks value |> Option.defaultValue value
@@ -2234,14 +2239,24 @@ module internal MirRelationInference =
         // the Option payload.
         let (|DerivedView|_|) (kind: MirValueKind) =
             match kind with
+            // An element moved out of a collection (a step, a SmallList Remove), MirOperation.elements.
+            | _ when
+                (match MirOperation.elements kind with
+                 | Some(_, MovesElementOut _) -> true
+                 | _ -> false)
+                ->
+                match MirOperation.elements kind with
+                | Some(source, MovesElementOut OptionPayloadOperationResult) ->
+                    Some(source, OptionSemanticRoles.payloadPath)
+                | Some(source, MovesElementOut DirectOperationResult) -> Some(source, [])
+                | _ -> None
             | MirBinary(source,
                         (MirSpanPrefix | MirSpanSuffix | MirSpanSlice | MirMutableSpanSlice | MirMutableSpanSplitAt | MirMutableSpanGetDisjointMut | MirSpanFromRaw _ | MirMutableSpanFromRaw _),
                         _) -> Some(source, [])
             | MirBinary(source,
                         (MirSpanGetChecked | MirMutableSpanGetChecked | MirMutableSpanGetMutChecked | MirFixedArrayGetChecked | MirFixedArrayGetMutChecked | MirListGetChecked),
                         _)
-            | MirUnary((MirSpanNext | MirMutableSpanNext | MirListNext), source) ->
-                Some(source, OptionSemanticRoles.payloadPath)
+            | MirUnary((MirSpanNext | MirMutableSpanNext), source) -> Some(source, OptionSemanticRoles.payloadPath)
             | MirUnary _
             | MirBinary _
             | MirConstantParameter _

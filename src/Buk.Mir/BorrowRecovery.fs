@@ -2407,24 +2407,38 @@ module internal BorrowRecovery =
         | MirClosedThunk(_, captures, _, _, _) ->
             for _, child in captures do
                 push (child, prefix, selection)
-        // C1 soundness F2: a consuming iterator is its collection (IntoIter keeps the storage
-        // and its elements), and a step moves an element out of it: Next's Some payload (a
-        // SmallList step is a Remove at 0) carries what that element carried, so it is
-        // recovered as an element of the iterator. Without these arms an owner moved out of
-        // a container lost its element backing (accepted wrong code on 3cf422e1c).
-        | MirUnary((MirListIntoIter | MirSmallListIntoIter), child) -> push (child, prefix, selection)
-        | MirUnary(MirListNext, child)
-        | MirBinary(child, MirSmallListRemove, _) ->
-            let element = RangeProjection(0UL, System.UInt64.MaxValue)
+        // C1 soundness F2: what a compiler-known operation moves out of a collection's elements
+        // (MirOperation.elements, the one table): a consuming iterator holds its collection's
+        // storage and elements (same selection), and a step's or Remove's Some payload is one
+        // element of it. Without this an owner moved out of a container lost its element
+        // backing (accepted wrong code on 3cf422e1c).
+        | _ when
+            (match MirOperation.elements value.Kind with
+             | Some(_, (HoldsElements | MovesElementOut _)) -> true
+             | Some(_, MovesElementsToCallback)
+             | None -> false)
+            ->
+            match MirOperation.elements value.Kind with
+            | Some(child, HoldsElements) -> push (child, prefix, selection)
+            | Some(child, MovesElementOut resultPath) ->
+                let element = RangeProjection(0UL, System.UInt64.MaxValue)
 
-            match appendProjections typeDefinitions value.Type OptionSemanticRoles.payloadPath [] with
-            | Some path when startsWith path selection ->
-                push (child, prefix, element :: List.skip path.Length selection)
-            | Some path ->
-                selectedCarrier prefix selection path
-                |> Option.iter (fun prefix -> push (child, prefix, [ element ]))
-            // An unknown payload path keeps the whole iterator (fail closed).
-            | None -> push (child, prefix, [])
+                let path =
+                    match resultPath with
+                    | DirectOperationResult -> Some []
+                    | OptionPayloadOperationResult ->
+                        appendProjections typeDefinitions value.Type OptionSemanticRoles.payloadPath []
+
+                match path with
+                | Some path when startsWith path selection ->
+                    push (child, prefix, element :: List.skip path.Length selection)
+                | Some path ->
+                    selectedCarrier prefix selection path
+                    |> Option.iter (fun prefix -> push (child, prefix, [ element ]))
+                // An unknown payload path keeps the whole iterator (fail closed).
+                | None -> push (child, prefix, [])
+            | Some(_, MovesElementsToCallback)
+            | None -> ()
         | _ ->
             fallback
             |> Option.iter (fun (value, prefix, selection) ->
@@ -2896,8 +2910,7 @@ module internal BorrowRecovery =
             match selection, value.Kind with
             | (RangeProjection _ | IndexProjection _ | AffineIndexProjection _) :: _, MirInvokeSuccess predecessor ->
                 Map.tryFind predecessor recovery.Graph.BlocksById
-                |> Option.bind (fun block ->
-                    BorrowCalls.collectionStorageDestination context.Boundary block.Terminator)
+                |> Option.bind (fun block -> BorrowCalls.collectionStorageDestination context.Boundary block.Terminator)
             | _ -> None
 
         let transfers =
