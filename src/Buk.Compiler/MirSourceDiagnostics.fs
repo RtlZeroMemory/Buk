@@ -707,13 +707,16 @@ module internal MirSourceDiagnostics =
             | UndeterminedAssociatedRelation ->
                 "its associated relation cannot be derived from the interface members",
                 "state an exact associated relation that all members refine"
+            | UnknownEnvironmentCarrier ->
+                "it retains into a callable's environment, but not every closure the callable can hold is known here (a parameter's or unknown callable, one a closure captures by change, or one held in an aggregate), so no captured place carries the retained inputs",
+                "call a closure created in this function and held in its own local, or retain into a named change input instead"
 
-        let id, subject =
-            match sourced.Violation.Rule with
-            | ConformanceRelationNotRefined _ -> "SEM356", functionName
-            | _ -> "SEM359", $"the callable coercion in {functionName}"
-
-        id, $"{subject} does not refine its contract: {cause}", advice
+        match sourced.Violation.Rule, witness.Mismatch with
+        | _, UnknownEnvironmentCarrier ->
+            "SEM359", $"this call in {functionName} cannot carry its retention: {cause}", advice
+        | ConformanceRelationNotRefined _, _ ->
+            "SEM356", $"{functionName} does not refine its contract: {cause}", advice
+        | _ -> "SEM359", $"the callable coercion in {functionName} does not refine its contract: {cause}", advice
 
     // A source-free implementation may retain only its genuine consumer contract.
     // Use that origin consistently for the primary location and related-file identity.

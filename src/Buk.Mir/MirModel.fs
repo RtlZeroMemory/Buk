@@ -2103,6 +2103,10 @@ type ContractMismatch =
     | AccessMismatch of BoundaryAccess
     | UninhabitableCallable of BoundaryPlace list
     | UndeterminedAssociatedRelation
+    /// C5 (b), CENV1: a call retains into a callable local's environment (`backed_by(self, x)`)
+    /// whose closures cannot all be enumerated (a parameter's or unknown callable, a local some
+    /// closure captures by Change, a callable in an aggregate), so no Change capture carries it.
+    | UnknownEnvironmentCarrier
 
 type ContractMismatchWitness =
     { Mismatch: ContractMismatch

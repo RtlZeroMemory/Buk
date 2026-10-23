@@ -1103,8 +1103,7 @@ module internal BorrowIssue =
             let definitions = origins.Boundary.Calls.Definitions
             let structure = recovery.Boundary.StructureFor recovery.Function
 
-            let parameters =
-                recovery.Function.Parameters |> List.map _.LocalId |> Set.ofList
+            let parameters = recovery.Function.Parameters |> List.map _.LocalId |> Set.ofList
 
             let callableLocal local =
                 not (parameters.Contains local)
@@ -1146,7 +1145,10 @@ module internal BorrowIssue =
                         | ValuePassing.PassedArgument(mode = mode; value = passed) when
                             captureAuthority definitions mode passed = Change
                             ->
-                            Option.map2 (fun places place -> places @ [ place ]) recovered (place definitions [] passed)
+                            Option.map2
+                                (fun places place -> places @ [ place ])
+                                recovered
+                                (place definitions [] passed)
                         | ValuePassing.PassedArgument _
                         | ValuePassing.NoPassingForm -> recovered)
                 | MirTransfer(_, _, nested)
@@ -1191,9 +1193,13 @@ module internal BorrowIssue =
                                   recovery.Problem
                                   (BorrowRecoveryFacts.violation
                                       recovery
-                                      (BorrowedResultEscape BorrowEscapeWitness.unnamed)
+                                      (CallableRelationNotRefined
+                                          { Mismatch = UnknownEnvironmentCarrier
+                                            TargetFunction = recovery.Function.FunctionId
+                                            CaptureCount = 0
+                                            ContractFunction = None })
                                       (BorrowRecoveryFacts.locationOf recovery retention.Point))
-                                  "MIR061 a retention into a callable environment whose captures are unknown is not admitted" ]
+                                  "a retention into a callable environment whose closures are unknown has no carrier" ]
 
             retentions @ carried
 
