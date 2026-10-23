@@ -65,3 +65,9 @@ path, not per root; retention target at a token path inside an opaque Take input
 closeout-b, rev-closeout-b and rev-fix-5 pins (corpus `borrow-closeout`, matrix `closeout-b`); borrow-matrix
 sample once before READY. KILL: two failed approaches to the per-target walk -> D = {result} only (today's
 precision) and the rows needing per-target deferral carried with REPAIR/NEW records.
+
+**Outcome (CO-R31, CO-R37, CO-R40).** The DeferredOpen form above is carried as NEW (no executed false rejection
+depends on it; facts in the matrix) and its atom and cohort step were stripped. Landed instead: the SwapSlot
+REPAIR, the Look-source retention reading and in-package application check, the open-application deferral, the
+mixed-authority application reading (EL1) and the N-2 caller default in inference (one predicate,
+BorrowRecovery.callerDefaultFollows). None changes a documented language rule; each implements G10B/EL1 as stated.
