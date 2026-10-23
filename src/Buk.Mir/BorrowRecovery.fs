@@ -2411,17 +2411,12 @@ module internal BorrowRecovery =
             for _, child in captures do
                 push (child, prefix, selection)
         // C1 soundness F2: what a compiler-known operation moves out of a collection's elements
-        // (MirOperation.elements, the one table): a consuming iterator holds its collection's
+        // (MirOperation.kindElements, the one table): a consuming iterator holds its collection's
         // storage and elements (same selection), and a step's or Remove's Some payload is one
         // element of it, as is the old element a Set returns (N-1, read through its terminator).
         // Without this an owner moved out of a container lost its element backing (accepted
-        // wrong code on 3cf422e1c).
-        | _ when
-            (match MirOperation.kindElements terminatorOf value.Kind with
-             | Some(_, (HoldsElements | MovesElementOut _)) -> true
-             | Some(_, MovesElementsToCallback)
-             | None -> false)
-            ->
+        // wrong code on 3cf422e1c). Any other value form reaches the fallback.
+        | _ ->
             match MirOperation.kindElements terminatorOf value.Kind with
             | Some(child, HoldsElements) -> push (child, prefix, selection)
             | Some(child, MovesElementOut resultPath) ->
@@ -2441,12 +2436,11 @@ module internal BorrowRecovery =
                     |> Option.iter (fun prefix -> push (child, prefix, [ element ]))
                 // An unknown payload path keeps the whole iterator (fail closed).
                 | None -> push (child, prefix, [])
-            | Some(_, MovesElementsToCallback)
-            | None -> ()
-        | _ ->
-            fallback
-            |> Option.iter (fun (value, prefix, selection) ->
-                found.Add(value, prefix, selection, recoveredAt fallback at))
+            | Some(_, MovesElementsToCallback _)
+            | None ->
+                fallback
+                |> Option.iter (fun (value, prefix, selection) ->
+                    found.Add(value, prefix, selection, recoveredAt fallback at))
 
     // Whether a callee value names nothing of the callee itself (a local, an invoke
     // result, a scratch allocator), so that it means the same in the caller.
@@ -2720,6 +2714,90 @@ module internal BorrowRecovery =
     let private exceedRecoveryWork facts observed =
         exceedRecovery facts "mir-work" QueryLimits.defaults.MaxMirWork observed
 
+    // EB(C) (C1, change A): a selection inside a created collection's elements does not
+    // reach the allocator that backs its buffer (BorrowCalls.collectionStorageDestination);
+    // what reached the elements (initializer results, retentions, derived writes) still does.
+    // The allocator argument of such a creation, when `selection` selects its elements.
+    let private creationBufferAllocator (recovery: BorrowValueRecovery) (value: MirValue) selection =
+        let elementSelection =
+            match selection with
+            | (RangeProjection _ | IndexProjection _ | AffineIndexProjection _) :: _ -> true
+            | _ -> false
+
+        if not elementSelection then
+            None
+        else
+            match BorrowForms.call value with
+            | ValueCall.InvokedCall predecessor ->
+                Map.tryFind predecessor recovery.Graph.BlocksById
+                |> Option.bind (fun block ->
+                    BorrowCalls.collectionStorageDestination recovery.Facts.Boundary block.Terminator)
+            | ValueCall.DirectCall _
+            | ValueCall.ScopeCall _
+            | ValueCall.InterfaceCall _
+            | ValueCall.CallableCall _
+            | ValueCall.NotACall -> None
+
+    // EB(C) (C1, change B): the selection a viewed-backing follow takes in a view's operand:
+    // the elements of a collection's or span's storage (an owner moved out through such a
+    // view is one of its elements, which excludes the buffer's allocator), else the whole.
+    let private viewedElements (recovery: BorrowValueRecovery) (operand: MirValue) =
+        let context = recovery.Facts
+
+        match Map.tryFind operand.Type context.Boundary.Calls.Definitions |> Option.map _.Kind with
+        | Some(MirList _ | MirSmallList _ | MirOwnedArray _ | MirSpan _ | MirMutableSpan _) ->
+            [ RangeProjection(0UL, System.UInt64.MaxValue) ]
+        | _ when Map.containsKey operand.Type context.Boundary.FixedArrays ->
+            [ RangeProjection(0UL, System.UInt64.MaxValue) ]
+        | _ -> []
+
+    // An exclusive subslice is an exclusive reborrow of its operand (BR-12): like every
+    // compiler-known view of a view it borrows the operand span itself, and it keeps the
+    // operand's own origin. An operand that is itself a compiler-known view evaluated here
+    // (the span of `(change array)[a..b]`) already is that one borrow of its source;
+    // recording the subslice beside it would lend the source twice from one evaluation.
+    // That operand may reach the subslice through a pass, a transfer or a checked
+    // predecessor (IE-19: `(change (change values)[0..3])[1..2]`).
+    let private recoverExclusiveSubslice
+        (recovery: BorrowValueRecovery)
+        (value: MirValue)
+        (operand: MirValue)
+        (prefix, selection, at, fallback, visiting)
+        =
+        let context = recovery.Facts
+
+        let rec evaluated (operand: MirValue) =
+            match checkedPredecessorValue context.Blocks operand, operand.Kind with
+            | Some checkedValue, _ -> evaluated checkedValue
+            | None, MirPass(_, _, _, _, nested)
+            | None, MirTransfer(_, _, nested) -> evaluated nested
+            | None, _ -> operand
+
+        if (compilerKnownLoan context.Boundary.Calls.Definitions (evaluated operand)).IsNone then
+            recovery.Found.Add(value, prefix, selection, recoveredAt fallback at)
+
+        recovery.Pending.Push(operand, prefix, selection, at, fallback, visiting)
+
+    // A compiler-known view is its own origin unless the selection lies outside its carried
+    // path. The backing recovery also follows it into its operand: its holder can move an
+    // owner out of the viewed storage (`token.Replace(take e)`), so whatever backs that
+    // storage and its elements is an upper bound of what such a value keeps, however the
+    // view travelled (a view-struct or tuple field, a capture, a callable argument;
+    // BP-R179). EB(C) (C1, change B): the follow selects the elements (viewedElements).
+    let private recoverCompilerKnownView
+        (recovery: BorrowValueRecovery)
+        (value: MirValue)
+        (operand: MirValue)
+        path
+        (prefix, selection, at, fallback, visiting)
+        =
+        match appendProjections recovery.Facts.Boundary.Calls.Definitions value.Type path [] with
+        | Some path when selectedCarrier prefix selection path |> Option.isNone -> ()
+        | _ -> recovery.Found.Add(value, prefix, selection, recoveredAt fallback at)
+
+        if recovery.FollowsViewedBacking then
+            recovery.Pending.Push(operand, prefix, viewedElements recovery operand, at, fallback, visiting)
+
     let rec private recoverValues
         (context: BorrowRecoveryFacts)
         allocationBackingOnly
@@ -2878,7 +2956,6 @@ module internal BorrowRecovery =
         =
         let context = recovery.Facts
         let compilerKnownLoan = compilerKnownLoan context.Boundary.Calls.Definitions
-        let appendProjections = appendProjections context.Boundary.Calls.Definitions
         let canCarryBorrow _ typeId = carriesBacking recovery typeId
         let reportsCall = recovery.ReportsCall
 
@@ -2907,15 +2984,7 @@ module internal BorrowRecovery =
         let push (child, prefix, selection) =
             recovery.Pending.Push(child, prefix, selection, at, fallback, visiting)
 
-        // EB(C) (C1, change A): a selection inside a created collection's elements does not
-        // reach the allocator that backs its buffer (collectionStorageDestination); what
-        // reached the elements (initializer results, retentions, derived writes) still does.
-        let bufferOnly =
-            match selection, value.Kind with
-            | (RangeProjection _ | IndexProjection _ | AffineIndexProjection _) :: _, MirInvokeSuccess predecessor ->
-                Map.tryFind predecessor recovery.Graph.BlocksById
-                |> Option.bind (fun block -> BorrowCalls.collectionStorageDestination context.Boundary block.Terminator)
-            | _ -> None
+        let bufferOnly = creationBufferAllocator recovery value selection
 
         let transfers =
             transferredArguments recovery value
@@ -2970,26 +3039,7 @@ module internal BorrowRecovery =
                 push
                 (prefix, selection, at, fallback)
         | _, MirBinary(operand, MirMutableSpanSlice, _) ->
-            // An exclusive subslice is an exclusive reborrow of its operand
-            // (BR-12): like every compiler-known view of a view it borrows the
-            // operand span itself, and it keeps the operand's own origin. An
-            // operand that is itself a compiler-known view evaluated here (the
-            // span of `(change array)[a..b]`) already is that one borrow of its
-            // source; recording the subslice beside it would lend the source
-            // twice from one evaluation. That operand may reach the subslice
-            // through a pass, a transfer or a checked predecessor (IE-19:
-            // `(change (change values)[0..3])[1..2]`).
-            let rec evaluated (operand: MirValue) =
-                match checkedPredecessorValue context.Blocks operand, operand.Kind with
-                | Some checkedValue, _ -> evaluated checkedValue
-                | None, MirPass(_, _, _, _, nested)
-                | None, MirTransfer(_, _, nested) -> evaluated nested
-                | None, _ -> operand
-
-            if (compilerKnownLoan (evaluated operand)).IsNone then
-                found.Add(value, prefix, selection, recoveredAt fallback at)
-
-            push (operand, prefix, selection)
+            recoverExclusiveSubslice recovery value operand (prefix, selection, at, fallback, visiting)
         | _, MirBinary(operand, (MirSpanPrefix | MirSpanSuffix | MirSpanSlice), _) ->
             // Shared partitions preserve external backing, not the storage of
             // the input descriptor. Recover its reaching origin at this point:
@@ -2999,28 +3049,7 @@ module internal BorrowRecovery =
         | _, MirBinary(_, MirMutableSpanGetDisjointMut, _) ->
             found.Add(value, prefix, selection, recoveredAt fallback at)
         | Some(operand, _, path), _ ->
-            match appendProjections value.Type path [] with
-            | Some path when selectedCarrier prefix selection path |> Option.isNone -> ()
-            | _ -> found.Add(value, prefix, selection, recoveredAt fallback at)
-
-            // The backing recovery also follows a compiler-known view into its operand: its
-            // holder can move an owner out of the viewed storage (`token.Replace(take e)`),
-            // so whatever backs that storage and its elements is an upper bound of what such
-            // a value keeps, however the view travelled (a view-struct or tuple field, a
-            // capture, a callable argument; BP-R179).
-            // EB(C) (C1, change B): an owner moved out through a view of a collection's or a
-            // span's storage is one of its elements, so the follow selects the elements, which
-            // excludes the allocator of the buffer (bufferOnly); any other view keeps the whole.
-            if recovery.FollowsViewedBacking then
-                let elements =
-                    match Map.tryFind operand.Type context.Boundary.Calls.Definitions |> Option.map _.Kind with
-                    | Some(MirList _ | MirSmallList _ | MirOwnedArray _ | MirSpan _ | MirMutableSpan _) ->
-                        [ RangeProjection(0UL, System.UInt64.MaxValue) ]
-                    | _ when Map.containsKey operand.Type context.Boundary.FixedArrays ->
-                        [ RangeProjection(0UL, System.UInt64.MaxValue) ]
-                    | _ -> []
-
-                push (operand, prefix, elements)
+            recoverCompilerKnownView recovery value operand path (prefix, selection, at, fallback, visiting)
         | _, MirBinary(_, MirMutableSpanSplitAt, _) -> found.Add(value, prefix, selection, recoveredAt fallback at)
         | _ when not transfers.IsEmpty || not priorPayloads.IsEmpty ->
             if reportsCall value then
