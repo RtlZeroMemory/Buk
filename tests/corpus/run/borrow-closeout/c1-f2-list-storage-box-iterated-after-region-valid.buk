@@ -1,0 +1,16 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// C1 soundness F2 valid twin: a storage List of storage Boxes iterated after a region.
+module Main;
+export func Main(in storage: Allocator): i32
+{
+    var xs = List[Box[i32]].Create(1, in: storage) catch { _ => trap, };
+    scratch 256 as temp
+    {
+        let t = Box[i32].Create(5, in: temp) catch { _ => trap, };
+        xs.AddReserved(Box[i32].Create(1, in: storage) catch { _ => trap, });
+    }
+    var it = xs.IntoIter();
+    return match it.Next() { .Some(b) => b.Get() + 41, .None => 0, };
+}

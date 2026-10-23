@@ -1,0 +1,26 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// census wrong-code/concrete-list-intoiter-next-return-reclaim: an exit's storage reclaims ran
+// before its return terminator evaluated a value that reads, in place, a local the exit reclaims,
+// so the value read freed storage. MirTransforms.addReclaims now evaluates such a value into a
+// fresh local before the reclaims. Before the fix: heap corruption (0xC0000374).
+// `return it.Next()` over a concrete List[Box[i32]] iterator.
+module Main;
+func FirstBox(take l: List[Box[i32]]): Option[Box[i32]]
+{
+    var it = l.IntoIter();
+    return it.Next();
+}
+export func Main(in storage: Allocator): i32
+{
+    var keep = List[Box[i32]].Create(1, in: storage) catch { _ => trap, };
+    scratch 256 as temp
+    {
+        var xs = List[Box[i32]].Create(1, in: storage) catch { _ => trap, };
+        xs.AddReserved(Box[i32].Create(1, in: storage) catch { _ => trap, });
+        match FirstBox(take xs) { .Some(b) => keep.AddReserved(take b), .None => trap, };
+    }
+    let s = keep.AsSpan();
+    return s[0].Get() + 41;
+}

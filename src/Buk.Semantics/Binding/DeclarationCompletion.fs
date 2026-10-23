@@ -6156,14 +6156,41 @@ module internal DeclarationCompletion =
         origin
         (steps: GeneratedStep list)
         (enclosingParameters: SemanticGenericParameter list)
+        (enclosingConstraints: SemanticConstraint list)
         (captures: (PassingMode * TypeId * TextRange) list)
         =
+        let mentions (parameter: SemanticGenericParameter) typeId =
+            (containsCompletedType state bindInitializer) parameter.TypeId typeId
+
+        // An environment template is closed under its constraints: it carries every enclosing
+        // constraint whose subject mentions one of its parameters, and the parameters those
+        // constraints mention, so each associated projection a capture names (`I.Item`) keeps
+        // the constraint that proves it.
+        let constrains (selected: SemanticGenericParameter list) (constraint': SemanticConstraint) =
+            selected
+            |> List.exists (fun parameter -> mentions parameter constraint'.Subject)
+
+        let rec closeOverConstraints (selected: SemanticGenericParameter list) =
+            let needed =
+                enclosingParameters
+                |> List.filter (fun parameter ->
+                    selected |> List.contains parameter
+                    || enclosingConstraints
+                       |> List.exists (fun constraint' ->
+                           constrains selected constraint'
+                           && (constraint'.Subject :: constraint'.Arguments |> List.exists (mentions parameter))))
+
+            if needed.Length = selected.Length then
+                selected
+            else
+                closeOverConstraints needed
+
         let environmentParameters =
             enclosingParameters
             |> List.filter (fun parameter ->
                 captures
-                |> List.exists (fun (_, captureType, _) ->
-                    (containsCompletedType state bindInitializer) parameter.TypeId captureType))
+                |> List.exists (fun (_, captureType, _) -> mentions parameter captureType))
+            |> closeOverConstraints
 
         // The environment is owned by the closure's body: one keyed entry with its nested demands.
         state.Layers.Open(OwnedKey "environment")
@@ -6225,7 +6252,14 @@ module internal DeclarationCompletion =
             syntheticTypeTemplates.Add
                 { Definition = definition
                   Parameters = templateParameters
-                  Constraints = [] }
+                  Constraints =
+                    enclosingConstraints
+                    |> List.filter (constrains environmentParameters)
+                    |> List.map (fun constraint' ->
+                        { constraint' with
+                            Subject = (substituteType state) parameterSubstitution constraint'.Subject
+                            Arguments =
+                                constraint'.Arguments |> List.map ((substituteType state) parameterSubstitution) }) }
 
             let applicationTypeId =
                 (requestApplicationCore state)

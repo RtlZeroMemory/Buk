@@ -1,0 +1,22 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM351 @ 11:5
+// BORROW-CLOSEOUT-002 T5.6 gate case (CO-R20), reconstructed from F:/Buk-worktrees/rev-gates-2/.buk/rev/probes/bp/s2v-generic-elem-fixed-array-outer.buk (reviewer rev-gates-2 r1 F6).
+// KNOWN FALSE REJECTION (row false-rejection/template-fixed-array-T-retention-not-inferred, owner C4b): a VALID program (a template over T stores [T; 1] into a Change field; outer-storage span) is rejected SEM351; this pin flips to a run case with the C4b fix.
+module Main;
+enum Grow { Value }
+struct Frontier[T,P] { Policy: P; Item: Option[T]; Length: usize; }
+func Push[T, P](change frontier: Frontier[[T; 1], P], take value: [T; 1]) requires T: Copy
+{
+    frontier.Item = Option[[T; 1]].Some(value);
+    frontier.Length = frontier.Length + 1;
+}
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Clobber(seed: u8): u8 { var junk: [u8; 256] = [seed; 256]; junk[3] = seed + 1; return junk[3] - junk[60]; }
+export func Main(in storage: Allocator): i32
+{
+    let a: [u8; 4] = [42; 4];
+    var f = Frontier[[Span[u8]; 1], Grow] { Policy: .Value, Item: Option[[Span[u8]; 1]].None, Length: 0 };
+    Push[Span[u8], Grow](change f, [a.AsSpan()]);
+    return match f.Item { .None => 9, .Some(s) => i32.From(Head(s[0])), };
+}

@@ -1,0 +1,5 @@
+module Lib;
+export func FirstG[T](take l: List[T]): Option[T] { var it = l.IntoIter(); return it.Next(); }
+export func PourG[T](take src: List[T], change dst: List[T]) { for x in take src { dst.AddReserved(take x); } }
+export func PourFixedG[T](take src: [T; 1], change dst: List[T]) { for x in take src { dst.AddReserved(take x); } }
+export func OaInitG[T](change it: List[T], in storage: Allocator): OwnedArray[T] fails AllocError { return try OwnedArray[T].Create(1, |i| match it.Next() { .Some(b) => b, .None => trap, }); }
