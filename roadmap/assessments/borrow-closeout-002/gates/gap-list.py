@@ -149,8 +149,11 @@ def main():
             group = max((gap['group'] for gap in gaps), key=PRECEDENCE.get, default='C')
             owner = row['owner'] or ''
             if 'BORROW-CLOSEOUT-002 C' in owner:
-                group = 'D'
                 member = owner.split('BORROW-CLOSEOUT-002 ')[1].split(' ')[0]
+                # A member's merged row whose only gaps are executions (A) waits for the re-triage executor, not
+                # for its member.
+                if group != 'A':
+                    group = 'D'
         twins = row.get('unsafeTwinRefs') or []
         entries.append({
             'id': row['id'], 'gate': gate, 'kind': kind, 'partition': row['partition'], 'owner': row['owner'],

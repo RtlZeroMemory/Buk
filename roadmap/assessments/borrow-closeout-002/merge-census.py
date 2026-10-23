@@ -119,6 +119,54 @@ MERGES = {
                          C1R % 'c1-mir062-small-list-remove-return-valid',
                          C1R % 'c1-mir062-fixed-array-for-take-return-valid'],
                 'row': lambda refs: mir062_row(refs)}}},
+    'c11-wave4': {
+        'update': {
+            'internal-error/binder-parallel-replay-duplicate-type': {
+                'refs': [C11 % ('run', 'binder-parallel-replay-span-open-item'),
+                         C11 % ('run', 'binder-parallel-nested-shape-adoption')],
+                'close': ['repair-owner-BINDER-PARALLEL-REPLAY-001'],
+                'note': ('Repaired by BORROW-CLOSEOUT-002 C11 (merge of dfdc08292, commit 173b0f65a): '
+                         'LayerScope.append/Within (LayerTable.fs) give a Within consequence to the entry it is a '
+                         'consequence of, even while an enclosing entry is being created. The probe runs 42 at every '
+                         'job count; BinderNodeTests scenario nestedadopt (C11 matrix, members/c11-matrix.md).')},
+            'internal-error/opaque-mutview-take-store-MIR056': {
+                'refs': [C11 % ('run', 'opaque-mutview-%s-valid' % name)
+                         for name in ('f2-opaque-direct', 'f5-generic-opaque-direct', 'f6-inline-opaque',
+                                      'f7-inline-generic-opaque')]
+                        + [C11 % ('fail', 'opaque-mutview-%s' % name)
+                           for name in ('f2-opaque-direct', 'f5-generic-opaque-direct', 'f6-inline-opaque',
+                                        'f7-inline-generic-opaque', 'interface-scratch', 'take-store-scratch-box')],
+                'close': ['repair-owner-OPAQUE-VIEW-TAKE-STORE-001', 'retriage-6b12fb819-still-reproduces'],
+                'note': ('Repaired by BORROW-CLOSEOUT-002 C11 (merge of dfdc08292, commit 784499226): '
+                         'MirFacts.lendsHeldWriteToken reads a write token read in place out of an opaque holder as '
+                         'lent, as out of a struct. All 11 probe paths reach a verdict: 4 valid run 42, 5 unsafe twins '
+                         'located SEM329/SEM351; 2 valid probes are now a located SEM351 (a fail-closed precision '
+                         'residual recorded in the C11 matrix, not an internal error).')},
+            'internal-error/gi02-match-move-out-of-look-MIR032': {
+                'refs': [C11 % ('fail', 'match-move-out-of-look-%s' % name)
+                         for name in ('generic', 'concrete', 'block-arm', 'take-argument')]
+                        + [C11 % ('fail', 'match-move-out-of-owned-used-after'),
+                           C11 % ('run', 'match-look-copy-field'), C11 % ('run', 'match-look-borrowed-binding'),
+                           C11 % ('run', 'match-take-scrutinee-move-out'),
+                           C11 % ('run', 'match-take-scrutinee-move-out-generic')],
+                'close': ['repair-owner-MATCH-BORROWED-MOVE-OUT-001', 'retriage-6b12fb819-still-reproduces'],
+                'note': ('Repaired by BORROW-CLOSEOUT-002 C11 (merge of dfdc08292, commits 49eb46653, 477a708ac): '
+                         'BodyBinding borrowedJoinValue: a match moving a lent payload out of a Look scrutinee is a '
+                         'located SEM207 at the join, in the binder (lentPatternLocals beside '
+                         'PatternBinding.borrowBindings); the valid twins run 42 (C11 matrix).')}}},
+    'c1-n1': {
+        'update': {
+            'soundness/element-move-out-drops-allocation-backing': {
+                'refs': [C1F % name for name in (
+                    'c1-n1-oa-fromlist-set-out-storage-collection-temp', 'c1-n1-oa-fromlist-set-out-temp-collection-temp',
+                    'c1-n1-oa-init-set-out-storage-collection-temp', 'c1-n1-oa-init-set-out-temp-collection-temp',
+                    'c1-n1-small-set-out-storage-collection-temp', 'c1-n1-small-set-out-temp-collection-temp')]
+                        + [C1R % 'c1-n1-small-set-in-for-take-storage-valid', C1R % 'c1-n1-small-set-out-storage-valid'],
+                'close': [],
+                'note': ('Set-out routes (BORROW-CLOSEOUT-002 C1 N-1, merge of c05d42b1f): a SmallList or OwnedArray '
+                         'Set returns the replaced element with its element backing; six SEM329 pins (SmallList, '
+                         'OwnedArray from FromList and from an initializer, collection in storage or temp) and two '
+                         'storage twins that run 42 (C1 matrix).')}}},
 }
 
 

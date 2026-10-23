@@ -40588,6 +40588,710 @@
       "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~c1-mir062-small-list-remove-return-valid\"",
       "route": "source",
       "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/closeout-c11/match-move-out-of-look-block-arm.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/closeout-c11/match-move-out-of-look-block-arm.buk",
+      "variant": "retained",
+      "inputSha256": "715f72f6c14cdb54462473cac81d65041a41e5b469e9823eb23405cf4061663f",
+      "sourceSha256": "16aec019b4df33a6f83056ebebd18df6f88389ec0b57ea50176ed45a773ace76",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~match-move-out-of-look-block-arm\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/closeout-c11/match-move-out-of-look-concrete.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/closeout-c11/match-move-out-of-look-concrete.buk",
+      "variant": "retained",
+      "inputSha256": "bbb8a90258ed5aa659bda36bf5f7f08b892630dce2ed56fdef2e96dbf3b58d46",
+      "sourceSha256": "aa26f99c349ea161a740e8856605a890144f0433ea853695b7c340d1e79b3d81",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~match-move-out-of-look-concrete\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/closeout-c11/match-move-out-of-look-generic.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/closeout-c11/match-move-out-of-look-generic.buk",
+      "variant": "retained",
+      "inputSha256": "3a631888d4403d8537b67f6a04966784d2c7017cd1b4e0817d317945270b1c6f",
+      "sourceSha256": "46ea006b44d73bc246e56cd0e03f0ce5148e306284f6532a59665a9d0257566d",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~match-move-out-of-look-generic\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/closeout-c11/match-move-out-of-look-take-argument.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/closeout-c11/match-move-out-of-look-take-argument.buk",
+      "variant": "retained",
+      "inputSha256": "1a286abe8fc7fc2f88e4bfa45abce78c5b1b36205045fa36f04a0cf8192eb786",
+      "sourceSha256": "b8386b9e2e3cf4e23c2484ca3bc3237a4bc63ee6720c5a63f64f73843bfa35a1",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~match-move-out-of-look-take-argument\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/closeout-c11/match-move-out-of-owned-used-after.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/closeout-c11/match-move-out-of-owned-used-after.buk",
+      "variant": "retained",
+      "inputSha256": "135dc8647dbd6caba673b85b2c9b69a3e6e3a90acc9608bded41d7d13c676cf1",
+      "sourceSha256": "c51f1ced4e1ea34ab971731e079942f188540100983dbd86f31fa6a3e6af4bad",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~match-move-out-of-owned-used-after\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/closeout-c11/opaque-mutview-f2-opaque-direct.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/closeout-c11/opaque-mutview-f2-opaque-direct.buk",
+      "variant": "retained",
+      "inputSha256": "cb3355c24f501e37c666fc7272f6b344ce07932031525f020a041a14f9fbcc7f",
+      "sourceSha256": "c119736760eb6e2f715c30e283b94c966f48b172aa2d5444f379c4045970f0c8",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~opaque-mutview-f2-opaque-direct\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/closeout-c11/opaque-mutview-f5-generic-opaque-direct.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/closeout-c11/opaque-mutview-f5-generic-opaque-direct.buk",
+      "variant": "retained",
+      "inputSha256": "0c0074be88b37d9c45114e738968b4196add4a87b26e07febfd9148ef1939341",
+      "sourceSha256": "1fe198d3f04db2cec10657336d46e85000a3425f172bb763ce19ec24ecb9f04e",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~opaque-mutview-f5-generic-opaque-direct\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/closeout-c11/opaque-mutview-f6-inline-opaque.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/closeout-c11/opaque-mutview-f6-inline-opaque.buk",
+      "variant": "retained",
+      "inputSha256": "225e714cd8c479f45e782c587d5a9cc7db84e0a9c75d58550bc80d6f7b2f6ca7",
+      "sourceSha256": "7708d71f7acd090345508870b86f63b9738870285110a3b6435c9a6cd7558e11",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~opaque-mutview-f6-inline-opaque\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/closeout-c11/opaque-mutview-f7-inline-generic-opaque.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/closeout-c11/opaque-mutview-f7-inline-generic-opaque.buk",
+      "variant": "retained",
+      "inputSha256": "1fff316205b3b298f28966797fc04204bd8244441d889fa11d22f647c83307bd",
+      "sourceSha256": "f8c074a481e7dedd279ceddf8342d4c627a04e0c0484e160071071fff2c4a4f8",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~opaque-mutview-f7-inline-generic-opaque\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/closeout-c11/opaque-mutview-interface-scratch.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/closeout-c11/opaque-mutview-interface-scratch.buk",
+      "variant": "retained",
+      "inputSha256": "faaf07ea822b517ad6ae004775501300457a13337a52c252d6b44bd8624fa4c5",
+      "sourceSha256": "9fa5f09a09af76caf24dc6e27746f97104f76a66a06bd3398a669ed840245f65",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~opaque-mutview-interface-scratch\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/closeout-c11/opaque-mutview-take-store-scratch-box.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/closeout-c11/opaque-mutview-take-store-scratch-box.buk",
+      "variant": "retained",
+      "inputSha256": "6df42a5afb5489dfeca827cbed30af1361794654e688bcd893018536e82b1820",
+      "sourceSha256": "ec94728dde4e2ac73628b04b2b8bbf340e60a5fd4e917007f5d364c05569302c",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~opaque-mutview-take-store-scratch-box\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/closeout-c11/binder-parallel-nested-shape-adoption.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/closeout-c11/binder-parallel-nested-shape-adoption.buk",
+      "variant": "retained",
+      "inputSha256": "39933c1a7120cab059585900a1de5daeb73a6d8b91ac6059d9a95231ad059fd2",
+      "sourceSha256": "fae509f92daf664eb430ad0fdfaa51907fe30ee768b576b2ea5e02e89ff41ee4",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~binder-parallel-nested-shape-adoption\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/closeout-c11/binder-parallel-replay-span-open-item.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/closeout-c11/binder-parallel-replay-span-open-item.buk",
+      "variant": "retained",
+      "inputSha256": "0b0723d7e6431f074f5bfce9f1a76a6b4c6eb96b6eb8777a634ceb0321a10ff4",
+      "sourceSha256": "8b8f6a6cf8251e766c8624173c22ee159ce92df193a7618a9911031e1cc2f88b",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~binder-parallel-replay-span-open-item\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/closeout-c11/match-look-borrowed-binding.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/closeout-c11/match-look-borrowed-binding.buk",
+      "variant": "retained",
+      "inputSha256": "4f2f9d40083373795c6568f5f1f7186b0191f101b28a04eab391da50a5420493",
+      "sourceSha256": "7ee44caeceacd2742922867ec3cbcb1cad1890808f737f70ea14c4dbbfd7507b",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~match-look-borrowed-binding\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/closeout-c11/match-look-copy-field.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/closeout-c11/match-look-copy-field.buk",
+      "variant": "retained",
+      "inputSha256": "9f7d8aa27baf0c606c0b26f38144009e443083be5a84895db08172ba4e9d0cd2",
+      "sourceSha256": "b0b759f9161b1116174b13f897492377e679619026dee04c676e7d21173660fa",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~match-look-copy-field\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/closeout-c11/match-take-scrutinee-move-out-generic.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/closeout-c11/match-take-scrutinee-move-out-generic.buk",
+      "variant": "retained",
+      "inputSha256": "93514bdcc5add8bf5802245e061f1dee1a0c30f1658eac0d161f4c8b2affe885",
+      "sourceSha256": "c08a19772a38bd328e2f4287b5970fad232cd58a2d7faf9ac509835415d1fc3b",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~match-take-scrutinee-move-out-generic\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/closeout-c11/match-take-scrutinee-move-out.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/closeout-c11/match-take-scrutinee-move-out.buk",
+      "variant": "retained",
+      "inputSha256": "a7849a94e8f1f39baf4ff81e7cdea4689051d89700bcd463bff009809f47b582",
+      "sourceSha256": "753405ea1a2f932e9363d9f2c8375b437fc20109e6f46d3025c95c6f7d29a149",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~match-take-scrutinee-move-out\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/closeout-c11/opaque-mutview-f2-opaque-direct-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/closeout-c11/opaque-mutview-f2-opaque-direct-valid.buk",
+      "variant": "retained",
+      "inputSha256": "477cad3506b66020bb12a5d0495851204cf5022b8740ba4ab17871cd334b4d09",
+      "sourceSha256": "7b78e15f3f98320330794e68e9e780be667247be663f19cb876fc6bfa7d92df3",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~opaque-mutview-f2-opaque-direct-valid\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/closeout-c11/opaque-mutview-f5-generic-opaque-direct-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/closeout-c11/opaque-mutview-f5-generic-opaque-direct-valid.buk",
+      "variant": "retained",
+      "inputSha256": "cf8f98aa15996f94a2e30f1081d856c5ba28673b30219aa4a2b53e7b422fde7f",
+      "sourceSha256": "ec032398debbca200087c604d6bf357d955a956b2d05e17a7646eec6c9a90bfa",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~opaque-mutview-f5-generic-opaque-direct-valid\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/closeout-c11/opaque-mutview-f6-inline-opaque-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/closeout-c11/opaque-mutview-f6-inline-opaque-valid.buk",
+      "variant": "retained",
+      "inputSha256": "8be15fb66b20ee4c5881702a813ae87039932d2070f1a3a38694e2abbb8e12e9",
+      "sourceSha256": "e0539ec0ba5e69855181441c700e1dcaa44cf0ceb9879fdbd030e72e0047b12e",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~opaque-mutview-f6-inline-opaque-valid\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/closeout-c11/opaque-mutview-f7-inline-generic-opaque-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/closeout-c11/opaque-mutview-f7-inline-generic-opaque-valid.buk",
+      "variant": "retained",
+      "inputSha256": "89c7baa9304a735cacaebd3154c0976fc54686fbbd825370ce8b0ebd6ec8efc6",
+      "sourceSha256": "d8c3fe69dba75e0fb5771aa767d9f8b8e7691b1c331aab4f67d5b0fdbd31bee6",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~opaque-mutview-f7-inline-generic-opaque-valid\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-closeout/c1-n1-oa-fromlist-set-out-storage-collection-temp.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-closeout/c1-n1-oa-fromlist-set-out-storage-collection-temp.buk",
+      "variant": "retained",
+      "inputSha256": "77d65a0cbf3805185acff1155bd5e39a03804ab4e0113a560adf5fb04be880a5",
+      "sourceSha256": "7baac6e6e668c1f45f3e757db13d5204a274fce177791caadf29952aff889d9a",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Memory"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~c1-n1-oa-fromlist-set-out-storage-collection-temp\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-closeout/c1-n1-oa-fromlist-set-out-temp-collection-temp.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-closeout/c1-n1-oa-fromlist-set-out-temp-collection-temp.buk",
+      "variant": "retained",
+      "inputSha256": "9c06ff03525dc4a1189e292b680178204e8e1f550725cccdf3326e69cef8ef60",
+      "sourceSha256": "a7ac6a10d3a569efb1f396db2a4ff653cf71a6468d14def14be6de0624882d30",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Memory"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~c1-n1-oa-fromlist-set-out-temp-collection-temp\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-closeout/c1-n1-oa-init-set-out-storage-collection-temp.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-closeout/c1-n1-oa-init-set-out-storage-collection-temp.buk",
+      "variant": "retained",
+      "inputSha256": "eacc08ac54d9963f18274859f705fa1dcd63cc5a7a271e0da136f9f3d8c76221",
+      "sourceSha256": "98d3c1676a3ea438d118cc7fcc82fe62ae56f29ea1ad66bf705c6679ae8975ec",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Memory"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~c1-n1-oa-init-set-out-storage-collection-temp\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-closeout/c1-n1-oa-init-set-out-temp-collection-temp.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-closeout/c1-n1-oa-init-set-out-temp-collection-temp.buk",
+      "variant": "retained",
+      "inputSha256": "9e775212befb1abbf3a5cf47f47766d1a0c63cdd584cbc3543f26f935cc151cc",
+      "sourceSha256": "b9d19a9000c4471dae769d8d671036732b0ec514e668d1fa1bb5d2db772476da",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Memory"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~c1-n1-oa-init-set-out-temp-collection-temp\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-closeout/c1-n1-small-set-out-storage-collection-temp.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-closeout/c1-n1-small-set-out-storage-collection-temp.buk",
+      "variant": "retained",
+      "inputSha256": "9ef3e8f8ddac6716895ec1049ec89c243748e996d068d4e6c56424c1971e7148",
+      "sourceSha256": "13fcb42b859ad041fb8640f5e3f9b365a9fae0c2914965f7e80f5ba3133772e6",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Memory"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~c1-n1-small-set-out-storage-collection-temp\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-closeout/c1-n1-small-set-out-temp-collection-temp.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-closeout/c1-n1-small-set-out-temp-collection-temp.buk",
+      "variant": "retained",
+      "inputSha256": "79b8cc1409f7dd427e73080ecc2ad013f0b8b44687ff63f51bc5ebac8470e981",
+      "sourceSha256": "3d87a0ede15ac97a63875dec020b18a5e48b92af10ed66ca3d939394a6304338",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Memory"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~c1-n1-small-set-out-temp-collection-temp\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-closeout/c1-n1-small-set-in-for-take-storage-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-closeout/c1-n1-small-set-in-for-take-storage-valid.buk",
+      "variant": "retained",
+      "inputSha256": "b61f1680e3e3f0c5daa48fb13c85eb443e2f3b646d6dd0704553ef0b0219f39b",
+      "sourceSha256": "8943ec2de0e21313f8362eefec5f7d4acd33343c44b5ec914f4f6d6bf77c2ed9",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Memory"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~c1-n1-small-set-in-for-take-storage-valid\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-closeout/c1-n1-small-set-out-storage-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-closeout/c1-n1-small-set-out-storage-valid.buk",
+      "variant": "retained",
+      "inputSha256": "ff9783f9057489bbb7af1d3c8b7fa49d41c2935c0729b89f0ab16b0166f104b4",
+      "sourceSha256": "25aece576385d8164509debbfddf1bc240815abec75cf3d2834b44c27284bb34",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Memory"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~c1-n1-small-set-out-storage-valid\"",
+      "route": "source",
+      "execution": null
     }
   ],
   "rows": [
@@ -107331,7 +108035,9 @@
       "censusKind": "internal-error",
       "rowKind": "internal-error",
       "caseRefs": [
-        "roadmap/assessments/borrow-final-ice-001/probes/binder-parallel-replay-span-open-item.buk"
+        "roadmap/assessments/borrow-final-ice-001/probes/binder-parallel-replay-span-open-item.buk",
+        "tests/corpus/run/closeout-c11/binder-parallel-replay-span-open-item.buk",
+        "tests/corpus/run/closeout-c11/binder-parallel-nested-shape-adoption.buk"
       ],
       "historicalPins": [],
       "contractArgument": null,
@@ -107340,13 +108046,13 @@
       "owner": "BORROW-CLOSEOUT-002 C11 (BINDER-PARALLEL-REPLAY-001)",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "Pre-existing outside the programme (BP-R257 (c)): identical CMP001 on landed main 6560eba58 and on FINAL-INT d23d90e63, both modes (main reproduction: F:/Buk-worktrees/cb3-bisect at 6560eba58, the probe built with bukc build --locked and a fresh BUK_CACHE_DIR); BinderNodes.fs and LayerTable.fs have no commit in 6560eba58..d23d90e63. With BUK_JOBS=1 the program binds: main SEM351 @60:23 both modes; FINAL-INT internal MIR062 before BP-R257e, native 42 and oracle build 42 after it. So the fault is the parallel merge replaying a created entry its target already holds. Fail-closed, no wrong-code twin. Follow-up: roadmap/slices/BINDER-PARALLEL-REPLAY-001.md. Record: roadmap/assessments/borrow-final-ice-001/README.md.",
+        "reason": "Pre-existing outside the programme (BP-R257 (c)): identical CMP001 on landed main 6560eba58 and on FINAL-INT d23d90e63, both modes (main reproduction: F:/Buk-worktrees/cb3-bisect at 6560eba58, the probe built with bukc build --locked and a fresh BUK_CACHE_DIR); BinderNodes.fs and LayerTable.fs have no commit in 6560eba58..d23d90e63. With BUK_JOBS=1 the program binds: main SEM351 @60:23 both modes; FINAL-INT internal MIR062 before BP-R257e, native 42 and oracle build 42 after it. So the fault is the parallel merge replaying a created entry its target already holds. Fail-closed, no wrong-code twin. Follow-up: roadmap/slices/BINDER-PARALLEL-REPLAY-001.md. Record: roadmap/assessments/borrow-final-ice-001/README.md. Repaired by BORROW-CLOSEOUT-002 C11 (merge of dfdc08292, commit 173b0f65a): LayerScope.append/Within (LayerTable.fs) give a Within consequence to the entry it is a consequence of, even while an enclosing entry is being created. The probe runs 42 at every job count; BinderNodeTests scenario nestedadopt (C11 matrix, members/c11-matrix.md).",
         "trigger": "BP-R257 (c) (FINAL-ICE four-cell table, 21 October 2026); CLOSEOUT-NEXT3 (owner, 23 October 2026): BORROW-CLOSEOUT-002 member C11",
         "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "repair-owner-BINDER-PARALLEL-REPLAY-001"
+        "integration-executed-observation"
       ],
       "observations": [],
       "shrinkage": null,
@@ -109284,7 +109990,17 @@
         "roadmap/assessments/borrow-final-integration-001/probes/mir056-revfix1-f6-inline-opaque-sv.buk",
         "roadmap/assessments/borrow-final-integration-001/probes/mir056-revfix1-f6-inline-opaque.buk",
         "roadmap/assessments/borrow-final-integration-001/probes/mir056-revfix1-f7-inline-generic-opaque-sv.buk",
-        "roadmap/assessments/borrow-final-integration-001/probes/mir056-revfix1-f7-inline-generic-opaque.buk"
+        "roadmap/assessments/borrow-final-integration-001/probes/mir056-revfix1-f7-inline-generic-opaque.buk",
+        "tests/corpus/run/closeout-c11/opaque-mutview-f2-opaque-direct-valid.buk",
+        "tests/corpus/run/closeout-c11/opaque-mutview-f5-generic-opaque-direct-valid.buk",
+        "tests/corpus/run/closeout-c11/opaque-mutview-f6-inline-opaque-valid.buk",
+        "tests/corpus/run/closeout-c11/opaque-mutview-f7-inline-generic-opaque-valid.buk",
+        "tests/corpus/fail/closeout-c11/opaque-mutview-f2-opaque-direct.buk",
+        "tests/corpus/fail/closeout-c11/opaque-mutview-f5-generic-opaque-direct.buk",
+        "tests/corpus/fail/closeout-c11/opaque-mutview-f6-inline-opaque.buk",
+        "tests/corpus/fail/closeout-c11/opaque-mutview-f7-inline-generic-opaque.buk",
+        "tests/corpus/fail/closeout-c11/opaque-mutview-interface-scratch.buk",
+        "tests/corpus/fail/closeout-c11/opaque-mutview-take-store-scratch-box.buk"
       ],
       "historicalPins": [],
       "contractArgument": null,
@@ -109293,14 +110009,13 @@
       "owner": "BORROW-CLOSEOUT-002 C11 (OPAQUE-VIEW-TAKE-STORE-001)",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "Pre-existing outside the programme (BP-R257 (c), BP-R257f): a Take parameter of an opaque over MutView[Pair] that stores through its view (`s.Value.B = take t`, directly or through an interface method) is MIR056 \"invalid storage transfer placement\" at the function, on landed main 6560eba58 (cb3-bisect) and on the candidate, both modes; the opaque-free twin runs 42 natively and in an oracle build. The refusing check MirCleanupVerification.invalidTransferPlacement is byte-unchanged in 6560eba58..HEAD, and no programme hunk of MirLowering.fs touches opaque, transfer or retirement lowering. Fail-closed (the scratch twin is MIR056 too), no wrong-code twin. Follow-up: roadmap/slices/OPAQUE-VIEW-TAKE-STORE-001.md. Record: roadmap/assessments/borrow-final-integration-001/integration-record.md. rev-fix-1 r1 F3: the same MIR056 for field stores through an opaque over MutView[Pair] (f2), a generic opaque G[T]: T at MutView (f5), an inline opaque W { M: MutView[Pair]; } (f6) and an inline generic opaque (f7), scratch and storage twins alike, on main and the candidate.",
+        "reason": "Pre-existing outside the programme (BP-R257 (c), BP-R257f): a Take parameter of an opaque over MutView[Pair] that stores through its view (`s.Value.B = take t`, directly or through an interface method) is MIR056 \"invalid storage transfer placement\" at the function, on landed main 6560eba58 (cb3-bisect) and on the candidate, both modes; the opaque-free twin runs 42 natively and in an oracle build. The refusing check MirCleanupVerification.invalidTransferPlacement is byte-unchanged in 6560eba58..HEAD, and no programme hunk of MirLowering.fs touches opaque, transfer or retirement lowering. Fail-closed (the scratch twin is MIR056 too), no wrong-code twin. Follow-up: roadmap/slices/OPAQUE-VIEW-TAKE-STORE-001.md. Record: roadmap/assessments/borrow-final-integration-001/integration-record.md. rev-fix-1 r1 F3: the same MIR056 for field stores through an opaque over MutView[Pair] (f2), a generic opaque G[T]: T at MutView (f5), an inline opaque W { M: MutView[Pair]; } (f6) and an inline generic opaque (f7), scratch and storage twins alike, on main and the candidate. Repaired by BORROW-CLOSEOUT-002 C11 (merge of dfdc08292, commit 784499226): MirFacts.lendsHeldWriteToken reads a write token read in place out of an opaque holder as lent, as out of a struct. All 11 probe paths reach a verdict: 4 valid run 42, 5 unsafe twins located SEM329/SEM351; 2 valid probes are now a located SEM351 (a fail-closed precision residual recorded in the C11 matrix, not an internal error).",
         "trigger": "BP-R257 (c) (FINAL-FIX tw-r1, MERGE 72); CLOSEOUT-NEXT3 (owner, 23 October 2026): BORROW-CLOSEOUT-002 member C11",
         "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "repair-owner-OPAQUE-VIEW-TAKE-STORE-001",
-        "retriage-6b12fb819-still-reproduces"
+        "integration-executed-observation"
       ],
       "observations": [
         {
@@ -110253,7 +110968,16 @@
       "rowKind": "production",
       "caseRefs": [
         "tests/borrow-matrix/audit/b6/gi02-generic-match-move-out-of-look.buk",
-        "roadmap/assessments/borrow-final-integration-001/probes/gi02-concrete-match-move-out-of-look.buk"
+        "roadmap/assessments/borrow-final-integration-001/probes/gi02-concrete-match-move-out-of-look.buk",
+        "tests/corpus/fail/closeout-c11/match-move-out-of-look-generic.buk",
+        "tests/corpus/fail/closeout-c11/match-move-out-of-look-concrete.buk",
+        "tests/corpus/fail/closeout-c11/match-move-out-of-look-block-arm.buk",
+        "tests/corpus/fail/closeout-c11/match-move-out-of-look-take-argument.buk",
+        "tests/corpus/fail/closeout-c11/match-move-out-of-owned-used-after.buk",
+        "tests/corpus/run/closeout-c11/match-look-copy-field.buk",
+        "tests/corpus/run/closeout-c11/match-look-borrowed-binding.buk",
+        "tests/corpus/run/closeout-c11/match-take-scrutinee-move-out.buk",
+        "tests/corpus/run/closeout-c11/match-take-scrutinee-move-out-generic.buk"
       ],
       "historicalPins": [],
       "contractArgument": null,
@@ -110262,14 +110986,13 @@
       "owner": "BORROW-CLOSEOUT-002 C11 (MATCH-BORROWED-MOVE-OUT-001)",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "Pre-existing outside the programme (BP-R257 (c)): a match arm that moves a non-Copy payload out of a Look parameter fails closed with MIR032 \"borrowed non-Copy parameter cannot transfer ownership\" (build exit 5) instead of the located SEM207, generic (audit b6 gi02) and concrete alike, in both verification modes, identically on main 6560eba58 and the candidate, in an owner the programme did not change; no wrong-code twin. Stub roadmap/slices/MATCH-BORROWED-MOVE-OUT-001.md. Record: roadmap/assessments/borrow-final-integration-001/integration-record.md.",
+        "reason": "Pre-existing outside the programme (BP-R257 (c)): a match arm that moves a non-Copy payload out of a Look parameter fails closed with MIR032 \"borrowed non-Copy parameter cannot transfer ownership\" (build exit 5) instead of the located SEM207, generic (audit b6 gi02) and concrete alike, in both verification modes, identically on main 6560eba58 and the candidate, in an owner the programme did not change; no wrong-code twin. Stub roadmap/slices/MATCH-BORROWED-MOVE-OUT-001.md. Record: roadmap/assessments/borrow-final-integration-001/integration-record.md. Repaired by BORROW-CLOSEOUT-002 C11 (merge of dfdc08292, commits 49eb46653, 477a708ac): BodyBinding borrowedJoinValue: a match moving a lent payload out of a Look scrutinee is a located SEM207 at the join, in the binder (lentPatternLocals beside PatternBinding.borrowBindings); the valid twins run 42 (C11 matrix).",
         "trigger": "BP-R257 (c) (FINAL-INT-10 PRECHECK item 2); CLOSEOUT-NEXT3 (owner, 23 October 2026): BORROW-CLOSEOUT-002 member C11",
         "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "repair-owner-MATCH-BORROWED-MOVE-OUT-001",
-        "retriage-6b12fb819-still-reproduces"
+        "integration-executed-observation"
       ],
       "observations": [
         {
@@ -111004,7 +111727,15 @@
         "tests/corpus/run/borrow-closeout/c1-f1c-owned-array-init-helper-generic-storage-valid.buk",
         "tests/corpus/run/borrow-closeout/c1-f1c-owned-array-init-helper-template-callee-storage-valid.buk",
         "tests/borrow-matrix/c1/sf-oainit-g",
-        "tests/borrow-matrix/c1/sf-oainit-g-valid"
+        "tests/borrow-matrix/c1/sf-oainit-g-valid",
+        "tests/corpus/fail/borrow-closeout/c1-n1-oa-fromlist-set-out-storage-collection-temp.buk",
+        "tests/corpus/fail/borrow-closeout/c1-n1-oa-fromlist-set-out-temp-collection-temp.buk",
+        "tests/corpus/fail/borrow-closeout/c1-n1-oa-init-set-out-storage-collection-temp.buk",
+        "tests/corpus/fail/borrow-closeout/c1-n1-oa-init-set-out-temp-collection-temp.buk",
+        "tests/corpus/fail/borrow-closeout/c1-n1-small-set-out-storage-collection-temp.buk",
+        "tests/corpus/fail/borrow-closeout/c1-n1-small-set-out-temp-collection-temp.buk",
+        "tests/corpus/run/borrow-closeout/c1-n1-small-set-in-for-take-storage-valid.buk",
+        "tests/corpus/run/borrow-closeout/c1-n1-small-set-out-storage-valid.buk"
       ],
       "historicalPins": [],
       "contractArgument": {
@@ -111017,7 +111748,7 @@
       "owner": "BORROW-CLOSEOUT-002 C1 (BORROW-ELEMENT-BACKING-001)",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "BorrowRecovery.recoverAggregate reads MirListIntoIter/MirSmallListIntoIter as their collection and a step (MirListNext, MirSmallListRemove) as an element of the iterator, in both recoveries (F2); element flow is stated once (MirOperation.elements) and fixed-array consuming iteration keeps the element backing (F-3, F-1a); a SmallList.Drain callback's Take payload is an element of the receiver (F-1b); an initializer callback's undescribed result keeps its captures' backing at the boundary (F-1c, F-5). Rejection-only: the pins are SEM329 at the scratch statement (native and oracle builds); the storage twins and PLAIN-RETENTION1 twins run 42 natively and in oracle builds (C1 matrix).",
+        "reason": "BorrowRecovery.recoverAggregate reads MirListIntoIter/MirSmallListIntoIter as their collection and a step (MirListNext, MirSmallListRemove) as an element of the iterator, in both recoveries (F2); element flow is stated once (MirOperation.elements) and fixed-array consuming iteration keeps the element backing (F-3, F-1a); a SmallList.Drain callback's Take payload is an element of the receiver (F-1b); an initializer callback's undescribed result keeps its captures' backing at the boundary (F-1c, F-5). Rejection-only: the pins are SEM329 at the scratch statement (native and oracle builds); the storage twins and PLAIN-RETENTION1 twins run 42 natively and in oracle builds (C1 matrix). Set-out routes (BORROW-CLOSEOUT-002 C1 N-1, merge of c05d42b1f): a SmallList or OwnedArray Set returns the replaced element with its element backing; six SEM329 pins (SmallList, OwnedArray from FromList and from an initializer, collection in storage or temp) and two storage twins that run 42 (C1 matrix).",
         "trigger": "BORROW-CLOSEOUT-002 C1 F2, F-3/F-1a, F-1b, F-1c/F-5 (merge of c7ca06273)",
         "stdImpact": "none"
       },
@@ -111954,7 +112685,7 @@
   "provisionalAccounting": {
     "meaning": "Post-performance census counters, recomputed by the ledger test on every run (the block keeps its schema name). Counts are source rows, canonical cases and open links; they are not executed diagnoses. Every row stays open unless adjudicated, and open links may later converge through reviewed canonical reconciliation.",
     "sourceRows": 680,
-    "canonicalCases": 1559,
+    "canonicalCases": 1588,
     "applicableOpenSourceRows": 398,
     "linkedOpenObligationIds": 398,
     "nonCensusSourceRows": 164,
