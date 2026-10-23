@@ -3083,21 +3083,17 @@ module internal MirTransforms =
                 |> Option.defaultValue []
                 |> List.exists (fun (place: MirRollbackPlace) -> MirValue.readsLocal place.Root value)
 
+            let mutable exitSpills = []
+
             let spillExit (block: MirBlock) (value: MirValue) exit =
                 let spill = LocalId.create nextLocal
                 nextLocal <- nextLocal + 1
+                exitSpills <- spill :: exitSpills
 
-                let loaded =
-                    { Kind = MirLoadLocal spill
-                      Type = value.Type }
+                MirReclaimPlan.spillExit spill block value (reclaimsAt block.Id MirReclaimPlan.ReclaimSite.AtEnd) exit
 
-                { block with
-                    Instructions =
-                        block.Instructions
-                        @ [ MirDeclareLocal(spill, false, value.Type); MirInitializeLocal(spill, value) ]
-                        @ reclaimsAt block.Id MirReclaimPlan.ReclaimSite.AtEnd
-                    Terminator = Some(exit loaded) }
-
+            // Blocks is evaluated before ExitSpills (record fields evaluate in source order), so
+            // ExitSpills lists every spill the blocks created.
             { function' with
                 Blocks =
                     function'.Blocks
@@ -3177,7 +3173,8 @@ module internal MirTransforms =
                         | _ ->
                             [ { block with
                                   Instructions =
-                                      block.Instructions @ reclaimsAt block.Id MirReclaimPlan.ReclaimSite.AtEnd } ]) }
+                                      block.Instructions @ reclaimsAt block.Id MirReclaimPlan.ReclaimSite.AtEnd } ])
+                ExitSpills = List.rev exitSpills }
 
         let boolValue value =
             { Kind = MirBooleanConstant value
