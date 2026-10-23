@@ -31,3 +31,14 @@ with no wrong code. Census row `internal-error/opaque-mutview-take-store-MIR056`
 The valid probes run 42 natively and in an oracle build. The scratch twin
 (`mir056-tw-r1-opaque-mutview-interface-scratch.buk`) is a located rejection. Both verification modes agree,
 and the probes become corpus pins.
+
+## Outcome (C11, 23 October 2026)
+
+The internal error is closed: `MirFacts.lendsHeldWriteToken` treats an opaque holder like a struct, so every
+opaque probe matches its struct twin. The valid-probe clause of the done-when is not met here and is transferred
+(coordinator journal 23 October 14:25 and ruling CO-R40): the two valid probes,
+`mir056-opaque-mutview-take-store-valid.buk` and `tw-r1-opaque-mutview-interface-valid.buk`, are now a located,
+fail-closed SEM351 (retention through an opaque representation path). Member C2 owns them under its row
+`precision/opaque-holder-mutview-take-slot-SEM351`, together with its own probe `tw-r2-opaque-struct-mutview-valid`; C2 carries the row as NEW (a path-precise retention
+mechanism), with these two probes as its cases.
+The scratch twins stay rejected and are pinned in `tests/corpus/fail/closeout-c11/`.

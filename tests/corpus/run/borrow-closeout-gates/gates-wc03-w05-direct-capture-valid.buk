@@ -1,0 +1,24 @@
+// corpus: run
+// deps: Std.Kernel, Std.Thread
+// expect-exit: 42
+// BORROW-CLOSEOUT-002 T5.6 gate case (CO-R20), reconstructed from roadmap/assessments/borrow-backlog-2026-09-probes/w05-thread-scope-take-capture-callable.buk.
+// WC-03 valid neighbour: the child captures the parent local directly (no body-local environment); runs 42 natively and in a poison-quarantine oracle build.
+module Main;
+import Std.Thread.{Scope};
+import Std.Thread.{ThreadScopeOutcome};
+func Set(change value: i32) { value = 41; }
+func Consume(take outcome: ThreadScopeOutcome[i32]) { use events = outcome.IntoEvents(); return; }
+func Discard[T,E](must_drop func take work(): T fails E) { use rejected = take work; return; }
+func Run(in storage: Allocator): i32 fails AllocError
+{
+    var value = 0;
+    Consume(take try Scope[i32](1, |scope| {
+        match scope.Spawn(|| Set(change value)) {
+            .Started => {},
+            .NotStarted(failure) => Discard(take failure.Work),
+            .Capacity(failure) => Discard(take failure.Work),
+        };
+    }, in: storage));
+    return value + 1;
+}
+export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }

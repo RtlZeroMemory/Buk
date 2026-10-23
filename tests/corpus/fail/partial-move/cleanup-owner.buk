@@ -1,0 +1,14 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM207
+// PARTIAL-MOVE-RECLAIM-001 (BB2; C6 A) unsafe twin: a type with an @cleanup routine is not split (its cleanup needs the whole value).
+module Main;
+struct Node { Data: List[u8]; Next: Option[Box[Node]]; }
+func Mk(in storage: Allocator): Option[Box[Node]] { return .None; }
+func One(in storage: Allocator): List[u8] { return List[u8].Create(4) catch { _ => panic, }; }
+func Count(d: List[u8]): i32 { return i32.Truncate(d.AsSpan().Count()); }
+func Drop(take n: Node) { return; }
+func NodeOf(in storage: Allocator): Node { let d = One(); let m = Mk(); return Node { Data: take d, Next: take m }; }
+@must_drop struct Cl { Data: List[u8]; Next: Option[Box[Node]]; @cleanup func Close(take self) { return match self { Cl { Data: d, Next: x } => {}, }; } }
+func F(take c: Cl): i32 { if c.Next is .Some(take b) { c.Close(); return 1; } c.Close(); return 42; }
+export func Main(in storage: Allocator): i32 { let d = One(); let m = Mk(); return F(Cl { Data: take d, Next: take m }); }

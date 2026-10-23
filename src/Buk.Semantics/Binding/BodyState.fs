@@ -42,6 +42,13 @@ type internal ClosureTakeCapture =
       Type: TypeId
       Witness: TextRange }
 
+/// PARTIAL-MOVE-RECLAIM-001 (BB2): an owner whose field `Moved` (a dotted path) left it.
+/// Each remaining field path lives on as the hidden local named in `Remaining`; the owner
+/// itself is retired, so a whole use of it is SEM422 (BodyState.retiredUse).
+type internal SplitOwner =
+    { Moved: string
+      Remaining: Map<string, string> }
+
 // Per-body mutable facts share one capture across the recursive ordinary binder.
 type internal BodyBindingState =
     { mutable AmbientFailureType: TypeId option
@@ -111,6 +118,14 @@ type internal BodyBindingState =
       // The Take captures of each closed thunk this body created, in capture order,
       // for the environment check where the thunk receives its callable type (SEM418).
       ClosureTakeCaptures: Dictionary<FunctionId, ClosureTakeCapture list>
+      // PARTIAL-MOVE-RECLAIM-001 (BB2): an owner split by a field move, by its local: the
+      // field path it moved out and the hidden local of each remaining field path (BodyBinding).
+      Splits: Dictionary<LocalId, SplitOwner>
+      // Each read of a remaining field routed to a split's hidden local (owner, source range), and
+      // each split owner given a whole new value, in binding order: the loop check reads them
+      // (checkLoopSplits, C6 review rev-c6-2 F1).
+      SplitRoutes: ResizeArray<LocalId * TextRange>
+      SplitRestores: ResizeArray<LocalId>
       // The origins of the declaration body's closures and defers (decision ID1).
       GeneratedOrigins: GeneratedNames.BodyOrigins
       // BA10 exclusive aliases: pattern bindings out of a field of a var or Change holder.
@@ -169,6 +184,9 @@ module internal BodyState =
           DeferredThunks = ResizeArray<BoundFunction * SemanticGenericParameter list * FunctionHeader>()
           NestedTargets = HashSet<FunctionId>()
           ClosureTakeCaptures = Dictionary<FunctionId, ClosureTakeCapture list>()
+          Splits = Dictionary<LocalId, SplitOwner>()
+          SplitRoutes = ResizeArray<LocalId * TextRange>()
+          SplitRestores = ResizeArray<LocalId>()
           GeneratedOrigins = generatedOrigins
           FieldAliases = HashSet<LocalId>() }
 
@@ -230,12 +248,40 @@ module internal BodyState =
         bodyState.Cascades.Add problem |> ignore
         problem
 
+    // A use of a retired binding (SEM117). A binding retired by a partial move
+    // (PARTIAL-MOVE-RECLAIM-001) is SEM422: it names the field that left and the fields
+    // that stay usable, since only the owner as a whole is gone.
+    // The source spelling of a split's hidden local (`o%split0.Data` is `o.Data`, BodyBinding
+    // splitHiddenName); any other name is its own spelling.
+    let sourceSpelling (name: string) =
+        match name.IndexOf "%split" with
+        | -1 -> name
+        | marker ->
+            match name.IndexOf('.', marker) with
+            | -1 -> name
+            | path -> name.Substring(0, marker) + name.Substring path
+
+    let retiredUse (bodyState: BodyBindingState) tree (token: Token) =
+        match bodyState.Locals.TryGetValue token.Text with
+        | true, local when bodyState.Splits.ContainsKey local.Id ->
+            let split = bodyState.Splits[local.Id]
+            let owner = token.Text
+
+            diagnostic
+                "SEM422"
+                tree
+                token.Range
+                $"'{owner}' was split when its field '{split.Moved}' was moved out; its remaining fields stay usable as `{owner}.<field>`, but '{owner}' cannot be used as a whole"
+        | _ -> diagnostic "SEM117" tree token.Range $"binding '{sourceSpelling token.Text}' was retired"
+
     // A nested body (for example a closure block) returns its first recorded
     // diagnostic as its own failure, and the enclosing statement records that same
     // instance again; one diagnostic instance is reported once.
     let reportableErrors (bodyState: BodyBindingState) =
         let seen = HashSet<Diagnostic>(HashIdentity.Reference)
+
         let reported = bodyState.Errors |> Seq.filter seen.Add |> Seq.toList
+
         let roots = reported |> List.filter (bodyState.Cascades.Contains >> not)
 
         if roots.IsEmpty then reported else roots
@@ -935,6 +981,42 @@ module internal BodyState =
 
         initial
         |> Map.iter (fun name available -> state.Locals[name].Available <- available && afterBody[name])
+
+    // The split owners and the split bookkeeping counts at a loop's entry (checkLoopSplits).
+    type LoopSplitMark =
+        { Split: Set<LocalId>
+          Routes: int
+          Restores: int }
+
+    let markLoopSplits (state: BodyBindingState) =
+        { Split = state.Splits.Keys |> Set.ofSeq
+          Routes = state.SplitRoutes.Count
+          Restores = state.SplitRestores.Count }
+
+    // An owner split before a loop and given a whole new value inside it is whole again on the
+    // next iteration, so a remaining field the loop read through the split's hidden local would
+    // read the old value there (C6 review rev-c6-2 F1). Such a read is rejected (SEM123); a read
+    // after the reassignment names the new owner and is not routed.
+    let checkLoopSplits tree (state: BodyBindingState) (mark: LoopSplitMark) =
+        let restored =
+            state.SplitRestores
+            |> Seq.skip mark.Restores
+            |> Seq.filter mark.Split.Contains
+            |> Set.ofSeq
+
+        state.SplitRoutes
+        |> Seq.skip mark.Routes
+        |> Seq.filter (fst >> restored.Contains)
+        |> Seq.distinctBy fst
+        |> Seq.toList
+        |> List.iter (fun (_, range) ->
+            state.Errors.Add(
+                diagnostic
+                    "SEM123"
+                    tree
+                    range
+                    "this loop reassigns the split owner, so a remaining field cannot be read here before that reassignment"
+            ))
 
     // A `continue` carries the current availability to the innermost loop's backedge
     // and a `break` to the code after it; neither edge is restored at the body's end.

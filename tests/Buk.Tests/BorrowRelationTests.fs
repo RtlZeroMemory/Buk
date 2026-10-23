@@ -5713,7 +5713,7 @@ export func Main(): i32 {{
         Assert.Equal<BoundaryRelation list option>(None, actual)
 
     [<Fact; Trait("Category", "BorrowCore")>]
-    member _.``initialized OwnedArray keeps destination backing beside initializer payload``() =
+    member _.``initialized OwnedArray is backed by its destination and its initializer (C1 F1)``() =
         let context = Helpers.semanticContext ()
         let builtins = Helpers.builtins context
 
@@ -5819,7 +5819,12 @@ export func Main(): i32 {{
             Assert.False(isForeign)
 
             Assert.Contains(
-                BackedBy({ Root = ResultRoot; Path = [] }, [ { Root = ParameterRoot 1; Path = [] } ]),
+                // C1 soundness F1: the elements are the initializer's results, so the initializer
+                // callable (parameter 3) backs the owner beside the storage destination (parameter 1).
+                BackedBy(
+                    { Root = ResultRoot; Path = [] },
+                    [ { Root = ParameterRoot 1; Path = [] }; { Root = ParameterRoot 3; Path = [] } ]
+                ),
                 RelationDescriptor.relations relations
             )
         | None, _, _ -> failwith "initialized owner backing descriptor is missing"
