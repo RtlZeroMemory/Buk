@@ -493,6 +493,42 @@ module internal MirSummaryScheduler =
             program
             function'
 
+    // The retention ceiling of a member whose component exhausted its budget (C4b): its
+    // inferred retention read callee contracts still short of their fixed point, so it states
+    // the retention of a boundary no inference covers (BoundarySignature.conservativeRetentions:
+    // every Change input that can hold a borrow keeps every Take and Look input that can carry
+    // one, an allocator included, write tokens excluded, as inferRetentions reads sources), an
+    // upper bound the loan check verifies the body's stores against like a stated one.
+    let private ceilingRetentions (program: RelationProgram) (function': MirFunction) =
+        let parameters =
+            function'.Parameters
+            |> List.indexed
+            |> List.map (fun (index, parameter) ->
+                ({ Root = BoundarySignature.indexRoot function'.HasReceiver index
+                   Path = [] }
+                : BoundaryPlace),
+                parameter)
+            |> Map.ofList
+
+        let signature =
+            BoundarySignature.create function'.HasReceiver None (function'.Parameters |> List.map _.Mode)
+
+        let holds (place: BoundaryPlace) =
+            Map.tryFind place parameters
+            |> Option.exists (fun parameter -> program.RetentionHolders.Contains parameter.Type)
+
+        let carries (place: BoundaryPlace) =
+            Map.tryFind place parameters
+            |> Option.exists (fun parameter ->
+                (program.RetentionHolders.Contains parameter.Type
+                 || parameter.Type = program.Builtins.Allocator)
+                && not (MirParameterPassing.writeToken program.TypeDefinitions parameter.Type))
+
+        BoundarySignature.conservativeRetentions signature
+        |> List.filter (fun (target, source) -> holds target && carries source)
+        |> List.groupBy fst
+        |> List.map (fun (target, pairs) -> BackedBy(target, pairs |> List.map snd |> List.distinct |> List.sort))
+
     // One body's contract, read against the current contracts through the export check's
     // call reading: its result relations (a conformance member's adopted from its slot)
     // and its retention. A template whose result inference cannot describe (it depends on
@@ -2270,7 +2306,13 @@ module internal MirSummaryScheduler =
                 for id in inferred do
                     let function' = env.Current id
 
-                    match ceiling env.Program function' with
+                    match
+                        ceiling env.Program function'
+                        |> Result.bind (fun relations ->
+                            RelationDescriptor.relations relations @ ceilingRetentions env.Program function'
+                            |> RelationDescriptor.create
+                            |> Result.mapError (fun _ -> "reading is not canonical"))
+                    with
                     | Ok relations ->
                         env.SetCurrent id { function' with Relations = relations }
                         env.SetState id Explicit

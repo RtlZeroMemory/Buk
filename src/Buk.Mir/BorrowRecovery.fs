@@ -1403,9 +1403,13 @@ module internal BorrowRecovery =
 
     /// How a derived write's inputs reach the written storage (derivedWriteSites): a store
     /// writes exactly its incoming value there; a call or closure that receives the token may
-    /// store anything it derives from its other inputs, a borrow of one of them included.
+    /// store anything it derives from its other inputs, a borrow of one of them included; a
+    /// retaining call on the storage itself (a container mutator, or a call whose contract
+    /// retains an argument into it, BorrowCalls.retainingCalls) keeps exactly its retained
+    /// argument there (soundness defect #13, CO-R85).
     type private DerivedWriteInputs =
         | StoredValue
+        | RetainedValue
         | OperationInputs
 
     /// The derived-write joins of one query (recoverDerivedWrites, BP-R238), shared by every
@@ -2196,6 +2200,27 @@ module internal BorrowRecovery =
     // (DerivedWriteInputs). The one body scan of both recoverDerivedWrites' join
     // (derivedWriteInputs) and the element writes of a parameter (parameterElementWrites,
     // BP-R252, C4b).
+    // The retaining calls at one point whose target names `local`'s own storage (a container
+    // mutator on it, `src.AddReserved(other)`, or a call whose contract retains an argument
+    // into it): each keeps its retained argument there (RetainedValue, CO-R85). The same
+    // retentions MirRelationInference reads as partial retention flows into the local, so an
+    // element read and the inferred retention inputs name the same stored values.
+    let private retainedSites (recovery: BorrowValueRecovery) local point instruction roots terminator =
+        let context = recovery.Facts
+
+        let argumentPlace =
+            retentionTargetPlace recovery.Graph.BlocksById (place context.Boundary.Calls.Definitions [])
+
+        [ for signature, pairs, _, arguments in retainingCalls context.Boundary instruction roots terminator do
+              for target, source in pairs do
+                  let item boundary =
+                      BoundarySignature.item signature.HasReceiver boundary arguments
+
+                  match item target |> Option.bind argumentPlace, item source with
+                  | Some(destination: Place), Some value when destination.Root = local ->
+                      yield point, RetainedValue, [ value ]
+                  | _ -> () ]
+
     let private derivedWriteSites (recovery: BorrowValueRecovery) local =
         let context = recovery.Facts
         let graph = recovery.Graph
@@ -2205,6 +2230,10 @@ module internal BorrowRecovery =
             context.WriteTokenHolderTypes.Contains typeId
 
         let typeAtPlace = typeAtPlace typeDefinitions context.Boundary.FixedArrays
+
+        let isParameter =
+            graph.FunctionBody.Parameters
+            |> List.exists (fun parameter -> parameter.LocalId = local)
 
         let reaches point (token: MirValue) =
             if not (MirParameterPassing.writeToken typeDefinitions token.Type) then
@@ -2288,13 +2317,24 @@ module internal BorrowRecovery =
 
                   match instruction, block.Terminator with
                   | None, Some terminator -> yield! callInputs (BorrowForms.terminatorCall terminator)
-                  | _ -> () ]
+                  | _ -> ()
+
+                  // Only a parameter's element writes read them: a local's store recovery
+                  // follows its own mutations at their points (derivedWriteInputs).
+                  if isParameter then
+                      let terminator =
+                          match instruction with
+                          | None -> block.Terminator
+                          | Some _ -> None
+
+                      yield! retainedSites recovery local point instruction roots terminator ]
 
     // BP-R252, C4b: the writes the body makes into the elements of a storage that is a
     // parameter's (or a place under one), each with its point and the values it may store
     // there (derivedWriteSites: an index store, a token Set, Replace or Swap, a GetMutChecked
     // token, a MutView or MutableSpan of the storage passed to a call or captured, each with
-    // the call's or closure's other inputs). Some [] for a storage that is no parameter's or
+    // the call's or closure's other inputs, a retaining call on the storage itself with its
+    // retained argument, CO-R85). Some [] for a storage that is no parameter's or
     // that the body never writes. None (fail closed) when the body passes the parameter by
     // Change: the callee's stores into its elements are not named here. A local's elements are
     // recovered through its own stores, so only a parameter's entry dependencies are at stake.
@@ -2396,7 +2436,7 @@ module internal BorrowRecovery =
             |> Option.bind (fun writes ->
                 let writes = writes |> List.filter (ownWrite >> not)
 
-                if writes |> List.forall (fun (_, inputs, _) -> inputs = StoredValue) then
+                if writes |> List.forall (fun (_, inputs, _) -> inputs <> OperationInputs) then
                     Some(
                         writes
                         |> List.collect (fun (point, _, inputs) -> inputs |> List.map (fun input -> point, input))
@@ -3755,7 +3795,10 @@ module internal BorrowRecovery =
                  |> List.sumBy (fun block -> block.Instructions.Length + 1))
 
             let inputs =
+                // A retaining call on the local itself is a mutation of it, which its store
+                // recovery already follows at its point (flow-sensitively).
                 derivedWriteSites recovery local
+                |> List.filter (fun (_, kind, _) -> kind <> RetainedValue)
                 |> List.collect (fun (point, _, incoming) -> incoming |> List.map (fun value -> point, value))
 
             recovery.DerivedJoins.Inputs[key] <- inputs

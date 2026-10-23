@@ -76,6 +76,10 @@ sample of it (part 2, [below](#the-s3-sample)). In the test suite:
   OwnedArray initializer returns a step of its Change list publishes its result backed by that list and its
   storage, so a caller's temp element kept past the region is SEM329 (`sf-oainit-g`); the storage twin runs 42
   (`-valid`). Run them in both library modes.
+- `c4b/`: BORROW-CLOSEOUT-002 C4b soundness defect #13 source-free pair: a library `Copy` that stores its
+  Look input into its Change list `src` by `AddReserved`, then copies `src`'s elements into `l`, publishes `l`
+  retaining that input, so a caller write while `l` lives is SEM202 (`sf-mutator-store`); reading `l` first runs 42
+  (`-valid`). Run them in both library modes.
 - `holes.json`: the audit's holes H-01 to H-26 with their severity, owning spec
   and story slice, so a run can report by hole and by slice.
 

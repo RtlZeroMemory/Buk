@@ -183,8 +183,9 @@ type ContractScheduleTests() =
     // result, which the body bound refuses (FN3 stage 2). An exhausted budget then dropped the
     // whole contract (Unavailable, FINAL-FIX-3's budget-probe.log), retention included, so
     // every caller rejected the retaining store. One rule for every ceiling: the plain reading
-    // there, checked like a stated contract. Plain's reading is canonical and keeps the body
-    // bound's exclusive promotion.
+    // there, checked like a stated contract, with the conservative retention (Save keeps s in h:
+    // BackedBy(P0, [P1])), since the exhausted inference read unconverged callee contracts.
+    // Plain's reading is canonical and keeps the body bound's exclusive promotion.
     [<Fact; Trait("Category", "MIR")>]
     member _.``an exhausted mixed Change and Look signature keeps the plain ceiling``() =
         let source =
@@ -200,8 +201,8 @@ type ContractScheduleTests() =
         Assert.Equal(Verified, fixedPoint.States[save].RelationState)
 
         Assert.Equal<string list>(
-            [ "Save|RelationDescriptor\n  [SharedBorrow ({ Root = ResultRoot\n                   Path = [] }, [{ Root = ParameterRoot 0\n                                   Path = [] }; { Root = ParameterRoot 1\n                                                  Path = [] }]);\n   BackedBy ({ Root = ParameterRoot 0\n               Path = [] }, [{ Root = ParameterRoot 1\n                               Path = [] }]);\n   BackedBy ({ Root = ResultRoot\n               Path = [] }, [{ Root = ParameterRoot 0\n                               Path = [] }; { Root = ParameterRoot 1\n                                              Path = [] }])]|Explicit|Explicit"
-              "Plain|RelationDescriptor\n  [ExclusiveBorrow ({ Root = ResultRoot\n                      Path = [] }, [{ Root = ParameterRoot 0\n                                      Path = [] }]);\n   BackedBy ({ Root = ResultRoot\n               Path = [] }, [{ Root = ParameterRoot 0\n                               Path = [] }])]|Explicit|Explicit" ],
+            [ "Save|RelationDescriptor\n  [SharedBorrow ({ Root = ResultRoot\n                   Path = [] }, [{ Root = ParameterRoot 0\n                                   Path = [] }; { Root = ParameterRoot 1\n                                                  Path = [] }]);\n   BackedBy ({ Root = ParameterRoot 0\n               Path = [] }, [{ Root = ParameterRoot 1\n                               Path = [] }]);\n   BackedBy ({ Root = ResultRoot\n               Path = [] }, [{ Root = ParameterRoot 0\n                               Path = [] }; { Root = ParameterRoot 1\n                                              Path = [] }])]|Explicit|Verified"
+              "Plain|RelationDescriptor\n  [ExclusiveBorrow ({ Root = ResultRoot\n                      Path = [] }, [{ Root = ParameterRoot 0\n                                      Path = [] }]);\n   BackedBy ({ Root = ResultRoot\n               Path = [] }, [{ Root = ParameterRoot 0\n                               Path = [] }])]|Explicit|Verified" ],
             table [ "Save"; "Plain" ] hir exhausted
         )
 
