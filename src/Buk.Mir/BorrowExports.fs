@@ -515,8 +515,12 @@ module internal BorrowExports =
     // checked against the contracts their applications complete; the template's own body is
     // never checked against the empty set it states. One reading (MirRelationInference
     // ExitInference) for verifyResultContract and authenticateReturn.
+    // An application with no stated contract whose body still holds open types (a generic
+    // application inside a template, `GatherX[I]` in `Outer[I]`) defers the same way: its
+    // inference defers only on open types, and each concrete application of its enclosing
+    // template is checked (C2, BORROW-CLOSEOUT-002).
     let private resultDeferred (context: ExportContext) (inferred: Result<MirRelationInference.ExitInference, _>) =
-        context.Template
+        (context.Template || context.ContractState = None)
         && (match inferred with
             | Ok MirRelationInference.ExitInference.Deferred -> true
             | Ok(MirRelationInference.ExitInference.Described _)
