@@ -1,0 +1,19 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM174 @ 18:18
+// BORROW-CLOSEOUT-002 C6 B (BP-R233): rev-gates-3 probe bb1-u4-generic-keep.buk (reviewer verdict: accept 42).
+// Reviewer probe (precision/route): a generic infallible hand-back callee; the use registration discharges the owner.
+module Main;
+enum A { X }
+@must_drop struct Holder
+{
+    L: List[i32];
+    func Create(take l: List[i32]): Holder { return Holder { L: take l }; }
+    @cleanup func Close(take self) { return; }
+}
+struct Plain { L: List[i32]; }
+func FA(v: i32): i32 fails A { if v == 1 { fail A.X; } return v; }
+func Make(in storage: Allocator): List[i32] { var xs = List[i32].Create(2) catch { _ => trap, }; xs.AddReserved(1); return xs; }
+func Keep[T](take value: T): T requires T: MustDrop { return take value; }
+func Use(v: i32, take l: List[i32]): i32 fails A { use h = Keep(take Holder.Create(take l)); return try FA(v); }
+export func Main(in storage: Allocator): i32 { return Use(1, Make()) catch { _ => 42, }; }
