@@ -1874,6 +1874,8 @@ module internal BorrowForwarding =
         || (writable
             && storesBorrowedResult check visited target throughToken destination pointId value)
         || (writable
+            && storesFilledElements check visited target throughToken destination storedValues)
+        || (writable
             && storesLocalAllocation check parameterAllocationBacking target pointId)
 
     // A local that received retentions stands for the values retained into it: each is
@@ -1928,6 +1930,73 @@ module internal BorrowForwarding =
                     destination
                     retention.Point
                     retention.Value))
+
+    // STORE-ESCAPE1 through the element route (C1, rev-c1-2 F1): a stored value the recovery
+    // reached as an element of a body-local collection (moved out by `for take`, IntoIter and
+    // Next, or an initialized OwnedArray's GetChecked: the one element table,
+    // MirOperation.kindElements, which the recovery follows to the collection's load) holds
+    // what filled that collection. So each retention into the collection is checked as stored
+    // here (flow-insensitively: an upper bound of the elements at the read), and so is an
+    // initialized creation's initializer (its captures back the elements it returns). Borrow
+    // route only: the buffer's own allocation backing is storesLocalAllocation's.
+    and private storesFilledElements (check: RetentionCheck) visited target throughToken destination storedValues =
+        let context = check.Context
+        let recovery = context.Recovery
+        let graph = graphFor recovery.Boundary recovery.Graphs recovery.Function
+        let writableParameter = writableParameter context
+
+        storedValues
+        |> List.exists (fun (nested: MirValue, _, selection, origin) ->
+            let elementSelection =
+                match selection with
+                | (RangeProjection _ | IndexProjection _ | AffineIndexProjection _ | AffineRangeProjection _) :: _ ->
+                    true
+                | (FieldProjection _ | CaseFieldProjection _) :: _
+                | [] -> false
+
+            match origin, storedPlace context.Origins nested with
+            | DefinedAt defined, Some source when
+                elementSelection
+                && source.Projections.IsEmpty
+                && not (writableParameter source.Root)
+                && not (Set.contains source.Root visited)
+                ->
+                let local = source.Root
+                let visited = Set.add local visited
+
+                let retained =
+                    context.Retentions
+                    |> List.filter (fun retention ->
+                        retention.Keeps <> RetainedDependencies.ReferentBacking
+                        && retention.Target.Root = local)
+                    |> List.distinctBy (fun retention -> retention.Point, retention.Value)
+                    |> List.exists (fun retention ->
+                        unretained check visited target throughToken destination retention.Point retention.Value)
+
+                let initialized () =
+                    let instruction, _ = graph.Entries[defined]
+
+                    match instruction |> Option.bind MirInstruction.wholeDefinition with
+                    | Some(definedLocal, value) when definedLocal = local ->
+                        match BorrowForms.call value with
+                        | ValueCall.InvokedCall predecessor ->
+                            Map.tryFind predecessor graph.BlocksById
+                            |> Option.bind (fun block ->
+                                MirFacts.initializationDescriptor
+                                    context.Origins.Boundary.Calls.Definitions
+                                    block.Terminator)
+                            |> Option.exists (fun (_, _, _, descriptor) ->
+                                unretained check visited target throughToken destination defined descriptor)
+                        | ValueCall.DirectCall _
+                        | ValueCall.ScopeCall _
+                        | ValueCall.InterfaceCall _
+                        | ValueCall.CallableCall _
+                        | ValueCall.NotACall -> false
+                    | Some _
+                    | None -> false
+
+                retained || initialized ()
+            | (RootOrigin | EntryOrigin | DefinedAt _), _ -> false)
 
     // A borrowing call's result stored here keeps what the call borrows (G2c3), as the
     // same result held in a local and stored from there does (storesCarriedLoan): a view
