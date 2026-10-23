@@ -31,7 +31,6 @@ MirCallContracts. With W = write-capable arguments at `RetainedIn` positions:
 HIR and MIR read the summary carried on the program (HirModel/MirFacts, beside TakeFailureDispositions); HIR049
 keeps re-deriving dispositions with it. MIR re-derives every local summary from MIR bodies (MirCallContracts) and
 refuses a differing one (MIR057 "invalid take retention"): one verifier, not a third producer.
-
 **`.bki`.** Projected beside `TakeFailureDispositions` (ProjectionEncoding/Declarations, ImportedDeclarations,
 SourceFreeDependencies, SemanticIdentity) in CO-INT's one format step (CO-R17). The importer refuses a malformed
 summary (position out of range; a `RetainedIn` position that cannot receive storage: not `change` non-Copy and no
@@ -44,13 +43,12 @@ returns a fresh Holder: HandsBack = false, RetainedIn = [0], parameter-reached):
 base's false `Discharged(Close)`. ChangeLocalConsume (`Count` retains nothing): `Committed(Count)`.
 ThunkIntoResultCallee (`Run` returns fresh storage): the thunk's invocation dependency (`Committed(Eat)`).
 
-**Twins (stay rejected or have checked facts).** b11: `Committed(Keep)` with a facts test that no
+**Twins (rejected, or facts checked).** b11: `Committed(Keep)` with a facts test that no
 `Discharged(Close)` is published. Mixed callee (`if c { stash = take l; return fresh; } return Holder { L: take l
 };`): SEM174 beside a parameter-reached and a caller-local argument. Owner-itself route (d01: the Take value holds
 a MutView, `Keep` stores its list through it): RetainedIn = [own], `Committed(Keep)` if not handed back, SEM174 if
 also handed back. Recursion through a retaining callee; a closure or task capture of the owner (top); a forged
 `.bki` summary refused at import; a forged local summary refused by MIR. Re-admitted cases run native and oracle.
-
 **Item 2.** ClosureInvoke: REPAIR (answering rev-c6-1 P3): `let g = [take l] || ...;` is a named carrier, and `g()`
 of a Take callable is a consuming site whose disposition the existing Invocations path (`invokedBy`) resolves.
 Keep3: stays NEW: B2 proves it retains the owner in caller-local `arr`, so it needs a disposition for an owner held
@@ -58,6 +56,5 @@ by a caller-local root reclaimed at the failure edge, which BB1 forbids ("compil
 language decision, not a missing fact. Generic `use` of a policy-discharged List (SEM165): stays NEW
 (instantiation-dependent cleanup registration), unrelated to B2. Item 3 builds on MIR's site classification after B2.
 
-**Order.** TakeRetention + tests -> binder reader -> HIR/MIR readers and MIR verifier -> `.bki` -> pins back to
-run/ with oracle -> ClosureInvoke. Rulings asked: (a) MIR as the single re-deriving verifier, HIR reads only;
-(b) u7/u8 admitted as `Committed(Keep)`; (c) b11 admitted with a no-`Discharged` facts test, not kept SEM174.
+**Order.** TakeRetention -> readers -> MIR verifier -> `.bki` -> pins to run/ (oracle) -> ClosureInvoke. Rulings
+asked: (a) MIR the single re-deriving verifier; (b) u7/u8 as `Committed(Keep)`; (c) b11 admitted, facts-tested.
