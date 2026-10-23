@@ -1,0 +1,175 @@
+"""BORROW-CLOSEOUT-002 (CO-INT): census dispositions of each member merge, by script.
+
+Run from the integration worktree root after a member merge:
+
+    python roadmap/assessments/borrow-closeout-002/merge-census.py <merge-id> [--apply]
+
+Each MERGES entry applies one member's reported dispositions (its completion matrix under
+`roadmap/assessments/borrow-closeout-002/members/`): it adds the member's committed cases to an existing row, closes
+the repair gap the merge answers (leaving `integration-executed-observation` for the re-triage executor, which alone
+writes `adjudicated`, BP-R90), or adds a new row the member found. New cases become census cases through the
+borrow-matrix census projection (never by hand). Provisional accounting is recomputed. Dry run unless --apply.
+Idempotent.
+"""
+import argparse
+import json
+import os
+import subprocess
+
+CENSUS = 'roadmap/assessments/borrow-baseline-001/census.json'
+EXEC_GAP = 'integration-executed-observation'
+
+C11 = 'tests/corpus/%s/closeout-c11/%s.buk'
+C1F = 'tests/corpus/fail/borrow-closeout/%s.buk'
+C1R = 'tests/corpus/run/borrow-closeout/%s.buk'
+
+MERGES = {
+    'c11-hir023': {
+        'update': {
+            'internal-error/closure-env-associated-constraint-HIR023': {
+                'refs': [C11 % ('fail', 'closure-env-associated-lend-store'),
+                         C11 % ('run', 'closure-env-associated-item-capture'),
+                         C11 % ('run', 'closure-env-constraint-chain')],
+                'close': ['repair-owner-CLOSURE-ENV-CONSTRAINTS-001'],
+                'note': ('Repaired by BORROW-CLOSEOUT-002 C11 (merge of 4f5e3af08): '
+                         'DeclarationCompletion.allocateClosureEnvironment closes the closure environment template '
+                         'under the enclosing constraints and carries them substituted, so the environment\'s '
+                         'associated projection (I.Item) has its proving constraint. The probe is the located SEM351 '
+                         'at the store (Production and shadow-assert); the two run twins run 42 natively and in an '
+                         'oracle build (C11 matrix, members/c11-matrix.md).')}}},
+    'c1-f1': {
+        'add': {
+            'soundness/owned-array-initializer-element-backing': {
+                'refs': [C1F % 'c1-owned-array-initializer-temp-element-escape',
+                         C1F % 'c1-f1-owned-array-initializer-temp-move',
+                         C1R % 'c1-owned-array-initializer-storage-element-valid',
+                         C1R % 'c1-f1-owned-array-initializer-storage-move-valid'],
+                'row': lambda refs: soundness_row(
+                    'soundness/owned-array-initializer-element-backing', refs,
+                    'roadmap/assessments/borrow-closeout-002/members/c1-matrix.md',
+                    'BORROW-CLOSEOUT-002 C1 (CO-R12): accepted wrong code on main 3cf422e1c. An OwnedArray created in '
+                    'storage whose initializer allocates its elements in a scratch region (temp): an element '
+                    'Replace-moved out of the array, or the array moved out, and read after the region ran native 42 '
+                    'and in the oracle build -572662266 (0xDDDDDDDD + 41: the moved-out temp Box payload read after '
+                    'the scratch release; no VIOLATION line). Probe '
+                    'roadmap/assessments/borrow-closeout-002/members/c1-probes/u-oa-storage-init-temp.buk.',
+                    'An initialized collection is backed by its storage destination and by its initializer callable, '
+                    'whose results are its elements, so a value moved out of it carries the backing of the initializer.',
+                    'BorrowCalls.ownerBackingCall states an initialized collection backed by its StorageDestination and '
+                    'its initializer callable (the elements are the results of the initializer); BorrowRecovery.resultCall '
+                    'reads an initialized creation, which has no call reading, through that contract '
+                    '(BorrowCalls.terminatorOwnerBacking). Rejection-only: the pins are SEM329 located at 10:5 '
+                    '(native and oracle builds); the storage twins run 42 natively and in oracle builds (C1 matrix).',
+                    'BORROW-CLOSEOUT-002 C1 F1 (CO-R12, merge of ae5bf5fe5)')}}},
+}
+
+
+def soundness_row(row_id, refs, record, history, contract, reason, trigger):
+    base = '3cf422e1c'
+    tree = subprocess.run(['git', 'rev-parse', base + '^{tree}'], capture_output=True, text=True,
+                          check=True).stdout.strip()
+    return {
+        'id': row_id, 'sourceKey': row_id,
+        'sourceRecord': {'sourceKey': row_id, 'sourcePath': record, 'historicalDescription': history,
+                         'historicalTree': None, 'historicalDiagnosticIds': []},
+        'censusKind': 'soundness', 'rowKind': 'production', 'caseRefs': list(refs), 'historicalPins': [],
+        'contractArgument': {'path': 'language/borrowing.md', 'section': 'Boundary relations', 'text': contract},
+        'unsafeTwinRefs': [], 'partition': 'programme-owned', 'owner': 'BORROW-CLOSEOUT-002 C1 (BORROW-ELEMENT-BACKING-001)',
+        'mechanism': {'verdict': 'REPAIR', 'reason': reason, 'trigger': trigger, 'stdImpact': 'none'},
+        'status': 'open', 'openGaps': [EXEC_GAP], 'observations': [], 'shrinkage': None,
+        'sourceInspection': {'tree': None, 'kind': 'source-inspection', 'actualExecution': None, 'baseCommit': base,
+                             'sourceChanges': True, 'baseTree': tree},
+        'applicability': {'state': 'pending', 'candidateKind': 'soundness', 'censusRefs': [row_id],
+                          'reason': 'Member record row (BORROW-CLOSEOUT-002), open until the integration observes it.',
+                          'reviewEvidence': None},
+        'historicalObservations': []}
+
+
+def project(paths, tag):
+    os.makedirs('.buk/census', exist_ok=True)
+    listing = '.buk/census/merge-%s-paths.json' % tag
+    output = '.buk/census/merge-%s-projection.json' % tag
+    with open(listing, 'w', encoding='utf-8') as handle:
+        json.dump(paths, handle)
+    subprocess.run(['pwsh', '-NoProfile', '-Command', 'pwsh ./tools/borrow-matrix.ps1 census -Path ' + paths[0]
+                    + ' -CensusPaths ' + listing + ' -Output ' + output], check=True, capture_output=True)
+    with open(output, encoding='utf-8-sig') as handle:
+        return {case['id']: case for case in json.load(handle)['cases']}
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument('merge', choices=sorted(MERGES))
+    parser.add_argument('--apply', action='store_true')
+    args = parser.parse_args()
+    plan = MERGES[args.merge]
+    with open(CENSUS, encoding='utf-8') as handle:
+        census = json.load(handle)
+    rows = {row['id']: row for row in census['rows']}
+    cases = {case['id']: case for case in census['cases']}
+    report = []
+
+    wanted = sorted({ref for entry in list(plan.get('update', {}).values()) + list(plan.get('add', {}).values())
+                     for ref in entry['refs'] if ref not in cases})
+    if wanted:
+        projected = project(wanted, args.merge)
+        for path in wanted:
+            entry = projected[path]
+            assert not (entry['header'] or {}).get('problems'), (path, entry['header'])
+            cases[path] = {'id': path, 'kind': 'file', 'path': path, 'variant': 'retained',
+                           'inputSha256': entry['inputSha256'], 'sourceSha256': entry['sourceSha256'],
+                           'header': entry['header'],
+                           'reproductionCommand': 'pwsh ./tools/buk.ps1 test -Filter "Category=Corpus&DisplayName~'
+                                                  + os.path.basename(path)[:-4][:50] + '"',
+                           'route': 'source', 'execution': None}
+            census['cases'].append(cases[path])
+            report.append('case ' + path)
+
+    for row_id, entry in plan.get('update', {}).items():
+        row = rows[row_id]
+        for ref in entry['refs']:
+            if ref not in row['caseRefs']:
+                row['caseRefs'].append(ref)
+                report.append('ref ' + row_id + ' ' + ref)
+        closed = [gap for gap in entry['close'] if gap in row['openGaps']]
+        if closed:
+            row['openGaps'] = [gap for gap in row['openGaps'] if gap not in closed]
+            if EXEC_GAP not in row['openGaps']:
+                row['openGaps'].append(EXEC_GAP)
+            report.append('closed ' + row_id + ' ' + ', '.join(closed))
+        if entry['note'] not in row['mechanism']['reason']:
+            row['mechanism']['reason'] = row['mechanism']['reason'] + ' ' + entry['note']
+            report.append('reason ' + row_id)
+
+    for row_id, entry in plan.get('add', {}).items():
+        if row_id in rows:
+            continue
+        census['rows'].append(entry['row'](entry['refs']))
+        report.append('added row ' + row_id)
+
+    accounting = census['provisionalAccounting']
+    accounting['sourceRows'] = len(census['rows'])
+    accounting['canonicalCases'] = len(census['cases'])
+    open_rows = [row for row in census['rows']
+                 if row['applicability']['state'] != 'non-census' and row['status'] == 'open']
+    accounting['applicableOpenSourceRows'] = len(open_rows)
+    accounting['linkedOpenObligationIds'] = len({link for row in open_rows
+                                                 for link in row['applicability']['censusRefs']})
+    accounting['nonCensusSourceRows'] = sum(1 for row in census['rows']
+                                            if row['applicability']['state'] == 'non-census')
+    kinds = {}
+    for row in census['rows']:
+        kinds[row['censusKind']] = kinds.get(row['censusKind'], 0) + 1
+    accounting['candidateSourceRowsByKind'] = {kind: kinds.get(kind, 0)
+                                               for kind in accounting['candidateSourceRowsByKind']}
+    for partition in accounting['partitionCounts']:
+        accounting['partitionCounts'][partition] = sum(1 for row in census['rows'] if row['partition'] == partition)
+
+    print('\n'.join(report) or 'no change')
+    if args.apply:
+        with open(CENSUS, 'w', encoding='utf-8', newline='\n') as handle:
+            json.dump(census, handle, indent=2, ensure_ascii=False)
+            handle.write('\n')
+
+
+main()
