@@ -1496,7 +1496,9 @@ module internal BorrowRecovery =
         match value.Kind with
         | MirInvokeSuccess predecessor ->
             Map.tryFind predecessor graph.BlocksById
-            |> Option.bind (fun block -> terminatorCall boundary block.Terminator)
+            |> Option.bind (fun block ->
+                terminatorCall boundary block.Terminator
+                |> Option.orElse (BorrowCalls.terminatorOwnerBacking boundary block.Terminator))
         | MirInvokeFailure predecessor ->
             Map.tryFind predecessor graph.BlocksById
             |> Option.bind (fun block -> terminatorCall boundary block.Terminator)

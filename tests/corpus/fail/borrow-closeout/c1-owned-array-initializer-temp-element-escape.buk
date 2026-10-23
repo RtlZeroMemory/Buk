@@ -1,0 +1,21 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM329 @ 10:5
+// C1 unsafe pin (accepted wrong code on base 3cf422e1c: native 0xDDDDDDDD+41): an OwnedArray in storage whose initializer
+// allocates its elements in temp; the element moved out through a token must keep temp's backing.
+module Main;
+export func Main(in storage: Allocator): i32
+{
+    var keep = List[Box[i32]].Create(1, in: storage) catch { _ => trap, };
+    scratch 256 as temp
+    {
+        var xs = OwnedArray[Box[i32]].Create(1, |i| Box[i32].Create(1, in: temp) catch { _ => trap, }, in: storage) catch { _ => trap, };
+        let e = Box[i32].Create(40, in: storage) catch { _ => trap, };
+        var h = xs.AsMutableSpan();
+        let a = match h.GetMutChecked(0) { .Some(x) => x, .None => trap, };
+        let o = a.Replace(take e);
+        keep.AddReserved(take o);
+    }
+    let s = keep.AsSpan();
+    return s[0].Get() + 41;
+}
