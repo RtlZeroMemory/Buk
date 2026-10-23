@@ -749,8 +749,9 @@ module internal BorrowForwarding =
                 | None -> origins.Boundary.FixedArrays.ContainsKey typeId))
 
     // The place a loan of `kind` borrows as storage of its own. An exclusive loan of a place
-    // holding a shared view (a Span, View or StringView slot: `change ts[k]` over an array of
-    // spans) borrows the slot to replace its view; a shared view grants no exclusive
+    // holding only shared views (a Span, View or StringView slot: `change ts[k]` over an array
+    // of spans; a view struct that holds no write token: `hs[0].Left = s` over an array of
+    // them) borrows the slot to replace a view in it; a shared view grants no exclusive
     // authority over its referent to reborrow, so the slot's carried loans stay with the
     // slot, which keeps carrying them.
     let private borrowsSlot (context: ForwardingContext) (kind: LoanKind) (place: Place) =
@@ -763,6 +764,7 @@ module internal BorrowForwarding =
                    typeId = context.Recovery.Builtins.StringView
                    || (match Map.tryFind typeId typeDefinitions |> Option.map _.Kind with
                        | Some(MirView _ | MirSpan _) -> true
+                       | Some MirViewStruct -> not (holdsWriteToken context.Origins typeId)
                        | _ -> false)))
 
     // Source expansion owns its bounded cache; a stable owner array's issue is
