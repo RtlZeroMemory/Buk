@@ -1,7 +1,7 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM120 @ 20:60
-// expect-error: SEM170 @ 20:11
+// expect-error: SEM120 @ 21:60
+// expect-error: SEM170 @ 21:11
 // BORROW-CLOSEOUT-002 C6 C (BP-R261b): the concrete twin of return-generic-list-without-take, where `return a;`
 // of a List[Resource] needs the visible `take` too.
 module Main;

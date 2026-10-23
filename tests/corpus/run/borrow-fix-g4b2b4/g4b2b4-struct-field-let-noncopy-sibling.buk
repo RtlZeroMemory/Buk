@@ -1,7 +1,8 @@
-// corpus: fail
-// expect-error: SEM124
+// corpus: run
+// expect-exit: 42
 // Mirror of tests/borrow-matrix/g4b2b4/struct-field-let-noncopy-sibling.buk.
-// G4B2B4: a let cannot move one of two non-Copy fields (BF-G4A: a partial move).
+// G4B2B4: a let moves one of two non-Copy fields: a partial move (PARTIAL-MOVE-RECLAIM-001, CLOSEOUT-C6-SPLIT1)
+// splits `h`, and `h.U` is reclaimed on its own (was SEM124).
 module Main;
 @move_only struct Token { Value: i32; }
 struct Holder { T: Token; U: Token; }

@@ -5,7 +5,8 @@
 // ChangeParam): `use` of an aggregate that holds the fallible Take owner as a direct field registers its cleanup,
 // which discharges the owner on every later edge (Discharged), and a store of the owner into a place reached
 // through a `change` parameter keeps it in the caller's storage across the failure edge, as a parameter-reached
-// insertion does. Each function runs its success and failure paths (oracle build: reclaimed once).
+// insertion does. UseNoEat (moved from fail/control/fallible-take-hidden-store-mixed-paths) registers an
+// aggregate whose cleanup only drops it: the owner is reclaimed with it, Discharged as for `Bare.Create(take l)`. Each function runs its success and failure paths (oracle build: reclaimed once).
 module Main;
 enum A { X }
 struct Holder { L: List[i32]; }
@@ -14,16 +15,20 @@ func Make(in storage: Allocator): List[i32] { var xs = List[i32].Create(2) catch
 func Eat(take l: List[i32]) { return; }
 @must_drop struct CH { L: List[i32]; N: i32; @cleanup func Close(take self) { return match self { CH { L: l, N: _ } => Eat(take l), }; } }
 func UseCleanup(v: i32, take l: List[i32]): i32 fails A { if v == 0 { Eat(take l); return try FA(v); } use h = CH { L: take l, N: v }; return try FA(v); }
+@must_drop struct Bare { L: List[i32]; @cleanup func Close(take self) { return; } }
+func UseNoEat(v: i32, take l: List[i32]): i32 fails A { if v == 0 { Eat(take l); return try FA(v); } use h = Bare { L: take l }; return try FA(v); }
 func ChangeParam(v: i32, change out: Holder, take l: List[i32]): i32 fails A { if v == 0 { Eat(take l); return try FA(v); } out.L = take l; return try FA(v); }
 func Head(h: Holder): i32 { return match h.L.AsSpan().GetChecked(0) { .None => 9, .Some(x) => x, }; }
 export func Main(in storage: Allocator): i32
 {
     let a = UseCleanup(1, Make()) catch { _ => 0, };
     let b = UseCleanup(2, Make()) catch { _ => 9, };
+    let u = UseNoEat(1, Make()) catch { _ => 0, };
+    let w = UseNoEat(2, Make()) catch { _ => 9, };
     var o = Holder { L: Make() };
     var l = Make();
     l.AddReserved(20);
     let c = ChangeParam(1, change o, take l) catch { _ => 0, };
     let d = ChangeParam(2, change o, Make()) catch { _ => 9, };
-    return a + b + c + d + Head(o) + 37;
+    return a + b + c + d + u + w + Head(o) + 35;
 }

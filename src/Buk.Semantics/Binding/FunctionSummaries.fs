@@ -1738,6 +1738,7 @@ module internal FunctionSummaries =
             && (walk.Sites.Direct target).IsSome
             && not (retainsLocally walk values)
             && List.exists (carriesOwner walk) values
+            && not (List.exists hasFailurePoint values)
         | BoundProduct(_, fields) ->
             fields |> List.exists (snd >> carriesOwner walk)
             && not (fields |> List.exists (snd >> hasFailurePoint))

@@ -407,7 +407,8 @@ module internal MirCallContracts =
                     | None -> false
                 | _ -> false
 
-            and carriesOwner (value: MirValue) = movesOwner value || handsBackCarrier value
+            and carriesOwner (value: MirValue) =
+                movesOwner value || handsBackCarrier value
 
             // A move of the owner or of a carrier local: a retiring `take` or a transfer.
             and movesOwner (value: MirValue) =
@@ -725,16 +726,17 @@ module internal MirCallContracts =
             // whole reclaim between): the hidden local of an explicit `_ = owner;` discard, which
             // ends at its statement (Reclaimed, BB1, as FunctionSummaries and HirCallContracts read
             // the discard).
+            // The reclaim of a discarded carrier (C6 B1) names the carrier's own type, and a later
+            // phase may reclaim it field by field: every reclaim rooted at the local is its own.
             let endsAfter (instructions: MirInstruction list) index local =
                 let ownReclaim =
-                    MirStorageReclaim
-                        { Root = local
-                          FieldPath = []
-                          Type = parameter.Type }
+                    function
+                    | MirStorageReclaim reclaim -> reclaim.Root = local
+                    | _ -> false
 
                 instructions
                 |> List.skip (index + 1)
-                |> List.skipWhile ((=) ownReclaim)
+                |> List.skipWhile ownReclaim
                 |> List.tryHead = Some(MirStorageDead local)
 
             // `use x = Keep(take owner)` (BB1 priority shape, BP-R87): an infallible callee that may
@@ -827,9 +829,7 @@ module internal MirCallContracts =
                     | MirUnary(MirOwnedArrayFromList,
                                { Kind = MirPass(_, Take, true, _, { Kind = MirLoadLocal source }) })
                     | MirUnary((MirBoxIntoInner | MirFailureSetCast),
-                               { Kind = MirTransfer(true, _, { Kind = MirLoadLocal source }) }) when
-                        ownerLocal source
-                        ->
+                               { Kind = MirTransfer(true, _, { Kind = MirLoadLocal source }) }) when ownerLocal source ->
                         // Match the authenticated cleanup of the transferred payload.
                         // A destination without static cleanup still only transfers it.
                         let disposition =
