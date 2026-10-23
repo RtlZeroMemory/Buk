@@ -30,10 +30,12 @@ a compiler with no known internal error.
   - the Goal sentence on internal errors;
   - a new section `### C11`, with the four rows, the done-when and the reason;
   - the review plan's soundness surface;
-  - the census-list member range.
+  - the census-list member range;
+  - C2's test-adequacy bullet, which now points CMP001 and HIR023 to C11 (one owner).
 - The four stubs: Status only. Each stays the owner of its goal, evidence and done-when.
-- `roadmap/roadmap.md` and `roadmap/slices/README.md`: the stubs' annotations in the L2, C and G lane
-  rows now point to C11.
+- `roadmap/roadmap.md` and `roadmap/slices/README.md`:
+  - the stubs' annotations in the L2, C and G lane rows now point to C11;
+  - the Delivery order row (2b) and the lane C rows name CLOSEOUT-NEXT3 and C11.
 - `development/decision-log.md`: the row CLOSEOUT-NEXT3.
 
 Out of scope:

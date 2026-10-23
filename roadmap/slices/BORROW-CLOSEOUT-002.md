@@ -84,9 +84,9 @@ is re-derived from the landing's re-triage (FINAL-INT appends it below at commit
 - **Design.** closeout/designs/open-template-provenance.md (BP-R236, R236a) plus a new ≤60-line design.
 - **Unsafe twins.** open-element-{opt,result,user-enum,struct,tuple,pair}-*, pe/pt/pc/pn, sf-open-element-*.
 - **Test adequacy (rev-closeout-b r4).** Pin the reviewer's `lendh-mutate` (lending spans collected through a
-  helper) and the default-body application probes `dl1`/`dl2` as corpus cases with their twins; and close the two
-  internal errors that review found outside the landing's scope if BP-R257 left them as rows (CMP001 binder replay
-  on a template returning `Span[I.Item]`, HIR023 on a scoped closure capturing `I.Item`).
+  helper) and the default-body application probes `dl1`/`dl2` as corpus cases with their twins. The two
+  internal errors that review found outside the landing's scope (CMP001 binder replay on a template returning
+  `Span[I.Item]`, HIR023 on a scoped closure capturing `I.Item`) are C11's (CLOSEOUT-NEXT3).
 - Also (rev-final-ice r1 P3-1): BP-R257e unites an input's retention sources per root, not per path, so a borrow of
   `h.A` also names what only `h.B` retains (f2-mutB SEM202, fail-closed); match the retention target path against the
   borrowed path. The closure-capture route of the same rule is blocked by CLOSURE-ENV-CONSTRAINTS-001 (HIR023).
