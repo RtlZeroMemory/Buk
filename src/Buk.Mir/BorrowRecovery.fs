@@ -2889,11 +2889,23 @@ module internal BorrowRecovery =
         let push (child, prefix, selection) =
             recovery.Pending.Push(child, prefix, selection, at, fallback, visiting)
 
+        // EB(C) (C1, change A): a selection inside a created collection's elements does not
+        // reach the allocator that backs its buffer (collectionStorageDestination); what
+        // reached the elements (initializer results, retentions, derived writes) still does.
+        let bufferOnly =
+            match selection, value.Kind with
+            | (RangeProjection _ | IndexProjection _ | AffineIndexProjection _) :: _, MirInvokeSuccess predecessor ->
+                Map.tryFind predecessor recovery.Graph.BlocksById
+                |> Option.bind (fun block ->
+                    BorrowCalls.collectionStorageDestination context.Boundary block.Terminator)
+            | _ -> None
+
         let transfers =
             transferredArguments recovery value
             @ backedArguments recovery value
             @ undescribedBacking recovery value
             @ failureBacking recovery value
+            |> List.filter (fun (_, argument, _) -> Some argument <> bufferOnly)
 
         let priorPayloads = priorPayloadArguments recovery value
 
@@ -2979,8 +2991,19 @@ module internal BorrowRecovery =
             // so whatever backs that storage and its elements is an upper bound of what such
             // a value keeps, however the view travelled (a view-struct or tuple field, a
             // capture, a callable argument; BP-R179).
+            // EB(C) (C1, change B): an owner moved out through a view of a collection's or a
+            // span's storage is one of its elements, so the follow selects the elements, which
+            // excludes the allocator of the buffer (bufferOnly); any other view keeps the whole.
             if recovery.FollowsViewedBacking then
-                push (operand, prefix, [])
+                let elements =
+                    match Map.tryFind operand.Type context.Boundary.Calls.Definitions |> Option.map _.Kind with
+                    | Some(MirList _ | MirSmallList _ | MirOwnedArray _ | MirSpan _ | MirMutableSpan _) ->
+                        [ RangeProjection(0UL, System.UInt64.MaxValue) ]
+                    | _ when Map.containsKey operand.Type context.Boundary.FixedArrays ->
+                        [ RangeProjection(0UL, System.UInt64.MaxValue) ]
+                    | _ -> []
+
+                push (operand, prefix, elements)
         | _, MirBinary(_, MirMutableSpanSplitAt, _) -> found.Add(value, prefix, selection, recoveredAt fallback at)
         | _ when not transfers.IsEmpty || not priorPayloads.IsEmpty ->
             if reportsCall value then

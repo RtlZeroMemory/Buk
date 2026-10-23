@@ -446,6 +446,24 @@ module internal BorrowCalls =
     let internal terminatorCall (context: BorrowBoundaryFacts) terminator =
         terminatorCallReadings context terminator |> fst
 
+    // C1 (EB(C), change A): the StorageDestination argument of a compiler-owned collection
+    // creation (List, OwnedArray). That allocator backs the collection's buffer only: no
+    // collection operation exposes it or stores a value allocated from it into an element,
+    // so it is no source of what an element holds (its element backing).
+    let internal collectionStorageDestination (context: BorrowBoundaryFacts) terminator =
+        match terminator with
+        | Some(MirBoxCreate(_, ownerType, arguments, _, _, _))
+        | Some(MirSystemBoxAllocate(_, ownerType, arguments, _, _, _)) ->
+            match Map.tryFind ownerType context.Calls.Definitions |> Option.map _.Kind with
+            | Some(MirList _)
+            | Some(MirOwnedArray _) ->
+                storageOwnerParameterRoles context.Calls.Definitions ownerType
+                |> Option.filter (fun roles -> roles.Length = arguments.Length)
+                |> Option.bind (List.tryFindIndex ((=) StorageDestination))
+                |> Option.map (fun index -> List.item index arguments)
+            | _ -> None
+        | _ -> None
+
     // The compiler-owned storage contract of an owner creation (constructor storage plus,
     // for an initialized collection, its initializer: ownerBackingCall). An initialized
     // creation has no call reading (its callback is invoked per element), so the backing
