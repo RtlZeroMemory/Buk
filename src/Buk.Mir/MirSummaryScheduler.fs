@@ -970,14 +970,20 @@ module internal MirSummaryScheduler =
                 then
                     Ok templateRelations
                 else
-                    completedReading
-                        classifier
-                        function'
-                        (resultBound function')
-                        forwarded
-                        parameterTypes
-                        substitutedResult
-                        stated
+                    let reading bound =
+                        completedReading classifier function' bound forwarded parameterTypes substitutedResult stated
+
+                    // C2 (BORROW-CLOSEOUT-002): where the body bound refuses the reading (a
+                    // shared result borrow of an exclusive-capable and a shared source would
+                    // split into the mixed-authority pair, FN3 stage 2: `InvokeT[S, I, E]`
+                    // returning `transform(item)` at a view type), the application takes the
+                    // plain conservative reading of its substituted signature, the EL1 reading
+                    // every bodyless boundary of that signature gets, which its body is then
+                    // checked against like any application contract. Its template's empty
+                    // relations were no reading of the result at all (MIR062 at the body check).
+                    match reading (resultBound function') with
+                    | Error _ -> reading (fun _ added -> Some added)
+                    | read -> read
                     |> Result.map (Option.defaultValue templateRelations)
 
             // Decision FR1: the failure payload is completed the same way, by the EL1 reading
