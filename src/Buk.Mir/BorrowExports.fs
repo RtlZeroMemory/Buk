@@ -933,6 +933,7 @@ module internal BorrowExports =
         at
         (work: int ref)
         (elementAddresses: Map<LocalId, MirValue>)
+        (written: Map<LocalId, MirValue list>)
         visited
         (source: MirValue)
         : LocalId option option =
@@ -950,7 +951,7 @@ module internal BorrowExports =
 
         let isLocalSource = isLocalSource function'
         let recoveryProblem = recovery.Problem
-        let scan = scanLocalBacking context graph at work elementAddresses
+        let scan = scanLocalBacking context graph at work elementAddresses written
         work.Value <- work.Value + 1
 
         if work.Value > QueryLimits.defaults.MaxMirWork then
@@ -1029,9 +1030,9 @@ module internal BorrowExports =
                         | MirLoadLocal local, Some _ when
                             canCarryBorrow Set.empty origin.Type || Map.containsKey local origins.Snapshots
                             ->
-                            match Map.tryFind local origins.Initializers with
-                            | Some initializer when initializer <> origin -> scan visited initializer
-                            | _ -> None
+                            match Map.tryFind local written with
+                            | Some values -> values |> List.filter ((<>) origin) |> List.tryPick (scan visited)
+                            | None -> None
                         // A place through an element-address local is the viewed array's.
                         | _, Some source when isLocalSource source ->
                             match Map.tryFind source.Root elementAddresses with
@@ -1048,7 +1049,8 @@ module internal BorrowExports =
     // locals: None when it is not, Some witness when it is, the witness naming
     // the first such local found. The scan follows recovered origins:
     // compiler-known views to their operand, borrowing calls to the arguments
-    // their result relations name, loads to their immutable initializer and
+    // their result relations name, loads of a local stored once to every value
+    // stored into it (its definition and, if mutable, its field stores) and
     // borrow-capable aggregates to their borrow-capable children. A value it
     // cannot classify (the final case) counts as local backing: rejecting an
     // unproven origin is sound, accepting it is not. `visited` holds the values
@@ -1061,7 +1063,31 @@ module internal BorrowExports =
         let elementAddresses =
             elementAddressLocals context.Origins.Boundary.Calls.Definitions context.Origins.Blocks function'
 
-        scanLocalBacking context graph at work elementAddresses Set.empty source
+        // What a local stored once holds: its one whole definition and, for a mutable local,
+        // every value a field store writes into it (Initializers holds no mutable local).
+        let written =
+            let instructions = function'.Blocks |> List.collect _.Instructions
+
+            let fieldStores =
+                instructions
+                |> List.choose MirInstruction.fieldStore
+                |> List.choose (fun (local, path, value) -> if path.IsEmpty then None else Some(local, value))
+
+            instructions
+            |> List.choose MirInstruction.wholeDefinition
+            |> List.groupBy fst
+            |> List.choose (fun (local, definitions) ->
+                match definitions with
+                | [ _, definition ] ->
+                    Some(
+                        local,
+                        definition
+                        :: (fieldStores |> List.filter (fst >> (=) local) |> List.map snd)
+                    )
+                | _ -> None)
+            |> Map.ofList
+
+        scanLocalBacking context graph at work elementAddresses written Set.empty source
 
     // The SEM351 witness of a borrowed value that leaves by `destination`: the root of its first
     // place names the value (DIAG-003 item 10).
