@@ -973,7 +973,11 @@ type SummaryProductionTests() =
             verified
                 "module Main; struct Holder { S: Span[u8]; } func Give2[A, B](take a: A, take b: B): (B, A) { return (take b, take a); } export func Main(): i32 { let x: [u8; 4] = [1; 4]; let y: [u8; 4] = [2; 4]; let t = Give2(take Holder { S: x.AsSpan() }, take y.AsSpan()); return 42; }"
 
-        let give2 = functionId hir "Give2"
+        let give2 =
+            (Hir.value hir).FunctionTemplates
+            |> List.find (fun template -> template.Body.Name = "Give2")
+            |> _.Body.FunctionId
+
         let generic = Pipeline.lower builtins hir
         let mutable seen = None
 
