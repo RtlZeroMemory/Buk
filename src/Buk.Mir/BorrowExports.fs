@@ -1239,9 +1239,27 @@ module internal BorrowExports =
                 | Some _, Some(token, at) -> AllocationBackingEscape(RetainedPastScratchRegion(token, at))
                 | Some _, None -> AllocationBackingEscape PastScratchRegion
                 | None, _ ->
+                    // A loan left on a view or token local means its own source was not traced
+                    // (BP-R255): the text names the untraced read, not the view as a source.
+                    let untracedView =
+                        not (
+                            function'.Parameters
+                            |> List.exists (fun parameter -> parameter.LocalId = issue.Place.Root)
+                        )
+                        && Map.tryFind issue.Place.Root context.State.LocalTypes
+                           |> Option.bind (fun typeId -> Map.tryFind typeId context.Origins.Boundary.Calls.Definitions)
+                           |> Option.exists (fun definition ->
+                               match MirParameterPassing.borrowView definition with
+                               | BorrowLeaf _ -> true
+                               | _ -> false)
+
                     BorrowedResultEscape
                         { Value = Some carrier.Root
-                          Destination = EscapesByReturn }
+                          Destination =
+                            if untracedView then
+                                ReturnFromUntracedView
+                            else
+                                EscapesByReturn }
 
             RecoveryProblem.setRule
                 recoveryProblem
@@ -1424,7 +1442,7 @@ module internal BorrowExports =
                     recovery.Problem
                     (BorrowRecoveryFacts.violation
                         recovery
-                        (FailOutsideStatedRelation missingBacking)
+                        (FailOutsideStatedRelation(missingBacking, List.isEmpty declared))
                         (Some(block.Id, block.Instructions.Length)))
                     "MIR062 a fail exit lies outside its function's stated failure relation"
 

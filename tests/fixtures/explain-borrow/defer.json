@@ -21,12 +21,12 @@
       "unsupportedReason": "The public contract does not retain the private operation that introduced an inferred fact."
     },
     {
-      "subjectIdentity": "<snapshot>:borrow:activation:src/main.buk:350:28,borrow-issued:src/main.buk:350:28,later-use:src/main.buk:413:22,source-place:src/main.buk:320:29,borrowed-item:src/main.buk:350:28",
+      "subjectIdentity": "<snapshot>:borrow:activation:src/main.buk:381:29,borrow-issued:src/main.buk:350:28,later-use:src/main.buk:413:22,source-place:src/main.buk:320:29,borrowed-item:src/main.buk:350:28",
       "name": "conflicting borrow activation",
       "truth": [
         {
           "kind": "borrow-conflict",
-          "subject": "<snapshot>:borrow:activation:src/main.buk:350:28,borrow-issued:src/main.buk:350:28,later-use:src/main.buk:413:22,source-place:src/main.buk:320:29,borrowed-item:src/main.buk:350:28",
+          "subject": "<snapshot>:borrow:activation:src/main.buk:381:29,borrow-issued:src/main.buk:350:28,later-use:src/main.buk:413:22,source-place:src/main.buk:320:29,borrowed-item:src/main.buk:350:28",
           "properties": [
             {
               "item1": "relations",
@@ -45,8 +45,8 @@
           "role": "activation",
           "file": "src/main.buk",
           "range": {
-            "start": 350,
-            "length": 28
+            "start": 381,
+            "length": 29
           }
         },
         {
@@ -94,8 +94,8 @@
       "category": "Semantic",
       "stage": "borrow",
       "range": {
-        "start": 350,
-        "length": 28
+        "start": 381,
+        "length": 29
       },
       "message": "\u0027cell\u0027 is reset here while \u0027borrowed\u0027, which borrows from it, is still live",
       "related": [
