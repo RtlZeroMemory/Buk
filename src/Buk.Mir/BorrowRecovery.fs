@@ -2717,14 +2717,16 @@ module internal BorrowRecovery =
     // EB(C) (C1, change A): a selection inside a created collection's elements does not
     // reach the allocator that backs its buffer (BorrowCalls.collectionStorageDestination);
     // what reached the elements (initializer results, retentions, derived writes) still does.
-    // The allocator argument of such a creation, when `selection` selects its elements.
+    // The allocator argument of such a creation, when the backing recovery's `selection`
+    // selects its elements. Only the backing recovery: in the borrow recovery the reported
+    // creation carries its initializer's loans to every element.
     let private creationBufferAllocator (recovery: BorrowValueRecovery) (value: MirValue) selection =
         let elementSelection =
             match selection with
             | (RangeProjection _ | IndexProjection _ | AffineIndexProjection _) :: _ -> true
             | _ -> false
 
-        if not elementSelection then
+        if not elementSelection || not recovery.AllocationBackingOnly then
             None
         else
             match BorrowForms.call value with
