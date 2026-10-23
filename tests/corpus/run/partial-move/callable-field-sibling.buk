@@ -1,0 +1,28 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+// Was fail/callable-env-drop/invoke-field-sibling (SEM124: CALLABLE-ENV-DROP-001 Step 4 pinned the partial move of
+// a callable field beside a storage sibling as a located rejection). Since PARTIAL-MOVE-RECLAIM-001
+// (BORROW-CLOSEOUT-002 C6 A, decision CLOSEOUT-C6-SPLIT1) `let w = h.W;` splits `h`: the callable is invoked
+// (its environment consumed once) and `h.Items` is reclaimed once as its own local; 42 natively and in an
+// oracle build.
+module Main;
+type Work = func take(): i32;
+func Sum(take xs: List[i32]): i32 { return i32.Truncate(xs.AsSpan().Count()); }
+func Make(in storage: Allocator): List[i32]
+{
+    var xs = List[i32].Create(2) catch { _ => trap, };
+    xs.AddReserved(1);
+    xs.AddReserved(2);
+    return xs;
+}
+func Pass(take w: Work): Work { return w; }
+struct Holder { W: Work; Items: List[i32]; }
+export func Main(in storage: Allocator): i32
+{
+    let a = Make();
+    let b = Make();
+    let h = Holder { W: [take a] || Sum(take a), Items: b };
+    let w = h.W;
+    return w() + 40;
+}

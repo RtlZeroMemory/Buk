@@ -1,0 +1,12 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+// BORROW-CLOSEOUT-002 T5.6 gate case (CO-R20), reconstructed from roadmap/assessments/borrow-backlog-2026-09-probes/i19-owned-list-func-direct-arg.buk.
+// IE-24 (i19): an owned List of callables passed directly as a Take argument; the probe now needs `try` on Create (front-end drift fixed in this copy). Was an internal error; runs 42 natively and in a poison-quarantine oracle build.
+module Main;
+func Make(in storage: Allocator): List[func(): i32] fails AllocError { return try List[func(): i32].Create(1); }
+func Count(take l: List[func(): i32]): i32 { return 42; }
+export func Main(in storage: Allocator): i32
+{
+    return Count(take (Make() catch { _ => panic, }));
+}

@@ -1,0 +1,93 @@
+{
+  "schemaVersion": "buk.borrow-verdict-snapshot.v2",
+  "sources": [
+    "tests/borrow-matrix/audit/b6/aw01b-borrowing-call-through-await.buk"
+  ],
+  "cases": [
+    {
+      "id": "tests/borrow-matrix/audit/b6/aw01b-borrowing-call-through-await.buk",
+      "inputSha256": "53c0f9a9d1370604c675310c31901fd7126f214c71cf0f855e1e9c57d788ac02",
+      "mode": "source-path",
+      "stage": "package",
+      "execution": null,
+      "outcome": "rejected",
+      "runExit": null,
+      "failure": null,
+      "diagnostics": [
+        {
+          "id": "SEM349",
+          "position": {
+            "path": "pkg/src/main.buk",
+            "line": 12,
+            "column": 5
+          },
+          "message": "'s' is borrowed across this await without a backing that stays valid while the function is suspended",
+          "related": [
+            {
+              "position": {
+                "path": "pkg/src/main.buk",
+                "line": 13,
+                "column": 5
+              },
+              "label": "'s' is used here, after the await, so it is live across it"
+            },
+            {
+              "position": {
+                "path": "pkg/src/main.buk",
+                "line": 10,
+                "column": 36
+              },
+              "label": "'s' is declared here"
+            }
+          ],
+          "notes": [
+            "help: end the borrow before the await (move its later use before it), or borrow from a place that outlives the suspension"
+          ]
+        }
+      ],
+      "explain": null,
+      "class": "ok",
+      "knownFailure": null,
+      "expected": {
+        "kind": "verdict",
+        "reject": [
+          "SEM202",
+          "SEM349"
+        ],
+        "accept": null,
+        "reason": null
+      },
+      "expectedStage": null,
+      "twinOf": null,
+      "rewrite": null
+    }
+  ],
+  "compiler": {
+    "engine": "in-process",
+    "compiler": "F:\\Buk-worktrees\\borrow-closeout-002-integration-001\\tests\\Buk.Tests\\bin\\Release\\net10.0\\win-x64",
+    "compilerSha256": "af7fd4885056cae31b240a55f31af5600f6ebf059242d2484d1f333a1fe1caa5",
+    "assemblies": [
+      "Buk.Backend.Llvm.dll 4f90253d2aa9c59d93070c75383fedb495bf6254c775abe09e8e1ac37f2194f2",
+      "Buk.Base.dll bb9180c66a4be172352d7bb2e9c2284b8f0bcc7d2981f4abbf3d530a6ac1cbc8",
+      "Buk.Codegen.dll 8a96a25b3951518d6e238487e4fb4f7ff31f786754fd6573d95a3f606426df10",
+      "bukc-host.dll 194756c40ce6aa29084b0a73547f09b9022991036e534f33abedce348bd71def",
+      "Buk.Mir.dll 6fb93b76205bd89434f9b991b18943c9c68b9b75c1c57c997fb22a2d2936f989",
+      "Buk.Project.dll ce2698d2790dcd9f017ad95992385396d8c1b5081634e9a91a66d5cd50a4c208",
+      "Buk.Semantics.dll 11d8595b1490b0b56e153a1ceb353062b0384f3f2708d32ac313e712a49a3099",
+      "Buk.SourceSyntax.dll 4bf02042c4fb8d2e8531a16dc1ce0d9568333d06591deef5389e5eb2dd935167"
+    ],
+    "commit": "f0782055e722348a2114cb9d63516daba2be68b1",
+    "sourceChanges": false
+  },
+  "engineBinary": {
+    "path": "F:\\Buk-worktrees\\borrow-closeout-002-integration-001\\tests\\Buk.Tests\\bin\\Release\\net10.0\\win-x64\\Buk.Tests.dll",
+    "sha256": "8cc8035036befd821e031b7c5ac6091fdf78abe0b756c3c8e317e31e8ee934ae"
+  },
+  "libraryInputSha256": "387cef52b879ca873f5897c32dab79f3df3d1a1989f95d6997321ae841ed0fce",
+  "driverSources": {
+    "tests/Buk.Tests/BorrowMatrixArtifact.fs": "e674c0d44e9ac3f5dfab8f0d5004d4b1c4d6856886f47d41a0ef26b9c6d7ce86",
+    "tests/Buk.Tests/BorrowMatrixToolTests.fs": "2c45b9ab5d6364358561873a9e0753a1f85874cffe875b904f6a88f59151314e"
+  },
+  "runnerRevision": "0897e3c4abb35c78f17d08e37ba97dc44b2ea5dfdf3be8a350c1126f16e0c48d",
+  "generatorRevision": "a3cebb33d2ff6c7db5398dc9411642569d42f740a54762b5279ddb96609da881"
+}

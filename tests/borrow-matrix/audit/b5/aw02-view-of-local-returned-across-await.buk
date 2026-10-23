@@ -18,5 +18,5 @@ func Serve[C](runtime: Runtime[C]): i32 fails i32
 export func Main(in storage: Allocator): i32
 {
     let config = Config();
-    return RuntimeHost.Run(config, |runtime| await Serve(runtime), in: storage) catch { _ => 0, };
+    return RuntimeHost.Run(config, |runtime| try await Serve(runtime), in: storage) catch { _ => 0, };
 }

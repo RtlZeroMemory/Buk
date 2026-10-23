@@ -176,7 +176,7 @@ module internal FactProducerGateAllowlist =
               "elementStorageCore", 1, fallsBack
               "recoverAggregate", 1, fallsBack
               "callerView/captured", 1, byOther
-              "recoverValue/evaluated", 1, byOther
+              "recoverExclusiveSubslice/evaluated", 1, byOther
               "recoverValue", 10, all [ byOther; fallsBack; selects; delegates; typeGuarded ]
               "callbackExits/matches", 1, selects
               "callbackExits/outcome", 2, selects

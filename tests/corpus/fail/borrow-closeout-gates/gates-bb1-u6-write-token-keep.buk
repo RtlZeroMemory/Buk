@@ -1,0 +1,18 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM174 @ 17:18
+// BORROW-CLOSEOUT-002 T5.6 gate case, pinned from F:/Buk-worktrees/rev-gates-3/.buk/rev/probes/bb1-u6-write-token-keep.buk (reviewer rev-gates-3 r1 F3).
+// BB1 unsafe variant: the hand-back callee receives a write token over a caller-local array beside the fallible Take owner (SEM174).
+module Main;
+enum A { X }
+@must_drop struct Holder
+{
+    L: List[i32];
+    func Create(take l: List[i32]): Holder { return Holder { L: take l }; }
+    @cleanup func Close(take self) { return; }
+}
+func FA(v: i32): i32 fails A { if v == 1 { fail A.X; } return v; }
+func Make(in storage: Allocator): List[i32] { var xs = List[i32].Create(2) catch { _ => trap, }; xs.AddReserved(1); return xs; }
+func Keep(slots: MutableSpan[i32], take l: List[i32]): Holder { return Holder { L: take l }; }
+func Use(v: i32, take l: List[i32]): i32 fails A { var ps: [i32; 1] = [0]; use h = Keep(ps.AsMutableSpan(), take l); return try FA(v); }
+export func Main(in storage: Allocator): i32 { return Use(1, Make()) catch { _ => 42, }; }

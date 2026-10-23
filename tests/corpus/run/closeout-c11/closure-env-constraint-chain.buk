@@ -1,0 +1,57 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// A scoped closure in a generic body captures only values of `U`, whose constraint
+// `U: From[I.Item]` names a second parameter. The environment template is closed under the
+// enclosing constraints: it takes `I` through `U: From[I.Item]` and then `I: Iterator`, so HIR
+// verification accepts the `I.Item` application in its constraint (CLOSURE-ENV-CONSTRAINTS-001).
+module Main;
+import Std.Kernel.{From, Iterator};
+
+struct Counter
+{
+    Remaining: i32;
+    func Next(change self): Option[i32]
+    {
+        if self.Remaining <= 0 { return .None; }
+        self.Remaining = self.Remaining - 1;
+        return .Some(self.Remaining + 20);
+    }
+}
+conform Counter to Iterator;
+
+func GatherStep[I, U](change iterator: I, change items: List[U]): bool fails I.Error
+    requires I: Iterator, U: From[I.Item]
+{
+    return try match (await I.Next(change iterator))
+    {
+        .None => false,
+        .Some(item) =>
+        {
+            let value = U.From(take item);
+            let put: scoped func take() = [change items, take value] || items.AddReserved(take value);
+            put();
+            true
+        },
+    };
+}
+
+func At(items: List[i64], index: usize): i64
+{
+    return match items.AsSpan().GetChecked(index) { .None => 0, .Some(v) => v, };
+}
+
+export func Main(in storage: Allocator): i32
+{
+    var source = Counter { Remaining: 2 };
+    var items = List[i64].Create(2) catch { _ => trap, };
+    var more = true;
+    while more
+    {
+        items.Reserve(1) catch { _ => trap, };
+        more = await GatherStep[Counter, i64](change source, change items);
+    }
+    if At(items, 0) != 21 { return 1; }
+    if At(items, 1) != 20 { return 2; }
+    return 42;
+}

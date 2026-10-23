@@ -1,0 +1,18 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// C1 soundness F2 valid twin: a List[i32] in temp iterated out of the region (PLAIN-RETENTION1: no backing for plain values).
+module Main;
+export func Main(in storage: Allocator): i32
+{
+    var keep = List[i32].Create(1, in: storage) catch { _ => trap, };
+    scratch 256 as temp
+    {
+        var xs = List[i32].Create(1, in: temp) catch { _ => trap, };
+        xs.AddReserved(41);
+        var it = xs.IntoIter();
+        match it.Next() { .Some(v) => keep.AddReserved(v), .None => trap, };
+    }
+    let s = keep.AsSpan();
+    return s[0] + 1;
+}
