@@ -40,8 +40,11 @@ disposition, BB1).
 ## Why this rule
 
 - **Soundness unchanged.** MIR's path-sensitive flow check (MirFlowVerification, MIR057 "owner escapes failure")
-  still rejects an owner available at a failure edge; the carrier rule only names which published disposition a
-  sound program has. Every admitted shape runs 42 natively and under the poison-quarantine oracle on its success
+  rejects the Take owner and, since the C6 review (F4), each of its carrier locals
+  (MirCallFacts.FunctionCarriers) still available, neither consumed nor reclaimed, at a failure exit
+  (forged-carrier test in MirBorrowTests). MIR's disposition derivation itself is a flow-insensitive fold, so a
+  carrier the compiler reclaims on a failure path is refused only by the binder's and HIR's path walks (SEM174,
+  HIR049). The carrier rule only names which published disposition a sound program has. Every admitted shape runs 42 natively and under the poison-quarantine oracle on its success
   and failure paths.
 - **One rule, three readers.** The binder, HIR and MIR read the same carriers. MIR also follows the lowered forms:
   a hands-back callee that may panic is an invoke terminator whose success value carries the owner, and compiler

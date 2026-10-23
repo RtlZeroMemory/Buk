@@ -1785,3 +1785,77 @@ type MirBorrowTests() =
         match Pipeline.semanticGenericRejectionsWithWork Production (MirWork.unmetered ignore ignore) generic with
         | SourceViolation violation :: _ -> Assert.NotEmpty violation.Borrows
         | other -> failwithf "expected a boundary borrow conflict first, got %A" other
+
+    // BORROW-CLOSEOUT-002 C6 review F4: a hands-back carrier (here the aggregate `h` holding the
+    // fallible Take owner `r`) still available at a failure exit is the owner escaping it (MIR057),
+    // as the Take parameter itself is, independently of the binder's and HIR's walks. The forge drops
+    // the consuming call on the failing branch, so `h` alone reaches `fail` while `r` is retired. At
+    // SemanticGeneric (the Production verification phase) no MustDrop-local or storage exit check runs,
+    // so without the carrier rule MIR admits it.
+    [<Fact; Trait("Category", "MIR"); Trait("Category", "BorrowCore")>]
+    member _.``a carrier of a fallible Take owner escaping a failure exit is MIR057``() =
+        let source =
+            "module Main; enum A { X } @must_drop struct Res { Id: i32; @cleanup func Close(take self) [noalloc, no_panic, no_trap] { return; } } struct Holder { R: Res; } func Consume(take h: Holder) [noalloc, no_panic, no_trap] { return; } func Use(v: i32, take r: Res): i32 fails A { let h = Holder { R: take r }; if v == 1 { Consume(take h); fail A.X; } Consume(take h); return v; } export func Main(): i32 { return Use(2, Res { Id: 1 }) catch { _ => 42, }; }"
+
+        let bound = Helpers.bind source |> Helpers.get
+        let builtins = Helpers.builtins bound.Module.Context
+        let hir = Hir.lower bound
+        let useBody = hir.Bodies |> List.find (fun body -> body.Name = "Use")
+        let consume = hir.Bodies |> List.find (fun body -> body.Name = "Consume")
+        let generic = hir |> Hir.verify builtins |> Helpers.get |> Pipeline.lower builtins
+
+        let mutable changed = 0
+
+        let consumes =
+            function
+            | MirEvaluate { Kind = MirCall(target, _) } -> target = consume.FunctionId
+            | _ -> false
+
+        let result =
+            Pipeline.tryAdmitSemanticGenericUnchecked
+                (fun program ->
+                    { program with
+                        Functions =
+                            program.Functions
+                            |> List.map (fun body ->
+                                if body.FunctionId <> useBody.FunctionId then
+                                    body
+                                else
+                                    let failing =
+                                        body.Blocks
+                                        |> List.filter (fun block ->
+                                            match block.Terminator with
+                                            | Some(MirFail _) -> true
+                                            | _ -> false)
+                                        |> List.map _.Id
+                                        |> Set.ofList
+
+                                    let blocks =
+                                        body.Blocks
+                                        |> List.map (fun block ->
+                                            match block.Terminator with
+                                            | Some(MirInvokeNoPanic(target, _, success)) when
+                                                target = consume.FunctionId && failing.Contains success
+                                                ->
+                                                changed <- changed + 1
+
+                                                { block with
+                                                    Terminator = Some(MirGoto success) }
+                                            | _ when
+                                                failing.Contains block.Id && List.exists consumes block.Instructions
+                                                ->
+                                                changed <- changed + 1
+
+                                                { block with
+                                                    Instructions =
+                                                        block.Instructions |> List.filter (consumes >> not) }
+                                            | _ -> block)
+
+                                    { body with Blocks = blocks }) })
+                generic
+
+        Assert.Equal(1, changed)
+
+        match result with
+        | Error problem -> Assert.Contains("MIR057 fallible Take owner escapes failure", problem)
+        | Ok _ -> failwith "MIR admitted a carrier of a fallible Take owner escaping a failure exit"

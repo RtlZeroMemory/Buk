@@ -148,6 +148,10 @@ type internal MirCallFacts =
       EffectSafe: Map<bool * FunctionId, bool>
       NonBlocking: Map<FunctionId, bool>
       InvalidTakeDispositions: bool
+      // The hands-back carrier locals of each function's fallible Take owners
+      // (MirCallContracts.analyzeTakeDisposition): MIR057 treats one available at a failure
+      // exit as the owner itself (MirFlowVerification, BORROW-CLOSEOUT-002 C6 review F4).
+      FunctionCarriers: Map<FunctionId, Set<LocalId>>
       FunctionRelations: Map<FunctionId, RelationDescriptor>
       FunctionAccessSummaries: Map<FunctionId, AccessSummary>
       FunctionRoles: Map<FunctionId, ParameterRole list>
