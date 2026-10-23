@@ -13,7 +13,7 @@ Executed evidence identity: head `f4344de2bf37b4a23768273dacbdea87fbc8fedc`; tre
 
 - Kind / partition / owner: false-rejection / programme-owned / BORROW-PRECISION-001 RESIDUALS (Sprint 4), decision CRS1
 - Open gaps: `integration-executed-observation`
-- Valid references:
+- References:
   - `tests/corpus/run/memory-safety/g10b-collect-shared-claim-valid.buk`: accepted exit 42 (CO-INT batch-2 snapshot (tree: C11 merge, shadow-assert, oracle builds)); native exit=42 (CO-INT native leg)
   - `tests/corpus/run/memory-safety/collect-claim-retaining-resources-discharge.buk`: accepted exit 42 (CO-INT batch-2 snapshot (tree: C11 merge, shadow-assert, oracle builds)); native exit=42 (CO-INT native leg)
   - `tests/corpus/run/memory-safety/crs1-collect-async-carrier-valid.buk`: accepted exit 42 (CO-INT batch-2 snapshot (tree: C11 merge, shadow-assert, oracle builds)); native exit=42 (CO-INT native leg)
@@ -29,7 +29,7 @@ Executed evidence identity: head `f4344de2bf37b4a23768273dacbdea87fbc8fedc`; tre
 
 - Kind / partition / owner: false-rejection / programme-owned / BORROW-PRECISION-001 RESIDUALS (Sprint 4), decision CRS1
 - Open gaps: `integration-executed-observation`
-- Valid references:
+- References:
   - `tests/corpus/run/memory-safety/g10b-loop-shared-claim-valid.buk`: accepted exit 42 (CO-INT batch-2 snapshot (tree: C11 merge, shadow-assert, oracle builds)); native exit=42 (CO-INT native leg)
   - `tests/corpus/run/memory-safety/crs1-collect-async-carrier-valid.buk`: accepted exit 42 (CO-INT batch-2 snapshot (tree: C11 merge, shadow-assert, oracle builds)); native exit=42 (CO-INT native leg)
 - Unsafe twins (2, reviewed 2):
@@ -44,7 +44,7 @@ Executed evidence identity: head `f4344de2bf37b4a23768273dacbdea87fbc8fedc`; tre
 
 - Kind / partition / owner: false-rejection / programme-owned / BORROW-PRECISION-001 RESIDUALS (Sprint 4), decision CRS1
 - Open gaps: `integration-executed-observation`
-- Valid references:
+- References:
   - `tests/corpus/run/memory-safety/g3c-default-collect-fail-path-closes.buk`: accepted exit 41 (CO-INT batch-2 snapshot (tree: C11 merge, shadow-assert, oracle builds)); native exit=41 (CO-INT native leg)
   - `tests/corpus/run/memory-safety/crs1-collect-async-carrier-valid.buk`: accepted exit 42 (CO-INT batch-2 snapshot (tree: C11 merge, shadow-assert, oracle builds)); native exit=42 (CO-INT native leg)
 - Unsafe twins (4, reviewed 4):
@@ -61,7 +61,7 @@ Executed evidence identity: head `f4344de2bf37b4a23768273dacbdea87fbc8fedc`; tre
 
 - Kind / partition / owner: false-rejection / programme-owned / BORROW-PRECISION-001 RESIDUALS (Sprint 4), decision CRS1
 - Open gaps: `integration-executed-observation`
-- Valid references:
+- References:
   - `tests/corpus/run/relations/confref-collect-forwarded-item-field.buk`: accepted exit 42 (CO-INT batch-2 snapshot (tree: C11 merge, shadow-assert, oracle builds)); native exit=42 (CO-INT native leg)
   - `tests/corpus/run/memory-safety/crs1-collect-async-carrier-valid.buk`: accepted exit 42 (CO-INT batch-2 snapshot (tree: C11 merge, shadow-assert, oracle builds)); native exit=42 (CO-INT native leg)
 - Unsafe twins (3, reviewed 3):
@@ -77,7 +77,7 @@ Executed evidence identity: head `f4344de2bf37b4a23768273dacbdea87fbc8fedc`; tre
 
 - Kind / partition / owner: false-rejection / programme-owned / BORROW-PRECISION-001 RESIDUALS (Sprint 4), decision CRS1
 - Open gaps: `integration-executed-observation`
-- Valid references:
+- References:
   - `tests/corpus/run/memory-safety/claim-change-to-change-store-valid.buk`: accepted exit 42 (CO-INT batch-2 snapshot (tree: C11 merge, shadow-assert, oracle builds)); native exit=42 (CO-INT native leg)
   - `tests/corpus/run/memory-safety/crs1-collect-async-carrier-valid.buk`: accepted exit 42 (CO-INT batch-2 snapshot (tree: C11 merge, shadow-assert, oracle builds)); native exit=42 (CO-INT native leg)
 - Unsafe twins (3, reviewed 3):
@@ -93,7 +93,7 @@ Executed evidence identity: head `f4344de2bf37b4a23768273dacbdea87fbc8fedc`; tre
 
 - Kind / partition / owner: false-rejection / programme-owned / BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)
 - Open gaps: `integration-executed-observation`
-- Valid references:
+- References:
   - `tests/borrow-matrix/g2b3/fr03-c04-p51-stringmap-failure-payload.buk`: accepted exit 42 (CO-INT batch-2 snapshot (tree: C11 merge, shadow-assert, oracle builds)); native exit=42 (CO-INT native leg)
   - `tests/corpus/run/relations/fr1-failure-transfer-caught-valid.buk`: accepted exit 42 (CO-INT batch-2 snapshot (tree: C11 merge, shadow-assert, oracle builds)); native exit=42 (CO-INT native leg)
   - `tests/corpus/run/relations/fr1-stated-failure-borrow-valid.buk`: accepted exit 42 (CO-INT batch-2 snapshot (tree: C11 merge, shadow-assert, oracle builds)); native exit=42 (CO-INT native leg)
@@ -153,7 +153,7 @@ Executed evidence identity: head `f4344de2bf37b4a23768273dacbdea87fbc8fedc`; tre
 
 - Kind / partition / owner: false-rejection / programme-owned / BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)
 - Open gaps: `integration-executed-observation`
-- Valid references:
+- References:
   - `tests/borrow-matrix/g2b3/fr03-failure-payload-take.buk`: accepted exit 42 (CO-INT batch-2 snapshot (tree: C11 merge, shadow-assert, oracle builds)); native exit=42 (CO-INT native leg)
   - `tests/corpus/run/relations/fr1-failure-transfer-caught-valid.buk`: accepted exit 42 (CO-INT batch-2 snapshot (tree: C11 merge, shadow-assert, oracle builds)); native exit=42 (CO-INT native leg)
   - `tests/corpus/run/relations/fr1-stated-failure-borrow-valid.buk`: accepted exit 42 (CO-INT batch-2 snapshot (tree: C11 merge, shadow-assert, oracle builds)); native exit=42 (CO-INT native leg)
@@ -213,7 +213,7 @@ Executed evidence identity: head `f4344de2bf37b4a23768273dacbdea87fbc8fedc`; tre
 
 - Kind / partition / owner: false-rejection / programme-owned / BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)
 - Open gaps: `integration-executed-observation`
-- Valid references:
+- References:
   - `tests/borrow-matrix/g2b3/fr03-c04-p51-stringmap-failure-payload.buk`: accepted exit 42 (CO-INT batch-2 snapshot (tree: C11 merge, shadow-assert, oracle builds)); native exit=42 (CO-INT native leg)
   - `tests/corpus/run/relations/fr1-failure-transfer-caught-valid.buk`: accepted exit 42 (CO-INT batch-2 snapshot (tree: C11 merge, shadow-assert, oracle builds)); native exit=42 (CO-INT native leg)
   - `tests/corpus/run/relations/fr1-stated-failure-borrow-valid.buk`: accepted exit 42 (CO-INT batch-2 snapshot (tree: C11 merge, shadow-assert, oracle builds)); native exit=42 (CO-INT native leg)
@@ -273,7 +273,7 @@ Executed evidence identity: head `f4344de2bf37b4a23768273dacbdea87fbc8fedc`; tre
 
 - Kind / partition / owner: false-rejection / programme-owned / BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)
 - Open gaps: `integration-executed-observation`
-- Valid references:
+- References:
   - `tests/borrow-matrix/g2b3/fr03-failure-payload-take.buk`: accepted exit 42 (CO-INT batch-2 snapshot (tree: C11 merge, shadow-assert, oracle builds)); native exit=42 (CO-INT native leg)
   - `tests/corpus/run/relations/fr1-failure-transfer-caught-valid.buk`: accepted exit 42 (CO-INT batch-2 snapshot (tree: C11 merge, shadow-assert, oracle builds)); native exit=42 (CO-INT native leg)
   - `tests/corpus/run/relations/fr1-stated-failure-borrow-valid.buk`: accepted exit 42 (CO-INT batch-2 snapshot (tree: C11 merge, shadow-assert, oracle builds)); native exit=42 (CO-INT native leg)
@@ -333,7 +333,7 @@ Executed evidence identity: head `f4344de2bf37b4a23768273dacbdea87fbc8fedc`; tre
 
 - Kind / partition / owner: false-rejection / programme-owned / BORROW-PRECISION-001 RESIDUALS (Sprint 4), decision CRS1
 - Open gaps: `integration-executed-observation`
-- Valid references:
+- References:
   - `tests/corpus/run/memory-safety/carried-loan-look-list-element-stored-valid.buk`: accepted exit 42 (CO-INT batch-2 snapshot (tree: C11 merge, shadow-assert, oracle builds)); native exit=42 (CO-INT native leg)
   - `tests/corpus/run/memory-safety/carried-loan-look-list-element-stored-valid-src-dropped.buk`: accepted exit 42 (CO-INT batch-2 snapshot (tree: C11 merge, shadow-assert, oracle builds)); native exit=42 (CO-INT native leg)
   - `tests/corpus/run/memory-safety/carried-loan-look-view-of-views-element-stored-valid.buk`: accepted exit 42 (CO-INT batch-2 snapshot (tree: C11 merge, shadow-assert, oracle builds)); native exit=42 (CO-INT native leg)
@@ -359,7 +359,7 @@ Executed evidence identity: head `f4344de2bf37b4a23768273dacbdea87fbc8fedc`; tre
 
 - Kind / partition / owner: false-rejection / programme-owned / BORROW-PRECISION-001 RESIDUALS (Sprint 4), decision CRS1
 - Open gaps: `integration-executed-observation`
-- Valid references:
+- References:
   - `tests/corpus/run/memory-safety/bp-r254-generic-member-stores-scalar.buk`: accepted exit 42 (CO-INT batch-2 snapshot (tree: C11 merge, shadow-assert, oracle builds)); native exit=42 (CO-INT native leg)
   - `tests/corpus/run/memory-safety/bp-r254-generic-member-stores-span-valid.buk`: accepted exit 42 (CO-INT batch-2 snapshot (tree: C11 merge, shadow-assert, oracle builds)); native exit=42 (CO-INT native leg)
 - Unsafe twins (2, reviewed 2):

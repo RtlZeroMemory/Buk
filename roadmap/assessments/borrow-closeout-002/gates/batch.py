@@ -285,9 +285,12 @@ def main():
         lines += ['## %d. `%s`' % (index, row_id), '',
                   '- Kind / partition / owner: %s / %s / %s' % (row['censusKind'], row['partition'], row['owner']),
                   '- Open gaps: ' + ', '.join('`%s`' % gap for gap in row['openGaps']),
-                  '- Valid references:']
+                  '- References:']
         for ref in row['caseRefs']:
-            lines.append('  - `%s`: %s' % (ref, observed(seen, ref)))
+            # rev-gates-3 r2 P3-a: a reference is not necessarily a valid program (census-contract: neutral caseRefs).
+            text = observed(seen, ref)
+            tag = ' (correct rejection)' if text.startswith('rejected') else ''
+            lines.append('  - `%s`%s: %s' % (ref, tag, text))
         twins = row.get('unsafeTwinRefs') or []
         lines.append('- Unsafe twins (%d, reviewed %d):' % (len(twins), sum(1 for twin in twins if twin.get('reviewed'))))
         for twin in twins:

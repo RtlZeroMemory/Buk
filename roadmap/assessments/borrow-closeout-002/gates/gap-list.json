@@ -3,10 +3,10 @@
   "scope": "open applicable soundness and internal-error rows; open programme-owned false-rejection rows",
   "counts": {
     "A": {
-      "total": 49,
+      "total": 57,
       "gate1": 16,
       "gate2": 11,
-      "gate3": 22
+      "gate3": 30
     },
     "B": {
       "total": 34,
@@ -15,10 +15,10 @@
       "gate3": 8
     },
     "C": {
-      "total": 26,
+      "total": 18,
       "gate1": 3,
       "gate2": 12,
-      "gate3": 11
+      "gate3": 3
     },
     "D": {
       "total": 15,
@@ -723,6 +723,33 @@
       }
     },
     {
+      "id": "false-rejection/BB1/fallible-take-use-handed-back-owner",
+      "gate": 3,
+      "kind": "false-rejection",
+      "partition": "programme-owned",
+      "owner": "FALLIBLE-TAKE-RECLAIM-001 / BB1",
+      "verdict": "REPAIR",
+      "group": "A",
+      "member": null,
+      "override": null,
+      "caseRefs": 3,
+      "twins": 7,
+      "reviewedTwins": 7,
+      "hasSafetyArgument": true,
+      "gaps": [
+        {
+          "gap": "integration-executed-observation",
+          "group": "A",
+          "action": "execute the existing references on the integrated tree (re-triage executor)"
+        }
+      ],
+      "observed": {
+        "tests/corpus/run/control/fallible-take-use-handed-back-owner.buk": "accepted exit 42",
+        "tests/corpus/run/control/fallible-take-use-handed-back-owner-mutex.buk": "accepted exit 42",
+        "tests/corpus/run/control/fallible-take-use-constructor-result-owner.buk": "accepted exit 42"
+      }
+    },
+    {
       "id": "false-rejection/bp-r254-generic-member-scalar-retention-SEM356",
       "gate": 3,
       "kind": "false-rejection",
@@ -887,6 +914,85 @@
       ],
       "observed": {
         "roadmap/assessments/borrow-baseline-integration-001/probes/bp-r53-x-field-read-first.buk": "accepted exit 89"
+      }
+    },
+    {
+      "id": "live-matrix-mark/tests/borrow-matrix/g10b2/g10b2-overwritten-in-block-valid.buk",
+      "gate": 3,
+      "kind": "false-rejection",
+      "partition": "programme-owned",
+      "owner": "BORROW-PRECISION-001 REPAIRS (BORROW-PRECISION-REPAIRS-001)",
+      "verdict": "REPAIR",
+      "group": "A",
+      "member": null,
+      "override": null,
+      "caseRefs": 3,
+      "twins": 6,
+      "reviewedTwins": 6,
+      "hasSafetyArgument": true,
+      "gaps": [
+        {
+          "gap": "integration-executed-observation",
+          "group": "A",
+          "action": "execute the existing references on the integrated tree (re-triage executor)"
+        }
+      ],
+      "observed": {
+        "tests/borrow-matrix/g10b2/g10b2-overwritten-in-block-valid.buk": "rejected SEM351",
+        "tests/corpus/run/borrow-fix-g10b2/g10b2-overwritten-in-block-nopanic-valid.buk": "accepted exit 42",
+        "tests/corpus/run/borrow-fix-g10b2/g10b2-overwritten-read-before-valid.buk": "accepted exit 42"
+      }
+    },
+    {
+      "id": "live-matrix-mark/tests/borrow-matrix/g2b2/rr15b-generic-iterator-pull.buk",
+      "gate": 3,
+      "kind": "false-rejection",
+      "partition": "programme-owned",
+      "owner": "BORROW-PRECISION-001 REPAIRS (BORROW-PRECISION-REPAIRS-001)",
+      "verdict": "REPAIR",
+      "group": "A",
+      "member": null,
+      "override": null,
+      "caseRefs": 2,
+      "twins": 3,
+      "reviewedTwins": 3,
+      "hasSafetyArgument": true,
+      "gaps": [
+        {
+          "gap": "integration-executed-observation",
+          "group": "A",
+          "action": "execute the existing references on the integrated tree (re-triage executor)"
+        }
+      ],
+      "observed": {
+        "tests/borrow-matrix/g2b2/rr15b-generic-iterator-pull.buk": "accepted exit 42",
+        "tests/corpus/run/borrow-fix-g2b2/rr15b-generic-iterator-pull.buk": "accepted exit 42"
+      }
+    },
+    {
+      "id": "live-matrix-mark/tests/borrow-matrix/g2b2/rr15d-generic-iterator-first-item.buk",
+      "gate": 3,
+      "kind": "false-rejection",
+      "partition": "programme-owned",
+      "owner": "BORROW-PRECISION-001 REPAIRS (BORROW-PRECISION-REPAIRS-001)",
+      "verdict": "REPAIR",
+      "group": "A",
+      "member": null,
+      "override": null,
+      "caseRefs": 2,
+      "twins": 3,
+      "reviewedTwins": 3,
+      "hasSafetyArgument": true,
+      "gaps": [
+        {
+          "gap": "integration-executed-observation",
+          "group": "A",
+          "action": "execute the existing references on the integrated tree (re-triage executor)"
+        }
+      ],
+      "observed": {
+        "tests/borrow-matrix/g2b2/rr15d-generic-iterator-first-item.buk": "accepted exit 42",
+        "tests/corpus/run/borrow-fix-g2b2/rr15d-generic-iterator-first-item.buk": "accepted exit 42"
       }
     },
     {
@@ -1120,6 +1226,85 @@
       }
     },
     {
+      "id": "qualification-residual/tests/borrow-matrix/g10b2/g10b2-overwritten-in-block-valid.buk",
+      "gate": 3,
+      "kind": "false-rejection",
+      "partition": "programme-owned",
+      "owner": "BORROW-PRECISION-001 REPAIRS (BORROW-PRECISION-REPAIRS-001)",
+      "verdict": "REPAIR",
+      "group": "A",
+      "member": null,
+      "override": null,
+      "caseRefs": 3,
+      "twins": 6,
+      "reviewedTwins": 6,
+      "hasSafetyArgument": true,
+      "gaps": [
+        {
+          "gap": "integration-executed-observation",
+          "group": "A",
+          "action": "execute the existing references on the integrated tree (re-triage executor)"
+        }
+      ],
+      "observed": {
+        "tests/borrow-matrix/g10b2/g10b2-overwritten-in-block-valid.buk": "rejected SEM351",
+        "tests/corpus/run/borrow-fix-g10b2/g10b2-overwritten-in-block-nopanic-valid.buk": "accepted exit 42",
+        "tests/corpus/run/borrow-fix-g10b2/g10b2-overwritten-read-before-valid.buk": "accepted exit 42"
+      }
+    },
+    {
+      "id": "qualification-residual/tests/borrow-matrix/g2b2/rr15b-generic-iterator-pull.buk",
+      "gate": 3,
+      "kind": "false-rejection",
+      "partition": "programme-owned",
+      "owner": "BORROW-PRECISION-001 REPAIRS (BORROW-PRECISION-REPAIRS-001)",
+      "verdict": "REPAIR",
+      "group": "A",
+      "member": null,
+      "override": null,
+      "caseRefs": 2,
+      "twins": 3,
+      "reviewedTwins": 3,
+      "hasSafetyArgument": true,
+      "gaps": [
+        {
+          "gap": "integration-executed-observation",
+          "group": "A",
+          "action": "execute the existing references on the integrated tree (re-triage executor)"
+        }
+      ],
+      "observed": {
+        "tests/borrow-matrix/g2b2/rr15b-generic-iterator-pull.buk": "accepted exit 42",
+        "tests/corpus/run/borrow-fix-g2b2/rr15b-generic-iterator-pull.buk": "accepted exit 42"
+      }
+    },
+    {
+      "id": "qualification-residual/tests/borrow-matrix/g2b2/rr15d-generic-iterator-first-item.buk",
+      "gate": 3,
+      "kind": "false-rejection",
+      "partition": "programme-owned",
+      "owner": "BORROW-PRECISION-001 REPAIRS (BORROW-PRECISION-REPAIRS-001)",
+      "verdict": "REPAIR",
+      "group": "A",
+      "member": null,
+      "override": null,
+      "caseRefs": 2,
+      "twins": 3,
+      "reviewedTwins": 3,
+      "hasSafetyArgument": true,
+      "gaps": [
+        {
+          "gap": "integration-executed-observation",
+          "group": "A",
+          "action": "execute the existing references on the integrated tree (re-triage executor)"
+        }
+      ],
+      "observed": {
+        "tests/borrow-matrix/g2b2/rr15d-generic-iterator-first-item.buk": "accepted exit 42",
+        "tests/corpus/run/borrow-fix-g2b2/rr15d-generic-iterator-first-item.buk": "accepted exit 42"
+      }
+    },
+    {
       "id": "qualification-residual/tests/borrow-matrix/g2b3/fr03-c04-p51-stringmap-failure-payload.buk",
       "gate": 3,
       "kind": "false-rejection",
@@ -1195,6 +1380,34 @@
         "tests/corpus/run/relations/fr1-stated-failure-set-valid.buk": "accepted exit 42",
         "tests/corpus/run/relations/fr1-stated-failure-two-exits-valid.buk": "accepted exit 42",
         "tests/corpus/run/relations/fr1-stated-result-and-failure-try-valid.buk": "accepted exit 42"
+      }
+    },
+    {
+      "id": "repairs-residual/r4-wrap-outer-list-valid-SEM351",
+      "gate": 3,
+      "kind": "false-rejection",
+      "partition": "programme-owned",
+      "owner": "BORROW-PRECISION-001 REPAIRS (BORROW-PRECISION-REPAIRS-001)",
+      "verdict": "REPAIR",
+      "group": "A",
+      "member": null,
+      "override": null,
+      "caseRefs": 4,
+      "twins": 13,
+      "reviewedTwins": 13,
+      "hasSafetyArgument": true,
+      "gaps": [
+        {
+          "gap": "integration-executed-observation",
+          "group": "A",
+          "action": "execute the existing references on the integrated tree (re-triage executor)"
+        }
+      ],
+      "observed": {
+        "tests/corpus/run/borrow-precision/r4-wrap-outer-list-valid.buk": "accepted exit 42",
+        "tests/corpus/run/borrow-precision/r4-wrap-outer-two-moved-fields-valid.buk": "accepted exit 42",
+        "tests/corpus/run/borrow-precision/r4-wrap-local-then-return-valid.buk": "accepted exit 42",
+        "tests/corpus/run/borrow-precision/r4-wrap-take-param-local-then-return-valid.buk": "accepted exit 42"
       }
     },
     {
@@ -2735,132 +2948,6 @@
       }
     },
     {
-      "id": "false-rejection/BB1/fallible-take-use-handed-back-owner",
-      "gate": 3,
-      "kind": "false-rejection",
-      "partition": "programme-owned",
-      "owner": "FALLIBLE-TAKE-RECLAIM-001 / BB1",
-      "verdict": "REPAIR",
-      "group": "C",
-      "member": null,
-      "override": null,
-      "caseRefs": 3,
-      "twins": 7,
-      "reviewedTwins": 0,
-      "hasSafetyArgument": true,
-      "gaps": [
-        {
-          "gap": "safety-argument",
-          "group": "C",
-          "action": "write the safety argument (contractArgument) for reviewer acceptance"
-        },
-        {
-          "gap": "unsafe-twin",
-          "group": "C",
-          "action": "review the 7 pinned unsafe twin(s) (reviewer batch), then mark them reviewed"
-        }
-      ],
-      "observed": {
-        "tests/corpus/run/control/fallible-take-use-handed-back-owner.buk": "accepted exit 42",
-        "tests/corpus/run/control/fallible-take-use-handed-back-owner-mutex.buk": "accepted exit 42",
-        "tests/corpus/run/control/fallible-take-use-constructor-result-owner.buk": "accepted exit 42"
-      }
-    },
-    {
-      "id": "live-matrix-mark/tests/borrow-matrix/g10b2/g10b2-overwritten-in-block-valid.buk",
-      "gate": 3,
-      "kind": "false-rejection",
-      "partition": "programme-owned",
-      "owner": "BORROW-PRECISION-001 REPAIRS (BORROW-PRECISION-REPAIRS-001)",
-      "verdict": "REPAIR",
-      "group": "C",
-      "member": null,
-      "override": null,
-      "caseRefs": 3,
-      "twins": 6,
-      "reviewedTwins": 0,
-      "hasSafetyArgument": true,
-      "gaps": [
-        {
-          "gap": "safety-argument",
-          "group": "C",
-          "action": "write the safety argument (contractArgument) for reviewer acceptance"
-        },
-        {
-          "gap": "unsafe-twin",
-          "group": "C",
-          "action": "review the 6 pinned unsafe twin(s) (reviewer batch), then mark them reviewed"
-        }
-      ],
-      "observed": {
-        "tests/borrow-matrix/g10b2/g10b2-overwritten-in-block-valid.buk": "rejected SEM351",
-        "tests/corpus/run/borrow-fix-g10b2/g10b2-overwritten-in-block-nopanic-valid.buk": "accepted exit 42",
-        "tests/corpus/run/borrow-fix-g10b2/g10b2-overwritten-read-before-valid.buk": "accepted exit 42"
-      }
-    },
-    {
-      "id": "live-matrix-mark/tests/borrow-matrix/g2b2/rr15b-generic-iterator-pull.buk",
-      "gate": 3,
-      "kind": "false-rejection",
-      "partition": "programme-owned",
-      "owner": "BORROW-PRECISION-001 REPAIRS (BORROW-PRECISION-REPAIRS-001)",
-      "verdict": "REPAIR",
-      "group": "C",
-      "member": null,
-      "override": null,
-      "caseRefs": 2,
-      "twins": 3,
-      "reviewedTwins": 0,
-      "hasSafetyArgument": true,
-      "gaps": [
-        {
-          "gap": "safety-argument",
-          "group": "C",
-          "action": "write the safety argument (contractArgument) for reviewer acceptance"
-        },
-        {
-          "gap": "unsafe-twin",
-          "group": "C",
-          "action": "review the 3 pinned unsafe twin(s) (reviewer batch), then mark them reviewed"
-        }
-      ],
-      "observed": {
-        "tests/borrow-matrix/g2b2/rr15b-generic-iterator-pull.buk": "accepted exit 42",
-        "tests/corpus/run/borrow-fix-g2b2/rr15b-generic-iterator-pull.buk": "accepted exit 42"
-      }
-    },
-    {
-      "id": "live-matrix-mark/tests/borrow-matrix/g2b2/rr15d-generic-iterator-first-item.buk",
-      "gate": 3,
-      "kind": "false-rejection",
-      "partition": "programme-owned",
-      "owner": "BORROW-PRECISION-001 REPAIRS (BORROW-PRECISION-REPAIRS-001)",
-      "verdict": "REPAIR",
-      "group": "C",
-      "member": null,
-      "override": null,
-      "caseRefs": 2,
-      "twins": 3,
-      "reviewedTwins": 0,
-      "hasSafetyArgument": true,
-      "gaps": [
-        {
-          "gap": "safety-argument",
-          "group": "C",
-          "action": "write the safety argument (contractArgument) for reviewer acceptance"
-        },
-        {
-          "gap": "unsafe-twin",
-          "group": "C",
-          "action": "review the 3 pinned unsafe twin(s) (reviewer batch), then mark them reviewed"
-        }
-      ],
-      "observed": {
-        "tests/borrow-matrix/g2b2/rr15d-generic-iterator-first-item.buk": "accepted exit 42",
-        "tests/corpus/run/borrow-fix-g2b2/rr15d-generic-iterator-first-item.buk": "accepted exit 42"
-      }
-    },
-    {
       "id": "precision/roadmap/assessments/borrow-re-review-2026-09-probes/rr21-token-reach-flow-insensitive.buk",
       "gate": 3,
       "kind": "false-rejection",
@@ -2947,133 +3034,6 @@
         "tests/corpus/fail/borrow-precision/fn2-double-replace-inferred.buk": "rejected SEM202",
         "tests/corpus/fail/borrow-precision/fn2-loop-replace-inferred.buk": "rejected SEM202",
         "tests/corpus/fail/borrow-precision/fn2-call-mediated-write.buk": "rejected SEM202"
-      }
-    },
-    {
-      "id": "qualification-residual/tests/borrow-matrix/g10b2/g10b2-overwritten-in-block-valid.buk",
-      "gate": 3,
-      "kind": "false-rejection",
-      "partition": "programme-owned",
-      "owner": "BORROW-PRECISION-001 REPAIRS (BORROW-PRECISION-REPAIRS-001)",
-      "verdict": "REPAIR",
-      "group": "C",
-      "member": null,
-      "override": null,
-      "caseRefs": 3,
-      "twins": 6,
-      "reviewedTwins": 0,
-      "hasSafetyArgument": true,
-      "gaps": [
-        {
-          "gap": "safety-argument",
-          "group": "C",
-          "action": "write the safety argument (contractArgument) for reviewer acceptance"
-        },
-        {
-          "gap": "unsafe-twin",
-          "group": "C",
-          "action": "review the 6 pinned unsafe twin(s) (reviewer batch), then mark them reviewed"
-        }
-      ],
-      "observed": {
-        "tests/borrow-matrix/g10b2/g10b2-overwritten-in-block-valid.buk": "rejected SEM351",
-        "tests/corpus/run/borrow-fix-g10b2/g10b2-overwritten-in-block-nopanic-valid.buk": "accepted exit 42",
-        "tests/corpus/run/borrow-fix-g10b2/g10b2-overwritten-read-before-valid.buk": "accepted exit 42"
-      }
-    },
-    {
-      "id": "qualification-residual/tests/borrow-matrix/g2b2/rr15b-generic-iterator-pull.buk",
-      "gate": 3,
-      "kind": "false-rejection",
-      "partition": "programme-owned",
-      "owner": "BORROW-PRECISION-001 REPAIRS (BORROW-PRECISION-REPAIRS-001)",
-      "verdict": "REPAIR",
-      "group": "C",
-      "member": null,
-      "override": null,
-      "caseRefs": 2,
-      "twins": 3,
-      "reviewedTwins": 0,
-      "hasSafetyArgument": true,
-      "gaps": [
-        {
-          "gap": "safety-argument",
-          "group": "C",
-          "action": "write the safety argument (contractArgument) for reviewer acceptance"
-        },
-        {
-          "gap": "unsafe-twin",
-          "group": "C",
-          "action": "review the 3 pinned unsafe twin(s) (reviewer batch), then mark them reviewed"
-        }
-      ],
-      "observed": {
-        "tests/borrow-matrix/g2b2/rr15b-generic-iterator-pull.buk": "accepted exit 42",
-        "tests/corpus/run/borrow-fix-g2b2/rr15b-generic-iterator-pull.buk": "accepted exit 42"
-      }
-    },
-    {
-      "id": "qualification-residual/tests/borrow-matrix/g2b2/rr15d-generic-iterator-first-item.buk",
-      "gate": 3,
-      "kind": "false-rejection",
-      "partition": "programme-owned",
-      "owner": "BORROW-PRECISION-001 REPAIRS (BORROW-PRECISION-REPAIRS-001)",
-      "verdict": "REPAIR",
-      "group": "C",
-      "member": null,
-      "override": null,
-      "caseRefs": 2,
-      "twins": 3,
-      "reviewedTwins": 0,
-      "hasSafetyArgument": true,
-      "gaps": [
-        {
-          "gap": "safety-argument",
-          "group": "C",
-          "action": "write the safety argument (contractArgument) for reviewer acceptance"
-        },
-        {
-          "gap": "unsafe-twin",
-          "group": "C",
-          "action": "review the 3 pinned unsafe twin(s) (reviewer batch), then mark them reviewed"
-        }
-      ],
-      "observed": {
-        "tests/borrow-matrix/g2b2/rr15d-generic-iterator-first-item.buk": "accepted exit 42",
-        "tests/corpus/run/borrow-fix-g2b2/rr15d-generic-iterator-first-item.buk": "accepted exit 42"
-      }
-    },
-    {
-      "id": "repairs-residual/r4-wrap-outer-list-valid-SEM351",
-      "gate": 3,
-      "kind": "false-rejection",
-      "partition": "programme-owned",
-      "owner": "BORROW-PRECISION-001 REPAIRS (BORROW-PRECISION-REPAIRS-001)",
-      "verdict": "REPAIR",
-      "group": "C",
-      "member": null,
-      "override": null,
-      "caseRefs": 4,
-      "twins": 13,
-      "reviewedTwins": 13,
-      "hasSafetyArgument": true,
-      "gaps": [
-        {
-          "gap": "member-review-pending",
-          "group": "C",
-          "action": "the member review the row waits for"
-        },
-        {
-          "gap": "integration-executed-observation",
-          "group": "A",
-          "action": "execute the existing references on the integrated tree (re-triage executor)"
-        }
-      ],
-      "observed": {
-        "tests/corpus/run/borrow-precision/r4-wrap-outer-list-valid.buk": "accepted exit 42",
-        "tests/corpus/run/borrow-precision/r4-wrap-outer-two-moved-fields-valid.buk": "accepted exit 42",
-        "tests/corpus/run/borrow-precision/r4-wrap-local-then-return-valid.buk": "accepted exit 42",
-        "tests/corpus/run/borrow-precision/r4-wrap-take-param-local-then-return-valid.buk": "accepted exit 42"
       }
     },
     {

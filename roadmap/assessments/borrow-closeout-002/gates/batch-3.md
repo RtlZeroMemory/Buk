@@ -12,12 +12,12 @@ Executed evidence identity: head `f4344de2bf37b4a23768273dacbdea87fbc8fedc`; tre
 ## 1. `live-matrix-mark/tests/borrow-matrix/g10b2/g10b2-overwritten-in-block-valid.buk`
 
 - Kind / partition / owner: false-rejection / programme-owned / BORROW-PRECISION-001 REPAIRS (BORROW-PRECISION-REPAIRS-001)
-- Open gaps: `safety-argument`, `unsafe-twin`
-- Valid references:
-  - `tests/borrow-matrix/g10b2/g10b2-overwritten-in-block-valid.buk`: rejected SEM351@11:81 (CO-INT batch-3 snapshot (tree: C11 merge, shadow-assert, oracle builds))
+- Open gaps: `integration-executed-observation`
+- References:
+  - `tests/borrow-matrix/g10b2/g10b2-overwritten-in-block-valid.buk` (correct rejection): rejected SEM351@11:81 (CO-INT batch-3 snapshot (tree: C11 merge, shadow-assert, oracle builds))
   - `tests/corpus/run/borrow-fix-g10b2/g10b2-overwritten-in-block-nopanic-valid.buk`: accepted exit 42 (CO-INT batch-3 snapshot (tree: C11 merge, shadow-assert, oracle builds)); native exit=42 (CO-INT native leg)
   - `tests/corpus/run/borrow-fix-g10b2/g10b2-overwritten-read-before-valid.buk`: accepted exit 42 (CO-INT batch-3 snapshot (tree: C11 merge, shadow-assert, oracle builds)); native exit=42 (CO-INT native leg)
-- Unsafe twins (6, reviewed 0):
+- Unsafe twins (6, reviewed 6):
   - `tests/corpus/fail/borrow-fix-g10b2/g10b2-overwritten-one-branch-escapes.buk` (overwrite on one branch only (SEM351)): rejected SEM351@12:99 (CO-INT batch-3 snapshot (tree: C11 merge, shadow-assert, oracle builds))
   - `tests/corpus/fail/borrow-fix-g10b2/g10b2-overwritten-in-loop-escapes.buk` (overwrite in a possibly-skipped loop (SEM351)): rejected SEM351@12:99 (CO-INT batch-3 snapshot (tree: C11 merge, shadow-assert, oracle builds))
   - `tests/borrow-matrix/g10b2/g10b2-overwritten-after-block-escapes.buk` (overwritten only after the scratch block ends (SEM351 at the retention; rev-gates-3 r1 F1)): not observed in the census (reviewer: execute it)
@@ -32,12 +32,12 @@ Executed evidence identity: head `f4344de2bf37b4a23768273dacbdea87fbc8fedc`; tre
 ## 2. `qualification-residual/tests/borrow-matrix/g10b2/g10b2-overwritten-in-block-valid.buk`
 
 - Kind / partition / owner: false-rejection / programme-owned / BORROW-PRECISION-001 REPAIRS (BORROW-PRECISION-REPAIRS-001)
-- Open gaps: `safety-argument`, `unsafe-twin`
-- Valid references:
-  - `tests/borrow-matrix/g10b2/g10b2-overwritten-in-block-valid.buk`: rejected SEM351@11:81 (CO-INT batch-3 snapshot (tree: C11 merge, shadow-assert, oracle builds))
+- Open gaps: `integration-executed-observation`
+- References:
+  - `tests/borrow-matrix/g10b2/g10b2-overwritten-in-block-valid.buk` (correct rejection): rejected SEM351@11:81 (CO-INT batch-3 snapshot (tree: C11 merge, shadow-assert, oracle builds))
   - `tests/corpus/run/borrow-fix-g10b2/g10b2-overwritten-in-block-nopanic-valid.buk`: accepted exit 42 (CO-INT batch-3 snapshot (tree: C11 merge, shadow-assert, oracle builds)); native exit=42 (CO-INT native leg)
   - `tests/corpus/run/borrow-fix-g10b2/g10b2-overwritten-read-before-valid.buk`: accepted exit 42 (CO-INT batch-3 snapshot (tree: C11 merge, shadow-assert, oracle builds)); native exit=42 (CO-INT native leg)
-- Unsafe twins (6, reviewed 0):
+- Unsafe twins (6, reviewed 6):
   - `tests/corpus/fail/borrow-fix-g10b2/g10b2-overwritten-one-branch-escapes.buk` (overwrite on one branch only (SEM351)): rejected SEM351@12:99 (CO-INT batch-3 snapshot (tree: C11 merge, shadow-assert, oracle builds))
   - `tests/corpus/fail/borrow-fix-g10b2/g10b2-overwritten-in-loop-escapes.buk` (overwrite in a possibly-skipped loop (SEM351)): rejected SEM351@12:99 (CO-INT batch-3 snapshot (tree: C11 merge, shadow-assert, oracle builds))
   - `tests/borrow-matrix/g10b2/g10b2-overwritten-after-block-escapes.buk` (overwritten only after the scratch block ends (SEM351 at the retention; rev-gates-3 r1 F1)): not observed in the census (reviewer: execute it)
@@ -52,11 +52,11 @@ Executed evidence identity: head `f4344de2bf37b4a23768273dacbdea87fbc8fedc`; tre
 ## 3. `live-matrix-mark/tests/borrow-matrix/g2b2/rr15b-generic-iterator-pull.buk`
 
 - Kind / partition / owner: false-rejection / programme-owned / BORROW-PRECISION-001 REPAIRS (BORROW-PRECISION-REPAIRS-001)
-- Open gaps: `safety-argument`, `unsafe-twin`
-- Valid references:
+- Open gaps: `integration-executed-observation`
+- References:
   - `tests/borrow-matrix/g2b2/rr15b-generic-iterator-pull.buk`: accepted exit 42 (CO-INT batch-3 snapshot (tree: C11 merge, shadow-assert, oracle builds)); native exit=42 (CO-INT native leg)
   - `tests/corpus/run/borrow-fix-g2b2/rr15b-generic-iterator-pull.buk`: accepted exit 42 (CO-INT batch-3 snapshot (tree: C11 merge, shadow-assert, oracle builds)); native exit=42 (CO-INT native leg)
-- Unsafe twins (3, reviewed 0):
+- Unsafe twins (3, reviewed 3):
   - `tests/corpus/fail/borrow-fix-g2b2/rr15b-change-cursor-while-item.buk` (the cursor changed while the shared item is live (SEM202)): rejected SEM202@32:5 (CO-INT batch-3 snapshot (tree: C11 merge, shadow-assert, oracle builds))
   - `tests/corpus/fail/borrow-fix-g2b2/rr15d-write-before-read.buk` (the array the item views written before the read (SEM202)): rejected SEM202@26:5 (CO-INT batch-3 snapshot (tree: C11 merge, shadow-assert, oracle builds))
   - `tests/borrow-matrix/g2b2/rr15b-pull-item-kept-across-write.buk` (the closest neighbour of rr15b: the pulled item is kept across a write of its source (SEM202; rev-gates-3 r1 P3-1)): not observed in the census (reviewer: execute it)
@@ -68,11 +68,11 @@ Executed evidence identity: head `f4344de2bf37b4a23768273dacbdea87fbc8fedc`; tre
 ## 4. `qualification-residual/tests/borrow-matrix/g2b2/rr15b-generic-iterator-pull.buk`
 
 - Kind / partition / owner: false-rejection / programme-owned / BORROW-PRECISION-001 REPAIRS (BORROW-PRECISION-REPAIRS-001)
-- Open gaps: `safety-argument`, `unsafe-twin`
-- Valid references:
+- Open gaps: `integration-executed-observation`
+- References:
   - `tests/borrow-matrix/g2b2/rr15b-generic-iterator-pull.buk`: accepted exit 42 (CO-INT batch-3 snapshot (tree: C11 merge, shadow-assert, oracle builds)); native exit=42 (CO-INT native leg)
   - `tests/corpus/run/borrow-fix-g2b2/rr15b-generic-iterator-pull.buk`: accepted exit 42 (CO-INT batch-3 snapshot (tree: C11 merge, shadow-assert, oracle builds)); native exit=42 (CO-INT native leg)
-- Unsafe twins (3, reviewed 0):
+- Unsafe twins (3, reviewed 3):
   - `tests/corpus/fail/borrow-fix-g2b2/rr15b-change-cursor-while-item.buk` (the cursor changed while the shared item is live (SEM202)): rejected SEM202@32:5 (CO-INT batch-3 snapshot (tree: C11 merge, shadow-assert, oracle builds))
   - `tests/corpus/fail/borrow-fix-g2b2/rr15d-write-before-read.buk` (the array the item views written before the read (SEM202)): rejected SEM202@26:5 (CO-INT batch-3 snapshot (tree: C11 merge, shadow-assert, oracle builds))
   - `tests/borrow-matrix/g2b2/rr15b-pull-item-kept-across-write.buk` (the closest neighbour of rr15b: the pulled item is kept across a write of its source (SEM202; rev-gates-3 r1 P3-1)): not observed in the census (reviewer: execute it)
@@ -84,11 +84,11 @@ Executed evidence identity: head `f4344de2bf37b4a23768273dacbdea87fbc8fedc`; tre
 ## 5. `live-matrix-mark/tests/borrow-matrix/g2b2/rr15d-generic-iterator-first-item.buk`
 
 - Kind / partition / owner: false-rejection / programme-owned / BORROW-PRECISION-001 REPAIRS (BORROW-PRECISION-REPAIRS-001)
-- Open gaps: `safety-argument`, `unsafe-twin`
-- Valid references:
+- Open gaps: `integration-executed-observation`
+- References:
   - `tests/borrow-matrix/g2b2/rr15d-generic-iterator-first-item.buk`: accepted exit 42 (CO-INT batch-3 snapshot (tree: C11 merge, shadow-assert, oracle builds)); native exit=42 (CO-INT native leg)
   - `tests/corpus/run/borrow-fix-g2b2/rr15d-generic-iterator-first-item.buk`: accepted exit 42 (CO-INT batch-3 snapshot (tree: C11 merge, shadow-assert, oracle builds)); native exit=42 (CO-INT native leg)
-- Unsafe twins (3, reviewed 0):
+- Unsafe twins (3, reviewed 3):
   - `tests/corpus/fail/borrow-fix-g2b2/rr15b-change-cursor-while-item.buk` (the cursor changed while the shared item is live (SEM202)): rejected SEM202@32:5 (CO-INT batch-3 snapshot (tree: C11 merge, shadow-assert, oracle builds))
   - `tests/corpus/fail/borrow-fix-g2b2/rr15d-write-before-read.buk` (the array the item views written before the read (SEM202)): rejected SEM202@26:5 (CO-INT batch-3 snapshot (tree: C11 merge, shadow-assert, oracle builds))
   - `tests/borrow-matrix/g2b2/rr15b-pull-item-kept-across-write.buk` (the closest neighbour of rr15b: the pulled item is kept across a write of its source (SEM202; rev-gates-3 r1 P3-1)): not observed in the census (reviewer: execute it)
@@ -100,11 +100,11 @@ Executed evidence identity: head `f4344de2bf37b4a23768273dacbdea87fbc8fedc`; tre
 ## 6. `qualification-residual/tests/borrow-matrix/g2b2/rr15d-generic-iterator-first-item.buk`
 
 - Kind / partition / owner: false-rejection / programme-owned / BORROW-PRECISION-001 REPAIRS (BORROW-PRECISION-REPAIRS-001)
-- Open gaps: `safety-argument`, `unsafe-twin`
-- Valid references:
+- Open gaps: `integration-executed-observation`
+- References:
   - `tests/borrow-matrix/g2b2/rr15d-generic-iterator-first-item.buk`: accepted exit 42 (CO-INT batch-3 snapshot (tree: C11 merge, shadow-assert, oracle builds)); native exit=42 (CO-INT native leg)
   - `tests/corpus/run/borrow-fix-g2b2/rr15d-generic-iterator-first-item.buk`: accepted exit 42 (CO-INT batch-3 snapshot (tree: C11 merge, shadow-assert, oracle builds)); native exit=42 (CO-INT native leg)
-- Unsafe twins (3, reviewed 0):
+- Unsafe twins (3, reviewed 3):
   - `tests/corpus/fail/borrow-fix-g2b2/rr15b-change-cursor-while-item.buk` (the cursor changed while the shared item is live (SEM202)): rejected SEM202@32:5 (CO-INT batch-3 snapshot (tree: C11 merge, shadow-assert, oracle builds))
   - `tests/corpus/fail/borrow-fix-g2b2/rr15d-write-before-read.buk` (the array the item views written before the read (SEM202)): rejected SEM202@26:5 (CO-INT batch-3 snapshot (tree: C11 merge, shadow-assert, oracle builds))
   - `tests/borrow-matrix/g2b2/rr15b-pull-item-kept-across-write.buk` (the closest neighbour of rr15b: the pulled item is kept across a write of its source (SEM202; rev-gates-3 r1 P3-1)): not observed in the census (reviewer: execute it)
@@ -117,7 +117,7 @@ Executed evidence identity: head `f4344de2bf37b4a23768273dacbdea87fbc8fedc`; tre
 
 - Kind / partition / owner: false-rejection / programme-owned / BORROW-PRECISION-001 REPAIRS (BORROW-PRECISION-REPAIRS-001)
 - Open gaps: `integration-executed-observation`
-- Valid references:
+- References:
   - `roadmap/assessments/borrow-baseline-integration-001/probes/bp-r22-plus-chain-view-recursion.buk`: accepted exit 42 (CO-INT batch-3 snapshot (tree: C11 merge, shadow-assert, oracle builds)); native exit=42 (CO-INT native leg)
   - `roadmap/assessments/borrow-baseline-integration-001/probes/bp-r22-plus-chain-view-recursion-split.buk`: accepted exit 42 (CO-INT batch-3 snapshot (tree: C11 merge, shadow-assert, oracle builds)); native exit=42 (CO-INT native leg)
   - `tests/corpus/run/borrow-precision/r3-plus-chain-view-recursion.buk`: accepted exit 42 (CO-INT batch-3 snapshot (tree: C11 merge, shadow-assert, oracle builds)); native exit=42 (CO-INT native leg)
@@ -137,7 +137,7 @@ Executed evidence identity: head `f4344de2bf37b4a23768273dacbdea87fbc8fedc`; tre
 
 - Kind / partition / owner: false-rejection / programme-owned / BORROW-PRECISION-001 (Sprint 4)
 - Open gaps: `integration-executed-observation`
-- Valid references:
+- References:
   - `roadmap/assessments/borrow-baseline-integration-001/probes/bp-r22-owned-method-result-return.buk`: accepted exit 42 (CO-INT batch-3 snapshot (tree: C11 merge, shadow-assert, oracle builds)); native exit=42 (CO-INT native leg)
   - `tests/corpus/run/memory-safety/v11-call-result-backing-local-valid.buk`: accepted exit 42 (CO-INT batch-3 snapshot (tree: C11 merge, shadow-assert, oracle builds)); native exit=42 (CO-INT native leg)
   - `tests/borrow-matrix/g10b/sf-v11-call-result-backing-valid`: accepted exit 42 (CO-INT batch-3 snapshot (tree: C11 merge, shadow-assert, oracle builds))
@@ -153,7 +153,7 @@ Executed evidence identity: head `f4344de2bf37b4a23768273dacbdea87fbc8fedc`; tre
 
 - Kind / partition / owner: false-rejection / programme-owned / BORROW-PRECISION-001
 - Open gaps: `integration-executed-observation`
-- Valid references:
+- References:
   - `tests/corpus/run/memory-safety/v11-call-result-backing-valid.buk`: accepted exit 42 (CO-INT batch-3 snapshot (tree: C11 merge, shadow-assert, oracle builds)); native exit=42 (CO-INT native leg)
   - `tests/corpus/run/memory-safety/v11-call-result-backing-local-valid.buk`: accepted exit 42 (CO-INT batch-3 snapshot (tree: C11 merge, shadow-assert, oracle builds)); native exit=42 (CO-INT native leg)
 - Unsafe twins (3, reviewed 3):
@@ -169,7 +169,7 @@ Executed evidence identity: head `f4344de2bf37b4a23768273dacbdea87fbc8fedc`; tre
 
 - Kind / partition / owner: false-rejection / programme-owned / BORROW-PRECISION-001 CLOSEOUT-B
 - Open gaps: `integration-executed-observation`
-- Valid references:
+- References:
   - `roadmap/assessments/borrow-closeout-001/probes/shared-retain-receiver-backing-sem351.buk`: accepted exit 42 (CO-INT batch-3 snapshot (tree: C11 merge, shadow-assert, oracle builds)); native exit=42 (CO-INT native leg)
   - `tests/corpus/run/borrow-closeout/shared-retain-claim-past-receiver.buk`: accepted exit 42 (CO-INT batch-3 snapshot (tree: C11 merge, shadow-assert, oracle builds)); native exit=42 (CO-INT native leg)
 - Unsafe twins (4, reviewed 4):
@@ -185,12 +185,12 @@ Executed evidence identity: head `f4344de2bf37b4a23768273dacbdea87fbc8fedc`; tre
 ## 11. `false-rejection/BB1/fallible-take-use-handed-back-owner`
 
 - Kind / partition / owner: false-rejection / programme-owned / FALLIBLE-TAKE-RECLAIM-001 / BB1
-- Open gaps: `safety-argument`, `unsafe-twin`
-- Valid references:
+- Open gaps: `integration-executed-observation`
+- References:
   - `tests/corpus/run/control/fallible-take-use-handed-back-owner.buk`: accepted exit 42 (CO-INT batch-3 snapshot (tree: C11 merge, shadow-assert, oracle builds)); native exit=42 (CO-INT native leg)
   - `tests/corpus/run/control/fallible-take-use-handed-back-owner-mutex.buk`: accepted exit 42 (CO-INT batch-3 snapshot (tree: C11 merge, shadow-assert, oracle builds)); native exit=42 (CO-INT native leg)
   - `tests/corpus/run/control/fallible-take-use-constructor-result-owner.buk`: accepted exit 42 (CO-INT batch-3 snapshot (tree: C11 merge, shadow-assert, oracle builds)); native exit=42 (CO-INT native leg)
-- Unsafe twins (7, reviewed 0):
+- Unsafe twins (7, reviewed 7):
   - `roadmap/assessments/borrow-baseline-001/fallible-probes/join-a-p-assign.buk` (Join(a) p-assign: the Take parameter is moved into a local outside a disposition site and the caller was told Committed(Eat) (origin/main accepted it, exit 42); the sound shapes hand the owner on or back): rejected SEM174@10:19 (CO-INT batch-3 snapshot (tree: C11 merge, shadow-assert, oracle builds))
   - `tests/corpus/fail/control/fallible-take-use-hand-back-fallible-callee.buk` (hand-back boundary named by the valid case (fallible-callee): SEM174 (rev-gates-3 r1 F3)): not observed in the census (reviewer: execute it)
   - `tests/corpus/fail/control/fallible-take-use-hand-back-late.buk` (hand-back boundary named by the valid case (late): SEM174 (rev-gates-3 r1 F3)): not observed in the census (reviewer: execute it)
@@ -206,8 +206,8 @@ Executed evidence identity: head `f4344de2bf37b4a23768273dacbdea87fbc8fedc`; tre
 ## 12. `repairs-residual/r4-wrap-outer-list-valid-SEM351`
 
 - Kind / partition / owner: false-rejection / programme-owned / BORROW-PRECISION-001 REPAIRS (BORROW-PRECISION-REPAIRS-001)
-- Open gaps: `member-review-pending`, `integration-executed-observation`
-- Valid references:
+- Open gaps: `integration-executed-observation`
+- References:
   - `tests/corpus/run/borrow-precision/r4-wrap-outer-list-valid.buk`: accepted exit 42 (CO-INT batch-3 snapshot (tree: C11 merge, shadow-assert, oracle builds)); native exit=42 (CO-INT native leg)
   - `tests/corpus/run/borrow-precision/r4-wrap-outer-two-moved-fields-valid.buk`: accepted exit 42 (CO-INT batch-3 snapshot (tree: C11 merge, shadow-assert, oracle builds)); native exit=42 (CO-INT native leg)
   - `tests/corpus/run/borrow-precision/r4-wrap-local-then-return-valid.buk`: accepted exit 42 (CO-INT batch-3 snapshot (tree: C11 merge, shadow-assert, oracle builds)); native exit=42 (CO-INT native leg)
@@ -235,7 +235,7 @@ Executed evidence identity: head `f4344de2bf37b4a23768273dacbdea87fbc8fedc`; tre
 
 - Kind / partition / owner: false-rejection / programme-owned / BORROW-FINAL-FIX-007 (BP-R264a, MirSummaryScheduler.resultBound)
 - Open gaps: `integration-executed-observation`
-- Valid references:
+- References:
   - `test/tests/Buk.Tests/SemanticExplanationTests.fs#returned borrow does not authorize a separate parameter store/shape=failure,retain=False`: not observed in the census (reviewer: execute it)
   - `tests/corpus/run/relations/never-returns-mixed-retention-valid.buk`: accepted exit 42 (CO-INT batch-3 snapshot (tree: C11 merge, shadow-assert, oracle builds)); native exit=42 (CO-INT native leg)
   - `tests/corpus/run/relations/never-returns-mixed-retention-failure-valid.buk`: accepted exit 42 (CO-INT batch-3 snapshot (tree: C11 merge, shadow-assert, oracle builds)); native exit=42 (CO-INT native leg)

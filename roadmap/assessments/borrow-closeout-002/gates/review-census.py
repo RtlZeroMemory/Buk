@@ -34,6 +34,8 @@ G = 'tests/corpus/fail/borrow-closeout-gates/%s.buk'
 REV1 = HERE + 'reviews/rev-gates-1-r1.md'
 REV2 = HERE + 'reviews/rev-gates-2-r1.md'
 REV3 = HERE + 'reviews/rev-gates-3-r1.md'
+REV3R2 = HERE + 'reviews/rev-gates-3-r2.md'
+REPAIRS = HERE + 'reviews/rev-repairs-r2.md'
 NATIVE = ('its native table (builds without BUK_RUNTIME_ORACLE: every valid reference exits as in the oracle build) '
           'on treeIdentity bd9f7bfc (integration head f4344de2b) and CO-INT\'s native leg '
           'gates/evidence/native-results.txt on the same tree')
@@ -154,10 +156,11 @@ rule([B2[10]], 2, 'accept', REV2)
 # rev-gates-3 F1 asks to move the matrix case to unsafeTwinRefs, but it is these rows' source pin, which the ledger
 # keeps in caseRefs ("lost source pin"), and a reference is never its row's twin ("self twin"). It stays a reference
 # whose header is `reject SEM351` (BP-R148); the argument names it as the correct rejection.
-rule(B3[0:2], 3, 'recheck', REV3, twins=G10B2_TWINS,
+rule(B3[0:2], 3, 'accept', REV3 + ', ' + REV3R2, twins=G10B2_TWINS,
      note='The census matrix case stays the source-pin reference (ledger rule) and is the BP-R148 correct '
-          'rejection the argument names (reject SEM351), not an unsafe twin.')
-rule(B3[2:6], 3, 'recheck', REV3, twins=RR15_TWINS)
+          'rejection the argument names (reject SEM351), not an unsafe twin. Closing disposition (rev-gates-3 r2 '
+          'P3-b): not a false rejection (BP-R148 correct rejection; the panic-free forms run 42), not repaired.')
+rule(B3[2:6], 3, 'accept', REV3 + ', ' + REV3R2, twins=RR15_TWINS)
 rule([B3[6]], 3, 'accept', REV3, twins=[(G % 'gates-r3-u1-view-temp-arg-across-change',
                                           'the chain view temporary is an argument held across a later argument '
                                           'that changes its source (SEM202; rev-gates-3 r1 P3-3)')])
@@ -174,11 +177,17 @@ rule([B3[9]], 3, 'accept', REV3, twins=[
                                                'rev-gates-3 r1 P3-5)'),
     (G % 'gates-sh-u3-direct-retain-from-scratch', 'a direct Retain of a scratch Shared returned out of the region '
                                                    '(SEM351; rev-gates-3 r1 P3-5)')])
-rule([B3[10]], 3, 'recheck', REV3, twins=BB1_TWINS)
-rule([B3[11]], 3, 'accept', REV3, note='member-review-pending is kept: the gate review is not the member review.')
+rule([B3[10]], 3, 'accept', REV3 + ', ' + REV3R2, twins=BB1_TWINS)
+rule([B3[11]], 3, 'accept', REV3, extra_close=['member-review-pending'],
+     note='member-review-pending answered (rev-gates-3 r2 P3-c): the member review of the R4 return '
+          'authentication (returnedCallPaths) is rev-repairs-1 r2, CLEAR on 50fc463ec (' + REPAIRS + '), and its '
+          'let-local relaxation (r4-wrap-local-then-return) rev-repairs-1 r3, CLEAR (' + HERE
+          + 'reviews/rev-repairs-r3.md).')
 rule([B3[12]], 3, 'accept', REV3, extra_close=['current-execution-in-ledger'],
      note='current-execution-in-ledger: the reviewer executed the theory 34/34 in both modes (report, row 13).')
-REVIEW_GAPS_KEEP = {B3[11]: ['member-review-pending']}
+REVIEW_GAPS_KEEP = {}
+# Notes an earlier run appended that a later review superseded.
+STALE_NOTES = [' member-review-pending is kept: the gate review is not the member review.']
 
 DISTINCTIONS = {ASYNC_TWIN: 'c1 inside an async function (rev-gates-2 r1 F4: the await precedes the scratch block, '
                             'since a region cannot span a suspension, SEM330)'}
@@ -323,6 +332,10 @@ def main():
                         'soundness/view-struct-field-store-call-result-loan, FIX-1).'}[disposition] % (
             number, entry['report'])
         note += (' ' + entry['note']) if entry['note'] else ''
+        for stale in STALE_NOTES:
+            if stale in row['mechanism']['reason']:
+                row['mechanism']['reason'] = row['mechanism']['reason'].replace(stale, '')
+                changed.append('stale note')
         if note not in row['mechanism']['reason']:
             row['mechanism']['reason'] += note
             changed.append('reason')

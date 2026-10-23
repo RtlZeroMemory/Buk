@@ -13,7 +13,7 @@ Executed evidence identity: head `f4344de2bf37b4a23768273dacbdea87fbc8fedc`; tre
 
 - Kind / partition / owner: false-rejection / programme-owned / FIELD-STORE-LOAN-001
 - Open gaps: `safety-argument`, `unsafe-twin`, `repair-owner-FIX-1`
-- Valid references:
+- References:
   - `tests/borrow-matrix/box-take/assign-field-valid.buk`: accepted exit 42 (CO-INT batch-1 snapshot (tree: C11 merge, shadow-assert, oracle builds)); native exit=42 (CO-INT native leg)
 - Unsafe twins (14, reviewed 0):
   - `tests/corpus/fail/borrow-precision/field-store-holder-returned.buk` (the holder is returned (SEM351)): rejected SEM351@13:5 (CO-INT batch-1 snapshot (tree: C11 merge, shadow-assert, oracle builds))
@@ -38,7 +38,7 @@ Executed evidence identity: head `f4344de2bf37b4a23768273dacbdea87fbc8fedc`; tre
 
 - Kind / partition / owner: false-rejection / programme-owned / FIELD-STORE-LOAN-001
 - Open gaps: `integration-executed-observation`
-- Valid references:
+- References:
   - `tests/borrow-matrix/g4b2b4/field-store-product-valid.buk`: accepted exit 42 (CO-INT batch-1 snapshot (tree: C11 merge, shadow-assert, oracle builds)); native exit=42 (CO-INT native leg)
 - Unsafe twins (14, reviewed 14):
   - `tests/corpus/fail/borrow-precision/field-store-holder-returned.buk` (the holder is returned (SEM351)): rejected SEM351@13:5 (CO-INT batch-1 snapshot (tree: C11 merge, shadow-assert, oracle builds))
@@ -64,7 +64,7 @@ Executed evidence identity: head `f4344de2bf37b4a23768273dacbdea87fbc8fedc`; tre
 
 - Kind / partition / owner: false-rejection / programme-owned / FIELD-STORE-LOAN-001
 - Open gaps: `integration-executed-observation`
-- Valid references:
+- References:
   - `tests/borrow-matrix/g4b2b4/field-store-token-valid.buk`: accepted exit 42 (CO-INT batch-1 snapshot (tree: C11 merge, shadow-assert, oracle builds)); native exit=42 (CO-INT native leg)
 - Unsafe twins (15, reviewed 15):
   - `tests/corpus/fail/borrow-precision/field-store-holder-returned.buk` (the holder is returned (SEM351)): rejected SEM351@13:5 (CO-INT batch-1 snapshot (tree: C11 merge, shadow-assert, oracle builds))
@@ -91,7 +91,7 @@ Executed evidence identity: head `f4344de2bf37b4a23768273dacbdea87fbc8fedc`; tre
 
 - Kind / partition / owner: false-rejection / programme-owned / FIELD-STORE-LOAN-001
 - Open gaps: `integration-executed-observation`
-- Valid references:
+- References:
   - `roadmap/assessments/borrow-re-review-2026-09-probes/rr19a-view-field-store-local-var.buk`: accepted exit 42 (CO-INT batch-1 snapshot (tree: C11 merge, shadow-assert, oracle builds)); native exit=42 (CO-INT native leg)
   - `tests/corpus/run/borrow-precision/field-store-view-local-var.buk`: accepted exit 42 (CO-INT batch-1 snapshot (tree: C11 merge, shadow-assert, oracle builds)); native exit=42 (CO-INT native leg)
 - Unsafe twins (13, reviewed 13):
@@ -117,7 +117,7 @@ Executed evidence identity: head `f4344de2bf37b4a23768273dacbdea87fbc8fedc`; tre
 
 - Kind / partition / owner: false-rejection / programme-owned / FIELD-STORE-LOAN-001
 - Open gaps: `unsafe-twin`, `repair-owner-FIX-1`
-- Valid references:
+- References:
   - `roadmap/assessments/borrow-re-review-2026-09-probes/rr19b-view-field-store-fresh.buk`: accepted exit 42 (CO-INT batch-1 snapshot (tree: C11 merge, shadow-assert, oracle builds)); native exit=42 (CO-INT native leg)
   - `tests/corpus/run/borrow-precision/field-store-view-fresh.buk`: accepted exit 42 (CO-INT batch-1 snapshot (tree: C11 merge, shadow-assert, oracle builds)); native exit=42 (CO-INT native leg)
 - Unsafe twins (13, reviewed 0):
@@ -143,7 +143,7 @@ Executed evidence identity: head `f4344de2bf37b4a23768273dacbdea87fbc8fedc`; tre
 
 - Kind / partition / owner: false-rejection / programme-owned / FIELD-STORE-LOAN-001
 - Open gaps: `unsafe-twin`, `repair-owner-FIX-1`
-- Valid references:
+- References:
   - `tests/corpus/run/borrow-precision/box-take-assign-field-valid.buk`: accepted exit 42 (CO-INT batch-1 snapshot (tree: C11 merge, shadow-assert, oracle builds)); native exit=42 (CO-INT native leg)
 - Unsafe twins (14, reviewed 0):
   - `tests/corpus/fail/box-take/assign-field-write.buk` (later write overlaps the retained source while the holder/result is live): rejected SEM202@16:5 (CO-INT batch-1 snapshot (tree: C11 merge, shadow-assert, oracle builds))
@@ -169,7 +169,7 @@ Executed evidence identity: head `f4344de2bf37b4a23768273dacbdea87fbc8fedc`; tre
 
 - Kind / partition / owner: false-rejection / programme-owned / FIELD-STORE-LOAN-001
 - Open gaps: `unsafe-twin`, `repair-owner-FIX-1`
-- Valid references:
+- References:
   - `tests/corpus/run/borrow-precision/carrier-change-rearranges-field.buk`: accepted exit 42 (CO-INT batch-1 snapshot (tree: C11 merge, shadow-assert, oracle builds)); native exit=42 (CO-INT native leg)
 - Unsafe twins (14, reviewed 0):
   - `tests/corpus/fail/borrow-precision/field-store-holder-returned.buk` (the holder is returned (SEM351)): rejected SEM351@13:5 (CO-INT batch-1 snapshot (tree: C11 merge, shadow-assert, oracle builds))
@@ -195,7 +195,7 @@ Executed evidence identity: head `f4344de2bf37b4a23768273dacbdea87fbc8fedc`; tre
 
 - Kind / partition / owner: false-rejection / programme-owned / FIELD-STORE-LOAN-001
 - Open gaps: `integration-executed-observation`
-- Valid references:
+- References:
   - `tests/corpus/run/borrow-precision/g4b2b4-field-store-product-valid.buk`: accepted exit 42 (CO-INT batch-1 snapshot (tree: C11 merge, shadow-assert, oracle builds)); native exit=42 (CO-INT native leg)
 - Unsafe twins (14, reviewed 14):
   - `tests/corpus/fail/borrow-fix-g4b2b4/g4b2b4-field-store-product-holder-live.buk` (later write overlaps the retained source while the holder/result is live): rejected SEM202@9:212 (CO-INT batch-1 snapshot (tree: C11 merge, shadow-assert, oracle builds))
@@ -221,7 +221,7 @@ Executed evidence identity: head `f4344de2bf37b4a23768273dacbdea87fbc8fedc`; tre
 
 - Kind / partition / owner: false-rejection / programme-owned / FIELD-STORE-LOAN-001
 - Open gaps: `integration-executed-observation`
-- Valid references:
+- References:
   - `tests/corpus/run/borrow-precision/g4b2b4-field-store-token-valid.buk`: accepted exit 42 (CO-INT batch-1 snapshot (tree: C11 merge, shadow-assert, oracle builds)); native exit=42 (CO-INT native leg)
 - Unsafe twins (15, reviewed 15):
   - `tests/corpus/fail/borrow-fix-g4b2b4/g4b2b4-field-store-token-holder-live.buk` (later write overlaps the retained source while the holder/result is live): rejected SEM117@9:216 (CO-INT batch-1 snapshot (tree: C11 merge, shadow-assert, oracle builds))
@@ -248,7 +248,7 @@ Executed evidence identity: head `f4344de2bf37b4a23768273dacbdea87fbc8fedc`; tre
 
 - Kind / partition / owner: false-rejection / programme-owned / BORROW-PRECISION-001 PLACES (FIELD-STORE-LOAN-001)
 - Open gaps: `integration-executed-observation`
-- Valid references:
+- References:
   - `roadmap/assessments/borrow-baseline-integration-001/probes/bp-r53-x-field-read-first.buk`: accepted exit 89 (CO-INT batch-1 snapshot (tree: C11 merge, shadow-assert, oracle builds)); native exit=89 (CO-INT native leg)
 - Unsafe twins (1, reviewed 1):
   - `roadmap/assessments/borrow-baseline-integration-001/probes/bp-r53-x-field.buk` (The writer's x-field reads v = Pass(h.S) after the reallocating Add (a use after free); it must be rejected (contract SEM202 at the Add), and today it is also SEM351 at the field store.): rejected SEM202@20:9 (CO-INT batch-1 snapshot (tree: C11 merge, shadow-assert, oracle builds))
