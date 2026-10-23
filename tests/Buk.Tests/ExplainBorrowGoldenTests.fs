@@ -208,3 +208,94 @@ type ExplainBorrowGoldenTests() =
 
         for name, actual in ExplainBorrowGolden.renderingsAfterBuild fixture do
             Assert.Equal(File.ReadAllText(Path.Combine(directory, name)).Replace("\r\n", "\n"), actual)
+
+/// EXPLAIN E13 pricing (BORROW-CLOSEOUT-002 C9, census row residual/explain-e13-pricing): fresh
+/// `explain borrow` versus explain after a build on one retained session, on the same route
+/// (`createSession` then `explainWithRepairs`), interleaved per round. Each round times the fresh
+/// request (session creation and explanation), then the build (session creation and instantiated
+/// MIR) and the explanation after it, with the current thread's managed allocations of each step.
+/// Without BUK_E13_ROUNDS one round runs as a smoke check of the route (documents equal); the
+/// gate measurement (`roadmap/assessments/borrow-closeout-002/members/c9-e13.ps1`) sets the round
+/// count and BUK_E13_OUT, the JSON sample it writes. Timings are indicative unless the machine is
+/// quiet; the test asserts only that both routes render the same document.
+[<Trait("Slice", "borrow"); Trait("Category", "ExplainBorrowGolden")>]
+type ExplainPricingTests() =
+    let measured action =
+        let allocated = GC.GetAllocatedBytesForCurrentThread()
+        let started = Diagnostics.Stopwatch.GetTimestamp()
+        let value = action ()
+        let milliseconds = Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds
+        value, milliseconds, GC.GetAllocatedBytesForCurrentThread() - allocated
+
+    let document (report: Result<SemanticExplanationReportV1, _>) =
+        match report with
+        | Ok report ->
+            (Service.renderSemanticExplanation true report).Replace(report.SnapshotIdentity, "<snapshot>")
+        | Error failure -> $"failure: %A{failure}"
+
+    [<Fact>]
+    member _.``explain borrow pricing fresh versus build then explain``() =
+        let rounds =
+            match Environment.GetEnvironmentVariable "BUK_E13_ROUNDS" with
+            | null
+            | "" -> 1
+            | value -> int value
+
+        let workloads =
+            [ "kernel-closure"; "composite"; "two-functions"; "generic-reachable" ]
+            |> List.map (fun id -> ExplainBorrowGolden.fixtures |> List.find (fun fixture -> fixture.Id = id))
+
+        let samples = ResizeArray<string>()
+
+        for fixture in workloads do
+            let manifestPath, _ = fixture.Create()
+
+            let explainFresh () =
+                PackageCompilation.createSession manifestPath
+                |> Result.bind (fun (session, _) -> SemanticOperations.explainWithRepairs "borrow" session)
+
+            // One untimed warm-up of each route, so the JIT is not priced.
+            explainFresh () |> ignore
+
+            PackageCompilation.createSession manifestPath
+            |> Result.map (fun (session, _) ->
+                session.InstantiatedMir() |> ignore
+                SemanticOperations.explainWithRepairs "borrow" session)
+            |> ignore
+
+            for round in 1..rounds do
+                let fresh, freshMs, freshBytes = measured explainFresh
+
+                let session, buildMs, buildBytes =
+                    measured (fun () ->
+                        PackageCompilation.createSession manifestPath
+                        |> Result.map (fun (session, _) ->
+                            session.InstantiatedMir() |> ignore
+                            session))
+
+                let afterBuild, explainMs, explainBytes =
+                    measured (fun () ->
+                        session |> Result.bind (SemanticOperations.explainWithRepairs "borrow"))
+
+                Assert.Equal(document fresh, document afterBuild)
+
+                samples.Add(
+                    $"{{\"workload\":\"{fixture.Id}\",\"round\":{round},\"freshMs\":{freshMs:F3},\"freshBytes\":{freshBytes},\"buildMs\":{buildMs:F3},\"buildBytes\":{buildBytes},\"explainAfterBuildMs\":{explainMs:F3},\"explainAfterBuildBytes\":{explainBytes}}}"
+                )
+
+        match Environment.GetEnvironmentVariable "BUK_E13_OUT" with
+        | null
+        | "" -> ()
+        | path ->
+            Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath path)) |> ignore
+
+            File.WriteAllText(
+                path,
+                "{\"schemaVersion\":\"buk.c9-e13.v1\",\"rounds\":"
+                + string rounds
+                + ",\"processorCount\":"
+                + string Environment.ProcessorCount
+                + ",\"samples\":[\n"
+                + String.Join(",\n", samples)
+                + "\n]}\n"
+            )
