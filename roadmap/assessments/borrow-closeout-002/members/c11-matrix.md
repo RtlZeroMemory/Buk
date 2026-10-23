@@ -223,7 +223,8 @@ Member C11 (CLOSEOUT-NEXT3): four pre-existing, fail-closed internal errors. Wri
 - Fix (invariant: every OpaqueAccess row is authenticated by the one check that can see its owner): for
   a declaration with a generic capsule, an owner this package owns and the public index lacks is left to
   the capsule check. That check binds the declaration row to the capsule definition
-  (`ProjectionConformanceVerify`, `contract.OpaqueAccess = definition.OpaqueAccess`) and the capsule row
+  (`ProjectionConformanceVerify.genericDefinitionMatchesDeclaration`, called by the capsule check for every
+  capsule definition, `contract.OpaqueAccess = definition.OpaqueAccess`) and the capsule row
   to the facts it derives from the body against the capsule's private declarations
   (`ProjectionGenericVerify.invalidDefinitionOpaqueAccess`, `rowMismatch`). The precedent is
   the callable-type check's `|| declaration.GenericCapsule.IsSome`. A foreign owner, and every owner of
@@ -242,8 +243,10 @@ Member C11 (CLOSEOUT-NEXT3): four pre-existing, fail-closed internal errors. Wri
   42) is a located SEM358 at the consumer's `Put` call ("this return in 'Lib.Put' borrows from a source
   outside the function's stated result relation") in both library modes; the same body in one package
   runs 42 (review), and with `G` exported the verdict is the same SEM358 (C11-3), so it is independent of
-  the BKI201 fix. REPAIR (likely): the source-free instantiation of `Put` reads `Replace`'s owned result
-  through the opaque holder as a borrow of `v`, where the source path does not; fail-closed, no wrong
+  the BKI201 fix. The axis is same-package (42) versus library-consumer instantiation (SEM358 in both
+  library modes, source-path included). REPAIR (likely): instantiating the library's `Put` for the
+  consumer reads `Replace`'s owned result through the opaque holder as a borrow of `v`, where the
+  same-package instantiation does not; fail-closed, no wrong
   code. Not fixed here (precision; no runtime claim made, so no oracle build applies).
 
 ## Carried
