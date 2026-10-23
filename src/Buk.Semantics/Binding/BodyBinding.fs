@@ -2222,6 +2222,20 @@ module internal BodyBinding =
                             typeId
                         |> List.length = 1)
 
+            // One report per owner at one operation: nested operators that share
+            // a start (`a + b + c`) would otherwise repeat the same diagnostic.
+            let unreported (problems: seq<Diagnostic>) =
+                problems
+                |> Seq.filter (fun (problem: Diagnostic) ->
+                    Seq.append bodyState.Errors cancellationEdges
+                    |> Seq.exists (fun (known: Diagnostic) ->
+                        known.Id = problem.Id
+                        && known.FileId = problem.FileId
+                        && (known.Range |> Option.map _.Start) = (problem.Range |> Option.map _.Start)
+                        && known.Message = problem.Message)
+                    |> not)
+                |> List.ofSeq
+
             let exitEdgeDiagnostics edge range =
                 // A NoSuspend value may not be held across a suspension at all, registered or
                 // not: MIR reports it there (SEM349), which is that site's one report.
@@ -2271,18 +2285,8 @@ module internal BodyBinding =
                                 parameter.Name
                                 (Some parameter.Origin))
 
-                // One report per owner at one operation: nested operators that share
-                // a start (`a + b + c`) would otherwise repeat the same diagnostic.
                 Seq.concat [ owners; parameters; changeEdgeDiagnostics edge range ]
-                |> Seq.filter (fun (problem: Diagnostic) ->
-                    Seq.append bodyState.Errors cancellationEdges
-                    |> Seq.exists (fun (known: Diagnostic) ->
-                        known.Id = problem.Id
-                        && known.FileId = problem.FileId
-                        && (known.Range |> Option.map _.Start) = (problem.Range |> Option.map _.Start)
-                        && known.Message = problem.Message)
-                    |> not)
-                |> List.ofSeq
+                |> unreported
 
             // Inside a scoped closure body, an outer MustDrop owner that the body later
             // takes becomes an implicit Take capture only after capture inference. Each
