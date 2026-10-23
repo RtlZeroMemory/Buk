@@ -3076,6 +3076,24 @@ module internal MirTransforms =
             let mutable nextBlock =
                 (function'.Blocks |> List.map (_.Id >> BlockId.value) |> List.max) + 1
 
+            let mutable nextLocal = LocalId.value (MirFunctionLocals.next function')
+
+            let readsExitReclaim blockId value =
+                Map.tryFind (blockId, MirReclaimPlan.ReclaimSite.AtEnd) plan.Reclaims
+                |> Option.defaultValue []
+                |> List.exists (fun (place: MirRollbackPlace) -> MirValue.readsLocal place.Root value)
+
+            let mutable exitSpills = []
+
+            let spillExit (block: MirBlock) (value: MirValue) exit =
+                let spill = LocalId.create nextLocal
+                nextLocal <- nextLocal + 1
+                exitSpills <- spill :: exitSpills
+
+                MirReclaimPlan.spillExit spill block value (reclaimsAt block.Id MirReclaimPlan.ReclaimSite.AtEnd) exit
+
+            // Blocks is evaluated before ExitSpills (record fields evaluate in source order), so
+            // ExitSpills lists every spill the blocks created.
             { function' with
                 Blocks =
                     function'.Blocks
@@ -3145,10 +3163,18 @@ module internal MirTransforms =
                                 Terminator = Some(MirBranch(condition, yes, no)) }
                             :: yesBlocks
                             @ noBlocks
+                        // An exit's reclaims run before its terminator, which evaluates the
+                        // returned or failed value only then. A value that reads in place a
+                        // local this exit reclaims (a direct `return it.Next()`) is evaluated
+                        // into a fresh local first, so it never reads reclaimed storage.
+                        | Some(MirReturn value) when readsExitReclaim block.Id value ->
+                            [ spillExit block value MirReturn ]
+                        | Some(MirFail value) when readsExitReclaim block.Id value -> [ spillExit block value MirFail ]
                         | _ ->
                             [ { block with
                                   Instructions =
-                                      block.Instructions @ reclaimsAt block.Id MirReclaimPlan.ReclaimSite.AtEnd } ]) }
+                                      block.Instructions @ reclaimsAt block.Id MirReclaimPlan.ReclaimSite.AtEnd } ])
+                ExitSpills = List.rev exitSpills }
 
         let boolValue value =
             { Kind = MirBooleanConstant value

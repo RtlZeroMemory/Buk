@@ -495,7 +495,8 @@ type SharedDowngradeTests() =
 
         let mainBody = program.Bodies |> List.find (fun body -> body.Name = "Main")
 
-        let hirReach = HirTokenReach.body typeDefinitions isCopy consumesPattern mainBody
+        let hirReach =
+            HirTokenReach.body Set.empty typeDefinitions isCopy consumesPattern mainBody
 
         let projectedStore =
             mainBody.Statements

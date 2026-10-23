@@ -1,0 +1,42 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// PARTIAL-MOVE-RECLAIM-001 (BB2; C6 A): a nested split `o.Inner.Next` leaves `o.Tag` and `o.Inner.Data` with the
+// owner; both are read after the move and each is reclaimed once (leak trap 103, second reclaim traps).
+module Main;
+struct Node { Data: List[u8]; Next: Option[Box[Node]]; }
+func Mk(n: i32, in storage: Allocator): Option[Box[Node]]
+{
+    if n == 0 { return .None; }
+    var d = List[u8].Create(4) catch { _ => panic, };
+    d.AddReserved(1);
+    d.AddReserved(2);
+    let next = Mk(n - 1);
+    let node = Node { Data: take d, Next: take next };
+    return .Some(Box[Node].Create(take node) catch { _ => panic, });
+}
+func One(in storage: Allocator): List[u8] { var d = List[u8].Create(4) catch { _ => panic, }; d.AddReserved(7); return d; }
+func Count(d: List[u8]): i32 { return i32.Truncate(d.AsSpan().Count()); }
+func NodeOf(n: i32, in storage: Allocator): Node { let d = One(); let m = Mk(n); return Node { Data: take d, Next: take m }; }
+struct Outer { Tag: List[u8]; Inner: Node; }
+func OuterOf(in storage: Allocator): Outer { let t = One(); let n = NodeOf(1); return Outer { Tag: take t, Inner: take n }; }
+func Tail(take o: Outer): i32
+{
+    if o.Inner.Next is .Some(take b)
+    {
+        let inner = b.IntoInner();
+        return Count(o.Tag) + Count(o.Inner.Data) + Count(inner.Data) + 38;
+    }
+    return Count(o.Tag);
+}
+func ByLet(take o: Outer): i32
+{
+    let next = o.Inner.Next;
+    return Count(o.Tag) + Count(o.Inner.Data) + match next { .Some(b) => 0, .None => 1, };
+}
+export func Main(in storage: Allocator): i32
+{
+    let a = Tail(OuterOf());
+    let b = ByLet(OuterOf());
+    return a + b - 2;
+}

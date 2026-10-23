@@ -2226,7 +2226,12 @@ module internal HirOwnershipVerification =
                     None
 
             match
-                HirTokenReach.firstSharedWrite context.TypeDefinitions (isCopyWithFacts context) consumesPattern body
+                HirTokenReach.firstSharedWrite
+                    context.ExactCleanupOwners
+                    context.TypeDefinitions
+                    (isCopyWithFacts context)
+                    consumesPattern
+                    body
             with
             | Some _ -> Error "HIR086 write authority through a shared downgrade of a write token"
             | None -> Ok()

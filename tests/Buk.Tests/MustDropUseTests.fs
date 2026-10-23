@@ -1911,11 +1911,11 @@ type MustDropUseTests() =
     [<InlineData("var held = Holder { L: Make() }; held.L = take l;")>]
     [<InlineData("let held = (take l, 0);")>]
     [<InlineData("let held = match v { 0 => Holder { L: take l }, _ => Holder { L: take l }, };")>]
-    // BP-R43 J1: a store hidden behind an aggregate call argument, a `use` of an aggregate, a local
-    // container and a Box (review join-r1 F1: idcall, optid, usenoeat, listadd, boxcreate).
+    // BP-R43 J1: a store hidden behind an aggregate call argument, a local container and a Box
+    // (review join-r1 F1: idcall, optid, listadd, boxcreate). `use held = CH { L: take l };` (usenoeat)
+    // is Discharged by CH's cleanup since CLOSEOUT-C6-CARRIER1, like `use held = CH.Create(take l);`.
     [<InlineData("let held = Id(Holder { L: take l });")>]
     [<InlineData("let held = Id(match v { _ => Holder { L: take l }, });")>]
-    [<InlineData("use held = CH { L: take l };")>]
     [<InlineData("var items = List[List[i32]].Create(2) catch { _ => trap, }; items.AddReserved(take l);")>]
     [<InlineData("let boxed = Box[List[i32]].Create(take l) catch { _ => trap, };")>]
     // BP-R43 J3: a callee that hands the owner back in its result is not the caller's disposition

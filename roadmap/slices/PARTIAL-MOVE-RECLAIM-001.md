@@ -8,7 +8,7 @@
 | Unblocks | `node.Next is .Some(take b)` and `let next = take node.Next;` on a node whose other fields own storage |
 | Decisions | the ERA1 final review ruling on FR1 S3 (9 October 2026); [BB2](../../development/decision-log.md#2026-10-13-sprint-1-ownership-proposals-borrow-baseline-001), ratified by ruling BP-R94 (owner delegation of 2026-10-15) |
 | Profile | stdlib-core |
-| Status | queued; carried by the BORROW-PRECISION-001 OWNERSHIP member under BP-R103/BP-R141 (not started; census row `false-rejection/BB2/partial-move-reclaim`, verdict NEW, open, owner BORROW-PRECISION-001) |
+| Status | implemented by [BORROW-CLOSEOUT-002](BORROW-CLOSEOUT-002.md) member C6 (decision CLOSEOUT-C6-SPLIT1): binder split, SEM422, HIR aggregate binding retirement for plain structs; evidence `tests/corpus/run/partial-move/`, `tests/corpus/fail/partial-move/`, `run/recursive-storage/is-take-field-storage-sibling`, `PartialMoveNativeTests` (census row `false-rejection/BB2/partial-move-reclaim`) |
 | Deferral verdict | NEW (partial moves with remainder reclaim); ERA1 final review ruling on FR1 S3 (9 October 2026) |
 
 > **Final Borrow Checker plan (accepted 13 October 2026):** member OWNERSHIP of [BORROW-PRECISION-001](BORROW-PRECISION-001.md) (Sprint 4). Its owner decision is prepared as a `proposed` row by [BORROW-BASELINE-001](BORROW-BASELINE-001.md) T1.10. If that row is still unratified when Sprint 4 integrates, this member is ejected (OR5); its census rows stay programme-owned and open, and it re-enters as plan §8 states.

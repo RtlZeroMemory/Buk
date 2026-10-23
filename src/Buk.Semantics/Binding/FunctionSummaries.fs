@@ -1425,6 +1425,11 @@ module internal FunctionSummaries =
         | Projected of BoundExpression
         // Operands whose values become part of this value.
         | Carried of BoundExpression list
+        // A `take`/transfer of a value that is no local (a call result, an aggregate); `Some index`
+        // for a `take` argument at that position (BORROW-CLOSEOUT-002 C6 B1 carriers).
+        | Handed of int option * BoundExpression
+        // An aggregate literal's field values (a carrier when one holds the owner, C6 B1).
+        | Aggregate of BoundExpression list
         // Operands consumed as temporaries of this expression.
         | Operands of BoundExpression list
         | Matched of subject: BoundExpression * conditions: BoundExpression list * values: BoundExpression list
@@ -1473,7 +1478,7 @@ module internal FunctionSummaries =
         | BoundAttempt(nested, _, _, _, _)
         | BoundAwait(_, nested) -> Carried [ nested ]
         | BoundClosedThunk(thunk, captures, _, _) -> Closure(thunk, List.map snd captures)
-        | BoundProduct(_, fields) -> Carried(List.map snd fields)
+        | BoundProduct(_, fields) -> Aggregate(List.map snd fields)
         | BoundSumCase(_, _, values)
         | BoundFixedArray values -> Carried values
         | BoundCatch(nested, _, handler, _) -> Carried [ nested; handler ]
@@ -1532,9 +1537,9 @@ module internal FunctionSummaries =
         | Projected owner when retires ->
             match projectedRoot owner with
             | Some local -> MovedLocal(local, index)
-            | None -> Carried [ nested ]
+            | None -> Handed(index, nested)
         | Closure(thunk, captures) when index.IsSome -> TakenThunk(index.Value, thunk, captures)
-        | _ -> Carried [ nested ]
+        | _ -> Handed(index, nested)
 
 
     // The recognised-site facts the owner-flow walk reads from its caller: a callee's direct
@@ -1555,6 +1560,8 @@ module internal FunctionSummaries =
           Owner: LocalId
           OwnerType: TypeId
           Parameters: Set<LocalId>
+          // Named-local carriers live on the walk's current path (BORROW-CLOSEOUT-002 C6 B1).
+          mutable Carriers: Set<LocalId>
           mutable Flow: OwnerFlow }
 
     let private dispose (walk: OwnerWalk) disposition =
@@ -1568,11 +1575,120 @@ module internal FunctionSummaries =
         | ReturnedSite -> ()
         | StoredSite -> walk.Flow <- { walk.Flow with Incomplete = true }
 
+    // A named-local carrier (BORROW-CLOSEOUT-002 C6 B1): an immutable local initialized from the owner
+    // or from a value carrying it (an aggregate holding it as a field, a hands-back call), with no
+    // failure point in that initializer. The carrier is the owner's one holder until a recognised
+    // site consumes it; a failure edge while it is live, a `change` of it or a store into it makes
+    // the path incomplete, because the compiler's reclaim of a local is no disposition.
+    let private isOwner (walk: OwnerWalk) local =
+        local = walk.Owner || walk.Carriers.Contains local
+
     let private moved (walk: OwnerWalk) value =
         match ownerStep value with
         | MovedLocal(local, _)
-        | BareLocal local -> local = walk.Owner
+        | BareLocal local -> isOwner walk local
         | _ -> false
+
+    let rec private carrierRooted (walk: OwnerWalk) value =
+        match ownerStep value with
+        | BareLocal local
+        | MovedLocal(local, _) -> walk.Carriers.Contains local
+        | Lent nested
+        | Changed nested
+        | Projected nested -> carrierRooted walk nested
+        | _ -> false
+
+    // A recognised site consumed this carrier: it is no longer live on this path.
+    let private retire (walk: OwnerWalk) value =
+        match ownerStep value with
+        | MovedLocal(local, _)
+        | BareLocal local when walk.Carriers.Contains local -> walk.Carriers <- Set.remove local walk.Carriers
+        | _ -> ()
+
+    // A failure edge here while a carrier is live: that path publishes nothing.
+    let private failureEdge (walk: OwnerWalk) =
+        if not walk.Carriers.IsEmpty then
+            walk.Flow <- { walk.Flow with Incomplete = true }
+
+    // Whether evaluating this node itself may leave by a propagated failure (or a cancellation at
+    // an await), after its operands.
+    let private failsHere (value: BoundExpression) =
+        match value.Kind with
+        | BoundCall(_, _, failure, _)
+        | BoundCallableCall(_, _, failure, _)
+        | BoundInterfaceCall(_, _, _, _, failure, _, _) -> failure |> Option.exists propagates
+        | BoundBoxCreate(_, failure, _)
+        | BoundListReserve(_, _, failure)
+        | BoundListAdd(_, _, _, _, _, _, failure)
+        | BoundSmallListSet(_, _, _, _, _, _, failure)
+        | BoundMutableSpanGetDisjointMutChecked(_, _, _, _, _, failure)
+        | BoundFail(_, _, _, failure)
+        | BoundTryResult(_, _, _, _, _, _, _, failure) -> propagates failure
+        | BoundAwait _ -> true
+        | BoundConstantParameter _
+        | BoundAssociatedConstant _
+        | BoundInt32Constant _
+        | BoundFloatConstant _
+        | BoundInt64Constant _
+        | BoundUnsignedConstant _
+        | BoundStringConstant _
+        | BoundBooleanConstant _
+        | BoundUnitConstant
+        | BoundLocal _
+        | BoundFunctionAddress _
+        | BoundInterfaceMethodAddress _
+        | BoundTransfer _
+        | BoundPass _
+        | BoundClosedThunk _
+        | BoundOpaquePack _
+        | BoundErasedPack _
+        | BoundUnary _
+        | BoundBinary _
+        | BoundAtomicOperation _
+        | BoundStructuredCallbackScope _
+        | BoundProduct _
+        | BoundFixedArray _
+        | BoundFixedArrayRepeat _
+        | BoundIntegerNamed _
+        | BoundFloatOperation _
+        | BoundField _
+        | BoundSumCase _
+        | BoundMatch _
+        | BoundBlockValue _
+        | BoundIs _
+        | BoundCatch _
+        | BoundAttempt _
+        | BoundScratchAllocator _
+        | BoundPanic
+        | BoundTrap -> false
+
+    // Whether a value may leave by a failure anywhere inside it; a block or a match counts as one.
+    let rec private hasFailurePoint (value: BoundExpression) =
+        failsHere value
+        || match ownerStep value with
+           | MovedLocal _
+           | BareLocal _
+           | Leaf -> false
+           | Lent nested
+           | Changed nested
+           | Projected nested
+           | Unwrapped nested
+           | Failed(nested, _)
+           | TriedResult(nested, _) -> hasFailurePoint nested
+           | Handed(_, nested) -> hasFailurePoint nested
+           | Carried values
+           | Aggregate values
+           | Operands values
+           | Closure(_, values)
+           | TakenThunk(_, _, values)
+           | BoxCreated values
+           | CallbackScope values
+           | Called(_, values)
+           | InterfaceCalled(_, _, _, _, values) -> List.exists hasFailurePoint values
+           | CallableCalled(callable, values) -> List.exists hasFailurePoint (callable :: values)
+           | Inserted(receiver, added, operands, _) -> List.exists hasFailurePoint (receiver :: added :: operands)
+           | Matched _
+           | ValueBlock _ -> true
 
     let rec private reachesParameter (walk: OwnerWalk) value =
         match ownerStep value with
@@ -1586,7 +1702,8 @@ module internal FunctionSummaries =
     // A direct `take owner` argument of a call: the callee's disposition (Committed or Discharged, or
     // its own published failure dispositions). A callee that may hand the owner back is not its
     // disposition: the owner continues in the call's value, which only a success return keeps
-    // disposed of (a payload or a store makes the path incomplete, so the three IR derivations agree).
+    // disposed of, or (an infallible one) a propagated failure payload that carries it (Returned); a store
+    // makes the path incomplete, so the three IR derivations agree.
     let private consumedBy (walk: OwnerWalk) target argument site =
         let handsBack = walk.Sites.HandsBack target
 
@@ -1600,6 +1717,10 @@ module internal FunctionSummaries =
 
         match site with
         | ReturnedSite -> ()
+        // An infallible callee that may hand the owner back inside a propagated failure payload:
+        // the owner is consumed by it or travels in the payload (Returned), as MirCallContracts
+        // reads it (BORROW-CLOSEOUT-002 C6 B1, FailWrap).
+        | PayloadSite when handsBack && (walk.Sites.Direct target).IsSome -> place walk PayloadSite
         | PayloadSite
         | StoredSite ->
             if handsBack then
@@ -1642,22 +1763,94 @@ module internal FunctionSummaries =
             | Closure(_, captures) when List.exists (moved walk) captures -> false
             | _ -> walk.Sites.WriteAuthority argument.Type && not (reachesParameter walk argument))
 
+    // Whether a call's arguments include one the callee may keep a taken argument in, wherever it
+    // is rooted: a `change` argument that is not disposition-Copy or an argument of any mode that
+    // carries write authority (not a thunk capturing the owner itself). A callee that may hand the
+    // owner back beside one is no disposition (CLOSEOUT-C6-HANDBACK1): it may divert the owner into
+    // that storage, even parameter-reached, and hand back a fresh value; only a callee
+    // non-retention summary (the carried TakeConsumption row) could prove otherwise.
+    let private writeCapable (walk: OwnerWalk) values =
+        values
+        |> List.exists (fun (argument: BoundExpression) ->
+            match ownerStep argument with
+            | Changed _ -> not (walk.Sites.Copy argument.Type)
+            | TakenThunk(_, _, captures)
+            | Closure(_, captures) when List.exists (moved walk) captures -> false
+            | _ -> walk.Sites.WriteAuthority argument.Type)
+
+    // A hands-back carrier (BORROW-CLOSEOUT-002 C6 B1): the owner moved by `take` into an infallible
+    // callee that may hand it back (`Wrap(take owner)`, `Holder.Create(take owner)`, a generic
+    // `Keep`), directly or through another such call's result passed by `take`, beside no argument
+    // the callee may keep it in (retainsLocally). The owner is then consumed by that callee or
+    // inside the call's value, so the site the value reaches is the owner's disposition site.
+    // MirCallContracts.handsBackCarrier reads the same nested call values.
+    let rec private carriesOwner (walk: OwnerWalk) (value: BoundExpression) =
+        moved walk value || handsBackCarrier walk value
+
+    and private handsBackCarrier (walk: OwnerWalk) (value: BoundExpression) =
+        match ownerStep value with
+        | Handed(_, nested) -> handsBackCarrier walk nested
+        | Called(target, values) ->
+            walk.Sites.HandsBack target
+            && (walk.Sites.Direct target).IsSome
+            && not (writeCapable walk values)
+            && List.exists (carriesOwner walk) values
+            && not (List.exists hasFailurePoint values)
+        | Aggregate fields ->
+            fields |> List.exists (carriesOwner walk)
+            && not (fields |> List.exists hasFailurePoint)
+        | _ -> false
+
+    // The values a carrier chain evaluates beside the owner: the operands of each call or aggregate
+    // in the chain that carry no owner, walked as ordinary values. A carrier local the chain moves
+    // is consumed by it.
+    let rec private carrierRest (walk: OwnerWalk) (value: BoundExpression) =
+        let operands values =
+            values
+            |> List.collect (fun argument ->
+                if moved walk argument then
+                    retire walk argument
+                    []
+                elif handsBackCarrier walk argument then
+                    carrierRest walk argument
+                else
+                    [ argument ])
+
+        match ownerStep value with
+        | Handed(_, nested) -> carrierRest walk nested
+        | Called(_, values)
+        | Aggregate values -> operands values
+        | _ -> []
+
+    // A value's operands, then the value itself: a failure edge it may leave by sees the carriers
+    // still live after its operands.
     let rec private ownerExpression (walk: OwnerWalk) site (value: BoundExpression) =
+        ownerValue walk site value
+
+        if failsHere value then
+            failureEdge walk
+
+    and private ownerValue (walk: OwnerWalk) site (value: BoundExpression) =
         let expression = ownerExpression walk
         let kept = ownerExpression walk StoredSite
 
         match ownerStep value with
         | MovedLocal(local, _)
-        | BareLocal local when local = walk.Owner -> place walk site
+        | BareLocal local when isOwner walk local ->
+            place walk site
+            retire walk value
         | MovedLocal _
         | BareLocal _
         | Leaf -> ()
+        | Changed nested when carrierRooted walk nested -> place walk StoredSite
         | Lent nested
         | Changed nested
         | Projected nested ->
             if not (moved walk nested) then
                 kept nested
+        | Handed(_, nested) -> expression site nested
         | Carried values
+        | Aggregate values
         | Closure(_, values)
         | TakenThunk(_, _, values) -> values |> List.iter (expression site)
         | Unwrapped nested -> expression site nested
@@ -1668,7 +1861,21 @@ module internal FunctionSummaries =
             | _ -> kept subject
 
             conditions |> List.iter kept
-            values |> List.iter (expression site)
+
+            // Arms are alternative paths: a carrier stays live after the match unless every arm
+            // consumed it.
+            let before = walk.Carriers
+
+            match values with
+            | [] -> ()
+            | _ ->
+                walk.Carriers <-
+                    values
+                    |> List.map (fun arm ->
+                        walk.Carriers <- before
+                        expression site arm
+                        walk.Carriers)
+                    |> Set.unionMany
         | ValueBlock(statements, tail) ->
             statements |> List.iter (ownerStatement walk)
             expression site tail
@@ -1686,6 +1893,7 @@ module internal FunctionSummaries =
         | CallableCalled(callable, values) ->
             if moved walk callable then
                 dispose walk (Invoked walk.OwnerType)
+                retire walk callable
             else
                 kept callable
 
@@ -1694,6 +1902,7 @@ module internal FunctionSummaries =
             if values |> List.exists (moved walk) then
                 dispose walk Returned
 
+            values |> List.iter (retire walk)
             values |> List.iter (expression site)
         | Inserted(receiver, added, operands, propagates) -> ownerInserted walk receiver added operands propagates
         | CallbackScope values ->
@@ -1701,6 +1910,7 @@ module internal FunctionSummaries =
             |> List.iteri (fun position scoped ->
                 if position = 1 && moved walk scoped then
                     dispose walk (EnvironmentDischarged walk.OwnerType)
+                    retire walk scoped
                 else
                     kept scoped)
 
@@ -1712,24 +1922,44 @@ module internal FunctionSummaries =
     // arguments it survives the caller's failure edges as a parameter-reached insertion does, and the
     // callee's disposition stands.
     and private ownerArguments (walk: OwnerWalk) site target values =
-        let retainedLocally = retainsLocally walk values
+        // A callee that may hand the owner back is no disposition beside a write-capable argument at
+        // a failure payload either (CLOSEOUT-C6-HANDBACK1): the payload may not hold the owner.
+        let retainedLocally =
+            retainsLocally walk values
+            || (walk.Sites.HandsBack target
+                && writeCapable walk values
+                && (match site with
+                    | PayloadSite -> true
+                    | ReturnedSite
+                    | StoredSite -> false))
 
         for argument in values do
             match ownerStep argument with
-            | MovedLocal(local, Some position) when local = walk.Owner ->
+            | MovedLocal(local, Some position) when isOwner walk local ->
                 if retainedLocally then
                     place walk StoredSite
                 else
                     consumedBy walk target position site
+
+                retire walk argument
             | TakenThunk(position, thunk, captures) ->
                 for capture in captures do
                     match ownerStep capture with
-                    | MovedLocal(local, Some captureIndex) when local = walk.Owner ->
+                    | MovedLocal(local, Some captureIndex) when isOwner walk local ->
                         if retainedLocally then
                             place walk StoredSite
                         else
                             invokedBy walk target (position, thunk, captureIndex) site
+
+                        retire walk capture
                     | _ -> ownerExpression walk StoredSite capture
+            | Handed(Some position, _) when handsBackCarrier walk argument ->
+                carrierRest walk argument |> List.iter (ownerExpression walk StoredSite)
+
+                if retainedLocally then
+                    place walk StoredSite
+                else
+                    consumedBy walk target position site
             | _ -> ownerExpression walk StoredSite argument
 
     // An insertion: a propagated failure returns the inserted value, owner included, in its payload;
@@ -1757,36 +1987,68 @@ module internal FunctionSummaries =
         let statements = List.iter (ownerStatement walk)
 
         match statement with
+        // `let h = Holder { L: take owner }` (or the owner, or a hands-back call): `h` carries the owner.
+        | BoundLocalDeclaration(local, false, value, _) when carriesOwner walk value && not (hasFailurePoint value) ->
+            carrierRest walk value |> List.iter kept
+            retire walk value
+            walk.Carriers <- Set.add local walk.Carriers
         | BoundLocalDeclaration(_, _, value, _)
         | BoundAssignment(_, value, _)
         | BoundExpressionStatement(value, _) -> kept value
+        // A store into a place reached through a parameter (`out.L = take owner`): the owner
+        // survives the caller's failure edges in the caller's storage, as a parameter-reached
+        // insertion does (BORROW-CLOSEOUT-002 C6 B1, ChangeParam).
+        // A store into a carrier replaces what it holds: no disposition (C6 B1).
+        | BoundFieldAssignment(target, value, _) when carrierRooted walk target ->
+            place walk StoredSite
+            kept value
+        | BoundFieldAssignment(target, value, _) when reachesParameter walk target && not (moved walk target) ->
+            ownerExpression walk ReturnedSite value
+            kept target
         | BoundFieldAssignment(target, value, _) ->
             kept value
             kept target
         | BoundReturn(_, value, _) -> ownerExpression walk ReturnedSite value
+        // Branches are alternative paths: a carrier stays live after them unless both consumed it; a
+        // loop body may not run, so its carriers join the ones before it.
         | BoundIf(condition, yes, no, _) ->
             kept condition
+            let before = walk.Carriers
             statements yes
+            let afterYes = walk.Carriers
+            walk.Carriers <- before
             statements no
+            walk.Carriers <- Set.union afterYes walk.Carriers
         | BoundWhile(condition, body, _) ->
             kept condition
+            let before = walk.Carriers
             statements body
+            walk.Carriers <- Set.union before walk.Carriers
         // The explicit discard `_ = owner;` (its hidden local, declared alone in the discard's block
         // with the statement's own range, BodyBinding's DiscardStatement) of the whole owner: the
         // compiler reclaims it where the statement ends, so no later failure edge holds it
         // (Reclaimed, BB1). A move into any other local keeps the owner alive (FR1 C2).
         | BoundBlock([ BoundLocalDeclaration(_, false, ({ Kind = BoundTransfer(true, _, _) } as value), declared) ],
-                     range) when declared = range && moved walk value -> dispose walk (Reclaimed walk.OwnerType)
+                     range) when declared = range && moved walk value ->
+            dispose walk (Reclaimed walk.OwnerType)
+            retire walk value
         | BoundLoop(body, _)
-        | BoundAwaitFor(body, _)
+        | BoundAwaitFor(body, _) ->
+            let before = walk.Carriers
+            statements body
+            walk.Carriers <- Set.union before walk.Carriers
         | BoundBlock(body, _) -> statements body
         | BoundUse(_, _, target, value, _) -> ownerUse walk target value
         | BoundDefer(_, target, captures, _) ->
             if
                 captures
-                |> List.exists (fun (local, mode, _, _) -> local = walk.Owner && mode = Take)
+                |> List.exists (fun (local, mode, _, _) -> isOwner walk local && mode = Take)
             then
                 walk.Sites.Direct target |> Option.iter (dispose walk)
+
+                for local, mode, _, _ in captures do
+                    if mode = Take then
+                        walk.Carriers <- Set.remove local walk.Carriers
         | BoundBreak _
         | BoundContinue _ -> ()
 
@@ -1800,10 +2062,23 @@ module internal FunctionSummaries =
             match target with
             | StaticCleanupTarget cleanup -> dispose walk (Discharged cleanup)
             | CallableEnvironmentCleanupTarget _ -> dispose walk (Transferred value.Type)
+
+            retire walk nested
         | _ when moved walk value ->
             match target with
             | StaticCleanupTarget cleanup -> dispose walk (Discharged cleanup)
             | CallableEnvironmentCleanupTarget typeId -> dispose walk (EnvironmentDischarged typeId)
+
+            retire walk value
+        // `use h = Holder { F: take owner, ... }`: the registered aggregate holds the owner as a
+        // direct field, so its cleanup discharges it on every later edge (BORROW-CLOSEOUT-002 C6 B1,
+        // UseCleanup), as `use` of the bare owner does.
+        | Aggregate fields when List.exists (moved walk) fields ->
+            match target with
+            | StaticCleanupTarget cleanup ->
+                dispose walk (Discharged cleanup)
+                carrierRest walk value |> List.iter (ownerExpression walk StoredSite)
+            | CallableEnvironmentCleanupTarget _ -> ownerExpression walk StoredSite value
         // `use x = Keep(take owner)` or `use x = T.Create(take owner)` (BB1 priority shape, BP-R87):
         // an infallible callee that may hand the owner back either consumed it or returns it inside
         // the value `use` registers, whose cleanup then discharges it on every later edge. Beside a
@@ -1815,16 +2090,14 @@ module internal FunctionSummaries =
              | CallableEnvironmentCleanupTarget _ -> false)
             && walk.Sites.HandsBack callee
             && (walk.Sites.Direct callee).IsSome
-            && List.exists (moved walk) values
-            && not (retainsLocally walk values)
+            && List.exists (carriesOwner walk) values
+            && not (writeCapable walk values)
             ->
             match target with
             | StaticCleanupTarget cleanup -> dispose walk (Discharged cleanup)
             | CallableEnvironmentCleanupTarget _ -> ()
 
-            values
-            |> List.filter (moved walk >> not)
-            |> List.iter (ownerExpression walk StoredSite)
+            carrierRest walk value |> List.iter (ownerExpression walk StoredSite)
         | _ -> ownerExpression walk StoredSite value
 
     let private walkOwner sites (function': BoundFunction) index =
@@ -1832,6 +2105,7 @@ module internal FunctionSummaries =
             { Sites = sites
               Owner = function'.Parameters[index].LocalId
               OwnerType = function'.Parameters[index].Type
+              Carriers = Set.empty
               Parameters = function'.Parameters |> List.map _.LocalId |> Set.ofList
               Flow =
                 { Dispositions = Set.empty

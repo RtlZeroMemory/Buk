@@ -1,0 +1,17 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM166 @ 11:5
+// BORROW-CLOSEOUT-002 T5.6 gate case (CO-R20), reconstructed from roadmap/assessments/borrow-qualification-001/reconciled/fx03-generic-box-mustdrop.buk.
+// WC-09 bounded neighbour: with `requires T: MustDrop` the body itself is checked and the unbound Box of a MustDrop payload is SEM166.
+module Main;
+@must_drop struct Handle { Value: i32; @cleanup func Close(take self) { return; } }
+func Wrap[T](take v: T, in storage: Allocator): i32
+    requires T: MustDrop
+{
+    let b = Box[T].Create(take v) catch { _ => panic, };
+    return 42;
+}
+export func Main(in storage: Allocator): i32
+{
+    return Wrap(take Handle { Value: 42 }, in: storage);
+}

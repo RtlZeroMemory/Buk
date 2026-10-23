@@ -1,0 +1,9 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// Census row internal-error/gi02-match-move-out-of-look-MIR032 (MATCH-BORROWED-MOVE-OUT-001):
+// valid twin: the generic form over a `take x: Option[T]` scrutinee returns the payload.
+module Main;
+@move_only struct Token { Value: i32; }
+func Get[T](take x: Option[T]): T { return match x { .Some(v) => v, .None => trap, }; }
+export func Main(): i32 { let o: Option[Token] = .Some(Token { Value: 42 }); let t = Get(take o); return t.Value; }

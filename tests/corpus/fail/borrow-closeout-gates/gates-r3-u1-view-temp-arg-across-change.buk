@@ -1,0 +1,13 @@
+// corpus: fail
+// expect-error: SEM202 @ 13:141
+// BORROW-CLOSEOUT-002 T5.6 gate case, pinned from F:/Buk-worktrees/rev-gates-3/.buk/rev/probes/r3-u1-view-temp-arg-across-change.buk (reviewer rev-gates-3 r1 P3-3).
+// plus-chain-view-recursion neighbour: the chain view temporary is an argument held across a later argument that changes its source (SEM202).
+module Main;
+view struct W { Value: i32; }
+struct Cell { Value: i32; }
+func See(source: Cell): W [borrows(result, source)] { return W { Value: source.Value }; }
+func A0M0(left: W, right: W, n: i32): W { if n <= 0 { return left; } return A0M1(right, left, n - 1); }
+func A0M1(left: W, right: W, n: i32): W { if n <= 0 { return left; } return A0M0(right, left, n - 1); }
+func Bump(change c: Cell): i32 { c.Value = c.Value + 1; return 0; }
+func Sum(w: W, k: i32): i32 { return w.Value + k; }
+export func Main(): i32 { var c = Cell { Value: 7 }; let d = Cell { Value: 35 }; let a = See(c); let b = See(d); let y = Sum(A0M0(a, b, 1), Bump(change c)); return y; }
