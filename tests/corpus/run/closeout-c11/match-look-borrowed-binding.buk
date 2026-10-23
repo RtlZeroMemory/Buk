@@ -1,0 +1,9 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// Census row internal-error/gi02-match-move-out-of-look-MIR032 (MATCH-BORROWED-MOVE-OUT-001):
+// valid twin: a borrowed match result kept as a lent binding and only observed (`r.Value`).
+module Main;
+@move_only struct Token { Value: i32; }
+func Get(x: Option[Token]): i32 { let r = match x { .Some(v) => v, .None => trap, }; return r.Value; }
+export func Main(): i32 { let o: Option[Token] = .Some(Token { Value: 42 }); return Get(o); }
