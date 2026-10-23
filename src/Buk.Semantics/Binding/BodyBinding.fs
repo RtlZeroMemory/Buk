@@ -2426,7 +2426,7 @@ module internal BodyBinding =
                 match fieldChain syntax with
                 | Some(root, (_ :: _ as path)) ->
                     match bodyState.Locals.TryGetValue root.Text with
-                    | true, local ->
+                    | true, local when not local.Available ->
                         match bodyState.Splits.TryGetValue local.Id with
                         | true, split ->
                             Map.tryFind (path |> List.map _.Text |> String.concat ".") split.Remaining
@@ -12560,6 +12560,9 @@ module internal BodyBinding =
                         None
                     | (true, local), Ok value ->
                         local.Available <- true
+                        // A whole new value ends the split (BORROW-CLOSEOUT-002 C6 review F1): `o.F`
+                        // reads the new owner, and the hidden locals keep the old remaining fields.
+                        bodyState.Splits.Remove local.Id |> ignore
 
                         // An adopted `var` stays adopted: its new value has the same contract.
                         local.NoopEvidence <-
