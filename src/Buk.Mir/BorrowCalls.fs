@@ -561,6 +561,33 @@ module internal BorrowCalls =
             | ValueCall.NotACall -> None
 
 
+    // A borrow leaf (a span or view) holds no storage of its own: a by-reference access to it
+    // reborrows its referent. Any other type is an owner, and a by-reference access to it (a
+    // compiler-known view, or a borrowing call's source) borrows the owner's own storage, not
+    // only what the owner holds (C5 FIX F2/F4, CO-R92). The one owner of the test; the exits
+    // (return, failure, store) apply it at the source path (lendsFromBorrowLeaf).
+    let internal borrowLeaf (typeDefinitions: Map<TypeId, MirTypeDefinition>) typeId =
+        match Map.tryFind typeId typeDefinitions |> Option.map _.Kind with
+        | Some(MirSpan _ | MirMutableSpan _ | MirView _ | MirMutView _) -> true
+        | _ -> false
+
+    /// Whether a borrowing call's source lends from a borrow leaf rather than accessing an
+    /// owner's storage: the argument type at the relation's source path, or a type on that
+    /// path, is a span or view. A path that names no place does not (an owner: fail closed).
+    /// Shared with C5's store arm (CO-R102).
+    let internal lendsFromBorrowLeaf
+        (typeDefinitions: Map<TypeId, MirTypeDefinition>)
+        argumentType
+        (sourcePath: string list)
+        =
+        match appendProjections typeDefinitions argumentType sourcePath [] with
+        | Some projections ->
+            [ 0 .. projections.Length ]
+            |> List.exists (fun length ->
+                typeAtPlace typeDefinitions Map.empty argumentType (List.take length projections)
+                |> Option.exists (borrowLeaf typeDefinitions))
+        | None -> false
+
     let internal compilerKnownLoan (typeDefinitions: Map<TypeId, MirTypeDefinition>) (loanValue: MirValue) =
         let fromClassification operand classification =
             match classification.Loan with

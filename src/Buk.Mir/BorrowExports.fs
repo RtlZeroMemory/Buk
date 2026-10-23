@@ -970,10 +970,45 @@ module internal BorrowExports =
 
             let recoveredOrigins = if recovered.IsEmpty then [ source ] else recovered
 
+            let fixedArrays = origins.Boundary.FixedArrays
+
+            // Whether a place is storage of its root local: no step reaches it through a borrow
+            // leaf (a view's places are its referent's, never the viewing local's).
+            let localStorage (source: Place) =
+                match Map.tryFind source.Root context.State.LocalTypes with
+                | Some rootType ->
+                    source.Projections
+                    |> List.mapi (fun index _ -> List.take index source.Projections)
+                    |> List.forall (fun prefix ->
+                        typeAtPlace typeDefinitions fixedArrays rootType prefix
+                        |> Option.exists (borrowLeaf typeDefinitions >> not))
+                | None -> false
+
+            // A by-reference access to an owner (BorrowCalls.borrowLeaf at the type the access
+            // names is false) borrows the owner's own storage, not only what it holds: an owner
+            // in this function's local storage, or a temporary with no place, backs the result
+            // with frame storage. An element-address local, a view's referent and a caller's
+            // place are followed by the scan as before.
+            let ownerStorage (operand: MirValue) =
+                match place [] operand with
+                | Some source when
+                    isLocalSource source
+                    && not (Map.containsKey source.Root elementAddresses)
+                    && localStorage source
+                    ->
+                    Some(Some source.Root)
+                | Some _ -> None
+                | None when MirValue.isStaticConstant operand -> None
+                | None -> Some None
+
             recoveredOrigins
             |> List.tryPick (fun origin ->
                 match compilerKnownLoan typeDefinitions origin with
-                | Some(operand, _, _) -> scan visited operand
+                | Some(operand, _, _) ->
+                    if borrowLeaf typeDefinitions operand.Type then
+                        scan visited operand
+                    else
+                        ownerStorage operand |> Option.orElseWith (fun () -> scan visited operand)
                 | None ->
                     match resolvedCall origin with
                     | Some(signature, _, relations, _, arguments) ->
@@ -1015,6 +1050,11 @@ module internal BorrowExports =
                                         && not (openTemplateType argument.Type)
                                         ->
                                         None
+                                    | Some argument when
+                                        not backing
+                                        && not (lendsFromBorrowLeaf typeDefinitions argument.Type boundary.Path)
+                                        ->
+                                        ownerStorage argument |> Option.orElseWith (fun () -> scan visited argument)
                                     | Some argument -> scan visited argument
                                     | None -> Some None)
                     | None ->

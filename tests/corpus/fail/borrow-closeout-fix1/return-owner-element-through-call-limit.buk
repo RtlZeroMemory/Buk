@@ -1,0 +1,13 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM351 @ 12:72
+// FIX-1-2 (CO-R92): FirstOf(arr) on a frame-local array is rejected: its contract cannot tell a copied-out element from a view of x (fail-closed limit, decision CENV2; rev-c5-1 r03).
+// Probe note: FIX-1-2 (CO-R92): FirstOf(arr) on a frame-local array: the contract SharedBorrow(result, [x]) cannot tell a copied-out element from a view of x (rev-c5-1 r03), recorded as a fail-closed limit
+module Main;
+func Get(s: Span[i32]): i32 { return match s.GetChecked(0) { .None => 8, .Some(v) => v, }; }
+func GetS(s: Span[Span[i32]]): i32 { return match s.GetChecked(0) { .None => 8, .Some(v) => Get(v), }; }
+func View2(x: [Span[i32]; 2]): Span[Span[i32]] { return x.AsSpan(); }
+func ViewL(x: List[Span[i32]]): Span[Span[i32]] { return x.AsSpan(); }
+func FirstOf(x: [Span[i32]; 2]): Span[i32] { return x[0]; }
+func Make(s: Span[i32]): Span[i32] { let arr: [Span[i32]; 2] = [s; 2]; return FirstOf(arr); }
+export func Main(): i32 { var a: [i32; 4] = [42; 4]; return Get(Make(a.AsSpan())); }
