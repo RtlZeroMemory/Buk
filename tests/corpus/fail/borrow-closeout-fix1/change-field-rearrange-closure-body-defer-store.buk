@@ -1,0 +1,22 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 20:5
+// rev-fix-1-2 F2: a direct literal defers the store Left = Right into its capture; accepted on base (exit 7), Primitive-phase SEM202 under shadow-assert on 6568c7cfa.
+// Probe note: rev-fix-1-2: direct literal whose body defers the store Left = Right
+module Main;
+view struct H { Left: Span[u8]; Right: Span[u8]; func Shift(change self) { self.Left = self.Right; } }
+view struct O { In: H; N: i32; }
+func Shift(change h: H) { h.Left = h.Right; }
+func ShiftV(slot: MutView[H]) { slot.Left = slot.Right; }
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let c: [u8; 4] = [1; 4];
+    var h = H { Left: c.AsSpan(), Right: a.AsSpan() };
+    var f: scoped func change() = [change h] || { defer { h.Left = h.Right; } };
+    f();
+    h.Right = c.AsSpan();
+    a[0] = 7;
+    return i32.From(Head(h.Left));
+}

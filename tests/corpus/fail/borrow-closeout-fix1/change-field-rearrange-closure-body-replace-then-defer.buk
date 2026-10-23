@@ -1,0 +1,19 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 17:5
+// FIX-1-2: the body replaces Left, then its deferred store moves Right into Left (callbackReplaces must not claim the replacement); accepted on base (exit 7).
+// Probe note: FIX-1-2: the body's last store replaces Left; a deferred store then moves Right into it
+module Main;
+view struct H { Left: Span[u8]; Right: Span[u8]; }
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let c: [u8; 4] = [1; 4];
+    var h = H { Left: c.AsSpan(), Right: a.AsSpan() };
+    var f: scoped func change() = [change h, c] || { defer { h.Left = h.Right; } h.Left = c.AsSpan(); };
+    f();
+    h.Right = c.AsSpan();
+    a[0] = 7;
+    return i32.From(Head(h.Left));
+}

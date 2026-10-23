@@ -1,7 +1,7 @@
 // What this file is:
 // BorrowForwarding owns loan forwarding along reaching stores and closure environments.
 // What it does:
-// Forwards issued loans to the locals, fields and results that later hold the borrowed value, through calls, closure environments and same-authority pairs, and rejects provenance the facts cannot follow.
+// Forwards issued loans to the locals, fields and results that later hold the borrowed value, through calls, closure environments and same-authority pairs, and rejects provenance the facts cannot follow. Its carrier fixpoint also applies the caller-side WC-15 widening (BorrowIssue.widenChangedRoots) to forwarded carriers and re-copies copied descriptors (collection's recopyDescriptors) so a helper result sees them.
 // Why and how:
 // Carrier propagation must see every store that moves a borrowed value (D3 module 8). forwardLoans runs its stages in order over one ForwardingContext (BORROW-SPLIT-002): carrier propagation to a fixpoint, source expansion, the provenance-drop check, and per entry the materialization and retention-escape checks.
 namespace Buk.Mir
@@ -30,6 +30,8 @@ module internal BorrowForwarding =
           Entries: (PointId * PointId option * MirInstruction option * MirValue list) list
           Retentions: CallRetention list
           InvokedEnvironments: DenseMap<PointId, (FunctionId * MirValue list) list>
+          // Collection's copied-descriptor rule, re-applied over the carriers forwarding adds.
+          RecopyDescriptors: unit -> bool
           // recursionCut's result per carrier place: a pure function of the context's local
           // types (State.LocalTypes) and boundary type facts (Origins.Boundary.Calls
           // .Definitions, Origins.Boundary.FixedArrays); a context is built once per body
@@ -677,10 +679,30 @@ module internal BorrowForwarding =
         let mutable changed = true
         let closureSources = closureSources context
 
+        // Roots changed with Change authority carry what their parts carry (WC-15 at the
+        // caller, BorrowIssue.changeAuthorityRoots), for the carriers forwarding adds too.
+        let changeAuthority =
+            changeAuthorityPoints context.Origins context.Recovery graph context.Entries
+
+        let forwardChangedRoots () =
+            widenChangedRoots
+                context.Origins
+                context.Recovery
+                state
+                (reachesLoad context propagation)
+                (fun point issue carriers whole -> recordCarrier context point None issue.Loan carriers whole)
+                changeAuthority
+
         while changed do
             changed <- false
 
             if forwardClosureSources context closureSources then
+                changed <- true
+
+            if forwardChangedRoots () then
+                changed <- true
+
+            if context.RecopyDescriptors() then
                 changed <- true
 
             if forwardStores context propagation then
@@ -727,8 +749,9 @@ module internal BorrowForwarding =
                 | None -> origins.Boundary.FixedArrays.ContainsKey typeId))
 
     // The place a loan of `kind` borrows as storage of its own. An exclusive loan of a place
-    // holding a shared view (a Span, View or StringView slot: `change ts[k]` over an array of
-    // spans) borrows the slot to replace its view; a shared view grants no exclusive
+    // holding only shared views (a Span, View or StringView slot: `change ts[k]` over an array
+    // of spans; a view struct that holds no write token: `hs[0].Left = s` over an array of
+    // them) borrows the slot to replace a view in it; a shared view grants no exclusive
     // authority over its referent to reborrow, so the slot's carried loans stay with the
     // slot, which keeps carrying them.
     let private borrowsSlot (context: ForwardingContext) (kind: LoanKind) (place: Place) =
@@ -741,6 +764,7 @@ module internal BorrowForwarding =
                    typeId = context.Recovery.Builtins.StringView
                    || (match Map.tryFind typeId typeDefinitions |> Option.map _.Kind with
                        | Some(MirView _ | MirSpan _) -> true
+                       | Some MirViewStruct -> not (holdsWriteToken context.Origins typeId)
                        | _ -> false)))
 
     // Source expansion owns its bounded cache; a stable owner array's issue is
@@ -2755,6 +2779,7 @@ module internal BorrowForwarding =
         entries
         (retentions: CallRetention list)
         (invokedEnvironments: DenseMap<PointId, (FunctionId * MirValue list) list>)
+        recopyDescriptors
         =
         let context: ForwardingContext =
             { Origins = origins
@@ -2766,6 +2791,7 @@ module internal BorrowForwarding =
               Entries = entries
               Retentions = retentions
               InvokedEnvironments = invokedEnvironments
+              RecopyDescriptors = recopyDescriptors
               RecursionCuts = Dictionary() }
 
         propagateCarriers context

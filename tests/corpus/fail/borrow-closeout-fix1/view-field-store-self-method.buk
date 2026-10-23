@@ -1,0 +1,22 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 20:5
+// FIX-1 (rev-gates-1 F1): a view stored into a field of a local view-struct holder keeps its loan when the holder is read through a call; accepted on base.
+// Probe note: rev-gates-1 route probe (method receiver): view struct, field store, copy out through a self method, source written, copy read.
+module Main;
+view struct V
+{
+    A: Span[u8];
+    func Get(self): Span[u8] { return self.A; }
+}
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let c: [u8; 4] = [1; 4];
+    var v = V { A: c.AsSpan() };
+    v.A = a.AsSpan();
+    let s = v.Get();
+    a[0] = 7;
+    return i32.From(Head(s));
+}

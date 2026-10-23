@@ -1,0 +1,21 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// Valid twin of fail/borrow-closeout-fix1/change-field-rearrange-nested-copy.buk: the same program without the stale write.
+module Main;
+view struct H { Left: Span[u8]; Right: Span[u8]; }
+view struct O { In: H; N: i32; }
+func Shift(change o: O) { o.In.Left = o.In.Right; }
+func GetLeft(h: H): Span[u8] { return h.Left; }
+func Same(o: O): O { return o; }
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let c: [u8; 4] = [1; 4];
+    var o = O { In: H { Left: c.AsSpan(), Right: a.AsSpan() }, N: 1 };
+    Shift(change o);
+    let g = o;
+    let s = g.In.Left;
+    return i32.From(Head(s));
+}
