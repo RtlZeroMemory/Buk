@@ -772,10 +772,20 @@ module internal BorrowRecovery =
 
         holds Set.empty typeId
 
+    // Whether a body registers a deferred action that captures a local by `change`
+    // (BorrowAffine.deferredChangedRoots). The action writes when the cleanup runs, after the
+    // stores the body's store recovery shows, so those stores are not the body's last word.
+    let private defersChange (graph: BorrowStoreGraph) =
+        graph.Entries
+        |> DenseMap.toSeq
+        |> Seq.exists (fun (_, (instruction, _)) ->
+            instruction
+            |> Option.exists (fun instruction -> not (deferredChangedRoots instruction).IsEmpty))
+
     /// The locals a point changes in place through an effect the body does not model store by
     /// store: a call's Change argument or receiver, a mutator terminator, and the Change
     /// captures of an environment passed to a call. A directly invoked closure literal's
-    /// Change captures are left out only when its body changes none of them opaquely itself
+    /// Change captures are left out only when its body makes no opaque change at all
     /// (bodyChangesCaptures): then callbackReplaces and callbackStoredCaptures follow its
     /// body's stores exactly. Otherwise they are changed here, as a passed environment's are.
     let rec private opaqueRoots (context: BorrowRecoveryFacts) (graph: BorrowStoreGraph) visiting at =
@@ -798,10 +808,13 @@ module internal BorrowRecovery =
            |> List.map _.Root)
         |> List.distinct
 
-    // Whether a closure body changes one of its captures where its stores do not show it: an
-    // opaque change of a capture parameter (opaqueRoots, through nested closures), or any
-    // write token passed to a call (fail closed: the token may view a capture). A body that
-    // cannot be read, or a recursive literal chain, counts as a change.
+    // Whether a closure body may change its captures where its stores do not show it. Its
+    // stores are exact only when no point of the body changes any root opaquely (opaqueRoots,
+    // through nested closures: a body local changed opaquely may be stored back into a
+    // capture), registers no deferred action with a Change capture (deferredChangedRoots: it
+    // writes after the stores the body shows) and passes no write token to a call (the token
+    // may view a capture). A body that cannot be read, or a recursive literal chain, counts
+    // as a change.
     and private bodyChangesCaptures (context: BorrowRecoveryFacts) visiting (target, captures: MirValue list) =
         if Set.contains target visiting then
             true
@@ -810,9 +823,6 @@ module internal BorrowRecovery =
             | Some callee when captures.Length <= callee.Parameters.Length ->
                 let calleeGraph = graphFor context.Boundary context.Graphs callee
                 let visiting = Set.add target visiting
-
-                let captureLocals =
-                    List.take captures.Length callee.Parameters |> List.map _.LocalId |> Set.ofList
 
                 let passesToken (value: MirValue) =
                     let pending = Stack<MirValue>([ value ])
@@ -831,12 +841,12 @@ module internal BorrowRecovery =
 
                     found
 
-                calleeGraph.Entries
-                |> DenseMap.toSeq
-                |> Seq.exists (fun (point, (_, values)) ->
-                    opaqueRoots context calleeGraph visiting point
-                    |> List.exists captureLocals.Contains
-                    || values |> List.exists passesToken)
+                defersChange calleeGraph
+                || calleeGraph.Entries
+                   |> DenseMap.toSeq
+                   |> Seq.exists (fun (point, (_, values)) ->
+                       not (opaqueRoots context calleeGraph visiting point).IsEmpty
+                       || values |> List.exists passesToken)
             | Some _
             | None -> true
 
@@ -845,7 +855,9 @@ module internal BorrowRecovery =
 
     // A directly invoked literal can replace a captured descriptor. Prove the
     // selected store on every normal callee exit and apply it only after success;
-    // unknown callbacks, helpers, failure and Panic edges retain the old ceiling.
+    // unknown callbacks, helpers, failure and Panic edges retain the old ceiling, and so
+    // does a body that defers a change (defersChange: the deferred write follows the
+    // stores its exits show).
     let private callbackReplaces (context: BorrowRecoveryFacts) (graph: BorrowStoreGraph) local selection at next =
         let isParameter (graph: BorrowStoreGraph) local =
             graph.FunctionBody.Parameters
@@ -871,6 +883,7 @@ module internal BorrowRecovery =
                             | _ -> None)
 
                     not normalExits.IsEmpty
+                    && not (defersChange calleeGraph)
                     && List.zip (List.take captures.Length callee.Parameters) captures
                        |> List.exists (fun (parameter, capture) ->
                            match capture.Kind, place context.Boundary.Calls.Definitions [] capture with
