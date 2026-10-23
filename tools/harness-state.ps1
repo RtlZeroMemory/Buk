@@ -1208,6 +1208,22 @@ function Get-TruthClaims($Identity) {
     }
 }
 
+# The attestation's evidenceClaims entries for one truth claim (exactly one is admitted).
+function Get-TruthClaimMapping($Attestation, $Claim) {
+    return @($Attestation.evidenceClaims | Where-Object { (Test-Ordinal $_.path $Claim.path) -and (Test-Ordinal $_.id $Claim.id) -and (Test-Ordinal $_.claim $Claim.claim) })
+}
+
+# Preflight before the S3 run (C10): every new truth claim already has exactly one
+# evidenceClaims mapping that names tests, so a missing mapping fails in seconds, not
+# after the full suite. Assert-TruthEvidence still checks the names passed.
+function Assert-TruthClaimsMapped($Identity, $Review) {
+    $claims = @(Get-TruthClaims $Identity)
+    if ($claims.Count -eq 0) { return }
+    $attestation = Read-Json $Review.attestation
+    $unmapped = @($claims | Where-Object { $mapping = @(Get-TruthClaimMapping $attestation $_); $mapping.Count -ne 1 -or -not @($mapping[0].tests | Where-Object { $_ }).Count })
+    if ($unmapped.Count) { throw "truth claims lack one evidenceClaims mapping to test names (list them with identity; map them before S3): $(@($unmapped | ForEach-Object { "$($_.path) $($_.id) $($_.claim)" }) -join '; ')" }
+}
+
 # Every new truth claim maps (evidenceClaims) to exact test names that passed in this S3.
 function Assert-TruthEvidence($Identity, $Review, $Results) {
     $claims = @(Get-TruthClaims $Identity)
@@ -1215,7 +1231,7 @@ function Assert-TruthEvidence($Identity, $Review, $Results) {
     $attestation = Read-Json $Review.attestation
     $passed = New-OrdinalSet @($Results | ForEach-Object tests | ForEach-Object reports | ForEach-Object passedTests)
     foreach ($claim in $claims) {
-        $mapping = @($attestation.evidenceClaims | Where-Object { (Test-Ordinal $_.path $claim.path) -and (Test-Ordinal $_.id $claim.id) -and (Test-Ordinal $_.claim $claim.claim) })
+        $mapping = @(Get-TruthClaimMapping $attestation $claim)
         if ($mapping.Count -ne 1 -or -not $mapping[0].tests -or @($mapping[0].tests | Where-Object { -not $passed.Contains($_) }).Count -gt 0) {
             throw "truth claim requires exact passing S3 test names: $($claim.path) $($claim.id) $($claim.claim)"
         }
@@ -1227,8 +1243,10 @@ function Assert-TruthEvidence($Identity, $Review, $Results) {
 # What a profile may validate follows from its steps:
 # - with release-build and tests: every path;
 # - with harness-self-test but no build and tests (foundation): every path except
-#   compiler, test, Std or dogfood source, a build/restore definition and the
-#   primitive inventory (a test input); Markdown there is allowed;
+#   compiler, test, Std or dogfood source, a build/restore definition, the
+#   primitive inventory (a test input) and a whole-file census pin
+#   (Get-CensusPinnedPaths at $RulesCommit: the ledger tests hash those bytes);
+#   Markdown there is allowed;
 # - with neither (docs): only docs-eligible paths (Test-DocsPath) under the
 #   buk-docs-paths list published at $RulesCommit (the candidate base, which is
 #   origin/main when landing), so the candidate's own edit of the list never
@@ -1236,13 +1254,38 @@ function Assert-TruthEvidence($Identity, $Review, $Results) {
 function Assert-ProfileCoversChanges([string] $ProfileName, $ProfileData, [string[]] $Changed, [string] $RulesCommit) {
     $steps = New-OrdinalSet $ProfileData.rootSteps
     if ($steps.Contains('release-build') -and $steps.Contains('tests')) { return }
-    $build = @($Changed | Where-Object { ($_ -match '^(src|tests|lib|dogfood)/' -and $_ -notmatch '\.md$') -or $_ -match '(^|/)(Directory\.Build\.[^/]+|Directory\.Packages\.props|packages\.lock\.json)$|^(global\.json|Buk\.sln|NuGet\.Config|status/compiler-primitives\.json)$' })
-    if ($build.Count) { throw "profile '$ProfileName' lacks the release-build and tests steps its changed build inputs require: $(@($build | Select-Object -First 5) -join ', ')" }
+    if (-not $RulesCommit) { throw "profile '$ProfileName' needs the published buk-docs-paths list and census pins, but no base commit was given" }
+    $pinned = Get-CensusPinnedPaths $RulesCommit
+    $build = @($Changed | Where-Object { ($_ -match '^(src|tests|lib|dogfood)/' -and $_ -notmatch '\.md$') -or $_ -match '(^|/)(Directory\.Build\.[^/]+|Directory\.Packages\.props|packages\.lock\.json)$|^(global\.json|Buk\.sln|NuGet\.Config|status/compiler-primitives\.json)$' -or $pinned.Contains($_) })
+    if ($build.Count) { throw "profile '$ProfileName' lacks the release-build and tests steps its changed build and test inputs require: $(@($build | Select-Object -First 5) -join ', ')" }
     if ($steps.Contains('harness-self-test')) { return }
-    if (-not $RulesCommit) { throw "profile '$ProfileName' needs the published buk-docs-paths list, but no base commit was given" }
     $rules = Get-PublishedPathRules $RulesCommit 'buk-docs-paths'
     $ineligible = @($Changed | Where-Object { -not (Test-DocsPath $_ $rules) })
     if ($ineligible.Count) { throw "profile '$ProfileName' runs no build, test or harness self-test, so every changed path must be docs-eligible under the buk-docs-paths list at ${RulesCommit}; not eligible: $(@($ineligible | Select-Object -First 5) -join ', ')" }
+}
+
+# Whole-file census pins are test inputs: the borrow-baseline ledger tests hash
+# every sourceFiles entry that carries a sha256 (and read the census itself), so
+# an edit of one without a re-pin turns the ledger red on main. A Markdown pin is
+# content-anchored instead (anchors: the hashes of the lines the census cites;
+# CO-R10): `truth`, which every profile runs, checks that its anchors still
+# resolve, so it stays docs-eligible. Read at the candidate base (the rules
+# commit), so a candidate cannot drop a pin to lighten its own profile; a
+# candidate that changes pins edits the census, itself a test input. Compared
+# ignoring case, like the docs floor.
+$script:CensusPath = 'roadmap/assessments/borrow-baseline-001/census.json'
+function Get-CensusPinnedPaths([string] $Commit) {
+    $pinned = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    $null = $pinned.Add($script:CensusPath)
+    if (-not (Invoke-HarnessGit @('ls-tree', '--name-only', $Commit, '--', $script:CensusPath)).Trim()) { return , $pinned }
+    $sources = ([Text.Json.Nodes.JsonNode]::Parse((Invoke-HarnessGit @('show', "${Commit}:$($script:CensusPath)"))))['sourceFiles']
+    if ($sources -isnot [Text.Json.Nodes.JsonArray]) { throw "census at $Commit has no sourceFiles array" }
+    foreach ($source in $sources) {
+        $path = try { $source['path'].GetValue[string]() } catch { $null }
+        if (-not $path) { throw "census at $Commit has a sourceFiles entry without a path" }
+        if ($null -ne $source['sha256']) { $null = $pinned.Add($path) }
+    }
+    return , $pinned
 }
 
 # The profile run a receipt (slice or train) records: its profile is known and
@@ -2493,8 +2536,14 @@ function Test-ReviewFixture([string] $Root, $TestStep) {
     $identity = Get-CandidateIdentity
     Write-HarnessJson $claims ([ordered]@{ evidenceClaims = @() })
     Assert-HarnessRejects 'unsupported truth promotion' 'exact passing S3 test names' { Assert-TruthEvidence $identity $claimReview @($TestStep) }
+    Assert-HarnessRejects 'unmapped truth claim before S3' 'lack one evidenceClaims mapping to test names' { Assert-TruthClaimsMapped $identity $claimReview }
+    Write-HarnessJson $claims ([ordered]@{ evidenceClaims = @(Get-TruthClaims $identity | ForEach-Object { $_.tests = @(); $_ }) })
+    Assert-HarnessRejects 'truth claim mapped to no test before S3' 'state:validated' { Assert-TruthClaimsMapped $identity $claimReview }
+    Write-HarnessJson $claims ([ordered]@{ evidenceClaims = @(@(Get-TruthClaims $identity | ForEach-Object { $_.tests = @('fixture.passes'); $_ }) * 2) })
+    Assert-HarnessRejects 'truth claim mapped twice before S3' 'evidence:fixture.native' { Assert-TruthClaimsMapped $identity $claimReview }
     Write-HarnessJson $claims ([ordered]@{ evidenceClaims = @(Get-TruthClaims $identity | ForEach-Object { $_.tests = @('fixture.passes'); $_ }) })
     if (@(Get-TruthClaims $identity).Count -ne 2) { throw 'truth claims omit the state or evidence promotion' }
+    Assert-TruthClaimsMapped $identity $claimReview
     Assert-TruthEvidence $identity $claimReview @($TestStep)
     Assert-HarnessRejects 'truth without executed evidence' 'exact passing S3 test names' { Assert-TruthEvidence $identity $claimReview @() }
     Edit-FixtureJson $claims { param($c) foreach ($claim in $c.evidenceClaims) { $claim.tests = @('Fixture.Passes') } }
@@ -2509,12 +2558,13 @@ function Test-PublishFixture([string] $Root, [string] $Remote, [scriptblock] $Ma
     $unicode = Join-Path $Root 'данные with spaces.txt'
     # Profiles without release-build and tests cannot validate or publish build inputs.
     $profiles = (Read-Profiles).profiles
+    $head = (Invoke-HarnessGit @('rev-parse', 'HEAD')).Trim()
     foreach ($path in @('src/Buk.Mir/Mir.fs', 'SRC/Buk.Mir/Mir.fs', 'tests/corpus/case.buk', 'tests/Buk.Tests/Buk.Tests.fsproj', 'lib/Std.Kernel/src/kernel.buk', 'dogfood/app/buk.toml',
         'src/Directory.Build.props', 'Directory.Packages.props', 'tests/Buk.Tests/packages.lock.json', 'global.json', 'Buk.sln', 'NuGet.Config', 'status/compiler-primitives.json')) {
-        Assert-HarnessRejects "foundation over $path" 'lacks the release-build and tests' { Assert-ProfileCoversChanges 'foundation' $profiles.foundation @('roadmap/plan.md', $path) }
+        Assert-HarnessRejects "foundation over $path" 'lacks the release-build and tests' { Assert-ProfileCoversChanges 'foundation' $profiles.foundation @('roadmap/plan.md', $path) $head }
         Assert-ProfileCoversChanges 'stdlib-core' $profiles.'stdlib-core' @($path)
     }
-    Assert-ProfileCoversChanges 'foundation' $profiles.foundation @('tools/buk.ps1', 'lib/Std.IO/README.md', 'tests/README.md', 'status/project-state.json', 'development/validation-policy.md')
+    Assert-ProfileCoversChanges 'foundation' $profiles.foundation @('tools/buk.ps1', 'lib/Std.IO/README.md', 'tests/README.md', 'status/project-state.json', 'development/validation-policy.md') $head
     $compilerSource = Set-FixtureFile 'src/Fixture.fs' 'module Fixture'
     Assert-HarnessRejects 'foundation validation over compiler source' 'lacks the release-build and tests' { Invoke-Profile 'foundation' '' }
     Assert-HarnessRejects 'foundation receipt over compiler source' 'lacks the release-build and tests' { Invoke-ReviewedPublish (& $MakeReceipt) 'Must not publish' }
@@ -3085,6 +3135,23 @@ function Test-DocsProfileFixture([string] $Root) {
     $renamed = New-FixtureTree "$withTool^{tree}" @{ 'roadmap/notes.md' = '# Notes' } @('tools/notes.md')
     if ((@(Get-ChangedPaths $withTool $renamed) -join ',') -cne 'roadmap/notes.md,tools/notes.md') { throw 'the rename fixture does not change both paths' }
     Assert-HarnessRejects 'docs rename out of tools/' 'not eligible: tools/notes.md' { Assert-ProfileCoversChanges 'docs' $docs @(Get-ChangedPaths $withTool $renamed) $withTool }
+
+    # C10: whole-file census pins (and the census) are test inputs at the base: docs and foundation
+    # refuse them, case variants included, while a profile with build and tests admits them; a
+    # content-anchored pin stays docs-eligible (truth checks its anchors), a pin added only by the
+    # candidate does not count, and a malformed census at the base is refused.
+    $foundation = (Read-Profiles).profiles.foundation
+    $census = $script:CensusPath
+    $pinnedBase = New-FixtureCommit (New-FixtureTree "$base^{tree}" @{ $census = '{"sourceFiles":[{"path":"language/borrowing.md","anchors":[]},{"path":"roadmap/records.json","sha256":"00"},{"path":"roadmap/pinned.md","sha256":"00"}]}' }) $base 'Census pins'
+    foreach ($path in @('roadmap/records.json', 'roadmap/pinned.md', 'ROADMAP/Pinned.md', $census)) {
+        Assert-HarnessRejects "docs coverage of census pin $path" "changed build and test inputs require: $path" { Assert-ProfileCoversChanges 'docs' $docs @('roadmap/plan.md', $path) $pinnedBase }
+        Assert-HarnessRejects "foundation coverage of census pin $path" "changed build and test inputs require: $path" { Assert-ProfileCoversChanges 'foundation' $foundation @('tools/buk.ps1', $path) $pinnedBase }
+        Assert-ProfileCoversChanges 'stdlib-core' (Read-Profiles).profiles.'stdlib-core' @($path) $pinnedBase
+    }
+    Assert-ProfileCoversChanges 'docs' $docs @('roadmap/plan.md', 'language/types.md', 'language/borrowing.md') $pinnedBase
+    Assert-ProfileCoversChanges 'docs' $docs @('roadmap/pinned.md') $base
+    $malformed = New-FixtureCommit (New-FixtureTree "$base^{tree}" @{ $census = '{"sourceFiles":[{"sha256":"00"}]}' }) $base 'Malformed census'
+    Assert-HarnessRejects 'census entry without a path' 'sourceFiles entry without a path' { Assert-ProfileCoversChanges 'docs' $docs @('roadmap/plan.md') $malformed }
 
     $docsLog = [Collections.Generic.List[string]]::new()
     $productionRunner = $script:ProfileRunner

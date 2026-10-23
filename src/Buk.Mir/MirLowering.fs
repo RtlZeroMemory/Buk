@@ -5304,6 +5304,7 @@ module internal MirLowering =
               PublishedExecution = body.PublishedExecution
               PublishedPanic = false
               AwaitPlan = []
+              ExitSpills = []
               Relations = body.Relations
               AccessSummary = body.AccessSummary
               Parameters =

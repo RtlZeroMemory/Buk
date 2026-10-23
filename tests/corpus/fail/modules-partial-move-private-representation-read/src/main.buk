@@ -1,0 +1,13 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM369
+// BORROW-CLOSEOUT-002 C6 review F2 (rev-c6-1 probe a12c: the split-then-read form of a12e is SEM369 too.
+module Main;
+import Lib.{Make};
+func Count(d: List[u8]): i32 { return i32.Truncate(d.AsSpan().Count()); }
+export func Main(in storage: Allocator): i32
+{
+    let o = Make();
+    let a = o.A;
+    return Count(a) + Count(o.B) + 42;
+}

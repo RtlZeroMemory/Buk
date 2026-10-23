@@ -1,0 +1,9 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM117 @ 9:158
+// Census row internal-error/gi02-match-move-out-of-look-MIR032 (MATCH-BORROWED-MOVE-OUT-001):
+// unsafe twin: an owned scrutinee whose payload a match moves out is retired; its later use is SEM117.
+module Main;
+@move_only struct Token { Value: i32; }
+func Peek(x: Option[Token]): i32 { return match x { .Some(v) => v.Value, .None => 0, }; }
+export func Main(): i32 { let o: Option[Token] = .Some(Token { Value: 42 }); let t: Token = match o { .Some(v) => v, .None => trap, }; return t.Value + Peek(o); }

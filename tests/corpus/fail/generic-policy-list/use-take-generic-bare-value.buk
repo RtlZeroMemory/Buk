@@ -1,0 +1,37 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM165
+// expect-error: SEM170
+// BORROW-CLOSEOUT-002 C6 C twin: `use` of a bare open `T` (T: MustDrop) has no exact @cleanup either (SEM165), the
+// same verdict as `use` of a generic MustDrop-scope List[T]; an unconsumed generic Take List[T] stays SEM170.
+module Main;
+import Std.Kernel.{Discharge};
+
+struct State { Value: i32; }
+@must_drop struct Resource
+{
+    State: Shared[State];
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap] { self.State.Release(); return; }
+}
+enum ResourcePolicy { Active }
+conform ResourcePolicy to Discharge[Resource]
+{
+    func Discharge(take value: Resource) [noalloc, no_panic, no_trap] { value.Close(); return; }
+}
+func Eat[T](take a: List[T]): i32 requires T: MustDrop { return Pass(take a); }
+func Pass[T](take a: List[T]): i32 requires T: MustDrop { return 0; }
+func EatOne[T](take a: T): i32 requires T: MustDrop { use x = take a; return 0; }
+
+func Run(using policy: ResourcePolicy, in storage: Allocator): i32 fails AllocError
+{
+    use a = try List[Resource].Create(1, discharge: policy);
+    try a.Reserve(1);
+    use state = try Shared[State].Create(State { Value: 40 }, in: storage);
+    a.AddReserved(Resource { State: state.Retain() });
+    return Eat[Resource](take a);
+}
+export func Main(in storage: Allocator): i32
+{
+    let policy = ResourcePolicy.Active;
+    return await Run(policy: policy) catch { _ => 0, };
+}

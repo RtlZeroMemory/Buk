@@ -1,0 +1,19 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// C1 soundness F2 storage twin of fail/borrow-closeout/c1-f2-generic-make-iter-next-temp: the element lives in storage.
+// (one more header line so both files share line numbers)
+module Main;
+func Make[T](take v: T, in s: Allocator): List[T] { var l = List[T].Create(1, in: s) catch { _ => trap, }; l.AddReserved(take v); return l; }
+export func Main(in storage: Allocator): i32
+{
+    var keep = List[Box[i32]].Create(1, in: storage) catch { _ => trap, };
+    scratch 256 as temp
+    {
+        var xs = Make[Box[i32]](Box[i32].Create(1, in: storage) catch { _ => trap, }, in: storage);
+        var it2 = xs.IntoIter();
+        match it2.Next() { .Some(b) => keep.AddReserved(take b), .None => trap, };
+    }
+    let s = keep.AsSpan();
+    return s[0].Get() + 41;
+}

@@ -1,0 +1,19 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// Census row internal-error/binder-parallel-replay-duplicate-type (BINDER-PARALLEL-REPLAY-001): A
+// creates Span[CrateX]; B's instantiation of Fill[CrateX] creates the same shape while its
+// application entry is still being created. At a parallel job count the merge replayed the shape's
+// adoption writes from the enclosing entry (CMP001 duplicate key); they now belong to the shape
+// entry and are skipped with it.
+module Main;
+struct CrateX { Value: i32; }
+func Fill[T](items: List[T]): Span[T] { return items.AsSpan(); }
+func A(items: List[CrateX]): usize { let s = items.AsSpan(); return s.Count(); }
+func B(items: List[CrateX]): usize { let s = Fill[CrateX](items); return s.Count(); }
+export func Main(in storage: Allocator): i32
+{
+    var xs = List[CrateX].Create(1, in: storage) catch { _ => trap, };
+    xs.AddReserved(CrateX { Value: 1 });
+    return i32.Truncate(A(xs) + B(xs)) + 40;
+}

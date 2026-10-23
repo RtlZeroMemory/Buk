@@ -662,6 +662,7 @@ module MirIdentityRename =
             TakeFailureDispositions = BoundRewrite.takeFailures mapping function'.TakeFailureDispositions
             ResultType = mapping.Type function'.ResultType
             FailureType = Option.map mapping.Type function'.FailureType
+            ExitSpills = List.map mapping.Local function'.ExitSpills
             Blocks =
                 function'.Blocks
                 |> List.map (fun current ->

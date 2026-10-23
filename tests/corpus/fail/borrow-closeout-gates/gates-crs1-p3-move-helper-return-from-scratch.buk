@@ -1,0 +1,57 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM351 @ 49:9
+// BORROW-CLOSEOUT-002 T5.6 gate case (CO-R20), reconstructed from F:/Buk-worktrees/rev-gates-2/.buk/rev/probes/crs1/p3-move-helper-return-from-scratch.buk (reviewer rev-gates-2 r1 F3).
+// CRS1 twin of claim-change-to-change-store: the exact Move-helper program with its claims in a scratch region, the container returned out of it (SEM351).
+module Main;
+import Std.Kernel.{Discharge, Iterator};
+struct State { Value: i32; }
+@must_drop struct Resource
+{
+    State: Shared[State];
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap] { self.State.Release(); return; }
+}
+enum ResourcePolicy { Active }
+conform ResourcePolicy to Discharge[Resource]
+{
+    func Discharge(take value: Resource) [noalloc, no_panic, no_trap] { value.Close(); return; }
+}
+struct Resources
+{
+    Remaining: i32;
+    State: Shared[State];
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap] { self.State.Release(); return; }
+    func Create(take state: Shared[State]): Resources { return Resources { Remaining: 2, State: take state }; }
+    func Next(change self): Option[Resource]
+    {
+        if self.Remaining <= 0 { return .None; }
+        self.Remaining = self.Remaining - 1;
+        return .Some(Resource { State: self.State.Retain() });
+    }
+}
+conform Resources to Iterator;
+func Move(change source: Resources, change items: List[Resource]): bool
+{
+    items.AddReserved(Resource { State: source.State.Retain() });
+    return true;
+}
+func Clobber(seed: u8): u8 { var junk: [u8; 512] = [seed; 512]; junk[3] = seed + 1; return junk[3] - junk[60]; }
+
+// Unsafe: the exact valid program (Move helper) with the Shared in scratch and the list returned out of the region.
+func Run(using policy: ResourcePolicy, in storage: Allocator): List[Resource] fails AllocError
+{
+    scratch 256 as temp
+    {
+        use state = try Shared[State].Create(State { Value: 40 }, in: temp);
+        use source = Resources.Create(take state.Retain());
+        use items = try List[Resource].Create(1, discharge: policy);
+        let moved = Move(change source, change items);
+        return take items;
+    }
+}
+export func Main(in storage: Allocator): i32
+{
+    let policy = ResourcePolicy.Active;
+    use items = Run(policy: policy) catch { _ => trap, };
+    return 42;
+}

@@ -9,6 +9,7 @@
 namespace Buk.Tests
 
 open System
+open System.Collections.Generic
 open System.IO
 open System.Text.Json.Nodes
 open Buk.Base
@@ -165,6 +166,12 @@ module internal BorrowBaselineReplay =
             |> List.map (fun pin -> field "id" pin, pin)
             |> Map.ofList
 
+        // CO-R14: the live projection's whole-library keys admit a collection recorded before it.
+        let projected =
+            items BorrowBaselineLedger.projection.Value.["cases"]
+            |> List.map (fun case -> KeyValuePair(field "id" case, case))
+            |> Dictionary
+
         let inputs =
             items before.["cases"]
             |> List.map (fun input -> field "id" input, input)
@@ -182,7 +189,7 @@ module internal BorrowBaselineReplay =
             | Some pin, Some input ->
                 check
                     (field "inputSha256" record = field "inputSha256" input
-                     && field "inputSha256" input = field "inputSha256" pin)
+                     && BorrowBaselineLedger.observedInput pin projected (field "inputSha256" input))
                     ("collection input drift " + id)
 
                 check (field "sourceSha256" input = field "sourceSha256" pin) ("collection source drift " + id)
