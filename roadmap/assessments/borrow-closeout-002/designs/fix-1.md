@@ -32,12 +32,17 @@ contract states a finer per-field result for a Change input.
   mutator terminator, a closure environment's Change capture passed to a call
   (`BorrowRecovery.opaqueChangedRootsAt`), and a write token passed to a call (the roots of the
   places it views, never the holder the token is read from). A directly invoked closure literal
-  is not widened: `callbackReplaces` and `callbackStoredCaptures` follow its stores exactly.
+  is followed store by store (`callbackReplaces`, `callbackStoredCaptures`) only when its body,
+  through nested closures, changes no capture opaquely and passes no write token
+  (`BorrowRecovery.bodyChangesCaptures`); otherwise its Change captures widen like a passed
+  environment's (review r1 P1).
 - One rule (`BorrowIssue.widenChangedRoots`), applied in collection (before the copied-descriptor
   fixpoint) and in the forwarding fixpoint (`BorrowForwarding.propagateCarriers`). Each widened
   carrier is entered at the change point, so reaching questions after the call see it.
-- Parts are `storedViewPaths` of the root type: a part that can hold no loan (an integer field)
-  receives none, so reading it does not keep the loan live.
+- Parts (`loanParts`) are the root type's loan-capable fields, every element of a fixed array or
+  span as the all-elements range, and a view's referent parts: a part that can hold no loan (an
+  integer field) receives none, and no whole-array carrier is made (one made a later element
+  store's exclusive loan inherit shared upstream loans: MIR061, review r1 P2).
 - Copied descriptors (a Look helper or identity result) are re-applied inside the forwarding
   fixpoint (`collectLoans` returns `recopyDescriptors`), so they read the carriers forwarding adds
   too; before, a closure's capture store into a field was invisible to a later helper copy.

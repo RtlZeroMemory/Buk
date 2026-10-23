@@ -3,7 +3,8 @@
 Branch `slice/borrow-closeout-002-fix-001`, base `3cf422e1c`. Design: [designs/fix-1.md](../designs/fix-1.md).
 Rulings: CO-R23 (Initializers fact, routes), CO-R27 (WC-15 at the caller, routes x reads).
 Commits: `317206d51` (Initializers), `108739455` (WC-15 first form), `c13c3483e` (WC-15 final form, re-copy, pins),
-`ad736c80d` (gate fixes only: the collection widening moved into its own function, the token visit names both passing forms).
+`ad736c80d` (gate fixes only: the collection widening moved into its own function, the token visit names both passing forms),
+`6568c7cfa` (review r1: P1 closure-body exemption, P2 MIR061, P3 headers, 7 pins).
 
 ## Rows
 
@@ -16,6 +17,10 @@ Commits: `317206d51` (Initializers), `108739455` (WC-15 first form), `c13c3483e`
 | CO-R23 route: `take` of a field | not a write of the remaining parts; CO-INT re-checks against C6's partial moves at merge | design note, Limits |
 | precision side (CO-R23 pin): the overwritten initial source is no longer borrowed | fixed (base SEM202, now accepts 42) | `tests/corpus/run/borrow-closeout-fix1/view-field-store-old-source-write.buk` |
 | w3 class (CO-R27): a Change call moves one part's view into another part; the read of that part lost the loan | fixed (REPAIR: caller-side WC-15 widening + copied-descriptor re-run in forwarding) | 31 fail pins `change-field-rearrange-*.buk` (7 routes x 4 reads + plain struct, field-store source, retention-then-shift); 24 accepted on base (exit 7), 7 already rejected on base (closure direct/copy, passed direct/copy, generic identity, token helper/identity) |
+| rev-fix-1 r1 P1: a direct closure literal whose body makes a Change call, change-self call or token pass on its capture | fixed | `change-field-rearrange-closure-body-{change-call,change-method,list-realloc}.buk` (base and `c13c3483e`: exit 7, 7, oracle 221), valid `change-field-rearrange-closure-body-change-call-valid.buk` |
+| rev-fix-1 r1 P2: MIR061 internal error on a nested token shift followed by a store (introduced by `c13c3483e`) | fixed at the owner (no whole-array carrier) | `change-field-rearrange-token-nested-later-store.buk` (SEM202 as on base), `change-field-rearrange-token-nested.buk`, valid `change-field-rearrange-token-nested-later-store-valid.buk` (42 as on base) |
+| rev-fix-1 r1 P3: maintainer headers | fixed | BorrowIssue.fs, BorrowForwarding.fs, BorrowRecovery.fs |
+| rev-fix-1 r1 F4: fixpoint cost not measured | carried to the performance lane (one line in the READY/FIXED report) | - |
 | valid neighbours (no stale write) | run 42 | 44 run pins `tests/corpus/run/borrow-closeout-fix1/*.buk` |
 | library callee, source-path and published-artifact | fixed | `tests/borrow-matrix/places/sf-view-field-store-helper-{write,valid}`, `sf-change-field-rearrange-{write,valid}` |
 | corpus moves of valid verdicts | none on the final form | corpus 5962/5962 (TRX below); the whole-root draft moved 3 valid cases, none explainable as WC-15, so the rule was narrowed (design note) |
