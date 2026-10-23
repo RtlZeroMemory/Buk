@@ -41,6 +41,14 @@
       "removes": "the callable call's summary/mode application (BorrowAccesses.addCallableAccesses), the H-08 runtime-oracle control (i)",
       "filter": "FullyQualifiedName~RuntimeOracleTests.H08 production sibling rejects and isolated control image exposes stale resize",
       "environment": { "BUK_ORACLE_CONTROL_EXPECTED": "1" }
+    },
+    {
+      "name": "stack-copy-local",
+      "kind": "test",
+      "patch": "stack-copy-local.patch",
+      "removes": "the BP-R248 binder repair (BodyBinding: a Look pass of a Copy indexed element lends the element place, PlaceBinding.lookElementPlace), so the copy-local span dangles into a dead callee frame; the stack-lifetime oracle (LlvmStorage.poisonDeadFrames, BORROW-CLOSEOUT-002 C10b) must expose it",
+      "filter": "FullyQualifiedName~RuntimeOracleTests.StackLifetime oracle poisons dead frames",
+      "environment": { "BUK_ORACLE_CONTROL_EXPECTED": "1" }
     }
   ]
 }

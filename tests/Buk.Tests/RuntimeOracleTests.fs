@@ -1895,6 +1895,52 @@ type RuntimeOracleTests() =
                 | Error _ -> Assert.Fail("H08 failed outside the borrow contract")
                 | Ok _ -> Assert.Fail("the production compiler lost H08 CALL-ACCESS rejection")
 
+    // BORROW-CLOSEOUT-002 C10b, the stack-lifetime oracle (LlvmStorage.poisonDeadFrames): an oracle
+    // build overwrites every surviving stack slot of a dying frame with 0xDB (a volatile memset
+    // before each `ret`, and at each lifetime end of an inlined callee, whose markers are then
+    // removed); a Production build has none of it. The BP-R248 copy-local span (a Look pass of a
+    // Copy indexed element lent a copy in the callee frame) is the witness: production rejects
+    // nothing and runs 42 in both modes; the `stack-copy-local` control image (the BP-R248 binder
+    // repair reverted, tests/fuzz/controls) accepts the dangling span again, and its oracle build
+    // diverges from 42 while the ordinary build, with no call between the return and the read,
+    // still reads the dead frame intact (42): only the oracle exposes it.
+    [<Fact>]
+    member _.``StackLifetime oracle poisons dead frames and exposes the control image's dangling stack span``() =
+        let source =
+            "module Main; struct Inner { A: [i32; 2]; } struct B { L: Inner; } func ItemsB(b: B): Span[i32] { return b.L.A.AsSpan(); } func Elem(arr: [B; 2], i: usize): Span[i32] { return ItemsB(arr[i]); } export func Main(): i32 { var arr: [B; 2] = [B { L: Inner { A: [42, 1] } }, B { L: Inner { A: [3, 4] } }]; let s = Elem(arr, 0); return s[0]; }"
+
+        let run (artifact: BuildArtifact) =
+            let start =
+                ProcessStartInfo(artifact.ExecutablePath, UseShellExecute = false, RedirectStandardError = true)
+
+            use child = Process.Start start
+            let stderr = child.StandardError.ReadToEnd()
+            child.WaitForExit()
+            child.ExitCode, stderr
+
+        let ordinary = build "none" source
+        let oracle = build "poison-quarantine-v1" source
+        assertMode "none" ordinary
+        assertMode "poison-quarantine-v1" oracle
+        let poisonFill = "i8 -37, i64"
+        let oracleText = oracle.LlvmText.Value |> Helpers.get
+        let ordinaryText = ordinary.LlvmText.Value |> Helpers.get
+        Assert.Contains("@llvm.memset.p0.i64(ptr", oracleText)
+        Assert.Contains(poisonFill, oracleText)
+        Assert.DoesNotContain("@llvm.lifetime.", oracleText)
+        Assert.DoesNotContain(poisonFill, ordinaryText)
+
+        let ordinaryExit, _ = run ordinary
+        let oracleExit, oracleStderr = run oracle
+
+        if Environment.GetEnvironmentVariable "BUK_ORACLE_CONTROL_EXPECTED" = "1" then
+            Assert.Equal(42, ordinaryExit)
+            Assert.NotEqual(42, oracleExit)
+        else
+            Assert.Equal(42, ordinaryExit)
+            Assert.Equal(42, oracleExit)
+            Assert.False(NativeSupport.hasRuntimeOracleViolation oracleStderr, oracleStderr)
+
     // SCRATCH-CLAIM-CONTAINER-ESCAPE-001 (ruling BP-R21): the original probes were accepted, and
     // c3 crashed natively (0xC0000005) while the oracle caught c1 (exit 125 with the marker). Both
     // are now rejected at compile time with SEM351 in either instrumentation mode, so neither builds.

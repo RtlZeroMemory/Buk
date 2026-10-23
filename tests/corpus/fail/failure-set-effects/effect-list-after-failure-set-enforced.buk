@@ -1,0 +1,14 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM309
+// C10b (SEM075): the effect list after a failure set is enforced as an effect list: this
+// `fails A | B [noalloc]` function allocates, so it is over its ceiling (SEM309).
+module Main;
+enum A { One }
+enum B { Two }
+func Make(in storage: Allocator): usize fails A | B [noalloc]
+{
+    var l = List[u8].Create(4) catch { _ => panic, };
+    return l.Count();
+}
+export func Main(in storage: Allocator): i32 { return i32.Truncate(Make() catch { _ => 0, }) + 38; }

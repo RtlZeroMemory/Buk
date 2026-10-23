@@ -2853,15 +2853,52 @@ module internal MirSummaryScheduler =
     let internal verifyRederivationWithWork checkWork builtins states body =
         checkContractsWithWork true checkWork builtins states body
 
+    /// One kind of fact the FN7 capsule cross-check compares (capsuleContractProblem): its name in
+    /// the BKI253 text and its facts in a descriptor, compared by BorrowExports.statedCovers (each
+    /// re-derived fact listed by a published one of the same kind). This list is the cross-check's
+    /// one extension point: a new re-derivable summary kind adds an arm here (BORROW-CLOSEOUT-002
+    /// C10b; C6's TakeRetention summaries, CO-R64).
+    type private CapsuleFactArm =
+        { Kind: string
+          Facts: RelationDescriptor -> BoundaryRelation list }
+
+    let private capsuleFactArms =
+        [ { Kind = "result"
+            Facts =
+              fun descriptor ->
+                  RelationDescriptor.relations descriptor
+                  |> List.filter (fun relation ->
+                      not (RelationDescriptor.isRetention relation)
+                      && (match relation with
+                          | FailureRelation _ -> false
+                          | _ -> true)) }
+          { Kind = "retention"
+            Facts =
+              fun descriptor ->
+                  RelationDescriptor.relations descriptor
+                  |> List.filter RelationDescriptor.isRetention }
+          // FR1: the failure payload's facts are result-shaped inner relations; they are compared
+          // only with published failure facts, never with result facts (BP-R244a).
+          { Kind = "failure"
+            Facts =
+              fun descriptor ->
+                  RelationDescriptor.relations descriptor
+                  |> List.choose (function
+                      | FailureRelation inner -> Some inner
+                      | _ -> None) } ]
+
     /// The FN7 capsule cross-check (BP-R170) at SemanticGeneric, in every policy: an imported
-    /// capsule template's published relation contract must cover the result facts (not retention
-    /// or FR1 failure facts, BP-R244) the consumer
+    /// capsule template's published relation contract must cover, kind by kind
+    /// (capsuleFactArms: result, retention and FR1 failure facts), the facts the consumer
     /// re-derives from the shipped body (BorrowExports.statedCovers, RE1 upper bounds) under the
-    /// template's own reading or its conformance slot reading. Some names the first template
-    /// whose published contract omits a fact its body produces: an invalid imported fact (BKI253,
-    /// owner decision 9), refused before the borrow verifier, which would report it as the
-    /// consumer's own SEM358. A reading inference cannot describe leaves the template to the
-    /// verifier, which still fails closed.
+    /// template's own reading or its conformance slot reading; one reading must cover every kind.
+    /// Some names the first template whose published contract omits a fact its body produces: an
+    /// invalid imported fact (BKI253, owner decision 9), refused before the borrow verifier, which
+    /// would report it as the consumer's own diagnostic (SEM358, SEM351). A reading inference
+    /// cannot describe leaves the template to the verifier, which still fails closed. A published
+    /// Disjoint is not re-derived here: inference never produces one, and only the borrow solve
+    /// authenticates it (distinct exclusive loans, MIR061 in BorrowExports.authenticateReturn at
+    /// the consumer's verification of the capsule body).
     let internal capsuleContractProblem
         checkWork
         builtins
@@ -2911,43 +2948,40 @@ module internal MirSummaryScheduler =
                      |> Map.ofList)
                     body.Conformances
 
-            // Result facts only (BP-R244): retention and FR1 failure facts are left to the
-            // verifier's store and fail-exit checks, which fail closed on a dropped one.
-            let results descriptor =
-                RelationDescriptor.relations descriptor
-                |> List.filter (fun relation ->
-                    not (RelationDescriptor.isRetention relation)
-                    && (match relation with
-                        | FailureRelation _ -> false
-                        | _ -> true))
-
             imported
             |> List.tryPick (fun function' ->
-                let declared = results function'.Relations
-
                 let readings =
                     [ slots; Map.empty ]
                     |> List.map (fun slots ->
                         inferContract ignoreRead checkWork program slots functions body.Conformances function')
 
+                // The first arm whose published facts omit a re-derived fact of its kind.
+                let uncovered inferred =
+                    capsuleFactArms
+                    |> List.tryFind (fun arm ->
+                        not (
+                            BorrowExports.statedCovers
+                                program.TypeDefinitions
+                                function'
+                                (arm.Facts function'.Relations)
+                                (arm.Facts inferred)
+                        ))
+
                 let covered =
                     function
-                    | Some inferred ->
-                        BorrowExports.statedCovers program.TypeDefinitions function' declared (results inferred)
+                    | Some inferred -> (uncovered inferred).IsNone
                     | None -> true
 
                 if readings |> List.exists covered then
                     None
                 else
-                    let inferred =
-                        readings
-                        |> List.choose id
-                        |> List.tryHead
-                        |> Option.map results
-                        |> Option.defaultValue []
-
-                    Some
-                        $"BKI253 published relation contract of capsule template {StableKey.value function'.StableKey.Declaration} omits a fact its body produces: inferred={inferred}; declared={declared}")
+                    readings
+                    |> List.choose id
+                    |> List.tryHead
+                    |> Option.bind (fun inferred ->
+                        uncovered inferred
+                        |> Option.map (fun arm ->
+                            $"BKI253 published relation contract of capsule template {StableKey.value function'.StableKey.Declaration} omits a {arm.Kind} fact its body produces: inferred={arm.Facts inferred}; declared={arm.Facts function'.Relations}")))
 
     // Presentation reads the same canonical refinement predicate as admission.
     // Removing retention atoms isolates the result contract; it does not change
