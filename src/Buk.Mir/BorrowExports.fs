@@ -477,9 +477,7 @@ module internal BorrowExports =
     // that can carry backing. That covers a returned backing only when its source is a
     // parameter whose value holds no view: a token's referent (a MutView passed to a
     // generic Replace, BP-R158) is not followed, so such a backing is still compared.
-    let private callerDefaultBacks (recovery: BorrowRecoveryFacts) (function': MirFunction)
-        (source: BoundaryPlace)
-        =
+    let private callerDefaultBacks (recovery: BorrowRecoveryFacts) (function': MirFunction) (source: BoundaryPlace) =
         not (statesResultFact function'.Relations)
         && BoundarySignature.item function'.HasReceiver source function'.Parameters
            |> Option.exists (fun parameter -> callerDefaultFollows recovery parameter.Type)
@@ -926,8 +924,7 @@ module internal BorrowExports =
                        { Root = BoundarySignature.indexRoot function'.HasReceiver index
                          Path = [] }
 
-                   callerDefaultBacks context.Recovery function' boundary
-                   && sourceCovered boundary))
+                   callerDefaultBacks context.Recovery function' boundary && sourceCovered boundary))
 
     // A Take parameter's storage dies with the callee: a result backed by it
     // escapes, although its supplied value's dependencies may transfer (BA1).
