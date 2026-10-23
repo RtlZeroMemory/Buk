@@ -1,0 +1,52 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// PARTIAL-MOVE-RECLAIM-001 (BB2; BORROW-CLOSEOUT-002 C6 A): a storage field leaves a taken owner whose other
+// field owns storage, in both spellings: `head.Next is .Some(take b)` (matching and not matching; the false edge
+// leaves the owner whole) and `let next = head.Next;`. The remaining field stays usable and is reclaimed
+// once on every exit: a leak fails through the allocator's leak trap (exit 103), a second reclaim traps.
+module Main;
+struct Node { Data: List[u8]; Next: Option[Box[Node]]; }
+func Mk(n: i32, in storage: Allocator): Option[Box[Node]]
+{
+    if n == 0 { return .None; }
+    var d = List[u8].Create(4) catch { _ => panic, };
+    d.AddReserved(1);
+    d.AddReserved(2);
+    let next = Mk(n - 1);
+    let node = Node { Data: take d, Next: take next };
+    return .Some(Box[Node].Create(take node) catch { _ => panic, });
+}
+func One(in storage: Allocator): List[u8] { var d = List[u8].Create(4) catch { _ => panic, }; d.AddReserved(7); return d; }
+func Count(d: List[u8]): i32 { return i32.Truncate(d.AsSpan().Count()); }
+func NodeOf(n: i32, in storage: Allocator): Node { let d = One(); let m = Mk(n); return Node { Data: take d, Next: take m }; }
+func ByPattern(take head: Node): i32
+{
+    if head.Next is .Some(take b)
+    {
+        let inner = b.IntoInner();
+        return Count(head.Data) + Count(inner.Data);
+    }
+    return Count(head.Data);
+}
+func ByLet(take head: Node): i32
+{
+    let next = head.Next;
+    let rest = match next { .Some(take b) => Count(b.IntoInner().Data), .None => 0, };
+    return Count(head.Data) + rest;
+}
+func Local(in storage: Allocator): i32
+{
+    var n = NodeOf(2);
+    let next = n.Next;
+    n.Data.AddReserved(9);
+    return Count(n.Data) + match next { .Some(b) => 1, .None => 0, };
+}
+export func Main(in storage: Allocator): i32
+{
+    let a = ByPattern(NodeOf(2));
+    let b = ByPattern(NodeOf(0));
+    let c = ByLet(NodeOf(1));
+    let d = ByLet(NodeOf(0));
+    return a + b + c + d + Local() + 31;
+}

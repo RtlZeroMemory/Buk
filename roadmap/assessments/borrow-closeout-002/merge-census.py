@@ -167,6 +167,170 @@ MERGES = {
                          'Set returns the replaced element with its element backing; six SEM329 pins (SmallList, '
                          'OwnedArray from FromList and from an initializer, collection in storage or temp) and two '
                          'storage twins that run 42 (C1 matrix).')}}},
+    'c6': {
+        'update': {
+            'false-rejection/BB2/partial-move-reclaim': {
+                'retarget': {'tests/corpus/fail/recursive-storage/is-take-field-storage-sibling.buk':
+                             'tests/corpus/run/recursive-storage/is-take-field-storage-sibling.buk'},
+                'refs': ['tests/corpus/run/partial-move/%s.buk' % name for name in (
+                    'field-take-both-spellings', 'field-take-nested', 'field-take-exits', 'field-take-failure-edge',
+                    'field-take-panic-edge', 'field-take-sibling-scope-owner', 'field-take-false-edge-whole',
+                    'field-take-tuple', 'field-take-var-owner', 'ba10-two-owner-fields-is-take', 'ba10-tuple-field-take',
+                    'callable-field-sibling')],
+                'twins': [('tests/corpus/fail/partial-move/%s.buk' % name, 'CLOSEOUT-C6-SPLIT1 boundary: ' + why)
+                          for name, why in (
+                              ('whole-take-after-split', 'the whole owner taken after a field left it (SEM422)'),
+                              ('whole-read-after-split', 'the whole owner read after a field left it (SEM422)'),
+                              ('whole-return-after-split', 'the whole owner returned after a split (SEM422)'),
+                              ('whole-change-after-split', 'the whole owner changed after a split (SEM422)'),
+                              ('moved-field-use', 'the moved field used again (SEM422)'),
+                              ('second-split', 'a second split of the same field (SEM422)'),
+                              ('join-whole-use', 'a join reads the whole owner split on one path (SEM422)'),
+                              ('loop-outer-owner', 'a split in a loop of an outer owner (SEM123 + SEM422)'),
+                              ('defer-reads-owner', 'a defer reads the split owner (SEM155)'),
+                              ('cleanup-owner', 'a split of a @cleanup owner (SEM207)'),
+                              ('change-parameter-owner', 'a split of a Change parameter (SEM207)'),
+                              ('look-parameter-owner', 'a split of a Look parameter (SEM207)'),
+                              ('use-armed-owner', 'a split of a use-armed owner (SEM124)'),
+                              ('closure-captures-split-owner', 'a closure captures the split owner (SEM117)'))],
+                'close': ['carried-BORROW-CLOSEOUT-002', 'retriage-6b12fb819-still-reproduces'],
+                'note': ('Admitted by BORROW-CLOSEOUT-002 C6 (merge of 94781bf5e, decision CLOSEOUT-C6-SPLIT1): a '
+                         'non-Copy field may leave a plain owner by itself; the remaining fields keep their own owner '
+                         'and cleanup. The former fail pin is-take-field-storage-sibling and the BA10/callable pins '
+                         'moved to run cases (42 natively and in oracle builds); 14 boundary twins stay rejected '
+                         '(C6 matrix item A).')},
+            'false-rejection/BB1/fallible-take-sound-false-rejections': {
+                'refs': ['tests/corpus/run/fallible-take-routes/%s.buk' % name for name in (
+                    'hands-back-carrier', 'aggregate-use-and-parameter-store', 'named-carrier', 'bb1-u4-generic-keep')],
+                'twins': [('tests/corpus/fail/fallible-take-routes/%s.buk' % name, why) for name, why in (
+                    ('hands-back-carrier-twins', 'carrier stored, kept, nested or stored locally (SEM174)'),
+                    ('named-carrier-twins', 'named carrier live across, one branch, var, nested try, changed, '
+                                            'overwritten, loop-only, failing initializer'),
+                    ('bb1-u1-receiver-change-keep', 'change receiver on a caller-local (SEM174)'),
+                    ('bb1-u5-change-closure-capture-keep', 'a closure capturing the owner (SEM174)'),
+                    ('bb1-u6-write-token-keep', 'a write token over a caller-local (SEM174)'))],
+                'close': ['carried-BORROW-CLOSEOUT-002', 'retriage-6b12fb819-still-reproduces'],
+                'note': ('Partly admitted by BORROW-CLOSEOUT-002 C6 (merge of 94781bf5e, decision CLOSEOUT-C6-CARRIER1): '
+                         '7 of 10 shapes (FailWrap, WrapThenCommit, UseCleanup, ChangeParam, ThenCommit, FailViaLocal, '
+                         'StoreThenReturn) and rev-gates-3 bb1-u4 run 42 natively and in oracle builds; the pin '
+                         'fail/control/fallible-take-sound-false-rejections keeps the 3 open shapes, carried NEW as rows '
+                         'residual/BB1/take-consumption-summary (ChangeLocalConsume, ThunkIntoResultCallee) and '
+                         'residual/BB1/closure-invoke-capture-disposition (ClosureInvoke).')},
+            'false-rejection/keep3-aggregate-token-retention-sem174': {
+                'refs': [], 'close': ['carried-BORROW-CLOSEOUT-002'], 'add_gaps': ['carried-phase-2'],
+                'verdict': 'NEW', 'carried': True,
+                'note': ('Carried NEW by BORROW-CLOSEOUT-002 C6 (CO-R30, CO-R32): a sound false rejection; admitting it '
+                         'needs a new disposition kind (reclaimed with a caller-local holder at the failure edge) with '
+                         'its .bki encoding, import refusal, HIR049/MIR057 mirrors and a law change. Std-rewrite impact: '
+                         'dispose of the owner first or pass parameter-reached storage (C6 matrix B3).')},
+            'integration-observation/BP-R61/mutable-alias-retention': {
+                'refs': ['tests/corpus/fail/control/fallible-take-mutable-alias-aggregate-token.buk',
+                         'tests/corpus/fail/control/fallible-take-retention-mutview.buk'],
+                'close': ['owning-repair-FALLIBLE-TAKE-RECLAIM-001',
+                          'sibling-probes-mutviewtake-mutviewstruct-spanalias-unpinned'],
+                'note': ('Closed by rejection (BORROW-CLOSEOUT-002 C6, merge of 94781bf5e): the retention gate '
+                         '(retainsLocally/retainedLocally) keeps the call from being a disposition, so no false '
+                         'Committed is published; both pins are SEM174 (C6 matrix B3). The Sprint-1 contract gaps stay '
+                         'for the BP-R32 reviewed contract repair.')},
+            'false-rejection/generic-use-policy-discharged-list-SEM164': {
+                'refs': ['tests/corpus/fail/generic-policy-list/use-take-generic-list.buk',
+                         'tests/corpus/fail/generic-policy-list/use-take-generic-bare-value.buk'],
+                'close': ['carried-BORROW-CLOSEOUT-002', 'retriage-6b12fb819-still-reproduces'],
+                'add_gaps': ['carried-phase-2'], 'verdict': 'NEW', 'carried': True,
+                'note': ('Re-verdict by BORROW-CLOSEOUT-002 C6 (merge of 94781bf5e): SEM164 is gone; the program is now '
+                         'SEM165 exactly as `use` of a bare open T. Admission is NEW (instantiation-dependent cleanup '
+                         'registration), carried as row residual/generic-use-open-obligation-cleanup-SEM165.')},
+            'diagnostic/generic-return-take-list-without-visible-take-SEM120': {
+                'refs': ['tests/corpus/fail/generic-policy-list/return-generic-list-without-take.buk',
+                         'tests/corpus/fail/generic-policy-list/return-concrete-list-without-take.buk',
+                         'tests/corpus/run/generic-policy-list/return-take-generic-list.buk',
+                         'tests/corpus/fail/generic-policy-list/unconsumed-generic-take-list.buk'],
+                'close': ['carried-BORROW-CLOSEOUT-002', 'retriage-6b12fb819-still-reproduces'],
+                'note': ('Closed by BORROW-CLOSEOUT-002 C6 (merge of 94781bf5e, decision CLOSEOUT-C6-LIST1): a generic '
+                         'List returned without a visible take is SEM120 (+ SEM170) like its concrete twin; the visible '
+                         'take runs 42.')},
+            'false-rejection/free-function-generic-cleanup-lend-SEM095': {
+                'refs': ['tests/corpus/run/generic-cleanup/free-function-cleanup-lend-field.buk'],
+                'twins': [('tests/corpus/fail/generic-cleanup/free-function-cleanup-lend-%s.buk' % name, why)
+                          for name, why in (('field-temp', 'the lent field kept past a temp (SEM351)'),
+                                            ('nest', 'Cell[Cell[T]] needs Cell[T]: Lend (SEM095, correct rejection)'),
+                                            ('nest-temp', 'nested form with a temp (SEM095)'))]
+                         + [('tests/corpus/fail/generic-cleanup/free-function-cleanup-missing-bound.buk',
+                             'the Lend bound missing (SEM095)')],
+                'close': ['carried-BORROW-CLOSEOUT-002', 'retriage-6b12fb819-still-reproduces'],
+                'note': ('Closed for the field form by BORROW-CLOSEOUT-002 C6 (merge of 94781bf5e): the field form '
+                         'runs 42; the nested probe is a correct rejection (C6 matrix D).')}},
+        'add': {
+            'residual/BB1/take-consumption-summary': {
+                'refs': ['tests/corpus/fail/control/fallible-take-sound-false-rejections.buk'],
+                'row': lambda refs: residual_row(
+                    'residual/BB1/take-consumption-summary', refs,
+                    'BB1 shapes ChangeLocalConsume and ThunkIntoResultCallee stay SEM174 (sound false rejections).',
+                    'NEW (CO-R17 Q3, C6 matrix B2): both need a callee fact the call site cannot show (Count never keeps '
+                    '`l`; Run returns fresh storage, not the thunk): a per-parameter TakeConsumption summary '
+                    '(Consumed/MayRetain), projected in .bki, refused when forged by HIR049/MIR057/import. No producer '
+                    'computes it today. Std-rewrite impact: Std helpers taking a `change` accumulator beside a fallible '
+                    'Take owner stay SEM174 until it lands.')},
+            'residual/BB1/closure-invoke-capture-disposition': {
+                'refs': ['tests/corpus/fail/control/fallible-take-sound-false-rejections.buk'],
+                'row': lambda refs: residual_row(
+                    'residual/BB1/closure-invoke-capture-disposition', refs,
+                    'BB1 shape ClosureInvoke stays SEM174 (sound false rejection).',
+                    'NEW (C6 matrix B1): an Invoked disposition names the callable type and the owner is captured into a '
+                    'local callable environment, so the true fact is a capture-environment disposition (new kind, '
+                    'encoding, HIR049/MIR057, law). Twins that stay rejected: a closure capturing the owner kept live '
+                    'across a failure edge, a closure stored or returned. Std-rewrite impact: consume a fallible Take '
+                    'owner through a direct consuming call, not a local closure.')},
+            'residual/generic-use-open-obligation-cleanup-SEM165': {
+                'refs': ['tests/corpus/fail/generic-policy-list/use-take-generic-list.buk',
+                         'tests/corpus/fail/generic-policy-list/use-take-generic-bare-value.buk',
+                         'tests/corpus/run/generic-policy-list/return-take-generic-list.buk'],
+                'row': lambda refs: residual_row(
+                    'residual/generic-use-open-obligation-cleanup-SEM165', refs,
+                    '`use x = take a;` of a generic Take List[T] (T in MustDrop scope) or a bare open T is SEM165 while '
+                    'the concrete twin runs 42 (successor of false-rejection/generic-use-policy-discharged-list-SEM164).',
+                    'NEW (C6 matrix C1): `use` registers the type\'s exact @cleanup at the binding; an open-obligation '
+                    'value has none until instantiation. Admitting it needs an instantiation-dependent cleanup '
+                    'registration (a per-instance cleanup slot checked by HIR/MIR cleanup verification and projected in '
+                    'capsules). Admitted meanwhile: visible transfers (return take a, a store, a Take call). Std-rewrite '
+                    'impact: STD-REWRITE-OWNERS-001 designs generic resource scoping on transfer, not generic `use`.')}}},
+    'rev-c6-1': {
+        'add': {
+            'soundness/partial-move-stale-split-after-reassignment': {
+                'refs': [],
+                'row': lambda refs: c6_defect_row(
+                    'soundness/partial-move-stale-split-after-reassignment', 'soundness',
+                    'rev-c6-1 r1 F1 (P1), accepted wrong code on the integration after the C6 merge f931e0828: a '
+                    'reassigned split `var` owner still sends `o.<field>` to the old hidden local (probe a01 '
+                    '`var o = NodeOf(1, 2); let next = o.Next; o = NodeOf(5, 6); ... Count(o.Data)` exits 2, expected '
+                    '42, native and oracle; a03b reads a moved owner\'s old field, expected SEM117). Base 3cf422e1c '
+                    'rejected it (SEM124). Reviewer probes F:/Buk-worktrees/rev-c6-1/.buk/rev/probes*/a01*, a02*, a03*.',
+                    'BodyBinding split state (splitTarget): a field goes to its hidden local only while the owner local '
+                    'is retired, or the split entry is cleared when the whole owner is restored by assignment. C6-3 '
+                    'fixes it (CO-R42); its pins (failing before the fix) become this row\'s caseRefs.')},
+            'soundness/hands-back-carrier-false-discharged': {
+                'refs': [],
+                'row': lambda refs: c6_defect_row(
+                    'soundness/hands-back-carrier-false-discharged', 'soundness',
+                    'rev-c6-1 r1 F3 (P1, with F4 P2): carriers widen the hands-back `use` rule to a false Discharged '
+                    'fact: `use h = Keep(change p, Wrap(take l));` where Keep stores the owner into p is accepted (42 '
+                    'native and oracle; base SEM174) and publishes parameter[2]=Discharged(Close) although Close never '
+                    'sees l (probe F:/Buk-worktrees/rev-c6-1/.buk/rev/probes7/b11-carrier-divert-into-change-param.buk). '
+                    'The pinned run/fallible-take-routes/bb1-u7, bb1-u8 publish the same false fact (already accepted '
+                    'on base). F4: MIR flow does not see a non-MustDrop carrier live at a failure edge.',
+                    'A hands-back call beside any write-capable argument, parameter-reached included, is no Discharged '
+                    'disposition until a callee summary (TakeConsumption) proves non-retention; MIR flow checks carrier '
+                    'locals at failure edges. C6-3 fixes it (CO-R42).')},
+            'diagnostic/partial-move-split-bypasses-representation-privacy': {
+                'refs': [],
+                'row': lambda refs: c6_defect_row(
+                    'diagnostic/partial-move-split-bypasses-representation-privacy', 'diagnostic-stage',
+                    'rev-c6-1 r1 F2 (P1, a language-rule violation, not a memory-safety defect): the `let` split binds '
+                    'BoundField directly and skips the representation check, so `let a = o.A;` then `Eat(take o.B)` of '
+                    'a module-private struct from another module is accepted (42), where base and the `is` spelling '
+                    'report SEM369 (reviewer probes a12b-a12e).',
+                    'splittable requires the type representation to be visible in the current module (the SEM369 '
+                    'predicate). C6-3 fixes it (CO-R42) with a two-module fail pin.')}}},
 }
 
 
@@ -221,6 +385,34 @@ def mir062_row(refs):
     return row
 
 
+def c6_defect_row(row_id, kind, history, reason):
+    """A defect a review found in a merged member (CO-R42): open, owned by the fixing writer, no landing before it merges."""
+    row = soundness_row(row_id, [], 'roadmap/assessments/borrow-closeout-002/gates/reviews/rev-c6-1-r1.md', history,
+                        'The merged split and carrier rules must not accept a program the base rejected for a reason '
+                        'that still holds.', reason, 'BORROW-CLOSEOUT-002 C6 member review rev-c6-1 r1 (CO-R42)',
+                        owner='BORROW-CLOSEOUT-002 C6-3')
+    row['censusKind'] = kind
+    row['applicability']['candidateKind'] = kind
+    row['contractArgument'] = None
+    row['openGaps'] = ['repair-owner-C6-3']
+    return row
+
+
+def residual_row(row_id, refs, history, reason):
+    """A carried NEW residual (CO-R32): a sound false rejection whose admission needs a new mechanism."""
+    row = soundness_row(row_id, refs, 'roadmap/assessments/borrow-closeout-002/members/c6-matrix.md', history,
+                        'Fail closed: the program stays rejected until the new mechanism lands.', reason,
+                        'BORROW-CLOSEOUT-002 C6 (merge of 94781bf5e), carried under CO-R32',
+                        owner='BORROW phase 2 (carried NEW from BORROW-CLOSEOUT-002 C6)')
+    row['censusKind'] = 'false-rejection'
+    row['applicability']['candidateKind'] = 'false-rejection'
+    row['partition'] = 'residual'
+    row['contractArgument'] = None
+    row['mechanism']['verdict'] = 'NEW'
+    row['openGaps'] = ['carried-phase-2']
+    return row
+
+
 def project(paths, tag):
     os.makedirs('.buk/census', exist_ok=True)
     listing = '.buk/census/merge-%s-paths.json' % tag
@@ -246,7 +438,8 @@ def main():
     report = []
 
     wanted = sorted({ref for entry in list(plan.get('update', {}).values()) + list(plan.get('add', {}).values())
-                     for ref in entry['refs'] if ref not in cases})
+                     for ref in list(entry['refs']) + [twin for twin, _ in entry.get('twins', [])]
+                     + list(entry.get('retarget', {}).values()) if ref not in cases})
     if wanted:
         projected = project(wanted, args.merge)
         for path in wanted:
@@ -267,19 +460,55 @@ def main():
 
     for row_id, entry in plan.get('update', {}).items():
         row = rows[row_id]
+        # retarget: a member moved a pinned case (git rename); the row follows it, the old case leaves the census
+        # and its observations become history.
+        for old, new in entry.get('retarget', {}).items():
+            if old in row['caseRefs']:
+                row['caseRefs'] = [new if ref == old else ref for ref in row['caseRefs']]
+                moved = [obs for obs in row.get('observations') or [] if obs['caseId'] == old]
+                row['observations'] = [obs for obs in row.get('observations') or [] if obs['caseId'] != old]
+                row.setdefault('historicalObservations', []).extend(moved)
+                report.append('retarget ' + row_id + ' ' + old + ' -> ' + new)
+            if old in cases and not any(old in r['caseRefs'] or any(t['caseId'] == old for t in r['unsafeTwinRefs'])
+                                        for r in census['rows']):
+                census['cases'] = [case for case in census['cases'] if case['id'] != old]
+                del cases[old]
+                report.append('case removed ' + old)
         for ref in entry['refs']:
             if ref not in row['caseRefs']:
                 row['caseRefs'].append(ref)
                 report.append('ref ' + row_id + ' ' + ref)
+        for twin, distinction in entry.get('twins', []):
+            if twin not in row['caseRefs'] and not any(t['caseId'] == twin for t in row['unsafeTwinRefs']):
+                row['unsafeTwinRefs'].append({'caseId': twin, 'mechanism': row['owner'], 'distinction': distinction,
+                                              'reviewed': False})
+                report.append('twin ' + row_id + ' ' + twin)
+        for gap in entry.get('add_gaps', []):
+            if gap not in row['openGaps']:
+                row['openGaps'].append(gap)
+                report.append('gap ' + row_id + ' ' + gap)
+        if entry.get('verdict') and row['mechanism']['verdict'] != entry['verdict']:
+            row['mechanism']['verdict'] = entry['verdict']
+            report.append('verdict ' + row_id + ' ' + entry['verdict'])
         closed = [gap for gap in entry['close'] if gap in row['openGaps']]
         if closed:
             row['openGaps'] = [gap for gap in row['openGaps'] if gap not in closed]
-            if EXEC_GAP not in row['openGaps']:
+            if EXEC_GAP not in row['openGaps'] and not entry.get('carried'):
                 row['openGaps'].append(EXEC_GAP)
             report.append('closed ' + row_id + ' ' + ', '.join(closed))
         if entry['note'] not in row['mechanism']['reason']:
             row['mechanism']['reason'] = row['mechanism']['reason'] + ' ' + entry['note']
             report.append('reason ' + row_id)
+
+    # An observation of a case whose bytes a member changed is stale (ledger "observation input"): it becomes history.
+    for row in census['rows']:
+        stale = [obs for obs in row.get('observations') or []
+                 if obs['caseId'] in cases and obs.get('inputSha256')
+                 and obs['inputSha256'] != cases[obs['caseId']]['inputSha256']]
+        if stale:
+            row['observations'] = [obs for obs in row['observations'] if obs not in stale]
+            row.setdefault('historicalObservations', []).extend(stale)
+            report.append('stale observations -> history ' + row['id'])
 
     for row_id, entry in plan.get('add', {}).items():
         if row_id in rows:

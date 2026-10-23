@@ -21,8 +21,8 @@
       "gate3": 3
     },
     "D": {
-      "total": 9,
-      "gate1": 1,
+      "total": 11,
+      "gate1": 3,
       "gate2": 1,
       "gate3": 7
     },
@@ -136,15 +136,7 @@
         }
       ],
       "observed": {
-        "roadmap/assessments/borrow-backlog-2026-09-probes/fx04-change-closure-span-after.buk": "rejected SEM202",
-        "tests/corpus/fail/memory-safety/g1a-change-closure-change-capture-view-live-after-call.buk": "rejected SEM202",
-        "tests/corpus/fail/memory-safety/g1a-closure-literal-change-capture-stored-closure-live.buk": "rejected SEM202",
-        "tests/corpus/fail/memory-safety/g1a-closure-literal-live-view.buk": "rejected SEM202",
-        "tests/corpus/fail/memory-safety/g1a-inline-change-closure-beside-look-closure.buk": "rejected SEM202",
-        "tests/corpus/fail/memory-safety/g1a-scope-body-change-capture-view-live-after-scope.buk": "rejected SEM202",
-        "tests/corpus/fail/memory-safety/g1a-take-closure-change-capture-view-live-after-call.buk": "rejected SEM202",
-        "tests/corpus/fail/memory-safety/g1a-take-closure-take-captured-carrier-change-capture.buk": "rejected SEM125",
-        "tests/corpus/run/memory-safety/g1a-take-closure-change-capture-view-dead-before-call.buk": "accepted exit 46"
+        "tests/corpus/fail/memory-safety/g1a-scope-body-change-capture-view-live-after-scope.buk": "rejected SEM202"
       }
     },
     {
@@ -518,14 +510,7 @@
           "action": "execute the existing references on the integrated tree (re-triage executor)"
         }
       ],
-      "observed": {
-        "tests/corpus/fail/relations/ras2-generic-forward-shared-on-writable.buk": "rejected SEM019",
-        "tests/corpus/fail/relations/ras2-generic-closure-shared-on-writable.buk": "rejected SEM359",
-        "tests/corpus/fail/relations/g2a-bl-ra02b-generic-shared-on-writable.buk": "rejected SEM019",
-        "tests/corpus/fail/relations/generic-callable-exclusive-as-shared.buk": "rejected SEM019",
-        "tests/corpus/run/relations/generic-callable-exclusive-to-exclusive.buk": "accepted exit 42",
-        "tests/corpus/run/relations/generic-callable-shared-to-shared.buk": "accepted exit 42"
-      }
+      "observed": {}
     },
     {
       "id": "backlog/IE-24",
@@ -640,10 +625,7 @@
           "action": "execute the existing references on the integrated tree (re-triage executor)"
         }
       ],
-      "observed": {
-        "tests/borrow-matrix/audit/b6/gi02-generic-match-move-out-of-look.buk": "internal-error MIR032",
-        "roadmap/assessments/borrow-final-integration-001/probes/gi02-concrete-match-move-out-of-look.buk": "internal-error MIR032"
-      }
+      "observed": {}
     },
     {
       "id": "internal-error/opaque-mutview-take-store-MIR056",
@@ -666,19 +648,7 @@
           "action": "execute the existing references on the integrated tree (re-triage executor)"
         }
       ],
-      "observed": {
-        "roadmap/assessments/borrow-final-integration-001/probes/mir056-opaque-mutview-take-store-valid.buk": "internal-error MIR056",
-        "roadmap/assessments/borrow-final-integration-001/probes/mir056-tw-r1-opaque-mutview-interface-valid.buk": "internal-error MIR056",
-        "roadmap/assessments/borrow-final-integration-001/probes/mir056-tw-r1-opaque-mutview-interface-scratch.buk": "internal-error MIR056",
-        "roadmap/assessments/borrow-final-integration-001/probes/mir056-revfix1-f2-opaque-direct-sv.buk": "internal-error MIR056",
-        "roadmap/assessments/borrow-final-integration-001/probes/mir056-revfix1-f2-opaque-direct.buk": "internal-error MIR056",
-        "roadmap/assessments/borrow-final-integration-001/probes/mir056-revfix1-f5-generic-opaque-direct-sv.buk": "internal-error MIR056",
-        "roadmap/assessments/borrow-final-integration-001/probes/mir056-revfix1-f5-generic-opaque-direct.buk": "internal-error MIR056",
-        "roadmap/assessments/borrow-final-integration-001/probes/mir056-revfix1-f6-inline-opaque-sv.buk": "internal-error MIR056",
-        "roadmap/assessments/borrow-final-integration-001/probes/mir056-revfix1-f6-inline-opaque.buk": "internal-error MIR056",
-        "roadmap/assessments/borrow-final-integration-001/probes/mir056-revfix1-f7-inline-generic-opaque-sv.buk": "internal-error MIR056",
-        "roadmap/assessments/borrow-final-integration-001/probes/mir056-revfix1-f7-inline-generic-opaque.buk": "internal-error MIR056"
-      }
+      "observed": {}
     },
     {
       "id": "internal-error/smalllist-intoiter-direct-return-MIR062",
@@ -747,9 +717,7 @@
           "action": "test-method references: execute in the pre-check full suite and record the TRX observation"
         }
       ],
-      "observed": {
-        "roadmap/assessments/borrow-baseline-integration-001/probes/bp-r44-m1-splitatmut-mir061.buk": "rejected SEM202"
-      }
+      "observed": {}
     },
     {
       "id": "internal/SPAN-INDEX-VIEW-COPY-001",
@@ -772,9 +740,7 @@
           "action": "execute the existing references on the integrated tree (re-triage executor)"
         }
       ],
-      "observed": {
-        "roadmap/assessments/borrow-baseline-001/internal-probes/span-index-shared-field.buk": "accepted exit 42"
-      }
+      "observed": {}
     },
     {
       "id": "internal/closure-await-nonsuspends-HIR079",
@@ -912,14 +878,7 @@
           "action": "execute the existing references on the integrated tree (re-triage executor)"
         }
       ],
-      "observed": {
-        "tests/corpus/run/memory-safety/carried-loan-look-list-element-stored-valid.buk": "accepted exit 42",
-        "tests/corpus/run/memory-safety/carried-loan-look-list-element-stored-valid-src-dropped.buk": "accepted exit 42",
-        "tests/corpus/run/memory-safety/carried-loan-look-view-of-views-element-stored-valid.buk": "accepted exit 42",
-        "tests/corpus/run/memory-safety/carried-loan-look-list-element-stored-outer-list-valid.buk": "accepted exit 42",
-        "tests/corpus/run/memory-safety/carried-loan-look-list-element-stored-generic-valid.buk": "accepted exit 42",
-        "tests/borrow-matrix/fr04/sf-copy-elements-valid": "accepted exit 42"
-      }
+      "observed": {}
     },
     {
       "id": "false-rejection/BB1/fallible-take-use-handed-back-owner",
@@ -944,8 +903,7 @@
       ],
       "observed": {
         "tests/corpus/run/control/fallible-take-use-handed-back-owner.buk": "accepted exit 42",
-        "tests/corpus/run/control/fallible-take-use-handed-back-owner-mutex.buk": "accepted exit 42",
-        "tests/corpus/run/control/fallible-take-use-constructor-result-owner.buk": "accepted exit 42"
+        "tests/corpus/run/control/fallible-take-use-handed-back-owner-mutex.buk": "accepted exit 42"
       }
     },
     {
@@ -969,10 +927,7 @@
           "action": "execute the existing references on the integrated tree (re-triage executor)"
         }
       ],
-      "observed": {
-        "tests/corpus/run/memory-safety/bp-r254-generic-member-stores-scalar.buk": "accepted exit 42",
-        "tests/corpus/run/memory-safety/bp-r254-generic-member-stores-span-valid.buk": "accepted exit 42"
-      }
+      "observed": {}
     },
     {
       "id": "false-rejection/never-returning-mixed-change-look-ceiling-SEM351",
@@ -995,19 +950,7 @@
           "action": "execute the existing references on the integrated tree (re-triage executor)"
         }
       ],
-      "observed": {
-        "tests/corpus/run/relations/never-returns-mixed-retention-valid.buk": "accepted exit 42",
-        "tests/corpus/run/relations/never-returns-mixed-retention-failure-valid.buk": "accepted exit 42",
-        "tests/corpus/run/relations/never-returns-mixed-retention-method-valid.buk": "accepted exit 42",
-        "tests/corpus/run/relations/never-returns-mixed-generic-valid.buk": "accepted exit 42",
-        "tests/corpus/run/relations/never-returns-mixed-generic-open-result-valid.buk": "accepted exit 42",
-        "tests/corpus/run/relations/never-returns-mixed-generic-method-valid.buk": "accepted exit 42",
-        "tests/corpus/run/relations/never-returns-mixed-generic-failure-valid.buk": "accepted exit 42",
-        "tests/corpus/run/relations/never-returns-mixed-generic-view-struct-result-valid.buk": "accepted exit 42",
-        "tests/corpus/run/relations/never-returns-mixed-view-struct-result-valid.buk": "accepted exit 42",
-        "tests/borrow-matrix/bp-r264/sf-never-returns-mixed-valid": "accepted exit 42",
-        "tests/borrow-matrix/bp-r264/sf-never-returns-mixed-generic-valid": "accepted exit 42"
-      }
+      "observed": {}
     },
     {
       "id": "false-rejection/shared-retain-read-as-receiver-backed",
@@ -1030,10 +973,7 @@
           "action": "execute the existing references on the integrated tree (re-triage executor)"
         }
       ],
-      "observed": {
-        "roadmap/assessments/borrow-closeout-001/probes/shared-retain-receiver-backing-sem351.buk": "accepted exit 42",
-        "tests/corpus/run/borrow-closeout/shared-retain-claim-past-receiver.buk": "accepted exit 42"
-      }
+      "observed": {}
     },
     {
       "id": "integration-observation/BP-R22/owned-method-result-return-SEM351",
@@ -1056,11 +996,7 @@
           "action": "execute the existing references on the integrated tree (re-triage executor)"
         }
       ],
-      "observed": {
-        "roadmap/assessments/borrow-baseline-integration-001/probes/bp-r22-owned-method-result-return.buk": "accepted exit 42",
-        "tests/corpus/run/memory-safety/v11-call-result-backing-local-valid.buk": "accepted exit 42",
-        "tests/borrow-matrix/g10b/sf-v11-call-result-backing-valid": "accepted exit 42"
-      }
+      "observed": {}
     },
     {
       "id": "integration-observation/BP-R22/plus-chain-view-recursion-SEM351",
@@ -1083,12 +1019,7 @@
           "action": "execute the existing references on the integrated tree (re-triage executor)"
         }
       ],
-      "observed": {
-        "roadmap/assessments/borrow-baseline-integration-001/probes/bp-r22-plus-chain-view-recursion.buk": "accepted exit 42",
-        "roadmap/assessments/borrow-baseline-integration-001/probes/bp-r22-plus-chain-view-recursion-split.buk": "accepted exit 42",
-        "tests/corpus/run/borrow-precision/r3-plus-chain-view-recursion.buk": "accepted exit 42",
-        "tests/corpus/run/borrow-precision/r3-plus-chain-three-terms.buk": "accepted exit 42"
-      }
+      "observed": {}
     },
     {
       "id": "integration-observation/BP-R53/x-field-loop-view-SEM351",
@@ -1111,9 +1042,7 @@
           "action": "execute the existing references on the integrated tree (re-triage executor)"
         }
       ],
-      "observed": {
-        "roadmap/assessments/borrow-baseline-integration-001/probes/bp-r53-x-field-read-first.buk": "accepted exit 89"
-      }
+      "observed": {}
     },
     {
       "id": "live-matrix-mark/tests/borrow-matrix/g10b2/g10b2-overwritten-in-block-valid.buk",
@@ -1136,11 +1065,7 @@
           "action": "execute the existing references on the integrated tree (re-triage executor)"
         }
       ],
-      "observed": {
-        "tests/borrow-matrix/g10b2/g10b2-overwritten-in-block-valid.buk": "rejected SEM351",
-        "tests/corpus/run/borrow-fix-g10b2/g10b2-overwritten-in-block-nopanic-valid.buk": "accepted exit 42",
-        "tests/corpus/run/borrow-fix-g10b2/g10b2-overwritten-read-before-valid.buk": "accepted exit 42"
-      }
+      "observed": {}
     },
     {
       "id": "live-matrix-mark/tests/borrow-matrix/g2b2/rr15b-generic-iterator-pull.buk",
@@ -1163,10 +1088,7 @@
           "action": "execute the existing references on the integrated tree (re-triage executor)"
         }
       ],
-      "observed": {
-        "tests/borrow-matrix/g2b2/rr15b-generic-iterator-pull.buk": "accepted exit 42",
-        "tests/corpus/run/borrow-fix-g2b2/rr15b-generic-iterator-pull.buk": "accepted exit 42"
-      }
+      "observed": {}
     },
     {
       "id": "live-matrix-mark/tests/borrow-matrix/g2b2/rr15d-generic-iterator-first-item.buk",
@@ -1189,10 +1111,7 @@
           "action": "execute the existing references on the integrated tree (re-triage executor)"
         }
       ],
-      "observed": {
-        "tests/borrow-matrix/g2b2/rr15d-generic-iterator-first-item.buk": "accepted exit 42",
-        "tests/corpus/run/borrow-fix-g2b2/rr15d-generic-iterator-first-item.buk": "accepted exit 42"
-      }
+      "observed": {}
     },
     {
       "id": "live-matrix-mark/tests/borrow-matrix/g2b3/fr03-c04-p51-stringmap-failure-payload.buk",
@@ -1215,23 +1134,7 @@
           "action": "execute the existing references on the integrated tree (re-triage executor)"
         }
       ],
-      "observed": {
-        "tests/borrow-matrix/g2b3/fr03-c04-p51-stringmap-failure-payload.buk": "accepted exit 42",
-        "tests/corpus/run/relations/fr1-failure-transfer-caught-valid.buk": "accepted exit 42",
-        "tests/corpus/run/relations/fr1-stated-failure-borrow-valid.buk": "accepted exit 42",
-        "tests/borrow-matrix/g2b3/sf-fr1-failure-transfer-valid": "accepted exit 42",
-        "tests/corpus/run/memory-safety/g4b2d-guard-consumer-failure-token-lent.buk": "accepted exit 9",
-        "tests/borrow-matrix/g4b2d-guards/consumer-failure-token-lent.buk": "accepted exit 9",
-        "tests/corpus/run/memory-safety/carried-loan-std-stringmap-add-failure-payload.buk": "accepted exit 42",
-        "tests/corpus/run/memory-safety/fr1-generic-failure-payload-kept-valid.buk": "accepted exit 42",
-        "tests/corpus/run/relations/fr1-stated-failure-heap-valid.buk": "accepted exit 42",
-        "tests/corpus/run/relations/fr1-try-propagated-valid.buk": "accepted exit 42",
-        "tests/corpus/run/relations/fr1-try-propagated-struct-valid.buk": "accepted exit 42",
-        "tests/corpus/run/relations/fr1-stated-failure-try-valid.buk": "accepted exit 42",
-        "tests/corpus/run/relations/fr1-stated-failure-set-valid.buk": "accepted exit 42",
-        "tests/corpus/run/relations/fr1-stated-failure-two-exits-valid.buk": "accepted exit 42",
-        "tests/corpus/run/relations/fr1-stated-result-and-failure-try-valid.buk": "accepted exit 42"
-      }
+      "observed": {}
     },
     {
       "id": "live-matrix-mark/tests/borrow-matrix/g2b3/fr03-failure-payload-take.buk",
@@ -1254,23 +1157,7 @@
           "action": "execute the existing references on the integrated tree (re-triage executor)"
         }
       ],
-      "observed": {
-        "tests/borrow-matrix/g2b3/fr03-failure-payload-take.buk": "accepted exit 42",
-        "tests/corpus/run/relations/fr1-failure-transfer-caught-valid.buk": "accepted exit 42",
-        "tests/corpus/run/relations/fr1-stated-failure-borrow-valid.buk": "accepted exit 42",
-        "tests/borrow-matrix/g2b3/sf-fr1-failure-transfer-valid": "accepted exit 42",
-        "tests/corpus/run/memory-safety/g4b2d-guard-consumer-failure-token-lent.buk": "accepted exit 9",
-        "tests/borrow-matrix/g4b2d-guards/consumer-failure-token-lent.buk": "accepted exit 9",
-        "tests/corpus/run/memory-safety/carried-loan-std-stringmap-add-failure-payload.buk": "accepted exit 42",
-        "tests/corpus/run/memory-safety/fr1-generic-failure-payload-kept-valid.buk": "accepted exit 42",
-        "tests/corpus/run/relations/fr1-stated-failure-heap-valid.buk": "accepted exit 42",
-        "tests/corpus/run/relations/fr1-try-propagated-valid.buk": "accepted exit 42",
-        "tests/corpus/run/relations/fr1-try-propagated-struct-valid.buk": "accepted exit 42",
-        "tests/corpus/run/relations/fr1-stated-failure-try-valid.buk": "accepted exit 42",
-        "tests/corpus/run/relations/fr1-stated-failure-set-valid.buk": "accepted exit 42",
-        "tests/corpus/run/relations/fr1-stated-failure-two-exits-valid.buk": "accepted exit 42",
-        "tests/corpus/run/relations/fr1-stated-result-and-failure-try-valid.buk": "accepted exit 42"
-      }
+      "observed": {}
     },
     {
       "id": "live-matrix-mark/tests/borrow-matrix/g4b2b4/field-store-product-valid.buk",
@@ -1293,9 +1180,7 @@
           "action": "execute the existing references on the integrated tree (re-triage executor)"
         }
       ],
-      "observed": {
-        "tests/borrow-matrix/g4b2b4/field-store-product-valid.buk": "accepted exit 42"
-      }
+      "observed": {}
     },
     {
       "id": "live-matrix-mark/tests/borrow-matrix/g4b2b4/field-store-token-valid.buk",
@@ -1318,9 +1203,7 @@
           "action": "execute the existing references on the integrated tree (re-triage executor)"
         }
       ],
-      "observed": {
-        "tests/borrow-matrix/g4b2b4/field-store-token-valid.buk": "accepted exit 42"
-      }
+      "observed": {}
     },
     {
       "id": "precision/roadmap/assessments/borrow-re-review-2026-09-probes/rr19a-view-field-store-local-var.buk",
@@ -1343,10 +1226,7 @@
           "action": "execute the existing references on the integrated tree (re-triage executor)"
         }
       ],
-      "observed": {
-        "roadmap/assessments/borrow-re-review-2026-09-probes/rr19a-view-field-store-local-var.buk": "accepted exit 42",
-        "tests/corpus/run/borrow-precision/field-store-view-local-var.buk": "accepted exit 42"
-      }
+      "observed": {}
     },
     {
       "id": "precision/tests/corpus/fail/borrow-precision/g4b2b4-field-store-product-valid.buk",
@@ -1369,9 +1249,7 @@
           "action": "execute the existing references on the integrated tree (re-triage executor)"
         }
       ],
-      "observed": {
-        "tests/corpus/run/borrow-precision/g4b2b4-field-store-product-valid.buk": "accepted exit 42"
-      }
+      "observed": {}
     },
     {
       "id": "precision/tests/corpus/fail/borrow-precision/g4b2b4-field-store-token-valid.buk",
@@ -1394,9 +1272,7 @@
           "action": "execute the existing references on the integrated tree (re-triage executor)"
         }
       ],
-      "observed": {
-        "tests/corpus/run/borrow-precision/g4b2b4-field-store-token-valid.buk": "accepted exit 42"
-      }
+      "observed": {}
     },
     {
       "id": "precision/v11-call-result-backing-loan",
@@ -1419,10 +1295,7 @@
           "action": "execute the existing references on the integrated tree (re-triage executor)"
         }
       ],
-      "observed": {
-        "tests/corpus/run/memory-safety/v11-call-result-backing-valid.buk": "accepted exit 42",
-        "tests/corpus/run/memory-safety/v11-call-result-backing-local-valid.buk": "accepted exit 42"
-      }
+      "observed": {}
     },
     {
       "id": "qualification-residual/tests/borrow-matrix/g10b2/g10b2-overwritten-in-block-valid.buk",
@@ -1445,11 +1318,7 @@
           "action": "execute the existing references on the integrated tree (re-triage executor)"
         }
       ],
-      "observed": {
-        "tests/borrow-matrix/g10b2/g10b2-overwritten-in-block-valid.buk": "rejected SEM351",
-        "tests/corpus/run/borrow-fix-g10b2/g10b2-overwritten-in-block-nopanic-valid.buk": "accepted exit 42",
-        "tests/corpus/run/borrow-fix-g10b2/g10b2-overwritten-read-before-valid.buk": "accepted exit 42"
-      }
+      "observed": {}
     },
     {
       "id": "qualification-residual/tests/borrow-matrix/g2b2/rr15b-generic-iterator-pull.buk",
@@ -1472,10 +1341,7 @@
           "action": "execute the existing references on the integrated tree (re-triage executor)"
         }
       ],
-      "observed": {
-        "tests/borrow-matrix/g2b2/rr15b-generic-iterator-pull.buk": "accepted exit 42",
-        "tests/corpus/run/borrow-fix-g2b2/rr15b-generic-iterator-pull.buk": "accepted exit 42"
-      }
+      "observed": {}
     },
     {
       "id": "qualification-residual/tests/borrow-matrix/g2b2/rr15d-generic-iterator-first-item.buk",
@@ -1498,10 +1364,7 @@
           "action": "execute the existing references on the integrated tree (re-triage executor)"
         }
       ],
-      "observed": {
-        "tests/borrow-matrix/g2b2/rr15d-generic-iterator-first-item.buk": "accepted exit 42",
-        "tests/corpus/run/borrow-fix-g2b2/rr15d-generic-iterator-first-item.buk": "accepted exit 42"
-      }
+      "observed": {}
     },
     {
       "id": "qualification-residual/tests/borrow-matrix/g2b3/fr03-c04-p51-stringmap-failure-payload.buk",
@@ -1524,23 +1387,7 @@
           "action": "execute the existing references on the integrated tree (re-triage executor)"
         }
       ],
-      "observed": {
-        "tests/borrow-matrix/g2b3/fr03-c04-p51-stringmap-failure-payload.buk": "accepted exit 42",
-        "tests/corpus/run/relations/fr1-failure-transfer-caught-valid.buk": "accepted exit 42",
-        "tests/corpus/run/relations/fr1-stated-failure-borrow-valid.buk": "accepted exit 42",
-        "tests/borrow-matrix/g2b3/sf-fr1-failure-transfer-valid": "accepted exit 42",
-        "tests/corpus/run/memory-safety/g4b2d-guard-consumer-failure-token-lent.buk": "accepted exit 9",
-        "tests/borrow-matrix/g4b2d-guards/consumer-failure-token-lent.buk": "accepted exit 9",
-        "tests/corpus/run/memory-safety/carried-loan-std-stringmap-add-failure-payload.buk": "accepted exit 42",
-        "tests/corpus/run/memory-safety/fr1-generic-failure-payload-kept-valid.buk": "accepted exit 42",
-        "tests/corpus/run/relations/fr1-stated-failure-heap-valid.buk": "accepted exit 42",
-        "tests/corpus/run/relations/fr1-try-propagated-valid.buk": "accepted exit 42",
-        "tests/corpus/run/relations/fr1-try-propagated-struct-valid.buk": "accepted exit 42",
-        "tests/corpus/run/relations/fr1-stated-failure-try-valid.buk": "accepted exit 42",
-        "tests/corpus/run/relations/fr1-stated-failure-set-valid.buk": "accepted exit 42",
-        "tests/corpus/run/relations/fr1-stated-failure-two-exits-valid.buk": "accepted exit 42",
-        "tests/corpus/run/relations/fr1-stated-result-and-failure-try-valid.buk": "accepted exit 42"
-      }
+      "observed": {}
     },
     {
       "id": "qualification-residual/tests/borrow-matrix/g2b3/fr03-failure-payload-take.buk",
@@ -1563,23 +1410,7 @@
           "action": "execute the existing references on the integrated tree (re-triage executor)"
         }
       ],
-      "observed": {
-        "tests/borrow-matrix/g2b3/fr03-failure-payload-take.buk": "accepted exit 42",
-        "tests/corpus/run/relations/fr1-failure-transfer-caught-valid.buk": "accepted exit 42",
-        "tests/corpus/run/relations/fr1-stated-failure-borrow-valid.buk": "accepted exit 42",
-        "tests/borrow-matrix/g2b3/sf-fr1-failure-transfer-valid": "accepted exit 42",
-        "tests/corpus/run/memory-safety/g4b2d-guard-consumer-failure-token-lent.buk": "accepted exit 9",
-        "tests/borrow-matrix/g4b2d-guards/consumer-failure-token-lent.buk": "accepted exit 9",
-        "tests/corpus/run/memory-safety/carried-loan-std-stringmap-add-failure-payload.buk": "accepted exit 42",
-        "tests/corpus/run/memory-safety/fr1-generic-failure-payload-kept-valid.buk": "accepted exit 42",
-        "tests/corpus/run/relations/fr1-stated-failure-heap-valid.buk": "accepted exit 42",
-        "tests/corpus/run/relations/fr1-try-propagated-valid.buk": "accepted exit 42",
-        "tests/corpus/run/relations/fr1-try-propagated-struct-valid.buk": "accepted exit 42",
-        "tests/corpus/run/relations/fr1-stated-failure-try-valid.buk": "accepted exit 42",
-        "tests/corpus/run/relations/fr1-stated-failure-set-valid.buk": "accepted exit 42",
-        "tests/corpus/run/relations/fr1-stated-failure-two-exits-valid.buk": "accepted exit 42",
-        "tests/corpus/run/relations/fr1-stated-result-and-failure-try-valid.buk": "accepted exit 42"
-      }
+      "observed": {}
     },
     {
       "id": "repairs-residual/r4-wrap-outer-list-valid-SEM351",
@@ -1602,12 +1433,7 @@
           "action": "execute the existing references on the integrated tree (re-triage executor)"
         }
       ],
-      "observed": {
-        "tests/corpus/run/borrow-precision/r4-wrap-outer-list-valid.buk": "accepted exit 42",
-        "tests/corpus/run/borrow-precision/r4-wrap-outer-two-moved-fields-valid.buk": "accepted exit 42",
-        "tests/corpus/run/borrow-precision/r4-wrap-local-then-return-valid.buk": "accepted exit 42",
-        "tests/corpus/run/borrow-precision/r4-wrap-take-param-local-then-return-valid.buk": "accepted exit 42"
-      }
+      "observed": {}
     },
     {
       "id": "residual/CRS1/claim-change-to-change-store",
@@ -1631,7 +1457,6 @@
         }
       ],
       "observed": {
-        "tests/corpus/run/memory-safety/claim-change-to-change-store-valid.buk": "accepted exit 42",
         "tests/corpus/run/memory-safety/crs1-collect-async-carrier-valid.buk": "accepted exit 42"
       }
     },
@@ -1657,7 +1482,6 @@
         }
       ],
       "observed": {
-        "tests/corpus/run/relations/confref-collect-forwarded-item-field.buk": "accepted exit 42",
         "tests/corpus/run/memory-safety/crs1-collect-async-carrier-valid.buk": "accepted exit 42"
       }
     },
@@ -1683,7 +1507,6 @@
         }
       ],
       "observed": {
-        "tests/corpus/run/memory-safety/g10b-collect-shared-claim-valid.buk": "accepted exit 42",
         "tests/corpus/run/memory-safety/collect-claim-retaining-resources-discharge.buk": "accepted exit 42",
         "tests/corpus/run/memory-safety/crs1-collect-async-carrier-valid.buk": "accepted exit 42"
       }
@@ -1710,7 +1533,6 @@
         }
       ],
       "observed": {
-        "tests/corpus/run/memory-safety/g10b-loop-shared-claim-valid.buk": "accepted exit 42",
         "tests/corpus/run/memory-safety/crs1-collect-async-carrier-valid.buk": "accepted exit 42"
       }
     },
@@ -1761,9 +1583,7 @@
           "action": "executed but not judgeable: give the reference a verdict header (or the located diagnostic it now reports, with a reviewed reason) and re-execute"
         }
       ],
-      "observed": {
-        "roadmap/assessments/borrow-backlog-2026-09-probes/er02-box2-leak.buk": "accepted exit 42"
-      }
+      "observed": {}
     },
     {
       "id": "backlog/WC-12",
@@ -1786,10 +1606,7 @@
           "action": "executed but not judgeable: give the reference a verdict header (or the located diagnostic it now reports, with a reviewed reason) and re-execute"
         }
       ],
-      "observed": {
-        "roadmap/assessments/borrow-backlog-2026-09-probes/fx08-field-into-aggregate-literal.buk": "accepted exit 42",
-        "tests/corpus/run/borrow-fix-g4a/fx08-field-into-aggregate-literal-valid.buk": "accepted exit 42"
-      }
+      "observed": {}
     },
     {
       "id": "backlog/WC-17",
@@ -1842,7 +1659,6 @@
       "observed": {
         "tests/corpus/run/borrow-fix-g1c/generic-consume-outcome.buk": "accepted exit 42",
         "tests/corpus/run/borrow-fix-g1c/generic-use-list-exit-paths.buk": "accepted exit 42",
-        "tests/corpus/run/borrow-fix-g1c/generic-use-list-fail-exit.buk": "accepted exit 42",
         "tests/corpus/run/borrow-fix-g5b/wc18-generic-use-list-materialized-only.buk": "accepted exit 42",
         "tests/corpus/run/memory-safety/g3b1-g1c-mir046-add-of-call-taking-fallible-result.buk": "accepted exit 42"
       }
@@ -1868,9 +1684,7 @@
           "action": "the pinned probe lived under an ignored .buk path and is gone: commit a headed case for it"
         }
       ],
-      "observed": {
-        "roadmap/assessments/borrow-baseline-001/fallible-probes/join-a-p-assign.buk": "rejected SEM174"
-      }
+      "observed": {}
     },
     {
       "id": "fallible-join/a/p-let",
@@ -1898,9 +1712,7 @@
           "action": "execute the existing references on the integrated tree (re-triage executor)"
         }
       ],
-      "observed": {
-        "roadmap/assessments/borrow-baseline-001/fallible-probes/join-a-p-let.buk": "rejected SEM149,SEM174"
-      }
+      "observed": {}
     },
     {
       "id": "fallible-join/a/p-letty",
@@ -1923,9 +1735,7 @@
           "action": "the pinned probe lived under an ignored .buk path and is gone: commit a headed case for it"
         }
       ],
-      "observed": {
-        "roadmap/assessments/borrow-baseline-001/fallible-probes/join-a-p-letty.buk": "rejected SEM174"
-      }
+      "observed": {}
     },
     {
       "id": "fallible-join/a/p-match",
@@ -1948,9 +1758,7 @@
           "action": "the pinned probe lived under an ignored .buk path and is gone: commit a headed case for it"
         }
       ],
-      "observed": {
-        "roadmap/assessments/borrow-baseline-001/fallible-probes/join-a-p-match.buk": "rejected SEM174"
-      }
+      "observed": {}
     },
     {
       "id": "fallible-join/a/p-nested",
@@ -1973,9 +1781,7 @@
           "action": "the pinned probe lived under an ignored .buk path and is gone: commit a headed case for it"
         }
       ],
-      "observed": {
-        "roadmap/assessments/borrow-baseline-001/fallible-probes/join-a-p-nested.buk": "rejected SEM174"
-      }
+      "observed": {}
     },
     {
       "id": "fallible-join/a/p-struct",
@@ -1998,9 +1804,7 @@
           "action": "the pinned probe lived under an ignored .buk path and is gone: commit a headed case for it"
         }
       ],
-      "observed": {
-        "roadmap/assessments/borrow-baseline-001/fallible-probes/join-a-p-struct.buk": "rejected SEM174"
-      }
+      "observed": {}
     },
     {
       "id": "fallible-join/a/p-tuple",
@@ -2023,9 +1827,7 @@
           "action": "the pinned probe lived under an ignored .buk path and is gone: commit a headed case for it"
         }
       ],
-      "observed": {
-        "roadmap/assessments/borrow-baseline-001/fallible-probes/join-a-p-tuple.buk": "rejected SEM174"
-      }
+      "observed": {}
     },
     {
       "id": "fallible-join/a/p-var",
@@ -2048,9 +1850,7 @@
           "action": "the pinned probe lived under an ignored .buk path and is gone: commit a headed case for it"
         }
       ],
-      "observed": {
-        "roadmap/assessments/borrow-baseline-001/fallible-probes/join-a-p-var.buk": "rejected SEM174"
-      }
+      "observed": {}
     },
     {
       "id": "soundness/closure-take-capture-scratch-backing",
@@ -2078,10 +1878,7 @@
           "action": "execute the existing references on the integrated tree (re-triage executor)"
         }
       ],
-      "observed": {
-        "tests/corpus/run/borrow-core/closure-take-capture-storage-valid.buk": "accepted exit 43",
-        "tests/corpus/run/borrow-core/closure-take-capture-scratch-local-valid.buk": "accepted exit 42"
-      }
+      "observed": {}
     },
     {
       "id": "soundness/look-indexed-element-copy-dangling-stack",
@@ -2109,15 +1906,7 @@
           "action": "execute the existing references on the integrated tree (re-triage executor)"
         }
       ],
-      "observed": {
-        "tests/corpus/run/borrow-precision/look-indexed-element-stack-witness.buk": "accepted exit 42",
-        "tests/corpus/run/borrow-precision/look-indexed-element-receiver-stack-witness.buk": "accepted exit 42",
-        "tests/corpus/run/borrow-precision/look-indexed-element-generic-stack-witness.buk": "accepted exit 42",
-        "tests/corpus/run/borrow-precision/look-indexed-element-copy-local-use.buk": "accepted exit 42",
-        "tests/corpus/run/borrow-precision/look-indexed-element-field-array-stack-witness.buk": "accepted exit 42",
-        "tests/corpus/run/borrow-precision/look-indexed-element-generic-array-stack-witness.buk": "accepted exit 42",
-        "tests/corpus/run/borrow-precision/look-indexed-element-generic-array-method-stack-witness.buk": "accepted exit 42"
-      }
+      "observed": {}
     },
     {
       "id": "soundness/look-indexed-element-store-sink",
@@ -2145,11 +1934,7 @@
           "action": "execute the existing references on the integrated tree (re-triage executor)"
         }
       ],
-      "observed": {
-        "tests/corpus/run/borrow-precision/look-indexed-element-stack-witness.buk": "accepted exit 42",
-        "tests/corpus/run/borrow-precision/look-indexed-element-change-array-aliasing.buk": "accepted exit 42",
-        "tests/corpus/run/borrow-precision/look-field-change-owner-aliasing.buk": "accepted exit 42"
-      }
+      "observed": {}
     },
     {
       "id": "soundness/template-open-field-beside-allocation",
@@ -2178,19 +1963,6 @@
         }
       ],
       "observed": {
-        "tests/corpus/run/borrow-closeout/open-element-pair-field-storage.buk": "accepted exit 42",
-        "tests/corpus/run/borrow-closeout/open-element-tuple-box-storage.buk": "accepted exit 42",
-        "tests/corpus/run/borrow-closeout/open-element-enum-both-storage.buk": "accepted exit 42",
-        "tests/corpus/run/borrow-closeout/open-element-pair-field-destructure-storage.buk": "accepted exit 42",
-        "tests/corpus/run/borrow-closeout/open-element-tuple-field-destructure-storage.buk": "accepted exit 42",
-        "tests/corpus/run/borrow-closeout/open-element-enum-field-destructure-storage.buk": "accepted exit 42",
-        "tests/corpus/run/borrow-closeout/open-element-pair-option-destructure-storage.buk": "accepted exit 42",
-        "tests/corpus/run/borrow-closeout/open-element-tuple-option-destructure-storage.buk": "accepted exit 42",
-        "tests/corpus/run/borrow-closeout/open-element-enum-option-destructure-storage.buk": "accepted exit 42",
-        "tests/corpus/run/borrow-closeout/open-pair-r2-pc-storage.buk": "accepted exit 42",
-        "tests/corpus/run/borrow-closeout/open-pair-r2-pe-storage.buk": "accepted exit 42",
-        "tests/corpus/run/borrow-closeout/open-pair-r2-pt-storage.buk": "accepted exit 42",
-        "tests/corpus/run/borrow-closeout/open-pair-r2-pn-storage.buk": "accepted exit 42",
         "tests/corpus/run/borrow-closeout/once-getorinit-storage-init.buk": "accepted exit 42"
       }
     },
@@ -2215,18 +1987,7 @@
           "action": "write the unsafe twin(s) as corpus cases, execute them, then have them reviewed"
         }
       ],
-      "observed": {
-        "roadmap/assessments/borrow-core-001/probes/p17u-scratch-shared-retain-collect.buk": "rejected SEM351",
-        "roadmap/assessments/borrow-core-001/probes/p17w-scratch-shared-retain-collect-count.buk": "rejected SEM351",
-        "tests/corpus/run/borrow-closeout/open-element-template-storage.buk": "accepted exit 42",
-        "tests/corpus/run/borrow-closeout/collect-storage-claims.buk": "accepted exit 42",
-        "tests/corpus/run/borrow-closeout/open-element-opt-inline-storage.buk": "accepted exit 42",
-        "tests/corpus/run/borrow-closeout/open-element-opt-call-storage.buk": "accepted exit 42",
-        "tests/corpus/run/borrow-closeout/open-element-result-inline-storage.buk": "accepted exit 42",
-        "tests/corpus/run/borrow-closeout/open-element-user-enum-inline-storage.buk": "accepted exit 42",
-        "tests/corpus/run/borrow-closeout/open-element-struct-inline-storage.buk": "accepted exit 42",
-        "tests/corpus/run/borrow-closeout/open-element-tuple-call-storage.buk": "accepted exit 42"
-      }
+      "observed": {}
     },
     {
       "id": "soundness/token-aggregate-sibling-allocation-backing",
@@ -2254,9 +2015,7 @@
           "action": "execute the existing references on the integrated tree (re-triage executor)"
         }
       ],
-      "observed": {
-        "tests/corpus/run/memory-safety/scratch-claim-container-token-pair-literal-sibling-outer-valid.buk": "accepted exit 42"
-      }
+      "observed": {}
     },
     {
       "id": "backlog/IE-13",
@@ -2280,8 +2039,6 @@
         }
       ],
       "observed": {
-        "roadmap/assessments/borrow-backlog-2026-09-probes/md01-mustdrop-inline-take.buk": "accepted exit 42",
-        "roadmap/assessments/borrow-backlog-2026-09-probes/md02-mustdrop-temp-field.buk": "rejected SEM166",
         "tests/corpus/fail/memory-safety/g3b1-obs-temp-field-read-closes-once.buk": "rejected SEM166",
         "tests/corpus/run/memory-safety/g3b1-obs-inline-take-binary-closes-once.buk": "accepted exit 42"
       }
@@ -2307,9 +2064,7 @@
           "action": "the pinned probe lived under an ignored .buk path and is gone: commit a headed case for it"
         }
       ],
-      "observed": {
-        "roadmap/assessments/borrow-baseline-001/fallible-probes/join-d-r6.buk": "accepted exit 42"
-      }
+      "observed": {}
     },
     {
       "id": "internal/FALLIBLE-TAKE-RECLAIM-001",
@@ -2347,14 +2102,7 @@
           "action": "give variant forged-HIR-disposition an executed headed case (or name an existing one)"
         }
       ],
-      "observed": {
-        "tests/corpus/run/control/discard-take-parameter-before-failure.buk": "accepted exit 42",
-        "tests/corpus/fail/control/fallible-take-let-move-unreclaimed.buk": "rejected SEM149,SEM174",
-        "tests/corpus/run/control/discard-take-parameter-mixed-paths.buk": "accepted exit 42",
-        "tests/corpus/run/control/take-parameter-committed-all-paths.buk": "accepted exit 42",
-        "tests/corpus/run/control/fallible-take-join-c-discard-without-failure-edge.buk": "accepted exit 42",
-        "tests/corpus/run/control/fallible-take-join-d-commit-in-expression.buk": "accepted exit 42"
-      }
+      "observed": {}
     },
     {
       "id": "internal/GENERIC-PANIC-EDGE-001",
@@ -2382,10 +2130,7 @@
           "action": "execute the existing references on the integrated tree (re-triage executor)"
         }
       ],
-      "observed": {
-        "roadmap/assessments/borrow-backlog-2026-09-probes/gp01-pass-mustdrop-panic.buk": "rejected SEM095",
-        "roadmap/assessments/borrow-backlog-2026-09-probes/gp02-drop-unbounded-mustdrop.buk": "rejected SEM095"
-      }
+      "observed": {}
     },
     {
       "id": "internal/RAW-RECONSTRUCTION-DIAG-001",
@@ -2408,9 +2153,7 @@
           "action": "give variant initialization an executed headed case (or name an existing one)"
         }
       ],
-      "observed": {
-        "roadmap/assessments/borrow-backlog-2026-09-probes/rr01-raw-reconstruction.buk": "rejected SEM397"
-      }
+      "observed": {}
     },
     {
       "id": "internal/RELATION-ANY-SOURCE-002",
@@ -2438,14 +2181,7 @@
           "action": "execute the existing references on the integrated tree (re-triage executor)"
         }
       ],
-      "observed": {
-        "roadmap/assessments/borrow-qualification-001/reconciled/ra02b-generic-shared-on-writable.buk": "rejected SEM019",
-        "tests/corpus/fail/relations/ras2-generic-forward-shared-on-writable.buk": "rejected SEM019",
-        "tests/corpus/fail/relations/ras2-generic-closure-shared-on-writable.buk": "rejected SEM359",
-        "tests/corpus/fail/relations/ras2-holder-downgrade-return.buk": "rejected SEM202",
-        "tests/corpus/fail/relations/ras2-look-holder-forward-h2-excl.buk": "rejected SEM202",
-        "tests/corpus/fail/relations/ras2-look-holder-forward-h3-visible.buk": "rejected SEM202"
-      }
+      "observed": {}
     },
     {
       "id": "internal/TEMPLATE-SUSPENSION-FACTS-001",
@@ -2529,9 +2265,7 @@
           "action": "write the unsafe twin(s) as corpus cases, execute them, then have them reviewed"
         }
       ],
-      "observed": {
-        "tests/corpus/run/borrow-precision/exchange-old-payload-backing.buk": "accepted exit 42"
-      }
+      "observed": {}
     },
     {
       "id": "precision/roadmap/assessments/borrow-backlog-2026-09-probes/ra01-opaque-slot-result.buk",
@@ -2554,11 +2288,7 @@
           "action": "write the unsafe twin(s) as corpus cases, execute them, then have them reviewed"
         }
       ],
-      "observed": {
-        "roadmap/assessments/borrow-backlog-2026-09-probes/ra01-opaque-slot-result.buk": "accepted exit 42",
-        "tests/corpus/run/borrow-fix-g2b3/fr15-ra01-opaque-slot-result.buk": "accepted exit 42",
-        "tests/corpus/fail/borrow-fix-g2b3/fr15-ra01-opaque-slot-write-while-held.buk": "rejected SEM202"
-      }
+      "observed": {}
     },
     {
       "id": "precision/roadmap/assessments/borrow-backlog-2026-09-probes/ra03-union-payload-callable.buk",
@@ -2581,11 +2311,7 @@
           "action": "write the unsafe twin(s) as corpus cases, execute them, then have them reviewed"
         }
       ],
-      "observed": {
-        "roadmap/assessments/borrow-backlog-2026-09-probes/ra03-union-payload-callable.buk": "accepted exit 42",
-        "tests/corpus/run/borrow-fix-g2b3/fr16-ra03-union-payload-callable.buk": "accepted exit 42",
-        "tests/corpus/fail/borrow-fix-g2b3/fr16-ra03-union-callable-write-while-held.buk": "rejected SEM202"
-      }
+      "observed": {}
     },
     {
       "id": "precision/tests/corpus/fail/from-union-borrowed-case.buk",
@@ -2608,14 +2334,7 @@
           "action": "write the unsafe twin(s) as corpus cases, execute them, then have them reviewed"
         }
       ],
-      "observed": {
-        "tests/corpus/run/from-union-borrowed-case.buk": "accepted exit 42",
-        "tests/corpus/fail/borrow-precision/ba11-from-own-storage.buk": "rejected SEM351",
-        "tests/corpus/fail/borrow-precision/ba11-generic-from-source-write.buk": "rejected SEM202",
-        "tests/corpus/fail/borrow-precision/ba11-noncarrying-take.buk": "rejected SEM355",
-        "tests/corpus/fail/borrow-precision/ba11-transfer-plus-lending.buk": "rejected SEM355",
-        "tests/corpus/fail/borrow-precision/ba11-two-writable-transfers.buk": "rejected SEM355"
-      }
+      "observed": {}
     },
     {
       "id": "precision/tests/corpus/fail/memory-safety/c10-evidence-limit-complement.buk",
@@ -2638,9 +2357,7 @@
           "action": "write the unsafe twin(s) as corpus cases, execute them, then have them reviewed"
         }
       ],
-      "observed": {
-        "tests/corpus/run/memory-safety/c10-evidence-limit-complement.buk": "accepted exit 42"
-      }
+      "observed": {}
     },
     {
       "id": "precision/tests/corpus/fail/memory-safety/c10-evidence-limit-intervening-block.buk",
@@ -2663,9 +2380,7 @@
           "action": "write the unsafe twin(s) as corpus cases, execute them, then have them reviewed"
         }
       ],
-      "observed": {
-        "tests/corpus/run/memory-safety/c10-evidence-limit-intervening-block.buk": "accepted exit 42"
-      }
+      "observed": {}
     },
     {
       "id": "precision/tests/corpus/fail/memory-safety/c10-evidence-limit-intervening-loop.buk",
@@ -2688,9 +2403,7 @@
           "action": "write the unsafe twin(s) as corpus cases, execute them, then have them reviewed"
         }
       ],
-      "observed": {
-        "tests/corpus/run/memory-safety/c10-evidence-limit-intervening-loop.buk": "accepted exit 42"
-      }
+      "observed": {}
     },
     {
       "id": "precision/tests/corpus/fail/memory-safety/c10-evidence-limit-match-guard.buk",
@@ -2713,9 +2426,7 @@
           "action": "write the unsafe twin(s) as corpus cases, execute them, then have them reviewed"
         }
       ],
-      "observed": {
-        "tests/corpus/run/memory-safety/c10-evidence-limit-match-guard.buk": "accepted exit 42"
-      }
+      "observed": {}
     },
     {
       "id": "claim/C05/T2b",
@@ -2766,9 +2477,7 @@
           "action": "reviewed contract repair (BP-R32: slice spec plus hash-pinned review evidence)"
         }
       ],
-      "observed": {
-        "roadmap/assessments/borrow-baseline-integration-001/probes/bp-r28-consumer-generic-step-abi002": "rejected SEM351"
-      }
+      "observed": {}
     },
     {
       "id": "integration-observation/BP-R61/mutable-alias-retention",
@@ -2780,7 +2489,7 @@
       "group": "C",
       "member": null,
       "override": null,
-      "caseRefs": 1,
+      "caseRefs": 3,
       "twins": 0,
       "reviewedTwins": 0,
       "hasSafetyArgument": true,
@@ -2791,16 +2500,6 @@
           "action": "reviewed contract repair (BP-R32: slice spec plus hash-pinned review evidence)"
         },
         {
-          "gap": "owning-repair-FALLIBLE-TAKE-RECLAIM-001",
-          "group": "C",
-          "action": "state which landed repair closes it (argument) or route it to a member"
-        },
-        {
-          "gap": "sibling-probes-mutviewtake-mutviewstruct-spanalias-unpinned",
-          "group": "B",
-          "action": "write the named sibling/boundary probes as headed cases and execute them"
-        },
-        {
           "gap": "contract-repair-review-pending",
           "group": "C",
           "action": "reviewed contract repair (BP-R32: slice spec plus hash-pinned review evidence)"
@@ -2809,11 +2508,14 @@
           "gap": "contract-repair",
           "group": "C",
           "action": "reviewed contract repair (BP-R32: slice spec plus hash-pinned review evidence)"
+        },
+        {
+          "gap": "integration-executed-observation",
+          "group": "A",
+          "action": "execute the existing references on the integrated tree (re-triage executor)"
         }
       ],
-      "observed": {
-        "roadmap/assessments/borrow-baseline-integration-001/probes/bp-r61-mutview-retention.buk": "rejected SEM174"
-      }
+      "observed": {}
     },
     {
       "id": "internal-error/box-get-noncopy-payload-MIR061",
@@ -2836,10 +2538,7 @@
           "action": "review the 2 pinned unsafe twin(s) (reviewer batch), then mark them reviewed"
         }
       ],
-      "observed": {
-        "roadmap/assessments/borrow-precision-001/members/probes/box-get-noncopy-payload-MIR061.buk": "accepted exit 42",
-        "tests/corpus/run/borrow-closeout/box-get-noncopy-payload-span.buk": "accepted exit 42"
-      }
+      "observed": {}
     },
     {
       "id": "internal-error/generic-struct-list-var-mustdrop-MIR025",
@@ -2862,9 +2561,7 @@
           "action": "review the 1 pinned unsafe twin(s) (reviewer batch), then mark them reviewed"
         }
       ],
-      "observed": {
-        "tests/corpus/run/borrow-closeout/generic-struct-list-var-mustdrop-valid.buk": "accepted exit 42"
-      }
+      "observed": {}
     },
     {
       "id": "internal-error/nested-list-create-without-discharge-MIR037",
@@ -2887,9 +2584,7 @@
           "action": "review the 1 pinned unsafe twin(s) (reviewer batch), then mark them reviewed"
         }
       ],
-      "observed": {
-        "tests/corpus/run/borrow-closeout/nested-list-create-unbounded-payload-valid.buk": "accepted exit 42"
-      }
+      "observed": {}
     },
     {
       "id": "internal-error/never-returning-result-contract-MIR062",
@@ -2912,16 +2607,7 @@
           "action": "review the 3 pinned unsafe twin(s) (reviewer batch), then mark them reviewed"
         }
       ],
-      "observed": {
-        "tests/corpus/run/relations/never-returns-owned-failure-try-valid.buk": "accepted exit 42",
-        "tests/corpus/run/relations/never-returns-borrowed-arguments-valid.buk": "accepted exit 42",
-        "tests/corpus/run/relations/never-returns-view-failure-try-valid.buk": "accepted exit 42",
-        "tests/corpus/run/relations/never-returns-trap-only-valid.buk": "accepted exit 42",
-        "tests/corpus/run/relations/never-returns-stated-result-valid.buk": "accepted exit 42",
-        "tests/borrow-matrix/g2b3/sf-never-returns-valid": "accepted exit 42",
-        "tests/corpus/run/relations/never-returns-change-only-result-valid.buk": "accepted exit 42",
-        "tests/corpus/run/relations/never-returns-change-only-generic-result-valid.buk": "accepted exit 42"
-      }
+      "observed": {}
     },
     {
       "id": "internal-error/replace-return-explicit-contract-MIR062",
@@ -2944,12 +2630,7 @@
           "action": "review the 3 pinned unsafe twin(s) (reviewer batch), then mark them reviewed"
         }
       ],
-      "observed": {
-        "roadmap/assessments/borrow-core-001/probes/replace-return-explicit-contract-mir062.buk": "accepted exit 42",
-        "tests/corpus/fail/borrow-closeout/replace-span-payload-explicit-contract.buk": "rejected SEM351",
-        "tests/corpus/run/borrow-precision/r5-replace-return-explicit-contract.buk": "accepted exit 42",
-        "tests/corpus/fail/borrow-precision/r5-replace-spare-used-before.buk": "rejected SEM358"
-      }
+      "observed": {}
     },
     {
       "id": "internal-error/struct-tuple-generic-list-MIR018",
@@ -2972,10 +2653,7 @@
           "action": "review the 1 pinned unsafe twin(s) (reviewer batch), then mark them reviewed"
         }
       ],
-      "observed": {
-        "tests/corpus/run/borrow-closeout/generic-struct-tuple-list-field.buk": "accepted exit 42",
-        "tests/corpus/run/borrow-closeout/generic-struct-tuple-list-field-concrete-use.buk": "accepted exit 42"
-      }
+      "observed": {}
     },
     {
       "id": "internal/closure-look-token-capture-HIR079",
@@ -2998,9 +2676,7 @@
           "action": "review the 1 pinned unsafe twin(s) (reviewer batch), then mark them reviewed"
         }
       ],
-      "observed": {
-        "tests/corpus/run/borrow-closeout/closure-look-token-replace.buk": "accepted exit 42"
-      }
+      "observed": {}
     },
     {
       "id": "internal/imported-generic-pattern-lent-view-CMP001",
@@ -3023,11 +2699,7 @@
           "action": "review the 2 pinned unsafe twin(s) (reviewer batch), then mark them reviewed"
         }
       ],
-      "observed": {
-        "tests/borrow-matrix/total-verify/tv19b-sf-imported-generic-change-receiver-unused-binding": "accepted exit 42",
-        "tests/borrow-matrix/total-verify/tv19b-sf-imported-generic-change-receiver-binding-used-some": "accepted exit 42",
-        "tests/borrow-matrix/total-verify/tv19b-sf-imported-generic-binding-write-while-bound": "accepted exit 42"
-      }
+      "observed": {}
     },
     {
       "id": "internal/p17-map-collect-captured-claim-shadow-instantiated",
@@ -3050,11 +2722,7 @@
           "action": "review the 3 pinned unsafe twin(s) (reviewer batch), then mark them reviewed"
         }
       ],
-      "observed": {
-        "roadmap/assessments/borrow-core-001/probes/p17-map-collect-captured-claim.buk": "accepted exit 42",
-        "tests/corpus/run/borrow-closeout/map-collect-captured-claim.buk": "accepted exit 42",
-        "tests/corpus/run/borrow-closeout/stored-only-backing-callable-result.buk": "accepted exit 42"
-      }
+      "observed": {}
     },
     {
       "id": "internal/var-holder-field-box-get-view-MIR070",
@@ -3077,12 +2745,7 @@
           "action": "review the 1 pinned unsafe twin(s) (reviewer batch), then mark them reviewed"
         }
       ],
-      "observed": {
-        "roadmap/assessments/borrow-core-001/probes/var-holder-field-box-get-view-MIR070.buk": "accepted exit 42",
-        "tests/corpus/run/borrow-closeout/var-holder-box-get-match.buk": "accepted exit 42",
-        "tests/corpus/run/borrow-closeout/var-holder-box-get-generic.buk": "accepted exit 42",
-        "tests/corpus/run/borrow-closeout/var-holder-box-get-reassigned.buk": "accepted exit 42"
-      }
+      "observed": {}
     },
     {
       "id": "internal/view-replace-allocation-backed-holder-MIR062",
@@ -3105,14 +2768,7 @@
           "action": "review the 1 pinned unsafe twin(s) (reviewer batch), then mark them reviewed"
         }
       ],
-      "observed": {
-        "roadmap/assessments/borrow-core-001/members/tv20-one-token-exchange-MIR062.buk": "accepted exit 42",
-        "roadmap/assessments/borrow-core-001/members/tv20-one-token-exchange-scratch-MIR062.buk": "rejected SEM329",
-        "roadmap/assessments/borrow-core-001/members/tv20-two-token-bound-exchange-MIR062.buk": "accepted exit 42",
-        "roadmap/assessments/borrow-core-001/members/tv20-two-token-nested-exchange-MIR062.buk": "accepted exit 42",
-        "roadmap/assessments/borrow-core-001/members/tv20-two-token-nested-exchange-scratch-MIR062.buk": "rejected SEM329",
-        "tests/corpus/run/borrow-closeout/two-token-nested-exchange.buk": "accepted exit 42"
-      }
+      "observed": {}
     },
     {
       "id": "member-observation/SOLVER/C20-named-local-callable-MIR051",
@@ -3140,11 +2796,7 @@
           "action": "review the 2 pinned unsafe twin(s) (reviewer batch), then mark them reviewed"
         }
       ],
-      "observed": {
-        "tests/corpus/run/borrow-closeout/selectable-callable-field-direct.buk": "accepted exit 42",
-        "tests/corpus/run/borrow-closeout/selectable-callable-field-ceiling.buk": "accepted exit 42",
-        "tests/corpus/run/borrow-closeout/take-function-name-argument.buk": "accepted exit 42"
-      }
+      "observed": {}
     },
     {
       "id": "precision/roadmap/assessments/borrow-re-review-2026-09-probes/rr21-token-reach-flow-insensitive.buk",
@@ -3167,10 +2819,7 @@
           "action": "review the 4 pinned unsafe twin(s) (reviewer batch), then mark them reviewed"
         }
       ],
-      "observed": {
-        "roadmap/assessments/borrow-re-review-2026-09-probes/rr21-token-reach-flow-insensitive.buk": "accepted exit 7",
-        "tests/corpus/run/borrow-precision/token-reach-per-definition.buk": "accepted exit 7"
-      }
+      "observed": {}
     },
     {
       "id": "precision/tests/corpus/fail/borrow-precision/call-result-span-of-indexed-element-field.buk",
@@ -3193,15 +2842,7 @@
           "action": "review the 2 pinned unsafe twin(s) (reviewer batch), then mark them reviewed"
         }
       ],
-      "observed": {
-        "tests/corpus/run/borrow-precision/call-result-span-of-indexed-element-field.buk": "accepted exit 42",
-        "tests/corpus/run/borrow-precision/call-result-span-of-indexed-element-method.buk": "accepted exit 42",
-        "tests/corpus/run/borrow-precision/call-result-span-of-constant-indexed-element-field.buk": "accepted exit 42",
-        "tests/corpus/run/borrow-precision/call-result-span-of-nested-indexed-element-field.buk": "accepted exit 42",
-        "tests/corpus/run/borrow-precision/look-indexed-element-then-change-array.buk": "accepted exit 42",
-        "tests/corpus/run/borrow-precision/look-field-then-change-owner.buk": "accepted exit 42",
-        "tests/corpus/run/borrow-precision/look-indexed-element-inferred-generic.buk": "accepted exit 42"
-      }
+      "observed": {}
     },
     {
       "id": "precision/tests/corpus/fail/borrow-precision/exchange-old-payload-backing.buk",
@@ -3224,16 +2865,53 @@
           "action": "review the 1 pinned unsafe twin(s) (reviewer batch), then mark them reviewed"
         }
       ],
-      "observed": {
-        "tests/corpus/run/borrow-precision/exchange-old-payload-backing.buk": "accepted exit 42",
-        "tests/corpus/run/borrow-precision/fn2-stated-prior-payload.buk": "accepted exit 42",
-        "tests/corpus/fail/borrow-precision/fn2-get-after-replace.buk": "rejected SEM202",
-        "tests/corpus/fail/borrow-precision/fn2-old-payload-write.buk": "rejected SEM202",
-        "tests/corpus/fail/borrow-precision/fn2-rebind-replace-stated.buk": "rejected SEM351",
-        "tests/corpus/fail/borrow-precision/fn2-double-replace-inferred.buk": "rejected SEM202",
-        "tests/corpus/fail/borrow-precision/fn2-loop-replace-inferred.buk": "rejected SEM202",
-        "tests/corpus/fail/borrow-precision/fn2-call-mediated-write.buk": "rejected SEM202"
-      }
+      "observed": {}
+    },
+    {
+      "id": "soundness/hands-back-carrier-false-discharged",
+      "gate": 1,
+      "kind": "soundness",
+      "partition": "programme-owned",
+      "owner": "BORROW-CLOSEOUT-002 C6-3",
+      "verdict": "REPAIR",
+      "group": "D",
+      "member": "C6-3",
+      "override": null,
+      "caseRefs": 0,
+      "twins": 0,
+      "reviewedTwins": 0,
+      "hasSafetyArgument": false,
+      "gaps": [
+        {
+          "gap": "repair-owner-C6-3",
+          "group": "D",
+          "action": "closed by the owning member's merge and its executed anchors"
+        }
+      ],
+      "observed": {}
+    },
+    {
+      "id": "soundness/partial-move-stale-split-after-reassignment",
+      "gate": 1,
+      "kind": "soundness",
+      "partition": "programme-owned",
+      "owner": "BORROW-CLOSEOUT-002 C6-3",
+      "verdict": "REPAIR",
+      "group": "D",
+      "member": "C6-3",
+      "override": null,
+      "caseRefs": 0,
+      "twins": 0,
+      "reviewedTwins": 0,
+      "hasSafetyArgument": false,
+      "gaps": [
+        {
+          "gap": "repair-owner-C6-3",
+          "group": "D",
+          "action": "closed by the owning member's merge and its executed anchors"
+        }
+      ],
+      "observed": {}
     },
     {
       "id": "soundness/view-struct-field-store-call-result-loan",
@@ -3375,9 +3053,7 @@
           "action": "closed by the owning member's merge and its executed anchors"
         }
       ],
-      "observed": {
-        "tests/borrow-matrix/box-take/assign-field-valid.buk": "accepted exit 42"
-      }
+      "observed": {}
     },
     {
       "id": "precision/replace-result-upper-bound-includes-replacing-value",
@@ -3410,9 +3086,7 @@
           "action": "the defect still reproduces: needs its owning repair"
         }
       ],
-      "observed": {
-        "tests/corpus/fail/borrow-core/view-replace-result-returned-scratch-escape.buk": "rejected SEM351"
-      }
+      "observed": {}
     },
     {
       "id": "precision/roadmap/assessments/borrow-re-review-2026-09-probes/rr19b-view-field-store-fresh.buk",
@@ -3440,10 +3114,7 @@
           "action": "closed by the owning member's merge and its executed anchors"
         }
       ],
-      "observed": {
-        "roadmap/assessments/borrow-re-review-2026-09-probes/rr19b-view-field-store-fresh.buk": "accepted exit 42",
-        "tests/corpus/run/borrow-precision/field-store-view-fresh.buk": "accepted exit 42"
-      }
+      "observed": {}
     },
     {
       "id": "precision/tests/corpus/fail/borrow-precision/box-take-assign-field-valid.buk",
@@ -3471,9 +3142,7 @@
           "action": "closed by the owning member's merge and its executed anchors"
         }
       ],
-      "observed": {
-        "tests/corpus/run/borrow-precision/box-take-assign-field-valid.buk": "accepted exit 42"
-      }
+      "observed": {}
     },
     {
       "id": "precision/tests/corpus/fail/borrow-precision/carrier-change-rearranges-field.buk",
@@ -3501,9 +3170,7 @@
           "action": "closed by the owning member's merge and its executed anchors"
         }
       ],
-      "observed": {
-        "tests/corpus/run/borrow-precision/carrier-change-rearranges-field.buk": "accepted exit 42"
-      }
+      "observed": {}
     },
     {
       "id": "backlog/IE-29",

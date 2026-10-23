@@ -131,10 +131,12 @@ records the cells and runs.
   struct's other fields own no storage (a field leaves only with its
   single-field owner); the non-moving `is .Some(b)` binds a BA10 field alias,
   which `Box.IntoInner` rejects with SEM207. A node with another
-  storage-owning field rejects the field spelling (SEM207, ERA1 final review
-  s5-F5c, limitation; PARTIAL-MOVE-RECLAIM-001) and uses the whole-owner pattern
-  `if node is Node { Data: take d, Next: .Some(take b) }`
-  (cells `fail/recursive-storage/is-take-field-storage-sibling`,
+  storage-owning field splits on the field spelling since
+  PARTIAL-MOVE-RECLAIM-001 (BORROW-CLOSEOUT-002 C6; ERA1 final review s5-F5c
+  closed): its other fields stay usable as `node.Data` and are reclaimed once,
+  and `node` is not usable whole afterwards (SEM422). The whole-owner pattern
+  `if node is Node { Data: take d, Next: .Some(take b) }` stays the other
+  spelling (cells `run/recursive-storage/is-take-field-storage-sibling`,
   `run/recursive-storage/destructure-node-take-next`).
 - **Ledger disposition.** DERIVE-001's row landed in the ERA1 integration as
   `lang.derive` (its spec named it `lang.compiler-known-derive`); the recursive

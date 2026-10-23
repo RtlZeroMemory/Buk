@@ -1,0 +1,42 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// BORROW-CLOSEOUT-002 C6 B1 (census false-rejection/BB1/fallible-take-sound-false-rejections, shapes ThenCommit,
+// FailViaLocal and StoreThenReturn): an immutable local initialized from a value that carries the fallible Take
+// owner (an aggregate holding it, a hands-back call, another carrier) is the owner's one holder; a recognised site
+// consuming that local before any failure edge (a consuming call, a propagated failure payload, a return, a discard,
+// a carrier of its own) is the owner's disposition. Each function runs its success and failure paths
+// (oracle build: reclaimed once).
+module Main;
+enum A { X }
+struct Holder { L: List[i32]; }
+struct Pair { H: Holder; N: i32; }
+struct Rejected { H: Holder; }
+func FA(v: i32): i32 fails A { if v == 1 { fail A.X; } return v; }
+func Make(in storage: Allocator): List[i32] { var xs = List[i32].Create(2) catch { _ => trap, }; xs.AddReserved(1); return xs; }
+func Eat(take l: List[i32]) { return; }
+func EatH(take h: Holder) { return; }
+func EatP(take p: Pair) { return; }
+func Wrap(take l: List[i32]): Holder { return Holder { L: take l }; }
+func Peek(h: Holder): i32 { return match h.L.AsSpan().GetChecked(0) { .None => 9, .Some(x) => x, }; }
+func ThenCommit(v: i32, take l: List[i32]): i32 fails A { if v == 0 { Eat(take l); return try FA(v); } let h = Holder { L: take l }; EatH(take h); return try FA(v); }
+func FailViaLocal(v: i32, take l: List[i32]): i32 fails Rejected { if v == 0 { Eat(take l); return 0; } let h = Holder { L: take l }; fail Rejected { H: take h }; }
+func StoreThenReturn(v: i32, take l: List[i32]): Holder fails A { if v == 1 { Eat(take l); fail A.X; } let h = Holder { L: take l }; return h; }
+func Chain(v: i32, take l: List[i32]): i32 fails A { let h = Wrap(take l); let n = Peek(h); let p = Pair { H: take h, N: n }; EatP(take p); return try FA(v); }
+func LookThenCommit(v: i32, take l: List[i32]): i32 fails A { let h = Holder { L: take l }; let n = Peek(h); EatH(take h); return try FA(v + n - 1); }
+func BothBranches(v: i32, take l: List[i32]): i32 fails A { let h = Holder { L: take l }; if v == 1 { EatH(take h); } else { _ = h; } return try FA(v); }
+func Length(r: Rejected): i32 { return Peek(r.H); }
+export func Main(in storage: Allocator): i32
+{
+    let a = ThenCommit(1, Make()) catch { _ => 0, };
+    let b = ThenCommit(2, Make()) catch { _ => 9, };
+    let c = FailViaLocal(1, Make()) catch { r => Length(r), };
+    let h = StoreThenReturn(1, Make()) catch { _ => Holder { L: Make() }, };
+    let i = StoreThenReturn(2, Make()) catch { _ => Holder { L: Make() }, };
+    let d = Chain(1, Make()) catch { _ => 0, };
+    let e = Chain(2, Make()) catch { _ => 9, };
+    let f = LookThenCommit(1, Make()) catch { _ => 0, };
+    let g = BothBranches(1, Make()) catch { _ => 0, };
+    let j = BothBranches(2, Make()) catch { _ => 9, };
+    return a + b + c + Peek(h) + Peek(i) + d + e + f + g + j + 33;
+}

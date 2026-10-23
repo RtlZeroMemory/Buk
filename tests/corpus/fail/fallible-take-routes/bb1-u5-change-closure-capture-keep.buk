@@ -1,0 +1,19 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM174 @ 18:18
+// BORROW-CLOSEOUT-002 C6 B (BP-R233): rev-gates-3 probe bb1-u5-change-closure-capture-keep.buk (reviewer verdict: reject SEM174).
+// Reviewer probe: closure capture: the hand-back callee receives a callable that changes a caller local (it may store the owner through it).
+module Main;
+enum A { X }
+@must_drop struct Holder
+{
+    L: List[i32];
+    func Create(take l: List[i32]): Holder { return Holder { L: take l }; }
+    @cleanup func Close(take self) { return; }
+}
+struct Plain { L: List[i32]; }
+func FA(v: i32): i32 fails A { if v == 1 { fail A.X; } return v; }
+func Make(in storage: Allocator): List[i32] { var xs = List[i32].Create(2) catch { _ => trap, }; xs.AddReserved(1); return xs; }
+func Keep(sink: func change(take List[i32]): i32, take l: List[i32]): Holder { return Holder { L: take l }; }
+func Use(v: i32, take l: List[i32], in storage: Allocator): i32 fails A { var p = Plain { L: Make() }; use h = Keep(|take x: List[i32]| { p = Plain { L: take x }; return 0; }, take l); return try FA(v); }
+export func Main(in storage: Allocator): i32 { return Use(1, Make()) catch { _ => 42, }; }

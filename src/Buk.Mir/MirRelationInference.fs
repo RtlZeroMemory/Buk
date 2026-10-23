@@ -1440,9 +1440,13 @@ module internal MirRelationInference =
             |> Option.bind (fun (_, _, _, (arguments: MirValue list), _) ->
                 arguments
                 |> List.choose (fun argument ->
-                    match argument.Kind with
-                    | MirCall _ -> resolveCall argument
-                    | _ -> None)
+                    match BorrowForms.call argument with
+                    | ValueCall.DirectCall _ -> resolveCall argument
+                    | ValueCall.ScopeCall _
+                    | ValueCall.InterfaceCall _
+                    | ValueCall.CallableCall _
+                    | ValueCall.InvokedCall _
+                    | ValueCall.NotACall -> None)
                 |> List.tryPick
                     (fun
                         ((signature: BoundarySignature),
@@ -1607,7 +1611,7 @@ module internal MirRelationInference =
             | _ ->
                 match MirOperation.elements value.Kind with
                 | Some(nested, HoldsElements) -> Some nested
-                | Some(_, (MovesElementOut _ | MovesElementsToCallback))
+                | Some(_, (MovesElementOut _ | MovesElementsToCallback _))
                 | None -> None
 
         let operationBacking (value: MirValue) =
