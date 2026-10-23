@@ -1,15 +1,20 @@
 # BORROW-CLOSEOUT-002 member C5: completion matrix
 
 Member C5 (callable environment facts; design `../designs/c5-callable-env-facts.md`, coordinator rulings
-CO-R9 and CO-R36). Writer C5-1, branch `slice/borrow-closeout-002-c5-001`, base `8e75e18f4` (MERGE-BASE of
-the integration at `f5961acdb`). CO-INT applies the census rows below.
+CO-R9 and CO-R36). Writers C5-1 and C5-2. Branch `slice/borrow-closeout-002-c5-fix-001` from `f0049194f` on base
+`8e75e18f4` (MERGE-BASE of the integration at `f5961acdb`); the fix round of review rev-c5-1 r1 (CO-R49) is
+the mergeable unit. Item (b) WIP is parked on `slice/borrow-closeout-002-c5-001` (`6ff927473`). CO-INT applies
+the census rows below.
 
 | Row / item | Verdict | Fix (owner) | Committed cases | Executed result |
 | --- | --- | --- | --- | --- |
 | (a) local: rev-exits-bpr256 r1 F2 z10, z10b, z11 (BP-R256 exits record) | closed: accepted, runs 42 (oracle); write-while-live twins SEM202 | `BorrowCalls.closureEnvironmentCaptures` (new, one owner), read by `BorrowCalls.valueBoundaryAt` (the environment argument of a call through a callable; replaces `borrowedCapturePlaces`) and `BorrowForwarding.storesBorrowedResult` (a stored or passed call result) | `tests/corpus/run/borrow-closeout-c5/env-backing-*.buk` (9), `tests/corpus/fail/borrow-closeout-c5/env-backing-*.buk` (12) | see (a) local below |
-| (a) unknown origin (helper invoking a Look callable parameter) | closed: accepted, runs 42 (oracle); twins rejected | `BorrowForwarding.referentPlace`, `storesBorrowedResult` (callee: a callable parameter's loan is its environment, retained as `backed_by(l, f)`); `RetainedDependencies.EnvironmentPlace` issued by `BorrowIssue.callRetentions` and checked by `BorrowForwarding.environmentEscape` (caller: the callable's own loans, frame environment included, are replaced by its creation-site backing, only when the target cannot hold the callable and the creation resolves) | `tests/corpus/{run,fail}/borrow-closeout-c5/env-backing-helper-*.buk` (7 run, 9 fail), `tests/Buk.Tests/CallableEnvironmentTests.fs` (source-free pair) | corpus + CallableIdentity + CallableEnvironment under shadow-assert 6000/6000, PASS stamp (`.buk/test-results/85c82092202e4ae79f914560ed91e6c4/`) |
+| (a) unknown origin (helper invoking a Look callable parameter) | REPAIR: fail-closed (CO-R49). The caller keeps the callable's own loans, frame environment included; the precise form is step 3 (NEW: the single issue-and-forward path for environment places) | callee side unchanged (`BorrowForwarding.referentPlace`, `storesBorrowedResult`: `backed_by(l, f)` stated or inferred); caller side: the guard-only `RetainedDependencies.EnvironmentPlace` path and `environmentEscape` were removed (rev-c5-1 F1/F3) | valid helper forms now interim fail pins `tests/corpus/fail/borrow-closeout-c5/env-backing-helper-{retains-invocation,pass-through-export,stated-retention,inline-literal,pass-through-parameter,pass-through-stated}.buk` (SEM351 in Fill); `env-helper-caller-view-*.buk` (9), `env-helper-change-capture-exclusive-*.buk` (2); `tests/Buk.Tests/CallableEnvironmentTests.fs` (the caller-local helper form, both paths) | see the fix round below |
 | soundness/callable-stated-environment-retention-not-carried (CO-R41 interim) | closed fail-closed: refused (SEM311 at the type, BKI223 at import) until (b) | `SignatureBinding` retention rule; `Projection.relationSignatureMismatch` (callable types) | `tests/corpus/fail/borrow-closeout-c5/env-retention-*.buk` (4) | before: oracle exit 7 on integration 395fa68b9; after: SEM311; focused 1027/1027 under shadow-assert (`.buk/test-results/b0e1031d83a34ac8b414366713660287/`); BKI223 path has no forged-bundle test yet |
-| (b) `backed_by(self, x)` on `func change` (backlog/FR-05) | open | | | |
+| rev-c5-1 F2 (by-reference capture storage escape) | REPAIR: closed | `BorrowForwarding.storesBorrowedResult`, its storage arm (`storageEscapes`): a by-reference access to an owner's storage borrows that storage | `tests/corpus/fail/borrow-closeout-c5/fix-capture-storage-{direct,helper-let,helper-inline,generic,struct}.buk` | before: a01/a03/a04 native and oracle 0xC0000005; after: SEM351 |
+| soundness/look-owner-storage-view-escape-through-call (rev-c5-1 F4, main defect; NEW census row, owner BORROW-CLOSEOUT-002 C5) | REPAIR: closed (same arm as F2) | as F2 | `tests/corpus/fail/borrow-closeout-c5/look-owner-storage-view-{direct,generic,struct,helper,heap-owner-call}.buk`; run twin `tests/corpus/run/borrow-closeout-c5/look-owner-storage-view-same-frame.buk` (42 native and oracle) | before (main `8e75e18f4` and f0049194f): a02 accepted, native and oracle 0xC0000005; after: SEM351. The existing rows soundness/look-indexed-element-* (BP-R248, BP-R253) cover Copy elements of an array, not a borrow-capable owner passed by Look and viewed; this is a new class |
+| soundness/closure-capture-store-not-applied-at-invocation (defect #11, CO-R70; NEW census row, owner BORROW-CLOSEOUT-002 C5) | REPAIR: fail-closed (rejection only); the precise form (the invocation retains a by-reference capture's storage into the token's referent) is folded into step 3 | `BorrowIssue.writeTokenRetentions` (`byReferenceOwner`): a closure invoked or handed to a call, writing through a captured token whose referent can hold a view, beside a by-reference owner capture, is refused | `tests/corpus/fail/borrow-closeout-c5/closure-token-store-*.buk` (7); run twin `tests/corpus/run/borrow-closeout-c5/closure-token-store-span-capture.buk` | before (main): closure-local-store-only and c4-helper-invoked native and oracle 3; before (c07e244c1 build): p11-main-write native and oracle 7, scratch source native 7, oracle 221; after: SEM351; span-capture twin 42 native and oracle |
+| (b) `backed_by(self, x)` on `func change` (backlog/FR-05) | open (CO-R56: in this sprint, after step 3; WIP parked) | | | |
 | (c) `backed_by(result\|failure, self)` on `func take` (backlog/FR-06) | open | | | |
 | (d) FR1 failure facts on callable types (backlog/IE-40) | open | | | |
 
@@ -37,3 +42,33 @@ the integration at `f5961acdb`). CO-INT applies the census rows below.
   issued no evidence stamp because documents (this matrix, `language/callables.md`, the decision log) were edited
   during the run. No compiler or test input changed.
 - Language and records: `language/callables.md` "Borrowed callable results" (environment-backed results), decision CENV1.
+
+## Fix round (rev-c5-1 r1, CO-R49, CO-R70)
+
+- F2 and F4 share one invariant: a by-reference access to an owner's storage (a Look or Change argument, or a
+  by-reference capture) borrows that storage, not only what the owner holds. A borrow leaf's own slot is never
+  what a result points into. A Look parameter's storage is not retained into a Change parameter, so
+  `l.AddReserved(View2(x))` in a helper is SEM351, as `x.AsSpan()` and a scalar array already were.
+- F1 and F3: `EnvironmentPlace` replaced a callable's loans with shared guard loans on its capture places. That
+  dropped the loans the captures carry (F1) and the exclusivity of Change captures (F3). It is removed. A
+  callable retained through a helper keeps its own loans (CO-R36: "never simply dropped").
+- Defect #11: a closure that stores through a captured token is checked at each invocation through
+  `writeTokenRetentions`. That retention named only the loans each capture carries, never a by-reference
+  capture's own storage. Until the invocation retains that storage (step 3), the combination is refused.
+- F6: the importer's relation/signature check (BKI223) also runs over each selected capsule's private
+  declarations (`SourceFreeDependencies`).
+- Forged bundle: an end-to-end forged callable relation is refused earlier by BKI201, because the relation is
+  part of the callable type's structural key, so BKI223 is defence in depth. The test checks the importer
+  predicate on decoded contracts (public types in three modes, and a capsule's private callable type), plus
+  an end-to-end control of the unforged bundle:
+  `ProjectionHostileTests.an imported callable type stating retention into its environment is refused`.
+- F7: `language/callables.md` and CENV1 state what ships. The named limits are a `var` callable, a field, a
+  `change` pass, a callable captured by another closure, a returned result, and the helper route. A by-value
+  non-leaf capture keeps the callable value as the backing.
+- F7 (k12): a local annotation with a closure-literal initializer reports SEM299, not SEM311. The
+  binder needs the expected callable type before it reads the annotation's relations. This fails closed and is
+  pinned by `env-retention-inline-annotation-write-while-live.buk`.
+- F8: `declaredImmutable` now reads the CFG declarations (`BorrowOriginFacts.ImmutableLocals`) instead of
+  rescanning blocks. `rejectStoreWhen` was removed together with `environmentEscape`.
+- REPAIR versus NEW: F1-F8 and #11 (rejection) are REPAIR. Step 3 (single issue path), (b), (c) and (d) are NEW
+  (BP-R221).

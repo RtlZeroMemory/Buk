@@ -1979,7 +1979,7 @@ module internal BorrowForwarding =
                 match
                     closureEnvironmentCaptures
                         context.Origins.Boundary.Calls.Definitions
-                        context.Origins.Blocks
+                        context.Origins.ImmutableLocals
                         context.Origins.Initializers
                         argument
                 with

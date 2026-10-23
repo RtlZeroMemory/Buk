@@ -417,6 +417,9 @@ module internal BorrowModel =
         { Boundary: BorrowBoundaryFacts
           Blocks: Map<BlockId, MirBlock>
           Initializers: Map<LocalId, MirValue>
+          // The locals declared immutable (`let`, MirFunctionCfg.Declarations): a definition
+          // is their only write (CO-R36, BorrowCalls.closureEnvironmentCaptures).
+          ImmutableLocals: Set<LocalId>
           Affine: AffineScope
           Snapshots: Map<LocalId, MirValue>
           SnapshotPoints: Map<LocalId, PointId>

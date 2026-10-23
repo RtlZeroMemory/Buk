@@ -802,27 +802,23 @@ module internal BorrowCalls =
         | Some(MirSpan _ | MirMutableSpan _ | MirView _ | MirMutView _) -> true
         | _ -> false
 
-    // Whether a local is declared immutable (`let`): its definition is its only write, so
-    // no later assignment, `change` pass, field write or write through a token of it can
-    // replace the value its definition stored (CO-R36; FIX-1's partial-write rule).
-    let private declaredImmutable (blocks: Map<BlockId, MirBlock>) local =
-        blocks
-        |> Map.exists (fun _ block ->
-            block.Instructions
-            |> List.exists (function
-                | MirDeclareLocal(declared, false, _) -> declared = local
-                | _ -> false))
-
     // The closure literal a callable value was created by: the literal itself, or an
-    // immutable local stored exactly once whose initializer chain reaches one.
-    let rec private closureCreation blocks (initializers: Map<LocalId, MirValue>) visiting (value: MirValue) =
+    // immutable (`let`) local whose initializer chain reaches one. An immutable local's
+    // definition is its only write, so no later assignment, `change` pass, field write or
+    // write through a token of it can replace the value it stored (CO-R36).
+    let rec private closureCreation
+        (immutableLocals: Set<LocalId>)
+        (initializers: Map<LocalId, MirValue>)
+        visiting
+        (value: MirValue)
+        =
         match value.Kind with
         | MirClosedThunk(_, captures, _, _, _) -> Some captures
         | MirTransfer(_, _, nested)
-        | MirPass(_, _, _, _, nested) -> closureCreation blocks initializers visiting nested
-        | MirLoadLocal local when not (Set.contains local visiting) && declaredImmutable blocks local ->
+        | MirPass(_, _, _, _, nested) -> closureCreation immutableLocals initializers visiting nested
+        | MirLoadLocal local when not (Set.contains local visiting) && immutableLocals.Contains local ->
             Map.tryFind local initializers
-            |> Option.bind (closureCreation blocks initializers (Set.add local visiting))
+            |> Option.bind (closureCreation immutableLocals initializers (Set.add local visiting))
         | _ -> None
 
     /// C5 (a), CO-R9: the captured values whose backing is a closure environment's
@@ -833,13 +829,13 @@ module internal BorrowCalls =
     /// environment backs that), or when the value's creating literal is not known here.
     let internal closureEnvironmentCaptures
         (typeDefinitions: Map<TypeId, MirTypeDefinition>)
-        (blocks: Map<BlockId, MirBlock>)
+        (immutableLocals: Set<LocalId>)
         (initializers: Map<LocalId, MirValue>)
         (callable: MirValue)
         =
         match Map.tryFind callable.Type typeDefinitions with
         | Some { Kind = MirCallable _ } ->
-            closureCreation blocks initializers Set.empty callable
+            closureCreation immutableLocals initializers Set.empty callable
             |> Option.bind (fun captures ->
                 (Some [], captures)
                 ||> List.fold (fun recovered (_, capture) ->
@@ -971,7 +967,7 @@ module internal BorrowCalls =
         // A closure environment's backing (closureEnvironmentCaptures): a borrowed capture
         // names its place, a by-value borrow leaf its own backing.
         let environmentBacking (callable: MirValue) =
-            closureEnvironmentCaptures typeDefinitions blocks immutableInitializers callable
+            closureEnvironmentCaptures typeDefinitions context.ImmutableLocals immutableInitializers callable
             |> Option.bind (fun captures ->
                 (Some [], captures)
                 ||> List.fold (fun recovered (byReference, captured) ->

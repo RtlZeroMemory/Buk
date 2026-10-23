@@ -454,17 +454,22 @@ input-name subsets.
 
 A result that is backed by the environment resolves, where the closure was
 created, to what the environment holds (decision CENV1). That is the union of
-its captures' backing. A borrowed capture contributes its place. A by-value
-span or view contributes what it views. The environment's own storage is added
-only when the environment holds a by-value capture with owned storage that a
-view could point into, such as a copied array or an aggregate with an owned
-field. So the result of `let f: func(): Span[i32] = || Id(s); f()` is backed by
-what `s` views, and it may be stored wherever a view of `s` may be stored. A
-result that may view a copied array stays backed by the callable value and
-cannot outlive it. The creating closure literal is known only for the literal
-itself and for an immutable local whose single initializer reaches it. A `var`
-callable, a callable read from a field and a callable passed by `change` keep
-the callable value as the result's backing.
+its captures' backing. A borrowed (Look or Change) capture contributes its
+place, and a view of that place's own storage borrows the storage itself, so
+it cannot outlive the captured owner. A by-value span or view contributes what
+it views. Any other by-value capture (a copied scalar, array or aggregate)
+keeps the callable value as the backing, so such a result cannot outlive the
+callable. So the result of `let f: func(): Span[i32] = || Id(s); l.AddReserved(f())`
+is backed by what `s` views when the call is made in the body that created
+the closure. The creating literal is known only for the literal itself and
+for an immutable (`let`) local whose single initializer reaches it.
+
+These are named limits, each fail-closed: the result keeps the callable value
+as its backing. That covers a `var` callable, a callable read from a field, a
+callable passed by `change`, and a callable captured by another closure. It
+also covers a result returned from the creating function. When a callable is
+passed to a helper that retains its result, the caller keeps the callable's
+own loans, its environment included.
 
 A caller applies a stated result contract exactly: an exclusive borrow stays
 exclusive, and every backing source, including the environment and each nested

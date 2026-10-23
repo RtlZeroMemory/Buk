@@ -442,6 +442,10 @@ module internal MirBorrow =
             { Boundary = boundaryFacts
               Blocks = blocks
               Initializers = graph.Initializers
+              ImmutableLocals =
+                graph.Structure.Cfg.Declarations
+                |> List.choose (fun (local, mutable', _) -> if mutable' then None else Some local)
+                |> Set.ofList
               Affine = affine
               Snapshots = snapshotSources ignore function'
               SnapshotPoints =
