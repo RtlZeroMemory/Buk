@@ -36,5 +36,9 @@ All focused runs under `BUK_VERIFY=shadow-assert`. Matrix cases run natively and
 - BP-R233 (all C2 changes, ba345e517 + pins, shadow-assert): corpus `borrow-closeout|memory-safety|relations` 2821/2821
   (TRX `.buk/test-results/c082cb0f1a6a4ce395d32666ea04e366/`); closeout-b matrix 19 cases x 2 library modes, 38/38 ok
   (`.buk/c2/mx-r233-*`).
+- Rerun after the FactProducerGate lift (2cf2bf093, shadow-assert): 2821/2821 (TRX `aaa12b0393dd4baa8659f1d194eccd3c`),
+  matrix 38/38 ok. After MERGE-BASE 8c73d9d08 (CO-R47, c3a300d6b): 2819/2819 (TRX `13e6ca6402c2405193caf0b38b14ab3b`;
+  the two missing cases are C6 040bcf321's move of g4b-n4-tuple-field-take and g4br-c1-two-owner-fields-is-take to
+  `run/partial-move`), matrix 38/38 ok with verdicts identical to the pre-merge run.
 - Borrow-matrix sample (`Category=BorrowMatrixSample`, heavy, shadow-assert): 4/4 (TRX `.buk/test-results/bc5198afdb874feaa0cb8963244a8cce/`).
 - Golden moves: none. The cohort-step goldens returned to base with the strip.
