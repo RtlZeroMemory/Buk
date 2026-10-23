@@ -1586,7 +1586,8 @@ module internal FunctionSummaries =
     // A direct `take owner` argument of a call: the callee's disposition (Committed or Discharged, or
     // its own published failure dispositions). A callee that may hand the owner back is not its
     // disposition: the owner continues in the call's value, which only a success return keeps
-    // disposed of (a payload or a store makes the path incomplete, so the three IR derivations agree).
+    // disposed of, or (an infallible one) a propagated failure payload that carries it (Returned); a store
+    // makes the path incomplete, so the three IR derivations agree.
     let private consumedBy (walk: OwnerWalk) target argument site =
         let handsBack = walk.Sites.HandsBack target
 
@@ -1600,6 +1601,10 @@ module internal FunctionSummaries =
 
         match site with
         | ReturnedSite -> ()
+        // An infallible callee that may hand the owner back inside a propagated failure payload:
+        // the owner is consumed by it or travels in the payload (Returned), as MirCallContracts
+        // reads it (BORROW-CLOSEOUT-002 C6 B1, FailWrap).
+        | PayloadSite when handsBack && (walk.Sites.Direct target).IsSome -> place walk PayloadSite
         | PayloadSite
         | StoredSite ->
             if handsBack then
@@ -1641,6 +1646,43 @@ module internal FunctionSummaries =
             | TakenThunk(_, _, captures)
             | Closure(_, captures) when List.exists (moved walk) captures -> false
             | _ -> walk.Sites.WriteAuthority argument.Type && not (reachesParameter walk argument))
+
+    // A hands-back carrier (BORROW-CLOSEOUT-002 C6 B1): the owner moved by `take` into an infallible
+    // callee that may hand it back (`Wrap(take owner)`, `Holder.Create(take owner)`, a generic
+    // `Keep`), directly or through another such call's result passed by `take`, beside no argument
+    // the callee may keep it in (retainsLocally). The owner is then consumed by that callee or
+    // inside the call's value, so the site the value reaches is the owner's disposition site.
+    // MirCallContracts.handsBackCarrier reads the same nested call values.
+    let rec private carriesOwner (walk: OwnerWalk) (value: BoundExpression) =
+        moved walk value || handsBackCarrier walk value
+
+    and private handsBackCarrier (walk: OwnerWalk) (value: BoundExpression) =
+        match value.Kind with
+        | BoundPass(_, Take, _, _, nested)
+        | BoundTransfer(_, _, nested) -> handsBackCarrier walk nested
+        | BoundCall(target, _, _, values) ->
+            walk.Sites.HandsBack target
+            && (walk.Sites.Direct target).IsSome
+            && not (retainsLocally walk values)
+            && List.exists (carriesOwner walk) values
+        | _ -> false
+
+    // The values a carrier chain evaluates beside the owner: the arguments of each call in the
+    // chain that carry no owner, walked as ordinary values.
+    let rec private carrierRest (walk: OwnerWalk) (value: BoundExpression) =
+        match value.Kind with
+        | BoundPass(_, Take, _, _, nested)
+        | BoundTransfer(_, _, nested) -> carrierRest walk nested
+        | BoundCall(_, _, _, values) ->
+            values
+            |> List.collect (fun argument ->
+                if moved walk argument then
+                    []
+                elif handsBackCarrier walk argument then
+                    carrierRest walk argument
+                else
+                    [ argument ])
+        | _ -> []
 
     let rec private ownerExpression (walk: OwnerWalk) site (value: BoundExpression) =
         let expression = ownerExpression walk
@@ -1730,6 +1772,12 @@ module internal FunctionSummaries =
                         else
                             invokedBy walk target (position, thunk, captureIndex) site
                     | _ -> ownerExpression walk StoredSite capture
+            | _ when handsBackCarrier walk argument ->
+                carrierRest walk argument |> List.iter (ownerExpression walk StoredSite)
+
+                match argument.Kind with
+                | BoundPass(position, Take, _, _, _) when not retainedLocally -> consumedBy walk target position site
+                | _ -> place walk StoredSite
             | _ -> ownerExpression walk StoredSite argument
 
     // An insertion: a propagated failure returns the inserted value, owner included, in its payload;
@@ -1815,16 +1863,14 @@ module internal FunctionSummaries =
              | CallableEnvironmentCleanupTarget _ -> false)
             && walk.Sites.HandsBack callee
             && (walk.Sites.Direct callee).IsSome
-            && List.exists (moved walk) values
+            && List.exists (carriesOwner walk) values
             && not (retainsLocally walk values)
             ->
             match target with
             | StaticCleanupTarget cleanup -> dispose walk (Discharged cleanup)
             | CallableEnvironmentCleanupTarget _ -> ()
 
-            values
-            |> List.filter (moved walk >> not)
-            |> List.iter (ownerExpression walk StoredSite)
+            carrierRest walk value |> List.iter (ownerExpression walk StoredSite)
         | _ -> ownerExpression walk StoredSite value
 
     let private walkOwner sites (function': BoundFunction) index =

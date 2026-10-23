@@ -2176,7 +2176,9 @@ module internal HirTypes =
             | HirLocalDeclaration(_, false, ({ Kind = HirTransfer(true, _, { Kind = HirLocal _ }) } as value), _) ->
                 validTransferExpression cleanupOwner true value
             | HirLocalDeclaration(_, _, value, _) -> validTransferExpression cleanupOwner false value
-            | HirExpressionStatement(value, _) when aggregateBindingRetirement exactCleanupOwners typeDefinitions preceding value ->
+            | HirExpressionStatement(value, _) when
+                aggregateBindingRetirement exactCleanupOwners typeDefinitions preceding value
+                ->
                 validTransferExpression cleanupOwner true value
             | HirExpressionStatement(value, _) -> validTransferExpression cleanupOwner false value
             | HirAssignment(_, value, _) -> validTransferExpression cleanupOwner true value

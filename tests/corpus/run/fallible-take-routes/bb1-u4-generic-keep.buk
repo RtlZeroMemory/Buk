@@ -1,7 +1,8 @@
-// corpus: fail
+// corpus: run
 // deps: Std.Kernel
-// expect-error: SEM174 @ 18:18
-// BORROW-CLOSEOUT-002 C6 B (BP-R233): rev-gates-3 probe bb1-u4-generic-keep.buk (reviewer verdict: accept 42).
+// expect-exit: 42
+// BORROW-CLOSEOUT-002 C6 B (BP-R233): rev-gates-3 probe bb1-u4-generic-keep.buk (reviewer verdict: accept 42). Admitted by C6 B1: the hands-back chain
+// Keep(take Holder.Create(take l)) carries the owner into the `use` registration (Discharged).
 // Reviewer probe (precision/route): a generic infallible hand-back callee; the use registration discharges the owner.
 module Main;
 enum A { X }

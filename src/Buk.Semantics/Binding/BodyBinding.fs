@@ -2481,8 +2481,7 @@ module internal BodyBinding =
                             definition.Fields
                             |> List.tryFind (fun candidate -> candidate.Name = field.Text)
                             |> Option.bind (fun moved ->
-                                layers moved.Type rest
-                                |> Option.map (fun inner -> (definition, moved) :: inner)))
+                                layers moved.Type rest |> Option.map (fun inner -> (definition, moved) :: inner)))
 
                 match fieldChain (BindingModel.ungroupPlace place) with
                 | Some(owner, (_ :: _ as fields)) ->
@@ -2502,7 +2501,8 @@ module internal BodyBinding =
                             && path
                                |> List.exists (fun (definition, moved) ->
                                    definition.Fields
-                                   |> List.exists (fun other -> other.FieldId <> moved.FieldId && not (isCopy other.Type))))
+                                   |> List.exists (fun other ->
+                                       other.FieldId <> moved.FieldId && not (isCopy other.Type))))
                         |> Option.map (fun path -> owner, local, path)
                     | _ -> None
                 | _ -> None
@@ -11748,9 +11748,7 @@ module internal BodyBinding =
                             | NameExpression token ->
                                 match bodyState.Locals.TryGetValue token.Text with
                                 | true, local when not local.Available ->
-                                    Error(
-                                        BodyState.retiredUse bodyState bodyTree token
-                                    )
+                                    Error(BodyState.retiredUse bodyState bodyTree token)
                                 | true, local when explicitTake ->
                                     StorageBinding.transferOwner
                                         bodyTree
@@ -12298,7 +12296,10 @@ module internal BodyBinding =
                                         addLocal hidden field.Type local.Mutable range
                                         |> Option.iter (fun id ->
                                             remaining.Add(prefix + field.Name, hidden)
-                                            declarations.Add(BoundLocalDeclaration(id, local.Mutable, fieldValue, range)))
+
+                                            declarations.Add(
+                                                BoundLocalDeclaration(id, local.Mutable, fieldValue, range)
+                                            ))
 
                                 declarations.Add(
                                     BoundExpressionStatement(

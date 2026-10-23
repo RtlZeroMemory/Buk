@@ -8447,7 +8447,10 @@ module internal DeclarationCompletion =
                 | None when Set.contains typeId visiting -> Set.empty
                 | None ->
                     match applicationsById.TryGetValue typeId with
-                    | true, nested -> nested.Arguments |> List.map (parameters (Set.add typeId visiting)) |> Set.unionMany
+                    | true, nested ->
+                        nested.Arguments
+                        |> List.map (parameters (Set.add typeId visiting))
+                        |> Set.unionMany
                     | _ -> Set.empty
 
             application.Arguments

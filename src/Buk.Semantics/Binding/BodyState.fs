@@ -263,10 +263,7 @@ module internal BodyState =
     let reportableErrors (bodyState: BodyBindingState) =
         let seen = HashSet<Diagnostic>(HashIdentity.Reference)
 
-        let reported =
-            bodyState.Errors
-            |> Seq.filter seen.Add
-            |> Seq.toList
+        let reported = bodyState.Errors |> Seq.filter seen.Add |> Seq.toList
 
         let roots = reported |> List.filter (bodyState.Cascades.Contains >> not)
 

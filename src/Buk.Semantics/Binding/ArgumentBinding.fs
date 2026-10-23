@@ -136,8 +136,7 @@ module internal ArgumentBinding =
         match state.Locals.TryGetValue token.Text with
         | true, local when local.Available && (local.Mutable || allowImmutableReferent) ->
             Ok(ArgumentPass(Change, false))
-        | true, local when not local.Available ->
-            Error(BodyState.retiredUse state tree token)
+        | true, local when not local.Available -> Error(BodyState.retiredUse state tree token)
         | true, _ -> Error(diagnostic "SEM122" tree token.Range $"change requires mutable binding '{token.Text}'")
         | _ when BodyState.isPoisoned state token.Text -> Error(BodyState.poisonedUse state tree token.Range token.Text)
         | _ -> Error(diagnostic "SEM015" tree token.Range $"unknown value '{token.Text}'")
@@ -216,8 +215,7 @@ module internal ArgumentBinding =
             | MemberExpression _ -> Ok ArgumentCopyField
             | NameExpression token ->
                 match state.Locals.TryGetValue token.Text with
-                | true, local when not local.Available ->
-                    Error(BodyState.retiredUse state tree token)
+                | true, local when not local.Available -> Error(BodyState.retiredUse state tree token)
                 | true, local -> Ok(ArgumentCopyName(token, local.Type))
                 | _ -> Ok(ArgumentPass(Take, false))
             | _ -> Ok(ArgumentPass(Take, false))
