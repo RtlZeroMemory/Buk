@@ -1,0 +1,9 @@
+// corpus: fail
+// expect-error: SEM202 @ 9:200
+// BORROW-CLOSEOUT-002 T5.6 gate case (CO-R20), reconstructed from F:/Buk-worktrees/rev-gates-1/.buk/rev/probes/r3-token-read-source.buk (reviewer rev-gates-1 r1 F5).
+// FIELD-STORE-LOAN-001 token twin: after the write token moves into o.In.Span, the source is written directly while that token is live; the loan follows the token (SEM202 at the write).
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+struct Holder { Span: MutableSpan[u8]; }
+struct Outer { In: Holder; }
+export func Main(): i32 { var a: [u8; 4] = [42; 4]; var b: [u8; 4] = [1; 4]; var h = Holder { Span: a.AsMutableSpan() }; var o = Outer { In: Holder { Span: b.AsMutableSpan() } }; o.In.Span = h.Span; a[1] = 9; W(o.In.Span); return i32.From(a[1]); }

@@ -3,28 +3,28 @@
   "scope": "open applicable soundness and internal-error rows; open programme-owned false-rejection rows",
   "counts": {
     "A": {
-      "total": 16,
-      "gate1": 7,
-      "gate2": 9,
-      "gate3": 0
+      "total": 49,
+      "gate1": 16,
+      "gate2": 11,
+      "gate3": 22
     },
     "B": {
-      "total": 39,
-      "gate1": 21,
-      "gate2": 10,
+      "total": 34,
+      "gate1": 18,
+      "gate2": 8,
       "gate3": 8
     },
     "C": {
-      "total": 58,
-      "gate1": 9,
+      "total": 26,
+      "gate1": 3,
       "gate2": 12,
-      "gate3": 37
+      "gate3": 11
     },
     "D": {
-      "total": 7,
-      "gate1": 0,
+      "total": 14,
+      "gate1": 2,
       "gate2": 5,
-      "gate3": 2
+      "gate3": 7
     },
     "E": {
       "total": 3,
@@ -34,6 +34,147 @@
     }
   },
   "rows": [
+    {
+      "id": "backlog/WC-03",
+      "gate": 1,
+      "kind": "soundness",
+      "partition": "unassigned",
+      "owner": "BORROW-BASELINE-001 T1.1 / INT historical reconciliation",
+      "verdict": "REPAIR",
+      "group": "A",
+      "member": null,
+      "override": null,
+      "caseRefs": 2,
+      "twins": 0,
+      "reviewedTwins": 0,
+      "hasSafetyArgument": false,
+      "gaps": [
+        {
+          "gap": "current-execution",
+          "group": "A",
+          "action": "execute the existing references on the integrated tree (re-triage executor)"
+        }
+      ],
+      "observed": {}
+    },
+    {
+      "id": "backlog/WC-08",
+      "gate": 1,
+      "kind": "soundness",
+      "partition": "unassigned",
+      "owner": "BORROW-BASELINE-001 T1.1 / INT historical reconciliation",
+      "verdict": "REPAIR",
+      "group": "A",
+      "member": null,
+      "override": null,
+      "caseRefs": 10,
+      "twins": 0,
+      "reviewedTwins": 0,
+      "hasSafetyArgument": false,
+      "gaps": [
+        {
+          "gap": "current-execution",
+          "group": "A",
+          "action": "execute the existing references on the integrated tree (re-triage executor)"
+        }
+      ],
+      "observed": {
+        "tests/corpus/fail/memory-safety/g1b-fx01-body-local-look-capture.buk": "rejected SEM351",
+        "tests/corpus/fail/memory-safety/g1b-fx02-body-local-change-capture.buk": "rejected SEM351",
+        "tests/corpus/fail/memory-safety/g1b-loop-body-local-look-capture.buk": "rejected SEM351",
+        "tests/corpus/fail/memory-safety/g1b-named-work-body-local.buk": "rejected SEM351",
+        "tests/corpus/fail/memory-safety/g1b-nested-inner-body-local-on-outer-scope.buk": "rejected SEM351",
+        "tests/corpus/fail/memory-safety/g1b-scope-closure-outside-scope.buk": "rejected SEM351",
+        "tests/corpus/fail/memory-safety/g1b-take-span-of-body-local.buk": "rejected SEM351",
+        "tests/corpus/run/memory-safety/g1a-scope-child-body-view-write-after-scope.buk": "accepted exit 46",
+        "tests/corpus/run/memory-safety/g1b-fx01-n-parent-local-look.buk": "accepted exit 42",
+        "tests/corpus/run/memory-safety/g1b-fx02-n-parent-local-change.buk": "accepted exit 42"
+      }
+    },
+    {
+      "id": "backlog/WC-09",
+      "gate": 1,
+      "kind": "soundness",
+      "partition": "unassigned",
+      "owner": "BORROW-BASELINE-001 T1.1 / INT historical reconciliation",
+      "verdict": "REPAIR",
+      "group": "A",
+      "member": null,
+      "override": null,
+      "caseRefs": 3,
+      "twins": 0,
+      "reviewedTwins": 0,
+      "hasSafetyArgument": false,
+      "gaps": [
+        {
+          "gap": "current-execution",
+          "group": "A",
+          "action": "execute the existing references on the integrated tree (re-triage executor)"
+        }
+      ],
+      "observed": {}
+    },
+    {
+      "id": "backlog/WC-10",
+      "gate": 1,
+      "kind": "soundness",
+      "partition": "unassigned",
+      "owner": "BORROW-BASELINE-001 T1.1 / INT historical reconciliation",
+      "verdict": "REPAIR",
+      "group": "A",
+      "member": null,
+      "override": null,
+      "caseRefs": 9,
+      "twins": 0,
+      "reviewedTwins": 0,
+      "hasSafetyArgument": false,
+      "gaps": [
+        {
+          "gap": "current-execution",
+          "group": "A",
+          "action": "execute the existing references on the integrated tree (re-triage executor)"
+        }
+      ],
+      "observed": {
+        "roadmap/assessments/borrow-backlog-2026-09-probes/fx04-change-closure-span-after.buk": "rejected SEM202",
+        "tests/corpus/fail/memory-safety/g1a-change-closure-change-capture-view-live-after-call.buk": "rejected SEM202",
+        "tests/corpus/fail/memory-safety/g1a-closure-literal-change-capture-stored-closure-live.buk": "rejected SEM202",
+        "tests/corpus/fail/memory-safety/g1a-closure-literal-live-view.buk": "rejected SEM202",
+        "tests/corpus/fail/memory-safety/g1a-inline-change-closure-beside-look-closure.buk": "rejected SEM202",
+        "tests/corpus/fail/memory-safety/g1a-scope-body-change-capture-view-live-after-scope.buk": "rejected SEM202",
+        "tests/corpus/fail/memory-safety/g1a-take-closure-change-capture-view-live-after-call.buk": "rejected SEM202",
+        "tests/corpus/fail/memory-safety/g1a-take-closure-take-captured-carrier-change-capture.buk": "rejected SEM125",
+        "tests/corpus/run/memory-safety/g1a-take-closure-change-capture-view-dead-before-call.buk": "accepted exit 46"
+      }
+    },
+    {
+      "id": "backlog/WC-11",
+      "gate": 1,
+      "kind": "soundness",
+      "partition": "unassigned",
+      "owner": "BORROW-BASELINE-001 T1.1 / INT historical reconciliation",
+      "verdict": "REPAIR",
+      "group": "A",
+      "member": null,
+      "override": null,
+      "caseRefs": 4,
+      "twins": 0,
+      "reviewedTwins": 0,
+      "hasSafetyArgument": false,
+      "gaps": [
+        {
+          "gap": "current-execution",
+          "group": "A",
+          "action": "execute the existing references on the integrated tree (re-triage executor)"
+        }
+      ],
+      "observed": {
+        "tests/corpus/fail/memory-safety/g1a-scope-child-body-view-body-write-no-later-use.buk": "rejected SEM202",
+        "tests/corpus/fail/memory-safety/g1a-scope-two-children-look-then-change-same-root.buk": "rejected SEM202",
+        "tests/corpus/run/memory-safety/g1a-scope-child-body-view-write-after-scope.buk": "accepted exit 46",
+        "tests/corpus/run/memory-safety/g1a-scope-two-children-look-same-root.buk": "accepted exit 42"
+      }
+    },
     {
       "id": "backlog/WC-19",
       "gate": 1,
@@ -173,6 +314,75 @@
       "observed": {}
     },
     {
+      "id": "claim/C33/c1",
+      "gate": 1,
+      "kind": "soundness",
+      "partition": "programme-owned",
+      "owner": "SCRATCH-CLAIM-CONTAINER-ESCAPE-001",
+      "verdict": "REPAIR",
+      "group": "A",
+      "member": null,
+      "override": null,
+      "caseRefs": 1,
+      "twins": 0,
+      "reviewedTwins": 0,
+      "hasSafetyArgument": true,
+      "gaps": [
+        {
+          "gap": "current-execution-in-ledger",
+          "group": "A",
+          "action": "test-method references: execute in the pre-check full suite and record the TRX observation"
+        }
+      ],
+      "observed": {}
+    },
+    {
+      "id": "claim/C33/c3",
+      "gate": 1,
+      "kind": "soundness",
+      "partition": "programme-owned",
+      "owner": "SCRATCH-CLAIM-CONTAINER-ESCAPE-001",
+      "verdict": "REPAIR",
+      "group": "A",
+      "member": null,
+      "override": null,
+      "caseRefs": 1,
+      "twins": 0,
+      "reviewedTwins": 0,
+      "hasSafetyArgument": true,
+      "gaps": [
+        {
+          "gap": "current-execution-in-ledger",
+          "group": "A",
+          "action": "test-method references: execute in the pre-check full suite and record the TRX observation"
+        }
+      ],
+      "observed": {}
+    },
+    {
+      "id": "claim/C33/read-through-control",
+      "gate": 1,
+      "kind": "soundness",
+      "partition": "programme-owned",
+      "owner": "SCRATCH-CLAIM-CONTAINER-ESCAPE-001",
+      "verdict": "REPAIR",
+      "group": "A",
+      "member": null,
+      "override": null,
+      "caseRefs": 1,
+      "twins": 0,
+      "reviewedTwins": 0,
+      "hasSafetyArgument": true,
+      "gaps": [
+        {
+          "gap": "current-execution-in-ledger",
+          "group": "A",
+          "action": "test-method references: execute in the pre-check full suite and record the TRX observation"
+        }
+      ],
+      "observed": {}
+    },
+    {
       "id": "member-observation/SOLVER/raw/C06-coincident",
       "gate": 1,
       "kind": "soundness",
@@ -191,6 +401,82 @@
           "gap": "current-execution-in-ledger",
           "group": "A",
           "action": "test-method references: execute in the pre-check full suite and record the TRX observation"
+        }
+      ],
+      "observed": {}
+    },
+    {
+      "id": "soundness/era1-n9-list-token-for-take",
+      "gate": 1,
+      "kind": "soundness",
+      "partition": "programme-owned",
+      "owner": "BORROW-CORE-001 TOTAL-MIR",
+      "verdict": "REPAIR",
+      "group": "A",
+      "member": null,
+      "override": null,
+      "caseRefs": 2,
+      "twins": 0,
+      "reviewedTwins": 0,
+      "hasSafetyArgument": true,
+      "gaps": [
+        {
+          "gap": "current-execution",
+          "group": "A",
+          "action": "execute the existing references on the integrated tree (re-triage executor)"
+        }
+      ],
+      "observed": {}
+    },
+    {
+      "id": "backlog/IE-20",
+      "gate": 2,
+      "kind": "internal-error",
+      "partition": "unassigned",
+      "owner": "BORROW-BASELINE-001 T1.1 / INT historical reconciliation",
+      "verdict": "REPAIR",
+      "group": "A",
+      "member": null,
+      "override": null,
+      "caseRefs": 7,
+      "twins": 0,
+      "reviewedTwins": 0,
+      "hasSafetyArgument": false,
+      "gaps": [
+        {
+          "gap": "current-execution",
+          "group": "A",
+          "action": "execute the existing references on the integrated tree (re-triage executor)"
+        }
+      ],
+      "observed": {
+        "tests/corpus/fail/relations/ras2-generic-forward-shared-on-writable.buk": "rejected SEM019",
+        "tests/corpus/fail/relations/ras2-generic-closure-shared-on-writable.buk": "rejected SEM359",
+        "tests/corpus/fail/relations/g2a-bl-ra02b-generic-shared-on-writable.buk": "rejected SEM019",
+        "tests/corpus/fail/relations/generic-callable-exclusive-as-shared.buk": "rejected SEM019",
+        "tests/corpus/run/relations/generic-callable-exclusive-to-exclusive.buk": "accepted exit 42",
+        "tests/corpus/run/relations/generic-callable-shared-to-shared.buk": "accepted exit 42"
+      }
+    },
+    {
+      "id": "backlog/IE-24",
+      "gate": 2,
+      "kind": "internal-error",
+      "partition": "unassigned",
+      "owner": "BORROW-BASELINE-001 T1.1 / INT historical reconciliation",
+      "verdict": "REPAIR",
+      "group": "A",
+      "member": null,
+      "override": null,
+      "caseRefs": 1,
+      "twins": 0,
+      "reviewedTwins": 0,
+      "hasSafetyArgument": false,
+      "gaps": [
+        {
+          "gap": "current-execution",
+          "group": "A",
+          "action": "execute the existing references on the integrated tree (re-triage executor)"
         }
       ],
       "observed": {}
@@ -407,28 +693,639 @@
       "observed": {}
     },
     {
-      "id": "backlog/WC-03",
-      "gate": 1,
-      "kind": "soundness",
-      "partition": "unassigned",
-      "owner": "BORROW-BASELINE-001 T1.1 / INT historical reconciliation",
+      "id": "backlog/FR-04",
+      "gate": 3,
+      "kind": "false-rejection",
+      "partition": "programme-owned",
+      "owner": "BORROW-PRECISION-001 RESIDUALS (Sprint 4), decision CRS1",
       "verdict": "REPAIR",
-      "group": "B",
+      "group": "A",
       "member": null,
       "override": null,
-      "caseRefs": 1,
-      "twins": 0,
-      "reviewedTwins": 0,
-      "hasSafetyArgument": false,
+      "caseRefs": 6,
+      "twins": 9,
+      "reviewedTwins": 9,
+      "hasSafetyArgument": true,
       "gaps": [
         {
-          "gap": "retriage-6b12fb819-executed-not-judged-fixed",
-          "group": "B",
-          "action": "executed but not judgeable: give the reference a verdict header (or the located diagnostic it now reports, with a reviewed reason) and re-execute"
+          "gap": "integration-executed-observation",
+          "group": "A",
+          "action": "execute the existing references on the integrated tree (re-triage executor)"
         }
       ],
       "observed": {
-        "roadmap/assessments/borrow-backlog-2026-09-probes/w05-thread-scope-take-capture-callable.buk": "rejected SEM019"
+        "tests/corpus/run/memory-safety/carried-loan-look-list-element-stored-valid.buk": "accepted exit 42",
+        "tests/corpus/run/memory-safety/carried-loan-look-list-element-stored-valid-src-dropped.buk": "accepted exit 42",
+        "tests/corpus/run/memory-safety/carried-loan-look-view-of-views-element-stored-valid.buk": "accepted exit 42",
+        "tests/corpus/run/memory-safety/carried-loan-look-list-element-stored-outer-list-valid.buk": "accepted exit 42",
+        "tests/corpus/run/memory-safety/carried-loan-look-list-element-stored-generic-valid.buk": "accepted exit 42",
+        "tests/borrow-matrix/fr04/sf-copy-elements-valid": "accepted exit 42"
+      }
+    },
+    {
+      "id": "false-rejection/bp-r254-generic-member-scalar-retention-SEM356",
+      "gate": 3,
+      "kind": "false-rejection",
+      "partition": "programme-owned",
+      "owner": "BORROW-PRECISION-001 RESIDUALS (Sprint 4), decision CRS1",
+      "verdict": "REPAIR",
+      "group": "A",
+      "member": null,
+      "override": null,
+      "caseRefs": 2,
+      "twins": 2,
+      "reviewedTwins": 2,
+      "hasSafetyArgument": true,
+      "gaps": [
+        {
+          "gap": "integration-executed-observation",
+          "group": "A",
+          "action": "execute the existing references on the integrated tree (re-triage executor)"
+        }
+      ],
+      "observed": {
+        "tests/corpus/run/memory-safety/bp-r254-generic-member-stores-scalar.buk": "accepted exit 42",
+        "tests/corpus/run/memory-safety/bp-r254-generic-member-stores-span-valid.buk": "accepted exit 42"
+      }
+    },
+    {
+      "id": "false-rejection/never-returning-mixed-change-look-ceiling-SEM351",
+      "gate": 3,
+      "kind": "false-rejection",
+      "partition": "programme-owned",
+      "owner": "BORROW-FINAL-FIX-007 (BP-R264a, MirSummaryScheduler.resultBound)",
+      "verdict": "REPAIR",
+      "group": "A",
+      "member": null,
+      "override": null,
+      "caseRefs": 12,
+      "twins": 14,
+      "reviewedTwins": 14,
+      "hasSafetyArgument": true,
+      "gaps": [
+        {
+          "gap": "integration-executed-observation",
+          "group": "A",
+          "action": "execute the existing references on the integrated tree (re-triage executor)"
+        }
+      ],
+      "observed": {
+        "tests/corpus/run/relations/never-returns-mixed-retention-valid.buk": "accepted exit 42",
+        "tests/corpus/run/relations/never-returns-mixed-retention-failure-valid.buk": "accepted exit 42",
+        "tests/corpus/run/relations/never-returns-mixed-retention-method-valid.buk": "accepted exit 42",
+        "tests/corpus/run/relations/never-returns-mixed-generic-valid.buk": "accepted exit 42",
+        "tests/corpus/run/relations/never-returns-mixed-generic-open-result-valid.buk": "accepted exit 42",
+        "tests/corpus/run/relations/never-returns-mixed-generic-method-valid.buk": "accepted exit 42",
+        "tests/corpus/run/relations/never-returns-mixed-generic-failure-valid.buk": "accepted exit 42",
+        "tests/corpus/run/relations/never-returns-mixed-generic-view-struct-result-valid.buk": "accepted exit 42",
+        "tests/corpus/run/relations/never-returns-mixed-view-struct-result-valid.buk": "accepted exit 42",
+        "tests/borrow-matrix/bp-r264/sf-never-returns-mixed-valid": "accepted exit 42",
+        "tests/borrow-matrix/bp-r264/sf-never-returns-mixed-generic-valid": "accepted exit 42"
+      }
+    },
+    {
+      "id": "false-rejection/shared-retain-read-as-receiver-backed",
+      "gate": 3,
+      "kind": "false-rejection",
+      "partition": "programme-owned",
+      "owner": "BORROW-PRECISION-001 CLOSEOUT-B",
+      "verdict": "REPAIR",
+      "group": "A",
+      "member": null,
+      "override": null,
+      "caseRefs": 2,
+      "twins": 4,
+      "reviewedTwins": 4,
+      "hasSafetyArgument": true,
+      "gaps": [
+        {
+          "gap": "integration-executed-observation",
+          "group": "A",
+          "action": "execute the existing references on the integrated tree (re-triage executor)"
+        }
+      ],
+      "observed": {
+        "roadmap/assessments/borrow-closeout-001/probes/shared-retain-receiver-backing-sem351.buk": "accepted exit 42",
+        "tests/corpus/run/borrow-closeout/shared-retain-claim-past-receiver.buk": "accepted exit 42"
+      }
+    },
+    {
+      "id": "integration-observation/BP-R22/owned-method-result-return-SEM351",
+      "gate": 3,
+      "kind": "false-rejection",
+      "partition": "programme-owned",
+      "owner": "BORROW-PRECISION-001 (Sprint 4)",
+      "verdict": "REPAIR",
+      "group": "A",
+      "member": null,
+      "override": null,
+      "caseRefs": 3,
+      "twins": 2,
+      "reviewedTwins": 2,
+      "hasSafetyArgument": true,
+      "gaps": [
+        {
+          "gap": "integration-executed-observation",
+          "group": "A",
+          "action": "execute the existing references on the integrated tree (re-triage executor)"
+        }
+      ],
+      "observed": {
+        "roadmap/assessments/borrow-baseline-integration-001/probes/bp-r22-owned-method-result-return.buk": "accepted exit 42",
+        "tests/corpus/run/memory-safety/v11-call-result-backing-local-valid.buk": "accepted exit 42",
+        "tests/borrow-matrix/g10b/sf-v11-call-result-backing-valid": "accepted exit 42"
+      }
+    },
+    {
+      "id": "integration-observation/BP-R22/plus-chain-view-recursion-SEM351",
+      "gate": 3,
+      "kind": "false-rejection",
+      "partition": "programme-owned",
+      "owner": "BORROW-PRECISION-001 REPAIRS (BORROW-PRECISION-REPAIRS-001)",
+      "verdict": "REPAIR",
+      "group": "A",
+      "member": null,
+      "override": null,
+      "caseRefs": 4,
+      "twins": 5,
+      "reviewedTwins": 5,
+      "hasSafetyArgument": true,
+      "gaps": [
+        {
+          "gap": "integration-executed-observation",
+          "group": "A",
+          "action": "execute the existing references on the integrated tree (re-triage executor)"
+        }
+      ],
+      "observed": {
+        "roadmap/assessments/borrow-baseline-integration-001/probes/bp-r22-plus-chain-view-recursion.buk": "accepted exit 42",
+        "roadmap/assessments/borrow-baseline-integration-001/probes/bp-r22-plus-chain-view-recursion-split.buk": "accepted exit 42",
+        "tests/corpus/run/borrow-precision/r3-plus-chain-view-recursion.buk": "accepted exit 42",
+        "tests/corpus/run/borrow-precision/r3-plus-chain-three-terms.buk": "accepted exit 42"
+      }
+    },
+    {
+      "id": "integration-observation/BP-R53/x-field-loop-view-SEM351",
+      "gate": 3,
+      "kind": "false-rejection",
+      "partition": "programme-owned",
+      "owner": "BORROW-PRECISION-001 PLACES (FIELD-STORE-LOAN-001)",
+      "verdict": "REPAIR",
+      "group": "A",
+      "member": null,
+      "override": null,
+      "caseRefs": 1,
+      "twins": 1,
+      "reviewedTwins": 1,
+      "hasSafetyArgument": true,
+      "gaps": [
+        {
+          "gap": "integration-executed-observation",
+          "group": "A",
+          "action": "execute the existing references on the integrated tree (re-triage executor)"
+        }
+      ],
+      "observed": {
+        "roadmap/assessments/borrow-baseline-integration-001/probes/bp-r53-x-field-read-first.buk": "accepted exit 89"
+      }
+    },
+    {
+      "id": "live-matrix-mark/tests/borrow-matrix/g2b3/fr03-c04-p51-stringmap-failure-payload.buk",
+      "gate": 3,
+      "kind": "false-rejection",
+      "partition": "programme-owned",
+      "owner": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+      "verdict": "NEW",
+      "group": "A",
+      "member": null,
+      "override": null,
+      "caseRefs": 15,
+      "twins": 34,
+      "reviewedTwins": 34,
+      "hasSafetyArgument": true,
+      "gaps": [
+        {
+          "gap": "integration-executed-observation",
+          "group": "A",
+          "action": "execute the existing references on the integrated tree (re-triage executor)"
+        }
+      ],
+      "observed": {
+        "tests/borrow-matrix/g2b3/fr03-c04-p51-stringmap-failure-payload.buk": "accepted exit 42",
+        "tests/corpus/run/relations/fr1-failure-transfer-caught-valid.buk": "accepted exit 42",
+        "tests/corpus/run/relations/fr1-stated-failure-borrow-valid.buk": "accepted exit 42",
+        "tests/borrow-matrix/g2b3/sf-fr1-failure-transfer-valid": "accepted exit 42",
+        "tests/corpus/run/memory-safety/g4b2d-guard-consumer-failure-token-lent.buk": "accepted exit 9",
+        "tests/borrow-matrix/g4b2d-guards/consumer-failure-token-lent.buk": "accepted exit 9",
+        "tests/corpus/run/memory-safety/carried-loan-std-stringmap-add-failure-payload.buk": "accepted exit 42",
+        "tests/corpus/run/memory-safety/fr1-generic-failure-payload-kept-valid.buk": "accepted exit 42",
+        "tests/corpus/run/relations/fr1-stated-failure-heap-valid.buk": "accepted exit 42",
+        "tests/corpus/run/relations/fr1-try-propagated-valid.buk": "accepted exit 42",
+        "tests/corpus/run/relations/fr1-try-propagated-struct-valid.buk": "accepted exit 42",
+        "tests/corpus/run/relations/fr1-stated-failure-try-valid.buk": "accepted exit 42",
+        "tests/corpus/run/relations/fr1-stated-failure-set-valid.buk": "accepted exit 42",
+        "tests/corpus/run/relations/fr1-stated-failure-two-exits-valid.buk": "accepted exit 42",
+        "tests/corpus/run/relations/fr1-stated-result-and-failure-try-valid.buk": "accepted exit 42"
+      }
+    },
+    {
+      "id": "live-matrix-mark/tests/borrow-matrix/g2b3/fr03-failure-payload-take.buk",
+      "gate": 3,
+      "kind": "false-rejection",
+      "partition": "programme-owned",
+      "owner": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+      "verdict": "NEW",
+      "group": "A",
+      "member": null,
+      "override": null,
+      "caseRefs": 15,
+      "twins": 34,
+      "reviewedTwins": 34,
+      "hasSafetyArgument": true,
+      "gaps": [
+        {
+          "gap": "integration-executed-observation",
+          "group": "A",
+          "action": "execute the existing references on the integrated tree (re-triage executor)"
+        }
+      ],
+      "observed": {
+        "tests/borrow-matrix/g2b3/fr03-failure-payload-take.buk": "accepted exit 42",
+        "tests/corpus/run/relations/fr1-failure-transfer-caught-valid.buk": "accepted exit 42",
+        "tests/corpus/run/relations/fr1-stated-failure-borrow-valid.buk": "accepted exit 42",
+        "tests/borrow-matrix/g2b3/sf-fr1-failure-transfer-valid": "accepted exit 42",
+        "tests/corpus/run/memory-safety/g4b2d-guard-consumer-failure-token-lent.buk": "accepted exit 9",
+        "tests/borrow-matrix/g4b2d-guards/consumer-failure-token-lent.buk": "accepted exit 9",
+        "tests/corpus/run/memory-safety/carried-loan-std-stringmap-add-failure-payload.buk": "accepted exit 42",
+        "tests/corpus/run/memory-safety/fr1-generic-failure-payload-kept-valid.buk": "accepted exit 42",
+        "tests/corpus/run/relations/fr1-stated-failure-heap-valid.buk": "accepted exit 42",
+        "tests/corpus/run/relations/fr1-try-propagated-valid.buk": "accepted exit 42",
+        "tests/corpus/run/relations/fr1-try-propagated-struct-valid.buk": "accepted exit 42",
+        "tests/corpus/run/relations/fr1-stated-failure-try-valid.buk": "accepted exit 42",
+        "tests/corpus/run/relations/fr1-stated-failure-set-valid.buk": "accepted exit 42",
+        "tests/corpus/run/relations/fr1-stated-failure-two-exits-valid.buk": "accepted exit 42",
+        "tests/corpus/run/relations/fr1-stated-result-and-failure-try-valid.buk": "accepted exit 42"
+      }
+    },
+    {
+      "id": "live-matrix-mark/tests/borrow-matrix/g4b2b4/field-store-product-valid.buk",
+      "gate": 3,
+      "kind": "false-rejection",
+      "partition": "programme-owned",
+      "owner": "FIELD-STORE-LOAN-001",
+      "verdict": "REPAIR",
+      "group": "A",
+      "member": null,
+      "override": null,
+      "caseRefs": 1,
+      "twins": 14,
+      "reviewedTwins": 14,
+      "hasSafetyArgument": true,
+      "gaps": [
+        {
+          "gap": "integration-executed-observation",
+          "group": "A",
+          "action": "execute the existing references on the integrated tree (re-triage executor)"
+        }
+      ],
+      "observed": {
+        "tests/borrow-matrix/g4b2b4/field-store-product-valid.buk": "accepted exit 42"
+      }
+    },
+    {
+      "id": "live-matrix-mark/tests/borrow-matrix/g4b2b4/field-store-token-valid.buk",
+      "gate": 3,
+      "kind": "false-rejection",
+      "partition": "programme-owned",
+      "owner": "FIELD-STORE-LOAN-001",
+      "verdict": "REPAIR",
+      "group": "A",
+      "member": null,
+      "override": null,
+      "caseRefs": 1,
+      "twins": 15,
+      "reviewedTwins": 15,
+      "hasSafetyArgument": true,
+      "gaps": [
+        {
+          "gap": "integration-executed-observation",
+          "group": "A",
+          "action": "execute the existing references on the integrated tree (re-triage executor)"
+        }
+      ],
+      "observed": {
+        "tests/borrow-matrix/g4b2b4/field-store-token-valid.buk": "accepted exit 42"
+      }
+    },
+    {
+      "id": "precision/roadmap/assessments/borrow-re-review-2026-09-probes/rr19a-view-field-store-local-var.buk",
+      "gate": 3,
+      "kind": "false-rejection",
+      "partition": "programme-owned",
+      "owner": "FIELD-STORE-LOAN-001",
+      "verdict": "REPAIR",
+      "group": "A",
+      "member": null,
+      "override": null,
+      "caseRefs": 2,
+      "twins": 13,
+      "reviewedTwins": 13,
+      "hasSafetyArgument": true,
+      "gaps": [
+        {
+          "gap": "integration-executed-observation",
+          "group": "A",
+          "action": "execute the existing references on the integrated tree (re-triage executor)"
+        }
+      ],
+      "observed": {
+        "roadmap/assessments/borrow-re-review-2026-09-probes/rr19a-view-field-store-local-var.buk": "accepted exit 42",
+        "tests/corpus/run/borrow-precision/field-store-view-local-var.buk": "accepted exit 42"
+      }
+    },
+    {
+      "id": "precision/tests/corpus/fail/borrow-precision/g4b2b4-field-store-product-valid.buk",
+      "gate": 3,
+      "kind": "false-rejection",
+      "partition": "programme-owned",
+      "owner": "FIELD-STORE-LOAN-001",
+      "verdict": "REPAIR",
+      "group": "A",
+      "member": null,
+      "override": null,
+      "caseRefs": 1,
+      "twins": 14,
+      "reviewedTwins": 14,
+      "hasSafetyArgument": true,
+      "gaps": [
+        {
+          "gap": "integration-executed-observation",
+          "group": "A",
+          "action": "execute the existing references on the integrated tree (re-triage executor)"
+        }
+      ],
+      "observed": {
+        "tests/corpus/run/borrow-precision/g4b2b4-field-store-product-valid.buk": "accepted exit 42"
+      }
+    },
+    {
+      "id": "precision/tests/corpus/fail/borrow-precision/g4b2b4-field-store-token-valid.buk",
+      "gate": 3,
+      "kind": "false-rejection",
+      "partition": "programme-owned",
+      "owner": "FIELD-STORE-LOAN-001",
+      "verdict": "REPAIR",
+      "group": "A",
+      "member": null,
+      "override": null,
+      "caseRefs": 1,
+      "twins": 15,
+      "reviewedTwins": 15,
+      "hasSafetyArgument": true,
+      "gaps": [
+        {
+          "gap": "integration-executed-observation",
+          "group": "A",
+          "action": "execute the existing references on the integrated tree (re-triage executor)"
+        }
+      ],
+      "observed": {
+        "tests/corpus/run/borrow-precision/g4b2b4-field-store-token-valid.buk": "accepted exit 42"
+      }
+    },
+    {
+      "id": "precision/v11-call-result-backing-loan",
+      "gate": 3,
+      "kind": "false-rejection",
+      "partition": "programme-owned",
+      "owner": "BORROW-PRECISION-001",
+      "verdict": "REPAIR",
+      "group": "A",
+      "member": null,
+      "override": null,
+      "caseRefs": 2,
+      "twins": 3,
+      "reviewedTwins": 3,
+      "hasSafetyArgument": true,
+      "gaps": [
+        {
+          "gap": "integration-executed-observation",
+          "group": "A",
+          "action": "execute the existing references on the integrated tree (re-triage executor)"
+        }
+      ],
+      "observed": {
+        "tests/corpus/run/memory-safety/v11-call-result-backing-valid.buk": "accepted exit 42",
+        "tests/corpus/run/memory-safety/v11-call-result-backing-local-valid.buk": "accepted exit 42"
+      }
+    },
+    {
+      "id": "qualification-residual/tests/borrow-matrix/g2b3/fr03-c04-p51-stringmap-failure-payload.buk",
+      "gate": 3,
+      "kind": "false-rejection",
+      "partition": "programme-owned",
+      "owner": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+      "verdict": "NEW",
+      "group": "A",
+      "member": null,
+      "override": null,
+      "caseRefs": 15,
+      "twins": 34,
+      "reviewedTwins": 34,
+      "hasSafetyArgument": true,
+      "gaps": [
+        {
+          "gap": "integration-executed-observation",
+          "group": "A",
+          "action": "execute the existing references on the integrated tree (re-triage executor)"
+        }
+      ],
+      "observed": {
+        "tests/borrow-matrix/g2b3/fr03-c04-p51-stringmap-failure-payload.buk": "accepted exit 42",
+        "tests/corpus/run/relations/fr1-failure-transfer-caught-valid.buk": "accepted exit 42",
+        "tests/corpus/run/relations/fr1-stated-failure-borrow-valid.buk": "accepted exit 42",
+        "tests/borrow-matrix/g2b3/sf-fr1-failure-transfer-valid": "accepted exit 42",
+        "tests/corpus/run/memory-safety/g4b2d-guard-consumer-failure-token-lent.buk": "accepted exit 9",
+        "tests/borrow-matrix/g4b2d-guards/consumer-failure-token-lent.buk": "accepted exit 9",
+        "tests/corpus/run/memory-safety/carried-loan-std-stringmap-add-failure-payload.buk": "accepted exit 42",
+        "tests/corpus/run/memory-safety/fr1-generic-failure-payload-kept-valid.buk": "accepted exit 42",
+        "tests/corpus/run/relations/fr1-stated-failure-heap-valid.buk": "accepted exit 42",
+        "tests/corpus/run/relations/fr1-try-propagated-valid.buk": "accepted exit 42",
+        "tests/corpus/run/relations/fr1-try-propagated-struct-valid.buk": "accepted exit 42",
+        "tests/corpus/run/relations/fr1-stated-failure-try-valid.buk": "accepted exit 42",
+        "tests/corpus/run/relations/fr1-stated-failure-set-valid.buk": "accepted exit 42",
+        "tests/corpus/run/relations/fr1-stated-failure-two-exits-valid.buk": "accepted exit 42",
+        "tests/corpus/run/relations/fr1-stated-result-and-failure-try-valid.buk": "accepted exit 42"
+      }
+    },
+    {
+      "id": "qualification-residual/tests/borrow-matrix/g2b3/fr03-failure-payload-take.buk",
+      "gate": 3,
+      "kind": "false-rejection",
+      "partition": "programme-owned",
+      "owner": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
+      "verdict": "NEW",
+      "group": "A",
+      "member": null,
+      "override": null,
+      "caseRefs": 15,
+      "twins": 34,
+      "reviewedTwins": 34,
+      "hasSafetyArgument": true,
+      "gaps": [
+        {
+          "gap": "integration-executed-observation",
+          "group": "A",
+          "action": "execute the existing references on the integrated tree (re-triage executor)"
+        }
+      ],
+      "observed": {
+        "tests/borrow-matrix/g2b3/fr03-failure-payload-take.buk": "accepted exit 42",
+        "tests/corpus/run/relations/fr1-failure-transfer-caught-valid.buk": "accepted exit 42",
+        "tests/corpus/run/relations/fr1-stated-failure-borrow-valid.buk": "accepted exit 42",
+        "tests/borrow-matrix/g2b3/sf-fr1-failure-transfer-valid": "accepted exit 42",
+        "tests/corpus/run/memory-safety/g4b2d-guard-consumer-failure-token-lent.buk": "accepted exit 9",
+        "tests/borrow-matrix/g4b2d-guards/consumer-failure-token-lent.buk": "accepted exit 9",
+        "tests/corpus/run/memory-safety/carried-loan-std-stringmap-add-failure-payload.buk": "accepted exit 42",
+        "tests/corpus/run/memory-safety/fr1-generic-failure-payload-kept-valid.buk": "accepted exit 42",
+        "tests/corpus/run/relations/fr1-stated-failure-heap-valid.buk": "accepted exit 42",
+        "tests/corpus/run/relations/fr1-try-propagated-valid.buk": "accepted exit 42",
+        "tests/corpus/run/relations/fr1-try-propagated-struct-valid.buk": "accepted exit 42",
+        "tests/corpus/run/relations/fr1-stated-failure-try-valid.buk": "accepted exit 42",
+        "tests/corpus/run/relations/fr1-stated-failure-set-valid.buk": "accepted exit 42",
+        "tests/corpus/run/relations/fr1-stated-failure-two-exits-valid.buk": "accepted exit 42",
+        "tests/corpus/run/relations/fr1-stated-result-and-failure-try-valid.buk": "accepted exit 42"
+      }
+    },
+    {
+      "id": "residual/CRS1/claim-change-to-change-store",
+      "gate": 3,
+      "kind": "false-rejection",
+      "partition": "programme-owned",
+      "owner": "BORROW-PRECISION-001 RESIDUALS (Sprint 4), decision CRS1",
+      "verdict": "NEW",
+      "group": "A",
+      "member": null,
+      "override": null,
+      "caseRefs": 2,
+      "twins": 3,
+      "reviewedTwins": 3,
+      "hasSafetyArgument": true,
+      "gaps": [
+        {
+          "gap": "integration-executed-observation",
+          "group": "A",
+          "action": "execute the existing references on the integrated tree (re-triage executor)"
+        }
+      ],
+      "observed": {
+        "tests/corpus/run/memory-safety/claim-change-to-change-store-valid.buk": "accepted exit 42",
+        "tests/corpus/run/memory-safety/crs1-collect-async-carrier-valid.buk": "accepted exit 42"
+      }
+    },
+    {
+      "id": "residual/CRS1/confref-collect-forwarded-item-field-change-helper",
+      "gate": 3,
+      "kind": "false-rejection",
+      "partition": "programme-owned",
+      "owner": "BORROW-PRECISION-001 RESIDUALS (Sprint 4), decision CRS1",
+      "verdict": "NEW",
+      "group": "A",
+      "member": null,
+      "override": null,
+      "caseRefs": 2,
+      "twins": 3,
+      "reviewedTwins": 3,
+      "hasSafetyArgument": true,
+      "gaps": [
+        {
+          "gap": "integration-executed-observation",
+          "group": "A",
+          "action": "execute the existing references on the integrated tree (re-triage executor)"
+        }
+      ],
+      "observed": {
+        "tests/corpus/run/relations/confref-collect-forwarded-item-field.buk": "accepted exit 42",
+        "tests/corpus/run/memory-safety/crs1-collect-async-carrier-valid.buk": "accepted exit 42"
+      }
+    },
+    {
+      "id": "residual/CRS1/g10b-collect-shared-claim-change-helper",
+      "gate": 3,
+      "kind": "false-rejection",
+      "partition": "programme-owned",
+      "owner": "BORROW-PRECISION-001 RESIDUALS (Sprint 4), decision CRS1",
+      "verdict": "NEW",
+      "group": "A",
+      "member": null,
+      "override": null,
+      "caseRefs": 3,
+      "twins": 2,
+      "reviewedTwins": 2,
+      "hasSafetyArgument": true,
+      "gaps": [
+        {
+          "gap": "integration-executed-observation",
+          "group": "A",
+          "action": "execute the existing references on the integrated tree (re-triage executor)"
+        }
+      ],
+      "observed": {
+        "tests/corpus/run/memory-safety/g10b-collect-shared-claim-valid.buk": "accepted exit 42",
+        "tests/corpus/run/memory-safety/collect-claim-retaining-resources-discharge.buk": "accepted exit 42",
+        "tests/corpus/run/memory-safety/crs1-collect-async-carrier-valid.buk": "accepted exit 42"
+      }
+    },
+    {
+      "id": "residual/CRS1/g10b-loop-shared-claim-change-helper",
+      "gate": 3,
+      "kind": "false-rejection",
+      "partition": "programme-owned",
+      "owner": "BORROW-PRECISION-001 RESIDUALS (Sprint 4), decision CRS1",
+      "verdict": "NEW",
+      "group": "A",
+      "member": null,
+      "override": null,
+      "caseRefs": 2,
+      "twins": 2,
+      "reviewedTwins": 2,
+      "hasSafetyArgument": true,
+      "gaps": [
+        {
+          "gap": "integration-executed-observation",
+          "group": "A",
+          "action": "execute the existing references on the integrated tree (re-triage executor)"
+        }
+      ],
+      "observed": {
+        "tests/corpus/run/memory-safety/g10b-loop-shared-claim-valid.buk": "accepted exit 42",
+        "tests/corpus/run/memory-safety/crs1-collect-async-carrier-valid.buk": "accepted exit 42"
+      }
+    },
+    {
+      "id": "residual/CRS1/g3c-default-collect-claim-change-helper",
+      "gate": 3,
+      "kind": "false-rejection",
+      "partition": "programme-owned",
+      "owner": "BORROW-PRECISION-001 RESIDUALS (Sprint 4), decision CRS1",
+      "verdict": "NEW",
+      "group": "A",
+      "member": null,
+      "override": null,
+      "caseRefs": 2,
+      "twins": 4,
+      "reviewedTwins": 4,
+      "hasSafetyArgument": true,
+      "gaps": [
+        {
+          "gap": "integration-executed-observation",
+          "group": "A",
+          "action": "execute the existing references on the integrated tree (re-triage executor)"
+        }
+      ],
+      "observed": {
+        "tests/corpus/run/memory-safety/g3c-default-collect-fail-path-closes.buk": "accepted exit 41",
+        "tests/corpus/run/memory-safety/crs1-collect-async-carrier-valid.buk": "accepted exit 42"
       }
     },
     {
@@ -454,131 +1351,6 @@
       ],
       "observed": {
         "roadmap/assessments/borrow-backlog-2026-09-probes/er02-box2-leak.buk": "accepted exit 42"
-      }
-    },
-    {
-      "id": "backlog/WC-08",
-      "gate": 1,
-      "kind": "soundness",
-      "partition": "unassigned",
-      "owner": "BORROW-BASELINE-001 T1.1 / INT historical reconciliation",
-      "verdict": "REPAIR",
-      "group": "B",
-      "member": null,
-      "override": null,
-      "caseRefs": 12,
-      "twins": 0,
-      "reviewedTwins": 0,
-      "hasSafetyArgument": false,
-      "gaps": [
-        {
-          "gap": "retriage-6b12fb819-executed-not-judged-fixed",
-          "group": "B",
-          "action": "executed but not judgeable: give the reference a verdict header (or the located diagnostic it now reports, with a reviewed reason) and re-execute"
-        }
-      ],
-      "observed": {
-        "roadmap/assessments/borrow-backlog-2026-09-probes/fx01-scope-child-body-local-look.buk": "rejected SEM019",
-        "roadmap/assessments/borrow-backlog-2026-09-probes/fx02-scope-child-body-local-change.buk": "rejected SEM019",
-        "tests/corpus/fail/memory-safety/g1b-fx01-body-local-look-capture.buk": "rejected SEM351",
-        "tests/corpus/fail/memory-safety/g1b-fx02-body-local-change-capture.buk": "rejected SEM351",
-        "tests/corpus/fail/memory-safety/g1b-loop-body-local-look-capture.buk": "rejected SEM351",
-        "tests/corpus/fail/memory-safety/g1b-named-work-body-local.buk": "rejected SEM351",
-        "tests/corpus/fail/memory-safety/g1b-nested-inner-body-local-on-outer-scope.buk": "rejected SEM351",
-        "tests/corpus/fail/memory-safety/g1b-scope-closure-outside-scope.buk": "rejected SEM351",
-        "tests/corpus/fail/memory-safety/g1b-take-span-of-body-local.buk": "rejected SEM351",
-        "tests/corpus/run/memory-safety/g1a-scope-child-body-view-write-after-scope.buk": "accepted exit 46",
-        "tests/corpus/run/memory-safety/g1b-fx01-n-parent-local-look.buk": "accepted exit 42",
-        "tests/corpus/run/memory-safety/g1b-fx02-n-parent-local-change.buk": "accepted exit 42"
-      }
-    },
-    {
-      "id": "backlog/WC-09",
-      "gate": 1,
-      "kind": "soundness",
-      "partition": "unassigned",
-      "owner": "BORROW-BASELINE-001 T1.1 / INT historical reconciliation",
-      "verdict": "REPAIR",
-      "group": "B",
-      "member": null,
-      "override": null,
-      "caseRefs": 1,
-      "twins": 0,
-      "reviewedTwins": 0,
-      "hasSafetyArgument": false,
-      "gaps": [
-        {
-          "gap": "retriage-6b12fb819-executed-not-judged-fixed",
-          "group": "B",
-          "action": "executed but not judgeable: give the reference a verdict header (or the located diagnostic it now reports, with a reviewed reason) and re-execute"
-        }
-      ],
-      "observed": {
-        "roadmap/assessments/borrow-backlog-2026-09-probes/fx03-generic-box-mustdrop.buk": "rejected SEM095"
-      }
-    },
-    {
-      "id": "backlog/WC-10",
-      "gate": 1,
-      "kind": "soundness",
-      "partition": "unassigned",
-      "owner": "BORROW-BASELINE-001 T1.1 / INT historical reconciliation",
-      "verdict": "REPAIR",
-      "group": "B",
-      "member": null,
-      "override": null,
-      "caseRefs": 10,
-      "twins": 0,
-      "reviewedTwins": 0,
-      "hasSafetyArgument": false,
-      "gaps": [
-        {
-          "gap": "retriage-6b12fb819-executed-not-judged-fixed",
-          "group": "B",
-          "action": "executed but not judgeable: give the reference a verdict header (or the located diagnostic it now reports, with a reviewed reason) and re-execute"
-        }
-      ],
-      "observed": {
-        "roadmap/assessments/borrow-backlog-2026-09-probes/fx04-change-closure-span-after.buk": "rejected SEM202",
-        "roadmap/assessments/borrow-backlog-2026-09-probes/fx05-scope-body-write-span-after.buk": "rejected SEM416",
-        "tests/corpus/fail/memory-safety/g1a-change-closure-change-capture-view-live-after-call.buk": "rejected SEM202",
-        "tests/corpus/fail/memory-safety/g1a-closure-literal-change-capture-stored-closure-live.buk": "rejected SEM202",
-        "tests/corpus/fail/memory-safety/g1a-closure-literal-live-view.buk": "rejected SEM202",
-        "tests/corpus/fail/memory-safety/g1a-inline-change-closure-beside-look-closure.buk": "rejected SEM202",
-        "tests/corpus/fail/memory-safety/g1a-scope-body-change-capture-view-live-after-scope.buk": "rejected SEM202",
-        "tests/corpus/fail/memory-safety/g1a-take-closure-change-capture-view-live-after-call.buk": "rejected SEM202",
-        "tests/corpus/fail/memory-safety/g1a-take-closure-take-captured-carrier-change-capture.buk": "rejected SEM125",
-        "tests/corpus/run/memory-safety/g1a-take-closure-change-capture-view-dead-before-call.buk": "accepted exit 46"
-      }
-    },
-    {
-      "id": "backlog/WC-11",
-      "gate": 1,
-      "kind": "soundness",
-      "partition": "unassigned",
-      "owner": "BORROW-BASELINE-001 T1.1 / INT historical reconciliation",
-      "verdict": "REPAIR",
-      "group": "B",
-      "member": null,
-      "override": null,
-      "caseRefs": 6,
-      "twins": 0,
-      "reviewedTwins": 0,
-      "hasSafetyArgument": false,
-      "gaps": [
-        {
-          "gap": "retriage-6b12fb819-executed-not-judged-fixed",
-          "group": "B",
-          "action": "executed but not judgeable: give the reference a verdict header (or the located diagnostic it now reports, with a reviewed reason) and re-execute"
-        }
-      ],
-      "observed": {
-        "roadmap/assessments/borrow-backlog-2026-09-probes/fx06-scope-child-body-view-body-write.buk": "rejected SEM019",
-        "roadmap/assessments/borrow-backlog-2026-09-probes/fx07-scope-two-children-same-root.buk": "rejected SEM019",
-        "tests/corpus/fail/memory-safety/g1a-scope-child-body-view-body-write-no-later-use.buk": "rejected SEM202",
-        "tests/corpus/fail/memory-safety/g1a-scope-two-children-look-then-change-same-root.buk": "rejected SEM202",
-        "tests/corpus/run/memory-safety/g1a-scope-child-body-view-write-after-scope.buk": "accepted exit 46",
-        "tests/corpus/run/memory-safety/g1a-scope-two-children-look-same-root.buk": "accepted exit 42"
       }
     },
     {
@@ -664,81 +1436,6 @@
       }
     },
     {
-      "id": "claim/C33/c1",
-      "gate": 1,
-      "kind": "soundness",
-      "partition": "programme-owned",
-      "owner": "SCRATCH-CLAIM-CONTAINER-ESCAPE-001",
-      "verdict": "REPAIR",
-      "group": "B",
-      "member": null,
-      "override": null,
-      "caseRefs": 1,
-      "twins": 0,
-      "reviewedTwins": 0,
-      "hasSafetyArgument": true,
-      "gaps": [
-        {
-          "gap": "retriage-6b12fb819-executed-not-judged-fixed",
-          "group": "B",
-          "action": "executed but not judgeable: give the reference a verdict header (or the located diagnostic it now reports, with a reviewed reason) and re-execute"
-        }
-      ],
-      "observed": {
-        "tests/fixtures/runtime-oracle/c1.buk": "rejected SEM211"
-      }
-    },
-    {
-      "id": "claim/C33/c3",
-      "gate": 1,
-      "kind": "soundness",
-      "partition": "programme-owned",
-      "owner": "SCRATCH-CLAIM-CONTAINER-ESCAPE-001",
-      "verdict": "REPAIR",
-      "group": "B",
-      "member": null,
-      "override": null,
-      "caseRefs": 1,
-      "twins": 0,
-      "reviewedTwins": 0,
-      "hasSafetyArgument": true,
-      "gaps": [
-        {
-          "gap": "retriage-6b12fb819-executed-not-judged-fixed",
-          "group": "B",
-          "action": "executed but not judgeable: give the reference a verdict header (or the located diagnostic it now reports, with a reviewed reason) and re-execute"
-        }
-      ],
-      "observed": {
-        "tests/fixtures/runtime-oracle/c3.buk": "rejected SEM211"
-      }
-    },
-    {
-      "id": "claim/C33/read-through-control",
-      "gate": 1,
-      "kind": "soundness",
-      "partition": "programme-owned",
-      "owner": "SCRATCH-CLAIM-CONTAINER-ESCAPE-001",
-      "verdict": "REPAIR",
-      "group": "B",
-      "member": null,
-      "override": null,
-      "caseRefs": 1,
-      "twins": 0,
-      "reviewedTwins": 0,
-      "hasSafetyArgument": true,
-      "gaps": [
-        {
-          "gap": "retriage-6b12fb819-executed-not-judged-fixed",
-          "group": "B",
-          "action": "executed but not judgeable: give the reference a verdict header (or the located diagnostic it now reports, with a reviewed reason) and re-execute"
-        }
-      ],
-      "observed": {
-        "tests/fixtures/runtime-oracle/c1-read.buk": "rejected SEM211"
-      }
-    },
-    {
       "id": "fallible-join/a/p-assign",
       "gate": 1,
       "kind": "soundness",
@@ -773,7 +1470,7 @@
       "group": "B",
       "member": null,
       "override": null,
-      "caseRefs": 1,
+      "caseRefs": 3,
       "twins": 0,
       "reviewedTwins": 0,
       "hasSafetyArgument": true,
@@ -784,9 +1481,9 @@
           "action": "the pinned probe lived under an ignored .buk path and is gone: commit a headed case for it"
         },
         {
-          "gap": "retriage-6b12fb819-executed-not-judged-fixed",
-          "group": "B",
-          "action": "executed but not judgeable: give the reference a verdict header (or the located diagnostic it now reports, with a reviewed reason) and re-execute"
+          "gap": "current-execution",
+          "group": "A",
+          "action": "execute the existing references on the integrated tree (re-triage executor)"
         }
       ],
       "observed": {
@@ -944,28 +1641,209 @@
       }
     },
     {
-      "id": "soundness/era1-n9-list-token-for-take",
+      "id": "soundness/closure-take-capture-scratch-backing",
       "gate": 1,
       "kind": "soundness",
       "partition": "programme-owned",
-      "owner": "BORROW-CORE-001 TOTAL-MIR",
+      "owner": "BORROW-CORE-001 EXITS",
       "verdict": "REPAIR",
       "group": "B",
       "member": null,
       "override": null,
-      "caseRefs": 1,
+      "caseRefs": 4,
       "twins": 0,
       "reviewedTwins": 0,
       "hasSafetyArgument": true,
       "gaps": [
         {
-          "gap": "retriage-6b12fb819-executed-not-judged-fixed",
+          "gap": "unsafe-twin",
           "group": "B",
-          "action": "executed but not judgeable: give the reference a verdict header (or the located diagnostic it now reports, with a reviewed reason) and re-execute"
+          "action": "write the unsafe twin(s) as corpus cases, execute them, then have them reviewed"
+        },
+        {
+          "gap": "current-execution",
+          "group": "A",
+          "action": "execute the existing references on the integrated tree (re-triage executor)"
         }
       ],
       "observed": {
-        "roadmap/assessments/era1-integration-001/std-rewrite-regressions/n9-list-token-for-take.buk": "rejected SEM206"
+        "tests/corpus/run/borrow-core/closure-take-capture-storage-valid.buk": "accepted exit 43",
+        "tests/corpus/run/borrow-core/closure-take-capture-scratch-local-valid.buk": "accepted exit 42"
+      }
+    },
+    {
+      "id": "soundness/look-indexed-element-copy-dangling-stack",
+      "gate": 1,
+      "kind": "soundness",
+      "partition": "programme-owned",
+      "owner": "BORROW-PRECISION-001 PLACES (S3, BP-R248)",
+      "verdict": "REPAIR",
+      "group": "B",
+      "member": null,
+      "override": null,
+      "caseRefs": 12,
+      "twins": 0,
+      "reviewedTwins": 0,
+      "hasSafetyArgument": true,
+      "gaps": [
+        {
+          "gap": "unsafe-twin",
+          "group": "B",
+          "action": "write the unsafe twin(s) as corpus cases, execute them, then have them reviewed"
+        },
+        {
+          "gap": "current-execution",
+          "group": "A",
+          "action": "execute the existing references on the integrated tree (re-triage executor)"
+        }
+      ],
+      "observed": {
+        "tests/corpus/run/borrow-precision/look-indexed-element-stack-witness.buk": "accepted exit 42",
+        "tests/corpus/run/borrow-precision/look-indexed-element-receiver-stack-witness.buk": "accepted exit 42",
+        "tests/corpus/run/borrow-precision/look-indexed-element-generic-stack-witness.buk": "accepted exit 42",
+        "tests/corpus/run/borrow-precision/look-indexed-element-copy-local-use.buk": "accepted exit 42",
+        "tests/corpus/run/borrow-precision/look-indexed-element-field-array-stack-witness.buk": "accepted exit 42",
+        "tests/corpus/run/borrow-precision/look-indexed-element-generic-array-stack-witness.buk": "accepted exit 42",
+        "tests/corpus/run/borrow-precision/look-indexed-element-generic-array-method-stack-witness.buk": "accepted exit 42"
+      }
+    },
+    {
+      "id": "soundness/look-indexed-element-store-sink",
+      "gate": 1,
+      "kind": "soundness",
+      "partition": "programme-owned",
+      "owner": "BORROW-PRECISION-001 PLACES (BP-R253)",
+      "verdict": "REPAIR",
+      "group": "B",
+      "member": null,
+      "override": null,
+      "caseRefs": 7,
+      "twins": 0,
+      "reviewedTwins": 0,
+      "hasSafetyArgument": true,
+      "gaps": [
+        {
+          "gap": "unsafe-twin",
+          "group": "B",
+          "action": "write the unsafe twin(s) as corpus cases, execute them, then have them reviewed"
+        },
+        {
+          "gap": "current-execution",
+          "group": "A",
+          "action": "execute the existing references on the integrated tree (re-triage executor)"
+        }
+      ],
+      "observed": {
+        "tests/corpus/run/borrow-precision/look-indexed-element-stack-witness.buk": "accepted exit 42",
+        "tests/corpus/run/borrow-precision/look-indexed-element-change-array-aliasing.buk": "accepted exit 42",
+        "tests/corpus/run/borrow-precision/look-field-change-owner-aliasing.buk": "accepted exit 42"
+      }
+    },
+    {
+      "id": "soundness/template-open-field-beside-allocation",
+      "gate": 1,
+      "kind": "soundness",
+      "partition": "programme-owned",
+      "owner": "BORROW-PRECISION-001 CLOSEOUT-B",
+      "verdict": "REPAIR",
+      "group": "B",
+      "member": null,
+      "override": null,
+      "caseRefs": 31,
+      "twins": 0,
+      "reviewedTwins": 0,
+      "hasSafetyArgument": true,
+      "gaps": [
+        {
+          "gap": "unsafe-twin",
+          "group": "B",
+          "action": "write the unsafe twin(s) as corpus cases, execute them, then have them reviewed"
+        },
+        {
+          "gap": "current-execution",
+          "group": "A",
+          "action": "execute the existing references on the integrated tree (re-triage executor)"
+        }
+      ],
+      "observed": {
+        "tests/corpus/run/borrow-closeout/open-element-pair-field-storage.buk": "accepted exit 42",
+        "tests/corpus/run/borrow-closeout/open-element-tuple-box-storage.buk": "accepted exit 42",
+        "tests/corpus/run/borrow-closeout/open-element-enum-both-storage.buk": "accepted exit 42",
+        "tests/corpus/run/borrow-closeout/open-element-pair-field-destructure-storage.buk": "accepted exit 42",
+        "tests/corpus/run/borrow-closeout/open-element-tuple-field-destructure-storage.buk": "accepted exit 42",
+        "tests/corpus/run/borrow-closeout/open-element-enum-field-destructure-storage.buk": "accepted exit 42",
+        "tests/corpus/run/borrow-closeout/open-element-pair-option-destructure-storage.buk": "accepted exit 42",
+        "tests/corpus/run/borrow-closeout/open-element-tuple-option-destructure-storage.buk": "accepted exit 42",
+        "tests/corpus/run/borrow-closeout/open-element-enum-option-destructure-storage.buk": "accepted exit 42",
+        "tests/corpus/run/borrow-closeout/open-pair-r2-pc-storage.buk": "accepted exit 42",
+        "tests/corpus/run/borrow-closeout/open-pair-r2-pe-storage.buk": "accepted exit 42",
+        "tests/corpus/run/borrow-closeout/open-pair-r2-pt-storage.buk": "accepted exit 42",
+        "tests/corpus/run/borrow-closeout/open-pair-r2-pn-storage.buk": "accepted exit 42",
+        "tests/corpus/run/borrow-closeout/once-getorinit-storage-init.buk": "accepted exit 42"
+      }
+    },
+    {
+      "id": "soundness/template-open-item-backing-production",
+      "gate": 1,
+      "kind": "soundness",
+      "partition": "programme-owned",
+      "owner": "BORROW-PRECISION-001 CLOSEOUT-B",
+      "verdict": "REPAIR",
+      "group": "B",
+      "member": null,
+      "override": null,
+      "caseRefs": 20,
+      "twins": 0,
+      "reviewedTwins": 0,
+      "hasSafetyArgument": true,
+      "gaps": [
+        {
+          "gap": "unsafe-twin",
+          "group": "B",
+          "action": "write the unsafe twin(s) as corpus cases, execute them, then have them reviewed"
+        }
+      ],
+      "observed": {
+        "roadmap/assessments/borrow-core-001/probes/p17u-scratch-shared-retain-collect.buk": "rejected SEM351",
+        "roadmap/assessments/borrow-core-001/probes/p17w-scratch-shared-retain-collect-count.buk": "rejected SEM351",
+        "tests/corpus/run/borrow-closeout/open-element-template-storage.buk": "accepted exit 42",
+        "tests/corpus/run/borrow-closeout/collect-storage-claims.buk": "accepted exit 42",
+        "tests/corpus/run/borrow-closeout/open-element-opt-inline-storage.buk": "accepted exit 42",
+        "tests/corpus/run/borrow-closeout/open-element-opt-call-storage.buk": "accepted exit 42",
+        "tests/corpus/run/borrow-closeout/open-element-result-inline-storage.buk": "accepted exit 42",
+        "tests/corpus/run/borrow-closeout/open-element-user-enum-inline-storage.buk": "accepted exit 42",
+        "tests/corpus/run/borrow-closeout/open-element-struct-inline-storage.buk": "accepted exit 42",
+        "tests/corpus/run/borrow-closeout/open-element-tuple-call-storage.buk": "accepted exit 42"
+      }
+    },
+    {
+      "id": "soundness/token-aggregate-sibling-allocation-backing",
+      "gate": 1,
+      "kind": "soundness",
+      "partition": "programme-owned",
+      "owner": "BORROW-CORE-001 CLOSEOUT-C cherry-pick (BP-R188)",
+      "verdict": "REPAIR",
+      "group": "B",
+      "member": null,
+      "override": null,
+      "caseRefs": 3,
+      "twins": 0,
+      "reviewedTwins": 0,
+      "hasSafetyArgument": true,
+      "gaps": [
+        {
+          "gap": "unsafe-twin",
+          "group": "B",
+          "action": "write the unsafe twin(s) as corpus cases, execute them, then have them reviewed"
+        },
+        {
+          "gap": "current-execution",
+          "group": "A",
+          "action": "execute the existing references on the integrated tree (re-triage executor)"
+        }
+      ],
+      "observed": {
+        "tests/corpus/run/memory-safety/scratch-claim-container-token-pair-literal-sibling-outer-valid.buk": "accepted exit 42"
       }
     },
     {
@@ -994,62 +1872,6 @@
         "roadmap/assessments/borrow-backlog-2026-09-probes/md02-mustdrop-temp-field.buk": "rejected SEM166",
         "tests/corpus/fail/memory-safety/g3b1-obs-temp-field-read-closes-once.buk": "rejected SEM166",
         "tests/corpus/run/memory-safety/g3b1-obs-inline-take-binary-closes-once.buk": "accepted exit 42"
-      }
-    },
-    {
-      "id": "backlog/IE-20",
-      "gate": 2,
-      "kind": "internal-error",
-      "partition": "unassigned",
-      "owner": "BORROW-BASELINE-001 T1.1 / INT historical reconciliation",
-      "verdict": "REPAIR",
-      "group": "B",
-      "member": null,
-      "override": null,
-      "caseRefs": 7,
-      "twins": 0,
-      "reviewedTwins": 0,
-      "hasSafetyArgument": false,
-      "gaps": [
-        {
-          "gap": "retriage-6b12fb819-executed-not-judged-fixed",
-          "group": "B",
-          "action": "executed but not judgeable: give the reference a verdict header (or the located diagnostic it now reports, with a reviewed reason) and re-execute"
-        }
-      ],
-      "observed": {
-        "tests/corpus/fail/relations/ras2-generic-forward-shared-on-writable.buk": "rejected SEM019",
-        "tests/corpus/fail/relations/ras2-generic-closure-shared-on-writable.buk": "rejected SEM359",
-        "roadmap/assessments/borrow-backlog-2026-09-probes/ra02b-generic-shared-on-writable.buk": "rejected SEM019",
-        "tests/corpus/fail/relations/g2a-bl-ra02b-generic-shared-on-writable.buk": "rejected SEM019",
-        "tests/corpus/fail/relations/generic-callable-exclusive-as-shared.buk": "rejected SEM019",
-        "tests/corpus/run/relations/generic-callable-exclusive-to-exclusive.buk": "accepted exit 42",
-        "tests/corpus/run/relations/generic-callable-shared-to-shared.buk": "accepted exit 42"
-      }
-    },
-    {
-      "id": "backlog/IE-24",
-      "gate": 2,
-      "kind": "internal-error",
-      "partition": "unassigned",
-      "owner": "BORROW-BASELINE-001 T1.1 / INT historical reconciliation",
-      "verdict": "REPAIR",
-      "group": "B",
-      "member": null,
-      "override": null,
-      "caseRefs": 1,
-      "twins": 0,
-      "reviewedTwins": 0,
-      "hasSafetyArgument": false,
-      "gaps": [
-        {
-          "gap": "retriage-6b12fb819-executed-not-judged-fixed",
-          "group": "B",
-          "action": "executed but not judgeable: give the reference a verdict header (or the located diagnostic it now reports, with a reviewed reason) and re-execute"
-        }
-      ],
-      "observed": {
-        "roadmap/assessments/borrow-backlog-2026-09-probes/i19-owned-list-func-direct-arg.buk": "rejected SEM416"
       }
     },
     {
@@ -1188,7 +2010,7 @@
       "group": "B",
       "member": null,
       "override": null,
-      "caseRefs": 7,
+      "caseRefs": 6,
       "twins": 0,
       "reviewedTwins": 0,
       "hasSafetyArgument": false,
@@ -1199,18 +2021,12 @@
           "action": "give variant represented-unknown-shape an executed headed case (or name an existing one)"
         },
         {
-          "gap": "retriage-6b12fb819-executed-not-judged-fixed",
-          "group": "B",
-          "action": "executed but not judgeable: give the reference a verdict header (or the located diagnostic it now reports, with a reviewed reason) and re-execute"
-        },
-        {
           "gap": "current-execution",
           "group": "A",
           "action": "execute the existing references on the integrated tree (re-triage executor)"
         }
       ],
       "observed": {
-        "roadmap/assessments/borrow-backlog-2026-09-probes/ra02b-generic-shared-on-writable.buk": "rejected SEM019",
         "roadmap/assessments/borrow-qualification-001/reconciled/ra02b-generic-shared-on-writable.buk": "rejected SEM019",
         "tests/corpus/fail/relations/ras2-generic-forward-shared-on-writable.buk": "rejected SEM019",
         "tests/corpus/fail/relations/ras2-generic-closure-shared-on-writable.buk": "rejected SEM359",
@@ -1588,212 +2404,6 @@
       }
     },
     {
-      "id": "soundness/closure-take-capture-scratch-backing",
-      "gate": 1,
-      "kind": "soundness",
-      "partition": "programme-owned",
-      "owner": "BORROW-CORE-001 EXITS",
-      "verdict": "REPAIR",
-      "group": "C",
-      "member": null,
-      "override": null,
-      "caseRefs": 2,
-      "twins": 2,
-      "reviewedTwins": 0,
-      "hasSafetyArgument": true,
-      "gaps": [
-        {
-          "gap": "unsafe-twin",
-          "group": "C",
-          "action": "review the 2 pinned unsafe twin(s) (reviewer batch), then mark them reviewed"
-        },
-        {
-          "gap": "retriage-6b12fb819-executed-not-judged-fixed",
-          "group": "B",
-          "action": "executed but not judgeable: give the reference a verdict header (or the located diagnostic it now reports, with a reviewed reason) and re-execute"
-        }
-      ],
-      "observed": {
-        "tests/corpus/run/borrow-core/closure-take-capture-storage-valid.buk": "accepted exit 43",
-        "tests/corpus/run/borrow-core/closure-take-capture-scratch-local-valid.buk": "accepted exit 42"
-      }
-    },
-    {
-      "id": "soundness/look-indexed-element-copy-dangling-stack",
-      "gate": 1,
-      "kind": "soundness",
-      "partition": "programme-owned",
-      "owner": "BORROW-PRECISION-001 PLACES (S3, BP-R248)",
-      "verdict": "REPAIR",
-      "group": "C",
-      "member": null,
-      "override": null,
-      "caseRefs": 7,
-      "twins": 5,
-      "reviewedTwins": 0,
-      "hasSafetyArgument": true,
-      "gaps": [
-        {
-          "gap": "unsafe-twin",
-          "group": "C",
-          "action": "review the 5 pinned unsafe twin(s) (reviewer batch), then mark them reviewed"
-        },
-        {
-          "gap": "retriage-6b12fb819-executed-not-judged-fixed",
-          "group": "B",
-          "action": "executed but not judgeable: give the reference a verdict header (or the located diagnostic it now reports, with a reviewed reason) and re-execute"
-        }
-      ],
-      "observed": {
-        "tests/corpus/run/borrow-precision/look-indexed-element-stack-witness.buk": "accepted exit 42",
-        "tests/corpus/run/borrow-precision/look-indexed-element-receiver-stack-witness.buk": "accepted exit 42",
-        "tests/corpus/run/borrow-precision/look-indexed-element-generic-stack-witness.buk": "accepted exit 42",
-        "tests/corpus/run/borrow-precision/look-indexed-element-copy-local-use.buk": "accepted exit 42",
-        "tests/corpus/run/borrow-precision/look-indexed-element-field-array-stack-witness.buk": "accepted exit 42",
-        "tests/corpus/run/borrow-precision/look-indexed-element-generic-array-stack-witness.buk": "accepted exit 42",
-        "tests/corpus/run/borrow-precision/look-indexed-element-generic-array-method-stack-witness.buk": "accepted exit 42"
-      }
-    },
-    {
-      "id": "soundness/look-indexed-element-store-sink",
-      "gate": 1,
-      "kind": "soundness",
-      "partition": "programme-owned",
-      "owner": "BORROW-PRECISION-001 PLACES (BP-R253)",
-      "verdict": "REPAIR",
-      "group": "C",
-      "member": null,
-      "override": null,
-      "caseRefs": 3,
-      "twins": 4,
-      "reviewedTwins": 0,
-      "hasSafetyArgument": true,
-      "gaps": [
-        {
-          "gap": "unsafe-twin",
-          "group": "C",
-          "action": "review the 4 pinned unsafe twin(s) (reviewer batch), then mark them reviewed"
-        },
-        {
-          "gap": "retriage-6b12fb819-executed-not-judged-fixed",
-          "group": "B",
-          "action": "executed but not judgeable: give the reference a verdict header (or the located diagnostic it now reports, with a reviewed reason) and re-execute"
-        }
-      ],
-      "observed": {
-        "tests/corpus/run/borrow-precision/look-indexed-element-stack-witness.buk": "accepted exit 42",
-        "tests/corpus/run/borrow-precision/look-indexed-element-change-array-aliasing.buk": "accepted exit 42",
-        "tests/corpus/run/borrow-precision/look-field-change-owner-aliasing.buk": "accepted exit 42"
-      }
-    },
-    {
-      "id": "soundness/template-open-field-beside-allocation",
-      "gate": 1,
-      "kind": "soundness",
-      "partition": "programme-owned",
-      "owner": "BORROW-PRECISION-001 CLOSEOUT-B",
-      "verdict": "REPAIR",
-      "group": "C",
-      "member": null,
-      "override": null,
-      "caseRefs": 14,
-      "twins": 17,
-      "reviewedTwins": 0,
-      "hasSafetyArgument": true,
-      "gaps": [
-        {
-          "gap": "unsafe-twin",
-          "group": "C",
-          "action": "review the 17 pinned unsafe twin(s) (reviewer batch), then mark them reviewed"
-        },
-        {
-          "gap": "retriage-6b12fb819-executed-not-judged-fixed",
-          "group": "B",
-          "action": "executed but not judgeable: give the reference a verdict header (or the located diagnostic it now reports, with a reviewed reason) and re-execute"
-        }
-      ],
-      "observed": {
-        "tests/corpus/run/borrow-closeout/open-element-pair-field-storage.buk": "accepted exit 42",
-        "tests/corpus/run/borrow-closeout/open-element-tuple-box-storage.buk": "accepted exit 42",
-        "tests/corpus/run/borrow-closeout/open-element-enum-both-storage.buk": "accepted exit 42",
-        "tests/corpus/run/borrow-closeout/open-element-pair-field-destructure-storage.buk": "accepted exit 42",
-        "tests/corpus/run/borrow-closeout/open-element-tuple-field-destructure-storage.buk": "accepted exit 42",
-        "tests/corpus/run/borrow-closeout/open-element-enum-field-destructure-storage.buk": "accepted exit 42",
-        "tests/corpus/run/borrow-closeout/open-element-pair-option-destructure-storage.buk": "accepted exit 42",
-        "tests/corpus/run/borrow-closeout/open-element-tuple-option-destructure-storage.buk": "accepted exit 42",
-        "tests/corpus/run/borrow-closeout/open-element-enum-option-destructure-storage.buk": "accepted exit 42",
-        "tests/corpus/run/borrow-closeout/open-pair-r2-pc-storage.buk": "accepted exit 42",
-        "tests/corpus/run/borrow-closeout/open-pair-r2-pe-storage.buk": "accepted exit 42",
-        "tests/corpus/run/borrow-closeout/open-pair-r2-pt-storage.buk": "accepted exit 42",
-        "tests/corpus/run/borrow-closeout/open-pair-r2-pn-storage.buk": "accepted exit 42",
-        "tests/corpus/run/borrow-closeout/once-getorinit-storage-init.buk": "accepted exit 42"
-      }
-    },
-    {
-      "id": "soundness/template-open-item-backing-production",
-      "gate": 1,
-      "kind": "soundness",
-      "partition": "programme-owned",
-      "owner": "BORROW-PRECISION-001 CLOSEOUT-B",
-      "verdict": "REPAIR",
-      "group": "C",
-      "member": null,
-      "override": null,
-      "caseRefs": 10,
-      "twins": 10,
-      "reviewedTwins": 0,
-      "hasSafetyArgument": true,
-      "gaps": [
-        {
-          "gap": "unsafe-twin",
-          "group": "C",
-          "action": "review the 10 pinned unsafe twin(s) (reviewer batch), then mark them reviewed"
-        }
-      ],
-      "observed": {
-        "roadmap/assessments/borrow-core-001/probes/p17u-scratch-shared-retain-collect.buk": "rejected SEM351",
-        "roadmap/assessments/borrow-core-001/probes/p17w-scratch-shared-retain-collect-count.buk": "rejected SEM351",
-        "tests/corpus/run/borrow-closeout/open-element-template-storage.buk": "accepted exit 42",
-        "tests/corpus/run/borrow-closeout/collect-storage-claims.buk": "accepted exit 42",
-        "tests/corpus/run/borrow-closeout/open-element-opt-inline-storage.buk": "accepted exit 42",
-        "tests/corpus/run/borrow-closeout/open-element-opt-call-storage.buk": "accepted exit 42",
-        "tests/corpus/run/borrow-closeout/open-element-result-inline-storage.buk": "accepted exit 42",
-        "tests/corpus/run/borrow-closeout/open-element-user-enum-inline-storage.buk": "accepted exit 42",
-        "tests/corpus/run/borrow-closeout/open-element-struct-inline-storage.buk": "accepted exit 42",
-        "tests/corpus/run/borrow-closeout/open-element-tuple-call-storage.buk": "accepted exit 42"
-      }
-    },
-    {
-      "id": "soundness/token-aggregate-sibling-allocation-backing",
-      "gate": 1,
-      "kind": "soundness",
-      "partition": "programme-owned",
-      "owner": "BORROW-CORE-001 CLOSEOUT-C cherry-pick (BP-R188)",
-      "verdict": "REPAIR",
-      "group": "C",
-      "member": null,
-      "override": null,
-      "caseRefs": 1,
-      "twins": 2,
-      "reviewedTwins": 0,
-      "hasSafetyArgument": true,
-      "gaps": [
-        {
-          "gap": "unsafe-twin",
-          "group": "C",
-          "action": "review the 2 pinned unsafe twin(s) (reviewer batch), then mark them reviewed"
-        },
-        {
-          "gap": "retriage-6b12fb819-executed-not-judged-fixed",
-          "group": "B",
-          "action": "executed but not judgeable: give the reference a verdict header (or the located diagnostic it now reports, with a reviewed reason) and re-execute"
-        }
-      ],
-      "observed": {
-        "tests/corpus/run/memory-safety/scratch-claim-container-token-pair-literal-sibling-outer-valid.buk": "accepted exit 42"
-      }
-    },
-    {
       "id": "internal-error/box-get-noncopy-payload-MIR061",
       "gate": 2,
       "kind": "internal-error",
@@ -2125,25 +2735,20 @@
       }
     },
     {
-      "id": "backlog/FR-04",
+      "id": "false-rejection/BB1/fallible-take-use-handed-back-owner",
       "gate": 3,
       "kind": "false-rejection",
       "partition": "programme-owned",
-      "owner": "BORROW-PRECISION-001 RESIDUALS (Sprint 4), decision CRS1",
+      "owner": "FALLIBLE-TAKE-RECLAIM-001 / BB1",
       "verdict": "REPAIR",
       "group": "C",
       "member": null,
       "override": null,
-      "caseRefs": 8,
+      "caseRefs": 3,
       "twins": 7,
       "reviewedTwins": 0,
-      "hasSafetyArgument": false,
+      "hasSafetyArgument": true,
       "gaps": [
-        {
-          "gap": "contract-repair-review-pending",
-          "group": "C",
-          "action": "reviewed contract repair (BP-R32: slice spec plus hash-pinned review evidence)"
-        },
         {
           "gap": "safety-argument",
           "group": "C",
@@ -2156,288 +2761,9 @@
         }
       ],
       "observed": {
-        "tests/corpus/run/memory-safety/carried-loan-look-list-element-stored-valid.buk": "accepted exit 42",
-        "tests/corpus/run/memory-safety/carried-loan-look-list-element-stored-valid-src-dropped.buk": "accepted exit 42",
-        "tests/corpus/run/memory-safety/carried-loan-look-view-of-views-element-stored-valid.buk": "accepted exit 42",
-        "tests/corpus/fail/memory-safety/carried-loan-look-list-element-stored.buk": "rejected SEM202",
-        "tests/corpus/fail/memory-safety/carried-loan-look-view-of-views-element-stored.buk": "rejected SEM202",
-        "tests/corpus/run/memory-safety/carried-loan-look-list-element-stored-outer-list-valid.buk": "accepted exit 42",
-        "tests/corpus/run/memory-safety/carried-loan-look-list-element-stored-generic-valid.buk": "accepted exit 42",
-        "tests/borrow-matrix/fr04/sf-copy-elements-valid": "accepted exit 42"
-      }
-    },
-    {
-      "id": "false-rejection/BB1/fallible-take-use-handed-back-owner",
-      "gate": 3,
-      "kind": "false-rejection",
-      "partition": "programme-owned",
-      "owner": "FALLIBLE-TAKE-RECLAIM-001 / BB1",
-      "verdict": "REPAIR",
-      "group": "C",
-      "member": null,
-      "override": null,
-      "caseRefs": 3,
-      "twins": 1,
-      "reviewedTwins": 0,
-      "hasSafetyArgument": false,
-      "gaps": [
-        {
-          "gap": "safety-argument",
-          "group": "C",
-          "action": "write the safety argument (contractArgument) for reviewer acceptance"
-        },
-        {
-          "gap": "unsafe-twin",
-          "group": "C",
-          "action": "review the 1 pinned unsafe twin(s) (reviewer batch), then mark them reviewed"
-        }
-      ],
-      "observed": {
         "tests/corpus/run/control/fallible-take-use-handed-back-owner.buk": "accepted exit 42",
         "tests/corpus/run/control/fallible-take-use-handed-back-owner-mutex.buk": "accepted exit 42",
         "tests/corpus/run/control/fallible-take-use-constructor-result-owner.buk": "accepted exit 42"
-      }
-    },
-    {
-      "id": "false-rejection/bp-r254-generic-member-scalar-retention-SEM356",
-      "gate": 3,
-      "kind": "false-rejection",
-      "partition": "programme-owned",
-      "owner": "BORROW-PRECISION-001 RESIDUALS (Sprint 4), decision CRS1",
-      "verdict": "REPAIR",
-      "group": "C",
-      "member": null,
-      "override": null,
-      "caseRefs": 2,
-      "twins": 2,
-      "reviewedTwins": 0,
-      "hasSafetyArgument": false,
-      "gaps": [
-        {
-          "gap": "contract-repair-review-pending",
-          "group": "C",
-          "action": "reviewed contract repair (BP-R32: slice spec plus hash-pinned review evidence)"
-        },
-        {
-          "gap": "safety-argument",
-          "group": "C",
-          "action": "write the safety argument (contractArgument) for reviewer acceptance"
-        },
-        {
-          "gap": "unsafe-twin",
-          "group": "C",
-          "action": "review the 2 pinned unsafe twin(s) (reviewer batch), then mark them reviewed"
-        }
-      ],
-      "observed": {
-        "tests/corpus/run/memory-safety/bp-r254-generic-member-stores-scalar.buk": "accepted exit 42",
-        "tests/corpus/run/memory-safety/bp-r254-generic-member-stores-span-valid.buk": "accepted exit 42"
-      }
-    },
-    {
-      "id": "false-rejection/never-returning-mixed-change-look-ceiling-SEM351",
-      "gate": 3,
-      "kind": "false-rejection",
-      "partition": "programme-owned",
-      "owner": "BORROW-FINAL-FIX-007 (BP-R264a, MirSummaryScheduler.resultBound)",
-      "verdict": "REPAIR",
-      "group": "C",
-      "member": null,
-      "override": null,
-      "caseRefs": 12,
-      "twins": 14,
-      "reviewedTwins": 0,
-      "hasSafetyArgument": false,
-      "gaps": [
-        {
-          "gap": "current-execution-in-ledger",
-          "group": "A",
-          "action": "test-method references: execute in the pre-check full suite and record the TRX observation"
-        },
-        {
-          "gap": "safety-argument",
-          "group": "C",
-          "action": "write the safety argument (contractArgument) for reviewer acceptance"
-        },
-        {
-          "gap": "unsafe-twin",
-          "group": "C",
-          "action": "review the 14 pinned unsafe twin(s) (reviewer batch), then mark them reviewed"
-        }
-      ],
-      "observed": {
-        "tests/corpus/run/relations/never-returns-mixed-retention-valid.buk": "accepted exit 42",
-        "tests/corpus/run/relations/never-returns-mixed-retention-failure-valid.buk": "accepted exit 42",
-        "tests/corpus/run/relations/never-returns-mixed-retention-method-valid.buk": "accepted exit 42",
-        "tests/corpus/run/relations/never-returns-mixed-generic-valid.buk": "accepted exit 42",
-        "tests/corpus/run/relations/never-returns-mixed-generic-open-result-valid.buk": "accepted exit 42",
-        "tests/corpus/run/relations/never-returns-mixed-generic-method-valid.buk": "accepted exit 42",
-        "tests/corpus/run/relations/never-returns-mixed-generic-failure-valid.buk": "accepted exit 42",
-        "tests/corpus/run/relations/never-returns-mixed-generic-view-struct-result-valid.buk": "accepted exit 42",
-        "tests/corpus/run/relations/never-returns-mixed-view-struct-result-valid.buk": "accepted exit 42",
-        "tests/borrow-matrix/bp-r264/sf-never-returns-mixed-valid": "accepted exit 42",
-        "tests/borrow-matrix/bp-r264/sf-never-returns-mixed-generic-valid": "accepted exit 42"
-      }
-    },
-    {
-      "id": "false-rejection/shared-retain-read-as-receiver-backed",
-      "gate": 3,
-      "kind": "false-rejection",
-      "partition": "programme-owned",
-      "owner": "BORROW-PRECISION-001 CLOSEOUT-B",
-      "verdict": "REPAIR",
-      "group": "C",
-      "member": null,
-      "override": null,
-      "caseRefs": 2,
-      "twins": 1,
-      "reviewedTwins": 0,
-      "hasSafetyArgument": true,
-      "gaps": [
-        {
-          "gap": "unsafe-twin",
-          "group": "C",
-          "action": "review the 1 pinned unsafe twin(s) (reviewer batch), then mark them reviewed"
-        }
-      ],
-      "observed": {
-        "roadmap/assessments/borrow-closeout-001/probes/shared-retain-receiver-backing-sem351.buk": "accepted exit 42",
-        "tests/corpus/run/borrow-closeout/shared-retain-claim-past-receiver.buk": "accepted exit 42"
-      }
-    },
-    {
-      "id": "integration-observation/BP-R22/owned-method-result-return-SEM351",
-      "gate": 3,
-      "kind": "false-rejection",
-      "partition": "programme-owned",
-      "owner": "BORROW-PRECISION-001 (Sprint 4)",
-      "verdict": "REPAIR",
-      "group": "C",
-      "member": null,
-      "override": null,
-      "caseRefs": 3,
-      "twins": 2,
-      "reviewedTwins": 0,
-      "hasSafetyArgument": false,
-      "gaps": [
-        {
-          "gap": "contract-repair-review-pending",
-          "group": "C",
-          "action": "reviewed contract repair (BP-R32: slice spec plus hash-pinned review evidence)"
-        },
-        {
-          "gap": "safety-argument",
-          "group": "C",
-          "action": "write the safety argument (contractArgument) for reviewer acceptance"
-        },
-        {
-          "gap": "unsafe-twin",
-          "group": "C",
-          "action": "review the 2 pinned unsafe twin(s) (reviewer batch), then mark them reviewed"
-        }
-      ],
-      "observed": {
-        "roadmap/assessments/borrow-baseline-integration-001/probes/bp-r22-owned-method-result-return.buk": "accepted exit 42",
-        "tests/corpus/run/memory-safety/v11-call-result-backing-local-valid.buk": "accepted exit 42",
-        "tests/borrow-matrix/g10b/sf-v11-call-result-backing-valid": "accepted exit 42"
-      }
-    },
-    {
-      "id": "integration-observation/BP-R22/plus-chain-view-recursion-SEM351",
-      "gate": 3,
-      "kind": "false-rejection",
-      "partition": "programme-owned",
-      "owner": "BORROW-PRECISION-001 REPAIRS (BORROW-PRECISION-REPAIRS-001)",
-      "verdict": "REPAIR",
-      "group": "C",
-      "member": null,
-      "override": null,
-      "caseRefs": 4,
-      "twins": 4,
-      "reviewedTwins": 0,
-      "hasSafetyArgument": false,
-      "gaps": [
-        {
-          "gap": "repair-in-progress-BORROW-PRECISION-REPAIRS-001",
-          "group": "C",
-          "action": "stale owner label (the member landed): re-adjudicate against the executed cases with an argument"
-        },
-        {
-          "gap": "safety-argument",
-          "group": "C",
-          "action": "write the safety argument (contractArgument) for reviewer acceptance"
-        },
-        {
-          "gap": "unsafe-twin",
-          "group": "C",
-          "action": "review the 4 pinned unsafe twin(s) (reviewer batch), then mark them reviewed"
-        }
-      ],
-      "observed": {
-        "roadmap/assessments/borrow-baseline-integration-001/probes/bp-r22-plus-chain-view-recursion.buk": "accepted exit 42",
-        "roadmap/assessments/borrow-baseline-integration-001/probes/bp-r22-plus-chain-view-recursion-split.buk": "accepted exit 42",
-        "tests/corpus/run/borrow-precision/r3-plus-chain-view-recursion.buk": "accepted exit 42",
-        "tests/corpus/run/borrow-precision/r3-plus-chain-three-terms.buk": "accepted exit 42"
-      }
-    },
-    {
-      "id": "integration-observation/BP-R53/x-field-loop-view-SEM351",
-      "gate": 3,
-      "kind": "false-rejection",
-      "partition": "programme-owned",
-      "owner": "BORROW-PRECISION-001 PLACES (FIELD-STORE-LOAN-001)",
-      "verdict": "REPAIR",
-      "group": "C",
-      "member": null,
-      "override": null,
-      "caseRefs": 1,
-      "twins": 1,
-      "reviewedTwins": 0,
-      "hasSafetyArgument": true,
-      "gaps": [
-        {
-          "gap": "owning-repair-PLACES",
-          "group": "C",
-          "action": "state which landed repair closes it (argument) or route it to a member"
-        },
-        {
-          "gap": "unsafe-twin",
-          "group": "C",
-          "action": "review the 1 pinned unsafe twin(s) (reviewer batch), then mark them reviewed"
-        }
-      ],
-      "observed": {
-        "roadmap/assessments/borrow-baseline-integration-001/probes/bp-r53-x-field-read-first.buk": "accepted exit 89"
-      }
-    },
-    {
-      "id": "live-matrix-mark/tests/borrow-matrix/box-take/assign-field-valid.buk",
-      "gate": 3,
-      "kind": "false-rejection",
-      "partition": "programme-owned",
-      "owner": "FIELD-STORE-LOAN-001",
-      "verdict": "REPAIR",
-      "group": "C",
-      "member": null,
-      "override": null,
-      "caseRefs": 1,
-      "twins": 13,
-      "reviewedTwins": 0,
-      "hasSafetyArgument": false,
-      "gaps": [
-        {
-          "gap": "safety-argument",
-          "group": "C",
-          "action": "write the safety argument (contractArgument) for reviewer acceptance"
-        },
-        {
-          "gap": "unsafe-twin",
-          "group": "C",
-          "action": "review the 13 pinned unsafe twin(s) (reviewer batch), then mark them reviewed"
-        }
-      ],
-      "observed": {
-        "tests/borrow-matrix/box-take/assign-field-valid.buk": "accepted exit 42"
       }
     },
     {
@@ -2451,15 +2777,10 @@
       "member": null,
       "override": null,
       "caseRefs": 3,
-      "twins": 2,
+      "twins": 6,
       "reviewedTwins": 0,
-      "hasSafetyArgument": false,
+      "hasSafetyArgument": true,
       "gaps": [
-        {
-          "gap": "repair-in-progress-BORROW-PRECISION-REPAIRS-001",
-          "group": "C",
-          "action": "stale owner label (the member landed): re-adjudicate against the executed cases with an argument"
-        },
         {
           "gap": "safety-argument",
           "group": "C",
@@ -2468,7 +2789,7 @@
         {
           "gap": "unsafe-twin",
           "group": "C",
-          "action": "review the 2 pinned unsafe twin(s) (reviewer batch), then mark them reviewed"
+          "action": "review the 6 pinned unsafe twin(s) (reviewer batch), then mark them reviewed"
         }
       ],
       "observed": {
@@ -2488,15 +2809,10 @@
       "member": null,
       "override": null,
       "caseRefs": 2,
-      "twins": 2,
+      "twins": 3,
       "reviewedTwins": 0,
-      "hasSafetyArgument": false,
+      "hasSafetyArgument": true,
       "gaps": [
-        {
-          "gap": "repair-in-progress-BORROW-PRECISION-REPAIRS-001",
-          "group": "C",
-          "action": "stale owner label (the member landed): re-adjudicate against the executed cases with an argument"
-        },
         {
           "gap": "safety-argument",
           "group": "C",
@@ -2505,7 +2821,7 @@
         {
           "gap": "unsafe-twin",
           "group": "C",
-          "action": "review the 2 pinned unsafe twin(s) (reviewer batch), then mark them reviewed"
+          "action": "review the 3 pinned unsafe twin(s) (reviewer batch), then mark them reviewed"
         }
       ],
       "observed": {
@@ -2524,15 +2840,10 @@
       "member": null,
       "override": null,
       "caseRefs": 2,
-      "twins": 2,
+      "twins": 3,
       "reviewedTwins": 0,
-      "hasSafetyArgument": false,
+      "hasSafetyArgument": true,
       "gaps": [
-        {
-          "gap": "repair-in-progress-BORROW-PRECISION-REPAIRS-001",
-          "group": "C",
-          "action": "stale owner label (the member landed): re-adjudicate against the executed cases with an argument"
-        },
         {
           "gap": "safety-argument",
           "group": "C",
@@ -2541,212 +2852,12 @@
         {
           "gap": "unsafe-twin",
           "group": "C",
-          "action": "review the 2 pinned unsafe twin(s) (reviewer batch), then mark them reviewed"
+          "action": "review the 3 pinned unsafe twin(s) (reviewer batch), then mark them reviewed"
         }
       ],
       "observed": {
         "tests/borrow-matrix/g2b2/rr15d-generic-iterator-first-item.buk": "accepted exit 42",
         "tests/corpus/run/borrow-fix-g2b2/rr15d-generic-iterator-first-item.buk": "accepted exit 42"
-      }
-    },
-    {
-      "id": "live-matrix-mark/tests/borrow-matrix/g2b3/fr03-c04-p51-stringmap-failure-payload.buk",
-      "gate": 3,
-      "kind": "false-rejection",
-      "partition": "programme-owned",
-      "owner": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
-      "verdict": "NEW",
-      "group": "C",
-      "member": null,
-      "override": null,
-      "caseRefs": 15,
-      "twins": 31,
-      "reviewedTwins": 0,
-      "hasSafetyArgument": false,
-      "gaps": [
-        {
-          "gap": "safety-argument",
-          "group": "C",
-          "action": "write the safety argument (contractArgument) for reviewer acceptance"
-        },
-        {
-          "gap": "unsafe-twin",
-          "group": "C",
-          "action": "review the 31 pinned unsafe twin(s) (reviewer batch), then mark them reviewed"
-        }
-      ],
-      "observed": {
-        "tests/borrow-matrix/g2b3/fr03-c04-p51-stringmap-failure-payload.buk": "accepted exit 42",
-        "tests/corpus/run/relations/fr1-failure-transfer-caught-valid.buk": "accepted exit 42",
-        "tests/corpus/run/relations/fr1-stated-failure-borrow-valid.buk": "accepted exit 42",
-        "tests/borrow-matrix/g2b3/sf-fr1-failure-transfer-valid": "accepted exit 42",
-        "tests/corpus/run/memory-safety/g4b2d-guard-consumer-failure-token-lent.buk": "accepted exit 9",
-        "tests/borrow-matrix/g4b2d-guards/consumer-failure-token-lent.buk": "accepted exit 9",
-        "tests/corpus/run/memory-safety/carried-loan-std-stringmap-add-failure-payload.buk": "accepted exit 42",
-        "tests/corpus/run/memory-safety/fr1-generic-failure-payload-kept-valid.buk": "accepted exit 42",
-        "tests/corpus/run/relations/fr1-stated-failure-heap-valid.buk": "accepted exit 42",
-        "tests/corpus/run/relations/fr1-try-propagated-valid.buk": "accepted exit 42",
-        "tests/corpus/run/relations/fr1-try-propagated-struct-valid.buk": "accepted exit 42",
-        "tests/corpus/run/relations/fr1-stated-failure-try-valid.buk": "accepted exit 42",
-        "tests/corpus/run/relations/fr1-stated-failure-set-valid.buk": "accepted exit 42",
-        "tests/corpus/run/relations/fr1-stated-failure-two-exits-valid.buk": "accepted exit 42",
-        "tests/corpus/run/relations/fr1-stated-result-and-failure-try-valid.buk": "accepted exit 42"
-      }
-    },
-    {
-      "id": "live-matrix-mark/tests/borrow-matrix/g2b3/fr03-failure-payload-take.buk",
-      "gate": 3,
-      "kind": "false-rejection",
-      "partition": "programme-owned",
-      "owner": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
-      "verdict": "NEW",
-      "group": "C",
-      "member": null,
-      "override": null,
-      "caseRefs": 15,
-      "twins": 31,
-      "reviewedTwins": 0,
-      "hasSafetyArgument": false,
-      "gaps": [
-        {
-          "gap": "safety-argument",
-          "group": "C",
-          "action": "write the safety argument (contractArgument) for reviewer acceptance"
-        },
-        {
-          "gap": "unsafe-twin",
-          "group": "C",
-          "action": "review the 31 pinned unsafe twin(s) (reviewer batch), then mark them reviewed"
-        }
-      ],
-      "observed": {
-        "tests/borrow-matrix/g2b3/fr03-failure-payload-take.buk": "accepted exit 42",
-        "tests/corpus/run/relations/fr1-failure-transfer-caught-valid.buk": "accepted exit 42",
-        "tests/corpus/run/relations/fr1-stated-failure-borrow-valid.buk": "accepted exit 42",
-        "tests/borrow-matrix/g2b3/sf-fr1-failure-transfer-valid": "accepted exit 42",
-        "tests/corpus/run/memory-safety/g4b2d-guard-consumer-failure-token-lent.buk": "accepted exit 9",
-        "tests/borrow-matrix/g4b2d-guards/consumer-failure-token-lent.buk": "accepted exit 9",
-        "tests/corpus/run/memory-safety/carried-loan-std-stringmap-add-failure-payload.buk": "accepted exit 42",
-        "tests/corpus/run/memory-safety/fr1-generic-failure-payload-kept-valid.buk": "accepted exit 42",
-        "tests/corpus/run/relations/fr1-stated-failure-heap-valid.buk": "accepted exit 42",
-        "tests/corpus/run/relations/fr1-try-propagated-valid.buk": "accepted exit 42",
-        "tests/corpus/run/relations/fr1-try-propagated-struct-valid.buk": "accepted exit 42",
-        "tests/corpus/run/relations/fr1-stated-failure-try-valid.buk": "accepted exit 42",
-        "tests/corpus/run/relations/fr1-stated-failure-set-valid.buk": "accepted exit 42",
-        "tests/corpus/run/relations/fr1-stated-failure-two-exits-valid.buk": "accepted exit 42",
-        "tests/corpus/run/relations/fr1-stated-result-and-failure-try-valid.buk": "accepted exit 42"
-      }
-    },
-    {
-      "id": "live-matrix-mark/tests/borrow-matrix/g4b2b4/field-store-product-valid.buk",
-      "gate": 3,
-      "kind": "false-rejection",
-      "partition": "programme-owned",
-      "owner": "FIELD-STORE-LOAN-001",
-      "verdict": "REPAIR",
-      "group": "C",
-      "member": null,
-      "override": null,
-      "caseRefs": 1,
-      "twins": 13,
-      "reviewedTwins": 0,
-      "hasSafetyArgument": false,
-      "gaps": [
-        {
-          "gap": "safety-argument",
-          "group": "C",
-          "action": "write the safety argument (contractArgument) for reviewer acceptance"
-        },
-        {
-          "gap": "unsafe-twin",
-          "group": "C",
-          "action": "review the 13 pinned unsafe twin(s) (reviewer batch), then mark them reviewed"
-        }
-      ],
-      "observed": {
-        "tests/borrow-matrix/g4b2b4/field-store-product-valid.buk": "accepted exit 42"
-      }
-    },
-    {
-      "id": "live-matrix-mark/tests/borrow-matrix/g4b2b4/field-store-token-valid.buk",
-      "gate": 3,
-      "kind": "false-rejection",
-      "partition": "programme-owned",
-      "owner": "FIELD-STORE-LOAN-001",
-      "verdict": "REPAIR",
-      "group": "C",
-      "member": null,
-      "override": null,
-      "caseRefs": 1,
-      "twins": 13,
-      "reviewedTwins": 0,
-      "hasSafetyArgument": false,
-      "gaps": [
-        {
-          "gap": "safety-argument",
-          "group": "C",
-          "action": "write the safety argument (contractArgument) for reviewer acceptance"
-        },
-        {
-          "gap": "unsafe-twin",
-          "group": "C",
-          "action": "review the 13 pinned unsafe twin(s) (reviewer batch), then mark them reviewed"
-        }
-      ],
-      "observed": {
-        "tests/borrow-matrix/g4b2b4/field-store-token-valid.buk": "accepted exit 42"
-      }
-    },
-    {
-      "id": "precision/roadmap/assessments/borrow-re-review-2026-09-probes/rr19a-view-field-store-local-var.buk",
-      "gate": 3,
-      "kind": "false-rejection",
-      "partition": "programme-owned",
-      "owner": "FIELD-STORE-LOAN-001",
-      "verdict": "REPAIR",
-      "group": "C",
-      "member": null,
-      "override": null,
-      "caseRefs": 2,
-      "twins": 13,
-      "reviewedTwins": 0,
-      "hasSafetyArgument": true,
-      "gaps": [
-        {
-          "gap": "unsafe-twin",
-          "group": "C",
-          "action": "review the 13 pinned unsafe twin(s) (reviewer batch), then mark them reviewed"
-        }
-      ],
-      "observed": {
-        "roadmap/assessments/borrow-re-review-2026-09-probes/rr19a-view-field-store-local-var.buk": "accepted exit 42",
-        "tests/corpus/run/borrow-precision/field-store-view-local-var.buk": "accepted exit 42"
-      }
-    },
-    {
-      "id": "precision/roadmap/assessments/borrow-re-review-2026-09-probes/rr19b-view-field-store-fresh.buk",
-      "gate": 3,
-      "kind": "false-rejection",
-      "partition": "programme-owned",
-      "owner": "FIELD-STORE-LOAN-001",
-      "verdict": "REPAIR",
-      "group": "C",
-      "member": null,
-      "override": null,
-      "caseRefs": 2,
-      "twins": 13,
-      "reviewedTwins": 0,
-      "hasSafetyArgument": true,
-      "gaps": [
-        {
-          "gap": "unsafe-twin",
-          "group": "C",
-          "action": "review the 13 pinned unsafe twin(s) (reviewer batch), then mark them reviewed"
-        }
-      ],
-      "observed": {
-        "roadmap/assessments/borrow-re-review-2026-09-probes/rr19b-view-field-store-fresh.buk": "accepted exit 42",
-        "tests/corpus/run/borrow-precision/field-store-view-fresh.buk": "accepted exit 42"
       }
     },
     {
@@ -2773,31 +2884,6 @@
       "observed": {
         "roadmap/assessments/borrow-re-review-2026-09-probes/rr21-token-reach-flow-insensitive.buk": "accepted exit 7",
         "tests/corpus/run/borrow-precision/token-reach-per-definition.buk": "accepted exit 7"
-      }
-    },
-    {
-      "id": "precision/tests/corpus/fail/borrow-precision/box-take-assign-field-valid.buk",
-      "gate": 3,
-      "kind": "false-rejection",
-      "partition": "programme-owned",
-      "owner": "FIELD-STORE-LOAN-001",
-      "verdict": "REPAIR",
-      "group": "C",
-      "member": null,
-      "override": null,
-      "caseRefs": 1,
-      "twins": 14,
-      "reviewedTwins": 0,
-      "hasSafetyArgument": true,
-      "gaps": [
-        {
-          "gap": "unsafe-twin",
-          "group": "C",
-          "action": "review the 14 pinned unsafe twin(s) (reviewer batch), then mark them reviewed"
-        }
-      ],
-      "observed": {
-        "tests/corpus/run/borrow-precision/box-take-assign-field-valid.buk": "accepted exit 42"
       }
     },
     {
@@ -2829,31 +2915,6 @@
         "tests/corpus/run/borrow-precision/look-indexed-element-then-change-array.buk": "accepted exit 42",
         "tests/corpus/run/borrow-precision/look-field-then-change-owner.buk": "accepted exit 42",
         "tests/corpus/run/borrow-precision/look-indexed-element-inferred-generic.buk": "accepted exit 42"
-      }
-    },
-    {
-      "id": "precision/tests/corpus/fail/borrow-precision/carrier-change-rearranges-field.buk",
-      "gate": 3,
-      "kind": "false-rejection",
-      "partition": "programme-owned",
-      "owner": "FIELD-STORE-LOAN-001",
-      "verdict": "REPAIR",
-      "group": "C",
-      "member": null,
-      "override": null,
-      "caseRefs": 1,
-      "twins": 13,
-      "reviewedTwins": 0,
-      "hasSafetyArgument": true,
-      "gaps": [
-        {
-          "gap": "unsafe-twin",
-          "group": "C",
-          "action": "review the 13 pinned unsafe twin(s) (reviewer batch), then mark them reviewed"
-        }
-      ],
-      "observed": {
-        "tests/corpus/run/borrow-precision/carrier-change-rearranges-field.buk": "accepted exit 42"
       }
     },
     {
@@ -2889,92 +2950,6 @@
       }
     },
     {
-      "id": "precision/tests/corpus/fail/borrow-precision/g4b2b4-field-store-product-valid.buk",
-      "gate": 3,
-      "kind": "false-rejection",
-      "partition": "programme-owned",
-      "owner": "FIELD-STORE-LOAN-001",
-      "verdict": "REPAIR",
-      "group": "C",
-      "member": null,
-      "override": null,
-      "caseRefs": 1,
-      "twins": 14,
-      "reviewedTwins": 0,
-      "hasSafetyArgument": true,
-      "gaps": [
-        {
-          "gap": "unsafe-twin",
-          "group": "C",
-          "action": "review the 14 pinned unsafe twin(s) (reviewer batch), then mark them reviewed"
-        }
-      ],
-      "observed": {
-        "tests/corpus/run/borrow-precision/g4b2b4-field-store-product-valid.buk": "accepted exit 42"
-      }
-    },
-    {
-      "id": "precision/tests/corpus/fail/borrow-precision/g4b2b4-field-store-token-valid.buk",
-      "gate": 3,
-      "kind": "false-rejection",
-      "partition": "programme-owned",
-      "owner": "FIELD-STORE-LOAN-001",
-      "verdict": "REPAIR",
-      "group": "C",
-      "member": null,
-      "override": null,
-      "caseRefs": 1,
-      "twins": 14,
-      "reviewedTwins": 0,
-      "hasSafetyArgument": true,
-      "gaps": [
-        {
-          "gap": "unsafe-twin",
-          "group": "C",
-          "action": "review the 14 pinned unsafe twin(s) (reviewer batch), then mark them reviewed"
-        }
-      ],
-      "observed": {
-        "tests/corpus/run/borrow-precision/g4b2b4-field-store-token-valid.buk": "accepted exit 42"
-      }
-    },
-    {
-      "id": "precision/v11-call-result-backing-loan",
-      "gate": 3,
-      "kind": "false-rejection",
-      "partition": "programme-owned",
-      "owner": "BORROW-PRECISION-001",
-      "verdict": "REPAIR",
-      "group": "C",
-      "member": null,
-      "override": null,
-      "caseRefs": 2,
-      "twins": 1,
-      "reviewedTwins": 0,
-      "hasSafetyArgument": false,
-      "gaps": [
-        {
-          "gap": "contract-repair-review-pending",
-          "group": "C",
-          "action": "reviewed contract repair (BP-R32: slice spec plus hash-pinned review evidence)"
-        },
-        {
-          "gap": "safety-argument",
-          "group": "C",
-          "action": "write the safety argument (contractArgument) for reviewer acceptance"
-        },
-        {
-          "gap": "unsafe-twin",
-          "group": "C",
-          "action": "review the 1 pinned unsafe twin(s) (reviewer batch), then mark them reviewed"
-        }
-      ],
-      "observed": {
-        "tests/corpus/run/memory-safety/v11-call-result-backing-valid.buk": "accepted exit 42",
-        "tests/corpus/run/memory-safety/v11-call-result-backing-local-valid.buk": "accepted exit 42"
-      }
-    },
-    {
       "id": "qualification-residual/tests/borrow-matrix/g10b2/g10b2-overwritten-in-block-valid.buk",
       "gate": 3,
       "kind": "false-rejection",
@@ -2985,15 +2960,10 @@
       "member": null,
       "override": null,
       "caseRefs": 3,
-      "twins": 2,
+      "twins": 6,
       "reviewedTwins": 0,
-      "hasSafetyArgument": false,
+      "hasSafetyArgument": true,
       "gaps": [
-        {
-          "gap": "repair-in-progress-BORROW-PRECISION-REPAIRS-001",
-          "group": "C",
-          "action": "stale owner label (the member landed): re-adjudicate against the executed cases with an argument"
-        },
         {
           "gap": "safety-argument",
           "group": "C",
@@ -3002,7 +2972,7 @@
         {
           "gap": "unsafe-twin",
           "group": "C",
-          "action": "review the 2 pinned unsafe twin(s) (reviewer batch), then mark them reviewed"
+          "action": "review the 6 pinned unsafe twin(s) (reviewer batch), then mark them reviewed"
         }
       ],
       "observed": {
@@ -3022,15 +2992,10 @@
       "member": null,
       "override": null,
       "caseRefs": 2,
-      "twins": 2,
+      "twins": 3,
       "reviewedTwins": 0,
-      "hasSafetyArgument": false,
+      "hasSafetyArgument": true,
       "gaps": [
-        {
-          "gap": "repair-in-progress-BORROW-PRECISION-REPAIRS-001",
-          "group": "C",
-          "action": "stale owner label (the member landed): re-adjudicate against the executed cases with an argument"
-        },
         {
           "gap": "safety-argument",
           "group": "C",
@@ -3039,7 +3004,7 @@
         {
           "gap": "unsafe-twin",
           "group": "C",
-          "action": "review the 2 pinned unsafe twin(s) (reviewer batch), then mark them reviewed"
+          "action": "review the 3 pinned unsafe twin(s) (reviewer batch), then mark them reviewed"
         }
       ],
       "observed": {
@@ -3058,15 +3023,10 @@
       "member": null,
       "override": null,
       "caseRefs": 2,
-      "twins": 2,
+      "twins": 3,
       "reviewedTwins": 0,
-      "hasSafetyArgument": false,
+      "hasSafetyArgument": true,
       "gaps": [
-        {
-          "gap": "repair-in-progress-BORROW-PRECISION-REPAIRS-001",
-          "group": "C",
-          "action": "stale owner label (the member landed): re-adjudicate against the executed cases with an argument"
-        },
         {
           "gap": "safety-argument",
           "group": "C",
@@ -3075,100 +3035,12 @@
         {
           "gap": "unsafe-twin",
           "group": "C",
-          "action": "review the 2 pinned unsafe twin(s) (reviewer batch), then mark them reviewed"
+          "action": "review the 3 pinned unsafe twin(s) (reviewer batch), then mark them reviewed"
         }
       ],
       "observed": {
         "tests/borrow-matrix/g2b2/rr15d-generic-iterator-first-item.buk": "accepted exit 42",
         "tests/corpus/run/borrow-fix-g2b2/rr15d-generic-iterator-first-item.buk": "accepted exit 42"
-      }
-    },
-    {
-      "id": "qualification-residual/tests/borrow-matrix/g2b3/fr03-c04-p51-stringmap-failure-payload.buk",
-      "gate": 3,
-      "kind": "false-rejection",
-      "partition": "programme-owned",
-      "owner": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
-      "verdict": "NEW",
-      "group": "C",
-      "member": null,
-      "override": null,
-      "caseRefs": 15,
-      "twins": 31,
-      "reviewedTwins": 0,
-      "hasSafetyArgument": false,
-      "gaps": [
-        {
-          "gap": "safety-argument",
-          "group": "C",
-          "action": "write the safety argument (contractArgument) for reviewer acceptance"
-        },
-        {
-          "gap": "unsafe-twin",
-          "group": "C",
-          "action": "review the 31 pinned unsafe twin(s) (reviewer batch), then mark them reviewed"
-        }
-      ],
-      "observed": {
-        "tests/borrow-matrix/g2b3/fr03-c04-p51-stringmap-failure-payload.buk": "accepted exit 42",
-        "tests/corpus/run/relations/fr1-failure-transfer-caught-valid.buk": "accepted exit 42",
-        "tests/corpus/run/relations/fr1-stated-failure-borrow-valid.buk": "accepted exit 42",
-        "tests/borrow-matrix/g2b3/sf-fr1-failure-transfer-valid": "accepted exit 42",
-        "tests/corpus/run/memory-safety/g4b2d-guard-consumer-failure-token-lent.buk": "accepted exit 9",
-        "tests/borrow-matrix/g4b2d-guards/consumer-failure-token-lent.buk": "accepted exit 9",
-        "tests/corpus/run/memory-safety/carried-loan-std-stringmap-add-failure-payload.buk": "accepted exit 42",
-        "tests/corpus/run/memory-safety/fr1-generic-failure-payload-kept-valid.buk": "accepted exit 42",
-        "tests/corpus/run/relations/fr1-stated-failure-heap-valid.buk": "accepted exit 42",
-        "tests/corpus/run/relations/fr1-try-propagated-valid.buk": "accepted exit 42",
-        "tests/corpus/run/relations/fr1-try-propagated-struct-valid.buk": "accepted exit 42",
-        "tests/corpus/run/relations/fr1-stated-failure-try-valid.buk": "accepted exit 42",
-        "tests/corpus/run/relations/fr1-stated-failure-set-valid.buk": "accepted exit 42",
-        "tests/corpus/run/relations/fr1-stated-failure-two-exits-valid.buk": "accepted exit 42",
-        "tests/corpus/run/relations/fr1-stated-result-and-failure-try-valid.buk": "accepted exit 42"
-      }
-    },
-    {
-      "id": "qualification-residual/tests/borrow-matrix/g2b3/fr03-failure-payload-take.buk",
-      "gate": 3,
-      "kind": "false-rejection",
-      "partition": "programme-owned",
-      "owner": "BORROW-PRECISION-001 RESIDUALS, decision FR1 (BP-R184)",
-      "verdict": "NEW",
-      "group": "C",
-      "member": null,
-      "override": null,
-      "caseRefs": 15,
-      "twins": 31,
-      "reviewedTwins": 0,
-      "hasSafetyArgument": false,
-      "gaps": [
-        {
-          "gap": "safety-argument",
-          "group": "C",
-          "action": "write the safety argument (contractArgument) for reviewer acceptance"
-        },
-        {
-          "gap": "unsafe-twin",
-          "group": "C",
-          "action": "review the 31 pinned unsafe twin(s) (reviewer batch), then mark them reviewed"
-        }
-      ],
-      "observed": {
-        "tests/borrow-matrix/g2b3/fr03-failure-payload-take.buk": "accepted exit 42",
-        "tests/corpus/run/relations/fr1-failure-transfer-caught-valid.buk": "accepted exit 42",
-        "tests/corpus/run/relations/fr1-stated-failure-borrow-valid.buk": "accepted exit 42",
-        "tests/borrow-matrix/g2b3/sf-fr1-failure-transfer-valid": "accepted exit 42",
-        "tests/corpus/run/memory-safety/g4b2d-guard-consumer-failure-token-lent.buk": "accepted exit 9",
-        "tests/borrow-matrix/g4b2d-guards/consumer-failure-token-lent.buk": "accepted exit 9",
-        "tests/corpus/run/memory-safety/carried-loan-std-stringmap-add-failure-payload.buk": "accepted exit 42",
-        "tests/corpus/run/memory-safety/fr1-generic-failure-payload-kept-valid.buk": "accepted exit 42",
-        "tests/corpus/run/relations/fr1-stated-failure-heap-valid.buk": "accepted exit 42",
-        "tests/corpus/run/relations/fr1-try-propagated-valid.buk": "accepted exit 42",
-        "tests/corpus/run/relations/fr1-try-propagated-struct-valid.buk": "accepted exit 42",
-        "tests/corpus/run/relations/fr1-stated-failure-try-valid.buk": "accepted exit 42",
-        "tests/corpus/run/relations/fr1-stated-failure-set-valid.buk": "accepted exit 42",
-        "tests/corpus/run/relations/fr1-stated-failure-two-exits-valid.buk": "accepted exit 42",
-        "tests/corpus/run/relations/fr1-stated-result-and-failure-try-valid.buk": "accepted exit 42"
       }
     },
     {
@@ -3183,8 +3055,8 @@
       "override": null,
       "caseRefs": 4,
       "twins": 13,
-      "reviewedTwins": 0,
-      "hasSafetyArgument": false,
+      "reviewedTwins": 13,
+      "hasSafetyArgument": true,
       "gaps": [
         {
           "gap": "member-review-pending",
@@ -3192,14 +3064,9 @@
           "action": "the member review the row waits for"
         },
         {
-          "gap": "safety-argument",
-          "group": "C",
-          "action": "write the safety argument (contractArgument) for reviewer acceptance"
-        },
-        {
-          "gap": "unsafe-twin",
-          "group": "C",
-          "action": "review the 13 pinned unsafe twin(s) (reviewer batch), then mark them reviewed"
+          "gap": "integration-executed-observation",
+          "group": "A",
+          "action": "execute the existing references on the integrated tree (re-triage executor)"
         }
       ],
       "observed": {
@@ -3210,185 +3077,50 @@
       }
     },
     {
-      "id": "residual/CRS1/claim-change-to-change-store",
-      "gate": 3,
-      "kind": "false-rejection",
+      "id": "soundness/owned-array-initializer-element-backing",
+      "gate": 1,
+      "kind": "soundness",
       "partition": "programme-owned",
-      "owner": "BORROW-PRECISION-001 RESIDUALS (Sprint 4), decision CRS1",
-      "verdict": "NEW",
-      "group": "C",
-      "member": null,
+      "owner": "BORROW-CLOSEOUT-002 C1 (BORROW-ELEMENT-BACKING-001)",
+      "verdict": "REPAIR",
+      "group": "D",
+      "member": "C1",
       "override": null,
-      "caseRefs": 2,
-      "twins": 2,
+      "caseRefs": 4,
+      "twins": 0,
       "reviewedTwins": 0,
-      "hasSafetyArgument": false,
+      "hasSafetyArgument": true,
       "gaps": [
         {
-          "gap": "contract-repair-review-pending",
-          "group": "C",
-          "action": "reviewed contract repair (BP-R32: slice spec plus hash-pinned review evidence)"
-        },
-        {
-          "gap": "safety-argument",
-          "group": "C",
-          "action": "write the safety argument (contractArgument) for reviewer acceptance"
-        },
-        {
-          "gap": "unsafe-twin",
-          "group": "C",
-          "action": "review the 2 pinned unsafe twin(s) (reviewer batch), then mark them reviewed"
+          "gap": "integration-executed-observation",
+          "group": "A",
+          "action": "execute the existing references on the integrated tree (re-triage executor)"
         }
       ],
-      "observed": {
-        "tests/corpus/run/memory-safety/claim-change-to-change-store-valid.buk": "accepted exit 42",
-        "tests/corpus/run/memory-safety/crs1-collect-async-carrier-valid.buk": "accepted exit 42"
-      }
+      "observed": {}
     },
     {
-      "id": "residual/CRS1/confref-collect-forwarded-item-field-change-helper",
-      "gate": 3,
-      "kind": "false-rejection",
+      "id": "soundness/view-struct-field-store-call-result-loan",
+      "gate": 1,
+      "kind": "soundness",
       "partition": "programme-owned",
-      "owner": "BORROW-PRECISION-001 RESIDUALS (Sprint 4), decision CRS1",
-      "verdict": "NEW",
-      "group": "C",
+      "owner": "BORROW-CLOSEOUT-002 FIX-1",
+      "verdict": "REPAIR",
+      "group": "D",
       "member": null,
       "override": null,
-      "caseRefs": 2,
-      "twins": 2,
+      "caseRefs": 0,
+      "twins": 0,
       "reviewedTwins": 0,
       "hasSafetyArgument": false,
       "gaps": [
         {
-          "gap": "contract-repair-review-pending",
-          "group": "C",
-          "action": "reviewed contract repair (BP-R32: slice spec plus hash-pinned review evidence)"
-        },
-        {
-          "gap": "safety-argument",
-          "group": "C",
-          "action": "write the safety argument (contractArgument) for reviewer acceptance"
-        },
-        {
-          "gap": "unsafe-twin",
-          "group": "C",
-          "action": "review the 2 pinned unsafe twin(s) (reviewer batch), then mark them reviewed"
+          "gap": "repair-owner-FIX-1",
+          "group": "D",
+          "action": "closed by the owning member's merge and its executed anchors"
         }
       ],
-      "observed": {
-        "tests/corpus/run/relations/confref-collect-forwarded-item-field.buk": "accepted exit 42",
-        "tests/corpus/run/memory-safety/crs1-collect-async-carrier-valid.buk": "accepted exit 42"
-      }
-    },
-    {
-      "id": "residual/CRS1/g10b-collect-shared-claim-change-helper",
-      "gate": 3,
-      "kind": "false-rejection",
-      "partition": "programme-owned",
-      "owner": "BORROW-PRECISION-001 RESIDUALS (Sprint 4), decision CRS1",
-      "verdict": "NEW",
-      "group": "C",
-      "member": null,
-      "override": null,
-      "caseRefs": 3,
-      "twins": 2,
-      "reviewedTwins": 0,
-      "hasSafetyArgument": false,
-      "gaps": [
-        {
-          "gap": "contract-repair-review-pending",
-          "group": "C",
-          "action": "reviewed contract repair (BP-R32: slice spec plus hash-pinned review evidence)"
-        },
-        {
-          "gap": "safety-argument",
-          "group": "C",
-          "action": "write the safety argument (contractArgument) for reviewer acceptance"
-        },
-        {
-          "gap": "unsafe-twin",
-          "group": "C",
-          "action": "review the 2 pinned unsafe twin(s) (reviewer batch), then mark them reviewed"
-        }
-      ],
-      "observed": {
-        "tests/corpus/run/memory-safety/g10b-collect-shared-claim-valid.buk": "accepted exit 42",
-        "tests/corpus/run/memory-safety/collect-claim-retaining-resources-discharge.buk": "accepted exit 42",
-        "tests/corpus/run/memory-safety/crs1-collect-async-carrier-valid.buk": "accepted exit 42"
-      }
-    },
-    {
-      "id": "residual/CRS1/g10b-loop-shared-claim-change-helper",
-      "gate": 3,
-      "kind": "false-rejection",
-      "partition": "programme-owned",
-      "owner": "BORROW-PRECISION-001 RESIDUALS (Sprint 4), decision CRS1",
-      "verdict": "NEW",
-      "group": "C",
-      "member": null,
-      "override": null,
-      "caseRefs": 2,
-      "twins": 2,
-      "reviewedTwins": 0,
-      "hasSafetyArgument": false,
-      "gaps": [
-        {
-          "gap": "contract-repair-review-pending",
-          "group": "C",
-          "action": "reviewed contract repair (BP-R32: slice spec plus hash-pinned review evidence)"
-        },
-        {
-          "gap": "safety-argument",
-          "group": "C",
-          "action": "write the safety argument (contractArgument) for reviewer acceptance"
-        },
-        {
-          "gap": "unsafe-twin",
-          "group": "C",
-          "action": "review the 2 pinned unsafe twin(s) (reviewer batch), then mark them reviewed"
-        }
-      ],
-      "observed": {
-        "tests/corpus/run/memory-safety/g10b-loop-shared-claim-valid.buk": "accepted exit 42",
-        "tests/corpus/run/memory-safety/crs1-collect-async-carrier-valid.buk": "accepted exit 42"
-      }
-    },
-    {
-      "id": "residual/CRS1/g3c-default-collect-claim-change-helper",
-      "gate": 3,
-      "kind": "false-rejection",
-      "partition": "programme-owned",
-      "owner": "BORROW-PRECISION-001 RESIDUALS (Sprint 4), decision CRS1",
-      "verdict": "NEW",
-      "group": "C",
-      "member": null,
-      "override": null,
-      "caseRefs": 2,
-      "twins": 2,
-      "reviewedTwins": 0,
-      "hasSafetyArgument": false,
-      "gaps": [
-        {
-          "gap": "contract-repair-review-pending",
-          "group": "C",
-          "action": "reviewed contract repair (BP-R32: slice spec plus hash-pinned review evidence)"
-        },
-        {
-          "gap": "safety-argument",
-          "group": "C",
-          "action": "write the safety argument (contractArgument) for reviewer acceptance"
-        },
-        {
-          "gap": "unsafe-twin",
-          "group": "C",
-          "action": "review the 2 pinned unsafe twin(s) (reviewer batch), then mark them reviewed"
-        }
-      ],
-      "observed": {
-        "tests/corpus/run/memory-safety/g3c-default-collect-fail-path-closes.buk": "accepted exit 41",
-        "tests/corpus/run/memory-safety/crs1-collect-async-carrier-valid.buk": "accepted exit 42"
-      }
+      "observed": {}
     },
     {
       "id": "backlog/IE-40",
@@ -3458,15 +3190,15 @@
       "group": "D",
       "member": "C11",
       "override": null,
-      "caseRefs": 1,
+      "caseRefs": 4,
       "twins": 0,
       "reviewedTwins": 0,
       "hasSafetyArgument": false,
       "gaps": [
         {
-          "gap": "repair-owner-CLOSURE-ENV-CONSTRAINTS-001",
-          "group": "D",
-          "action": "closed by the owning member's merge and its executed anchors"
+          "gap": "integration-executed-observation",
+          "group": "A",
+          "action": "execute the existing references on the integrated tree (re-triage executor)"
         }
       ],
       "observed": {}
@@ -3566,6 +3298,69 @@
       "observed": {}
     },
     {
+      "id": "false-rejection/template-fixed-array-T-retention-not-inferred",
+      "gate": 3,
+      "kind": "false-rejection",
+      "partition": "programme-owned",
+      "owner": "BORROW-CLOSEOUT-002 C4b",
+      "verdict": "NEW",
+      "group": "D",
+      "member": "C4b",
+      "override": null,
+      "caseRefs": 2,
+      "twins": 0,
+      "reviewedTwins": 0,
+      "hasSafetyArgument": false,
+      "gaps": [
+        {
+          "gap": "repair-owner-C4b",
+          "group": "D",
+          "action": "closed by the owning member's merge and its executed anchors"
+        },
+        {
+          "gap": "structural:safety-argument",
+          "group": "C",
+          "action": "adjudication needs a safety argument"
+        }
+      ],
+      "observed": {}
+    },
+    {
+      "id": "live-matrix-mark/tests/borrow-matrix/box-take/assign-field-valid.buk",
+      "gate": 3,
+      "kind": "false-rejection",
+      "partition": "programme-owned",
+      "owner": "FIELD-STORE-LOAN-001",
+      "verdict": "REPAIR",
+      "group": "D",
+      "member": null,
+      "override": null,
+      "caseRefs": 1,
+      "twins": 14,
+      "reviewedTwins": 0,
+      "hasSafetyArgument": false,
+      "gaps": [
+        {
+          "gap": "safety-argument",
+          "group": "C",
+          "action": "write the safety argument (contractArgument) for reviewer acceptance"
+        },
+        {
+          "gap": "unsafe-twin",
+          "group": "C",
+          "action": "review the 14 pinned unsafe twin(s) (reviewer batch), then mark them reviewed"
+        },
+        {
+          "gap": "repair-owner-FIX-1",
+          "group": "D",
+          "action": "closed by the owning member's merge and its executed anchors"
+        }
+      ],
+      "observed": {
+        "tests/borrow-matrix/box-take/assign-field-valid.buk": "accepted exit 42"
+      }
+    },
+    {
       "id": "precision/replace-result-upper-bound-includes-replacing-value",
       "gate": 3,
       "kind": "false-rejection",
@@ -3598,6 +3393,97 @@
       ],
       "observed": {
         "tests/corpus/fail/borrow-core/view-replace-result-returned-scratch-escape.buk": "rejected SEM351"
+      }
+    },
+    {
+      "id": "precision/roadmap/assessments/borrow-re-review-2026-09-probes/rr19b-view-field-store-fresh.buk",
+      "gate": 3,
+      "kind": "false-rejection",
+      "partition": "programme-owned",
+      "owner": "FIELD-STORE-LOAN-001",
+      "verdict": "REPAIR",
+      "group": "D",
+      "member": null,
+      "override": null,
+      "caseRefs": 2,
+      "twins": 13,
+      "reviewedTwins": 0,
+      "hasSafetyArgument": true,
+      "gaps": [
+        {
+          "gap": "unsafe-twin",
+          "group": "C",
+          "action": "review the 13 pinned unsafe twin(s) (reviewer batch), then mark them reviewed"
+        },
+        {
+          "gap": "repair-owner-FIX-1",
+          "group": "D",
+          "action": "closed by the owning member's merge and its executed anchors"
+        }
+      ],
+      "observed": {
+        "roadmap/assessments/borrow-re-review-2026-09-probes/rr19b-view-field-store-fresh.buk": "accepted exit 42",
+        "tests/corpus/run/borrow-precision/field-store-view-fresh.buk": "accepted exit 42"
+      }
+    },
+    {
+      "id": "precision/tests/corpus/fail/borrow-precision/box-take-assign-field-valid.buk",
+      "gate": 3,
+      "kind": "false-rejection",
+      "partition": "programme-owned",
+      "owner": "FIELD-STORE-LOAN-001",
+      "verdict": "REPAIR",
+      "group": "D",
+      "member": null,
+      "override": null,
+      "caseRefs": 1,
+      "twins": 14,
+      "reviewedTwins": 0,
+      "hasSafetyArgument": true,
+      "gaps": [
+        {
+          "gap": "unsafe-twin",
+          "group": "C",
+          "action": "review the 14 pinned unsafe twin(s) (reviewer batch), then mark them reviewed"
+        },
+        {
+          "gap": "repair-owner-FIX-1",
+          "group": "D",
+          "action": "closed by the owning member's merge and its executed anchors"
+        }
+      ],
+      "observed": {
+        "tests/corpus/run/borrow-precision/box-take-assign-field-valid.buk": "accepted exit 42"
+      }
+    },
+    {
+      "id": "precision/tests/corpus/fail/borrow-precision/carrier-change-rearranges-field.buk",
+      "gate": 3,
+      "kind": "false-rejection",
+      "partition": "programme-owned",
+      "owner": "FIELD-STORE-LOAN-001",
+      "verdict": "REPAIR",
+      "group": "D",
+      "member": null,
+      "override": null,
+      "caseRefs": 1,
+      "twins": 14,
+      "reviewedTwins": 0,
+      "hasSafetyArgument": true,
+      "gaps": [
+        {
+          "gap": "unsafe-twin",
+          "group": "C",
+          "action": "review the 14 pinned unsafe twin(s) (reviewer batch), then mark them reviewed"
+        },
+        {
+          "gap": "repair-owner-FIX-1",
+          "group": "D",
+          "action": "closed by the owning member's merge and its executed anchors"
+        }
+      ],
+      "observed": {
+        "tests/corpus/run/borrow-precision/carrier-change-rearranges-field.buk": "accepted exit 42"
       }
     },
     {

@@ -95,7 +95,13 @@ PLAN = {
         'refs': [ORACLE + 'C33 read through escaped scratch claim authentic paired control']},
 }
 
-# CO-R20 (b): soundness rows whose executed refs were valid controls only; their unsafe pins join the references.
+# The BORROW-BASELINE replay collection (BorrowBaselineReplayTests: the twenty-five assessment sources) requires each of
+# its records to stay linked from a row's caseRefs, so such a probe keeps its reference beside the headed copy; it is
+# not judged as the executing reference (the copy is), and its replay outcome stays pinned by the replay test.
+REPLAY_LINKED = {'roadmap/assessments/borrow-baseline-001/fallible-probes/join-a-p-let.buk'}
+
+# CO-R20 (b): soundness rows whose executed refs were valid controls only; their unsafe pins join the references
+# (and leave unsafeTwinRefs: a reference is never its own row's twin).
 PIN_TWINS = ['soundness/closure-take-capture-scratch-backing', 'soundness/token-aggregate-sibling-allocation-backing',
              'soundness/template-open-field-beside-allocation', 'soundness/look-indexed-element-copy-dangling-stack',
              'soundness/look-indexed-element-store-sink', 'soundness/template-open-item-backing-production']
@@ -161,6 +167,15 @@ def main():
         row = rows[row_id]
         changed = False
         for path, reason in plan['historical'].items():
+            if path in REPLAY_LINKED:
+                if path not in row['caseRefs']:
+                    row['caseRefs'].insert(0, path)
+                    changed = True
+                kept = [pin for pin in row['historicalPins'] if pin['path'] != path]
+                if len(kept) != len(row['historicalPins']):
+                    row['historicalPins'] = kept
+                    changed = True
+                continue
             if path in row['caseRefs']:
                 row['caseRefs'].remove(path)
                 changed = True
@@ -171,6 +186,11 @@ def main():
         for ref in plan['refs']:
             if ref not in row['caseRefs']:
                 row['caseRefs'].append(ref)
+                changed = True
+        if row_id in PIN_TWINS:
+            twins = [twin for twin in row['unsafeTwinRefs'] if twin['caseId'] not in row['caseRefs']]
+            if len(twins) != len(row['unsafeTwinRefs']):
+                row['unsafeTwinRefs'] = twins
                 changed = True
         for vid, (old, new) in plan.get('variants', {}).items():
             variant = [v for v in row['requiredVariants'] if v['id'] == vid][0]
