@@ -944,20 +944,23 @@ module internal BorrowIssue =
             | Some(signature, _) -> List.truncate signature.ParameterModes.Length inputs
             | None -> inputs
 
-        // A closure's captures (no call) are all written and hold no Take aggregate.
+        // A closure's captures (no call) are all written.
         let writes index =
             call
             |> Option.forall (fun (signature, summary) -> callWrites signature summary index)
 
-        let takeInput index =
-            call
-            |> Option.exists (fun (signature, _) -> List.tryItem index signature.ParameterModes = Some Take)
+        // A closure body writes through a token a captured aggregate holds (`w.S[0] = v`)
+        // as through a captured token (defect #11, CO-R92): each such token is a target.
+        let heldInput index =
+            match call with
+            | Some(signature, _) -> List.tryItem index signature.ParameterModes = Some Take
+            | None -> true
 
         let capacity = tokenCapacity recovery definitions unknownHolders allocatorHolders
         let keeps = keptDependencies origins recovery capacity
 
         let heldTokens index (input: MirValue) =
-            if takeInput index && (capacity input).IsNone then
+            if heldInput index && (capacity input).IsNone then
                 plainHeldTokens origins unknownHolders input
             else
                 []
@@ -1105,6 +1108,23 @@ module internal BorrowIssue =
               | Some _
               | None -> () ]
 
+    // A payload write (a container mutator's incoming element) whose value can hold a borrow
+    // or a callable keeps everything it carries in every alias of the receiver's place.
+    let private payloadRetentions (origins: BorrowOriginFacts) canHold point issuePoint roots =
+        [ for receiver, incoming in roots |> List.collect MirOperation.payloadWrites do
+              if canHold incoming.Type then
+                  match place origins.Boundary.Calls.Definitions [] receiver with
+                  | Some target ->
+                      for alias in viewedAliases origins target do
+                          yield
+                              { Point = point
+                                IssuePoint = issuePoint
+                                Target = alias
+                                Value = incoming
+                                Keeps = RetainedDependencies.Everything
+                                WriteToken = None }
+                  | None -> () ]
+
     // Every retention of one body's calls (CARRIED-LOAN-CONTAINERS-001): a target
     // argument whose type can hold a borrow or a callable keeps each source argument
     // that can hold one, or an allocator argument, whose scratch block's storage the
@@ -1198,20 +1218,7 @@ module internal BorrowIssue =
                              WriteToken = None })
                    | _ -> []))
 
-        let payloadRetained point issuePoint roots =
-            [ for receiver, incoming in roots |> List.collect MirOperation.payloadWrites do
-                  if canHold incoming.Type then
-                      match place origins.Boundary.Calls.Definitions [] receiver with
-                      | Some target ->
-                          for alias in viewedAliases origins target do
-                              yield
-                                  { Point = point
-                                    IssuePoint = issuePoint
-                                    Target = alias
-                                    Value = incoming
-                                    Keeps = RetainedDependencies.Everything
-                                    WriteToken = None }
-                      | None -> () ]
+        let payloadRetained = payloadRetentions origins canHold
 
         [ for pointId, afterPoint, instruction, roots in entries do
               match instruction, afterPoint with

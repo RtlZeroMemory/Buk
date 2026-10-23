@@ -773,10 +773,10 @@ module internal BorrowCalls =
             boundaryArgument signature arguments source
             |> Option.map (fun argument -> target, source, argument))
 
-    /// The arguments a call's result borrows, each with the result path it lends: the
-    /// sources of its lending result relations (a view argument's referent, an owner
-    /// argument's storage). A store of the result, or of a part of it the path overlaps,
-    /// keeps what each one names (G2c3, G2c4, BP-R265).
+    /// The arguments a call's result borrows, each with the result path it lends and the
+    /// argument's source path: the sources of its lending result relations (a view
+    /// argument's referent, an owner argument's storage). A store of the result, or of a
+    /// part of it the path overlaps, keeps what each one names (G2c3, G2c4, BP-R265).
     let internal resultBorrowTargets ((signature: BoundarySignature), _, relations, _, arguments: MirValue list) =
         RelationDescriptor.lending signature relations
         |> RelationDescriptor.relations
@@ -785,16 +785,17 @@ module internal BorrowCalls =
             | ExclusiveBorrow(({ Root = ResultRoot } as target), sources) ->
                 sources |> List.map (fun source -> target, source)
             | _ -> [])
-        |> List.choose (fun (target, source) ->
+        |> List.choose (fun (target, source: BoundaryPlace) ->
             boundaryArgument signature arguments source
-            |> Option.map (fun argument -> target, argument))
+            |> Option.map (fun argument -> target, source.Path, argument))
 
     /// The arguments a call's result borrows (resultBorrowTargets, whatever path each lends).
     let internal resultBorrowSources call =
-        resultBorrowTargets call |> List.map snd
+        resultBorrowTargets call |> List.map (fun (_, _, argument) -> argument)
 
-    /// The arguments a projection of a call's result borrows (BP-R265): those whose lent
-    /// result path the projection's field selection overlaps (`selection`, read from the
+    /// The arguments a projection of a call's result borrows (BP-R265), each with the
+    /// source path it lends from: those whose lent result path the projection's field
+    /// selection overlaps (`selection`, read from the
     /// result root by MirFacts.projectionChain). A lent path that names no place of the
     /// result type keeps its source (fail closed). The store-retention check
     /// (BorrowForwarding.storesBorrowedResult) and a closure's stored origins
@@ -806,10 +807,10 @@ module internal BorrowCalls =
         call
         =
         resultBorrowTargets call
-        |> List.filter (fun (lent: BoundaryPlace, _) ->
+        |> List.filter (fun (lent: BoundaryPlace, _, _) ->
             appendProjections typeDefinitions resultType lent.Path []
             |> Option.forall (fun path -> selectCarrierPath selection path |> Option.isSome))
-        |> List.map snd
+        |> List.map (fun (_, sourcePath, argument) -> sourcePath, argument)
 
     // BA2: only borrowed captures can stand for a temporary environment's storage.
     // A Take/copy capture owns its slot there; returning a view of that slot cannot
@@ -831,6 +832,25 @@ module internal BorrowCalls =
         match Map.tryFind typeId typeDefinitions |> Option.map _.Kind with
         | Some(MirSpan _ | MirMutableSpan _ | MirView _ | MirMutView _) -> true
         | _ -> false
+
+    /// Whether a relation's source path lends from inside a borrow leaf (CO-R92, rev-c5-1
+    /// F3): the argument's type at that path, or a type the path passes through, is a span
+    /// or view, so what the result borrows there is the leaf's referent, never the
+    /// argument's own storage (`FieldOf(v)` returning `v.S`). A path this cannot type names
+    /// the storage (fail closed). The one test of an access through a lending path.
+    let internal lendsFromBorrowLeaf (typeDefinitions: Map<TypeId, MirTypeDefinition>) typeId (path: string list) =
+        let rec walk typeId path =
+            borrowLeaf typeDefinitions typeId
+            || (match path, Map.tryFind typeId typeDefinitions with
+                | name :: rest,
+                  Some { Kind = (MirStruct | MirViewStruct | MirTuple _)
+                         Fields = fields } ->
+                    fields
+                    |> List.tryFind (fun field -> field.Name = name)
+                    |> Option.exists (fun field -> walk field.Type rest)
+                | _ -> false)
+
+        walk typeId path
 
     // The closure literal a callable value was created by: the literal itself, or an
     // immutable (`let`) local whose initializer chain reaches one. An immutable local's

@@ -1,7 +1,7 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM351 @ 16:87
-// C5 defect #11: the same in Main, then the captured array is written while the list lives (main: accepted, native and oracle 7).
+// expect-error: SEM202 @ 17:5
+// C5 defect #11 (CO-R70, step 3): the same in Main; the invocation keeps the captured array's storage in the list, so writing the array while the list lives conflicts (main: accepted, native and oracle 7).
 module Main;
 func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
 func Clobber(seed: u8): u8 { var junk: [u8; 256] = [seed; 256]; junk[3] = seed + 1; return junk[3] - junk[60]; }

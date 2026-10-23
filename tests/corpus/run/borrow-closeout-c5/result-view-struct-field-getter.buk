@@ -1,8 +1,6 @@
-// corpus: fail
+// corpus: run
 // deps: Std.Kernel
-// expect-error: SEM351 @ 17:54
-// CO-R49 interim (rev-c5-1 F1/F3): a callable retained through a helper keeps its own loans, its frame environment included; the precise single issue path (step 3) restores the run case.
-// C5 (a) CENV1: the closure literal passed straight to the retaining helper.
+// C5 CO-R92 (rev-c5-1 r2 F3): `FieldOf(v)` returning `v.S` lends from a span inside the owner (lendsFromBorrowLeaf), not its storage; runs 42 (native and oracle), as on main.
 module Main;
 func Clobber(): i32
 {
@@ -13,14 +11,15 @@ func Clobber(): i32
 }
 func Id(s: Span[i32]): Span[i32] { return s; }
 func Get(s: Span[i32]): i32 { return match s.GetChecked(0) { .None => 8, .Some(v) => v, }; }
-func Put(change l: List[Span[i32]], f: func(): Span[i32]) { l.AddReserved(f()); }
-func Fill(change l: List[Span[i32]], s: Span[i32]) { Put(change l, || Id(s)); }
+func GetS(s: Span[Span[i32]]): i32 { return match s.GetChecked(0) { .None => 8, .Some(v) => Get(v), }; }
+view struct VS { S: Span[i32]; }
+func FieldOf(v: VS): Span[i32] { return v.S; }
+func Fill(change l: List[Span[i32]], s: Span[i32]) { let v = VS { S: s }; l.AddReserved(FieldOf(v)); }
 export func Main(in storage: Allocator): i32
 {
     var a: [i32; 4] = [42; 4];
     var l = List[Span[i32]].Create(1) catch { _ => trap, };
     Fill(change l, a.AsSpan());
-    
     let c = Clobber();
     return match l.AsSpan().GetChecked(0) { .None => 9, .Some(s) => Get(s) + c - 7, };
 }

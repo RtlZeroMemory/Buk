@@ -471,6 +471,20 @@ also covers a result returned from the creating function. When a callable is
 passed to a helper that retains its result, the caller keeps the callable's
 own loans, its environment included.
 
+A stored call result keeps what its result relations lend (decision CENV2). A
+relation whose source path reaches a span or view inside an owner (`FieldOf(v)`
+returning `v.S`) lends that leaf's referent, not the owner's storage. A
+relation that names the owner itself lends its storage. Contracts name no
+element path, so a result read from an element (`FirstOf(x)` returning `x[0]`
+of an array of spans) is read as a view of the array's storage and cannot be
+stored where the array dies first (named fail-closed limit).
+
+A closure body that stores through a captured write token, or through a token a
+captured aggregate holds, stores at each invocation as if inlined: the token's
+referent keeps each by-reference capture's storage. A view of an owner captured
+by value (`copy c`) points into the closure's environment, so storing it through
+a captured token is refused. A copied span or view stores what it views.
+
 A caller applies a stated result contract exactly: an exclusive borrow stays
 exclusive, and every backing source, including the environment and each nested
 result path, stays a dependency of the result.

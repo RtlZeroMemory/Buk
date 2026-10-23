@@ -1826,6 +1826,15 @@ module internal BorrowForwarding =
         // value, issues its loan at each invocation (BorrowRecovery.callbackStoredViews)
         // and checks where it flows from there. A captured owner borrowed by reference
         // has the same named creator place; its scope and later uses bound that loan.
+        // An owner captured by value (`copy c`, a Take capture) lives in the closure's
+        // environment, which no creator place names: a view of its storage is stored
+        // out of that environment and escapes (defect #11, CO-R92). A borrow leaf's view
+        // points into its referent, which the creator names.
+        let creatorStorage (source: Place) (operand: MirValue) =
+            borrowLeaf typeDefinitions operand.Type
+            || function'.Parameters
+               |> List.exists (fun parameter -> parameter.LocalId = source.Root && parameter.Mode <> Take)
+
         let storesDirectBorrow =
             storedValues
             |> List.exists (fun (nested, prefix, selection, _) ->
@@ -1838,6 +1847,7 @@ module internal BorrowForwarding =
                         place [] operand
                         |> Option.exists (fun source ->
                             (capturedTogether source
+                             && creatorStorage source operand
                              && creatorNamesView recovery closureCapturesOfThis nested)
                             || (referentPlace source
                                 && (retainedSource target source || ownReferent context destination source)))
@@ -2005,8 +2015,10 @@ module internal BorrowForwarding =
             // (C5 (a), CO-R9): each capture is checked as the borrowed argument, with whether
             // it is captured by reference; an environment with owned storage stays the
             // callable itself. Any other argument is an access to its own storage; a borrow
-            // leaf's (a span's or view's) own storage is never what a result points into.
-            |> List.collect (fun argument ->
+            // leaf's (a span's or view's) own storage is never what a result points into,
+            // nor is an owner's when the relation lends from a borrow leaf inside it
+            // (lendsFromBorrowLeaf: `FieldOf(v)` returning `v.S`, CO-R92).
+            |> List.collect (fun (sourcePath, argument) ->
                 match
                     closureEnvironmentCaptures
                         context.Origins.Boundary.Calls.Definitions
@@ -2015,7 +2027,9 @@ module internal BorrowForwarding =
                         argument
                 with
                 | Some captures -> captures
-                | None -> [ true, argument ])
+                | None ->
+                    [ not (lendsFromBorrowLeaf context.Origins.Boundary.Calls.Definitions argument.Type sourcePath),
+                      argument ])
             |> List.exists (fun (byReference, argument) ->
                 // A callable parameter of unknown origin lends its environment, which its
                 // caller resolves where the closure was created (C5 (a), CENV1): the store
