@@ -68,6 +68,9 @@ def method_body(text, method):
 
 changed = set(git('diff', '--name-only', base).split())
 lib_changed = any(path.startswith('lib/') for path in changed)
+# CO-R14: the projection owner keys each case on its Std closure; a change of that owner's scheme
+# re-keys every input pin, so it explains an input drift as a lib/ change does.
+scheme_changed = 'tools/borrow-matrix.ps1' in changed
 
 
 def explained(path):
@@ -135,7 +138,7 @@ for case in projected:
     if not drift:
         continue
     # inputSha256 folds in the library hash, so a lib/ change alone explains an input drift.
-    reason = explained(case['path']) or (drift == ['inputSha256'] and lib_changed)
+    reason = explained(case['path']) or (drift == ['inputSha256'] and (lib_changed or scheme_changed))
     (report if reason else unexplained).append('case ' + case['id'] + ' (' + ', '.join(drift) + ')')
     for name in drift:
         case[name] = pin[name]

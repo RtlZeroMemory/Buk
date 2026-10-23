@@ -15,6 +15,7 @@ open System.Security.Cryptography
 open System.Text
 open System.Text.Json.Nodes
 open System.Text.RegularExpressions
+open Buk.Project
 open Xunit
 
 module internal BorrowBaselineLedger =
@@ -36,6 +37,14 @@ module internal BorrowBaselineLedger =
         File.ReadAllBytes path |> SHA256.HashData |> Convert.ToHexStringLower
 
     let strings node = items node |> List.map text
+
+    // CO-R14: an executed input is current when it equals the case's pinned closure key, or the
+    // case's live whole-library key (the identity it was recorded under before CO-R14): both bind
+    // the case's current files, and the whole key binds every library byte too.
+    let observedInput (pin: JsonNode) (actual: IDictionary<string, JsonNode>) (value: string) =
+        value = text pin.["inputSha256"]
+        || (actual.ContainsKey(text pin.["id"])
+            && value = text actual.[text pin.["id"]].["wholeInputSha256"])
 
     // CO-R10 content anchors: the SHA-256 of one line's UTF-8 text without its terminator,
     // as roadmap/assessments/borrow-closeout-002/census-anchor-repin.py and `truth` compute it.
@@ -902,7 +911,9 @@ $evidence = if ($Mode -eq 'passing') { Read-TestEvidence @($Trx) '' $Assembly } 
             check (hex 40 (field "baselineTree" ledger)) "baseline identity"
             check (hex 40 (field "baselineCommit" ledger)) "baseline commit identity"
             check (field "baselineTree" ledger <> field "baselineCommit" ledger) "commit confused with tree"
-            check (field "libraryInputSha256" ledger = field "libraryInputSha256" current) "library identity drift"
+            // CO-R14: no whole-library identity check. Each case pin folds in its own Std closure
+            // (or the whole tree when the closure cannot be read exactly), so the per-case input
+            // checks below are the staleness gate and a Std edit invalidates only the cases it reaches.
             let cases = named "case" (items ledger.["cases"])
             let actualCases = named "projection" (items current.["cases"])
             let rows = named "row" (items ledger.["rows"])
@@ -1511,7 +1522,7 @@ $evidence = if ($Mode -eq 'passing') { Read-TestEvidence @($Trx) '' $Assembly } 
 
                     if cases.ContainsKey caseId then
                         check
-                            (field "inputSha256" observation = field "inputSha256" cases.[caseId])
+                            (observedInput cases.[caseId] actualCases (field "inputSha256" observation))
                             ("observation input " + id)
 
                     check (hex 40 (field "tree" observation)) ("observation tree " + id)
@@ -2155,7 +2166,13 @@ type BorrowBaselineLedgerTests() =
         | "markdown-whole-file-pin" ->
             let source = ledger.["sourceFiles"].[0].AsObject()
             source.Remove "anchors" |> ignore
-            set source "sha256" (BorrowBaselineLedger.hash (Path.Combine(BorrowBaselineLedger.root, BorrowBaselineLedger.field "path" source)))
+
+            set
+                source
+                "sha256"
+                (BorrowBaselineLedger.hash (
+                    Path.Combine(BorrowBaselineLedger.root, BorrowBaselineLedger.field "path" source)
+                ))
         | "closed-open-row" -> set row "status" "adjudicated"
         | "self-twin" ->
             set row.["unsafeTwinRefs"].[0] "caseId" (BorrowBaselineLedger.strings row.["caseRefs"] |> List.head)
@@ -2634,7 +2651,10 @@ type BorrowBaselineLedgerTests() =
     [<Fact>]
     member _.``pins from working bytes outside their committed form are refused``() =
         let directory = Helpers.testArtifactRoot "borrow-baseline-committed-form"
-        let source = Path.Combine(BorrowBaselineLedger.root, "tests/borrow-matrix/box-take/assign-field-valid.buk")
+
+        let source =
+            Path.Combine(BorrowBaselineLedger.root, "tests/borrow-matrix/box-take/assign-field-valid.buk")
+
         let lf = File.ReadAllText(source).Replace("\r\n", "\n")
         let lfPath = Path.Combine(directory, "lf-case.buk")
         let crlfPath = Path.Combine(directory, "crlf-case.buk")
@@ -2650,7 +2670,8 @@ type BorrowBaselineLedgerTests() =
         )
 
         let census (path: string) =
-            let output = Path.Combine(directory, Path.GetFileNameWithoutExtension path + ".json")
+            let output =
+                Path.Combine(directory, Path.GetFileNameWithoutExtension path + ".json")
 
             let exit, log =
                 BorrowMatrixTools.pwsh
@@ -2678,7 +2699,10 @@ type BorrowBaselineLedgerTests() =
         pin.["path"] <- JsonValue.Create(relative crlfPath)
         pin.["sha256"] <- JsonValue.Create(BorrowBaselineLedger.hash crlfPath)
         ledger.["sourceFiles"].AsArray().Add(pin)
-        let problems = BorrowBaselineLedger.validate ledger BorrowBaselineLedger.projection.Value
+
+        let problems =
+            BorrowBaselineLedger.validate ledger BorrowBaselineLedger.projection.Value
+
         Assert.Contains("pin from working bytes not in committed form " + relative crlfPath, problems)
         Assert.DoesNotContain(problems, fun problem -> problem.StartsWith("source drift ", StringComparison.Ordinal))
 
@@ -2724,10 +2748,179 @@ type BorrowBaselineLedgerTests() =
                 && not (isNull record.["sourceLine"]))
             |> BorrowBaselineLedger.field "historicalRow"
 
-        File.WriteAllText(copy, text.Replace(cited, cited + " (edited)"))
-        let problems = BorrowBaselineLedger.validate ledger BorrowBaselineLedger.projection.Value
-        Assert.Contains(problems, fun problem -> problem.StartsWith("source anchor drift " + relative, StringComparison.Ordinal))
+        File.WriteAllText(copy, text.Replace(cited, "edited " + cited.Substring 1))
+
+        let problems =
+            BorrowBaselineLedger.validate ledger BorrowBaselineLedger.projection.Value
+
+        Assert.Contains(
+            problems,
+            fun problem -> problem.StartsWith("source anchor drift " + relative, StringComparison.Ordinal)
+        )
+
         Assert.Contains(problems, fun problem -> problem.StartsWith("historical row drift ", StringComparison.Ordinal))
+
+    // CO-R14: a case pin keys on the Std packages the case uses. The projected closure is exactly
+    // the package graph the loader resolves for the package the runner writes (its `deps` as path
+    // dependencies), and a case without deps resolves no package at all: the prelude (Result,
+    // Option) is the compiler's, so no Std edit can reach such a case.
+    [<Fact>]
+    member _.``projected Std closures are the loader's package graph and the prelude loads none``() =
+        let directory = Helpers.testArtifactRoot "borrow-baseline-library-closure"
+        let target = Target.admittedHost () |> Helpers.get
+        let libraryRoot = Path.Combine(BorrowBaselineLedger.root, "lib")
+
+        let rec closure (snapshot: WorkspaceSnapshot) =
+            snapshot.Dependencies
+            |> List.collect (fun (_, dependency) ->
+                Path.GetFileName(Path.GetDirectoryName(Path.GetFullPath dependency.ManifestPath))
+                :: closure dependency)
+
+        let resolved (deps: string list) =
+            let package =
+                Path.Combine(directory, "pkg-" + (if deps.IsEmpty then "none" else String.concat "-" deps))
+
+            Directory.CreateDirectory(Path.Combine(package, "src")) |> ignore
+
+            File.WriteAllText(
+                Path.Combine(package, "src", "main.buk"),
+                "module Main; export func Main(): i32 { return 42; }"
+            )
+
+            let lines =
+                deps
+                |> List.map (fun name ->
+                    let relative =
+                        Path.GetRelativePath(package, Path.Combine(libraryRoot, name)).Replace('\\', '/')
+
+                    $"{name.ToLowerInvariant().Replace('.', '_')} = {{ path = \"{relative}\" }}")
+
+            File.WriteAllText(
+                Path.Combine(package, "buk.toml"),
+                "[package]\nname = \"probe\"\nkind = \"executable\"\nroot = \"src\"\nentry = \"src/main.buk\"\n"
+                + (if lines.IsEmpty then
+                       ""
+                   else
+                       "[dependencies]\n" + String.concat "\n" lines + "\n")
+            )
+
+            Loader.load (Path.Combine(package, "buk.toml")) target "debug" "test"
+            |> Helpers.get
+            |> closure
+            |> List.distinct
+            |> List.sort
+
+        let closures =
+            BorrowBaselineLedger.items BorrowBaselineLedger.projection.Value.["cases"]
+            |> List.filter (fun case -> not (isNull case.["libraryPackages"]))
+            |> List.map (fun case ->
+                BorrowBaselineLedger.strings case.["header"].["deps"],
+                BorrowBaselineLedger.strings case.["libraryPackages"])
+            |> List.distinct
+
+        Assert.Contains(closures, fun (deps, _) -> deps.IsEmpty)
+        Assert.Contains(closures, fun (deps, _) -> deps.Length > 1)
+
+        for deps, packages in closures do
+            Assert.Equal<string list>(List.sort packages, resolved deps)
+
+        // No package is loaded implicitly: without the Std.Kernel package even the canonical
+        // prelude Result is unknown (it is Kernel's), while a program needing no Std binds alone.
+        match
+            Helpers.bind
+                "module Main; func F(v: i32): Result[i32, bool] { return Result[i32, bool].Ok(v); } export func Main(): i32 { return match F(42) { .Ok(inner) => inner, .Err(_) => 0, }; }"
+        with
+        | Ok _ -> failwith "the prelude Result bound without the Std.Kernel package"
+        | Error diagnostics ->
+            Assert.Contains(
+                diagnostics,
+                fun diagnostic -> diagnostic.Id = "SEM010" && diagnostic.Message.Contains "'Result'"
+            )
+
+        Helpers.bind "module Main; export func Main(): i32 { return 42; }"
+        |> Helpers.get
+        |> ignore
+
+    // CO-R14: an edit of a Std package outside a case's closure keeps its pin; an edit inside
+    // changes it; a deps-free case keeps its pin under any Std edit; and a closure that cannot be
+    // read exactly (a target-specific source list) falls back to the whole library tree.
+    [<Fact>]
+    member _.``case pins change only with their own Std closure``() =
+        let root = Helpers.testArtifactRoot "borrow-baseline-closure-pins"
+        let library = Path.Combine(root, "lib")
+
+        for source in Directory.GetDirectories(Path.Combine(BorrowBaselineLedger.root, "lib")) do
+            for file in Directory.GetFiles(source, "*", SearchOption.AllDirectories) do
+                let relative = Path.GetRelativePath(source, file)
+
+                if not (relative.StartsWith(".buk", StringComparison.Ordinal)) then
+                    let destination = Path.Combine(library, Path.GetFileName source, relative)
+                    Directory.CreateDirectory(Path.GetDirectoryName destination) |> ignore
+                    File.Copy(file, destination)
+
+        let cases = Path.Combine(root, "cases")
+        Directory.CreateDirectory cases |> ignore
+
+        File.Copy(
+            Path.Combine(BorrowBaselineLedger.root, "tests/borrow-matrix/box-take/assign-field-valid.buk"),
+            Path.Combine(cases, "memory.buk")
+        )
+
+        File.WriteAllText(Path.Combine(cases, "plain.buk"), "module Main; export func Main(): i32 { return 42; }\n")
+        let output = Path.Combine(root, "projection.json")
+
+        let pins () =
+            let exit, log =
+                BorrowMatrixTools.pwsh
+                    (TimeSpan.FromMinutes 2.)
+                    [ BorrowMatrixTools.script "borrow-matrix.ps1"
+                      "census"
+                      "-RepositoryRoot"
+                      root
+                      "-Path"
+                      cases
+                      "-Output"
+                      output ]
+
+            Assert.True((exit = 0), log)
+
+            BorrowBaselineLedger.items (JsonNode.Parse(File.ReadAllText output).["cases"])
+            |> List.map (fun case ->
+                Path.GetFileName(BorrowBaselineLedger.field "id" case),
+                (BorrowBaselineLedger.field "inputSha256" case,
+                 if isNull case.["libraryPackages"] then
+                     None
+                 else
+                     Some(BorrowBaselineLedger.strings case.["libraryPackages"])))
+            |> Map.ofList
+
+        let edit (package: string) =
+            let file =
+                Directory.GetFiles(Path.Combine(library, package, "src"), "*.buk", SearchOption.AllDirectories)
+                |> Array.sort
+                |> Array.head
+
+            File.AppendAllText(file, "\n// edited\n")
+
+        let initial = pins ()
+        Assert.Equal(Some [ "Std.Kernel"; "Std.Memory" ], snd initial.["memory.buk"])
+        Assert.Equal(Some [], snd initial.["plain.buk"])
+        edit "Std.IO"
+        Assert.Equal<Map<string, string * string list option>>(initial, pins ())
+        edit "Std.Memory"
+        let afterMemory = pins ()
+        Assert.NotEqual<string>(fst initial.["memory.buk"], fst afterMemory.["memory.buk"])
+        Assert.Equal(fst initial.["plain.buk"], fst afterMemory.["plain.buk"])
+
+        File.AppendAllText(
+            Path.Combine(library, "Std.Memory", "buk.toml"),
+            "\n[source.targets.\"x86_64-pc-windows-msvc\"]\npaths = []\n"
+        )
+
+        let fallback = pins ()
+        Assert.Equal(None, snd fallback.["memory.buk"])
+        Assert.NotEqual<string>(fst afterMemory.["memory.buk"], fst fallback.["memory.buk"])
+        Assert.Equal(fst initial.["plain.buk"], fst fallback.["plain.buk"])
 
     // BP-R9: identity capture never takes the shared worktree index lock, so concurrent captures
     // (parallel tests, pre-check and S3) cannot fail on index.lock or disagree on the tree.

@@ -271,7 +271,7 @@ $script:HashedInputs = [Collections.Generic.HashSet[string]]::new([StringCompare
 # `git hash-object` applies them against `--no-filters`). A hash pinned from such a
 # file matches no clean checkout. Paths outside the repository are not git inputs.
 function Get-UncommittedFormInputs([string[]] $Paths) {
-    $relative = @($Paths | ForEach-Object { [IO.Path]::GetRelativePath($RepositoryRoot, $_).Replace('\', '/') } | Where-Object { -not $_.StartsWith('../', [StringComparison]::Ordinal) -and -not [IO.Path]::IsPathRooted($_) } | Sort-Object -Unique -CaseSensitive)
+    $relative = @($Paths | Where-Object { $name = [IO.Path]::GetRelativePath($RepositoryRoot, $_).Replace('\', '/'); -not $name.StartsWith('../', [StringComparison]::Ordinal) -and -not [IO.Path]::IsPathRooted($name) } | ForEach-Object { [IO.Path]::GetFullPath($_).Replace('\', '/') } | Sort-Object -Unique -CaseSensitive)
     if (-not $relative.Count) { return @() }
     $ids = foreach ($filters in @($true, $false)) {
         $start = [Diagnostics.ProcessStartInfo]::new('git')
@@ -289,8 +289,9 @@ function Get-UncommittedFormInputs([string[]] $Paths) {
     return @(for ($i = 0; $i -lt $relative.Count; $i++) { if ($ids[0][$i] -cne $ids[1][$i]) { $relative[$i] } })
 }
 
-# A conservative shared input: the complete library tree, including native
-# inputs. This avoids reimplementing the package resolver in the runner.
+# The conservative shared input: the complete library tree, including native
+# inputs. A case whose Std closure cannot be read exactly hashes this instead
+# (Get-CaseLibraryInput).
 function Get-LibraryInputHash {
     if (-not $script:LibraryInputHash) {
         $root = Join-Path $RepositoryRoot 'lib'
@@ -298,6 +299,63 @@ function Get-LibraryInputHash {
         $script:LibraryInputHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($utf8.GetBytes(($lines -join "`n") + "`n"))).ToLowerInvariant()
     }
     return $script:LibraryInputHash
+}
+
+# The Std packages a case uses (BORROW-CLOSEOUT-002 C10, ruling CO-R14), so a Std edit
+# invalidates only the pins of cases whose closure it touches. A file, pair or
+# consumer case names its packages in its `deps` header (the runner writes exactly
+# those as dependencies, Get-DependencyLines), and each lib/<name>/buk.toml names
+# its own dependencies; the compiler loads no package a manifest does not name
+# (BorrowBaselineLedgerTests pins this against the loader). Fail closed: a package
+# case with any dependency, an unknown or unreadable package, a dependency without
+# a path or outside lib/, or a target-specific source list yields $null, and the
+# case keys on the whole library tree as before.
+function Get-CaseLibraryPackages([string] $Kind, [string] $Full, $Header) {
+    $libraryRoot = [IO.Path]::GetFullPath((Join-Path $RepositoryRoot 'lib'))
+    if ($Kind -ceq 'package') {
+        $manifest = [IO.File]::ReadAllText((Join-Path $Full 'buk.toml'))
+        if ($manifest -match '(?m)^\s*\[(dependencies|source\.targets)') { return $null }
+        return , @()
+    }
+    $closure = [Collections.Generic.SortedSet[string]]::new([StringComparer]::Ordinal)
+    $pending = [Collections.Generic.Stack[string]]::new()
+    foreach ($name in @($Header.deps)) { $pending.Push($name) }
+    while ($pending.Count) {
+        $name = $pending.Pop()
+        if ($name -cnotmatch '\A[A-Za-z0-9][A-Za-z0-9.]*\z') { return $null }
+        if (-not $closure.Add($name)) { continue }
+        $manifestPath = Join-Path $libraryRoot "$name/buk.toml"
+        if (-not (Test-Path -LiteralPath $manifestPath -PathType Leaf)) { return $null }
+        $manifest = try { [IO.File]::ReadAllText($manifestPath) } catch { return $null }
+        if ($manifest -match '(?m)^\s*\[source\.targets') { return $null }
+        $section = [regex]::Match($manifest, '(?ms)^\s*\[dependencies\]\s*$(?<body>.*?)(?=^\s*\[|\z)')
+        if ($manifest -match '(?m)^\s*\[dependencies\.') { return $null }
+        foreach ($line in @(if ($section.Success) { $section.Groups['body'].Value -split "`n" } else { @() })) {
+            $line = $line.Trim()
+            if (-not $line -or $line.StartsWith('#')) { continue }
+            if ($line -notmatch '\A[A-Za-z0-9_-]+\s*=\s*\{.*\bpath\s*=\s*"(?<path>[^"]+)"') { return $null }
+            $target = [IO.Path]::GetFullPath((Join-Path (Split-Path -Parent $manifestPath) $Matches.path))
+            if ([IO.Path]::GetDirectoryName($target) -cne $libraryRoot.TrimEnd('\', '/')) { return $null }
+            $pending.Push([IO.Path]::GetFileName($target))
+        }
+    }
+    return , @($closure)
+}
+
+# The library part of a case's input identity: the closure's files (sorted, with
+# their hashes) or, when the closure is $null, the whole tree (Get-LibraryInputHash).
+function Get-CaseLibraryInput($Packages) {
+    if ($null -eq $Packages) { return "lib $(Get-LibraryInputHash)" }
+    $libraryRoot = Join-Path $RepositoryRoot 'lib'
+    $lines = @(@(foreach ($name in $Packages) {
+            $root = Join-Path $libraryRoot $name
+            Get-ChildItem -LiteralPath $root -File -Recurse | Where-Object { [IO.Path]::GetRelativePath($root, $_.FullName) -notmatch '(^|[\\/])\.buk([\\/]|$)' } | ForEach-Object {
+                $null = $script:HashedInputs.Add($_.FullName)
+                "$([IO.Path]::GetRelativePath($libraryRoot, $_.FullName).Replace('\', '/')) $((Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant())"
+            }
+        }) | Sort-Object -CaseSensitive)
+    $closureHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($utf8.GetBytes(($lines -join "`n") + "`n"))).ToLowerInvariant()
+    return "lib-closure $(@($Packages) -join ',') $closureHash"
 }
 
 function New-MatrixCase([string] $Kind, [string] $Full) {
@@ -318,8 +376,13 @@ function New-MatrixCase([string] $Kind, [string] $Full) {
     $files = if ($single) { @(Get-Item -LiteralPath $Full) } else { @(Get-ChildItem -LiteralPath $Full -File -Recurse | Where-Object { [IO.Path]::GetRelativePath($Full, $_.FullName) -notmatch '(^|[\\/])\.buk([\\/]|$)' }) }
     foreach ($file in $files) { $null = $script:HashedInputs.Add($file.FullName) }
     $images = @($files | ForEach-Object { $name = if ($single) { 'source.buk' } else { [IO.Path]::GetRelativePath($Full, $_.FullName).Replace('\', '/') }; "$name $((Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant())" } | Sort-Object -CaseSensitive)
-    $inputHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($utf8.GetBytes(($images -join "`n") + "`nlib $(Get-LibraryInputHash)`n"))).ToLowerInvariant()
-    return [pscustomobject]@{ id = $id; kind = $Kind; path = $Full; header = $header; inputSha256 = $inputHash; sourceSha256 = (Get-FileHash -LiteralPath $headerFile -Algorithm SHA256).Hash.ToLowerInvariant() }
+    $packages = Get-CaseLibraryPackages $Kind $Full $header
+    $inputHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($utf8.GetBytes(($images -join "`n") + "`n$(Get-CaseLibraryInput $packages)`n"))).ToLowerInvariant()
+    # The same files keyed on the whole library tree (the identity before CO-R14). An observation
+    # recorded under it stays valid exactly while the whole tree is unchanged, so the ledger also
+    # admits it; it is never weaker than the closure key.
+    $wholeHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($utf8.GetBytes(($images -join "`n") + "`nlib $(Get-LibraryInputHash)`n"))).ToLowerInvariant()
+    return [pscustomobject]@{ id = $id; kind = $Kind; path = $Full; header = $header; inputSha256 = $inputHash; wholeInputSha256 = $wholeHash; sourceSha256 = (Get-FileHash -LiteralPath $headerFile -Algorithm SHA256).Hash.ToLowerInvariant(); libraryPackages = $packages }
 }
 
 # The index's tree without touching the shared index: parallel identity captures (and any other
@@ -357,7 +420,7 @@ function Invoke-CensusAction {
         $censusSources += @($additional)
     }
     $cases = @(Get-MatrixCases $censusSources | ForEach-Object {
-            [ordered]@{ id = $_.id; kind = $_.kind; inputSha256 = $_.inputSha256; sourceSha256 = $_.sourceSha256; header = $_.header }
+            [ordered]@{ id = $_.id; kind = $_.kind; inputSha256 = $_.inputSha256; sourceSha256 = $_.sourceSha256; header = $_.header; libraryPackages = $_.libraryPackages; wholeInputSha256 = $_.wholeInputSha256 }
         })
     $projection = [ordered]@{ schemaVersion = 'buk.borrow-matrix-census.v1'; libraryInputSha256 = Get-LibraryInputHash; cases = $cases }
     $uncommitted = @(Get-UncommittedFormInputs @($script:HashedInputs))

@@ -141,6 +141,14 @@ refreshes the line numbers. Census producers hash committed bytes only:
 bytes differ from what git stores for it (for example a CRLF working copy of an
 LF blob), so a pin never holds only in the checkout that took it.
 
+A census case pin and every retained replay observation key on the case's own
+files and the Std packages it uses (its `deps` closure; the whole `lib/` tree when
+the closure cannot be read exactly; ruling CO-R14,
+[census contract](../roadmap/assessments/borrow-baseline-001/census-contract.md)).
+A Std edit therefore re-pins and re-captures only the cases whose closure it
+touches, and the staleness gate stays per observation: a stale or forged
+observation is still refused.
+
 ### Docs profile
 
 A documentation-only candidate validates with `validate -Profile docs`. The
