@@ -2429,8 +2429,14 @@ module internal BodyBinding =
                     | true, local when not local.Available ->
                         match bodyState.Splits.TryGetValue local.Id with
                         | true, split ->
-                            Map.tryFind (path |> List.map _.Text |> String.concat ".") split.Remaining
-                            |> Option.filter bodyState.Locals.ContainsKey
+                            let routed =
+                                Map.tryFind (path |> List.map _.Text |> String.concat ".") split.Remaining
+                                |> Option.filter bodyState.Locals.ContainsKey
+
+                            if routed.IsSome then
+                                bodyState.SplitRoutes.Add((local.Id, root.Range))
+
+                            routed
                         | _ -> None
                     | _ -> None
                 | _ -> None
@@ -12573,7 +12579,8 @@ module internal BodyBinding =
                         local.Available <- true
                         // A whole new value ends the split (BORROW-CLOSEOUT-002 C6 review F1): `o.F`
                         // reads the new owner, and the hidden locals keep the old remaining fields.
-                        bodyState.Splits.Remove local.Id |> ignore
+                        if bodyState.Splits.Remove local.Id then
+                            bodyState.SplitRestores.Add local.Id
 
                         // An adopted `var` stays adopted: its new value has the same contract.
                         local.NoopEvidence <-
@@ -13247,6 +13254,7 @@ module internal BodyBinding =
 
                     Some(BoundBlock(bindScopedStatements loopDepth desugared, range))
                 | WhileStatement(condition, body, range) ->
+                    let splitMark = BodyState.markLoopSplits bodyState
                     let before = bodyState.Locals.Keys |> Seq.toList |> Set.ofList
                     let beforeCondition = availability before
                     let beforeRetirements = retirements before
@@ -13314,6 +13322,8 @@ module internal BodyBinding =
                                 else
                                     retirements before
 
+                            BodyState.checkLoopSplits bodyTree bodyState splitMark
+
                             BodyState.finishLoop
                                 bodyTree
                                 range
@@ -13336,6 +13346,7 @@ module internal BodyBinding =
                         bodyState.Errors.Add problem
                         None
                 | LoopStatement(body, range) ->
+                    let splitMark = BodyState.markLoopSplits bodyState
                     let before = bodyState.Locals.Keys |> Seq.toList |> Set.ofList
                     let initial = availability before
                     let beforeRetirements = retirements before
@@ -13354,6 +13365,8 @@ module internal BodyBinding =
                             beforeRetirements
                         else
                             retirements before
+
+                    BodyState.checkLoopSplits bodyTree bodyState splitMark
 
                     BodyState.finishLoop
                         bodyTree

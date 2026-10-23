@@ -121,6 +121,11 @@ type internal BodyBindingState =
       // PARTIAL-MOVE-RECLAIM-001 (BB2): an owner split by a field move, by its local: the
       // field path it moved out and the hidden local of each remaining field path (BodyBinding).
       Splits: Dictionary<LocalId, SplitOwner>
+      // Each read of a remaining field routed to a split's hidden local (owner, source range), and
+      // each split owner given a whole new value, in binding order: the loop check reads them
+      // (checkLoopSplits, C6 review rev-c6-2 F1).
+      SplitRoutes: ResizeArray<LocalId * TextRange>
+      SplitRestores: ResizeArray<LocalId>
       // The origins of the declaration body's closures and defers (decision ID1).
       GeneratedOrigins: GeneratedNames.BodyOrigins
       // BA10 exclusive aliases: pattern bindings out of a field of a var or Change holder.
@@ -180,6 +185,8 @@ module internal BodyState =
           NestedTargets = HashSet<FunctionId>()
           ClosureTakeCaptures = Dictionary<FunctionId, ClosureTakeCapture list>()
           Splits = Dictionary<LocalId, SplitOwner>()
+          SplitRoutes = ResizeArray<LocalId * TextRange>()
+          SplitRestores = ResizeArray<LocalId>()
           GeneratedOrigins = generatedOrigins
           FieldAliases = HashSet<LocalId>() }
 
@@ -974,6 +981,42 @@ module internal BodyState =
 
         initial
         |> Map.iter (fun name available -> state.Locals[name].Available <- available && afterBody[name])
+
+    // The split owners and the split bookkeeping counts at a loop's entry (checkLoopSplits).
+    type LoopSplitMark =
+        { Split: Set<LocalId>
+          Routes: int
+          Restores: int }
+
+    let markLoopSplits (state: BodyBindingState) =
+        { Split = state.Splits.Keys |> Set.ofSeq
+          Routes = state.SplitRoutes.Count
+          Restores = state.SplitRestores.Count }
+
+    // An owner split before a loop and given a whole new value inside it is whole again on the
+    // next iteration, so a remaining field the loop read through the split's hidden local would
+    // read the old value there (C6 review rev-c6-2 F1). Such a read is rejected (SEM123); a read
+    // after the reassignment names the new owner and is not routed.
+    let checkLoopSplits tree (state: BodyBindingState) (mark: LoopSplitMark) =
+        let restored =
+            state.SplitRestores
+            |> Seq.skip mark.Restores
+            |> Seq.filter mark.Split.Contains
+            |> Set.ofSeq
+
+        state.SplitRoutes
+        |> Seq.skip mark.Routes
+        |> Seq.filter (fst >> restored.Contains)
+        |> Seq.distinctBy fst
+        |> Seq.toList
+        |> List.iter (fun (_, range) ->
+            state.Errors.Add(
+                diagnostic
+                    "SEM123"
+                    tree
+                    range
+                    "this loop reassigns the split owner, so a remaining field cannot be read here before that reassignment"
+            ))
 
     // A `continue` carries the current availability to the innermost loop's backedge
     // and a `break` to the code after it; neither edge is restored at the body's end.
