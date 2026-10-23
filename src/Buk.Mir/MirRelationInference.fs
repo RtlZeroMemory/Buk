@@ -3021,28 +3021,34 @@ module internal MirRelationInference =
 
             candidate
             |> Option.bind (fun (argument: MirValue) ->
-                // A Take carries the supplied value's dependencies; a lending
-                // source names the argument itself, including allocator inputs.
-                let read =
-                    if kind = TransferOrigin then
-                        factsAt at
-                    else
-                        sourceFactsAt at
+                // A transferred argument whose type cannot carry a relation (a Copy scalar
+                // moved into a Box payload) hands the result nothing (FR1 S2), as in
+                // joinedCallOrigins.
+                if kind = TransferOrigin && not (mayCarryRelation Set.empty argument.Type) then
+                    Some []
+                else
+                    // A Take carries the supplied value's dependencies; a lending
+                    // source names the argument itself, including allocator inputs.
+                    let read =
+                        if kind = TransferOrigin then
+                            factsAt at
+                        else
+                            sourceFactsAt at
 
-                // A Look pass of an indexed element (`Items(arr[i].L)` lends the element's shared
-                // view, BP-R243) borrows the array's place, as placeLoan reads the in-place
-                // `arr[i].L.A.AsSpan()`: an array is one borrowed path.
-                let argument =
-                    if kind = TransferOrigin then
-                        argument
-                    else
-                        lentArgumentStorage typeDefinitions blocks elementInitializer argument
-                        |> Option.defaultValue argument
+                    // A Look pass of an indexed element (`Items(arr[i].L)` lends the element's shared
+                    // view, BP-R243) borrows the array's place, as placeLoan reads the in-place
+                    // `arr[i].L.A.AsSpan()`: an array is one borrowed path.
+                    let argument =
+                        if kind = TransferOrigin then
+                            argument
+                        else
+                            lentArgumentStorage typeDefinitions blocks elementInitializer argument
+                            |> Option.defaultValue argument
 
-                read { Root = ResultRoot; Path = [] } argument
-                |> Option.map (fun values ->
-                    projectFacts { Root = ResultRoot; Path = [] } boundary.Path values
-                    |> List.map snd))
+                    read { Root = ResultRoot; Path = [] } argument
+                    |> Option.map (fun values ->
+                        projectFacts { Root = ResultRoot; Path = [] } boundary.Path values
+                        |> List.map snd))
 
         and callFacts
             at

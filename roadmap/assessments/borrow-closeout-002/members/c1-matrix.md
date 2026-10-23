@@ -58,6 +58,16 @@ commit 4760502dc (Change A/B, judged not weakening); no history rewrite (already
 template-application exits) is C2-2's; `initializerCallbackDefault` stays until C2-2's fix subsumes it. Out of C1:
 valid `.buk/c1/m6/v-concrete-first-option.buk` crashes (native 0xC0000374, oracle 0xC0000005), routed to C11 (CO-R18).
 
+## REPAIRs created by the soundness fixes (rev-c1-1 F-4, rev-gates-2 F6; CO-R28, CO-R32, CO-R39)
+
+| Case | Mechanism | Pin | Result |
+| --- | --- | --- | --- |
+| v13a, v13b, v13c, v13d (temp collection of storage elements, consumed or Replace-out) | EB(C) change A: a creation is no origin of its elements (`BorrowRecovery.creationBufferAllocator`, folded into the transfers arm) | `run/borrow-closeout/c1-f4-*-valid` (4) | 42 native and oracle; v13d was SEM329 on base too |
+| vSts-oa-{init,fromlist}-set-out, vSts-oa-set-in-for-take | same | `run/borrow-closeout/c1-n1-oa-*-storage-valid` (3) | 42 (borrow-matrix oracle builds) |
+| v50 (initializer uses temp internally, returns a storage Box) | `MirRelationInference.callBoundaryOrigins` applies FR1 S2: a transferred Copy scalar hands no backing (the closure's contract read `Box.Create(t.Get(), in: storage)` as backed by temp) | `run/borrow-closeout/c1-f4-owned-array-init-captures-temp-returns-storage-box-valid` | 42 native and oracle |
+| v20 (PourFixedG), s7, s2v (rev-gates-2 F6, census `false-rejection/template-fixed-array-T-retention-not-inferred`) | `MirFacts.typesHoldingWith`: a fixed array directly over a type-parameter root is a retention holder (also `typesHoldingAny`) | `run/borrow-closeout/c1-f1a-pour-fixed-generic-storage-valid`, `c1-f6-*-valid`; unsafe twins `fail/.../c1-f1a-pour-fixed-generic-temp` (now SEM329), `c1-f6-template-fixed-array-addreserved-write` (SEM202), `tests/borrow-matrix/c1/sf-s9*` (both modes) | 42; PourFixedG publishes `BackedBy(p1, [p0])` |
+| v70 (temp `List[Span[u8]]` of static spans iterated out) | CARRIED, NEW (CO-R39, decision EB-SOUNDNESS-COST1): needs carrier-loan selection that keeps a buffer's backing loan off element paths (EB(C) separation) | `fail/borrow-closeout/c1-f4-temp-list-static-spans-iterated-out` (SEM329, flips with EB(C)) | SEM329 |
+
 ## Finding outside the rows (BLOCKED, accepted wrong code on base 3cf422e1c)
 
 | Key | Case | Result on base | Owner proposal |

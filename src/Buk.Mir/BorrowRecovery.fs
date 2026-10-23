@@ -3051,8 +3051,10 @@ module internal BorrowRecovery =
         | Some(operand, _, path), _ ->
             recoverCompilerKnownView recovery value operand path (prefix, selection, at, fallback, visiting)
         | _, MirBinary(_, MirMutableSpanSplitAt, _) -> found.Add(value, prefix, selection, recoveredAt fallback at)
-        | _ when not transfers.IsEmpty || not priorPayloads.IsEmpty ->
-            if reportsCall value then
+        // EB(C) (C1, change A): a creation is no origin of its elements (bufferOnly): they hold
+        // only what its sources (an initializer's results) and later writes put there.
+        | _ when not transfers.IsEmpty || not priorPayloads.IsEmpty || bufferOnly.IsSome ->
+            if reportsCall value && bufferOnly.IsNone then
                 found.Add(value, prefix, selection, recoveredAt fallback at)
 
             recoverCallSources recovery value transfers priorPayloads (prefix, selection, at, fallback, visiting)

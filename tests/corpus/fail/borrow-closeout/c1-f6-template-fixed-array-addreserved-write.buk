@@ -1,0 +1,19 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202
+// rev-gates-2 F6 twin: the retained [T; 1] keeps `a` borrowed in l, so a write to `a` while l lives is rejected.
+// (header)
+module Main;
+func Keep[T](change l: List[[T; 1]], take v: [T; 1]) requires T: Copy
+{
+    l.AddReserved(v);
+}
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+export func Main(in storage: Allocator): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var l = List[[Span[u8]; 1]].Create(1) catch { _ => trap, };
+    Keep[Span[u8]](change l, [a.AsSpan()]);
+    a[0] = 7;
+    return match l.AsSpan().GetChecked(0) { .None => 9, .Some(s) => i32.From(Head(s[0])), };
+}
