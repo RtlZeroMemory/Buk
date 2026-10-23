@@ -87,9 +87,12 @@ field leaves with its retired single-field owner as before.
 A `List[T]` whose payload is in MustDrop scope (`requires T: MustDrop`) is the
 same owned MustDrop value as its concrete twin wherever source moves or
 registers it: returning, storing or transferring it needs the visible `take`
-(SEM120), and `use x = take a;` registers the list's own cleanup. The
-policy-discharged reading of decision BF-G3 (ruling A) covers only the
-compiler's own reclaim of a body-local list root (decision CLOSEOUT-C6-LIST1).
+(SEM120), and `use x = take a;` is judged as for any MustDrop value. Its
+cleanup depends on the instantiation, so like `use` of a bare open `T` it has
+no exact @cleanup to register (SEM165); such a list is disposed of by a
+transfer. The policy-discharged reading of decision BF-G3 (ruling A) covers
+only the compiler's own reclaim of a body-local list root (decision
+CLOSEOUT-C6-LIST1).
 
 A value of an unproven generic type `T` in Look storage (a Look parameter, a
 field reached through Look `self` or another Look place, or a local bound to

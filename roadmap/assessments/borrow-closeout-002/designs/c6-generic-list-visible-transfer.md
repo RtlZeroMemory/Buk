@@ -20,9 +20,15 @@ of a body-local list root needs no further disposition. The binder applied that 
 ## Rule (invariant)
 
 A `List[T]` whose payload is in MustDrop scope is the same owned MustDrop value as its concrete twin wherever
-source moves or registers it: a store, a return or a transfer needs the visible `take`, and `use` admits it
-and registers the list's own cleanup. The policy-discharged reading covers only the compiler's own registered
-reclaim of a body-local root (the BF-G3 permission that ruling A states, MIR's registered storage-owner root).
+source moves or registers it: a store, a return or a transfer needs the visible `take`, and `use` judges it as
+a MustDrop value. The policy-discharged reading covers only the compiler's own registered reclaim of a
+body-local root (the BF-G3 permission that ruling A states, MIR's registered storage-owner root).
+
+What `use` then finds is the general rule for open values: the list's cleanup depends on the instantiation
+(a `DischargeRemaining` routine exists only for a MustDrop payload), so, exactly like `use` of a bare open `T`,
+there is no exact @cleanup to register (SEM165). Registering an instantiation-dependent cleanup for open values
+is a separate NEW mechanism (verdict NEW, carried with the census row); until then such a list is disposed of
+by a transfer, and SEM170's advice no longer suggests the `use` it would refuse.
 
 ## Why this rule
 
@@ -31,19 +37,20 @@ reclaim of a body-local root (the BF-G3 permission that ruling A states, MIR's r
 - **One classification, not a shape list** (BP-R236): the binder asks one question, "does this value carry a
   disposition obligation by its own reading?", at every source transfer and `use`; the policy-discharged
   reading stays a property of compiler reclaim only.
-- **Soundness unchanged**: the change rejects one accepted spelling (adds the marker) and admits one
-  registration whose cleanup is the list's own static cleanup, already used by the concrete form and by
-  generic lists of MustDrop payloads (`run/borrow-fix-g1c/generic-use-list-exit-paths`).
+- **Soundness unchanged**: the change only rejects one accepted spelling (it adds the marker) and moves one
+  rejection from SEM164 to the SEM165 that `use` of any open value gets.
 
 ## Consequences
 
 - Public semantics: generic code that returned or stored a MustDrop-scope `List[T]` without `take` now gets
   SEM120 with the same fix as concrete code. Std, dogfood and tests are migrated in the same branch (SB7).
-- SEM170's suspension advice (`use retained = take a;`) now names a form that compiles for such lists.
+- SEM170's panic and suspension advice offers `use retained = take a;` only for a type with an exact @cleanup
+  (or a Take callable); for such a list it asks for a transfer.
 - `language/ownership.md` states the rule beside the visible-`take` rule.
 
 ## Evidence
 
-`tests/corpus/run/generic-policy-list/*` (42 native and in oracle builds) and
-`tests/corpus/fail/generic-policy-list/*` (the generic and concrete SEM120 twins, the unconsumed SEM170 pin);
-C6 matrix rows C1-C3.
+`tests/corpus/run/generic-policy-list/return-take-generic-list` (42 native and in an oracle build),
+`tests/corpus/fail/generic-policy-list/*` (the generic and concrete SEM120 + SEM170 twins, `use` of the list and of
+a bare `T` both SEM165, the unconsumed SEM170 pin) and the advice test in `OwnershipPrecisionTests`; C6 matrix
+rows C1-C3.
