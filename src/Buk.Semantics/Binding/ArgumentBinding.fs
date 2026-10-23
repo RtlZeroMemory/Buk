@@ -301,6 +301,8 @@ module internal ArgumentBinding =
 
     // Preserve explicit Take's post-success transition, including a Copy local.
     // The pass captures its cleanup ID before this disarms the caller's use.
+    // The retirement is recorded at its argument while the call's later arguments bind: a
+    // later use of the binding is that call's conflicting authority (SEM125).
     let retireExplicit (state: BodyBindingState) expectedMode syntax value =
         match expectedMode, passing syntax with
         | Take, (Some Take, operand) ->
@@ -316,6 +318,7 @@ module internal ArgumentBinding =
                 local.Available <- false
                 local.Retirements <- local.Retirements + 1
                 state.ArmedUses <- Map.remove local.Id state.ArmedUses
+                state.ArgumentRetirements <- Map.add local.Id (expressionRange syntax) state.ArgumentRetirements
             | _ -> ()
         | _ -> ()
 

@@ -1278,6 +1278,10 @@ type CorpusDiagnosticTextTests() =
                  "SEM359",
                  "the callable coercion in 'Main' does not refine its contract: its result relation over the result does not match the published result contract over the result.A, the callable's environment, 'a', the result.B.Some",
                  "captured environment");
+      InlineData("fail/borrow-closeout/replace-span-payload-put-before.buk",
+                 "SEM351",
+                 "a borrowed value in 'Swap' is returned here, but it is read out of 'span', and bukc cannot trace it to an input the function's result relation lists",
+                 "outlives");
       InlineData("fail/diagnostics/j6-internal-producer-named.buk",
                  "SEM358",
                  "this return in 'Make' borrows from a source outside the function's stated result relation",

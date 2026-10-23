@@ -5338,8 +5338,18 @@ module internal BodyBinding =
                                         ArgumentBinding.recordPass seen mode retires operand
                                         bindAll remaining))
 
-                        discovered
-                        |> Result.bind (fun _ -> bindAll layout.Ordered)
+                        // A binding an argument of this call retires stays this call's while
+                        // its later arguments bind (CLOSEOUT-C9-ARGRETIRE1); the record ends
+                        // with the call, whatever the outcome.
+                        let outerRetirements = bodyState.ArgumentRetirements
+
+                        let boundArguments =
+                            try
+                                discovered |> Result.bind (fun _ -> bindAll layout.Ordered)
+                            finally
+                                bodyState.ArgumentRetirements <- outerRetirements
+
+                        boundArguments
                         |> Result.bind (fun values ->
                             if transferPrecedesExit values then
                                 Error(

@@ -62,7 +62,7 @@ type BorrowDiagnosticTests() =
       InlineData("change-expression-consumes", "SEM207", "Drop");
       InlineData("change-block-consumes", "SEM207", "}");
       InlineData("take-look-noncopy", "SEM207", "take t");
-      InlineData("take-then-look-current", "SEM117", "t")>]
+      InlineData("take-then-look-current", "SEM125", "t")>]
     member _.``invalid closure and retirement source stays ahead of invariants``
         (name: string, id: string, marker: string)
         =
@@ -748,3 +748,33 @@ func Work(take owner: Cell, change holder: Holder, value: Span[u8]) { return; }
         let value = rejected source |> diagnostic "SEM351"
         Assert.Equal(text, value.Message)
         Assert.DoesNotContain(value.Related, fun note -> note.Label.Contains("storage", StringComparison.Ordinal))
+
+    // BORROW-CLOSEOUT-002 C9 (backlog DQ-14, decision CLOSEOUT-C9-ARGRETIRE1): a binding taken by an
+    // earlier argument and used by a later one of the same call is SEM125 with MIR's text, in
+    // either order; a use after the call stays SEM117.
+    [<Theory;
+      InlineData("tests/corpus/fail/diagnostics/dq14-take-then-look.buk", "SEM125", "bx)", true);
+      InlineData("tests/corpus/fail/diagnostics/dq14-take-then-take.buk", "SEM125", "bx)", true);
+      InlineData("tests/corpus/fail/diagnostics/dq14-look-then-take.buk", "SEM125", "PickL(bx, take bx)", false);
+      InlineData("tests/corpus/fail/diagnostics/dq14-take-then-use-after-call.buk", "SEM117", "bx.Get()", false)>]
+    member _.``a binding taken by an earlier argument is the call's conflicting authority``
+        (path: string, id: string, marker: string, binder: bool)
+        =
+        let source = read path
+        let diagnostics = rejected source
+        Assert.Equal<string list>([ id ], diagnostics |> List.map _.Id)
+        let value = diagnostics.Head
+        Assert.StartsWith(marker.Substring(0, 2), primary source value)
+
+        if id = "SEM125" then
+            Assert.Contains("the arguments of this call use 'bx' at the same time", value.Message)
+            Assert.Contains("pass disjoint places or end the conflicting borrow before this call", String.concat " " value.Notes)
+
+        if binder then
+            Assert.Equal(
+                "conflicting call authority: the arguments of this call use 'bx' at the same time, and one of them changes, moves or exclusively borrows it",
+                value.Message
+            )
+
+            related source "take bx" value
+

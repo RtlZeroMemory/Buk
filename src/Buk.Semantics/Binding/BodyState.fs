@@ -77,6 +77,10 @@ type internal BodyBindingState =
       // first. Those edges bypass the body's end, so its restoring assignments do not cover them.
       mutable LoopContinueRetired: System.Collections.Generic.HashSet<string> list
       mutable ArmedUses: Map<LocalId, CleanupId>
+      // The bindings an earlier argument of a call being bound retired (a `take`), with that
+      // call's range: a later argument's use of one is the call's conflicting authority
+      // (SEM125, decision CLOSEOUT-C9-ARGRETIRE1), not a use after retirement.
+      mutable ArgumentRetirements: Map<LocalId, TextRange>
       // Every `use` binding of the body, armed or moved out: a `use` owner is never
       // replaced (SEM171), so a later store into a moved-out one is no restore (FR1 C3).
       UseOwners: HashSet<LocalId>
@@ -156,6 +160,7 @@ module internal BodyState =
           LoopOuterLocals = []
           LoopContinueRetired = []
           ArmedUses = Map.empty
+          ArgumentRetirements = Map.empty
           UseOwners = HashSet<LocalId>()
           CapturedStates = None
           OwnerScopeDepth = 0
@@ -255,6 +260,14 @@ module internal BodyState =
                 tree
                 token.Range
                 $"'{owner}' was split when its field '{split.Moved}' was moved out; its remaining fields stay usable as `{owner}.<field>`, but '{owner}' cannot be used as a whole"
+        | true, local when bodyState.ArgumentRetirements.ContainsKey local.Id ->
+            diagnostic "SEM125" tree token.Range (CallAuthorityText.conflict None $"'{token.Text}'")
+            |> fun problem ->
+                { problem with
+                    Related =
+                        [ { Span = bodyState.ArgumentRetirements[local.Id]
+                            Label = $"an earlier argument of this call takes '{token.Text}'" } ]
+                    Notes = [ CallAuthorityText.advice ] }
         | _ -> diagnostic "SEM117" tree token.Range $"binding '{token.Text}' was retired"
 
     // A nested body (for example a closure block) returns its first recorded
@@ -539,6 +552,7 @@ module internal BodyState =
           LoopContinueRetired: System.Collections.Generic.HashSet<string> list
           OwnerScopeDepth: int
           ArmedUses: Map<LocalId, CleanupId>
+          ArgumentRetirements: Map<LocalId, TextRange>
           GeneratedBody: GeneratedStep list option }
 
     let closureContext (state: BodyBindingState) : ClosureContext =
@@ -566,6 +580,7 @@ module internal BodyState =
           LoopContinueRetired = state.LoopContinueRetired
           OwnerScopeDepth = state.OwnerScopeDepth
           ArmedUses = state.ArmedUses
+          ArgumentRetirements = state.ArgumentRetirements
           GeneratedBody = state.GeneratedBody }
 
     // Enter the nested body's failure/result frame before the driver asks which
@@ -599,6 +614,7 @@ module internal BodyState =
         state.OwnerScopeDepth <- 0
         // Caller cleanups transfer at construction, never inside the generated body.
         state.ArmedUses <- Map.empty
+        state.ArgumentRetirements <- Map.empty
 
     let restoreClosureContext (state: BodyBindingState) (saved: ClosureContext) =
         state.AmbientFailureType <- saved.AmbientFailureType
@@ -625,6 +641,7 @@ module internal BodyState =
         state.LoopContinueRetired <- saved.LoopContinueRetired
         state.OwnerScopeDepth <- saved.OwnerScopeDepth
         state.ArmedUses <- saved.ArmedUses
+        state.ArgumentRetirements <- saved.ArgumentRetirements
         state.GeneratedBody <- saved.GeneratedBody
 
     let closureLocals (state: BodyBindingState) =

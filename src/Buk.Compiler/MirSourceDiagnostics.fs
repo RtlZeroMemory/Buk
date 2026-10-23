@@ -791,6 +791,13 @@ module internal MirSourceDiagnostics =
 
                     match escape.Destination with
                     // BP-R232 (a11): nothing escapes; the reborrow loses the backing it needs.
+                    // BP-R255: the value is read out of a view whose source bukc did not trace.
+                    | ReturnFromUntracedView ->
+                        let view = quoted "a view" (nameIn tokens sourced.SourceOrigin)
+
+                        "SEM351",
+                        $"{value} in {functionName} is returned here, but it is read out of {view}, and bukc cannot trace it to an input the function's result relation lists",
+                        "list every input whose values may reach this return in the result relation (`backed_by(result, <source>)`), or return an owned value"
                     | BackingNotKept ->
                         let place = quoted "the place it borrows from" (nameIn tokens sourced.SourceOrigin)
 
@@ -918,8 +925,8 @@ module internal MirSourceDiagnostics =
                     $"state the invalidation with `invalidated_by(...)` on {functionName}, or leave its contract to inference"
                 | ArgumentBorrowConflict advice ->
                     "SEM125",
-                    $"conflicting call authority in {functionName}: the arguments of this call use {lentArgument} at the same time, and one of them changes, moves or exclusively borrows it",
-                    "pass disjoint places or end the conflicting borrow before this call"
+                    CallAuthorityText.conflict (Some functionName) lentArgument,
+                    CallAuthorityText.advice
                     + (if advice.HoistTransient then
                            "; compute the transient access in an earlier statement so it ends before this call"
                        else

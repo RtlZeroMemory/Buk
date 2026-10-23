@@ -2228,6 +2228,10 @@ type BorrowEscapeDestination =
     /// Nothing is shown to escape: a reborrow through the value cannot keep the allocation
     /// backing of the place it borrows from (BP-R232), so it is rejected where it is taken.
     | BackingNotKept
+    /// A return of a value read out of a view or token local whose own source the recovery
+    /// did not trace to the function's inputs (BP-R252's fail-closed element read, BP-R255):
+    /// the view local is not what the value outlives.
+    | ReturnFromUntracedView
 
 /// What a borrowed-value escape names: the escaping value's local, when known, and its
 /// destination.
