@@ -15,6 +15,7 @@ open System.Security.Cryptography
 open System.Text
 open System.Text.Json.Nodes
 open System.Text.RegularExpressions
+open Buk.Project
 open Xunit
 
 module internal BorrowBaselineLedger =
@@ -36,6 +37,75 @@ module internal BorrowBaselineLedger =
         File.ReadAllBytes path |> SHA256.HashData |> Convert.ToHexStringLower
 
     let strings node = items node |> List.map text
+
+    // CO-R14: an executed input is current when it equals the case's pinned closure key, or the
+    // case's live whole-library key (the identity it was recorded under before CO-R14): both bind
+    // the case's current files, and the whole key binds every library byte too.
+    let observedInput (pin: JsonNode) (actual: IDictionary<string, JsonNode>) (value: string) =
+        value = text pin.["inputSha256"]
+        || (actual.ContainsKey(text pin.["id"])
+            && value = text actual.[text pin.["id"]].["wholeInputSha256"])
+
+    // CO-R10 content anchors: the SHA-256 of one line's UTF-8 text without its terminator,
+    // as roadmap/assessments/borrow-closeout-002/census-anchor-repin.py and `truth` compute it.
+    let lineHash (line: string) =
+        Encoding.UTF8.GetBytes(line.TrimEnd('\r'))
+        |> SHA256.HashData
+        |> Convert.ToHexStringLower
+
+    let anchorLines (path: string) =
+        File.ReadAllText(path).Split('\n') |> Array.map lineHash |> Array.toList
+
+    // C10: the repository paths (relative, `/`-separated) whose working bytes are not the
+    // bytes git stores for them (`git hash-object` with its filters against `--no-filters`),
+    // for example a CRLF working copy of an LF blob. A pin of such bytes holds only in the
+    // checkout that took it, so the ledger refuses it there instead of on clean checkouts.
+    let uncommittedForm (paths: string list) =
+        let paths = paths |> List.distinct |> List.sort
+
+        if paths.IsEmpty then
+            Set.empty
+        else
+            let ids (filters: bool) =
+                let start =
+                    Diagnostics.ProcessStartInfo(
+                        "git",
+                        RedirectStandardInput = true,
+                        RedirectStandardOutput = true,
+                        RedirectStandardError = true,
+                        UseShellExecute = false
+                    )
+
+                for argument in
+                    [ "-C"; root; "hash-object" ]
+                    @ (if filters then [] else [ "--no-filters" ])
+                    @ [ "--stdin-paths" ] do
+                    start.ArgumentList.Add argument
+
+                use git = Diagnostics.Process.Start start
+                let errors = git.StandardError.ReadToEndAsync()
+                let output = git.StandardOutput.ReadToEndAsync()
+                git.StandardInput.Write(String.concat "\n" paths + "\n")
+                git.StandardInput.Close()
+                git.WaitForExit()
+
+                let lines =
+                    output.Result.Split('\n', StringSplitOptions.RemoveEmptyEntries)
+                    |> Array.map (fun line -> line.Trim())
+
+                if git.ExitCode <> 0 || lines.Length <> paths.Length then
+                    invalidOp ("git hash-object over pinned paths failed: " + errors.Result.Trim())
+
+                lines
+
+            let filtered = ids true
+            let raw = ids false
+
+            paths
+            |> List.mapi (fun index path -> path, filtered.[index] <> raw.[index])
+            |> List.filter snd
+            |> List.map fst
+            |> Set.ofList
 
     // This is the replay's failure policy over an already canonically judged
     // class, not another classifier. Both collection and ledger consume it.
@@ -841,7 +911,9 @@ $evidence = if ($Mode -eq 'passing') { Read-TestEvidence @($Trx) '' $Assembly } 
             check (hex 40 (field "baselineTree" ledger)) "baseline identity"
             check (hex 40 (field "baselineCommit" ledger)) "baseline commit identity"
             check (field "baselineTree" ledger <> field "baselineCommit" ledger) "commit confused with tree"
-            check (field "libraryInputSha256" ledger = field "libraryInputSha256" current) "library identity drift"
+            // CO-R14: no whole-library identity check. Each case pin folds in its own Std closure
+            // (or the whole tree when the closure cannot be read exactly), so the per-case input
+            // checks below are the staleness gate and a Std edit invalidates only the cases it reaches.
             let cases = named "case" (items ledger.["cases"])
             let actualCases = named "projection" (items current.["cases"])
             let rows = named "row" (items ledger.["rows"])
@@ -976,8 +1048,58 @@ $evidence = if ($Mode -eq 'passing') { Read-TestEvidence @($Trx) '' $Assembly } 
                 let path = field "path" source
                 check (File.Exists(Path.Combine(root, path))) ("missing source " + path)
 
+                // CO-R10: a Markdown source is pinned by content anchors (the lines the census
+                // cites), anything else by its whole bytes; never both.
+                let anchored = path.EndsWith(".md", StringComparison.Ordinal)
+                check (anchored = not (isNull source.["anchors"])) ("source pin kind " + path)
+                check (anchored = isNull source.["sha256"]) ("source pin kind " + path)
+
                 if File.Exists(Path.Combine(root, path)) then
-                    check (hash (Path.Combine(root, path)) = field "sha256" source) ("source drift " + path)
+                    if anchored then
+                        let lineHashes = anchorLines (Path.Combine(root, path)) |> Set.ofList
+
+                        for anchor in items source.["anchors"] do
+                            check
+                                (lineHashes.Contains(field "sha256" anchor))
+                                ("source anchor drift " + path + ":" + string anchor.["line"])
+                    else
+                        check (hash (Path.Combine(root, path)) = field "sha256" source) ("source drift " + path)
+
+            // Every verbatim citation of a Markdown source is anchored, and every anchor is cited.
+            let citedLines =
+                rows.Values
+                |> Seq.choose (fun row ->
+                    let record = row.["sourceRecord"]
+
+                    if isNull record || isNull record.["sourceLine"] then
+                        None
+                    else
+                        Some(field "sourcePath" record, lineHash (field "historicalRow" record)))
+                |> Seq.filter (fun (path, _) -> path.EndsWith(".md", StringComparison.Ordinal))
+                |> Set.ofSeq
+
+            let anchoredLines =
+                [ for source in items ledger.["sourceFiles"] do
+                      if not (isNull source.["anchors"]) then
+                          for anchor in items source.["anchors"] -> field "path" source, field "sha256" anchor ]
+                |> Set.ofList
+
+            for path, _ in Set.difference citedLines anchoredLines do
+                errors.Add("unanchored citation " + path)
+
+            for path, _ in Set.difference anchoredLines citedLines do
+                errors.Add("uncited anchor " + path)
+
+            // Pins hash working bytes, so every pinned file must be in its committed form.
+            let pinnedPaths =
+                [ for source in items ledger.["sourceFiles"] -> field "path" source
+                  for case in items ledger.["cases"] do
+                      if field "kind" case = "test-method" then
+                          yield field "path" case ]
+                |> List.filter (fun path -> path <> "" && File.Exists(Path.Combine(root, path)))
+
+            for path in uncommittedForm pinnedPaths do
+                errors.Add("pin from working bytes not in committed form " + path)
 
             let anchors = named "evidence anchor" (items ledger.["evidenceAnchors"])
 
@@ -1400,7 +1522,7 @@ $evidence = if ($Mode -eq 'passing') { Read-TestEvidence @($Trx) '' $Assembly } 
 
                     if cases.ContainsKey caseId then
                         check
-                            (field "inputSha256" observation = field "inputSha256" cases.[caseId])
+                            (observedInput cases.[caseId] actualCases (field "inputSha256" observation))
                             ("observation input " + id)
 
                     check (hex 40 (field "tree" observation)) ("observation tree " + id)
@@ -1994,6 +2116,10 @@ type BorrowBaselineLedgerTests() =
     [<InlineData("c33-non-detection")>]
     [<InlineData("duplicate-gap")>]
     [<InlineData("forged-contract-repair")>]
+    [<InlineData("anchor-drift")>]
+    [<InlineData("anchor-loss")>]
+    [<InlineData("uncited-anchor")>]
+    [<InlineData("markdown-whole-file-pin")>]
     member _.``injected reconciliation faults are refused``(fault: string) =
         let ledger = BorrowBaselineLedger.read BorrowBaselineLedger.ledgerPath
         let rows = ledger.["rows"].AsArray()
@@ -2021,6 +2147,32 @@ type BorrowBaselineLedgerTests() =
         | "source-input-drift" -> set cases.[0] "sourceSha256" (String.replicate 64 "0")
         | "header-drift" -> set cases.[0].["header"] "stage" "consumer"
         | "source-drift" -> set ledger.["sourceFiles"].[0] "sha256" (String.replicate 64 "0")
+        | "anchor-drift" -> set ledger.["sourceFiles"].[0].["anchors"].[0] "sha256" (String.replicate 64 "0")
+        | "anchor-loss" -> ledger.["sourceFiles"].[0].["anchors"].AsArray().RemoveAt 0
+        | "uncited-anchor" ->
+            let anchor = JsonObject()
+            anchor.["line"] <- JsonValue.Create 1
+            // A real line of the document that no row cites: it resolves, yet no row cites it.
+            let source = ledger.["sourceFiles"].[0]
+
+            let first =
+                BorrowBaselineLedger.anchorLines (
+                    Path.Combine(BorrowBaselineLedger.root, BorrowBaselineLedger.field "path" source)
+                )
+                |> List.head
+
+            anchor.["sha256"] <- JsonValue.Create first
+            ledger.["sourceFiles"].[0].["anchors"].AsArray().Add anchor
+        | "markdown-whole-file-pin" ->
+            let source = ledger.["sourceFiles"].[0].AsObject()
+            source.Remove "anchors" |> ignore
+
+            set
+                source
+                "sha256"
+                (BorrowBaselineLedger.hash (
+                    Path.Combine(BorrowBaselineLedger.root, BorrowBaselineLedger.field "path" source)
+                ))
         | "closed-open-row" -> set row "status" "adjudicated"
         | "self-twin" ->
             set row.["unsafeTwinRefs"].[0] "caseId" (BorrowBaselineLedger.strings row.["caseRefs"] |> List.head)
@@ -2162,6 +2314,11 @@ type BorrowBaselineLedgerTests() =
             | "c33-non-detection" -> "C33 non-detection clearance "
             | "duplicate-gap" -> "duplicate gap "
             | "forged-contract-repair" -> "sprint 1 open soundness row "
+            | "source-drift"
+            | "markdown-whole-file-pin" -> "source pin kind "
+            | "anchor-drift" -> "source anchor drift "
+            | "anchor-loss" -> "unanchored citation "
+            | "uncited-anchor" -> "uncited anchor "
             | _ -> ""
 
         if expected <> "" then
@@ -2487,6 +2644,283 @@ type BorrowBaselineLedgerTests() =
         Assert.NotEqual(0, exit)
         Assert.Contains("census paths must be a JSON array of nonempty strings", log)
         Assert.False(File.Exists output)
+
+    // C10 (rev-final-s4 r2 N1): a pin hashed from a CRLF working copy of an LF blob failed 43
+    // ledger tests on every clean checkout. The census projection and the ledger refuse such
+    // inputs in the checkout that would take the pin; the LF twin stays admitted.
+    [<Fact>]
+    member _.``pins from working bytes outside their committed form are refused``() =
+        let directory = Helpers.testArtifactRoot "borrow-baseline-committed-form"
+
+        let source =
+            Path.Combine(BorrowBaselineLedger.root, "tests/borrow-matrix/box-take/assign-field-valid.buk")
+
+        let lf = File.ReadAllText(source).Replace("\r\n", "\n")
+        let lfPath = Path.Combine(directory, "lf-case.buk")
+        let crlfPath = Path.Combine(directory, "crlf-case.buk")
+        File.WriteAllText(lfPath, lf)
+        File.WriteAllText(crlfPath, lf.Replace("\n", "\r\n"))
+
+        let relative (path: string) =
+            Path.GetRelativePath(BorrowBaselineLedger.root, path).Replace('\\', '/')
+
+        Assert.Equal<Set<string>>(
+            Set.singleton (relative crlfPath),
+            BorrowBaselineLedger.uncommittedForm [ relative lfPath; relative crlfPath ]
+        )
+
+        let census (path: string) =
+            let output =
+                Path.Combine(directory, Path.GetFileNameWithoutExtension path + ".json")
+
+            let exit, log =
+                BorrowMatrixTools.pwsh
+                    (TimeSpan.FromMinutes 2.)
+                    [ BorrowMatrixTools.script "borrow-matrix.ps1"
+                      "census"
+                      "-Path"
+                      path
+                      "-Output"
+                      output ]
+
+            exit, log, File.Exists output
+
+        let exit, log, written = census crlfPath
+        Assert.NotEqual(0, exit)
+        Assert.Contains("census inputs are not in their committed form", log)
+        Assert.Contains(relative crlfPath, log)
+        Assert.False written
+        let exit, log, written = census lfPath
+        Assert.True((exit = 0 && written), log)
+
+        // The ledger refuses the incident's shape: a source pin equal to the CRLF working bytes.
+        let ledger = BorrowBaselineLedger.read BorrowBaselineLedger.ledgerPath
+        let pin = JsonObject()
+        pin.["path"] <- JsonValue.Create(relative crlfPath)
+        pin.["sha256"] <- JsonValue.Create(BorrowBaselineLedger.hash crlfPath)
+        ledger.["sourceFiles"].AsArray().Add(pin)
+
+        let problems =
+            BorrowBaselineLedger.validate ledger BorrowBaselineLedger.projection.Value
+
+        Assert.Contains("pin from working bytes not in committed form " + relative crlfPath, problems)
+        Assert.DoesNotContain(problems, fun problem -> problem.StartsWith("source drift ", StringComparison.Ordinal))
+
+    // CO-R10: a Markdown pin is content-anchored. An edit elsewhere in the pinned document (here a
+    // copy of the plan with a new first line, so every cited line moves) keeps the ledger clean;
+    // an edit of a cited line is refused as anchor drift and historical row drift.
+    [<Fact>]
+    member _.``content anchors admit unrelated document edits and refuse cited line edits``() =
+        let directory = Helpers.testArtifactRoot "borrow-baseline-content-anchor"
+        let original = "roadmap/borrow-final-plan.md"
+        let text = File.ReadAllText(Path.Combine(BorrowBaselineLedger.root, original))
+        let copy = Path.Combine(directory, "borrow-final-plan.md")
+
+        let relative =
+            Path.GetRelativePath(BorrowBaselineLedger.root, copy).Replace('\\', '/')
+
+        let retarget () =
+            let ledger = BorrowBaselineLedger.read BorrowBaselineLedger.ledgerPath
+
+            for source in BorrowBaselineLedger.items ledger.["sourceFiles"] do
+                if BorrowBaselineLedger.field "path" source = original then
+                    source.["path"] <- JsonValue.Create relative
+
+            for row in BorrowBaselineLedger.items ledger.["rows"] do
+                let record = row.["sourceRecord"]
+
+                if not (isNull record) && BorrowBaselineLedger.field "sourcePath" record = original then
+                    record.["sourcePath"] <- JsonValue.Create relative
+
+            ledger
+
+        File.WriteAllText(copy, "Unrelated new first line.\n" + text)
+        Assert.Empty(BorrowBaselineLedger.validate (retarget ()) BorrowBaselineLedger.projection.Value)
+
+        let ledger = retarget ()
+
+        let cited =
+            BorrowBaselineLedger.items ledger.["rows"]
+            |> List.map (fun row -> row.["sourceRecord"])
+            |> List.find (fun record ->
+                not (isNull record)
+                && BorrowBaselineLedger.field "sourcePath" record = relative
+                && not (isNull record.["sourceLine"]))
+            |> BorrowBaselineLedger.field "historicalRow"
+
+        File.WriteAllText(copy, text.Replace(cited, "edited " + cited.Substring 1))
+
+        let problems =
+            BorrowBaselineLedger.validate ledger BorrowBaselineLedger.projection.Value
+
+        Assert.Contains(
+            problems,
+            fun problem -> problem.StartsWith("source anchor drift " + relative, StringComparison.Ordinal)
+        )
+
+        Assert.Contains(problems, fun problem -> problem.StartsWith("historical row drift ", StringComparison.Ordinal))
+
+    // CO-R14: a case pin keys on the Std packages the case uses. The projected closure is exactly
+    // the package graph the loader resolves for the package the runner writes (its `deps` as path
+    // dependencies), and a case without deps resolves no package at all: the prelude (Result,
+    // Option) is the compiler's, so no Std edit can reach such a case.
+    [<Fact>]
+    member _.``projected Std closures are the loader's package graph and the prelude loads none``() =
+        let directory = Helpers.testArtifactRoot "borrow-baseline-library-closure"
+        let target = Target.admittedHost () |> Helpers.get
+        let libraryRoot = Path.Combine(BorrowBaselineLedger.root, "lib")
+
+        let rec closure (snapshot: WorkspaceSnapshot) =
+            snapshot.Dependencies
+            |> List.collect (fun (_, dependency) ->
+                Path.GetFileName(Path.GetDirectoryName(Path.GetFullPath dependency.ManifestPath))
+                :: closure dependency)
+
+        let resolved (deps: string list) =
+            let package =
+                Path.Combine(directory, "pkg-" + (if deps.IsEmpty then "none" else String.concat "-" deps))
+
+            Directory.CreateDirectory(Path.Combine(package, "src")) |> ignore
+
+            File.WriteAllText(
+                Path.Combine(package, "src", "main.buk"),
+                "module Main; export func Main(): i32 { return 42; }"
+            )
+
+            let lines =
+                deps
+                |> List.map (fun name ->
+                    let relative =
+                        Path.GetRelativePath(package, Path.Combine(libraryRoot, name)).Replace('\\', '/')
+
+                    $"{name.ToLowerInvariant().Replace('.', '_')} = {{ path = \"{relative}\" }}")
+
+            File.WriteAllText(
+                Path.Combine(package, "buk.toml"),
+                "[package]\nname = \"probe\"\nkind = \"executable\"\nroot = \"src\"\nentry = \"src/main.buk\"\n"
+                + (if lines.IsEmpty then
+                       ""
+                   else
+                       "[dependencies]\n" + String.concat "\n" lines + "\n")
+            )
+
+            Loader.load (Path.Combine(package, "buk.toml")) target "debug" "test"
+            |> Helpers.get
+            |> closure
+            |> List.distinct
+            |> List.sort
+
+        let closures =
+            BorrowBaselineLedger.items BorrowBaselineLedger.projection.Value.["cases"]
+            |> List.filter (fun case -> not (isNull case.["libraryPackages"]))
+            |> List.map (fun case ->
+                BorrowBaselineLedger.strings case.["header"].["deps"],
+                BorrowBaselineLedger.strings case.["libraryPackages"])
+            |> List.distinct
+
+        Assert.Contains(closures, fun (deps, _) -> deps.IsEmpty)
+        Assert.Contains(closures, fun (deps, _) -> deps.Length > 1)
+
+        for deps, packages in closures do
+            Assert.Equal<string list>(List.sort packages, resolved deps)
+
+        // No package is loaded implicitly: without the Std.Kernel package even the canonical
+        // prelude Result is unknown (it is Kernel's), while a program needing no Std binds alone.
+        match
+            Helpers.bind
+                "module Main; func F(v: i32): Result[i32, bool] { return Result[i32, bool].Ok(v); } export func Main(): i32 { return match F(42) { .Ok(inner) => inner, .Err(_) => 0, }; }"
+        with
+        | Ok _ -> failwith "the prelude Result bound without the Std.Kernel package"
+        | Error diagnostics ->
+            Assert.Contains(
+                diagnostics,
+                fun diagnostic -> diagnostic.Id = "SEM010" && diagnostic.Message.Contains "'Result'"
+            )
+
+        Helpers.bind "module Main; export func Main(): i32 { return 42; }"
+        |> Helpers.get
+        |> ignore
+
+    // CO-R14: an edit of a Std package outside a case's closure keeps its pin; an edit inside
+    // changes it; a deps-free case keeps its pin under any Std edit; and a closure that cannot be
+    // read exactly (a target-specific source list) falls back to the whole library tree.
+    [<Fact>]
+    member _.``case pins change only with their own Std closure``() =
+        let root = Helpers.testArtifactRoot "borrow-baseline-closure-pins"
+        let library = Path.Combine(root, "lib")
+
+        for source in Directory.GetDirectories(Path.Combine(BorrowBaselineLedger.root, "lib")) do
+            for file in Directory.GetFiles(source, "*", SearchOption.AllDirectories) do
+                let relative = Path.GetRelativePath(source, file)
+
+                if not (relative.StartsWith(".buk", StringComparison.Ordinal)) then
+                    let destination = Path.Combine(library, Path.GetFileName source, relative)
+                    Directory.CreateDirectory(Path.GetDirectoryName destination) |> ignore
+                    File.Copy(file, destination)
+
+        let cases = Path.Combine(root, "cases")
+        Directory.CreateDirectory cases |> ignore
+
+        File.Copy(
+            Path.Combine(BorrowBaselineLedger.root, "tests/borrow-matrix/box-take/assign-field-valid.buk"),
+            Path.Combine(cases, "memory.buk")
+        )
+
+        File.WriteAllText(Path.Combine(cases, "plain.buk"), "module Main; export func Main(): i32 { return 42; }\n")
+        let output = Path.Combine(root, "projection.json")
+
+        let pins () =
+            let exit, log =
+                BorrowMatrixTools.pwsh
+                    (TimeSpan.FromMinutes 2.)
+                    [ BorrowMatrixTools.script "borrow-matrix.ps1"
+                      "census"
+                      "-RepositoryRoot"
+                      root
+                      "-Path"
+                      cases
+                      "-Output"
+                      output ]
+
+            Assert.True((exit = 0), log)
+
+            BorrowBaselineLedger.items (JsonNode.Parse(File.ReadAllText output).["cases"])
+            |> List.map (fun case ->
+                Path.GetFileName(BorrowBaselineLedger.field "id" case),
+                (BorrowBaselineLedger.field "inputSha256" case,
+                 if isNull case.["libraryPackages"] then
+                     None
+                 else
+                     Some(BorrowBaselineLedger.strings case.["libraryPackages"])))
+            |> Map.ofList
+
+        let edit (package: string) =
+            let file =
+                Directory.GetFiles(Path.Combine(library, package, "src"), "*.buk", SearchOption.AllDirectories)
+                |> Array.sort
+                |> Array.head
+
+            File.AppendAllText(file, "\n// edited\n")
+
+        let initial = pins ()
+        Assert.Equal(Some [ "Std.Kernel"; "Std.Memory" ], snd initial.["memory.buk"])
+        Assert.Equal(Some [], snd initial.["plain.buk"])
+        edit "Std.IO"
+        Assert.Equal<Map<string, string * string list option>>(initial, pins ())
+        edit "Std.Memory"
+        let afterMemory = pins ()
+        Assert.NotEqual<string>(fst initial.["memory.buk"], fst afterMemory.["memory.buk"])
+        Assert.Equal(fst initial.["plain.buk"], fst afterMemory.["plain.buk"])
+
+        File.AppendAllText(
+            Path.Combine(library, "Std.Memory", "buk.toml"),
+            "\n[source.targets.\"x86_64-pc-windows-msvc\"]\npaths = []\n"
+        )
+
+        let fallback = pins ()
+        Assert.Equal(None, snd fallback.["memory.buk"])
+        Assert.NotEqual<string>(fst afterMemory.["memory.buk"], fst fallback.["memory.buk"])
+        Assert.Equal(fst initial.["plain.buk"], fst fallback.["plain.buk"])
 
     // BP-R9: identity capture never takes the shared worktree index lock, so concurrent captures
     // (parallel tests, pre-check and S3) cannot fail on index.lock or disagree on the tree.
