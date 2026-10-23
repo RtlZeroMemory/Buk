@@ -2465,12 +2465,15 @@ module internal BodyBinding =
             // before. Returns the owner and, per aggregate on the path, its definition and the
             // field that moves on.
             let splitPlan (place: ExpressionSyntax) =
+                // Only a representation visible here is split: a module-private type of another
+                // module keeps its fields behind SEM369 (C6 review F2), reported by the ordinary path.
                 let splittable typeId =
                     let hasCleanup, _ = DeclarationContracts.tryCleanup completedCleanupHeaders typeId
 
                     tryDefinition typeId
                     |> Option.filter (fun definition ->
                         (definition.Kind.IsStructType || definition.Kind.IsTupleType)
+                        && (bodyPrivateRepresentation typeId (expressionRange place)).IsNone
                         && not hasCleanup
                         && not definition.MustDropRoot
                         && not definition.Sealed
