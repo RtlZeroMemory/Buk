@@ -425,8 +425,6 @@ module internal FactProducerGateAllowlist =
               "prepareDefinition/prepareOrdinary/bindStatement/scratchBacking", 1, delegates
               "prepareDefinition/prepareOrdinary/coerceCallableArgument", 2, fallsBack
               "prepareDefinition/prepareOrdinary/negatedPatternLocals", 1, absent
-              // a diagnostic range only: the borrowed join's verdict is borrowedJoinValue's
-              "prepareDefinition/prepareOrdinary/borrowedJoinRange/mover", 1, fallsBack
               "prepareDefinition/prepareOrdinary/bindRepeatedCallback/statements", 2, all [ byOther; rejects ]
               "prepareDefinition/prepareOrdinary/bindCondition/borrowedSubject/isBorrowed", 1, absent
               "prepareDefinition/prepareOrdinary/bindExpression", 2, all [ fallsBack; absent ]

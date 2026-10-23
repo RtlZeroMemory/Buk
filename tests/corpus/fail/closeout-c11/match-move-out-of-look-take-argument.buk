@@ -1,8 +1,8 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM207 @ 9:74
+// expect-error: SEM207 @ 9:42
 // Census row internal-error/gi02-match-move-out-of-look-MIR032 (MATCH-BORROWED-MOVE-OUT-001):
-// a borrowed match result passed as a `take` argument: SEM207 at the moving arm result, not MIR032.
+// a borrowed match result passed as a `take` argument: SEM207 at the join, not MIR032.
 module Main;
 @move_only struct Token { Value: i32; }
 func Keep(take t: Token): i32 { return t.Value; }

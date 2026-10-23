@@ -1,8 +1,8 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM207 @ 8:68
+// expect-error: SEM207 @ 8:44
 // Census row internal-error/gi02-match-move-out-of-look-MIR032 (MATCH-BORROWED-MOVE-OUT-001):
-// the moving binding is a block arm's tail (`.Some(v) => { v }`): SEM207 at `v`, not MIR032.
+// the moving binding is a block arm's tail (`.Some(v) => { v }`): SEM207 at the join, not MIR032.
 module Main;
 @move_only struct Token { Value: i32; }
 func Get(x: Option[Token]): Token { return match x { .Some(v) => { v }, .None => trap, }; }
