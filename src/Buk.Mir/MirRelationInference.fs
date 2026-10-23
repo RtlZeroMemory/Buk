@@ -2661,11 +2661,23 @@ module internal MirRelationInference =
                     else
                         [ BackingOrigin ]
 
+                // A taken token (`take v: MutView[T]`) moves in while its referent stays the
+                // caller's: the payload moved out is backed by what backs that referent, which
+                // the caller reads through the token argument (a Take source is its transfer).
+                // An exclusive borrow of a Take parameter is no stateable fact (the signature
+                // refuses it), so reading one would leave the template's result undescribed and
+                // every application SEM358 (BP-R158, C11 SEM358).
+                let tokenOrigins tokenOrigin =
+                    if tokenOrigin = AccessOrigin Take then
+                        [ BackingOrigin ]
+                    else
+                        origins
+
                 factsAt at target (replacedBacking value).Value
                 |> Option.map (
                     List.filter (fun (_, (source, _)) -> Some source <> replacing)
-                    >> List.collect (fun (target, (source, _)) ->
-                        origins |> List.map (fun origin -> target, (source, origin)))
+                    >> List.collect (fun (target, (source, tokenOrigin)) ->
+                        tokenOrigins tokenOrigin |> List.map (fun origin -> target, (source, origin)))
                     >> List.distinct
                     >> List.sort
                 )

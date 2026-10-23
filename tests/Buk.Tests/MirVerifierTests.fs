@@ -1722,6 +1722,53 @@ type MirVerifierTests() =
         | Error problem -> Assert.StartsWith("MIR018 invalid opaque field authority", problem)
         | Ok _ -> failwith "MIR admitted a retiring opaque field under a Look-only row"
 
+    // Exit spills exist only from reclaim insertion on (MirReclaimPlan.spillExit): a body before
+    // Primitive that records one would let the borrow solve read a local as an exit value it never
+    // checked (MirAuthority.validExitSpills).
+    [<Fact; Trait("Category", "MIR")>]
+    member _.``MIR authority refuses an exit spill recorded before reclaim insertion``() =
+        let bound =
+            Helpers.bind "module Main; export func Main(): i32 { let value = 42; return value; }"
+            |> Helpers.get
+
+        let builtins = Helpers.builtins bound.Module.Context
+        let generic = Hir.lower bound |> Hir.verify builtins |> Helpers.get |> Pipeline.lower builtins
+        let mutable sourceBody: UncheckedMir option = None
+
+        Pipeline.tryAdmitSemanticGenericUnchecked
+            (fun body ->
+                sourceBody <- Some body
+                body)
+            generic
+        |> Helpers.get
+        |> ignore
+
+        let body = sourceBody.Value
+        Assert.Equal(SemanticGeneric, body.Phase)
+        let authority = MirAuthority.captureEventEffectAuthority builtins Map.empty body
+        MirAuthority.verifyEventEffectAuthority authority body |> Helpers.get |> ignore
+
+        let main = body.Functions |> List.find (fun function' -> not function'.Blocks.IsEmpty)
+
+        let spilled =
+            main.Blocks
+            |> List.collect _.Instructions
+            |> List.pick (MirInstruction.declaration >> Option.map (fun (local, _, _) -> local))
+
+        let forged =
+            { body with
+                Functions =
+                    body.Functions
+                    |> List.map (fun function' ->
+                        if function'.FunctionId = main.FunctionId then
+                            { function' with ExitSpills = [ spilled ] }
+                        else
+                            function') }
+
+        match MirAuthority.verifyEventEffectAuthority authority forged with
+        | Error problem -> Assert.StartsWith("MIR063 boundary event effect authority mismatch", problem)
+        | Ok _ -> failwith "MIR admitted an exit spill recorded before Primitive"
+
     [<Fact; Trait("Category", "MIR"); HostileTestId("S20-OPAQUE-TAKE-ROW")>]
     member _.``opaque owner field Take carries its exact operation row``() =
         let source =
