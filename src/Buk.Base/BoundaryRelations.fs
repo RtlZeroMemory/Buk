@@ -2016,7 +2016,7 @@ module BodylessReading =
     /// read-only path, so a shared borrow's exclusive-capable sources become an exclusive
     /// borrow; the result is then widened to the whole result where it is read-only. None
     /// when that would split one shared borrow into a mixed-authority pair.
-    let bodyBound (sources: BodylessSource list) (relations: BoundaryRelation list) =
+    let private boundWith widen (sources: BodylessSource list) (relations: BoundaryRelation list) =
         let exclusive =
             sources
             |> List.filter (fun source ->
@@ -2047,9 +2047,19 @@ module BodylessReading =
                 | relation -> Some [ relation ])
 
         if split |> List.forall Option.isSome then
-            split |> List.collect Option.get |> widenedToResult |> Some
+            split
+            |> List.collect Option.get
+            |> (if widen then widenedToResult else id)
+            |> Some
         else
             None
+
+    let bodyBound sources relations = boundWith true sources relations
+
+    /// bodyBound without the widening, for a reading whose result paths a template's body
+    /// already split per part (MirTemplateResultFlow, PLACES S2): each part keeps its own
+    /// sources, which the instance body's per-path inference refines.
+    let partBound sources relations = boundWith false sources relations
 
     /// The fixing annotations a diagnostic lists for a path without a reading: each
     /// single source and, for several, the "any of them" list, followed by the

@@ -1,6 +1,8 @@
-// corpus: fail
+// BORROW-CLOSEOUT-002 C3 (PLACES S2, BP-R222): runs 42; the template body's per-part flow (MirTemplateResultFlow)
+// narrows the EL1 completion of each part to the inputs that reach it. History below.
+// corpus: run
 // deps: Std.Kernel
-// expect-error: SEM202 @ 24:5
+// expect-exit: 42
 // FR1 B4-P1, precision limitation, sound (s5 g6ok): Box1[T].Map[U](take self, take u: U): Two[U, T] backs the
 // whole result by both inputs, so the `T` part read back also keeps the dying `u` (BORROW-PRECISION-SURVIVORS-001
 // survivor 2; then exit 42).
