@@ -37,6 +37,95 @@ def fix1_cases(kind, prefixes):
 
 
 MERGES = {
+    # C9 (diagnostics only, CO-R107, merge of 8e12c54bb): every row's pins and moves are in members/c9-matrix.md.
+    'c9': {
+        'update': {
+            'backlog/DQ-14': {
+                'refs': ['tests/corpus/fail/diagnostics/dq14-%s.buk' % name for name in (
+                    'take-then-look', 'take-then-take', 'look-then-take', 'take-then-use-after-call')]
+                        + ['tests/borrow-matrix/diagnostics/take-then-look-current.buk'],
+                'close': ['carried-BORROW-CLOSEOUT-002'],
+                'note': ('Implemented by BORROW-CLOSEOUT-002 C9 (merge of 8e12c54bb, decision CLOSEOUT-C9-ARGRETIRE1, the '
+                         'one allowed code move): a binding taken by an earlier argument of the same call is SEM125 '
+                         '(the call\'s conflicting authority, related span at the taking argument) in every argument '
+                         'order; a use after the call stays SEM117 (BodyState.retiredUse). Attributed same-call moves '
+                         'SEM117 -> SEM125: corpus fail/borrow-diagnostics/take-then-look-current, '
+                         'fail/borrow-diagnostics/rr30b-current-control, fail/borrow-fix-g6c/match-binding-taken-again; '
+                         'matrix diagnostics/take-then-look-current, diagnostics/rr30b-current-control, '
+                         'g6c/match-binding-taken-again (verdicts unchanged; C9 matrix DQ-14).')},
+            'diagnostic/bp-r232-reborrow-escape-wording': {
+                'refs': ['tests/corpus/fail/borrow-core/bp-r232-var-holder-box-get-is.buk'],
+                'close': ['carried-BORROW-CLOSEOUT-002'],
+                'note': ('Implemented by BORROW-CLOSEOUT-002 C9 (merge of 8e12c54bb): SEM351 names the lost backing '
+                         '(BorrowEscapeDestination.BackingNotKept), pinned by BorrowDiagnosticTests "a reborrow that loses '
+                         'its backing names the backing, not an escape".')},
+            'diagnostic/sem351-heap-local-names-allocator-as-source': {
+                'refs': ['tests/corpus/fail/borrow-core/bp-r271-closure-heap-span-escape.buk',
+                         'tests/corpus/fail/memory-safety/carried-loan-look-list-element-stored-callee-local.buk'],
+                'close': ['carried-BORROW-CLOSEOUT-002'],
+                'note': ('Implemented by BORROW-CLOSEOUT-002 C9 (merge of 8e12c54bb): an allocator is no escape source '
+                         '(MirSourceDiagnostics.ruleDiagnosticsWith), pinned by BorrowDiagnosticTests "a heap-owned '
+                         'local\'s escape does not name its allocator as the source".')},
+            'diagnostic/j-renderer-pins-removed': {
+                'refs': ['tests/corpus/fail/diagnostics/j1-stated-exclusive-pair-conflict.buk',
+                         'tests/corpus/fail/borrow-joins/callable-owned-for-borrowing-reading.buk',
+                         'tests/corpus/fail/diagnostics/j6-internal-producer-named.buk'],
+                'close': ['carried-BORROW-CLOSEOUT-002'],
+                'note': ('Implemented by BORROW-CLOSEOUT-002 C9 (merge of 8e12c54bb): the J-1/J-5/J-6 renderer texts are '
+                         'pinned on live cases by the restored CorpusDiagnosticTextTests.')},
+            'diagnostic/bp-r144-per-arm-forged-input-pins': {
+                'refs': [], 'close': ['carried-BORROW-CLOSEOUT-002'],
+                'note': ('Implemented by BORROW-CLOSEOUT-002 C9 (merge of 8e12c54bb): each unlocated suspension arm of '
+                         'BorrowSolve.solveBoundaryLoans is pinned with a forged demand by BorrowRelationTests "an '
+                         'unlocated suspension demand is reported by its own arm".')},
+            'diagnostic/g4b2b3-fail-change-param-aggregate-unlocated': {
+                'refs': ['tests/corpus/fail/memory-safety/g4b2b3-fail-change-param-aggregate.buk'],
+                'close': ['carried-BORROW-CLOSEOUT-002'],
+                'note': ('Implemented by BORROW-CLOSEOUT-002 C9 (merge of 8e12c54bb): a non-block match arm value is its '
+                         'own source point (MirLowering); SEM202 moves to 14:122 (`W(e.Span)`). Attributed position moves '
+                         'of the same repair: shared-downgrade-match-binding-write, g10-stable-owner-union-payload-take, '
+                         'g4b-y6-option-match-take-drop-read (verdicts unchanged; C9 matrix).')},
+            'diagnostic/defer-reset-primary-span': {
+                'refs': [], 'close': ['carried-BORROW-CLOSEOUT-002'],
+                'note': ('Implemented by BORROW-CLOSEOUT-002 C9 (merge of 8e12c54bb): a scope end that runs a defer is a '
+                         'source point at that defer (MirLowering deferOrigins); ExplainBorrowGoldenTests defer.json/.txt '
+                         're-captured by C9 for this row only.')},
+            'diagnostic/thread-scope-spawn-loan-origin-unnamed': {
+                'refs': [], 'close': ['carried-BORROW-CLOSEOUT-002'],
+                'note': ('Implemented by BORROW-CLOSEOUT-002 C9 (merge of 8e12c54bb): the reservation names the start '
+                         'call (MirSourceDiagnostics.conflictDiagnosticsWith), pinned by ThreadScope(Capture)NativeTests, '
+                         'ThreadBoundaryTests and WitnessDiagnosticTests.')},
+            'diagnostic/bp-r255-replace-span-payload-escape-wording': {
+                'refs': [], 'close': ['carried-BORROW-CLOSEOUT-002'],
+                'note': ('Implemented by BORROW-CLOSEOUT-002 C9 (merge of 8e12c54bb): a loan left on a non-parameter '
+                         'view is BorrowEscapeDestination.ReturnFromUntracedView with its own text, pinned by '
+                         'CorpusDiagnosticTextTests.')},
+            'diagnostic/sf-default-body-application-unlocated': {
+                'refs': [], 'close': ['carried-BORROW-CLOSEOUT-002'],
+                'note': ('Implemented by BORROW-CLOSEOUT-002 C9 (merge of 8e12c54bb): BorrowDiagnostics.invokingSite '
+                         'locates a source-free default body application at the consumer call, pinned by '
+                         'CapsuleDispatchTests "a source-free default body application that breaks its stated relation '
+                         'is located at the consumer call".')},
+            'diagnostic/d3-6-prj032-attribution-shape-2': {
+                'refs': [], 'close': ['carried-BORROW-CLOSEOUT-002'],
+                'note': ('Implemented by BORROW-CLOSEOUT-002 C9 (merge of 8e12c54bb): an ungranted package keeps a '
+                         'genuine binding error beside the grant command (CompilationDriver.bound counterfactual rebind), '
+                         'pinned by CompilerCliTests; attributed pin move: "trusted declarations require authority while '
+                         'builtin protocol spellings do not" is PRJ032 + SEM230.')},
+            'diagnostic/bp-r211-retention-token-and-call-unnamed': {
+                'refs': [], 'close': [], 'carried': True,
+                'note': ('BORROW-CLOSEOUT-002 C9 (merge of 8e12c54bb): carried NEW; the scratch loan reaches the return '
+                         'through the derived-write join (BorrowRecovery.recoverDerivedWrites), so naming the token and '
+                         'call needs that join to keep its origin (C9 matrix).')},
+            'diagnostic/io-1-inline-call-origins': {
+                'refs': [], 'close': [], 'carried': True,
+                'note': ('BORROW-CLOSEOUT-002 C9 (merge of 8e12c54bb): design designs/c9-io1-operand-origins.md (GO, '
+                         'CO-R82); implementation follows as later C9 commits (CO-R97).')},
+            'residual/explain-e13-pricing': {
+                'refs': [], 'close': [], 'carried': True,
+                'note': ('BORROW-CLOSEOUT-002 C9 (merge of 8e12c54bb): the pricing command members/c9-e13.ps1 is '
+                         'committed with an indicative pass; the quiet gate run is CO-INT\'s, once, at code freeze '
+                         '(CO-R61).')}}},
     # The observations the pin-only stale predicate of 8c73d9d08 moved to history wrongly (base: its parent).
     'restore-observations': {'restore': '395fa68b9'},
     'c11-hir023': {

@@ -1145,7 +1145,7 @@
     },
     {
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
-      "sha256": "368eb75adaf65a0c93a834a2de5dfc93ece807d90342ede5df1d534c5768027c"
+      "sha256": "47d9234b1632593a2a0a80207f41bd66211db8f01f5acc29c57bd04e8a28e733"
     },
     {
       "path": "tests/Buk.Tests/DenseParityTests.fs",
@@ -7397,8 +7397,8 @@
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
       "method": "Buk.Tests.BorrowRelationTests.C04 raw duplicate loan with access is DuplicateLoan and never throws",
       "variant": "reservation=False/access=Read",
-      "inputSha256": "368eb75adaf65a0c93a834a2de5dfc93ece807d90342ede5df1d534c5768027c",
-      "sourceSha256": "368eb75adaf65a0c93a834a2de5dfc93ece807d90342ede5df1d534c5768027c",
+      "inputSha256": "47d9234b1632593a2a0a80207f41bd66211db8f01f5acc29c57bd04e8a28e733",
+      "sourceSha256": "47d9234b1632593a2a0a80207f41bd66211db8f01f5acc29c57bd04e8a28e733",
       "header": {
         "method": "Buk.Tests.BorrowRelationTests.C04 raw duplicate loan with access is DuplicateLoan and never throws",
         "variant": "reservation=False/access=Read",
@@ -7412,8 +7412,8 @@
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
       "method": "Buk.Tests.BorrowRelationTests.C04 raw duplicate loan with access is DuplicateLoan and never throws",
       "variant": "reservation=True/access=Read",
-      "inputSha256": "368eb75adaf65a0c93a834a2de5dfc93ece807d90342ede5df1d534c5768027c",
-      "sourceSha256": "368eb75adaf65a0c93a834a2de5dfc93ece807d90342ede5df1d534c5768027c",
+      "inputSha256": "47d9234b1632593a2a0a80207f41bd66211db8f01f5acc29c57bd04e8a28e733",
+      "sourceSha256": "47d9234b1632593a2a0a80207f41bd66211db8f01f5acc29c57bd04e8a28e733",
       "header": {
         "method": "Buk.Tests.BorrowRelationTests.C04 raw duplicate loan with access is DuplicateLoan and never throws",
         "variant": "reservation=True/access=Read",
@@ -7427,8 +7427,8 @@
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
       "method": "Buk.Tests.BorrowRelationTests.C04 raw duplicate loan with access is DuplicateLoan and never throws",
       "variant": "reservation=False/access=empty",
-      "inputSha256": "368eb75adaf65a0c93a834a2de5dfc93ece807d90342ede5df1d534c5768027c",
-      "sourceSha256": "368eb75adaf65a0c93a834a2de5dfc93ece807d90342ede5df1d534c5768027c",
+      "inputSha256": "47d9234b1632593a2a0a80207f41bd66211db8f01f5acc29c57bd04e8a28e733",
+      "sourceSha256": "47d9234b1632593a2a0a80207f41bd66211db8f01f5acc29c57bd04e8a28e733",
       "header": {
         "method": "Buk.Tests.BorrowRelationTests.C04 raw duplicate loan with access is DuplicateLoan and never throws",
         "variant": "reservation=False/access=empty",
@@ -7442,8 +7442,8 @@
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
       "method": "Buk.Tests.BorrowRelationTests.C05 raw dead alias authorizes no write through",
       "variant": "killAtWrite=False",
-      "inputSha256": "368eb75adaf65a0c93a834a2de5dfc93ece807d90342ede5df1d534c5768027c",
-      "sourceSha256": "368eb75adaf65a0c93a834a2de5dfc93ece807d90342ede5df1d534c5768027c",
+      "inputSha256": "47d9234b1632593a2a0a80207f41bd66211db8f01f5acc29c57bd04e8a28e733",
+      "sourceSha256": "47d9234b1632593a2a0a80207f41bd66211db8f01f5acc29c57bd04e8a28e733",
       "header": {
         "method": "Buk.Tests.BorrowRelationTests.C05 raw dead alias authorizes no write through",
         "variant": "killAtWrite=False",
@@ -7457,8 +7457,8 @@
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
       "method": "Buk.Tests.BorrowRelationTests.C05 raw dead alias authorizes no write through",
       "variant": "killAtWrite=True",
-      "inputSha256": "368eb75adaf65a0c93a834a2de5dfc93ece807d90342ede5df1d534c5768027c",
-      "sourceSha256": "368eb75adaf65a0c93a834a2de5dfc93ece807d90342ede5df1d534c5768027c",
+      "inputSha256": "47d9234b1632593a2a0a80207f41bd66211db8f01f5acc29c57bd04e8a28e733",
+      "sourceSha256": "47d9234b1632593a2a0a80207f41bd66211db8f01f5acc29c57bd04e8a28e733",
       "header": {
         "method": "Buk.Tests.BorrowRelationTests.C05 raw dead alias authorizes no write through",
         "variant": "killAtWrite=True",
@@ -7472,8 +7472,8 @@
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
       "method": "Buk.Tests.BorrowRelationTests.C05 raw dead alias authorizes no write through",
       "variant": "killAtWrite=False/control=liveSelf",
-      "inputSha256": "368eb75adaf65a0c93a834a2de5dfc93ece807d90342ede5df1d534c5768027c",
-      "sourceSha256": "368eb75adaf65a0c93a834a2de5dfc93ece807d90342ede5df1d534c5768027c",
+      "inputSha256": "47d9234b1632593a2a0a80207f41bd66211db8f01f5acc29c57bd04e8a28e733",
+      "sourceSha256": "47d9234b1632593a2a0a80207f41bd66211db8f01f5acc29c57bd04e8a28e733",
       "header": {
         "method": "Buk.Tests.BorrowRelationTests.C05 raw dead alias authorizes no write through",
         "variant": "killAtWrite=False/control=liveSelf",
@@ -7487,8 +7487,8 @@
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
       "method": "Buk.Tests.BorrowRelationTests.C06 raw use before kill at one instruction differs from use after kill",
       "variant": "use=kill=write=p1",
-      "inputSha256": "368eb75adaf65a0c93a834a2de5dfc93ece807d90342ede5df1d534c5768027c",
-      "sourceSha256": "368eb75adaf65a0c93a834a2de5dfc93ece807d90342ede5df1d534c5768027c",
+      "inputSha256": "47d9234b1632593a2a0a80207f41bd66211db8f01f5acc29c57bd04e8a28e733",
+      "sourceSha256": "47d9234b1632593a2a0a80207f41bd66211db8f01f5acc29c57bd04e8a28e733",
       "header": {
         "method": "Buk.Tests.BorrowRelationTests.C06 raw use before kill at one instruction differs from use after kill",
         "variant": "use=kill=write=p1",
@@ -7502,8 +7502,8 @@
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
       "method": "Buk.Tests.BorrowRelationTests.C06 raw use before kill at one instruction differs from use after kill",
       "variant": "kill=p1/use=p2",
-      "inputSha256": "368eb75adaf65a0c93a834a2de5dfc93ece807d90342ede5df1d534c5768027c",
-      "sourceSha256": "368eb75adaf65a0c93a834a2de5dfc93ece807d90342ede5df1d534c5768027c",
+      "inputSha256": "47d9234b1632593a2a0a80207f41bd66211db8f01f5acc29c57bd04e8a28e733",
+      "sourceSha256": "47d9234b1632593a2a0a80207f41bd66211db8f01f5acc29c57bd04e8a28e733",
       "header": {
         "method": "Buk.Tests.BorrowRelationTests.C06 raw use before kill at one instruction differs from use after kill",
         "variant": "kill=p1/use=p2",
@@ -7517,8 +7517,8 @@
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
       "method": "Buk.Tests.BorrowRelationTests.C07 raw reservation own use before activation differs from use at kill",
       "variant": "reserved/use=p0/activate=p1",
-      "inputSha256": "368eb75adaf65a0c93a834a2de5dfc93ece807d90342ede5df1d534c5768027c",
-      "sourceSha256": "368eb75adaf65a0c93a834a2de5dfc93ece807d90342ede5df1d534c5768027c",
+      "inputSha256": "47d9234b1632593a2a0a80207f41bd66211db8f01f5acc29c57bd04e8a28e733",
+      "sourceSha256": "47d9234b1632593a2a0a80207f41bd66211db8f01f5acc29c57bd04e8a28e733",
       "header": {
         "method": "Buk.Tests.BorrowRelationTests.C07 raw reservation own use before activation differs from use at kill",
         "variant": "reserved/use=p0/activate=p1",
@@ -7532,8 +7532,8 @@
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
       "method": "Buk.Tests.BorrowRelationTests.C07 raw reservation own use before activation differs from use at kill",
       "variant": "activate=kill=use=p1",
-      "inputSha256": "368eb75adaf65a0c93a834a2de5dfc93ece807d90342ede5df1d534c5768027c",
-      "sourceSha256": "368eb75adaf65a0c93a834a2de5dfc93ece807d90342ede5df1d534c5768027c",
+      "inputSha256": "47d9234b1632593a2a0a80207f41bd66211db8f01f5acc29c57bd04e8a28e733",
+      "sourceSha256": "47d9234b1632593a2a0a80207f41bd66211db8f01f5acc29c57bd04e8a28e733",
       "header": {
         "method": "Buk.Tests.BorrowRelationTests.C07 raw reservation own use before activation differs from use at kill",
         "variant": "activate=kill=use=p1",
@@ -7547,8 +7547,8 @@
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
       "method": "Buk.Tests.BorrowRelationTests.C09 raw maximal point loan product pins work and shape without a time gate",
       "variant": "P=32768/L=64",
-      "inputSha256": "368eb75adaf65a0c93a834a2de5dfc93ece807d90342ede5df1d534c5768027c",
-      "sourceSha256": "368eb75adaf65a0c93a834a2de5dfc93ece807d90342ede5df1d534c5768027c",
+      "inputSha256": "47d9234b1632593a2a0a80207f41bd66211db8f01f5acc29c57bd04e8a28e733",
+      "sourceSha256": "47d9234b1632593a2a0a80207f41bd66211db8f01f5acc29c57bd04e8a28e733",
       "header": {
         "method": "Buk.Tests.BorrowRelationTests.C09 raw maximal point loan product pins work and shape without a time gate",
         "variant": "P=32768/L=64",
@@ -7562,8 +7562,8 @@
       "path": "tests/Buk.Tests/BorrowRelationTests.fs",
       "method": "Buk.Tests.BorrowRelationTests.C09 raw maximal point loan product pins work and shape without a time gate",
       "variant": "P=32768/L=65",
-      "inputSha256": "368eb75adaf65a0c93a834a2de5dfc93ece807d90342ede5df1d534c5768027c",
-      "sourceSha256": "368eb75adaf65a0c93a834a2de5dfc93ece807d90342ede5df1d534c5768027c",
+      "inputSha256": "47d9234b1632593a2a0a80207f41bd66211db8f01f5acc29c57bd04e8a28e733",
+      "sourceSha256": "47d9234b1632593a2a0a80207f41bd66211db8f01f5acc29c57bd04e8a28e733",
       "header": {
         "method": "Buk.Tests.BorrowRelationTests.C09 raw maximal point loan product pins work and shape without a time gate",
         "variant": "P=32768/L=65",
@@ -19721,8 +19721,8 @@
       "kind": "file",
       "path": "tests/corpus/fail/memory-safety/g4b-y6-option-match-take-drop-read.buk",
       "variant": "retained",
-      "inputSha256": "869b68fbebbea6f9b4c3476b21ef1f7a14d0cd4e91b11486258f3d9232d9248a",
-      "sourceSha256": "98ca7bc6acadcb9b52bb1a95decab5c1c7f8fa3e27367bb86d4aa0349a8cc6a2",
+      "inputSha256": "7b02ca53bdc89b2343341133427d60f27fd32c525dc8f7667e47ed12704764fd",
+      "sourceSha256": "092c554e184cf6b272ee33530c13d186464e35e72bb0228a12a089fb99951d72",
       "header": {
         "stage": null,
         "deps": [
@@ -35229,8 +35229,8 @@
       "kind": "test-method",
       "path": "tests/Buk.Tests/ThreadScopeNativeTests.fs",
       "variant": "Thread Scope accepts SplitAtMut siblings (pinned=True,conflict=parent-write,block=True)",
-      "inputSha256": "8837fa28eb5fb6d8eb13cbdd815af4869a582e3cd36d23f773b6e517eda8518e",
-      "sourceSha256": "8837fa28eb5fb6d8eb13cbdd815af4869a582e3cd36d23f773b6e517eda8518e",
+      "inputSha256": "ca49398e0d64f756292f4edfcd5297eaef1db52a856aa78626d1ba7640bda797",
+      "sourceSha256": "ca49398e0d64f756292f4edfcd5297eaef1db52a856aa78626d1ba7640bda797",
       "header": null,
       "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~ThreadScope&FullyQualifiedName~SplitAtMut siblings\"",
       "route": "native",
@@ -35241,8 +35241,8 @@
       "kind": "test-method",
       "path": "tests/Buk.Tests/ThreadScopeNativeTests.fs",
       "variant": "Thread Scope accepts SplitAtMut siblings (pinned=True,conflict=same-half,block=True)",
-      "inputSha256": "8837fa28eb5fb6d8eb13cbdd815af4869a582e3cd36d23f773b6e517eda8518e",
-      "sourceSha256": "8837fa28eb5fb6d8eb13cbdd815af4869a582e3cd36d23f773b6e517eda8518e",
+      "inputSha256": "ca49398e0d64f756292f4edfcd5297eaef1db52a856aa78626d1ba7640bda797",
+      "sourceSha256": "ca49398e0d64f756292f4edfcd5297eaef1db52a856aa78626d1ba7640bda797",
       "header": null,
       "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~ThreadScope&FullyQualifiedName~SplitAtMut siblings\"",
       "route": "native",
@@ -46784,6 +46784,228 @@
       "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~gates-template-fixed-array-t-retention-s7-valid\"",
       "route": "source",
       "execution": null
+    },
+    {
+      "id": "tests/borrow-matrix/diagnostics/take-then-look-current.buk",
+      "kind": "file",
+      "path": "tests/borrow-matrix/diagnostics/take-then-look-current.buk",
+      "variant": "retained",
+      "inputSha256": "9d75fbc3750a442f0ff9a8dc4cd5335d594bdf544cf90c0ae15cbafbebe26edc",
+      "sourceSha256": "0bf171e61dde825787acda5861b49ea6f7c39330e8d15b2b446e60f472d4c916",
+      "header": {
+        "stage": null,
+        "deps": [],
+        "verdict": {
+          "kind": "verdict",
+          "reject": [
+            "SEM125"
+          ],
+          "accept": null,
+          "reason": null
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path tests/borrow-matrix/diagnostics/take-then-look-current.buk -Output .buk/census/replay",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-joins/callable-owned-for-borrowing-reading.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-joins/callable-owned-for-borrowing-reading.buk",
+      "variant": "retained",
+      "inputSha256": "9e01c9346d21ca5d5f793612cb659d92d9630274deca026d56d458fea0ab755a",
+      "sourceSha256": "5825020dfc9e36ea0bdbda901d0577778c04576e6d3b589c4b9ffb441986e79d",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Memory"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~callable-owned-for-borrowing-reading\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/diagnostics/dq14-look-then-take.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/diagnostics/dq14-look-then-take.buk",
+      "variant": "retained",
+      "inputSha256": "2e42ecef331042c23d851ccff01b26973e9298b7441021e001dab5562bd55acc",
+      "sourceSha256": "2d182e10b2fb681eabfd216300d16973b94e0bcf875bc7ec14bdcc1e895ef276",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~dq14-look-then-take\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/diagnostics/dq14-take-then-look.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/diagnostics/dq14-take-then-look.buk",
+      "variant": "retained",
+      "inputSha256": "457b5f0fe732e5d6cd46e83179b65c91eb4b03e0a50947946886fa98811227d4",
+      "sourceSha256": "eeffaafcb636ea34ef5fff813c20b7a034cb4de203817647779d21fa876568c5",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~dq14-take-then-look\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/diagnostics/dq14-take-then-take.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/diagnostics/dq14-take-then-take.buk",
+      "variant": "retained",
+      "inputSha256": "b16e2d37b3bc623b06f33efb0e22d8f8d021b9f4ee6dc701e9da79702b3252c8",
+      "sourceSha256": "7b34c90d9bf0e4bed669704b6d73e3a5ace9705253b568479468768690e0c362",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~dq14-take-then-take\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/diagnostics/dq14-take-then-use-after-call.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/diagnostics/dq14-take-then-use-after-call.buk",
+      "variant": "retained",
+      "inputSha256": "3a6d515a90f12de0d6ddb64b63ccb9f553b28d0bd4c235a6941457be53c22b2e",
+      "sourceSha256": "5b6c9355d553d3f491436090089d3988bdd49e97ee7533e269aea21292a29dd6",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~dq14-take-then-use-after-call\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/diagnostics/j1-stated-exclusive-pair-conflict.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/diagnostics/j1-stated-exclusive-pair-conflict.buk",
+      "variant": "retained",
+      "inputSha256": "811167f5eb487eaec419b33afaf31c4147b8885754a4550add41205186e35722",
+      "sourceSha256": "50fb38e963faee26ec10b7d71315382b3046cb5c7fbb5fd5c260be0a829875d7",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~j1-stated-exclusive-pair-conflict\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/diagnostics/j6-internal-producer-named.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/diagnostics/j6-internal-producer-named.buk",
+      "variant": "retained",
+      "inputSha256": "8ade627e7341ec4af1777c9d10121d08965098e51c6b9b18eb1068005db1e9fe",
+      "sourceSha256": "19e508cc397d25af7a32e6bdf00bf1255ccecbb4a32fbf23f781291f5851d1f0",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~j6-internal-producer-named\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/memory-safety/g4b2b3-fail-change-param-aggregate.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/memory-safety/g4b2b3-fail-change-param-aggregate.buk",
+      "variant": "retained",
+      "inputSha256": "ccde7e318729b7cfffa0d3ecae34b5bd5b7d932942186f5e3320367b21675e1c",
+      "sourceSha256": "f421c4a2aaa1f70a60b49de345933d48b54006ecb2fb0b30310cc859222f7cea",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~g4b2b3-fail-change-param-aggregate\"",
+      "route": "source",
+      "execution": null
     }
   ],
   "rows": [
@@ -49876,7 +50098,13 @@
       },
       "censusKind": "diagnostic-stage",
       "rowKind": "historical-candidate",
-      "caseRefs": [],
+      "caseRefs": [
+        "tests/corpus/fail/diagnostics/dq14-take-then-look.buk",
+        "tests/corpus/fail/diagnostics/dq14-take-then-take.buk",
+        "tests/corpus/fail/diagnostics/dq14-look-then-take.buk",
+        "tests/corpus/fail/diagnostics/dq14-take-then-use-after-call.buk",
+        "tests/borrow-matrix/diagnostics/take-then-look-current.buk"
+      ],
       "historicalPins": [],
       "contractArgument": null,
       "unsafeTwinRefs": [],
@@ -49884,13 +50112,13 @@
       "owner": "BORROW-CLOSEOUT-002 C9 (BORROW-DIAG-REPORT-SPANS-001)",
       "mechanism": {
         "verdict": "NEW",
-        "reason": "DQ-14: SEM117 versus SEM125 for one aliasing shape (the code chosen depends on the stage that finds it). Diagnostic quality only (the verdict is right); carried under BP-R221. Carried to BORROW-CLOSEOUT-002 C9 (BORROW-DIAG-REPORT-SPANS-001) (owner instruction BP-R242). Record: roadmap/assessments/borrow-final-integration-001/integration-record.md. Earlier reason: Historical provenance is not a newly diagnosed case; re-derive applicable contract and owner before census adjudication.",
+        "reason": "DQ-14: SEM117 versus SEM125 for one aliasing shape (the code chosen depends on the stage that finds it). Diagnostic quality only (the verdict is right); carried under BP-R221. Carried to BORROW-CLOSEOUT-002 C9 (BORROW-DIAG-REPORT-SPANS-001) (owner instruction BP-R242). Record: roadmap/assessments/borrow-final-integration-001/integration-record.md. Earlier reason: Historical provenance is not a newly diagnosed case; re-derive applicable contract and owner before census adjudication. Implemented by BORROW-CLOSEOUT-002 C9 (merge of 8e12c54bb, decision CLOSEOUT-C9-ARGRETIRE1, the one allowed code move): a binding taken by an earlier argument of the same call is SEM125 (the call's conflicting authority, related span at the taking argument) in every argument order; a use after the call stays SEM117 (BodyState.retiredUse). Attributed same-call moves SEM117 -> SEM125: corpus fail/borrow-diagnostics/take-then-look-current, fail/borrow-diagnostics/rr30b-current-control, fail/borrow-fix-g6c/match-binding-taken-again; matrix diagnostics/take-then-look-current, diagnostics/rr30b-current-control, g6c/match-binding-taken-again (verdicts unchanged; C9 matrix DQ-14).",
         "trigger": "BORROW-FINAL-INTEGRATION-001 final-review surface 3 F6 (BP-R221, BP-R242)",
         "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "carried-BORROW-CLOSEOUT-002"
+        "integration-executed-observation"
       ],
       "observations": [],
       "shrinkage": null,
@@ -62987,13 +63215,13 @@
       "owner": "BORROW-BASELINE-001 T1.1 / INT historical reconciliation",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "Executed on the final integration tree a7763b7dc4d8acfb6ae102af1319f46a0ca2617a (commit 9d4f8c57fd0f7235328b55afe42f81fe37bc3426): er02 runs 42 (no storage_leaked). Executed: er02-box2-leak.buk accepted, oracle-build exit 42, native ran:42. Evidence: roadmap/assessments/borrow-closeout-001/evidence/cases.json (oracle-build snapshot, shadow-assert, + native runs).",
+        "reason": "Executed on the final integration tree a7763b7dc4d8acfb6ae102af1319f46a0ca2617a (commit 9d4f8c57fd0f7235328b55afe42f81fe37bc3426): er02 runs 42 (no storage_leaked). Executed: er02-box2-leak.buk accepted, oracle-build exit 42, native ran:42. Evidence: roadmap/assessments/borrow-closeout-001/evidence/cases.json (oracle-build snapshot, shadow-assert, + native runs). CO-R20(c) witness record (CO-R79): every valid reference runs 42 natively and in oracle builds on the integrated tree (head-f9139ea74); discriminating witnesses: er02-box2-leak.buk (exit 103 at 0928f2f76^). Evidence: roadmap/assessments/borrow-closeout-002/gates/evidence/wc-witnesses.jsonl, wc-witnesses-head.jsonl.",
         "trigger": "BORROW-CLOSEOUT-001 CENSUS-TRIAGE",
         "stdImpact": "not yet adjudicated"
       },
       "status": "open",
       "openGaps": [
-        "retriage-6b12fb819-executed-not-judged-fixed"
+        "integration-executed-observation"
       ],
       "observations": [
         {
@@ -64140,13 +64368,13 @@
       "owner": "BORROW-BASELINE-001 T1.1 / INT historical reconciliation",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "Executed on the final integration tree a7763b7dc4d8acfb6ae102af1319f46a0ca2617a (commit 9d4f8c57fd0f7235328b55afe42f81fe37bc3426): fx08 runs 42 (the field move is a move, no double reclaim). Executed: fx08-field-into-aggregate-literal.buk accepted, oracle-build exit 42, native ran:42; fx08-field-into-aggregate-literal-valid.buk accepted, oracle-build exit 42, native ran:42; fx08-field-into-aggregate-literal-valid.buk accepted, oracle-build exit 42, native ran:42. Evidence: roadmap/assessments/borrow-closeout-001/evidence/cases.json (oracle-build snapshot, shadow-assert, + native runs).",
+        "reason": "Executed on the final integration tree a7763b7dc4d8acfb6ae102af1319f46a0ca2617a (commit 9d4f8c57fd0f7235328b55afe42f81fe37bc3426): fx08 runs 42 (the field move is a move, no double reclaim). Executed: fx08-field-into-aggregate-literal.buk accepted, oracle-build exit 42, native ran:42; fx08-field-into-aggregate-literal-valid.buk accepted, oracle-build exit 42, native ran:42; fx08-field-into-aggregate-literal-valid.buk accepted, oracle-build exit 42, native ran:42. Evidence: roadmap/assessments/borrow-closeout-001/evidence/cases.json (oracle-build snapshot, shadow-assert, + native runs). CO-R20(c) witness record (CO-R79): every valid reference runs 42 natively and in oracle builds on the integrated tree (head-f9139ea74); discriminating witnesses: fx08-field-into-aggregate-literal.buk (exit 103 at 2c62dbd86^); controls: fx08-field-into-aggregate-literal-valid.buk (42 at 2c62dbd86^: control). Evidence: roadmap/assessments/borrow-closeout-002/gates/evidence/wc-witnesses.jsonl, wc-witnesses-head.jsonl.",
         "trigger": "BORROW-CLOSEOUT-001 CENSUS-TRIAGE",
         "stdImpact": "not yet adjudicated"
       },
       "status": "open",
       "openGaps": [
-        "retriage-6b12fb819-executed-not-judged-fixed"
+        "integration-executed-observation"
       ],
       "observations": [
         {
@@ -65403,28 +65631,6 @@
         {
           "phase": "post-performance",
           "anchorId": "final-int-retriage-6b12fb819",
-          "caseId": "tests/corpus/fail/memory-safety/g4b-y6-option-match-take-drop-read.buk",
-          "inputSha256": "2098b12fe53b7dd98b99d7117b738ca5286a568b00b759190a1b0890c07ce177",
-          "sourceCommit": "6b12fb819c185fe9ca746ab513437940123488a2",
-          "tree": "1211bc9d180cf190bb7fb99ca62ceba44fa1b1c5",
-          "compilerSha256": "330658b28a06ce151f3da2a532d60b70697eb2f3ddb05ff8429c53093363c17c",
-          "assemblySha256": "9a9803e8dc8a1099546b7e5bfe53df04cbd9fa969300002eefed590b9dcfec2a",
-          "driverSha256": "985241acee9834bb02714d41166368a6157310af1ac6bb8f95b5aa83d47eff98",
-          "verificationPolicy": "shadow-assert",
-          "route": "source",
-          "command": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path <every non-test-method census case path> -Output .buk/retriage/snap (BUK_VERIFY=shadow-assert, BUK_RUNTIME_ORACLE=poison-quarantine-v1)",
-          "outcome": "rejected",
-          "diagnosticIds": [
-            "SEM202"
-          ],
-          "stage": null,
-          "exitCode": null,
-          "evidencePath": "roadmap/assessments/borrow-final-integration-001/evidence/retriage-6b12fb819/snapshot.json",
-          "classificationArgument": "judged ok against the case header (corpus:fail)"
-        },
-        {
-          "phase": "post-performance",
-          "anchorId": "final-int-retriage-6b12fb819",
           "caseId": "tests/corpus/fail/memory-safety/g4b-y8-option-overwrite-read.buk",
           "inputSha256": "52b85712d6161755e353d3c639ad863619d21b4d271ed61fa0d8944ddfd680b7",
           "sourceCommit": "6b12fb819c185fe9ca746ab513437940123488a2",
@@ -65485,7 +65691,30 @@
         "reason": "Historical category supplies a census candidate, not a current diagnosis. No source row leaves the candidate accounting before a current evidence-backed disposition.",
         "reviewEvidence": null
       },
-      "historicalObservations": []
+      "historicalObservations": [
+        {
+          "phase": "post-performance",
+          "anchorId": "final-int-retriage-6b12fb819",
+          "caseId": "tests/corpus/fail/memory-safety/g4b-y6-option-match-take-drop-read.buk",
+          "inputSha256": "2098b12fe53b7dd98b99d7117b738ca5286a568b00b759190a1b0890c07ce177",
+          "sourceCommit": "6b12fb819c185fe9ca746ab513437940123488a2",
+          "tree": "1211bc9d180cf190bb7fb99ca62ceba44fa1b1c5",
+          "compilerSha256": "330658b28a06ce151f3da2a532d60b70697eb2f3ddb05ff8429c53093363c17c",
+          "assemblySha256": "9a9803e8dc8a1099546b7e5bfe53df04cbd9fa969300002eefed590b9dcfec2a",
+          "driverSha256": "985241acee9834bb02714d41166368a6157310af1ac6bb8f95b5aa83d47eff98",
+          "verificationPolicy": "shadow-assert",
+          "route": "source",
+          "command": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path <every non-test-method census case path> -Output .buk/retriage/snap (BUK_VERIFY=shadow-assert, BUK_RUNTIME_ORACLE=poison-quarantine-v1)",
+          "outcome": "rejected",
+          "diagnosticIds": [
+            "SEM202"
+          ],
+          "stage": null,
+          "exitCode": null,
+          "evidencePath": "roadmap/assessments/borrow-final-integration-001/evidence/retriage-6b12fb819/snapshot.json",
+          "classificationArgument": "judged ok against the case header (corpus:fail)"
+        }
+      ]
     },
     {
       "id": "backlog/WC-14",
@@ -65991,13 +66220,13 @@
       "owner": "BORROW-BASELINE-001 T1.1 / INT historical reconciliation",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "Executed on the final integration tree a7763b7dc4d8acfb6ae102af1319f46a0ca2617a (commit 9d4f8c57fd0f7235328b55afe42f81fe37bc3426): Two structured-child handles run 42. Executed: structured-child-one-handle.buk accepted, oracle-build exit 42, native ran:42; structured-child-two-handles-change-disjoint.buk accepted, oracle-build exit 42, native ran:42; structured-child-two-handles-look.buk accepted, oracle-build exit 42, native ran:42; wc17-one-handle.buk accepted, oracle-build exit 42, native ran:42; wc17-two-handles-change-disjoint.buk accepted, oracle-build exit 42, native ran:42; wc17-two-handles-look.buk accepted, oracle-build exit 42, native ran:42. Evidence: roadmap/assessments/borrow-closeout-001/evidence/cases.json (oracle-build snapshot, shadow-assert, + native runs).",
+        "reason": "Executed on the final integration tree a7763b7dc4d8acfb6ae102af1319f46a0ca2617a (commit 9d4f8c57fd0f7235328b55afe42f81fe37bc3426): Two structured-child handles run 42. Executed: structured-child-one-handle.buk accepted, oracle-build exit 42, native ran:42; structured-child-two-handles-change-disjoint.buk accepted, oracle-build exit 42, native ran:42; structured-child-two-handles-look.buk accepted, oracle-build exit 42, native ran:42; wc17-one-handle.buk accepted, oracle-build exit 42, native ran:42; wc17-two-handles-change-disjoint.buk accepted, oracle-build exit 42, native ran:42; wc17-two-handles-look.buk accepted, oracle-build exit 42, native ran:42. Evidence: roadmap/assessments/borrow-closeout-001/evidence/cases.json (oracle-build snapshot, shadow-assert, + native runs). CO-R20(c) witness record (CO-R79): every valid reference runs 42 natively and in oracle builds on the integrated tree (head-f9139ea74); discriminating witnesses: structured-child-two-handles-change-disjoint.buk (exit 0xc0000005 at b586f6397^); structured-child-two-handles-look.buk (exit 0xc0000374 at b586f6397^); controls: structured-child-one-handle.buk (42 at b586f6397^: control). Evidence: roadmap/assessments/borrow-closeout-002/gates/evidence/wc-witnesses.jsonl, wc-witnesses-head.jsonl.",
         "trigger": "BORROW-CLOSEOUT-001 CENSUS-TRIAGE",
         "stdImpact": "not yet adjudicated"
       },
       "status": "open",
       "openGaps": [
-        "retriage-6b12fb819-executed-not-judged-fixed"
+        "integration-executed-observation"
       ],
       "observations": [
         {
@@ -66109,13 +66338,13 @@
       "owner": "BORROW-BASELINE-001 T1.1 / INT historical reconciliation",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "Executed on the final integration tree a7763b7dc4d8acfb6ae102af1319f46a0ca2617a (commit 9d4f8c57fd0f7235328b55afe42f81fe37bc3426): The generic consume and use-list cases run 42. Executed: generic-consume-outcome.buk accepted, oracle-build exit 42, native ran:42; generic-use-list-exit-paths.buk accepted, oracle-build exit 42, native ran:42; generic-use-list-fail-exit.buk accepted, oracle-build exit 42, native ran:42; wc18-generic-use-list-materialized-only.buk accepted, oracle-build exit 42, native ran:42; g3b1-g1c-mir046-add-of-call-taking-fallible-result.buk accepted, oracle-build exit 42, native ran:42; mir046-add-of-call-taking-fallible-result.buk accepted, oracle-build exit 42, native ran:42; wc18-generic-consume-empty-body.buk accepted, oracle-build exit 42, native ran:42; wc18-generic-consume.buk accepted, oracle-build exit 42, native ran:42; .... Evidence: roadmap/assessments/borrow-closeout-001/evidence/cases.json (oracle-build snapshot, shadow-assert, + native runs).",
+        "reason": "Executed on the final integration tree a7763b7dc4d8acfb6ae102af1319f46a0ca2617a (commit 9d4f8c57fd0f7235328b55afe42f81fe37bc3426): The generic consume and use-list cases run 42. Executed: generic-consume-outcome.buk accepted, oracle-build exit 42, native ran:42; generic-use-list-exit-paths.buk accepted, oracle-build exit 42, native ran:42; generic-use-list-fail-exit.buk accepted, oracle-build exit 42, native ran:42; wc18-generic-use-list-materialized-only.buk accepted, oracle-build exit 42, native ran:42; g3b1-g1c-mir046-add-of-call-taking-fallible-result.buk accepted, oracle-build exit 42, native ran:42; mir046-add-of-call-taking-fallible-result.buk accepted, oracle-build exit 42, native ran:42; wc18-generic-consume-empty-body.buk accepted, oracle-build exit 42, native ran:42; wc18-generic-consume.buk accepted, oracle-build exit 42, native ran:42; .... Evidence: roadmap/assessments/borrow-closeout-001/evidence/cases.json (oracle-build snapshot, shadow-assert, + native runs). CO-R20(c) witness record (CO-R79): every valid reference runs 42 natively and in oracle builds on the integrated tree (head-f9139ea74); discriminating witnesses: generic-consume-outcome.buk (exit 103 at b586f6397^); generic-use-list-exit-paths.buk (exit 103 at b586f6397^); generic-use-list-fail-exit.buk (exit 103 at b586f6397^); wc18-generic-use-list-materialized-only.buk (ICE MIR057 at f2ea1b145^); g3b1-g1c-mir046-add-of-call-taking-fallible-result.buk (ICE MIR046 at 38582dcc6^). Evidence: roadmap/assessments/borrow-closeout-002/gates/evidence/wc-witnesses.jsonl, wc-witnesses-head.jsonl.",
         "trigger": "BORROW-CLOSEOUT-001 CENSUS-TRIAGE",
         "stdImpact": "not yet adjudicated"
       },
       "status": "open",
       "openGaps": [
-        "retriage-6b12fb819-executed-not-judged-fixed"
+        "integration-executed-observation"
       ],
       "observations": [
         {
@@ -106053,13 +106282,13 @@
       "owner": "BORROW-CLOSEOUT-002 C9 (BORROW-DIAG-REPORT-SPANS-001)",
       "mechanism": {
         "verdict": "NEW",
-        "reason": "Re-adjudicated (final-review surface 2 F6a): the source-free application of an imported default body reports SEM358 without the generic-function anchor and names \"a closure\"; WITNESS did not locate it before the landing. Diagnostic quality only (the verdict is right); carried under BP-R221. Carried to BORROW-CLOSEOUT-002 C9 (BORROW-DIAG-REPORT-SPANS-001) (owner instruction BP-R242). Record: roadmap/assessments/borrow-final-integration-001/integration-record.md. Earlier reason: The consumer application of an imported default body needs the generic-function anchor (\"this call or conformance instantiates the generic body\") and the default body name; the verdict (SEM358) is right in both library modes (matrix total-verify/tv4-sf-default-stated-violated).",
+        "reason": "Re-adjudicated (final-review surface 2 F6a): the source-free application of an imported default body reports SEM358 without the generic-function anchor and names \"a closure\"; WITNESS did not locate it before the landing. Diagnostic quality only (the verdict is right); carried under BP-R221. Carried to BORROW-CLOSEOUT-002 C9 (BORROW-DIAG-REPORT-SPANS-001) (owner instruction BP-R242). Record: roadmap/assessments/borrow-final-integration-001/integration-record.md. Earlier reason: The consumer application of an imported default body needs the generic-function anchor (\"this call or conformance instantiates the generic body\") and the default body name; the verdict (SEM358) is right in both library modes (matrix total-verify/tv4-sf-default-stated-violated). Implemented by BORROW-CLOSEOUT-002 C9 (merge of 8e12c54bb): BorrowDiagnostics.invokingSite locates a source-free default body application at the consumer call, pinned by CapsuleDispatchTests \"a source-free default body application that breaks its stated relation is located at the consumer call\".",
         "trigger": "BORROW-FINAL-INTEGRATION-001 final-review surface 3 F6 (BP-R221, BP-R242)",
         "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "carried-BORROW-CLOSEOUT-002"
+        "integration-executed-observation"
       ],
       "observations": [],
       "shrinkage": null,
@@ -111878,18 +112107,20 @@
       },
       "censusKind": "diagnostic-stage",
       "rowKind": "production",
-      "caseRefs": [],
+      "caseRefs": [
+        "tests/corpus/fail/memory-safety/g4b2b3-fail-change-param-aggregate.buk"
+      ],
       "partition": "residual",
       "owner": "BORROW-CLOSEOUT-002 C9 (BORROW-DIAG-REPORT-SPANS-001)",
       "mechanism": {
         "verdict": "NEW",
-        "reason": "Re-described (final-review surface 2 F6e): the SEM202 is located at the `F(change h) catch` expression, not at the conflicting call `W(e.Span)` on that line; the corpus mirror pins the position. Diagnostic quality only (the verdict is right); carried under BP-R221. Carried to BORROW-CLOSEOUT-002 C9 (BORROW-DIAG-REPORT-SPANS-001) (owner instruction BP-R242). Record: roadmap/assessments/borrow-final-integration-001/integration-record.md. Earlier reason: The verdict is right (SEM202: the catch binding `e` holds the token the fail exit publishes, BP-R209/BP-R233) but the report is located at the whole Main declaration (13:1), not at `W(e.Span)`. Diagnostic quality only, carried under BP-R221 with follow-up BORROW-DIAG-REPORT-SPANS-001. Record: roadmap/assessments/borrow-final-integration-001/integration-record.md.",
+        "reason": "Re-described (final-review surface 2 F6e): the SEM202 is located at the `F(change h) catch` expression, not at the conflicting call `W(e.Span)` on that line; the corpus mirror pins the position. Diagnostic quality only (the verdict is right); carried under BP-R221. Carried to BORROW-CLOSEOUT-002 C9 (BORROW-DIAG-REPORT-SPANS-001) (owner instruction BP-R242). Record: roadmap/assessments/borrow-final-integration-001/integration-record.md. Earlier reason: The verdict is right (SEM202: the catch binding `e` holds the token the fail exit publishes, BP-R209/BP-R233) but the report is located at the whole Main declaration (13:1), not at `W(e.Span)`. Diagnostic quality only, carried under BP-R221 with follow-up BORROW-DIAG-REPORT-SPANS-001. Record: roadmap/assessments/borrow-final-integration-001/integration-record.md. Implemented by BORROW-CLOSEOUT-002 C9 (merge of 8e12c54bb): a non-block match arm value is its own source point (MirLowering); SEM202 moves to 14:122 (`W(e.Span)`). Attributed position moves of the same repair: shared-downgrade-match-binding-write, g10-stable-owner-union-payload-take, g4b-y6-option-match-take-drop-read (verdicts unchanged; C9 matrix).",
         "trigger": "BORROW-FINAL-INTEGRATION-001 final-review surface 3 F6 (BP-R221, BP-R242)",
         "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "carried-BORROW-CLOSEOUT-002"
+        "integration-executed-observation"
       ],
       "observations": [],
       "shrinkage": null,
@@ -111935,7 +112166,7 @@
       "owner": "BORROW-CLOSEOUT-002 C9",
       "mechanism": {
         "verdict": "NEW",
-        "reason": "EXPLAIN E13 (BP-R141): the timed like-route N>=5 window (fresh versus build-then-explain) needs the quiet gate protocol; its counters are done (E8: equal work, zero accepted recomputes). A measurement, carried. Carried to BORROW-CLOSEOUT-002 C9 (owner instruction BP-R242). Record: roadmap/assessments/borrow-final-integration-001/integration-record.md.",
+        "reason": "EXPLAIN E13 (BP-R141): the timed like-route N>=5 window (fresh versus build-then-explain) needs the quiet gate protocol; its counters are done (E8: equal work, zero accepted recomputes). A measurement, carried. Carried to BORROW-CLOSEOUT-002 C9 (owner instruction BP-R242). Record: roadmap/assessments/borrow-final-integration-001/integration-record.md. BORROW-CLOSEOUT-002 C9 (merge of 8e12c54bb): the pricing command members/c9-e13.ps1 is committed with an indicative pass; the quiet gate run is CO-INT's, once, at code freeze (CO-R61).",
         "trigger": "BORROW-FINAL-INTEGRATION-001 final-review surface 3 F6 (BP-R221, BP-R242)",
         "stdImpact": "none"
       },
@@ -112114,7 +112345,7 @@
       "owner": "BORROW-CLOSEOUT-002 C9 (BORROW-DIAG-REPORT-SPANS-001)",
       "mechanism": {
         "verdict": "NEW",
-        "reason": "BP-R211: since the derived-write join, the SEM351 report on scratch-claim-container-token-claim-call no longer names the write token and the Move call that carried the retention (BorrowDiagnosticTests pins the reduced report). Diagnostic quality only (the verdict is right); carried under BP-R221. Carried to BORROW-CLOSEOUT-002 C9 (BORROW-DIAG-REPORT-SPANS-001) (owner instruction BP-R242). Record: roadmap/assessments/borrow-final-integration-001/integration-record.md.",
+        "reason": "BP-R211: since the derived-write join, the SEM351 report on scratch-claim-container-token-claim-call no longer names the write token and the Move call that carried the retention (BorrowDiagnosticTests pins the reduced report). Diagnostic quality only (the verdict is right); carried under BP-R221. Carried to BORROW-CLOSEOUT-002 C9 (BORROW-DIAG-REPORT-SPANS-001) (owner instruction BP-R242). Record: roadmap/assessments/borrow-final-integration-001/integration-record.md. BORROW-CLOSEOUT-002 C9 (merge of 8e12c54bb): carried NEW; the scratch loan reaches the return through the derived-write join (BorrowRecovery.recoverDerivedWrites), so naming the token and call needs that join to keep its origin (C9 matrix).",
         "trigger": "BORROW-FINAL-INTEGRATION-001 final-review surface 3 F6 (BP-R221, BP-R242)",
         "stdImpact": "none"
       },
@@ -112165,13 +112396,13 @@
       "owner": "BORROW-CLOSEOUT-002 C9 (BORROW-DIAG-REPORT-SPANS-001)",
       "mechanism": {
         "verdict": "NEW",
-        "reason": "BP-R232: the located SEM351 at an unpreserved backing loan says the payload escapes into storage, a result or a failure, though nothing escapes (a11, fail/borrow-core/bp-r232-var-holder-box-get-is: `g` is an i32); the text must name the lost backing instead. Diagnostic quality only (the verdict is right); carried under BP-R221. Carried to BORROW-CLOSEOUT-002 C9 (BORROW-DIAG-REPORT-SPANS-001) (owner instruction BP-R242). Record: roadmap/assessments/borrow-final-integration-001/integration-record.md.",
+        "reason": "BP-R232: the located SEM351 at an unpreserved backing loan says the payload escapes into storage, a result or a failure, though nothing escapes (a11, fail/borrow-core/bp-r232-var-holder-box-get-is: `g` is an i32); the text must name the lost backing instead. Diagnostic quality only (the verdict is right); carried under BP-R221. Carried to BORROW-CLOSEOUT-002 C9 (BORROW-DIAG-REPORT-SPANS-001) (owner instruction BP-R242). Record: roadmap/assessments/borrow-final-integration-001/integration-record.md. Implemented by BORROW-CLOSEOUT-002 C9 (merge of 8e12c54bb): SEM351 names the lost backing (BorrowEscapeDestination.BackingNotKept), pinned by BorrowDiagnosticTests \"a reborrow that loses its backing names the backing, not an escape\".",
         "trigger": "BORROW-FINAL-INTEGRATION-001 final-review surface 3 F6 (BP-R221, BP-R242)",
         "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "carried-BORROW-CLOSEOUT-002"
+        "integration-executed-observation"
       ],
       "observations": [
         {
@@ -112237,13 +112468,13 @@
       "owner": "BORROW-CLOSEOUT-002 C9 (DIAG-INLINE-ORIGIN-001)",
       "mechanism": {
         "verdict": "NEW",
-        "reason": "Final-review surface 2 F3: an invalidation inside a bare block's `defer` puts the SEM202 primary span (and the borrow span) on `let borrowed = Borrow(cell);` instead of the reset: the bare block records no statement (MirLowering.blockStatements, IO-4), so the nearest-source-point fallback lands on the previous statement. The ExplainBorrowGoldenTests defer goldens pin the current output. Diagnostic quality only (the verdict is right); carried under BP-R221. Carried to BORROW-CLOSEOUT-002 C9 (DIAG-INLINE-ORIGIN-001) (owner instruction BP-R242). Record: roadmap/assessments/borrow-final-integration-001/integration-record.md.",
+        "reason": "Final-review surface 2 F3: an invalidation inside a bare block's `defer` puts the SEM202 primary span (and the borrow span) on `let borrowed = Borrow(cell);` instead of the reset: the bare block records no statement (MirLowering.blockStatements, IO-4), so the nearest-source-point fallback lands on the previous statement. The ExplainBorrowGoldenTests defer goldens pin the current output. Diagnostic quality only (the verdict is right); carried under BP-R221. Carried to BORROW-CLOSEOUT-002 C9 (DIAG-INLINE-ORIGIN-001) (owner instruction BP-R242). Record: roadmap/assessments/borrow-final-integration-001/integration-record.md. Implemented by BORROW-CLOSEOUT-002 C9 (merge of 8e12c54bb): a scope end that runs a defer is a source point at that defer (MirLowering deferOrigins); ExplainBorrowGoldenTests defer.json/.txt re-captured by C9 for this row only.",
         "trigger": "BORROW-FINAL-INTEGRATION-001 final-review surface 3 F6 (BP-R221, BP-R242)",
         "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "carried-BORROW-CLOSEOUT-002"
+        "integration-executed-observation"
       ],
       "observations": [],
       "shrinkage": null,
@@ -112286,7 +112517,7 @@
       "owner": "BORROW-CLOSEOUT-002 C9 (DIAG-INLINE-ORIGIN-001)",
       "mechanism": {
         "verdict": "NEW",
-        "reason": "DIAG IO-1/IO-A: per-value origins of inline calls and BA13 panic-free operations need an origin record; the original columns of the BA13 relabelled fixtures are not restored. Diagnostic quality only (the verdict is right); carried under BP-R221. Carried to BORROW-CLOSEOUT-002 C9 (DIAG-INLINE-ORIGIN-001) (owner instruction BP-R242). Record: roadmap/assessments/borrow-final-integration-001/integration-record.md.",
+        "reason": "DIAG IO-1/IO-A: per-value origins of inline calls and BA13 panic-free operations need an origin record; the original columns of the BA13 relabelled fixtures are not restored. Diagnostic quality only (the verdict is right); carried under BP-R221. Carried to BORROW-CLOSEOUT-002 C9 (DIAG-INLINE-ORIGIN-001) (owner instruction BP-R242). Record: roadmap/assessments/borrow-final-integration-001/integration-record.md. BORROW-CLOSEOUT-002 C9 (merge of 8e12c54bb): design designs/c9-io1-operand-origins.md (GO, CO-R82); implementation follows as later C9 commits (CO-R97).",
         "trigger": "BORROW-FINAL-INTEGRATION-001 final-review surface 3 F6 (BP-R221, BP-R242)",
         "stdImpact": "none"
       },
@@ -112335,13 +112566,13 @@
       "owner": "BORROW-CLOSEOUT-002 C9 (DIAG-INLINE-ORIGIN-001)",
       "mechanism": {
         "verdict": "NEW",
-        "reason": "DIAG D3-6 shape 2: a genuine located binder error is not kept beside PRJ032 for canonical Std packages. Diagnostic quality only (the verdict is right); carried under BP-R221. Carried to BORROW-CLOSEOUT-002 C9 (DIAG-INLINE-ORIGIN-001) (owner instruction BP-R242). Record: roadmap/assessments/borrow-final-integration-001/integration-record.md.",
+        "reason": "DIAG D3-6 shape 2: a genuine located binder error is not kept beside PRJ032 for canonical Std packages. Diagnostic quality only (the verdict is right); carried under BP-R221. Carried to BORROW-CLOSEOUT-002 C9 (DIAG-INLINE-ORIGIN-001) (owner instruction BP-R242). Record: roadmap/assessments/borrow-final-integration-001/integration-record.md. Implemented by BORROW-CLOSEOUT-002 C9 (merge of 8e12c54bb): an ungranted package keeps a genuine binding error beside the grant command (CompilationDriver.bound counterfactual rebind), pinned by CompilerCliTests; attributed pin move: \"trusted declarations require authority while builtin protocol spellings do not\" is PRJ032 + SEM230.",
         "trigger": "BORROW-FINAL-INTEGRATION-001 final-review surface 3 F6 (BP-R221, BP-R242)",
         "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "carried-BORROW-CLOSEOUT-002"
+        "integration-executed-observation"
       ],
       "observations": [],
       "shrinkage": null,
@@ -112376,7 +112607,11 @@
       },
       "censusKind": "diagnostic-stage",
       "rowKind": "production",
-      "caseRefs": [],
+      "caseRefs": [
+        "tests/corpus/fail/diagnostics/j1-stated-exclusive-pair-conflict.buk",
+        "tests/corpus/fail/borrow-joins/callable-owned-for-borrowing-reading.buk",
+        "tests/corpus/fail/diagnostics/j6-internal-producer-named.buk"
+      ],
       "historicalPins": [],
       "contractArgument": null,
       "unsafeTwinRefs": [],
@@ -112384,13 +112619,13 @@
       "owner": "BORROW-CLOSEOUT-002 C9 (BORROW-DIAG-REPORT-SPANS-001)",
       "mechanism": {
         "verdict": "NEW",
-        "reason": "BP-R192 removed DIAG's joins-o1/o5/o6 fail copies and their three renderer Theory rows (J-1, J-5, J-6) when JOINS stage 2 admitted o5/o6; the renderer code those rows exercised has no pin of its own. Diagnostic quality only (the verdict is right); carried under BP-R221. Carried to BORROW-CLOSEOUT-002 C9 (BORROW-DIAG-REPORT-SPANS-001) (owner instruction BP-R242). Record: roadmap/assessments/borrow-final-integration-001/integration-record.md.",
+        "reason": "BP-R192 removed DIAG's joins-o1/o5/o6 fail copies and their three renderer Theory rows (J-1, J-5, J-6) when JOINS stage 2 admitted o5/o6; the renderer code those rows exercised has no pin of its own. Diagnostic quality only (the verdict is right); carried under BP-R221. Carried to BORROW-CLOSEOUT-002 C9 (BORROW-DIAG-REPORT-SPANS-001) (owner instruction BP-R242). Record: roadmap/assessments/borrow-final-integration-001/integration-record.md. Implemented by BORROW-CLOSEOUT-002 C9 (merge of 8e12c54bb): the J-1/J-5/J-6 renderer texts are pinned on live cases by the restored CorpusDiagnosticTextTests.",
         "trigger": "BORROW-FINAL-INTEGRATION-001 final-review surface 3 F6 (BP-R221, BP-R242)",
         "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "carried-BORROW-CLOSEOUT-002"
+        "integration-executed-observation"
       ],
       "observations": [],
       "shrinkage": null,
@@ -112433,13 +112668,13 @@
       "owner": "BORROW-CLOSEOUT-002 C9 (BORROW-DIAG-REPORT-SPANS-001)",
       "mechanism": {
         "verdict": "NEW",
-        "reason": "BP-R144: the unlocated suspension-conflict arms (ContextRequirement to UnprovenCrossingRequirement; NoSuspend, RetainedSharedBacking and ClosureEnvironment to UnwitnessedBorrowConflict) have no forged-input pin per arm (final-review surface 2 F8). Diagnostic quality only (the verdict is right); carried under BP-R221. Carried to BORROW-CLOSEOUT-002 C9 (BORROW-DIAG-REPORT-SPANS-001) (owner instruction BP-R242). Record: roadmap/assessments/borrow-final-integration-001/integration-record.md.",
+        "reason": "BP-R144: the unlocated suspension-conflict arms (ContextRequirement to UnprovenCrossingRequirement; NoSuspend, RetainedSharedBacking and ClosureEnvironment to UnwitnessedBorrowConflict) have no forged-input pin per arm (final-review surface 2 F8). Diagnostic quality only (the verdict is right); carried under BP-R221. Carried to BORROW-CLOSEOUT-002 C9 (BORROW-DIAG-REPORT-SPANS-001) (owner instruction BP-R242). Record: roadmap/assessments/borrow-final-integration-001/integration-record.md. Implemented by BORROW-CLOSEOUT-002 C9 (merge of 8e12c54bb): each unlocated suspension arm of BorrowSolve.solveBoundaryLoans is pinned with a forged demand by BorrowRelationTests \"an unlocated suspension demand is reported by its own arm\".",
         "trigger": "BORROW-FINAL-INTEGRATION-001 final-review surface 3 F6 (BP-R221, BP-R242)",
         "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "carried-BORROW-CLOSEOUT-002"
+        "integration-executed-observation"
       ],
       "observations": [],
       "shrinkage": null,
@@ -113972,13 +114207,13 @@
       "owner": "BORROW-CLOSEOUT-002 C9 (BORROW-DIAG-REPORT-SPANS-001)",
       "mechanism": {
         "verdict": "NEW",
-        "reason": "BP-R255: four replace-span-payload pins report SEM351 \"escapes through this return\" where the stated-contract SEM358 named the missing fact. The verdicts are right; diagnostic quality only, carried under BP-R221 to BORROW-CLOSEOUT-002 C9. Record: roadmap/assessments/borrow-final-integration-001/integration-record.md.",
+        "reason": "BP-R255: four replace-span-payload pins report SEM351 \"escapes through this return\" where the stated-contract SEM358 named the missing fact. The verdicts are right; diagnostic quality only, carried under BP-R221 to BORROW-CLOSEOUT-002 C9. Record: roadmap/assessments/borrow-final-integration-001/integration-record.md. Implemented by BORROW-CLOSEOUT-002 C9 (merge of 8e12c54bb): a loan left on a non-parameter view is BorrowEscapeDestination.ReturnFromUntracedView with its own text, pinned by CorpusDiagnosticTextTests.",
         "trigger": "BORROW-FINAL-INTEGRATION-001 fix round (rev-final-s3 r2 N4, BP-R255)",
         "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "carried-BORROW-CLOSEOUT-002"
+        "integration-executed-observation"
       ],
       "observations": [
         {
@@ -115490,13 +115725,13 @@
       "owner": "BORROW-CLOSEOUT-002 C9 (BORROW-DIAG-REPORT-SPANS-001)",
       "mechanism": {
         "verdict": "NEW",
-        "reason": "BP-R268: the four Thread Scope SplitAtMut conflict cells stay a located SEM202, but no longer name \"the borrow taken by the call to 'Spawn'\": WITNESS over the FN4 solver (818ad7bf6) drops the loan origin, since FN4 removed LoanIssue.Origin. Restore the call-origin name from the FN4 loan facts. Diagnostic quality only (the verdict is right); carried under BP-R221. Record: roadmap/assessments/borrow-final-integration-001/integration-record.md.",
+        "reason": "BP-R268: the four Thread Scope SplitAtMut conflict cells stay a located SEM202, but no longer name \"the borrow taken by the call to 'Spawn'\": WITNESS over the FN4 solver (818ad7bf6) drops the loan origin, since FN4 removed LoanIssue.Origin. Restore the call-origin name from the FN4 loan facts. Diagnostic quality only (the verdict is right); carried under BP-R221. Record: roadmap/assessments/borrow-final-integration-001/integration-record.md. Implemented by BORROW-CLOSEOUT-002 C9 (merge of 8e12c54bb): the reservation names the start call (MirSourceDiagnostics.conflictDiagnosticsWith), pinned by ThreadScope(Capture)NativeTests, ThreadBoundaryTests and WitnessDiagnosticTests.",
         "trigger": "BORROW-FINAL-INTEGRATION-001 fix round (BP-R268, bisect 818ad7bf6)",
         "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "carried-BORROW-CLOSEOUT-002"
+        "integration-executed-observation"
       ],
       "observations": [],
       "shrinkage": null,
@@ -117067,13 +117302,13 @@
       "owner": "BORROW-CLOSEOUT-002 C9 (DIAG-003 item 10, BorrowedResultEscape wording)",
       "mechanism": {
         "verdict": "NEW",
-        "reason": "NEW (surface 2 r3, diagnostic quality; the verdict is right): the BorrowedResultEscape rendering in src/Buk.Compiler/MirSourceDiagnostics.fs (DIAG-003 item 10) names the allocator as what the store outlives when a heap-owned local's backing resolves to the allocator: \"'t' in 'Fill' escapes into 'l', which outlives 'storage'\" for bp-r271-closure-heap-span-escape and for its direct-store form (probe sem351-heap-local-direct-store), and \"'m' in 'Build' escapes into 'l', which outlives 'storage'\" for carried-loan-look-list-element-stored-callee-local; main 6560eba58 said the generic \"outlives what it borrows from\". Repair: name the owner local, or fall back to the generic text. Carried to BORROW-CLOSEOUT-002 C9 under BP-R221. Record: roadmap/assessments/borrow-final-integration-001/integration-record.md.",
+        "reason": "NEW (surface 2 r3, diagnostic quality; the verdict is right): the BorrowedResultEscape rendering in src/Buk.Compiler/MirSourceDiagnostics.fs (DIAG-003 item 10) names the allocator as what the store outlives when a heap-owned local's backing resolves to the allocator: \"'t' in 'Fill' escapes into 'l', which outlives 'storage'\" for bp-r271-closure-heap-span-escape and for its direct-store form (probe sem351-heap-local-direct-store), and \"'m' in 'Build' escapes into 'l', which outlives 'storage'\" for carried-loan-look-list-element-stored-callee-local; main 6560eba58 said the generic \"outlives what it borrows from\". Repair: name the owner local, or fall back to the generic text. Carried to BORROW-CLOSEOUT-002 C9 under BP-R221. Record: roadmap/assessments/borrow-final-integration-001/integration-record.md. Implemented by BORROW-CLOSEOUT-002 C9 (merge of 8e12c54bb): an allocator is no escape source (MirSourceDiagnostics.ruleDiagnosticsWith), pinned by BorrowDiagnosticTests \"a heap-owned local's escape does not name its allocator as the source\".",
         "trigger": "BORROW-FINAL-INTEGRATION-001 final review (rev-final-s2 r3)",
         "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "carried-BORROW-CLOSEOUT-002"
+        "integration-executed-observation"
       ],
       "observations": [],
       "shrinkage": null,
@@ -119477,7 +119712,7 @@
   "provisionalAccounting": {
     "meaning": "Post-performance census counters, recomputed by the ledger test on every run (the block keeps its schema name). Counts are source rows, canonical cases and open links; they are not executed diagnoses. Every row stays open unless adjudicated, and open links may later converge through reviewed canonical reconciliation.",
     "sourceRows": 697,
-    "canonicalCases": 1815,
+    "canonicalCases": 1824,
     "applicableOpenSourceRows": 415,
     "linkedOpenObligationIds": 415,
     "nonCensusSourceRows": 164,

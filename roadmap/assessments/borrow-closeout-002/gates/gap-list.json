@@ -3,14 +3,14 @@
   "scope": "open applicable soundness and internal-error rows; open programme-owned false-rejection rows",
   "counts": {
     "A": {
-      "total": 72,
-      "gate1": 25,
+      "total": 76,
+      "gate1": 29,
       "gate2": 17,
       "gate3": 30
     },
     "B": {
-      "total": 26,
-      "gate1": 10,
+      "total": 22,
+      "gate1": 6,
       "gate2": 8,
       "gate3": 8
     },
@@ -56,6 +56,31 @@
         }
       ],
       "observed": {}
+    },
+    {
+      "id": "backlog/WC-05",
+      "gate": 1,
+      "kind": "soundness",
+      "partition": "unassigned",
+      "owner": "BORROW-BASELINE-001 T1.1 / INT historical reconciliation",
+      "verdict": "REPAIR",
+      "group": "A",
+      "member": null,
+      "override": null,
+      "caseRefs": 1,
+      "twins": 0,
+      "reviewedTwins": 0,
+      "hasSafetyArgument": false,
+      "gaps": [
+        {
+          "gap": "integration-executed-observation",
+          "group": "A",
+          "action": "execute the existing references on the integrated tree (re-triage executor)"
+        }
+      ],
+      "observed": {
+        "roadmap/assessments/borrow-backlog-2026-09-probes/er02-box2-leak.buk": "accepted exit 42"
+      }
     },
     {
       "id": "backlog/WC-08",
@@ -173,6 +198,88 @@
         "tests/corpus/fail/memory-safety/g1a-scope-two-children-look-then-change-same-root.buk": "rejected SEM202",
         "tests/corpus/run/memory-safety/g1a-scope-child-body-view-write-after-scope.buk": "accepted exit 46",
         "tests/corpus/run/memory-safety/g1a-scope-two-children-look-same-root.buk": "accepted exit 42"
+      }
+    },
+    {
+      "id": "backlog/WC-12",
+      "gate": 1,
+      "kind": "soundness",
+      "partition": "unassigned",
+      "owner": "BORROW-BASELINE-001 T1.1 / INT historical reconciliation",
+      "verdict": "REPAIR",
+      "group": "A",
+      "member": null,
+      "override": null,
+      "caseRefs": 2,
+      "twins": 0,
+      "reviewedTwins": 0,
+      "hasSafetyArgument": false,
+      "gaps": [
+        {
+          "gap": "integration-executed-observation",
+          "group": "A",
+          "action": "execute the existing references on the integrated tree (re-triage executor)"
+        }
+      ],
+      "observed": {
+        "roadmap/assessments/borrow-backlog-2026-09-probes/fx08-field-into-aggregate-literal.buk": "accepted exit 42",
+        "tests/corpus/run/borrow-fix-g4a/fx08-field-into-aggregate-literal-valid.buk": "accepted exit 42"
+      }
+    },
+    {
+      "id": "backlog/WC-17",
+      "gate": 1,
+      "kind": "soundness",
+      "partition": "unassigned",
+      "owner": "BORROW-BASELINE-001 T1.1 / INT historical reconciliation",
+      "verdict": "REPAIR",
+      "group": "A",
+      "member": null,
+      "override": null,
+      "caseRefs": 3,
+      "twins": 0,
+      "reviewedTwins": 0,
+      "hasSafetyArgument": false,
+      "gaps": [
+        {
+          "gap": "integration-executed-observation",
+          "group": "A",
+          "action": "execute the existing references on the integrated tree (re-triage executor)"
+        }
+      ],
+      "observed": {
+        "tests/corpus/run/borrow-fix-g1c/structured-child-one-handle.buk": "accepted exit 42",
+        "tests/corpus/run/borrow-fix-g1c/structured-child-two-handles-change-disjoint.buk": "accepted exit 42",
+        "tests/corpus/run/borrow-fix-g1c/structured-child-two-handles-look.buk": "accepted exit 42"
+      }
+    },
+    {
+      "id": "backlog/WC-18",
+      "gate": 1,
+      "kind": "soundness",
+      "partition": "unassigned",
+      "owner": "BORROW-BASELINE-001 T1.1 / INT historical reconciliation",
+      "verdict": "REPAIR",
+      "group": "A",
+      "member": null,
+      "override": null,
+      "caseRefs": 5,
+      "twins": 0,
+      "reviewedTwins": 0,
+      "hasSafetyArgument": false,
+      "gaps": [
+        {
+          "gap": "integration-executed-observation",
+          "group": "A",
+          "action": "execute the existing references on the integrated tree (re-triage executor)"
+        }
+      ],
+      "observed": {
+        "tests/corpus/run/borrow-fix-g1c/generic-consume-outcome.buk": "accepted exit 42",
+        "tests/corpus/run/borrow-fix-g1c/generic-use-list-exit-paths.buk": "accepted exit 42",
+        "tests/corpus/run/borrow-fix-g1c/generic-use-list-fail-exit.buk": "accepted exit 42",
+        "tests/corpus/run/borrow-fix-g5b/wc18-generic-use-list-materialized-only.buk": "accepted exit 42",
+        "tests/corpus/run/memory-safety/g3b1-g1c-mir046-add-of-call-taking-fallible-result.buk": "accepted exit 42"
       }
     },
     {
@@ -1904,113 +2011,6 @@
       "observed": {
         "tests/corpus/run/memory-safety/g3c-default-collect-fail-path-closes.buk": "accepted exit 41",
         "tests/corpus/run/memory-safety/crs1-collect-async-carrier-valid.buk": "accepted exit 42"
-      }
-    },
-    {
-      "id": "backlog/WC-05",
-      "gate": 1,
-      "kind": "soundness",
-      "partition": "unassigned",
-      "owner": "BORROW-BASELINE-001 T1.1 / INT historical reconciliation",
-      "verdict": "REPAIR",
-      "group": "B",
-      "member": null,
-      "override": null,
-      "caseRefs": 1,
-      "twins": 0,
-      "reviewedTwins": 0,
-      "hasSafetyArgument": false,
-      "gaps": [
-        {
-          "gap": "retriage-6b12fb819-executed-not-judged-fixed",
-          "group": "B",
-          "action": "executed but not judgeable: give the reference a verdict header (or the located diagnostic it now reports, with a reviewed reason) and re-execute"
-        }
-      ],
-      "observed": {
-        "roadmap/assessments/borrow-backlog-2026-09-probes/er02-box2-leak.buk": "accepted exit 42"
-      }
-    },
-    {
-      "id": "backlog/WC-12",
-      "gate": 1,
-      "kind": "soundness",
-      "partition": "unassigned",
-      "owner": "BORROW-BASELINE-001 T1.1 / INT historical reconciliation",
-      "verdict": "REPAIR",
-      "group": "B",
-      "member": null,
-      "override": null,
-      "caseRefs": 2,
-      "twins": 0,
-      "reviewedTwins": 0,
-      "hasSafetyArgument": false,
-      "gaps": [
-        {
-          "gap": "retriage-6b12fb819-executed-not-judged-fixed",
-          "group": "B",
-          "action": "executed but not judgeable: give the reference a verdict header (or the located diagnostic it now reports, with a reviewed reason) and re-execute"
-        }
-      ],
-      "observed": {
-        "roadmap/assessments/borrow-backlog-2026-09-probes/fx08-field-into-aggregate-literal.buk": "accepted exit 42",
-        "tests/corpus/run/borrow-fix-g4a/fx08-field-into-aggregate-literal-valid.buk": "accepted exit 42"
-      }
-    },
-    {
-      "id": "backlog/WC-17",
-      "gate": 1,
-      "kind": "soundness",
-      "partition": "unassigned",
-      "owner": "BORROW-BASELINE-001 T1.1 / INT historical reconciliation",
-      "verdict": "REPAIR",
-      "group": "B",
-      "member": null,
-      "override": null,
-      "caseRefs": 3,
-      "twins": 0,
-      "reviewedTwins": 0,
-      "hasSafetyArgument": false,
-      "gaps": [
-        {
-          "gap": "retriage-6b12fb819-executed-not-judged-fixed",
-          "group": "B",
-          "action": "executed but not judgeable: give the reference a verdict header (or the located diagnostic it now reports, with a reviewed reason) and re-execute"
-        }
-      ],
-      "observed": {
-        "tests/corpus/run/borrow-fix-g1c/structured-child-one-handle.buk": "accepted exit 42",
-        "tests/corpus/run/borrow-fix-g1c/structured-child-two-handles-change-disjoint.buk": "accepted exit 42",
-        "tests/corpus/run/borrow-fix-g1c/structured-child-two-handles-look.buk": "accepted exit 42"
-      }
-    },
-    {
-      "id": "backlog/WC-18",
-      "gate": 1,
-      "kind": "soundness",
-      "partition": "unassigned",
-      "owner": "BORROW-BASELINE-001 T1.1 / INT historical reconciliation",
-      "verdict": "REPAIR",
-      "group": "B",
-      "member": null,
-      "override": null,
-      "caseRefs": 5,
-      "twins": 0,
-      "reviewedTwins": 0,
-      "hasSafetyArgument": false,
-      "gaps": [
-        {
-          "gap": "retriage-6b12fb819-executed-not-judged-fixed",
-          "group": "B",
-          "action": "executed but not judgeable: give the reference a verdict header (or the located diagnostic it now reports, with a reviewed reason) and re-execute"
-        }
-      ],
-      "observed": {
-        "tests/corpus/run/borrow-fix-g1c/generic-consume-outcome.buk": "accepted exit 42",
-        "tests/corpus/run/borrow-fix-g1c/generic-use-list-exit-paths.buk": "accepted exit 42",
-        "tests/corpus/run/borrow-fix-g1c/generic-use-list-fail-exit.buk": "accepted exit 42",
-        "tests/corpus/run/borrow-fix-g5b/wc18-generic-use-list-materialized-only.buk": "accepted exit 42",
-        "tests/corpus/run/memory-safety/g3b1-g1c-mir046-add-of-call-taking-fallible-result.buk": "accepted exit 42"
       }
     },
     {
