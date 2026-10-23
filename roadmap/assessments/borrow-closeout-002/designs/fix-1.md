@@ -32,20 +32,34 @@ contract states a finer per-field result for a Change input.
   mutator terminator, a closure environment's Change capture passed to a call
   (`BorrowRecovery.opaqueChangedRootsAt`), and a write token passed to a call (the roots of the
   places it views, never the holder the token is read from). A directly invoked closure literal
-  is followed store by store (`callbackReplaces`, `callbackStoredCaptures`) only when its body,
-  through nested closures, changes no capture opaquely and passes no write token
+  is followed store by store (`callbackReplaces`, `callbackStoredCaptures`) only when no point of
+  its body, through nested closures, changes any root opaquely (a capture or a body local that may
+  be stored back), it registers no deferred action with a Change capture
+  (`BorrowAffine.deferredChangedRoots`) and it passes no write token
   (`BorrowRecovery.bodyChangesCaptures`); otherwise its Change captures widen like a passed
-  environment's (review r1 P1).
+  environment's (review r1 P1; recheck r1 F1, F2). `callbackReplaces` never claims a replacement
+  for a body that defers a change (`defersChange`): the deferred write follows its exits' stores.
 - One rule (`BorrowIssue.widenChangedRoots`), applied in collection (before the copied-descriptor
   fixpoint) and in the forwarding fixpoint (`BorrowForwarding.propagateCarriers`). Each widened
   carrier is entered at the change point, so reaching questions after the call see it.
-- Parts (`loanParts`) are the root type's loan-capable fields, every element of a fixed array or
+- Parts (`BorrowPlaces.storedViewPaths` with the fixed arrays, its one owner) are the root type's
+  loan-capable fields, every element of a fixed array or
   span as the all-elements range, and a view's referent parts: a part that can hold no loan (an
   integer field) receives none, and no whole-array carrier is made (one made a later element
   store's exclusive loan inherit shared upstream loans: MIR061, review r1 P2).
 - Copied descriptors (a Look helper or identity result) are re-applied inside the forwarding
   fixpoint (`collectLoans` returns `recopyDescriptors`), so they read the carriers forwarding adds
   too; before, a closure's capture store into a field was invisible to a later helper copy.
+
+## 3. An element field store borrows its slot (pre-existing MIR061, CO-R52)
+
+Invariant: an exclusive loan of a place whose value carries only shared authority borrows that
+slot; it reborrows nothing, so the shared loans its parts carry stay with the slot. A store
+`hs[0].Left = s` into an array of view structs issues an exclusive loan of `hs[0]`; base gave a
+view struct no slot rule (only Span, View and StringView had it), so the loan "reborrowed" the
+shared loans of `hs[0].Right` and raised MIR061 on valid programs, with or without a prior Change
+call. `BorrowForwarding.borrowsSlot` now names a view struct that holds no write token
+(`holdsWriteToken`); a view struct holding a MutView or MutableSpan keeps the reborrow path.
 
 ## Limits and notes
 
