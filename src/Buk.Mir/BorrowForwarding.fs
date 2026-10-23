@@ -582,6 +582,10 @@ module internal BorrowForwarding =
             | RetainedDependencies.ViewLoans -> preservePayloadDependencies && not backing
             | RetainedDependencies.AllocationBacking
             | RetainedDependencies.ReferentBacking -> backing
+            // The creation's captures carry what they hold; the frame environment stays here.
+            | RetainedDependencies.EnvironmentCaptures ->
+                (preservePayloadDependencies || backing) && issue.Place <> frameEnvironmentPlace
+            | RetainedDependencies.InputStorage _ -> false
 
         let forward (retention: CallRetention) source preservePayloadDependencies =
             for issue, carriers in context.State.Issues do
@@ -607,9 +611,12 @@ module internal BorrowForwarding =
                     for viewed in viewedAliases context.Origins token do
                         forward retention viewed false
                 | None -> ()
+            // Issued directly to the target (BorrowIssue): the input's own place.
+            | RetainedDependencies.InputStorage _ -> ()
             | RetainedDependencies.Everything
             | RetainedDependencies.ViewLoans
-            | RetainedDependencies.AllocationBacking ->
+            | RetainedDependencies.AllocationBacking
+            | RetainedDependencies.EnvironmentCaptures ->
                 for nested, prefix, selection, _ in directBorrowResultValues retention.Point retention.Value do
                     match forwardingSource context nested prefix selection with
                     | Some(source, _, preservePayloadDependencies) ->
@@ -1906,7 +1913,7 @@ module internal BorrowForwarding =
         |> List.exists (fun local ->
             check.Context.Retentions
             |> List.filter (fun retention ->
-                retention.Keeps <> RetainedDependencies.ReferentBacking
+                RetainedDependencies.keepsValue retention.Keeps
                 && retention.Target.Root = local
                 && storedPlaces
                    |> List.exists (fun source ->
@@ -2000,26 +2007,37 @@ module internal BorrowForwarding =
                     else
                         None
 
-                // A by-reference access to an owner's storage (a Look/Change argument or a
-                // by-reference capture) borrows that storage, not only what the owner holds
-                // (C5 FIX F2/F4): the storage escapes unless it is the target's own; the loans
-                // a borrow-capable owner carries are checked as a stored value besides.
-                let storageEscapes () =
-                    byReference
-                    && not (borrowLeaf context.Origins.Boundary.Calls.Definitions argument.Type)
-                    && storedPlace context.Origins argument
-                       |> Option.exists (fun source ->
-                           not (ownStoreRoot context (lazy (tokenHolders context)) target destination source))
-
                 match callableParameter with
                 | Some source -> not (retainedSource check target source)
-                | None ->
-                    storageEscapes ()
-                    || (canCarryBorrow context.Recovery Set.empty argument.Type
-                        && unretained check visited target throughToken destination pointId argument))
+                | None -> accessEscapes check visited target throughToken destination pointId (byReference, argument))
         | None -> false
 
-    let private rejectUnretainedStore
+    // A by-reference access to an owner's storage (a Look or Change argument, or a
+    // by-reference capture) borrows that storage, not only what the owner holds (C5, rev-c5-1
+    // F2/F4): the storage escapes unless it is the target's own; a borrow leaf's own slot is
+    // never what a result points into. The loans a borrow-capable value carries are checked
+    // as a stored value besides.
+    and private accessEscapes
+        (check: RetentionCheck)
+        visited
+        target
+        throughToken
+        destination
+        pointId
+        (byReference, value: MirValue)
+        =
+        let context = check.Context
+
+        (byReference
+         && not (borrowLeaf context.Origins.Boundary.Calls.Definitions value.Type)
+         && storedPlace context.Origins value
+            |> Option.exists (fun source ->
+                not (ownStoreRoot context (lazy (tokenHolders context)) target destination source)))
+        || (canCarryBorrow context.Recovery Set.empty value.Type
+            && unretained check visited target throughToken destination pointId value)
+
+    // Reports `value` stored into `written`, which outlives what it borrows.
+    let private reportEscapingStore
         (check: RetentionCheck)
         target
         throughToken
@@ -2032,120 +2050,118 @@ module internal BorrowForwarding =
         let function' = recovery.Function
         let recoveryProblem = recovery.Problem
 
-        if unretained check Set.empty target throughToken written pointId value then
-            // A stored closure whose environment lives in this frame is named as such (G12).
-            let stored = valuePlaces recovery.Boundary.Calls.Definitions value
+        // A stored closure whose environment lives in this frame is named as such (G12).
+        let stored = valuePlaces recovery.Boundary.Calls.Definitions value
 
-            let frameEnvironment =
-                captureDependencies recovery check.Context.Origins value
-                |> List.contains FrameEnvironment
-                || check.Context.State.Issues
-                   |> Seq.exists (fun (issue, carriers) ->
-                       issue.Place = frameEnvironmentPlace
-                       && carriers
-                          |> Seq.exists (fun carrier ->
-                              stored
-                              |> List.exists (fun source ->
-                                  carries carrier source
-                                  && carrierReaches recovery check.Context.State.CarrierOrigins issue source pointId)))
+        let frameEnvironment =
+            captureDependencies recovery check.Context.Origins value
+            |> List.contains FrameEnvironment
+            || check.Context.State.Issues
+               |> Seq.exists (fun (issue, carriers) ->
+                   issue.Place = frameEnvironmentPlace
+                   && carriers
+                      |> Seq.exists (fun carrier ->
+                          stored
+                          |> List.exists (fun source ->
+                              carries carrier source
+                              && carrierReaches recovery check.Context.State.CarrierOrigins issue source pointId)))
 
-            // A value that keeps another input's allocation backing lends nothing: its
-            // escape names both inputs (C33, round-1 P1).
-            let allocationBacking =
-                if frameEnvironment || not (throughToken || writableParameter check.Context target) then
-                    None
-                else
-                    incomingDependencies check target throughToken written pointId value
-                    |> List.tryFind (fun (_, callable) -> not callable)
-                    |> Option.map fst
+        // A value that keeps another input's allocation backing lends nothing: its
+        // escape names both inputs (C33, round-1 P1).
+        let allocationBacking =
+            if frameEnvironment || not (throughToken || writableParameter check.Context target) then
+                None
+            else
+                incomingDependencies check target throughToken written pointId value
+                |> List.tryFind (fun (_, callable) -> not callable)
+                |> Option.map fst
 
-            // A stored value backed by a scratch region of this body names the region (C33,
-            // round-1 P1), as an exit past the region does.
-            let localRegion =
-                if frameEnvironment || allocationBacking.IsSome then
-                    None
-                else
-                    check.Context.State.Issues
-                    |> Seq.tryPick (fun (issue, carriers) ->
-                        if
-                            check.Context.State.AllocationBackingLoans.Contains issue.Loan
-                            && (MirFacts.functionStructures () function').ScratchLocals.Contains issue.Place.Root
-                            && carriers
-                               |> Seq.exists (fun carrier ->
-                                   stored
-                                   |> List.exists (fun source ->
-                                       carries carrier source
-                                       && carrierReaches
-                                           recovery
-                                           check.Context.State.CarrierOrigins
-                                           issue
-                                           source
-                                           pointId))
-                        then
-                            Some issue.Place.Root
-                        else
-                            None)
-
-            // The place a plainly borrowed stored value borrows from: the first issued loan
-            // (in issue order) whose carrier reaches the stored value (DIAG-003 item 10).
-            let borrowedSource () =
+        // A stored value backed by a scratch region of this body names the region (C33,
+        // round-1 P1), as an exit past the region does.
+        let localRegion =
+            if frameEnvironment || allocationBacking.IsSome then
+                None
+            else
                 check.Context.State.Issues
                 |> Seq.tryPick (fun (issue, carriers) ->
                     if
-                        carriers
-                        |> Seq.exists (fun carrier ->
-                            stored
-                            |> List.exists (fun source ->
-                                carries carrier source
-                                && carrierReaches recovery check.Context.State.CarrierOrigins issue source pointId))
+                        check.Context.State.AllocationBackingLoans.Contains issue.Loan
+                        && (MirFacts.functionStructures () function').ScratchLocals.Contains issue.Place.Root
+                        && carriers
+                           |> Seq.exists (fun carrier ->
+                               stored
+                               |> List.exists (fun source ->
+                                   carries carrier source
+                                   && carrierReaches recovery check.Context.State.CarrierOrigins issue source pointId))
                     then
                         Some issue.Place.Root
                     else
                         None)
 
-            RecoveryProblem.setRule
-                recoveryProblem
-                { Rule =
-                    match allocationBacking, localRegion with
-                    | _ when frameEnvironment -> FrameEnvironmentEscape
-                    | Some parameter, _ ->
-                        if throughToken then
-                            // Through a write token: no contract can name its referent (OD2b), so the
-                            // escape names the token and its holder (rulings BP-R89, BP-R92).
-                            let holders = lazy (tokenHolders check.Context)
+        // The place a plainly borrowed stored value borrows from: the first issued loan
+        // (in issue order) whose carrier reaches the stored value (DIAG-003 item 10).
+        let borrowedSource () =
+            check.Context.State.Issues
+            |> Seq.tryPick (fun (issue, carriers) ->
+                if
+                    carriers
+                    |> Seq.exists (fun carrier ->
+                        stored
+                        |> List.exists (fun source ->
+                            carries carrier source
+                            && carrierReaches recovery check.Context.State.CarrierOrigins issue source pointId))
+                then
+                    Some issue.Place.Root
+                else
+                    None)
 
-                            let path =
-                                match tokenStore check.Context holders target throughToken written with
-                                | TokenStore.HeldToken(Some token) -> tokenPathText check.Context written token
-                                | _ -> ""
+        RecoveryProblem.setRule
+            recoveryProblem
+            { Rule =
+                match allocationBacking, localRegion with
+                | _ when frameEnvironment -> FrameEnvironmentEscape
+                | Some parameter, _ ->
+                    if throughToken then
+                        // Through a write token: no contract can name its referent (OD2b), so the
+                        // escape names the token and its holder (rulings BP-R89, BP-R92).
+                        let holders = lazy (tokenHolders check.Context)
 
-                            let nested = throughNestedToken check.Context holders written
+                        let path =
+                            match tokenStore check.Context holders target throughToken written with
+                            | TokenStore.HeldToken(Some token) -> tokenPathText check.Context written token
+                            | _ -> ""
 
-                            let holderMode =
-                                function'.Parameters
-                                |> List.tryFind (fun candidate -> candidate.LocalId = target)
-                                |> Option.map _.Mode
-                                |> Option.defaultValue Look
+                        let nested = throughNestedToken check.Context holders written
 
-                            AllocationBackingEscape(ThroughWriteToken(target, path, nested, parameter.Mode, holderMode))
-                        else
-                            AllocationBackingEscape(IntoChangeInput(target, parameter.Mode))
-                    | None, Some _ -> AllocationBackingEscape PastScratchRegion
-                    | None, None ->
-                        BorrowedResultEscape
-                            { Value = stored |> List.tryHead |> Option.map _.Root
-                              Destination = EscapesIntoPlace target }
-                  FunctionId = function'.FunctionId
-                  Location =
-                    recovery.PointIds
-                    |> Seq.tryFind (fun pair -> pair.Value = pointId)
-                    |> Option.map _.Key
-                  SourceLocal =
-                    allocationBacking
-                    |> Option.map _.LocalId
-                    |> Option.orElse localRegion
-                    |> Option.orElse (if frameEnvironment then None else borrowedSource ()) }
-                $"MIR061 borrowed result cannot escape into {destination}"
+                        let holderMode =
+                            function'.Parameters
+                            |> List.tryFind (fun candidate -> candidate.LocalId = target)
+                            |> Option.map _.Mode
+                            |> Option.defaultValue Look
+
+                        AllocationBackingEscape(ThroughWriteToken(target, path, nested, parameter.Mode, holderMode))
+                    else
+                        AllocationBackingEscape(IntoChangeInput(target, parameter.Mode))
+                | None, Some _ -> AllocationBackingEscape PastScratchRegion
+                | None, None ->
+                    BorrowedResultEscape
+                        { Value = stored |> List.tryHead |> Option.map _.Root
+                          Destination = EscapesIntoPlace target }
+              FunctionId = function'.FunctionId
+              Location =
+                recovery.PointIds
+                |> Seq.tryFind (fun pair -> pair.Value = pointId)
+                |> Option.map _.Key
+              SourceLocal =
+                allocationBacking
+                |> Option.map _.LocalId
+                |> Option.orElse localRegion
+                |> Option.orElse (if frameEnvironment then None else borrowedSource ()) }
+            $"MIR061 borrowed result cannot escape into {destination}"
+
+    let private rejectUnretainedStore check target throughToken written pointId (value: MirValue) destination =
+        if unretained check Set.empty target throughToken written pointId value then
+            reportEscapingStore check target throughToken written pointId value destination
 
     // A call result whose only dependency is the storage of this body's own allocator
     // parameters (`Inner(take a)` allocating in the caller-supplied `storage`) borrows
@@ -2709,8 +2725,13 @@ module internal BorrowForwarding =
 
                 target
                 |> Option.map (fun parameter ->
-                    parameter, written, throughToken, retention.Point, retention.Value, "Change storage"))
-            |> List.distinctBy (fun (target, written, _, _, value, _) -> target, written, value)
+                    parameter,
+                    written,
+                    throughToken,
+                    retention.Point,
+                    retention.Value,
+                    ("Change storage", retention.Keeps)))
+            |> List.distinctBy (fun (target, written, _, _, value, (_, keeps)) -> target, written, value, keeps)
 
         // An allocation-backed owner carries its allocation's backing loans (G10B2): a
         // scratch allocation stored into a Change parameter escapes the block. A retained
@@ -2729,15 +2750,50 @@ module internal BorrowForwarding =
 
         // A store through a parameter's write token lands on the caller's referent, which
         // no later store in this body replaces.
-        for target, written, throughToken, point, value, destination in escapingStore @ retainedStores do
-            if
-                (throughToken || survivesBoundary target point)
-                && (canCarryBorrow Set.empty value.Type
-                    || recovery.CallableTypes.Contains value.Type
-                    || recovery.AllocationBackedTypes.Contains value.Type
-                    || value.Type = recovery.Builtins.Allocator)
-            then
-                rejectUnretainedStore check target throughToken written point value destination
+        let stores =
+            (escapingStore
+             |> List.map (fun (target, written, throughToken, point, value, destination) ->
+                 target, written, throughToken, point, value, (destination, RetainedDependencies.Everything)))
+            @ retainedStores
+
+        for target, written, throughToken, point, value, (destination, keeps) in stores do
+            match keeps with
+            // C5 (CENV1): a callable retained here keeps its creation's captures; each is checked
+            // as that capture's own access would be (accessEscapes).
+            | RetainedDependencies.EnvironmentCaptures ->
+                if throughToken || survivesBoundary target point then
+                    match
+                        closureEnvironmentCaptures
+                            context.Origins.Boundary.Calls.Definitions
+                            context.Origins.ImmutableLocals
+                            context.Origins.Initializers
+                            value
+                    with
+                    | Some captures ->
+                        captures
+                        |> List.tryFind (accessEscapes check Set.empty target throughToken written point)
+                        |> Option.iter (fun (_, captured) ->
+                            reportEscapingStore check target throughToken written point captured destination)
+                    | None -> rejectUnretainedStore check target throughToken written point value destination
+            // C5 (defect #11): a by-reference input's own storage kept in a token's referent.
+            | RetainedDependencies.InputStorage _ ->
+                if
+                    (throughToken || survivesBoundary target point)
+                    && accessEscapes check Set.empty target throughToken written point (true, value)
+                then
+                    reportEscapingStore check target throughToken written point value destination
+            | RetainedDependencies.Everything
+            | RetainedDependencies.ViewLoans
+            | RetainedDependencies.AllocationBacking
+            | RetainedDependencies.ReferentBacking ->
+                if
+                    (throughToken || survivesBoundary target point)
+                    && (canCarryBorrow Set.empty value.Type
+                        || recovery.CallableTypes.Contains value.Type
+                        || recovery.AllocationBackedTypes.Contains value.Type
+                        || value.Type = recovery.Builtins.Allocator)
+                then
+                    rejectUnretainedStore check target throughToken written point value destination
 
     // A closure invoked here that stores a captured value, or a compiler-known view of a
     // capture, into a Change capture naming a writable parameter's storage stores it there
