@@ -23,7 +23,8 @@ disposition, BB1).
 ## Rule
 
 - Carrier values: an infallible callee with a direct disposition that may hand the owner back (its result can hold
-  storage), beside no argument it may keep the owner in (BA8/BP-R58/BP-R61 retention); an aggregate literal holding
+  storage), beside no write-capable argument at all, parameter-reached included (CLOSEOUT-C6-HANDBACK1: the callee
+  may divert the owner into it and hand back a fresh value); an aggregate literal holding
   the owner or a carrier as a field with no failure point among its fields. Chains nest.
 - Sites: a carrier passed by `take` to a call is the owner at that position (consuming callee: Committed; a
   hands-back one in a payload: Returned); a carrier in a propagated failure payload is Returned; `use` of a carrier
