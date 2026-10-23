@@ -8424,13 +8424,50 @@ module internal DeclarationCompletion =
         let applicationsById = DeclarationIndex.applicationsById state.SourceApplications
         let validateCleanupGroup = validateCleanupGroup state bindInitializer
 
+        // The constraints declared on each generic parameter of this package's functions
+        // (a method's include its owner's and its own), by parameter.
+        let parameterConstraints =
+            headers
+            |> Seq.collect (fun header ->
+                header.GenericParameters
+                |> Seq.map (fun parameter -> parameter.TypeId, header.Constraints))
+            |> Seq.groupBy fst
+            |> Seq.map (fun (parameter, rows) -> parameter, rows |> Seq.collect snd |> Seq.distinct |> Seq.toList)
+            |> Map.ofSeq
+
+        // An application's open arguments are the generic parameters of the declarations that
+        // wrote it, so its exact cleanup is checked under the constraints declared on them
+        // (BORROW-CLOSEOUT-002 C6 D): a free function's `Cell[T]` admits the cleanup its own
+        // `requires` satisfy, exactly as the receiver form does. A concrete application has no
+        // open argument and is checked with none; each instantiation is checked again.
+        let openArgumentConstraints (application: TypeApplicationDraft) =
+            let rec parameters visiting typeId =
+                match Map.tryFind typeId parameterConstraints with
+                | Some _ -> Set.singleton typeId
+                | None when Set.contains typeId visiting -> Set.empty
+                | None ->
+                    match applicationsById.TryGetValue typeId with
+                    | true, nested -> nested.Arguments |> List.map (parameters (Set.add typeId visiting)) |> Set.unionMany
+                    | _ -> Set.empty
+
+            application.Arguments
+            |> List.map (parameters Set.empty)
+            |> Set.unionMany
+            |> Seq.collect (fun parameter -> parameterConstraints[parameter])
+            |> Seq.distinct
+            |> Seq.toList
+
         let requestCleanupApplication (application: TypeApplicationDraft) cleanup =
             let origin =
                 match state.TypeApplicationOrigins.TryGetValue application.TypeId with
                 | true, origin -> Some origin
                 | _ -> None
 
-            (requestFunctionApplicationAt state bindInitializer) origin [] cleanup application.Arguments
+            (requestFunctionApplicationAt state bindInitializer)
+                origin
+                (openArgumentConstraints application)
+                cleanup
+                application.Arguments
 
         let cleanupGroups =
             headers |> Seq.filter _.IsCleanup |> Seq.groupBy _.OwnerTypeId |> Seq.toList

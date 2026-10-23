@@ -68,6 +68,29 @@ conservatively. A `while` body that always leaves the function never reaches
 its backedge, so the loop exits only where its condition first fails and a
 binding the body moved is still available after the loop.
 
+A non-Copy field leaves an owned local or Take parameter by itself (a partial
+move, PARTIAL-MOVE-RECLAIM-001): `let next = node.Next;` or a pattern that takes
+out of it, `node.Next is .Some(take b)`, nested to any depth (`o.B.C`). When
+another field of the owner owns something, the owner is *split* on that path:
+each remaining field lives on as its own owned local, still read, changed,
+borrowed or moved as `node.Data`, and reclaimed exactly once on every exit;
+the owner itself is gone, so a whole use of it (a read, `take`, `change`, a
+borrow, a return or a second move of the same field) is SEM422. Where an `is`
+pattern does not match, nothing moved and the owner stays whole; a split on one
+path and a whole use after the join is SEM422 as well. Only a plain struct or
+tuple splits: a type with an `@cleanup` routine or a MustDrop obligation, a
+sealed type, a Look or Change place, an owner armed by `use` or required by a
+pending `defer`, and an owner declared outside the enclosing loop keep their
+whole-owner rules (SEM207, SEM155, SEM123). When every other field is Copy, the
+field leaves with its retired single-field owner as before.
+
+A `List[T]` whose payload is in MustDrop scope (`requires T: MustDrop`) is the
+same owned MustDrop value as its concrete twin wherever source moves or
+registers it: returning, storing or transferring it needs the visible `take`
+(SEM120), and `use x = take a;` registers the list's own cleanup. The
+policy-discharged reading of decision BF-G3 (ruling A) covers only the
+compiler's own reclaim of a body-local list root (decision CLOSEOUT-C6-LIST1).
+
 A value of an unproven generic type `T` in Look storage (a Look parameter, a
 field reached through Look `self` or another Look place, or a local bound to
 one) is borrowed exactly like a concrete non-Copy value: copying or moving it
