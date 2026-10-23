@@ -339,6 +339,7 @@ module internal ProjectionCodec =
                 parsePlace left
                 |> Result.bind (fun left -> parsePlace right |> Result.map (fun right -> Disjoint(left, right)))
             | [| "nosuspend"; place |] -> parsePlace place |> Result.map NoSuspendWhileLive
+            | [| "deferred"; place |] -> parsePlace place |> Result.map DeferredOpen
             | [| "crossing"; place; fact |] ->
                 parsePlace place
                 |> Result.bind (fun place ->

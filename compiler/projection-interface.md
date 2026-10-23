@@ -245,6 +245,13 @@ input retained for its allocation backing) are relation-format changes and moved
 `relation-2` to `relation-3`. A `.bki` of an earlier cohort is refused at admission
 and rebuilt from source.
 
+BORROW-CLOSEOUT-002 takes one more cohort step for the whole sprint: the
+deferred-open relation atom (member C2, wire row `deferred|<result path>`: the
+values of open types reachable at or under that result path are completed by each
+application of the template) moves `relation-3` to `relation-4`, and the cohort
+moves `projection-21` to `projection-22`. Other members' encodings of the same
+sprint use the same step.
+
 Constructor holes/aliases, associated constructors, Iterator Item/Error/
 ItemRelation/Next, callable kind/capture ceilings and erased-environment cleanup
 contract, error merges, using-parameter markers/labels/types/constraints/

@@ -1832,6 +1832,8 @@ module internal BorrowIssue =
         | Disjoint _
         | NoSuspendWhileLive _
         | CrossingRequirement _
+        // C2: deferred open contents name no source; an application completes them.
+        | DeferredOpen _
         // FR1: a failure fact's sources flow into the failure payload, never the result.
         | FailureRelation _ -> []
 
