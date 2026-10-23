@@ -78,10 +78,17 @@ the owner itself is gone, so a whole use of it (a read, `take`, `change`, a
 borrow, a return or a second move of the same field) is SEM422. Where an `is`
 pattern does not match, nothing moved and the owner stays whole; a split on one
 path and a whole use after the join is SEM422 as well. Only a plain struct or
-tuple splits: a type with an `@cleanup` routine or a MustDrop obligation, a
-sealed type, a Look or Change place, an owner armed by `use` or required by a
-pending `defer`, and an owner declared outside the enclosing loop keep their
-whole-owner rules (SEM207, SEM155, SEM123). When every other field is Copy, the
+tuple declared in this package splits; an imported type, a type with an
+`@cleanup` routine or a MustDrop obligation, a sealed type, a Look or Change
+place, and an owner armed by `use` or required by a pending `defer` keep their
+whole-owner rules (SEM124, SEM207, SEM155). An owner declared outside a loop
+splits inside it only when the body gives it a whole value again before the
+backedge (SEM123 otherwise). A whole assignment `o = ...` ends the split: `o.F`
+names the new owner, while each remaining field's local keeps its old value
+until its scope ends, so a borrow of it taken before (a closure, a span) still
+reads the old value. A loop that gives a whole value to an owner split before
+the loop cannot read a remaining field before that assignment (SEM123): from the
+second iteration on the owner is whole. When every other field is Copy, the
 field leaves with its retired single-field owner as before.
 
 A `List[T]` whose payload is in MustDrop scope (`requires T: MustDrop`) is the
