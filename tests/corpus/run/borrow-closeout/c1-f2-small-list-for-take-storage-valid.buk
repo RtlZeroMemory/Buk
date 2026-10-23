@@ -1,0 +1,20 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// C1 soundness F2 storage twin of fail/borrow-closeout/c1-f2-small-list-for-take-temp: the element lives in storage.
+// (one more header line so both files share line numbers)
+module Main;
+import Std.Kernel.{CapacityError, Rejected};
+func Put(change sl: SmallList[Box[i32], 2], take p: Box[i32]) fails Rejected[Box[i32], CapacityError] { try sl.Add(take p); }
+export func Main(in storage: Allocator): i32
+{
+    var keep = List[Box[i32]].Create(1, in: storage) catch { _ => trap, };
+    scratch 256 as temp
+    {
+        var xs = SmallList[Box[i32], 2].Create();
+        Put(change xs, Box[i32].Create(1, in: storage) catch { _ => trap, }) catch { _ => trap, };
+        for b in take xs { keep.AddReserved(take b); }
+    }
+    let s = keep.AsSpan();
+    return s[0].Get() + 41;
+}

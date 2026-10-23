@@ -520,6 +520,9 @@ module internal MirRelationInference =
                                       Type = typeId })
                                 |> captureFlows canHold (fun _ _ -> true)
 
+                        let callbacks =
+                            MirInstruction.values instruction |> List.collect MirOperation.elementCallbacks
+
                         for value in MirInstruction.values instruction |> List.collect callValues do
                             if
                                 not hiddenOnly
@@ -532,7 +535,12 @@ module internal MirRelationInference =
 
                             match resolveCall value with
                             | Some(signature, _, relations, arguments, _) ->
-                                yield! callFlows (signature, relations, arguments)
+                                yield!
+                                    callFlows (
+                                        signature,
+                                        relations,
+                                        MirOperation.callbackArguments callbacks value arguments
+                                    )
                             | None -> () ]
 
                   yield! flows |> List.map (fun (local, value) -> point, local, value)
@@ -541,6 +549,10 @@ module internal MirRelationInference =
 
               let flows =
                   [ yield! payloadFlows (MirTerminator.blockValues block.Terminator)
+
+                    let callbacks =
+                        MirTerminator.blockValues block.Terminator
+                        |> List.collect MirOperation.elementCallbacks
 
                     for value in MirTerminator.blockValues block.Terminator |> List.collect callValues do
                         if not hiddenOnly then
@@ -559,7 +571,12 @@ module internal MirRelationInference =
                         | ValueCall.CallableCall _ ->
                             match resolveCall value with
                             | Some(signature, _, relations, arguments, _) ->
-                                yield! callFlows (signature, relations, arguments)
+                                yield!
+                                    callFlows (
+                                        signature,
+                                        relations,
+                                        MirOperation.callbackArguments callbacks value arguments
+                                    )
                             | None -> ()
 
                     match MirFacts.mutatorRetention block.Terminator with
@@ -1347,9 +1364,60 @@ module internal MirRelationInference =
             | Some _
             | None -> None
 
+        // C1 soundness F-1c: an initialized owner's elements are its initializer callback's
+        // results (BorrowCalls.ownerBackingCall). A callback whose contract names no result
+        // source for an allocation-backed or open result (a template application, or an open
+        // exit, read as independent by undescribedIndependent) leaves each result to the
+        // caller default (G10B), as the in-body recovery reads it
+        // (BorrowRecovery.undescribedBacking): backed by every callback argument (its
+        // captures) that can carry a relation or allocation backing, or is an allocator.
+        let initializerCallbackDefault (value: MirValue) =
+            resolveOwnerBacking value
+            |> Option.bind (fun (_, _, _, (arguments: MirValue list), _) ->
+                arguments
+                |> List.choose (fun argument ->
+                    match argument.Kind with
+                    | MirCall _ -> resolveCall argument
+                    | _ -> None)
+                |> List.tryPick
+                    (fun
+                        ((signature: BoundarySignature),
+                         resultType,
+                         relations,
+                         (callbackArguments: MirValue list),
+                         isForeign) ->
+                        // No result source: no result fact, or an owned result (a template
+                        // application's undescribed result reads as owned, undescribedIndependent).
+                        let undescribed =
+                            InferredBorrowOrigin.resultOrigins signature relations
+                            |> List.forall (fun (_, origin) -> Option.isNone origin)
+                            && (catalog.AllocationBackedTypes.Contains resultType || holdsOpen resultType)
+
+                        let sources =
+                            callbackArguments
+                            |> List.indexed
+                            |> List.filter (fun (_, argument) ->
+                                mayCarryRelation Set.empty argument.Type
+                                || catalog.AllocationBackedTypes.Contains argument.Type
+                                || argument.Type = builtins.Allocator)
+                            |> List.map (fun (index, _) ->
+                                { Root = BoundarySignature.indexRoot signature.HasReceiver index
+                                  Path = [] })
+
+                        if undescribed && not sources.IsEmpty then
+                            RelationDescriptor.create [ BackedBy({ Root = ResultRoot; Path = [] }, sources) ]
+                            |> Result.toOption
+                            |> Option.map (fun relations ->
+                                signature, value.Type, relations, callbackArguments, isForeign)
+                        else
+                            None))
+
         let relationCall value =
             let calls =
-                [ resolveCall value; resolveOwnerBacking value; failurePayloadCall value ]
+                [ resolveCall value
+                  resolveOwnerBacking value
+                  initializerCallbackDefault value
+                  failurePayloadCall value ]
                 |> List.choose id
 
             match calls with
@@ -1421,10 +1489,15 @@ module internal MirRelationInference =
             | MirUnary(MirViewRead, nested)
             // An interpolation capture is a readonly view of its operand's place.
             | MirUnary(MirBorrowPlace, nested)
-            | MirUnary((MirPointerNullable | MirAssumeNonNull | MirPointerReinterpret | MirViewFromRaw _ | MirMutViewFromRaw _ | MirStringAsBytes | MirMutableSpanAsSpan | MirSpanAsPointer | MirMutableSpanAsPointer | MirOwnedArrayAsPointer | MirSpanUtf8View | MirSpanIter | MirMutableSpanIter | MirMutableSpanMut | MirFixedArrayAsSpan | MirFixedArrayAsMutableSpan | MirListAsSpan | MirListAsMutableSpan | MirListIntoIter | MirSmallListIntoIter | MirSmallListAsSpan | MirSmallListAsMutableSpan | MirSharedGet | MirBoxGet | MirBoxGetMut),
+            | MirUnary((MirPointerNullable | MirAssumeNonNull | MirPointerReinterpret | MirViewFromRaw _ | MirMutViewFromRaw _ | MirStringAsBytes | MirMutableSpanAsSpan | MirSpanAsPointer | MirMutableSpanAsPointer | MirOwnedArrayAsPointer | MirSpanUtf8View | MirSpanIter | MirMutableSpanIter | MirMutableSpanMut | MirFixedArrayAsSpan | MirFixedArrayAsMutableSpan | MirListAsSpan | MirListAsMutableSpan | MirSmallListAsSpan | MirSmallListAsMutableSpan | MirSharedGet | MirBoxGet | MirBoxGetMut),
                        nested)
             | MirBinary(nested, (MirSpanFromRaw _ | MirMutableSpanFromRaw _), _) -> Some nested
-            | _ -> None
+            // A consuming iterator holds its collection's storage and elements (MirOperation.elements).
+            | _ ->
+                match MirOperation.elements value.Kind with
+                | Some(nested, HoldsElements) -> Some nested
+                | Some(_, (MovesElementOut _ | MovesElementsToCallback))
+                | None -> None
 
         let operationBacking (value: MirValue) =
             let value = checkedPredecessorValue blocks value |> Option.defaultValue value
@@ -2234,14 +2307,24 @@ module internal MirRelationInference =
         // the Option payload.
         let (|DerivedView|_|) (kind: MirValueKind) =
             match kind with
+            // An element moved out of a collection (a step, a SmallList Remove), MirOperation.elements.
+            | _ when
+                (match MirOperation.elements kind with
+                 | Some(_, MovesElementOut _) -> true
+                 | _ -> false)
+                ->
+                match MirOperation.elements kind with
+                | Some(source, MovesElementOut OptionPayloadOperationResult) ->
+                    Some(source, OptionSemanticRoles.payloadPath)
+                | Some(source, MovesElementOut DirectOperationResult) -> Some(source, [])
+                | _ -> None
             | MirBinary(source,
                         (MirSpanPrefix | MirSpanSuffix | MirSpanSlice | MirMutableSpanSlice | MirMutableSpanSplitAt | MirMutableSpanGetDisjointMut | MirSpanFromRaw _ | MirMutableSpanFromRaw _),
                         _) -> Some(source, [])
             | MirBinary(source,
                         (MirSpanGetChecked | MirMutableSpanGetChecked | MirMutableSpanGetMutChecked | MirFixedArrayGetChecked | MirFixedArrayGetMutChecked | MirListGetChecked),
                         _)
-            | MirUnary((MirSpanNext | MirMutableSpanNext | MirListNext), source) ->
-                Some(source, OptionSemanticRoles.payloadPath)
+            | MirUnary((MirSpanNext | MirMutableSpanNext), source) -> Some(source, OptionSemanticRoles.payloadPath)
             | MirUnary _
             | MirBinary _
             | MirConstantParameter _
@@ -2778,7 +2861,15 @@ module internal MirRelationInference =
                 // The initializer also carries its payload's dependencies. Only
                 // the constructor's storage destination names this allocation.
                 | Some(signature, resultType, relations, arguments, isForeign) ->
-                    callFacts at target (signature, resultType, relations, arguments, isForeign, [])
+                    callFacts
+                        at
+                        target
+                        (signature,
+                         resultType,
+                         relations,
+                         arguments,
+                         isForeign,
+                         initializerCallbackDefault value |> Option.toList)
                 | None ->
                     match operationBacking value with
                     | Some(source, _) -> operationFacts at target value source false
