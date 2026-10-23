@@ -23,6 +23,19 @@ C11 = 'tests/corpus/%s/closeout-c11/%s.buk'
 C1F = 'tests/corpus/fail/borrow-closeout/%s.buk'
 C1R = 'tests/corpus/run/borrow-closeout/%s.buk'
 
+FIX1F = 'tests/corpus/fail/borrow-closeout-fix1/%s.buk'
+FIX1_TWIN = ('BORROW-CLOSEOUT-002 FIX-1 (gate batch 1, CO-R23): the unsafe write while the call-result loan of the stored '
+             'view lives, SEM202 at the write (accepted on base: native exit 7, oracle 221 for the reallocating case)')
+FIX1_BATCH = ('Gate batch 1 (rev-gates-1, FIX-1 merge of 26c6cca46): the repair owner FIX-1 landed; its unsafe twins are '
+              'named here; the safety argument and the twin review stay for rev-gates-1\'s recheck.')
+
+
+def fix1_cases(kind, prefixes):
+    root = 'tests/corpus/%s/borrow-closeout-fix1' % kind
+    return sorted('%s/%s' % (root, name) for name in os.listdir(root)
+                  if name.endswith('.buk') and name.startswith(prefixes))
+
+
 MERGES = {
     # The observations the pin-only stale predicate of 8c73d9d08 moved to history wrongly (base: its parent).
     'restore-observations': {'restore': '395fa68b9'},
@@ -296,6 +309,60 @@ MERGES = {
                     'registration (a per-instance cleanup slot checked by HIR/MIR cleanup verification and projected in '
                     'capsules). Admitted meanwhile: visible transfers (return take a, a store, a Take call). Std-rewrite '
                     'impact: STD-REWRITE-OWNERS-001 designs generic resource scoping on transfer, not generic `use`.')}}},
+    'fix1': {
+        'update': {
+            'soundness/view-struct-field-store-call-result-loan': {
+                'refs': fix1_cases('fail', ('view-field-store', 'view-change-')) + fix1_cases('run', ('view-field-store', 'view-change-'))
+                        + ['tests/borrow-matrix/places/sf-view-field-store-helper-write',
+                           'tests/borrow-matrix/places/sf-view-field-store-helper-valid'],
+                'close': ['repair-owner-FIX-1'],
+                'note': ('Fixed by BORROW-CLOSEOUT-002 FIX-1 (merge of 26c6cca46; rev-gates-1 F1, CO-R23): REPAIR of the '
+                         'Initializers fact, so a field store into a local view-struct holder keeps the call result\'s '
+                         'loan; 12 fail pins SEM202 at the write (base: native exit 7, oracle 221 for the two reallocating '
+                         'cases), valid neighbours 42 native and oracle, library pair both modes (FIX-1 matrix). Precision '
+                         'limits recorded, no wrong code: k3v/k4w (a constant-index refresh does not clear the array '
+                         'literal\'s per-element loan, SEM202; k4w identical on base), w9/w9v (a deferred store of a Look '
+                         'capture\'s view into a Change capture is SEM351, identical on base).')},
+            'live-matrix-mark/tests/borrow-matrix/box-take/assign-field-valid.buk': {
+                'refs': [], 'twins': [(FIX1F % 'view-field-store-box-helper-copy', FIX1_TWIN),
+                                      (FIX1F % 'view-field-store-box-list-realloc', FIX1_TWIN)],
+                'close': ['repair-owner-FIX-1'], 'carried': True, 'note': FIX1_BATCH},
+            'precision/roadmap/assessments/borrow-re-review-2026-09-probes/rr19b-view-field-store-fresh.buk': {
+                'refs': [], 'twins': [(FIX1F % 'view-field-store-look-helper', FIX1_TWIN)],
+                'close': ['repair-owner-FIX-1'], 'carried': True, 'note': FIX1_BATCH},
+            'precision/tests/corpus/fail/borrow-precision/box-take-assign-field-valid.buk': {
+                'refs': [], 'twins': [(FIX1F % 'view-field-store-box-helper-copy', FIX1_TWIN),
+                                      (FIX1F % 'view-field-store-box-list-realloc', FIX1_TWIN)],
+                'close': ['repair-owner-FIX-1'], 'carried': True, 'note': FIX1_BATCH},
+            'precision/tests/corpus/fail/borrow-precision/carrier-change-rearranges-field.buk': {
+                'refs': [], 'twins': [(FIX1F % 'view-field-store-carrier-helper', FIX1_TWIN)],
+                'close': ['repair-owner-FIX-1'], 'carried': True, 'note': FIX1_BATCH}},
+        'add': {
+            'soundness/change-call-field-rearrangement-carrier': {
+                'refs': fix1_cases('fail', ('change-field-rearrange',)) + fix1_cases('run', ('change-field-rearrange',))
+                        + ['tests/borrow-matrix/places/sf-change-field-rearrange-write',
+                           'tests/borrow-matrix/places/sf-change-field-rearrange-valid'],
+                'row': lambda refs: soundness_row(
+                    'soundness/change-call-field-rearrangement-carrier', refs,
+                    'roadmap/assessments/borrow-closeout-002/members/fix-1-matrix.md',
+                    'BORROW-CLOSEOUT-002 FIX-1 (CO-R27, w3 class; recheck rev-fix-1 r1): accepted wrong code on main '
+                    '3cf422e1c: a Change call moves one part\'s view into another part of a local and the later read of '
+                    'that part lost the loan (24 of 31 routes accepted on base, native exit 7); closure-literal bodies '
+                    'making Change calls, change-self calls, token passes, opaque store-backs or deferred Changes on '
+                    'their captures (t08, t08b, t08d, q08, q09, t08e, q01, q13, t03, t16) likewise.',
+                    'A Change call (direct, through a method, a token, a closure literal body or a deferred Change) '
+                    'that may rearrange a local\'s parts keeps every part\'s loans on the parts it may reach.',
+                    'Caller-side WC-15 widening with the copied-descriptor re-run in BorrowForwarding; the closure '
+                    'exemption narrowed by bodyChangesCaptures (any opaque root, deferred Changes via '
+                    'BorrowAffine.deferredChangedRoots) and callbackReplaces. 47 fail pins SEM202, 36 valid neighbours '
+                    '42 native and oracle, library pair both modes (FIX-1 matrix).',
+                    'BORROW-CLOSEOUT-002 FIX-1 (CO-R27, merge of 26c6cca46)', owner='BORROW-CLOSEOUT-002 FIX-1')},
+            'internal-error/change-call-const-index-field-store-MIR061': {
+                'refs': fix1_cases('run', ('view-struct-array',)) + fix1_cases('fail', ('view-struct-array',)),
+                'row': lambda refs: fix1_mir061_row(refs)},
+            'precision/token-from-span-local-field-read-escape-SEM351': {
+                'refs': [],
+                'row': lambda refs: fix1_q14v_row()}}},
     'c1-repairs': {
         'update': {
             'soundness/element-move-out-drops-allocation-backing': {
@@ -552,6 +619,41 @@ def mir062_row(refs):
          'reason': 'SmallRemoveC: a SmallList Remove returned from a concrete helper (C1 pin i02r).'},
         {'id': 'fixed-array-for-take-c', 'caseRefs': [refs[3]], 'status': 'covered',
          'reason': 'FixedC: a fixed-array consuming for returning the element (C1 pin i03r).'}]
+    return row
+
+
+def fix1_mir061_row(refs):
+    """FIX-1 CO-R52: MIR061 on valid constant-index field stores into an array of view structs (fixed)."""
+    row = soundness_row(
+        'internal-error/change-call-const-index-field-store-MIR061', refs,
+        'roadmap/assessments/borrow-closeout-002/members/fix-1-matrix.md',
+        'BORROW-CLOSEOUT-002 FIX-1 (CO-R52): VALID programs, a constant-index field store into an array of view structs '
+        '(with or without an earlier Change call, token Set or swap), were internal errors MIR061 on base 3cf422e1c in '
+        'both modes (the no-call minimum included).',
+        'Every valid program of the family compiles and runs (no internal error).',
+        'BorrowForwarding.borrowsSlot: an exclusive loan of a view-struct slot holding no write token borrows the slot. '
+        'Seven valid pins run 42 (Production, shadow-assert, oracle); seven unsafe neighbours SEM202 at the write (FIX-1 matrix).',
+        'BORROW-CLOSEOUT-002 FIX-1 (CO-R52, merge of 26c6cca46)', owner='BORROW-CLOSEOUT-002 FIX-1')
+    row['censusKind'] = 'internal-error'
+    row['applicability']['candidateKind'] = 'internal-error'
+    row['sourceRecord']['historicalDiagnosticIds'] = ['MIR061']
+    row['contractArgument'] = None
+    return row
+
+
+def fix1_q14v_row():
+    """FIX-1 CO-R52 q14v: a sound over-rejection recorded NEW (not FIX-1's mechanism)."""
+    row = residual_row('precision/token-from-span-local-field-read-escape-SEM351', [],
+                       'BORROW-CLOSEOUT-002 FIX-1 (CO-R52, q14v): a value read through a token derived from a MutableSpan '
+                       'local (`sp.GetMutChecked(0)` then `slot.Right`) and stored back into the root is SEM351 (probe '
+                       'F:/Buk-worktrees/borrow-closeout-002-fix-001/.buk/fix1/own2/q14v and the function form q14f, both '
+                       'SEM351 on base too; not committed).',
+                       'NEW (FIX-1 matrix): the callee/closure escape check attributes the token-derived read to the span '
+                       'local; separating them needs token-provenance in the escape check, outside FIX-1\'s mechanism. '
+                       'Fail closed, no wrong code.')
+    row['owner'] = 'BORROW phase 2 (carried NEW from BORROW-CLOSEOUT-002 FIX-1)'
+    row['sourceRecord']['sourcePath'] = 'roadmap/assessments/borrow-closeout-002/members/fix-1-matrix.md'
+    row['mechanism']['trigger'] = 'BORROW-CLOSEOUT-002 FIX-1 (merge of 26c6cca46), recorded NEW'
     return row
 
 

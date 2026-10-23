@@ -43592,6 +43592,3054 @@
       "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~gates-join-a-p-tuple-eat-valid\"",
       "route": "source",
       "execution": null
+    },
+    {
+      "id": "tests/borrow-matrix/places/sf-change-field-rearrange-valid",
+      "kind": "source-path",
+      "path": "tests/borrow-matrix/places/sf-change-field-rearrange-valid",
+      "variant": "retained",
+      "inputSha256": "a8a55ca52832e2c6d0c3be347c144a929c5d47f316acff910043495d55c561ad",
+      "sourceSha256": "4ae4980efc5458036b0a329f0fd63fac2ff3e597d4c5f4465efe4892ff57da00",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": {
+          "kind": "verdict",
+          "reject": null,
+          "accept": 42,
+          "reason": null
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path tests/borrow-matrix/places/sf-change-field-rearrange-valid -Output .buk/census/replay",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/borrow-matrix/places/sf-change-field-rearrange-write",
+      "kind": "source-path",
+      "path": "tests/borrow-matrix/places/sf-change-field-rearrange-write",
+      "variant": "retained",
+      "inputSha256": "c2ba628506b0377dd7862cdb633ebf4cf6e80bfccee1b9dfcf5f0ecf59148860",
+      "sourceSha256": "9cf191f878c8dbfd0fc2915824d6c4c822036d6e5556dcf725c6779d2ca1150e",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": {
+          "kind": "verdict",
+          "reject": [
+            "SEM202"
+          ],
+          "accept": null,
+          "reason": null
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path tests/borrow-matrix/places/sf-change-field-rearrange-write -Output .buk/census/replay",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/borrow-matrix/places/sf-view-field-store-helper-valid",
+      "kind": "source-path",
+      "path": "tests/borrow-matrix/places/sf-view-field-store-helper-valid",
+      "variant": "retained",
+      "inputSha256": "cbeea0bc74172598afd11d0dfde4c27768ecd169340853f699c3ff8fd12164ab",
+      "sourceSha256": "890ffe5adb6092838e6d28ce888bc3f504bf11789930e2714f960e9b131d382b",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": {
+          "kind": "verdict",
+          "reject": null,
+          "accept": 42,
+          "reason": null
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path tests/borrow-matrix/places/sf-view-field-store-helper-valid -Output .buk/census/replay",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/borrow-matrix/places/sf-view-field-store-helper-write",
+      "kind": "source-path",
+      "path": "tests/borrow-matrix/places/sf-view-field-store-helper-write",
+      "variant": "retained",
+      "inputSha256": "93ef75e081cdda2385566657799a10b8b40f0f60160e2aec951791c0914edb4a",
+      "sourceSha256": "12e23b0521faa9b10d89eea37ed388561be0addae445719dc93c5c066fa7f72c",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": {
+          "kind": "verdict",
+          "reject": [
+            "SEM202"
+          ],
+          "accept": null,
+          "reason": null
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path tests/borrow-matrix/places/sf-view-field-store-helper-write -Output .buk/census/replay",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-closeout-fix1/change-field-rearrange-closure-body-captured-token-pass.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-closeout-fix1/change-field-rearrange-closure-body-captured-token-pass.buk",
+      "variant": "retained",
+      "inputSha256": "deee2c46558f4e41ae029215a54f738d908d3ba4b846730461fa8058e15ff4b0",
+      "sourceSha256": "4838355447adff1bbc14dc9fed763548da98e5acb09aae71c1f5d095cf49b609",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~change-field-rearrange-closure-body-captured-token\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-closeout-fix1/change-field-rearrange-closure-body-change-call.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-closeout-fix1/change-field-rearrange-closure-body-change-call.buk",
+      "variant": "retained",
+      "inputSha256": "7154dea8a6547f7a45c04a12a18bceef220133084f6858a91e65fb15cce7809d",
+      "sourceSha256": "62017744ee71690c0036d8f76f1511f6526089ea8ca4d80298e0f39ac78b787f",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~change-field-rearrange-closure-body-change-call\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-closeout-fix1/change-field-rearrange-closure-body-change-method.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-closeout-fix1/change-field-rearrange-closure-body-change-method.buk",
+      "variant": "retained",
+      "inputSha256": "2479b9550390534e42bf71e8ecd0c7c09b8f1fadf7d35b51bbeefe7038a92a0a",
+      "sourceSha256": "264d23a685e8a62502aa9f713067d6014d40e1f7b25c28d995b076b7f57496f4",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~change-field-rearrange-closure-body-change-method\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-closeout-fix1/change-field-rearrange-closure-body-defer-change-call.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-closeout-fix1/change-field-rearrange-closure-body-defer-change-call.buk",
+      "variant": "retained",
+      "inputSha256": "c608f0766da45b38cf095967758c4b6e517820a2e61f2d2e3c6fc73993d22ba2",
+      "sourceSha256": "ad96b11a475732d5e0cd38026267bd0542e60cee391e1df376b7beaa9a8ab1ab",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~change-field-rearrange-closure-body-defer-change-c\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-closeout-fix1/change-field-rearrange-closure-body-defer-local-store-back.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-closeout-fix1/change-field-rearrange-closure-body-defer-local-store-back.buk",
+      "variant": "retained",
+      "inputSha256": "68483d90ca5f86f2293399925033b0a8ef02bf5cb2adadeebb7ad2ab55ded0f2",
+      "sourceSha256": "73cb5422349220fb30ed855b6648dfae6ab5aaeddbbe66e17451994b8cbc030c",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~change-field-rearrange-closure-body-defer-local-st\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-closeout-fix1/change-field-rearrange-closure-body-defer-store.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-closeout-fix1/change-field-rearrange-closure-body-defer-store.buk",
+      "variant": "retained",
+      "inputSha256": "ece9e014c6bb8c716e5f826225079455f45ba3c7411a4066322a75939afdcff7",
+      "sourceSha256": "d6135196f4da4306ff1d406e325875710648619d93b5c8d866502d1afcbdf718",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~change-field-rearrange-closure-body-defer-store\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-closeout-fix1/change-field-rearrange-closure-body-list-realloc.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-closeout-fix1/change-field-rearrange-closure-body-list-realloc.buk",
+      "variant": "retained",
+      "inputSha256": "541551089a5a23ff3f228c93b3890883d371a2a4d84815b4476a05777344be91",
+      "sourceSha256": "53cb975d71c0f43c1b4f51a5acb709ebf24b399c3d20bbb5f4456b6f5876f9ab",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~change-field-rearrange-closure-body-list-realloc\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-closeout-fix1/change-field-rearrange-closure-body-local-field-store-back.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-closeout-fix1/change-field-rearrange-closure-body-local-field-store-back.buk",
+      "variant": "retained",
+      "inputSha256": "5fdbad02834b52e574019b3d071f9eeb67c36cd19e63c39aa3f20a818cae2947",
+      "sourceSha256": "765996b8b54ec5929b0d6f1b13596447a5ff1719bd48f891d09ef1b38dd62e3e",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~change-field-rearrange-closure-body-local-field-st\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-closeout-fix1/change-field-rearrange-closure-body-local-store-back.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-closeout-fix1/change-field-rearrange-closure-body-local-store-back.buk",
+      "variant": "retained",
+      "inputSha256": "e5370497bee321a9fa39015f78d80c504fcb782769fd9f9cda9237d358ec356b",
+      "sourceSha256": "93da2ebb92fe9ac73e3e9ceda12e8ffdad984a49992c1538199e4080b23e5ddb",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~change-field-rearrange-closure-body-local-store-ba\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-closeout-fix1/change-field-rearrange-closure-body-nested-literal.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-closeout-fix1/change-field-rearrange-closure-body-nested-literal.buk",
+      "variant": "retained",
+      "inputSha256": "269c0b3f74e3f7d999d763e4ca5c8062c2abf1200a48a64574648b5b57272fc4",
+      "sourceSha256": "a11ae2231b6b5430c9008cbae9ab506014ea04ea29797ff174e3ee4fa3cafc2c",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~change-field-rearrange-closure-body-nested-literal\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-closeout-fix1/change-field-rearrange-closure-body-nested-local-store-back.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-closeout-fix1/change-field-rearrange-closure-body-nested-local-store-back.buk",
+      "variant": "retained",
+      "inputSha256": "33436bf6f67e7efe3caec325bcd28b204a3c76e777391e1b9aa404e748c52372",
+      "sourceSha256": "c61aa17b89f18f7c55f4a9415c9234a0d5bb4936bdab58fa9dc79226172097e0",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~change-field-rearrange-closure-body-nested-local-s\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-closeout-fix1/change-field-rearrange-closure-body-replace-then-defer.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-closeout-fix1/change-field-rearrange-closure-body-replace-then-defer.buk",
+      "variant": "retained",
+      "inputSha256": "4cb8fb52e6a2ef65d8981725f690a30986522d0fc4c47378c7821351ecf05d23",
+      "sourceSha256": "2e5f013f52530527474d909e71c125677abf77b6494f3d248cbe6cc266cde87d",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~change-field-rearrange-closure-body-replace-then-d\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-closeout-fix1/change-field-rearrange-closure-body-token-pass-fallible.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-closeout-fix1/change-field-rearrange-closure-body-token-pass-fallible.buk",
+      "variant": "retained",
+      "inputSha256": "70e04a80907f5f87d4df98a2a339f764e48470d35705a099b603a6e5edabc5e8",
+      "sourceSha256": "a8845dee1006c3b3690bb2687eaec711766460e61a09d7fe429a1b2ef02ffa22",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~change-field-rearrange-closure-body-token-pass-fal\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-closeout-fix1/change-field-rearrange-closure-body-token-pass.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-closeout-fix1/change-field-rearrange-closure-body-token-pass.buk",
+      "variant": "retained",
+      "inputSha256": "ab012bf63fcadbc73ca58e49a23dc48bff02727d685af98b5c728d57fff14677",
+      "sourceSha256": "d1fd999d77f2023a122f74d068d84c7d64f9e28c42753f481dedaa35b9f46bf4",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~change-field-rearrange-closure-body-token-pass\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-closeout-fix1/change-field-rearrange-closure-copy.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-closeout-fix1/change-field-rearrange-closure-copy.buk",
+      "variant": "retained",
+      "inputSha256": "a3afab8fc04a71d8aba534b03376465b46079f7797c7cbe7846f83f87e584214",
+      "sourceSha256": "59326065f7f2583d8732884733fba181de4adcfbda5d5658acabee9af61dd161",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~change-field-rearrange-closure-copy\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-closeout-fix1/change-field-rearrange-closure-direct.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-closeout-fix1/change-field-rearrange-closure-direct.buk",
+      "variant": "retained",
+      "inputSha256": "0418bed8c6e471f8b068317dd0ee95a3406c4daa4184ec1816fa9f9bfcba0fb9",
+      "sourceSha256": "2a01899f79c2726259c910ffaf2d2963b71f008b09b5a9deb78ae2a99a912f15",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~change-field-rearrange-closure-direct\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-closeout-fix1/change-field-rearrange-closure-helper.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-closeout-fix1/change-field-rearrange-closure-helper.buk",
+      "variant": "retained",
+      "inputSha256": "159113950e8baf9740d6555b43f4e044be38f501a3ec83e983a0f11268003018",
+      "sourceSha256": "7c3cec1424e04678c30e67d8f501b86aa2b1e1c46364148b6f133209a4bbb4c9",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~change-field-rearrange-closure-helper\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-closeout-fix1/change-field-rearrange-closure-identity.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-closeout-fix1/change-field-rearrange-closure-identity.buk",
+      "variant": "retained",
+      "inputSha256": "b5eadeebc0f097cfcb9cfe16413aa8dd5cb3f24ab91d08cdaf450d15912a6341",
+      "sourceSha256": "895a2f57ed1fc185b11c6916ac2c9b362e341992118de755612baa0bf8503604",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~change-field-rearrange-closure-identity\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-closeout-fix1/change-field-rearrange-field-store-direct.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-closeout-fix1/change-field-rearrange-field-store-direct.buk",
+      "variant": "retained",
+      "inputSha256": "4fbd8af2a60dac28a35c81e7670ead45c0bdf832e1f403b5b099805af9306667",
+      "sourceSha256": "4b41e860533ccc1dbc2b361adf276e708b4dab479b7b2971192c8372c53eba2e",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~change-field-rearrange-field-store-direct\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-closeout-fix1/change-field-rearrange-generic-copy.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-closeout-fix1/change-field-rearrange-generic-copy.buk",
+      "variant": "retained",
+      "inputSha256": "9c9dd3ca90e9bd1959961e34d2f73ac47f756666cd94c351519d80477629b2cf",
+      "sourceSha256": "22319c814aa00399e201bdba6b8893ce806c4777128de1ae15e626d43760c661",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~change-field-rearrange-generic-copy\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-closeout-fix1/change-field-rearrange-generic-direct.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-closeout-fix1/change-field-rearrange-generic-direct.buk",
+      "variant": "retained",
+      "inputSha256": "32173bb2f7cc923ca60a6696c56160e87aee5b38bf419aa3df646281900f7996",
+      "sourceSha256": "45abd6f67faecdfa57d89673405b0722f858c391d24fe39e357eb6f46e14c93c",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~change-field-rearrange-generic-direct\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-closeout-fix1/change-field-rearrange-generic-helper.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-closeout-fix1/change-field-rearrange-generic-helper.buk",
+      "variant": "retained",
+      "inputSha256": "fac422f466a4126ca05c2121b7b1d87c583f65bd0651ad6dcff2f4724e234216",
+      "sourceSha256": "1bcc911dc68e8fd0d0ccfd840b794835bdc9f9078f40140ac5388cf5988da998",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~change-field-rearrange-generic-helper\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-closeout-fix1/change-field-rearrange-generic-identity.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-closeout-fix1/change-field-rearrange-generic-identity.buk",
+      "variant": "retained",
+      "inputSha256": "519976f578a273a3dbd1f4245df333b2849cbced3ba5ea998025ac417002400e",
+      "sourceSha256": "aa7f9b47238cb7447895c3df8036d16aee391932fc02db017fccb68d05b2e49d",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~change-field-rearrange-generic-identity\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-closeout-fix1/change-field-rearrange-method-copy.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-closeout-fix1/change-field-rearrange-method-copy.buk",
+      "variant": "retained",
+      "inputSha256": "795351b6d114229a4f18c557f987dea86e07c86062ff48e64c1d7b0ab2ecfc04",
+      "sourceSha256": "aa78dae3bbc79c23abb662be93b4b2fb0cf46ff1ee7408a7c57d43a88d900364",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~change-field-rearrange-method-copy\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-closeout-fix1/change-field-rearrange-method-direct.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-closeout-fix1/change-field-rearrange-method-direct.buk",
+      "variant": "retained",
+      "inputSha256": "5280b2ab2a4894d24109a20d2555b5efe228acb68e745316e172ec41a21af945",
+      "sourceSha256": "1b3d1ad74f953437377ff4001d6bf1ecbe758ee7621b79d1c4da5685d0cca4f9",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~change-field-rearrange-method-direct\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-closeout-fix1/change-field-rearrange-method-helper.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-closeout-fix1/change-field-rearrange-method-helper.buk",
+      "variant": "retained",
+      "inputSha256": "29f14adbadc49d9ef7f1dbd80b0b0f60e6227a5bd860b0e68aca6515d3c127f2",
+      "sourceSha256": "4cb04203161480b766cd5a5207970f87ac078d2ec48bb618dc9dfa98c127d659",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~change-field-rearrange-method-helper\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-closeout-fix1/change-field-rearrange-method-identity.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-closeout-fix1/change-field-rearrange-method-identity.buk",
+      "variant": "retained",
+      "inputSha256": "8ee7ecd23a66d3c1692f01a7918638e106e8681290d27b15097fd61dd0343b33",
+      "sourceSha256": "7bf261f364da5baaf9f0197ab2bef54b29b4d8f2be7ddedd299ecb289d022d7e",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~change-field-rearrange-method-identity\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-closeout-fix1/change-field-rearrange-nested-copy.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-closeout-fix1/change-field-rearrange-nested-copy.buk",
+      "variant": "retained",
+      "inputSha256": "632a233777bd2c116f8739e2a2c93e8b0acc948bb3b4e767d2db9398315b7131",
+      "sourceSha256": "41fa5481d90a9f3602e142aacb4dcb9c446beb0819a3b2cd8efa0f2c3f7698bb",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~change-field-rearrange-nested-copy\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-closeout-fix1/change-field-rearrange-nested-direct.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-closeout-fix1/change-field-rearrange-nested-direct.buk",
+      "variant": "retained",
+      "inputSha256": "c4252b9be7c6099ca294dac45ed1db2eb43d46cf7765e9e7412dbda218422665",
+      "sourceSha256": "9be149cacf61d8b3c92a4320c8860e35ad0f0fd164d81c2ebe7d60963a24f83f",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~change-field-rearrange-nested-direct\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-closeout-fix1/change-field-rearrange-nested-helper.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-closeout-fix1/change-field-rearrange-nested-helper.buk",
+      "variant": "retained",
+      "inputSha256": "71307888bc228850c6f072c821949a3d19a6ab69ada35b1a4f4504e4894c293c",
+      "sourceSha256": "b14b25c54661c35136b669118471d27459bd8344df8fd6bf9968052520f35fa4",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~change-field-rearrange-nested-helper\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-closeout-fix1/change-field-rearrange-nested-identity.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-closeout-fix1/change-field-rearrange-nested-identity.buk",
+      "variant": "retained",
+      "inputSha256": "9d01d9fbac706405b18d6095636ff336c1712e0f0ef9c8e80d953972611f8d60",
+      "sourceSha256": "2107f1565621a8865f2f1e231c7ee8487cbc61664de3e8fa56d08277f4923cda",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~change-field-rearrange-nested-identity\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-closeout-fix1/change-field-rearrange-param-copy.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-closeout-fix1/change-field-rearrange-param-copy.buk",
+      "variant": "retained",
+      "inputSha256": "bf44a2b187480269e7334d5d888ec8d79a9c116bc5b10f64cd87322f46399822",
+      "sourceSha256": "3a306a6955a4b041f35446e97d3febfba4de9e12ba1e3a53ffb60a908a114f4c",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~change-field-rearrange-param-copy\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-closeout-fix1/change-field-rearrange-param-direct.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-closeout-fix1/change-field-rearrange-param-direct.buk",
+      "variant": "retained",
+      "inputSha256": "a5e41d43e91d047efd025cb8d5e9ae77521f666a10604c12082766bc7e82e28e",
+      "sourceSha256": "bec61cacdd1991e84ca726ffc17d56e3c963775c22ae916e7cf8995428c2e31b",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~change-field-rearrange-param-direct\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-closeout-fix1/change-field-rearrange-param-helper.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-closeout-fix1/change-field-rearrange-param-helper.buk",
+      "variant": "retained",
+      "inputSha256": "4d3fc8ee705d63e3a7d5131f596bcdd58b483e9af9b0192ee9828645bde709fb",
+      "sourceSha256": "1fda5aeafeee383eb7d8f6a56ba8047d696b5c545123f18bbba1c8ce46754f66",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~change-field-rearrange-param-helper\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-closeout-fix1/change-field-rearrange-param-identity.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-closeout-fix1/change-field-rearrange-param-identity.buk",
+      "variant": "retained",
+      "inputSha256": "7e2d0d3d2a750d0ae862764e147f7f49aa4d299ec75ab1bd6e9598350dc81856",
+      "sourceSha256": "511372b0bb727c8c14f5d0a2bc5b5ea5cf1dc3e40ba04c93151804352c15cc2a",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~change-field-rearrange-param-identity\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-closeout-fix1/change-field-rearrange-passed-copy.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-closeout-fix1/change-field-rearrange-passed-copy.buk",
+      "variant": "retained",
+      "inputSha256": "325c61787d52cdf575b585cccaa1d00d4636e9dcd280fb50ba97ee24244468e8",
+      "sourceSha256": "82596cfeec7ac21054ee202f350d417404d7ad2b0afcb6d87b421f4f35d7e156",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~change-field-rearrange-passed-copy\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-closeout-fix1/change-field-rearrange-passed-direct.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-closeout-fix1/change-field-rearrange-passed-direct.buk",
+      "variant": "retained",
+      "inputSha256": "0365bbece553d77b65dd6c2c764a963f8063114a1963fe3cc750f2eceec035b4",
+      "sourceSha256": "046ade1eae07235c59e631b143e864edad16d3024e7145967fba772750405c70",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~change-field-rearrange-passed-direct\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-closeout-fix1/change-field-rearrange-passed-helper.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-closeout-fix1/change-field-rearrange-passed-helper.buk",
+      "variant": "retained",
+      "inputSha256": "c9e3680680357460b817f7504472b62f6be3e3c1b6abf1698f31544375af2f5c",
+      "sourceSha256": "355bf2f70d77bfe1fa7295e177b831a5255a28188c053459d51f45c89d137bc3",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~change-field-rearrange-passed-helper\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-closeout-fix1/change-field-rearrange-passed-identity.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-closeout-fix1/change-field-rearrange-passed-identity.buk",
+      "variant": "retained",
+      "inputSha256": "6c7b6b0bfafc3cc8c05ed448ee211affb13e4c86a0a75b23712836f31c7cf556",
+      "sourceSha256": "c0711702f552d770daa6c8f310f201f04809422b31f01c194c1a520eeb402c89",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~change-field-rearrange-passed-identity\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-closeout-fix1/change-field-rearrange-plain-struct-direct.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-closeout-fix1/change-field-rearrange-plain-struct-direct.buk",
+      "variant": "retained",
+      "inputSha256": "134d8c2f6cbdc783e43ddcb95f4d88fffd4b9690aac10401f9ebeefb25c5a37d",
+      "sourceSha256": "fe69fb16107c87b7f45fe96507022d7917e144074f06e1f29c81cf0bdd72f3be",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~change-field-rearrange-plain-struct-direct\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-closeout-fix1/change-field-rearrange-retained-helper.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-closeout-fix1/change-field-rearrange-retained-helper.buk",
+      "variant": "retained",
+      "inputSha256": "00db8a1077581905c007ff2ab5befb2106e90827ad5295d0c13b7cde0920fa11",
+      "sourceSha256": "f0cc6d15e65c8f1e1e5683f58ddc018608d6792a2ba1e9178f1cf95b7a1385f3",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~change-field-rearrange-retained-helper\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-closeout-fix1/change-field-rearrange-token-copy.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-closeout-fix1/change-field-rearrange-token-copy.buk",
+      "variant": "retained",
+      "inputSha256": "3a598aa3a238a2c9f5e0f64b828116ae908ed0ea9202a7ad8f0dca3f4bec2f39",
+      "sourceSha256": "b0c4e58d31585be788830a408a379b749951e0f1ec59614a3bc35647f0064fd1",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~change-field-rearrange-token-copy\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-closeout-fix1/change-field-rearrange-token-direct.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-closeout-fix1/change-field-rearrange-token-direct.buk",
+      "variant": "retained",
+      "inputSha256": "791a5d4d2c14d2f9fa93c7fe8e193347df48b62fdf7997c25d736a076682b1c2",
+      "sourceSha256": "c7b81145a402f3cafb43209679cb7f8d8a1f3d5c2536bc0b99e0f0ed3eceff74",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~change-field-rearrange-token-direct\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-closeout-fix1/change-field-rearrange-token-helper.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-closeout-fix1/change-field-rearrange-token-helper.buk",
+      "variant": "retained",
+      "inputSha256": "7d8a5bd028045d284ddf7c9cc3a37104496a3e0edab448421ed86aec4982a3aa",
+      "sourceSha256": "020f0f69c9803ff8e85a08759622f630ed22171b8497f08acd51f618a11f00cb",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~change-field-rearrange-token-helper\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-closeout-fix1/change-field-rearrange-token-identity.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-closeout-fix1/change-field-rearrange-token-identity.buk",
+      "variant": "retained",
+      "inputSha256": "2a4ede9f72c123e566034be443a67aca8f21e2e420668f3d8368b02f90461a04",
+      "sourceSha256": "9f795a1543b44c61c193341ffed442142d7f2af6efd71e8bbea0b376d53bf93a",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~change-field-rearrange-token-identity\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-closeout-fix1/change-field-rearrange-token-nested-later-store.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-closeout-fix1/change-field-rearrange-token-nested-later-store.buk",
+      "variant": "retained",
+      "inputSha256": "37e6ccbe1008cf306a40ba8c3c61ae0bb383d0c2c52f5be745dfe585fa91e465",
+      "sourceSha256": "46a7a25bcb8dbc39ab643cacfebeef8fa737366519092799fd5b958c0c2bdf62",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~change-field-rearrange-token-nested-later-store\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-closeout-fix1/change-field-rearrange-token-nested.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-closeout-fix1/change-field-rearrange-token-nested.buk",
+      "variant": "retained",
+      "inputSha256": "d90542631bd6c31d1cbdcabc43818e5268711ef62fad0faa9f6b6ac0cf2b9c02",
+      "sourceSha256": "b8389fe2f689c0dd40ea37c6edfd7b4dd71683585079b089bee7b094281ef2f0",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~change-field-rearrange-token-nested\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-closeout-fix1/view-change-helper-store-look-helper.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-closeout-fix1/view-change-helper-store-look-helper.buk",
+      "variant": "retained",
+      "inputSha256": "f3c094ea6da23395649fd7a52333ce41efb60f9b833f777b00eada7b1763157e",
+      "sourceSha256": "ccf42f41c6776ff7c9965e19f2f6b95749c5028cca679176b42404096a75ce85",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~view-change-helper-store-look-helper\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-closeout-fix1/view-change-method-store-self-method.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-closeout-fix1/view-change-method-store-self-method.buk",
+      "variant": "retained",
+      "inputSha256": "3a3e8854c91cbd46f5c75a3164e96410561b0a0ea65ddfc66133655a16762f33",
+      "sourceSha256": "4dbf4d9fd3e79afe47eb721c928333f1c19d477e431cc92962eb99017de4c98d",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~view-change-method-store-self-method\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-closeout-fix1/view-field-store-box-helper-copy.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-closeout-fix1/view-field-store-box-helper-copy.buk",
+      "variant": "retained",
+      "inputSha256": "a3fcc54eb7388a172a98e356ec6174248ef2cb1c7f96ab4fadec5863f4fae9cf",
+      "sourceSha256": "61ee40f5477169324029ee1e006b3da5c7e9b1ef2fa12cecfb659b12a41e7960",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~view-field-store-box-helper-copy\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-closeout-fix1/view-field-store-box-list-realloc.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-closeout-fix1/view-field-store-box-list-realloc.buk",
+      "variant": "retained",
+      "inputSha256": "524347f614297eee7388041b84806b76b766b4b05d667676e5c530a7504d41d4",
+      "sourceSha256": "da6cd097f4415bac8792b090c8478e3352abee2cddbaad5a750986b02d8562b3",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~view-field-store-box-list-realloc\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-closeout-fix1/view-field-store-carrier-helper.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-closeout-fix1/view-field-store-carrier-helper.buk",
+      "variant": "retained",
+      "inputSha256": "bfd8aca636e2824a2ae9d90c8a4506852c996accc15d0456763bd69549a2f4b9",
+      "sourceSha256": "f8d17f58648332346cf02fcd63496fd1bf7b6382c8ece3fe354e407cafeedb96",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~view-field-store-carrier-helper\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-closeout-fix1/view-field-store-identity.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-closeout-fix1/view-field-store-identity.buk",
+      "variant": "retained",
+      "inputSha256": "b2a3d1d36f84ff13980e666b721d39fd3a992f63c116ea674b91720a21652972",
+      "sourceSha256": "94911fed2a029bc8ecae0ed726e73b3eb819799c724a48d28eaaeb6ec017ed66",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~view-field-store-identity\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-closeout-fix1/view-field-store-list-realloc.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-closeout-fix1/view-field-store-list-realloc.buk",
+      "variant": "retained",
+      "inputSha256": "bdc1aa155b61bdf5c16970eb952d668cc2c1eeff3b85560b61df00a1ee3573ab",
+      "sourceSha256": "c7327e2da058319e4b7fa6a29f213a5b9b54e1998d76c2bc5d3615f3edb7ec10",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~view-field-store-list-realloc\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-closeout-fix1/view-field-store-look-helper-two-fields.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-closeout-fix1/view-field-store-look-helper-two-fields.buk",
+      "variant": "retained",
+      "inputSha256": "703ec031b6b2e8b50bc128878cc0afeee90d5dc9b67a098fcad39876e8db77b1",
+      "sourceSha256": "74e44d0a8847fb3f549088cec8b7337b98495e503fb5d89ec6c2f3c456627f34",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~view-field-store-look-helper-two-fields\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-closeout-fix1/view-field-store-look-helper.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-closeout-fix1/view-field-store-look-helper.buk",
+      "variant": "retained",
+      "inputSha256": "a429e2ea50f69701d78d781f83628d10d9503ce7a70a44878581c7510e49231d",
+      "sourceSha256": "3cea4bf4c26a0c1868f75e823de38294e035021364f51d4379bb830fb3814e3f",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~view-field-store-look-helper\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-closeout-fix1/view-field-store-nested-field.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-closeout-fix1/view-field-store-nested-field.buk",
+      "variant": "retained",
+      "inputSha256": "66642344f493a24ace0337aaf5d31f59ab5e3e49e0d3161cc5da3eda7442d417",
+      "sourceSha256": "ac740248c877ccf88e954e89255821247dc721fe15a72b34f35134eb5b68007c",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~view-field-store-nested-field\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-closeout-fix1/view-field-store-rewrap.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-closeout-fix1/view-field-store-rewrap.buk",
+      "variant": "retained",
+      "inputSha256": "b6263a9e41258ba9ce7e9e454225dc7aa5569719fb370a7d5e9f08ee09fecae6",
+      "sourceSha256": "a21f92eb2112658e5f7fea8e550888a3d6d7bda5aca4218e5d68814b435498df",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~view-field-store-rewrap\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-closeout-fix1/view-field-store-self-method.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-closeout-fix1/view-field-store-self-method.buk",
+      "variant": "retained",
+      "inputSha256": "4fc23074e62f89a9f530b9ce1e5a3955473a17964959b4a97cad411b5379a874",
+      "sourceSha256": "a8c276967793532e500edfd702fb9c9883f7109a33f9d56a1709685f29c8bc94",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~view-field-store-self-method\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-closeout-fix1/view-struct-array-change-then-const-index-store-write.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-closeout-fix1/view-struct-array-change-then-const-index-store-write.buk",
+      "variant": "retained",
+      "inputSha256": "40ff757f3ebcf376597d6192ed4b3b201592b5b4c65f7747c7cf67d0ab86492b",
+      "sourceSha256": "f0421239241e8bb595c1fa3664624ecbe0c0fdb68fda98b0f2d8cdf0ad9555cd",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~view-struct-array-change-then-const-index-store-wr\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-closeout-fix1/view-struct-array-const-index-store-same-element-write.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-closeout-fix1/view-struct-array-const-index-store-same-element-write.buk",
+      "variant": "retained",
+      "inputSha256": "db6446ec458a7a7f8ba908b4457bb5b5536f697b386343c1821e85b366b58036",
+      "sourceSha256": "79b1c28b17230b923847ae254aeb615b15b7dd9e019648d18bf6203a6bc1bff4",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~view-struct-array-const-index-store-same-element-w\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-closeout-fix1/view-struct-array-const-index-store-write.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-closeout-fix1/view-struct-array-const-index-store-write.buk",
+      "variant": "retained",
+      "inputSha256": "b04912d8c25e8b954d32e7a900ddb192d20b3e19c6c75a38083a9f8319cf6f4a",
+      "sourceSha256": "5be617c2c646568a50d55e36047d3aba7f49f1ec92dbdad269c2f1c8cb53dfb3",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~view-struct-array-const-index-store-write\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-closeout-fix1/view-struct-array-cross-computed-overwrite-write.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-closeout-fix1/view-struct-array-cross-computed-overwrite-write.buk",
+      "variant": "retained",
+      "inputSha256": "09907d073627698e4f4471a3c5f30f932efb3073952ad8d510c619e0f184d330",
+      "sourceSha256": "4ae788a9acac97f21f675b7de1934db9f39fa77853c0c161e425c738ce4c858d",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~view-struct-array-cross-computed-overwrite-write\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-closeout-fix1/view-struct-array-subslice-shift-write.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-closeout-fix1/view-struct-array-subslice-shift-write.buk",
+      "variant": "retained",
+      "inputSha256": "eb69b8b2c8e84d744f7359a2365bc301c56e7048448e9b230690b4bf1fa71fe4",
+      "sourceSha256": "29772df304332c258304871aa84d214699869cd1c7e69625a9ad4b1b8e735e50",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~view-struct-array-subslice-shift-write\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-closeout-fix1/view-struct-array-swap-elements-write.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-closeout-fix1/view-struct-array-swap-elements-write.buk",
+      "variant": "retained",
+      "inputSha256": "faa048f7a673fc1241b7c9a1a2d406ec4fe1d1a39f1ab3d23cd323b7e8ea1797",
+      "sourceSha256": "154ff3518745ae9d4aabdb5b9fdf463f9eb50e394f94b60f334bfddf05e5a741",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~view-struct-array-swap-elements-write\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-closeout-fix1/view-struct-array-write-token-const-index-store.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-closeout-fix1/view-struct-array-write-token-const-index-store.buk",
+      "variant": "retained",
+      "inputSha256": "0b537a11320dae15fb7ba60b032299d0171c971b19a6d1c62bafb0b68ec5caaf",
+      "sourceSha256": "39f183e9e77852d6a0c62f7a6f1db1ef7eb611098c3bd7b33ac7e400413d8b14",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~view-struct-array-write-token-const-index-store\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-closeout-fix1/change-field-rearrange-closure-body-change-call-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-closeout-fix1/change-field-rearrange-closure-body-change-call-valid.buk",
+      "variant": "retained",
+      "inputSha256": "5b5d681a414baa46a7d25a4c6faa6018a5fcd907634cc18fea25f58002baf315",
+      "sourceSha256": "0fda9edf31e32563d21e221f15361c6976d607c9943ecdcddad349216705da19",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~change-field-rearrange-closure-body-change-call-va\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-closeout-fix1/change-field-rearrange-closure-body-defer-store-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-closeout-fix1/change-field-rearrange-closure-body-defer-store-valid.buk",
+      "variant": "retained",
+      "inputSha256": "bdb98116e118380b456469b6f09334c0f694558e59862cf036b4f265eb39b6cb",
+      "sourceSha256": "ae08b4f77ece12ccea28471de58adb3c87f6f5803bd8d78cd62b441ecd8621c2",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~change-field-rearrange-closure-body-defer-store-va\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-closeout-fix1/change-field-rearrange-closure-body-local-store-back-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-closeout-fix1/change-field-rearrange-closure-body-local-store-back-valid.buk",
+      "variant": "retained",
+      "inputSha256": "768d92b3c6f105edfb77131457cad5384492601f9532999d7455985c6e8e651a",
+      "sourceSha256": "ce3084a53fb077eb9820c5306b91da107e65136273bd938fbf7162a7186bbbdf",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~change-field-rearrange-closure-body-local-store-ba\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-closeout-fix1/change-field-rearrange-closure-body-nested-literal-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-closeout-fix1/change-field-rearrange-closure-body-nested-literal-valid.buk",
+      "variant": "retained",
+      "inputSha256": "060cc0587d1cfb917d1c4fe4d247cb4811e71f66bd4c1351600b26cc33c4ae18",
+      "sourceSha256": "da558856c87c27d883c98aa264b10b50eec2642360b4890b347992808329f4bb",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~change-field-rearrange-closure-body-nested-literal\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-closeout-fix1/change-field-rearrange-closure-copy-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-closeout-fix1/change-field-rearrange-closure-copy-valid.buk",
+      "variant": "retained",
+      "inputSha256": "4ea6fadb2902d8bddf0905de0ed5406b67b9f320c405c75f20d132cbb46cf187",
+      "sourceSha256": "08d3766f87a2b68b319656bb42b55517c988f5cc07ba2199a59e75a09b5ff20e",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~change-field-rearrange-closure-copy-valid\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-closeout-fix1/change-field-rearrange-closure-direct-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-closeout-fix1/change-field-rearrange-closure-direct-valid.buk",
+      "variant": "retained",
+      "inputSha256": "804fe57a31535b0ef6f8ed553c18d66999d53ac42bd141bf9df25257b6b0813a",
+      "sourceSha256": "ab23c552b2af39394a653fb5e57fc2b4c774ed9b0802479463a8e84324a270bf",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~change-field-rearrange-closure-direct-valid\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-closeout-fix1/change-field-rearrange-closure-helper-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-closeout-fix1/change-field-rearrange-closure-helper-valid.buk",
+      "variant": "retained",
+      "inputSha256": "bc529ee8b8a1e5d504cf47eb9d7788b345ab07c28b4be24c8a94d8d90803d0f0",
+      "sourceSha256": "02f65682744f90a3a279927bc03286a65b3b0bffcb11d0c0d6b061b08aca712c",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~change-field-rearrange-closure-helper-valid\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-closeout-fix1/change-field-rearrange-closure-identity-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-closeout-fix1/change-field-rearrange-closure-identity-valid.buk",
+      "variant": "retained",
+      "inputSha256": "a0bea2feaef35a621c3a113eb416928f05309256b38d67e27f793ef02d8a5831",
+      "sourceSha256": "690622db7eb9a298f0fddce5e904785a2f78979603fc7ff67f0fcf4f24f227e6",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~change-field-rearrange-closure-identity-valid\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-closeout-fix1/change-field-rearrange-field-store-direct-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-closeout-fix1/change-field-rearrange-field-store-direct-valid.buk",
+      "variant": "retained",
+      "inputSha256": "56eb01d83b027c5d3f2e4abae7c53a130f0b4a322b9cf79825a97658734ea625",
+      "sourceSha256": "faf674347d8a6faac5778299d8fa386994c86abb9d62016677e60e0bd8063b57",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~change-field-rearrange-field-store-direct-valid\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-closeout-fix1/change-field-rearrange-generic-copy-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-closeout-fix1/change-field-rearrange-generic-copy-valid.buk",
+      "variant": "retained",
+      "inputSha256": "aa0f82ec6f4fae2fe2dc95c7d8c61806620a464e14dd07021707dd8fe5348a3f",
+      "sourceSha256": "655f2675090cd851908876fe5a7fe3215df25b57df5301eb7c12bbc9487a3d7e",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~change-field-rearrange-generic-copy-valid\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-closeout-fix1/change-field-rearrange-generic-direct-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-closeout-fix1/change-field-rearrange-generic-direct-valid.buk",
+      "variant": "retained",
+      "inputSha256": "faa755d09e28958be03d53595775ac4ccd1faf2c15360c56288113b56f5bbfb1",
+      "sourceSha256": "28f82ffbb4b05784e56367aed38eae7bca50f74012109ed8192cd398af2ccd55",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~change-field-rearrange-generic-direct-valid\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-closeout-fix1/change-field-rearrange-generic-helper-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-closeout-fix1/change-field-rearrange-generic-helper-valid.buk",
+      "variant": "retained",
+      "inputSha256": "bbaf3e25e29cfbd1bd90a8dd1dfda342ca2e985b22fa91d68d13e61d868b336f",
+      "sourceSha256": "f59b5ad2bcaabf195b4933e73d13d3e73d9fd1e319ff34590d0baff247a77153",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~change-field-rearrange-generic-helper-valid\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-closeout-fix1/change-field-rearrange-generic-identity-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-closeout-fix1/change-field-rearrange-generic-identity-valid.buk",
+      "variant": "retained",
+      "inputSha256": "eec2cc53484fe4de49418df54820a956bd8518102954dd373b2ee379f694ec76",
+      "sourceSha256": "ae7598cb63945950687bd2b4581f89e60ff2568321bd556d89cf351faa4ce74d",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~change-field-rearrange-generic-identity-valid\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-closeout-fix1/change-field-rearrange-method-copy-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-closeout-fix1/change-field-rearrange-method-copy-valid.buk",
+      "variant": "retained",
+      "inputSha256": "3b5ad41e1b2575cc22550500405abb121992f1c14a1d1b29aeb426bcf23797f1",
+      "sourceSha256": "7480a27f4d67cdf10bcf32eeebb0fdd9f271cf335a2ed8fa4715cc640b2ebba3",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~change-field-rearrange-method-copy-valid\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-closeout-fix1/change-field-rearrange-method-direct-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-closeout-fix1/change-field-rearrange-method-direct-valid.buk",
+      "variant": "retained",
+      "inputSha256": "277796afe9ddda3025bb1599cbfa2bed6cf449f5a5984c671fe0620d3855d030",
+      "sourceSha256": "e6eb5de33a834cc8951eec94163893e1d63ce4785595cc86991d7b934d45ec40",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~change-field-rearrange-method-direct-valid\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-closeout-fix1/change-field-rearrange-method-helper-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-closeout-fix1/change-field-rearrange-method-helper-valid.buk",
+      "variant": "retained",
+      "inputSha256": "1adc60a6ca518b0933689f27832012456aa9541ce8982650ff932771226f278e",
+      "sourceSha256": "be28d4e8d563f4d749d98a71fe97271adbe2d2066599fc0a8beb670e90522852",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~change-field-rearrange-method-helper-valid\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-closeout-fix1/change-field-rearrange-method-identity-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-closeout-fix1/change-field-rearrange-method-identity-valid.buk",
+      "variant": "retained",
+      "inputSha256": "7071a68dc7fc2948d428a70b09c3e459e7870efe5b2313ad2f9f658aceb07591",
+      "sourceSha256": "8b177e1027d7948b2751b94a06046c8b38922dd3bc644d411a32dc03b0d189af",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~change-field-rearrange-method-identity-valid\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-closeout-fix1/change-field-rearrange-nested-copy-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-closeout-fix1/change-field-rearrange-nested-copy-valid.buk",
+      "variant": "retained",
+      "inputSha256": "f6660c8cb2f4c7ad27a72d11b297067d63d9794405d4a58019de8211cb711b6b",
+      "sourceSha256": "c157e12eef091fb6cdb01f7bfe86708f34b5fd67fea7315a20c9097bca515f1d",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~change-field-rearrange-nested-copy-valid\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-closeout-fix1/change-field-rearrange-nested-direct-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-closeout-fix1/change-field-rearrange-nested-direct-valid.buk",
+      "variant": "retained",
+      "inputSha256": "ff62ee8ca747c2e87221573a5784a5e157ec5afffccd46d0f233f13309de5873",
+      "sourceSha256": "ed567b9f4c2813d8dc3d7a5033be3792d3e9789efc7918c17e06f2f5d446bddb",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~change-field-rearrange-nested-direct-valid\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-closeout-fix1/change-field-rearrange-nested-helper-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-closeout-fix1/change-field-rearrange-nested-helper-valid.buk",
+      "variant": "retained",
+      "inputSha256": "6f8c815a33891bd3f6d841c2046fb9860a64419010dc95b4db9020bd1625fbcf",
+      "sourceSha256": "910702027b503e22d063bdb8102c11061aefc9804cfa19a806a06ba04c0f8198",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~change-field-rearrange-nested-helper-valid\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-closeout-fix1/change-field-rearrange-nested-identity-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-closeout-fix1/change-field-rearrange-nested-identity-valid.buk",
+      "variant": "retained",
+      "inputSha256": "49c57df2f612222a78c5819ec5c8429f9f09e9c559409b38b5a918a9ec3903f9",
+      "sourceSha256": "28ff87d1d617211f10defd3f0e2fd3cec4c3daf5e97b667a18ef2b15a193f476",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~change-field-rearrange-nested-identity-valid\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-closeout-fix1/change-field-rearrange-param-copy-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-closeout-fix1/change-field-rearrange-param-copy-valid.buk",
+      "variant": "retained",
+      "inputSha256": "1420e312e1286b7ce195bd7a52fe0474757c41b8294dbecb3cb0e20b8de2c105",
+      "sourceSha256": "39983e2322df6b92db961f4e2a58a63544ca46580f7b1c3bb0985404db3636bf",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~change-field-rearrange-param-copy-valid\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-closeout-fix1/change-field-rearrange-param-direct-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-closeout-fix1/change-field-rearrange-param-direct-valid.buk",
+      "variant": "retained",
+      "inputSha256": "a639b634b4df10cdc5112aa9d33b5836d64346e13db13d6997d3e97757fac3b9",
+      "sourceSha256": "2842e14b557ac31adb878b67cd6fab50f5c2056da39d350b17ef52bdd235754c",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~change-field-rearrange-param-direct-valid\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-closeout-fix1/change-field-rearrange-param-helper-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-closeout-fix1/change-field-rearrange-param-helper-valid.buk",
+      "variant": "retained",
+      "inputSha256": "cc2581d4b5777211f9c0f4ff24c2b00ead59338f8689f294b0567ea9f77abf7d",
+      "sourceSha256": "6dc60d61d733eea9b3a4225d240ab6ff6e039679513047ce138735b1d85ccdd0",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~change-field-rearrange-param-helper-valid\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-closeout-fix1/change-field-rearrange-param-identity-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-closeout-fix1/change-field-rearrange-param-identity-valid.buk",
+      "variant": "retained",
+      "inputSha256": "c6b89274e59bd942892a7929299196d5a877613e0736c86b202d1c71c3950c8e",
+      "sourceSha256": "61fac722d28721b7cc9aef86470478ce181b79738d6829c7ba5f6ec8daefde83",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~change-field-rearrange-param-identity-valid\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-closeout-fix1/change-field-rearrange-passed-copy-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-closeout-fix1/change-field-rearrange-passed-copy-valid.buk",
+      "variant": "retained",
+      "inputSha256": "93253bb2b63fe557d95ada3eefe7ab49df0f4fa5c762efbc238fb4e0c99e5565",
+      "sourceSha256": "7ac394783f9f17d7d225e300cd2dea5314d11b3c6cbc2f683ae99a63ee3c447a",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~change-field-rearrange-passed-copy-valid\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-closeout-fix1/change-field-rearrange-passed-direct-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-closeout-fix1/change-field-rearrange-passed-direct-valid.buk",
+      "variant": "retained",
+      "inputSha256": "7da9d3e7e34adae387a2c67a9d0a982f1a539068fd64be8739b54877431d318d",
+      "sourceSha256": "76a5924f0e57502816ac145c6f707af588609646d842cfb943a6e02fe685a7aa",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~change-field-rearrange-passed-direct-valid\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-closeout-fix1/change-field-rearrange-passed-helper-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-closeout-fix1/change-field-rearrange-passed-helper-valid.buk",
+      "variant": "retained",
+      "inputSha256": "8788ef525e36e29a854be9575f85208565f6efdc2874f9d41621f536b88d3137",
+      "sourceSha256": "c4551278d7b608cd05a0170156451e877b7352e4ae96f2f5306f43935b5f8de4",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~change-field-rearrange-passed-helper-valid\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-closeout-fix1/change-field-rearrange-passed-identity-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-closeout-fix1/change-field-rearrange-passed-identity-valid.buk",
+      "variant": "retained",
+      "inputSha256": "1056e96c63069fecdeaf8bb0744fc7c4a28a69e425e0be630de525e95ad14dc6",
+      "sourceSha256": "7afd1432b6415a2cdca18d55fbbdb46c2e7cff38f6085748ef00b9be8df5b6a9",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~change-field-rearrange-passed-identity-valid\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-closeout-fix1/change-field-rearrange-plain-struct-direct-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-closeout-fix1/change-field-rearrange-plain-struct-direct-valid.buk",
+      "variant": "retained",
+      "inputSha256": "d6e46bf71fd827ace22f5c181a3519d8ee1b3648caefea7266994e6444a7fc51",
+      "sourceSha256": "16473011a93bb5c81b0d8cdcb3777b4f7a2f16e6cb29599d57294acc09f67f76",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~change-field-rearrange-plain-struct-direct-valid\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-closeout-fix1/change-field-rearrange-retained-helper-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-closeout-fix1/change-field-rearrange-retained-helper-valid.buk",
+      "variant": "retained",
+      "inputSha256": "7437b4e5fb799e40b76fb6718d539348b4fd0da20a04dad3205def0bb41098da",
+      "sourceSha256": "f4fe6e2e1dc3eb1b71e2f9b628d9ea4a798e97f5b6e338dd12cab1a1700f4bb4",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~change-field-rearrange-retained-helper-valid\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-closeout-fix1/change-field-rearrange-token-copy-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-closeout-fix1/change-field-rearrange-token-copy-valid.buk",
+      "variant": "retained",
+      "inputSha256": "ecda0bfa903cf285f10483564c0da0cb7550a29f0264b802c7b8db48f16756cb",
+      "sourceSha256": "ec075ac36499edd2431f9c6e99f37f5ee687c4c42509693d960029a2372a1283",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~change-field-rearrange-token-copy-valid\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-closeout-fix1/change-field-rearrange-token-direct-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-closeout-fix1/change-field-rearrange-token-direct-valid.buk",
+      "variant": "retained",
+      "inputSha256": "6c3d80075915b2d97c62c98c7c4e1572515353f0d49aa2c03e766c99d1e9bf9f",
+      "sourceSha256": "564e4a22a5d59bf40a5a07d0e2cb976b1c2196a9aa27e6080cb3f40ba49b3405",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~change-field-rearrange-token-direct-valid\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-closeout-fix1/change-field-rearrange-token-helper-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-closeout-fix1/change-field-rearrange-token-helper-valid.buk",
+      "variant": "retained",
+      "inputSha256": "9551ac750968052a45741165e46011fe91f3ad180098af106af618c1124315da",
+      "sourceSha256": "01ddc2e12df42b0dcca8e79eca6af5c17852b03958afe10daf6a25e1e1158c28",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~change-field-rearrange-token-helper-valid\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-closeout-fix1/change-field-rearrange-token-identity-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-closeout-fix1/change-field-rearrange-token-identity-valid.buk",
+      "variant": "retained",
+      "inputSha256": "22028e7f0d2c8894a8345710b243b13c7ee370254a469098abdd5dcb061c5397",
+      "sourceSha256": "958c7f791005e16478d63b8a0232a1fcd0a3a5bdad364096e6d0301ba63dc040",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~change-field-rearrange-token-identity-valid\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-closeout-fix1/change-field-rearrange-token-nested-later-store-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-closeout-fix1/change-field-rearrange-token-nested-later-store-valid.buk",
+      "variant": "retained",
+      "inputSha256": "b08cb10a752316fe89edfee80661175fa5fcd1c973b2711477e292bdc177d7d4",
+      "sourceSha256": "ed9142765701b910530754816b52934ebedd03177ea1d12d3a9213d21dcf296e",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~change-field-rearrange-token-nested-later-store-va\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-closeout-fix1/view-change-helper-store-look-helper-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-closeout-fix1/view-change-helper-store-look-helper-valid.buk",
+      "variant": "retained",
+      "inputSha256": "f68ec35bdc4a8f5f590f1c13c8fb93a957beb893c4da4faa6e9b299a20ef5238",
+      "sourceSha256": "336e8cf135ca5c697a044faefd1aaf7c6ce00cacd90146c88456d21fd4145895",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~view-change-helper-store-look-helper-valid\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-closeout-fix1/view-change-method-store-self-method-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-closeout-fix1/view-change-method-store-self-method-valid.buk",
+      "variant": "retained",
+      "inputSha256": "ddc6e25cc94474c18e04ffa1350c837f6f4dfba0bdc7270280d307317f7890e2",
+      "sourceSha256": "4c4f25bb938bd4ef21959ea28d46ad430c517514f1dd137f87b4cfae813cc54f",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~view-change-method-store-self-method-valid\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-closeout-fix1/view-field-store-box-helper-copy-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-closeout-fix1/view-field-store-box-helper-copy-valid.buk",
+      "variant": "retained",
+      "inputSha256": "e0bbfea0021731c202bf7860eb29b86d980faea29814cf5aa3e8875c28091bf1",
+      "sourceSha256": "3e6eb3a55046032a79dc54722d5af69d7c90601f7e20243911baaf8af8bf37a4",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~view-field-store-box-helper-copy-valid\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-closeout-fix1/view-field-store-box-list-realloc-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-closeout-fix1/view-field-store-box-list-realloc-valid.buk",
+      "variant": "retained",
+      "inputSha256": "063b874e12c17035b6813c4c921630728148037dd52013358528e626a67c5c78",
+      "sourceSha256": "2a2ca44c762b04ba667b5c3c4cb04efe4cc05b02d39423257201dcc1f22bb4cc",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~view-field-store-box-list-realloc-valid\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-closeout-fix1/view-field-store-carrier-helper-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-closeout-fix1/view-field-store-carrier-helper-valid.buk",
+      "variant": "retained",
+      "inputSha256": "3293324e10803c053eccfb02a8f98a2b6b99f21d9d698ae33ca72050b1288076",
+      "sourceSha256": "db08d1d3a684c73069817bc6cfcd27c036bd6b9594bf0fecb0e7561994ab6607",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~view-field-store-carrier-helper-valid\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-closeout-fix1/view-field-store-identity-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-closeout-fix1/view-field-store-identity-valid.buk",
+      "variant": "retained",
+      "inputSha256": "f3fb0e7063878b41ce4d4522cfaee448cfcdda056d2e48bc2d22d24a086e9c5a",
+      "sourceSha256": "791f368d1c4d765defc5ab56e193cf0923529771911942aaeb597343c9556b7f",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~view-field-store-identity-valid\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-closeout-fix1/view-field-store-list-realloc-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-closeout-fix1/view-field-store-list-realloc-valid.buk",
+      "variant": "retained",
+      "inputSha256": "8b1e9516165494408b7f392cb4b4813b3b1563ce2e608ae23205920e2abd7eff",
+      "sourceSha256": "58ecd5cace8b3b303dd5d6f9e5ed6e57d97426c62b19b9f86b8bcf1e8e81aaef",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~view-field-store-list-realloc-valid\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-closeout-fix1/view-field-store-look-helper-two-fields-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-closeout-fix1/view-field-store-look-helper-two-fields-valid.buk",
+      "variant": "retained",
+      "inputSha256": "566fedc7f5b21e3b98dd9c34397ea6610045750d91dbe7ab031c4223b37a554f",
+      "sourceSha256": "848ad42ea1a810eb0042f62e3a918dc5d4373fea85b7d985ca88ad8338ea3e53",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~view-field-store-look-helper-two-fields-valid\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-closeout-fix1/view-field-store-look-helper-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-closeout-fix1/view-field-store-look-helper-valid.buk",
+      "variant": "retained",
+      "inputSha256": "f44d453de477998490b7b3721052ae4cebd5b45a58b1818b0234e3574fa7deb6",
+      "sourceSha256": "454e2921a29c651cf3c9e20bf95a876995cd8fdb8fb0a0311f99e8b538e88bd5",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~view-field-store-look-helper-valid\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-closeout-fix1/view-field-store-nested-field-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-closeout-fix1/view-field-store-nested-field-valid.buk",
+      "variant": "retained",
+      "inputSha256": "c03e5e0a5c8424705ae71d41200763cd14ff29efb830a3ff846345cf9ddbba15",
+      "sourceSha256": "95dc0d780692c0403690a893d0fd2fab38d9749c5b482491673f97a998cf6c13",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~view-field-store-nested-field-valid\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-closeout-fix1/view-field-store-old-source-write.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-closeout-fix1/view-field-store-old-source-write.buk",
+      "variant": "retained",
+      "inputSha256": "fce06f2d35c441e13cabbfae2ce72a453b9a61334eb71c9af046c5c53fa2b795",
+      "sourceSha256": "0715967a63c9f2bf8bd0d5a622a1763f694382bc80b87d9355098854711b652f",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~view-field-store-old-source-write\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-closeout-fix1/view-field-store-rewrap-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-closeout-fix1/view-field-store-rewrap-valid.buk",
+      "variant": "retained",
+      "inputSha256": "95875b8b56c8d5d6b84e0c48c035d5090bfcdc5a59c5eb16d34cb6b45002adf8",
+      "sourceSha256": "c40ed51e82c2efb82f141120c8df19135232901df45023d54c547c5b223bc657",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~view-field-store-rewrap-valid\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-closeout-fix1/view-field-store-self-method-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-closeout-fix1/view-field-store-self-method-valid.buk",
+      "variant": "retained",
+      "inputSha256": "0c02535fba2f3c313890ee551e3c1c2ea7dbdefc442c644eb8364646982fa5a0",
+      "sourceSha256": "d14b4f5a8df640bbee8e2ef2d67269e9be4c6346ceb344fa1b0829779d0158ba",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~view-field-store-self-method-valid\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-closeout-fix1/view-struct-array-change-then-const-index-store-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-closeout-fix1/view-struct-array-change-then-const-index-store-valid.buk",
+      "variant": "retained",
+      "inputSha256": "9c50ef5a11e8af9ccf08c4fa106aaa71f14f8ea9488ae05ad06b67302e7f247a",
+      "sourceSha256": "9e046df2a4ccde1d599552def6300a136b0ba10032a3db379e6f986b1dea9df8",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~view-struct-array-change-then-const-index-store-va\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-closeout-fix1/view-struct-array-const-index-store-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-closeout-fix1/view-struct-array-const-index-store-valid.buk",
+      "variant": "retained",
+      "inputSha256": "cefdc0b1553a37702194e914ef52b210abeaed8f5ebeab0fe6eac8b12aeef3bd",
+      "sourceSha256": "d04c95c17e06caea1e4c38bd0961f12684d097c0cf8e2280aff6c273a7e9ebf6",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~view-struct-array-const-index-store-valid\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-closeout-fix1/view-struct-array-cross-computed-overwrite-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-closeout-fix1/view-struct-array-cross-computed-overwrite-valid.buk",
+      "variant": "retained",
+      "inputSha256": "3062117f5223d91efc73a3a4ef90ccca4d1906be1aa7ca1eff88af970a99f654",
+      "sourceSha256": "b6b78f9a286f028c8c3495627d91adb146396d19bbc8f042ba2b35bf9b0b60ec",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~view-struct-array-cross-computed-overwrite-valid\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-closeout-fix1/view-struct-array-subslice-shift-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-closeout-fix1/view-struct-array-subslice-shift-valid.buk",
+      "variant": "retained",
+      "inputSha256": "b659531ee9c4aa5d66f11ca1b5c161004509dd1adb7e1eba5b6dab0ad10a5f89",
+      "sourceSha256": "3b996d856dbdc5e22337f09e8a24287ce2db1f4bc0e45f0fbfc6adae0ef60d05",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~view-struct-array-subslice-shift-valid\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-closeout-fix1/view-struct-array-swap-elements-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-closeout-fix1/view-struct-array-swap-elements-valid.buk",
+      "variant": "retained",
+      "inputSha256": "a0476926d6986da64e3c54786c30d9e04aeacb17da0ae01d6df171159f217bd6",
+      "sourceSha256": "c4ca26b9edf7639f0c9908295e65643a26638157ea8a3f7f8d522ea5d2e2604b",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~view-struct-array-swap-elements-valid\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-closeout-fix1/view-struct-array-token-set-then-const-index-store-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-closeout-fix1/view-struct-array-token-set-then-const-index-store-valid.buk",
+      "variant": "retained",
+      "inputSha256": "ebbdd000ce273e40df005e2ea951141b7826aa44eed87dcfbdd9f5ca4d6049f8",
+      "sourceSha256": "e1cf483903861e5c686dd03ecb6ec77d3ecdb76ed40b8b9ef0e922de81db7122",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~view-struct-array-token-set-then-const-index-store\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-closeout-fix1/view-struct-array-write-token-const-index-store-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-closeout-fix1/view-struct-array-write-token-const-index-store-valid.buk",
+      "variant": "retained",
+      "inputSha256": "5f5bba6af34054df1785ddc7eac95129993669649f7aa42258fd030c7df9f759",
+      "sourceSha256": "ddd1b77714959f0cd486402fae39b9227afd43d7709f469a1eec401f0239f4d3",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~view-struct-array-write-token-const-index-store-va\"",
+      "route": "source",
+      "execution": null
     }
   ],
   "rows": [
@@ -69253,21 +72301,32 @@
           "mechanism": "FIELD-STORE-LOAN-001",
           "distinction": "own-shape twin: the source is written while the assigned field is live (SEM202)",
           "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-closeout-fix1/view-field-store-box-helper-copy.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "BORROW-CLOSEOUT-002 FIX-1 (gate batch 1, CO-R23): the unsafe write while the call-result loan of the stored view lives, SEM202 at the write (accepted on base: native exit 7, oracle 221 for the reallocating case)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-closeout-fix1/view-field-store-box-list-realloc.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "BORROW-CLOSEOUT-002 FIX-1 (gate batch 1, CO-R23): the unsafe write while the call-result loan of the stored view lives, SEM202 at the write (accepted on base: native exit 7, oracle 221 for the reallocating case)",
+          "reviewed": false
         }
       ],
       "partition": "programme-owned",
       "owner": "FIELD-STORE-LOAN-001",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "Executed on the final integration tree a7763b7dc4d8acfb6ae102af1319f46a0ca2617a (commit 9d4f8c57fd0f7235328b55afe42f81fe37bc3426): Every executed case behaves as its oracle states. Executed: assign-field-valid.buk accepted, oracle-build exit 42, native ran:42; field-store-holder-returned.buk rejected SEM351; field-store-holder-into-change.buk rejected SEM351; field-store-holder-field-into-change.buk rejected SEM351; field-store-nested-field-returned.buk rejected SEM351; field-store-holder-captured.buk rejected SEM351; field-store-holder-failed.buk rejected SEM351; field-store-holder-into-list-parameter.buk rejected SEM351; .... Evidence: roadmap/assessments/borrow-closeout-001/evidence/cases.json (oracle-build snapshot, shadow-assert, + native runs). Earlier reason: Repaired by FIELD-STORE-LOAN-001 (BORROW-PRECISION-001 PLACES): a field store into a local holder is no longer an escape (BorrowForwarding.rejectEscapingStores); its loans live on the holder's field place (BorrowIssue.collectLoans), so the matrix case accepts 42 and its known-failure mark is removed. Earlier reason: Historical provenance is not a newly diagnosed case; re-derive applicable contract and owner before census adjudication. CLOSEOUT-002 gate batch 1 review (roadmap/assessments/borrow-closeout-002/gates/reviews/rev-gates-1-r1.md): held behind the view-struct holder fix (row soundness/view-struct-field-store-call-result-loan, FIX-1).",
+        "reason": "Executed on the final integration tree a7763b7dc4d8acfb6ae102af1319f46a0ca2617a (commit 9d4f8c57fd0f7235328b55afe42f81fe37bc3426): Every executed case behaves as its oracle states. Executed: assign-field-valid.buk accepted, oracle-build exit 42, native ran:42; field-store-holder-returned.buk rejected SEM351; field-store-holder-into-change.buk rejected SEM351; field-store-holder-field-into-change.buk rejected SEM351; field-store-nested-field-returned.buk rejected SEM351; field-store-holder-captured.buk rejected SEM351; field-store-holder-failed.buk rejected SEM351; field-store-holder-into-list-parameter.buk rejected SEM351; .... Evidence: roadmap/assessments/borrow-closeout-001/evidence/cases.json (oracle-build snapshot, shadow-assert, + native runs). Earlier reason: Repaired by FIELD-STORE-LOAN-001 (BORROW-PRECISION-001 PLACES): a field store into a local holder is no longer an escape (BorrowForwarding.rejectEscapingStores); its loans live on the holder's field place (BorrowIssue.collectLoans), so the matrix case accepts 42 and its known-failure mark is removed. Earlier reason: Historical provenance is not a newly diagnosed case; re-derive applicable contract and owner before census adjudication. CLOSEOUT-002 gate batch 1 review (roadmap/assessments/borrow-closeout-002/gates/reviews/rev-gates-1-r1.md): held behind the view-struct holder fix (row soundness/view-struct-field-store-call-result-loan, FIX-1). Gate batch 1 (rev-gates-1, FIX-1 merge of 26c6cca46): the repair owner FIX-1 landed; its unsafe twins are named here; the safety argument and the twin review stay for rev-gates-1's recheck.",
         "trigger": "BORROW-CLOSEOUT-001 CENSUS-TRIAGE",
         "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
         "safety-argument",
-        "unsafe-twin",
-        "repair-owner-FIX-1"
+        "unsafe-twin"
       ],
       "observations": [
         {
@@ -73598,20 +76657,25 @@
           "mechanism": "FIELD-STORE-LOAN-001",
           "distinction": "the next iteration reads the field after the write (SEM202)",
           "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-closeout-fix1/view-field-store-look-helper.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "BORROW-CLOSEOUT-002 FIX-1 (gate batch 1, CO-R23): the unsafe write while the call-result loan of the stored view lives, SEM202 at the write (accepted on base: native exit 7, oracle 221 for the reallocating case)",
+          "reviewed": false
         }
       ],
       "partition": "programme-owned",
       "owner": "FIELD-STORE-LOAN-001",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "Executed on the final integration tree a7763b7dc4d8acfb6ae102af1319f46a0ca2617a (commit 9d4f8c57fd0f7235328b55afe42f81fe37bc3426): Every executed case behaves as its oracle states. Executed: rr19b-view-field-store-fresh.buk accepted, oracle-build exit 42, native ran:42; field-store-view-fresh.buk accepted, oracle-build exit 42, native ran:42; field-store-holder-returned.buk rejected SEM351; field-store-holder-into-change.buk rejected SEM351; field-store-holder-field-into-change.buk rejected SEM351; field-store-nested-field-returned.buk rejected SEM351; field-store-holder-captured.buk rejected SEM351; field-store-holder-failed.buk rejected SEM351; .... Evidence: roadmap/assessments/borrow-closeout-001/evidence/cases.json (oracle-build snapshot, shadow-assert, + native runs). Earlier reason: Repaired by FIELD-STORE-LOAN-001 (BORROW-PRECISION-001 PLACES): a field store into a local holder is no longer an escape (BorrowForwarding.rejectEscapingStores); its loans live on the holder's field place (BorrowIssue.collectLoans), so it runs 42 natively and under the oracle. Earlier reason: Accepted plan section 5 obligation; current rejection and contract/twin applicability require separate adjudication. CLOSEOUT-002 gate batch 1 review (roadmap/assessments/borrow-closeout-002/gates/reviews/rev-gates-1-r1.md): held behind the view-struct holder fix (row soundness/view-struct-field-store-call-result-loan, FIX-1).",
+        "reason": "Executed on the final integration tree a7763b7dc4d8acfb6ae102af1319f46a0ca2617a (commit 9d4f8c57fd0f7235328b55afe42f81fe37bc3426): Every executed case behaves as its oracle states. Executed: rr19b-view-field-store-fresh.buk accepted, oracle-build exit 42, native ran:42; field-store-view-fresh.buk accepted, oracle-build exit 42, native ran:42; field-store-holder-returned.buk rejected SEM351; field-store-holder-into-change.buk rejected SEM351; field-store-holder-field-into-change.buk rejected SEM351; field-store-nested-field-returned.buk rejected SEM351; field-store-holder-captured.buk rejected SEM351; field-store-holder-failed.buk rejected SEM351; .... Evidence: roadmap/assessments/borrow-closeout-001/evidence/cases.json (oracle-build snapshot, shadow-assert, + native runs). Earlier reason: Repaired by FIELD-STORE-LOAN-001 (BORROW-PRECISION-001 PLACES): a field store into a local holder is no longer an escape (BorrowForwarding.rejectEscapingStores); its loans live on the holder's field place (BorrowIssue.collectLoans), so it runs 42 natively and under the oracle. Earlier reason: Accepted plan section 5 obligation; current rejection and contract/twin applicability require separate adjudication. CLOSEOUT-002 gate batch 1 review (roadmap/assessments/borrow-closeout-002/gates/reviews/rev-gates-1-r1.md): held behind the view-struct holder fix (row soundness/view-struct-field-store-call-result-loan, FIX-1). Gate batch 1 (rev-gates-1, FIX-1 merge of 26c6cca46): the repair owner FIX-1 landed; its unsafe twins are named here; the safety argument and the twin review stay for rev-gates-1's recheck.",
         "trigger": "BORROW-CLOSEOUT-001 CENSUS-TRIAGE",
         "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "unsafe-twin",
-        "repair-owner-FIX-1"
+        "unsafe-twin"
       ],
       "observations": [
         {
@@ -73902,20 +76966,31 @@
           "mechanism": "FIELD-STORE-LOAN-001",
           "distinction": "the next iteration reads the field after the write (SEM202)",
           "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-closeout-fix1/view-field-store-box-helper-copy.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "BORROW-CLOSEOUT-002 FIX-1 (gate batch 1, CO-R23): the unsafe write while the call-result loan of the stored view lives, SEM202 at the write (accepted on base: native exit 7, oracle 221 for the reallocating case)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-closeout-fix1/view-field-store-box-list-realloc.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "BORROW-CLOSEOUT-002 FIX-1 (gate batch 1, CO-R23): the unsafe write while the call-result loan of the stored view lives, SEM202 at the write (accepted on base: native exit 7, oracle 221 for the reallocating case)",
+          "reviewed": false
         }
       ],
       "partition": "programme-owned",
       "owner": "FIELD-STORE-LOAN-001",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "Executed on the final integration tree a7763b7dc4d8acfb6ae102af1319f46a0ca2617a (commit 9d4f8c57fd0f7235328b55afe42f81fe37bc3426): Every executed case behaves as its oracle states. Executed: box-take-assign-field-valid.buk accepted, oracle-build exit 42, native ran:42; assign-field-write.buk rejected SEM202; field-store-holder-returned.buk rejected SEM351; field-store-holder-into-change.buk rejected SEM351; field-store-holder-field-into-change.buk rejected SEM351; field-store-nested-field-returned.buk rejected SEM351; field-store-holder-captured.buk rejected SEM351; field-store-holder-failed.buk rejected SEM351; .... Evidence: roadmap/assessments/borrow-closeout-001/evidence/cases.json (oracle-build snapshot, shadow-assert, + native runs). Earlier reason: Repaired by FIELD-STORE-LOAN-001 (BORROW-PRECISION-001 PLACES): a field store into a local holder is no longer an escape (BorrowForwarding.rejectEscapingStores); its loans live on the holder's field place (BorrowIssue.collectLoans), so it runs 42 natively and under the oracle. Earlier reason: Accepted plan section 5 obligation; current rejection and contract/twin applicability require separate adjudication. CLOSEOUT-002 gate batch 1 review (roadmap/assessments/borrow-closeout-002/gates/reviews/rev-gates-1-r1.md): held behind the view-struct holder fix (row soundness/view-struct-field-store-call-result-loan, FIX-1).",
+        "reason": "Executed on the final integration tree a7763b7dc4d8acfb6ae102af1319f46a0ca2617a (commit 9d4f8c57fd0f7235328b55afe42f81fe37bc3426): Every executed case behaves as its oracle states. Executed: box-take-assign-field-valid.buk accepted, oracle-build exit 42, native ran:42; assign-field-write.buk rejected SEM202; field-store-holder-returned.buk rejected SEM351; field-store-holder-into-change.buk rejected SEM351; field-store-holder-field-into-change.buk rejected SEM351; field-store-nested-field-returned.buk rejected SEM351; field-store-holder-captured.buk rejected SEM351; field-store-holder-failed.buk rejected SEM351; .... Evidence: roadmap/assessments/borrow-closeout-001/evidence/cases.json (oracle-build snapshot, shadow-assert, + native runs). Earlier reason: Repaired by FIELD-STORE-LOAN-001 (BORROW-PRECISION-001 PLACES): a field store into a local holder is no longer an escape (BorrowForwarding.rejectEscapingStores); its loans live on the holder's field place (BorrowIssue.collectLoans), so it runs 42 natively and under the oracle. Earlier reason: Accepted plan section 5 obligation; current rejection and contract/twin applicability require separate adjudication. CLOSEOUT-002 gate batch 1 review (roadmap/assessments/borrow-closeout-002/gates/reviews/rev-gates-1-r1.md): held behind the view-struct holder fix (row soundness/view-struct-field-store-call-result-loan, FIX-1). Gate batch 1 (rev-gates-1, FIX-1 merge of 26c6cca46): the repair owner FIX-1 landed; its unsafe twins are named here; the safety argument and the twin review stay for rev-gates-1's recheck.",
         "trigger": "BORROW-CLOSEOUT-001 CENSUS-TRIAGE",
         "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "unsafe-twin",
-        "repair-owner-FIX-1"
+        "unsafe-twin"
       ],
       "observations": [
         {
@@ -74436,20 +77511,25 @@
           "mechanism": "FIELD-STORE-LOAN-001",
           "distinction": "own-shape twin: the rearranged carrier field is live across a write of the source (SEM202)",
           "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-closeout-fix1/view-field-store-carrier-helper.buk",
+          "mechanism": "FIELD-STORE-LOAN-001",
+          "distinction": "BORROW-CLOSEOUT-002 FIX-1 (gate batch 1, CO-R23): the unsafe write while the call-result loan of the stored view lives, SEM202 at the write (accepted on base: native exit 7, oracle 221 for the reallocating case)",
+          "reviewed": false
         }
       ],
       "partition": "programme-owned",
       "owner": "FIELD-STORE-LOAN-001",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "Executed on the final integration tree a7763b7dc4d8acfb6ae102af1319f46a0ca2617a (commit 9d4f8c57fd0f7235328b55afe42f81fe37bc3426): Every executed case behaves as its oracle states. Executed: carrier-change-rearranges-field.buk accepted, oracle-build exit 42, native ran:42; field-store-holder-returned.buk rejected SEM351; field-store-holder-into-change.buk rejected SEM351; field-store-holder-field-into-change.buk rejected SEM351; field-store-nested-field-returned.buk rejected SEM351; field-store-holder-captured.buk rejected SEM351; field-store-holder-failed.buk rejected SEM351; field-store-holder-into-list-parameter.buk rejected SEM351; .... Evidence: roadmap/assessments/borrow-closeout-001/evidence/cases.json (oracle-build snapshot, shadow-assert, + native runs). Earlier reason: Repaired by FIELD-STORE-LOAN-001 (BORROW-PRECISION-001 PLACES): a field store into a local holder is no longer an escape (BorrowForwarding.rejectEscapingStores); its loans live on the holder's field place (BorrowIssue.collectLoans), so it runs 42 natively and under the oracle. Earlier reason: Accepted plan section 5 obligation; current rejection and contract/twin applicability require separate adjudication. CLOSEOUT-002 gate batch 1 review (roadmap/assessments/borrow-closeout-002/gates/reviews/rev-gates-1-r1.md): held behind the view-struct holder fix (row soundness/view-struct-field-store-call-result-loan, FIX-1).",
+        "reason": "Executed on the final integration tree a7763b7dc4d8acfb6ae102af1319f46a0ca2617a (commit 9d4f8c57fd0f7235328b55afe42f81fe37bc3426): Every executed case behaves as its oracle states. Executed: carrier-change-rearranges-field.buk accepted, oracle-build exit 42, native ran:42; field-store-holder-returned.buk rejected SEM351; field-store-holder-into-change.buk rejected SEM351; field-store-holder-field-into-change.buk rejected SEM351; field-store-nested-field-returned.buk rejected SEM351; field-store-holder-captured.buk rejected SEM351; field-store-holder-failed.buk rejected SEM351; field-store-holder-into-list-parameter.buk rejected SEM351; .... Evidence: roadmap/assessments/borrow-closeout-001/evidence/cases.json (oracle-build snapshot, shadow-assert, + native runs). Earlier reason: Repaired by FIELD-STORE-LOAN-001 (BORROW-PRECISION-001 PLACES): a field store into a local holder is no longer an escape (BorrowForwarding.rejectEscapingStores); its loans live on the holder's field place (BorrowIssue.collectLoans), so it runs 42 natively and under the oracle. Earlier reason: Accepted plan section 5 obligation; current rejection and contract/twin applicability require separate adjudication. CLOSEOUT-002 gate batch 1 review (roadmap/assessments/borrow-closeout-002/gates/reviews/rev-gates-1-r1.md): held behind the view-struct holder fix (row soundness/view-struct-field-store-call-result-loan, FIX-1). Gate batch 1 (rev-gates-1, FIX-1 merge of 26c6cca46): the repair owner FIX-1 landed; its unsafe twins are named here; the safety argument and the twin review stay for rev-gates-1's recheck.",
         "trigger": "BORROW-CLOSEOUT-001 CENSUS-TRIAGE",
         "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "unsafe-twin",
-        "repair-owner-FIX-1"
+        "unsafe-twin"
       ],
       "observations": [
         {
@@ -113942,7 +117022,35 @@
       },
       "censusKind": "soundness",
       "rowKind": "production",
-      "caseRefs": [],
+      "caseRefs": [
+        "tests/corpus/fail/borrow-closeout-fix1/view-change-helper-store-look-helper.buk",
+        "tests/corpus/fail/borrow-closeout-fix1/view-change-method-store-self-method.buk",
+        "tests/corpus/fail/borrow-closeout-fix1/view-field-store-box-helper-copy.buk",
+        "tests/corpus/fail/borrow-closeout-fix1/view-field-store-box-list-realloc.buk",
+        "tests/corpus/fail/borrow-closeout-fix1/view-field-store-carrier-helper.buk",
+        "tests/corpus/fail/borrow-closeout-fix1/view-field-store-identity.buk",
+        "tests/corpus/fail/borrow-closeout-fix1/view-field-store-list-realloc.buk",
+        "tests/corpus/fail/borrow-closeout-fix1/view-field-store-look-helper-two-fields.buk",
+        "tests/corpus/fail/borrow-closeout-fix1/view-field-store-look-helper.buk",
+        "tests/corpus/fail/borrow-closeout-fix1/view-field-store-nested-field.buk",
+        "tests/corpus/fail/borrow-closeout-fix1/view-field-store-rewrap.buk",
+        "tests/corpus/fail/borrow-closeout-fix1/view-field-store-self-method.buk",
+        "tests/corpus/run/borrow-closeout-fix1/view-change-helper-store-look-helper-valid.buk",
+        "tests/corpus/run/borrow-closeout-fix1/view-change-method-store-self-method-valid.buk",
+        "tests/corpus/run/borrow-closeout-fix1/view-field-store-box-helper-copy-valid.buk",
+        "tests/corpus/run/borrow-closeout-fix1/view-field-store-box-list-realloc-valid.buk",
+        "tests/corpus/run/borrow-closeout-fix1/view-field-store-carrier-helper-valid.buk",
+        "tests/corpus/run/borrow-closeout-fix1/view-field-store-identity-valid.buk",
+        "tests/corpus/run/borrow-closeout-fix1/view-field-store-list-realloc-valid.buk",
+        "tests/corpus/run/borrow-closeout-fix1/view-field-store-look-helper-two-fields-valid.buk",
+        "tests/corpus/run/borrow-closeout-fix1/view-field-store-look-helper-valid.buk",
+        "tests/corpus/run/borrow-closeout-fix1/view-field-store-nested-field-valid.buk",
+        "tests/corpus/run/borrow-closeout-fix1/view-field-store-old-source-write.buk",
+        "tests/corpus/run/borrow-closeout-fix1/view-field-store-rewrap-valid.buk",
+        "tests/corpus/run/borrow-closeout-fix1/view-field-store-self-method-valid.buk",
+        "tests/borrow-matrix/places/sf-view-field-store-helper-write",
+        "tests/borrow-matrix/places/sf-view-field-store-helper-valid"
+      ],
       "historicalPins": [],
       "contractArgument": null,
       "unsafeTwinRefs": [],
@@ -113950,13 +117058,13 @@
       "owner": "BORROW-CLOSEOUT-002 FIX-1",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "Accepted wrong code on the integration tree (rev-gates-1 r1 F1): FIELD-STORE-LOAN-001 keeps the loan on a plain struct holder place, but a Look call result that reads a field of a local view-struct holder does not carry the stored field loan. Repair owner FIX-1 (the coordinator's fix writer); its pins (failing before the fix, native and oracle exits) become this row's caseRefs, and rows 1, 5, 6, 7 of gate batch 1 close behind it.",
+        "reason": "Accepted wrong code on the integration tree (rev-gates-1 r1 F1): FIELD-STORE-LOAN-001 keeps the loan on a plain struct holder place, but a Look call result that reads a field of a local view-struct holder does not carry the stored field loan. Repair owner FIX-1 (the coordinator's fix writer); its pins (failing before the fix, native and oracle exits) become this row's caseRefs, and rows 1, 5, 6, 7 of gate batch 1 close behind it. Fixed by BORROW-CLOSEOUT-002 FIX-1 (merge of 26c6cca46; rev-gates-1 F1, CO-R23): REPAIR of the Initializers fact, so a field store into a local view-struct holder keeps the call result's loan; 12 fail pins SEM202 at the write (base: native exit 7, oracle 221 for the two reallocating cases), valid neighbours 42 native and oracle, library pair both modes (FIX-1 matrix). Precision limits recorded, no wrong code: k3v/k4w (a constant-index refresh does not clear the array literal's per-element loan, SEM202; k4w identical on base), w9/w9v (a deferred store of a Look capture's view into a Change capture is SEM351, identical on base).",
         "trigger": "BORROW-CLOSEOUT-002 gate batch 1 review (rev-gates-1 r1 F1)",
         "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "repair-owner-FIX-1"
+        "integration-executed-observation"
       ],
       "observations": [],
       "shrinkage": null,
@@ -114978,6 +118086,260 @@
         "reviewEvidence": null
       },
       "historicalObservations": []
+    },
+    {
+      "id": "soundness/change-call-field-rearrangement-carrier",
+      "sourceKey": "soundness/change-call-field-rearrangement-carrier",
+      "sourceRecord": {
+        "sourceKey": "soundness/change-call-field-rearrangement-carrier",
+        "sourcePath": "roadmap/assessments/borrow-closeout-002/members/fix-1-matrix.md",
+        "historicalDescription": "BORROW-CLOSEOUT-002 FIX-1 (CO-R27, w3 class; recheck rev-fix-1 r1): accepted wrong code on main 3cf422e1c: a Change call moves one part's view into another part of a local and the later read of that part lost the loan (24 of 31 routes accepted on base, native exit 7); closure-literal bodies making Change calls, change-self calls, token passes, opaque store-backs or deferred Changes on their captures (t08, t08b, t08d, q08, q09, t08e, q01, q13, t03, t16) likewise.",
+        "historicalTree": null,
+        "historicalDiagnosticIds": []
+      },
+      "censusKind": "soundness",
+      "rowKind": "production",
+      "caseRefs": [
+        "tests/corpus/fail/borrow-closeout-fix1/change-field-rearrange-closure-body-captured-token-pass.buk",
+        "tests/corpus/fail/borrow-closeout-fix1/change-field-rearrange-closure-body-change-call.buk",
+        "tests/corpus/fail/borrow-closeout-fix1/change-field-rearrange-closure-body-change-method.buk",
+        "tests/corpus/fail/borrow-closeout-fix1/change-field-rearrange-closure-body-defer-change-call.buk",
+        "tests/corpus/fail/borrow-closeout-fix1/change-field-rearrange-closure-body-defer-local-store-back.buk",
+        "tests/corpus/fail/borrow-closeout-fix1/change-field-rearrange-closure-body-defer-store.buk",
+        "tests/corpus/fail/borrow-closeout-fix1/change-field-rearrange-closure-body-list-realloc.buk",
+        "tests/corpus/fail/borrow-closeout-fix1/change-field-rearrange-closure-body-local-field-store-back.buk",
+        "tests/corpus/fail/borrow-closeout-fix1/change-field-rearrange-closure-body-local-store-back.buk",
+        "tests/corpus/fail/borrow-closeout-fix1/change-field-rearrange-closure-body-nested-literal.buk",
+        "tests/corpus/fail/borrow-closeout-fix1/change-field-rearrange-closure-body-nested-local-store-back.buk",
+        "tests/corpus/fail/borrow-closeout-fix1/change-field-rearrange-closure-body-replace-then-defer.buk",
+        "tests/corpus/fail/borrow-closeout-fix1/change-field-rearrange-closure-body-token-pass-fallible.buk",
+        "tests/corpus/fail/borrow-closeout-fix1/change-field-rearrange-closure-body-token-pass.buk",
+        "tests/corpus/fail/borrow-closeout-fix1/change-field-rearrange-closure-copy.buk",
+        "tests/corpus/fail/borrow-closeout-fix1/change-field-rearrange-closure-direct.buk",
+        "tests/corpus/fail/borrow-closeout-fix1/change-field-rearrange-closure-helper.buk",
+        "tests/corpus/fail/borrow-closeout-fix1/change-field-rearrange-closure-identity.buk",
+        "tests/corpus/fail/borrow-closeout-fix1/change-field-rearrange-field-store-direct.buk",
+        "tests/corpus/fail/borrow-closeout-fix1/change-field-rearrange-generic-copy.buk",
+        "tests/corpus/fail/borrow-closeout-fix1/change-field-rearrange-generic-direct.buk",
+        "tests/corpus/fail/borrow-closeout-fix1/change-field-rearrange-generic-helper.buk",
+        "tests/corpus/fail/borrow-closeout-fix1/change-field-rearrange-generic-identity.buk",
+        "tests/corpus/fail/borrow-closeout-fix1/change-field-rearrange-method-copy.buk",
+        "tests/corpus/fail/borrow-closeout-fix1/change-field-rearrange-method-direct.buk",
+        "tests/corpus/fail/borrow-closeout-fix1/change-field-rearrange-method-helper.buk",
+        "tests/corpus/fail/borrow-closeout-fix1/change-field-rearrange-method-identity.buk",
+        "tests/corpus/fail/borrow-closeout-fix1/change-field-rearrange-nested-copy.buk",
+        "tests/corpus/fail/borrow-closeout-fix1/change-field-rearrange-nested-direct.buk",
+        "tests/corpus/fail/borrow-closeout-fix1/change-field-rearrange-nested-helper.buk",
+        "tests/corpus/fail/borrow-closeout-fix1/change-field-rearrange-nested-identity.buk",
+        "tests/corpus/fail/borrow-closeout-fix1/change-field-rearrange-param-copy.buk",
+        "tests/corpus/fail/borrow-closeout-fix1/change-field-rearrange-param-direct.buk",
+        "tests/corpus/fail/borrow-closeout-fix1/change-field-rearrange-param-helper.buk",
+        "tests/corpus/fail/borrow-closeout-fix1/change-field-rearrange-param-identity.buk",
+        "tests/corpus/fail/borrow-closeout-fix1/change-field-rearrange-passed-copy.buk",
+        "tests/corpus/fail/borrow-closeout-fix1/change-field-rearrange-passed-direct.buk",
+        "tests/corpus/fail/borrow-closeout-fix1/change-field-rearrange-passed-helper.buk",
+        "tests/corpus/fail/borrow-closeout-fix1/change-field-rearrange-passed-identity.buk",
+        "tests/corpus/fail/borrow-closeout-fix1/change-field-rearrange-plain-struct-direct.buk",
+        "tests/corpus/fail/borrow-closeout-fix1/change-field-rearrange-retained-helper.buk",
+        "tests/corpus/fail/borrow-closeout-fix1/change-field-rearrange-token-copy.buk",
+        "tests/corpus/fail/borrow-closeout-fix1/change-field-rearrange-token-direct.buk",
+        "tests/corpus/fail/borrow-closeout-fix1/change-field-rearrange-token-helper.buk",
+        "tests/corpus/fail/borrow-closeout-fix1/change-field-rearrange-token-identity.buk",
+        "tests/corpus/fail/borrow-closeout-fix1/change-field-rearrange-token-nested-later-store.buk",
+        "tests/corpus/fail/borrow-closeout-fix1/change-field-rearrange-token-nested.buk",
+        "tests/corpus/run/borrow-closeout-fix1/change-field-rearrange-closure-body-change-call-valid.buk",
+        "tests/corpus/run/borrow-closeout-fix1/change-field-rearrange-closure-body-defer-store-valid.buk",
+        "tests/corpus/run/borrow-closeout-fix1/change-field-rearrange-closure-body-local-store-back-valid.buk",
+        "tests/corpus/run/borrow-closeout-fix1/change-field-rearrange-closure-body-nested-literal-valid.buk",
+        "tests/corpus/run/borrow-closeout-fix1/change-field-rearrange-closure-copy-valid.buk",
+        "tests/corpus/run/borrow-closeout-fix1/change-field-rearrange-closure-direct-valid.buk",
+        "tests/corpus/run/borrow-closeout-fix1/change-field-rearrange-closure-helper-valid.buk",
+        "tests/corpus/run/borrow-closeout-fix1/change-field-rearrange-closure-identity-valid.buk",
+        "tests/corpus/run/borrow-closeout-fix1/change-field-rearrange-field-store-direct-valid.buk",
+        "tests/corpus/run/borrow-closeout-fix1/change-field-rearrange-generic-copy-valid.buk",
+        "tests/corpus/run/borrow-closeout-fix1/change-field-rearrange-generic-direct-valid.buk",
+        "tests/corpus/run/borrow-closeout-fix1/change-field-rearrange-generic-helper-valid.buk",
+        "tests/corpus/run/borrow-closeout-fix1/change-field-rearrange-generic-identity-valid.buk",
+        "tests/corpus/run/borrow-closeout-fix1/change-field-rearrange-method-copy-valid.buk",
+        "tests/corpus/run/borrow-closeout-fix1/change-field-rearrange-method-direct-valid.buk",
+        "tests/corpus/run/borrow-closeout-fix1/change-field-rearrange-method-helper-valid.buk",
+        "tests/corpus/run/borrow-closeout-fix1/change-field-rearrange-method-identity-valid.buk",
+        "tests/corpus/run/borrow-closeout-fix1/change-field-rearrange-nested-copy-valid.buk",
+        "tests/corpus/run/borrow-closeout-fix1/change-field-rearrange-nested-direct-valid.buk",
+        "tests/corpus/run/borrow-closeout-fix1/change-field-rearrange-nested-helper-valid.buk",
+        "tests/corpus/run/borrow-closeout-fix1/change-field-rearrange-nested-identity-valid.buk",
+        "tests/corpus/run/borrow-closeout-fix1/change-field-rearrange-param-copy-valid.buk",
+        "tests/corpus/run/borrow-closeout-fix1/change-field-rearrange-param-direct-valid.buk",
+        "tests/corpus/run/borrow-closeout-fix1/change-field-rearrange-param-helper-valid.buk",
+        "tests/corpus/run/borrow-closeout-fix1/change-field-rearrange-param-identity-valid.buk",
+        "tests/corpus/run/borrow-closeout-fix1/change-field-rearrange-passed-copy-valid.buk",
+        "tests/corpus/run/borrow-closeout-fix1/change-field-rearrange-passed-direct-valid.buk",
+        "tests/corpus/run/borrow-closeout-fix1/change-field-rearrange-passed-helper-valid.buk",
+        "tests/corpus/run/borrow-closeout-fix1/change-field-rearrange-passed-identity-valid.buk",
+        "tests/corpus/run/borrow-closeout-fix1/change-field-rearrange-plain-struct-direct-valid.buk",
+        "tests/corpus/run/borrow-closeout-fix1/change-field-rearrange-retained-helper-valid.buk",
+        "tests/corpus/run/borrow-closeout-fix1/change-field-rearrange-token-copy-valid.buk",
+        "tests/corpus/run/borrow-closeout-fix1/change-field-rearrange-token-direct-valid.buk",
+        "tests/corpus/run/borrow-closeout-fix1/change-field-rearrange-token-helper-valid.buk",
+        "tests/corpus/run/borrow-closeout-fix1/change-field-rearrange-token-identity-valid.buk",
+        "tests/corpus/run/borrow-closeout-fix1/change-field-rearrange-token-nested-later-store-valid.buk",
+        "tests/borrow-matrix/places/sf-change-field-rearrange-write",
+        "tests/borrow-matrix/places/sf-change-field-rearrange-valid"
+      ],
+      "historicalPins": [],
+      "contractArgument": {
+        "path": "language/borrowing.md",
+        "section": "Boundary relations",
+        "text": "A Change call (direct, through a method, a token, a closure literal body or a deferred Change) that may rearrange a local's parts keeps every part's loans on the parts it may reach."
+      },
+      "unsafeTwinRefs": [],
+      "partition": "programme-owned",
+      "owner": "BORROW-CLOSEOUT-002 FIX-1",
+      "mechanism": {
+        "verdict": "REPAIR",
+        "reason": "Caller-side WC-15 widening with the copied-descriptor re-run in BorrowForwarding; the closure exemption narrowed by bodyChangesCaptures (any opaque root, deferred Changes via BorrowAffine.deferredChangedRoots) and callbackReplaces. 47 fail pins SEM202, 36 valid neighbours 42 native and oracle, library pair both modes (FIX-1 matrix).",
+        "trigger": "BORROW-CLOSEOUT-002 FIX-1 (CO-R27, merge of 26c6cca46)",
+        "stdImpact": "none"
+      },
+      "status": "open",
+      "openGaps": [
+        "integration-executed-observation"
+      ],
+      "observations": [],
+      "shrinkage": null,
+      "sourceInspection": {
+        "tree": null,
+        "kind": "source-inspection",
+        "actualExecution": null,
+        "baseCommit": "3cf422e1c",
+        "sourceChanges": true,
+        "baseTree": "44546c1957bfb5ddbbff06d8ad28e2ac44a0c4a6"
+      },
+      "applicability": {
+        "state": "pending",
+        "candidateKind": "soundness",
+        "censusRefs": [
+          "soundness/change-call-field-rearrangement-carrier"
+        ],
+        "reason": "Member record row (BORROW-CLOSEOUT-002), open until the integration observes it.",
+        "reviewEvidence": null
+      },
+      "historicalObservations": []
+    },
+    {
+      "id": "internal-error/change-call-const-index-field-store-MIR061",
+      "sourceKey": "internal-error/change-call-const-index-field-store-MIR061",
+      "sourceRecord": {
+        "sourceKey": "internal-error/change-call-const-index-field-store-MIR061",
+        "sourcePath": "roadmap/assessments/borrow-closeout-002/members/fix-1-matrix.md",
+        "historicalDescription": "BORROW-CLOSEOUT-002 FIX-1 (CO-R52): VALID programs, a constant-index field store into an array of view structs (with or without an earlier Change call, token Set or swap), were internal errors MIR061 on base 3cf422e1c in both modes (the no-call minimum included).",
+        "historicalTree": null,
+        "historicalDiagnosticIds": [
+          "MIR061"
+        ]
+      },
+      "censusKind": "internal-error",
+      "rowKind": "production",
+      "caseRefs": [
+        "tests/corpus/run/borrow-closeout-fix1/view-struct-array-change-then-const-index-store-valid.buk",
+        "tests/corpus/run/borrow-closeout-fix1/view-struct-array-const-index-store-valid.buk",
+        "tests/corpus/run/borrow-closeout-fix1/view-struct-array-cross-computed-overwrite-valid.buk",
+        "tests/corpus/run/borrow-closeout-fix1/view-struct-array-subslice-shift-valid.buk",
+        "tests/corpus/run/borrow-closeout-fix1/view-struct-array-swap-elements-valid.buk",
+        "tests/corpus/run/borrow-closeout-fix1/view-struct-array-token-set-then-const-index-store-valid.buk",
+        "tests/corpus/run/borrow-closeout-fix1/view-struct-array-write-token-const-index-store-valid.buk",
+        "tests/corpus/fail/borrow-closeout-fix1/view-struct-array-change-then-const-index-store-write.buk",
+        "tests/corpus/fail/borrow-closeout-fix1/view-struct-array-const-index-store-same-element-write.buk",
+        "tests/corpus/fail/borrow-closeout-fix1/view-struct-array-const-index-store-write.buk",
+        "tests/corpus/fail/borrow-closeout-fix1/view-struct-array-cross-computed-overwrite-write.buk",
+        "tests/corpus/fail/borrow-closeout-fix1/view-struct-array-subslice-shift-write.buk",
+        "tests/corpus/fail/borrow-closeout-fix1/view-struct-array-swap-elements-write.buk",
+        "tests/corpus/fail/borrow-closeout-fix1/view-struct-array-write-token-const-index-store.buk"
+      ],
+      "historicalPins": [],
+      "contractArgument": null,
+      "unsafeTwinRefs": [],
+      "partition": "programme-owned",
+      "owner": "BORROW-CLOSEOUT-002 FIX-1",
+      "mechanism": {
+        "verdict": "REPAIR",
+        "reason": "BorrowForwarding.borrowsSlot: an exclusive loan of a view-struct slot holding no write token borrows the slot. Seven valid pins run 42 (Production, shadow-assert, oracle); seven unsafe neighbours SEM202 at the write (FIX-1 matrix).",
+        "trigger": "BORROW-CLOSEOUT-002 FIX-1 (CO-R52, merge of 26c6cca46)",
+        "stdImpact": "none"
+      },
+      "status": "open",
+      "openGaps": [
+        "integration-executed-observation"
+      ],
+      "observations": [],
+      "shrinkage": null,
+      "sourceInspection": {
+        "tree": null,
+        "kind": "source-inspection",
+        "actualExecution": null,
+        "baseCommit": "3cf422e1c",
+        "sourceChanges": true,
+        "baseTree": "44546c1957bfb5ddbbff06d8ad28e2ac44a0c4a6"
+      },
+      "applicability": {
+        "state": "pending",
+        "candidateKind": "internal-error",
+        "censusRefs": [
+          "internal-error/change-call-const-index-field-store-MIR061"
+        ],
+        "reason": "Member record row (BORROW-CLOSEOUT-002), open until the integration observes it.",
+        "reviewEvidence": null
+      },
+      "historicalObservations": []
+    },
+    {
+      "id": "precision/token-from-span-local-field-read-escape-SEM351",
+      "sourceKey": "precision/token-from-span-local-field-read-escape-SEM351",
+      "sourceRecord": {
+        "sourceKey": "precision/token-from-span-local-field-read-escape-SEM351",
+        "sourcePath": "roadmap/assessments/borrow-closeout-002/members/fix-1-matrix.md",
+        "historicalDescription": "BORROW-CLOSEOUT-002 FIX-1 (CO-R52, q14v): a value read through a token derived from a MutableSpan local (`sp.GetMutChecked(0)` then `slot.Right`) and stored back into the root is SEM351 (probe F:/Buk-worktrees/borrow-closeout-002-fix-001/.buk/fix1/own2/q14v and the function form q14f, both SEM351 on base too; not committed).",
+        "historicalTree": null,
+        "historicalDiagnosticIds": []
+      },
+      "censusKind": "false-rejection",
+      "rowKind": "production",
+      "caseRefs": [],
+      "historicalPins": [],
+      "contractArgument": null,
+      "unsafeTwinRefs": [],
+      "partition": "residual",
+      "owner": "BORROW phase 2 (carried NEW from BORROW-CLOSEOUT-002 FIX-1)",
+      "mechanism": {
+        "verdict": "NEW",
+        "reason": "NEW (FIX-1 matrix): the callee/closure escape check attributes the token-derived read to the span local; separating them needs token-provenance in the escape check, outside FIX-1's mechanism. Fail closed, no wrong code.",
+        "trigger": "BORROW-CLOSEOUT-002 FIX-1 (merge of 26c6cca46), recorded NEW",
+        "stdImpact": "none"
+      },
+      "status": "open",
+      "openGaps": [
+        "carried-phase-2"
+      ],
+      "observations": [],
+      "shrinkage": null,
+      "sourceInspection": {
+        "tree": null,
+        "kind": "source-inspection",
+        "actualExecution": null,
+        "baseCommit": "3cf422e1c",
+        "sourceChanges": true,
+        "baseTree": "44546c1957bfb5ddbbff06d8ad28e2ac44a0c4a6"
+      },
+      "applicability": {
+        "state": "pending",
+        "candidateKind": "false-rejection",
+        "censusRefs": [
+          "precision/token-from-span-local-field-read-escape-SEM351"
+        ],
+        "reason": "Member record row (BORROW-CLOSEOUT-002), open until the integration observes it.",
+        "reviewEvidence": null
+      },
+      "historicalObservations": []
     }
   ],
   "evidenceAnchors": [
@@ -115812,24 +119174,24 @@
   "baselineCommit": "687f1f3037a2a1b83632aedea38258c6294467be",
   "provisionalAccounting": {
     "meaning": "Post-performance census counters, recomputed by the ledger test on every run (the block keeps its schema name). Counts are source rows, canonical cases and open links; they are not executed diagnoses. Every row stays open unless adjudicated, and open links may later converge through reviewed canonical reconciliation.",
-    "sourceRows": 691,
-    "canonicalCases": 1683,
-    "applicableOpenSourceRows": 409,
-    "linkedOpenObligationIds": 409,
+    "sourceRows": 694,
+    "canonicalCases": 1809,
+    "applicableOpenSourceRows": 412,
+    "linkedOpenObligationIds": 412,
     "nonCensusSourceRows": 164,
     "candidateSourceRowsByKind": {
       "control": 32,
       "diagnostic-stage": 61,
       "experiment": 2,
-      "false-rejection": 153,
+      "false-rejection": 154,
       "historical": 164,
-      "internal-error": 96,
-      "soundness": 74,
+      "internal-error": 97,
+      "soundness": 75,
       "unclassified": 109
     },
     "partitionCounts": {
-      "programme-owned": 217,
-      "residual": 53,
+      "programme-owned": 219,
+      "residual": 54,
       "shrinkage": 0,
       "unassigned": 421
     }

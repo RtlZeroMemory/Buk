@@ -3,9 +3,9 @@
   "scope": "open applicable soundness and internal-error rows; open programme-owned false-rejection rows",
   "counts": {
     "A": {
-      "total": 68,
-      "gate1": 22,
-      "gate2": 16,
+      "total": 71,
+      "gate1": 24,
+      "gate2": 17,
       "gate3": 30
     },
     "B": {
@@ -15,16 +15,16 @@
       "gate3": 8
     },
     "C": {
-      "total": 18,
+      "total": 22,
       "gate1": 3,
       "gate2": 12,
-      "gate3": 3
+      "gate3": 7
     },
     "D": {
-      "total": 13,
-      "gate1": 3,
+      "total": 8,
+      "gate1": 2,
       "gate2": 1,
-      "gate3": 9
+      "gate3": 5
     },
     "E": {
       "total": 8,
@@ -481,6 +481,29 @@
       "observed": {}
     },
     {
+      "id": "soundness/change-call-field-rearrangement-carrier",
+      "gate": 1,
+      "kind": "soundness",
+      "partition": "programme-owned",
+      "owner": "BORROW-CLOSEOUT-002 FIX-1",
+      "verdict": "REPAIR",
+      "group": "A",
+      "member": null,
+      "override": null,
+      "caseRefs": 85,
+      "twins": 0,
+      "reviewedTwins": 0,
+      "hasSafetyArgument": true,
+      "gaps": [
+        {
+          "gap": "integration-executed-observation",
+          "group": "A",
+          "action": "execute the existing references on the integrated tree (re-triage executor)"
+        }
+      ],
+      "observed": {}
+    },
+    {
       "id": "soundness/element-move-out-drops-allocation-backing",
       "gate": 1,
       "kind": "soundness",
@@ -563,6 +586,29 @@
       "twins": 0,
       "reviewedTwins": 0,
       "hasSafetyArgument": true,
+      "gaps": [
+        {
+          "gap": "integration-executed-observation",
+          "group": "A",
+          "action": "execute the existing references on the integrated tree (re-triage executor)"
+        }
+      ],
+      "observed": {}
+    },
+    {
+      "id": "soundness/view-struct-field-store-call-result-loan",
+      "gate": 1,
+      "kind": "soundness",
+      "partition": "programme-owned",
+      "owner": "BORROW-CLOSEOUT-002 FIX-1",
+      "verdict": "REPAIR",
+      "group": "A",
+      "member": null,
+      "override": null,
+      "caseRefs": 27,
+      "twins": 0,
+      "reviewedTwins": 0,
+      "hasSafetyArgument": false,
       "gaps": [
         {
           "gap": "integration-executed-observation",
@@ -659,6 +705,29 @@
       "member": "C11",
       "override": null,
       "caseRefs": 3,
+      "twins": 0,
+      "reviewedTwins": 0,
+      "hasSafetyArgument": false,
+      "gaps": [
+        {
+          "gap": "integration-executed-observation",
+          "group": "A",
+          "action": "execute the existing references on the integrated tree (re-triage executor)"
+        }
+      ],
+      "observed": {}
+    },
+    {
+      "id": "internal-error/change-call-const-index-field-store-MIR061",
+      "gate": 2,
+      "kind": "internal-error",
+      "partition": "programme-owned",
+      "owner": "BORROW-CLOSEOUT-002 FIX-1",
+      "verdict": "REPAIR",
+      "group": "A",
+      "member": null,
+      "override": null,
+      "caseRefs": 14,
       "twins": 0,
       "reviewedTwins": 0,
       "hasSafetyArgument": false,
@@ -3011,6 +3080,62 @@
       }
     },
     {
+      "id": "live-matrix-mark/tests/borrow-matrix/box-take/assign-field-valid.buk",
+      "gate": 3,
+      "kind": "false-rejection",
+      "partition": "programme-owned",
+      "owner": "FIELD-STORE-LOAN-001",
+      "verdict": "REPAIR",
+      "group": "C",
+      "member": null,
+      "override": null,
+      "caseRefs": 1,
+      "twins": 16,
+      "reviewedTwins": 0,
+      "hasSafetyArgument": false,
+      "gaps": [
+        {
+          "gap": "safety-argument",
+          "group": "C",
+          "action": "write the safety argument (contractArgument) for reviewer acceptance"
+        },
+        {
+          "gap": "unsafe-twin",
+          "group": "C",
+          "action": "review the 16 pinned unsafe twin(s) (reviewer batch), then mark them reviewed"
+        }
+      ],
+      "observed": {
+        "tests/borrow-matrix/box-take/assign-field-valid.buk": "accepted exit 42"
+      }
+    },
+    {
+      "id": "precision/roadmap/assessments/borrow-re-review-2026-09-probes/rr19b-view-field-store-fresh.buk",
+      "gate": 3,
+      "kind": "false-rejection",
+      "partition": "programme-owned",
+      "owner": "FIELD-STORE-LOAN-001",
+      "verdict": "REPAIR",
+      "group": "C",
+      "member": null,
+      "override": null,
+      "caseRefs": 2,
+      "twins": 14,
+      "reviewedTwins": 0,
+      "hasSafetyArgument": true,
+      "gaps": [
+        {
+          "gap": "unsafe-twin",
+          "group": "C",
+          "action": "review the 14 pinned unsafe twin(s) (reviewer batch), then mark them reviewed"
+        }
+      ],
+      "observed": {
+        "roadmap/assessments/borrow-re-review-2026-09-probes/rr19b-view-field-store-fresh.buk": "accepted exit 42",
+        "tests/corpus/run/borrow-precision/field-store-view-fresh.buk": "accepted exit 42"
+      }
+    },
+    {
       "id": "precision/roadmap/assessments/borrow-re-review-2026-09-probes/rr21-token-reach-flow-insensitive.buk",
       "gate": 3,
       "kind": "false-rejection",
@@ -3034,6 +3159,31 @@
       "observed": {
         "roadmap/assessments/borrow-re-review-2026-09-probes/rr21-token-reach-flow-insensitive.buk": "accepted exit 7",
         "tests/corpus/run/borrow-precision/token-reach-per-definition.buk": "accepted exit 7"
+      }
+    },
+    {
+      "id": "precision/tests/corpus/fail/borrow-precision/box-take-assign-field-valid.buk",
+      "gate": 3,
+      "kind": "false-rejection",
+      "partition": "programme-owned",
+      "owner": "FIELD-STORE-LOAN-001",
+      "verdict": "REPAIR",
+      "group": "C",
+      "member": null,
+      "override": null,
+      "caseRefs": 1,
+      "twins": 16,
+      "reviewedTwins": 0,
+      "hasSafetyArgument": true,
+      "gaps": [
+        {
+          "gap": "unsafe-twin",
+          "group": "C",
+          "action": "review the 16 pinned unsafe twin(s) (reviewer batch), then mark them reviewed"
+        }
+      ],
+      "observed": {
+        "tests/corpus/run/borrow-precision/box-take-assign-field-valid.buk": "accepted exit 42"
       }
     },
     {
@@ -3065,6 +3215,31 @@
         "tests/corpus/run/borrow-precision/look-indexed-element-then-change-array.buk": "accepted exit 42",
         "tests/corpus/run/borrow-precision/look-field-then-change-owner.buk": "accepted exit 42",
         "tests/corpus/run/borrow-precision/look-indexed-element-inferred-generic.buk": "accepted exit 42"
+      }
+    },
+    {
+      "id": "precision/tests/corpus/fail/borrow-precision/carrier-change-rearranges-field.buk",
+      "gate": 3,
+      "kind": "false-rejection",
+      "partition": "programme-owned",
+      "owner": "FIELD-STORE-LOAN-001",
+      "verdict": "REPAIR",
+      "group": "C",
+      "member": null,
+      "override": null,
+      "caseRefs": 1,
+      "twins": 15,
+      "reviewedTwins": 0,
+      "hasSafetyArgument": true,
+      "gaps": [
+        {
+          "gap": "unsafe-twin",
+          "group": "C",
+          "action": "review the 15 pinned unsafe twin(s) (reviewer batch), then mark them reviewed"
+        }
+      ],
+      "observed": {
+        "tests/corpus/run/borrow-precision/carrier-change-rearranges-field.buk": "accepted exit 42"
       }
     },
     {
@@ -3123,29 +3298,6 @@
           "gap": "structural:twin-review",
           "group": "C",
           "action": "adjudication needs every pinned twin reviewed"
-        }
-      ],
-      "observed": {}
-    },
-    {
-      "id": "soundness/view-struct-field-store-call-result-loan",
-      "gate": 1,
-      "kind": "soundness",
-      "partition": "programme-owned",
-      "owner": "BORROW-CLOSEOUT-002 FIX-1",
-      "verdict": "REPAIR",
-      "group": "D",
-      "member": null,
-      "override": null,
-      "caseRefs": 0,
-      "twins": 0,
-      "reviewedTwins": 0,
-      "hasSafetyArgument": false,
-      "gaps": [
-        {
-          "gap": "repair-owner-FIX-1",
-          "group": "D",
-          "action": "closed by the owning member's merge and its executed anchors"
         }
       ],
       "observed": {}
@@ -3326,41 +3478,6 @@
       "observed": {}
     },
     {
-      "id": "live-matrix-mark/tests/borrow-matrix/box-take/assign-field-valid.buk",
-      "gate": 3,
-      "kind": "false-rejection",
-      "partition": "programme-owned",
-      "owner": "FIELD-STORE-LOAN-001",
-      "verdict": "REPAIR",
-      "group": "D",
-      "member": null,
-      "override": null,
-      "caseRefs": 1,
-      "twins": 14,
-      "reviewedTwins": 0,
-      "hasSafetyArgument": false,
-      "gaps": [
-        {
-          "gap": "safety-argument",
-          "group": "C",
-          "action": "write the safety argument (contractArgument) for reviewer acceptance"
-        },
-        {
-          "gap": "unsafe-twin",
-          "group": "C",
-          "action": "review the 14 pinned unsafe twin(s) (reviewer batch), then mark them reviewed"
-        },
-        {
-          "gap": "repair-owner-FIX-1",
-          "group": "D",
-          "action": "closed by the owning member's merge and its executed anchors"
-        }
-      ],
-      "observed": {
-        "tests/borrow-matrix/box-take/assign-field-valid.buk": "accepted exit 42"
-      }
-    },
-    {
       "id": "precision/replace-result-upper-bound-includes-replacing-value",
       "gate": 3,
       "kind": "false-rejection",
@@ -3393,97 +3510,6 @@
       ],
       "observed": {
         "tests/corpus/fail/borrow-core/view-replace-result-returned-scratch-escape.buk": "rejected SEM351"
-      }
-    },
-    {
-      "id": "precision/roadmap/assessments/borrow-re-review-2026-09-probes/rr19b-view-field-store-fresh.buk",
-      "gate": 3,
-      "kind": "false-rejection",
-      "partition": "programme-owned",
-      "owner": "FIELD-STORE-LOAN-001",
-      "verdict": "REPAIR",
-      "group": "D",
-      "member": null,
-      "override": null,
-      "caseRefs": 2,
-      "twins": 13,
-      "reviewedTwins": 0,
-      "hasSafetyArgument": true,
-      "gaps": [
-        {
-          "gap": "unsafe-twin",
-          "group": "C",
-          "action": "review the 13 pinned unsafe twin(s) (reviewer batch), then mark them reviewed"
-        },
-        {
-          "gap": "repair-owner-FIX-1",
-          "group": "D",
-          "action": "closed by the owning member's merge and its executed anchors"
-        }
-      ],
-      "observed": {
-        "roadmap/assessments/borrow-re-review-2026-09-probes/rr19b-view-field-store-fresh.buk": "accepted exit 42",
-        "tests/corpus/run/borrow-precision/field-store-view-fresh.buk": "accepted exit 42"
-      }
-    },
-    {
-      "id": "precision/tests/corpus/fail/borrow-precision/box-take-assign-field-valid.buk",
-      "gate": 3,
-      "kind": "false-rejection",
-      "partition": "programme-owned",
-      "owner": "FIELD-STORE-LOAN-001",
-      "verdict": "REPAIR",
-      "group": "D",
-      "member": null,
-      "override": null,
-      "caseRefs": 1,
-      "twins": 14,
-      "reviewedTwins": 0,
-      "hasSafetyArgument": true,
-      "gaps": [
-        {
-          "gap": "unsafe-twin",
-          "group": "C",
-          "action": "review the 14 pinned unsafe twin(s) (reviewer batch), then mark them reviewed"
-        },
-        {
-          "gap": "repair-owner-FIX-1",
-          "group": "D",
-          "action": "closed by the owning member's merge and its executed anchors"
-        }
-      ],
-      "observed": {
-        "tests/corpus/run/borrow-precision/box-take-assign-field-valid.buk": "accepted exit 42"
-      }
-    },
-    {
-      "id": "precision/tests/corpus/fail/borrow-precision/carrier-change-rearranges-field.buk",
-      "gate": 3,
-      "kind": "false-rejection",
-      "partition": "programme-owned",
-      "owner": "FIELD-STORE-LOAN-001",
-      "verdict": "REPAIR",
-      "group": "D",
-      "member": null,
-      "override": null,
-      "caseRefs": 1,
-      "twins": 14,
-      "reviewedTwins": 0,
-      "hasSafetyArgument": true,
-      "gaps": [
-        {
-          "gap": "unsafe-twin",
-          "group": "C",
-          "action": "review the 14 pinned unsafe twin(s) (reviewer batch), then mark them reviewed"
-        },
-        {
-          "gap": "repair-owner-FIX-1",
-          "group": "D",
-          "action": "closed by the owning member's merge and its executed anchors"
-        }
-      ],
-      "observed": {
-        "tests/corpus/run/borrow-precision/carrier-change-rearranges-field.buk": "accepted exit 42"
       }
     },
     {
