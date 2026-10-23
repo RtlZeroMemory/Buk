@@ -1,6 +1,7 @@
-// corpus: run
+// corpus: fail
 // deps: Std.Kernel
-// C5 (a) CENV1: the caller's own callable parameter passes through to the retaining helper; Fill2 infers backed_by(l, f) in turn.
+// expect-error: SEM202 @ 25:5
+// C5 fix F1: the same with a reassignment of the array.
 module Main;
 func Clobber(): i32
 {
@@ -11,15 +12,17 @@ func Clobber(): i32
 }
 func Id(s: Span[i32]): Span[i32] { return s; }
 func Get(s: Span[i32]): i32 { return match s.GetChecked(0) { .None => 8, .Some(v) => v, }; }
+func GetS(s: Span[Span[i32]]): i32 { return match s.GetChecked(0) { .None => 8, .Some(v) => Get(v), }; }
 func Put(change l: List[Span[i32]], f: func(): Span[i32]) { l.AddReserved(f()); }
-func Fill2(change l: List[Span[i32]], f: func(): Span[i32]) { Put(change l, f); }
-func Fill(change l: List[Span[i32]], s: Span[i32]) { let f: func(): Span[i32] = || Id(s); Fill2(change l, f); }
+func Eat(take a: [i32; 4]): i32 { return a[0]; }
 export func Main(in storage: Allocator): i32
 {
     var a: [i32; 4] = [42; 4];
     var l = List[Span[i32]].Create(1) catch { _ => trap, };
-    Fill(change l, a.AsSpan());
-    
+    let s = a.AsSpan();
+    let f: func(): Span[i32] = || Id(s);
+    Put(change l, f);
+    a = [7; 4];
     let c = Clobber();
-    return match l.AsSpan().GetChecked(0) { .None => 9, .Some(s) => Get(s) + c - 7, };
+    return match l.AsSpan().GetChecked(0) { .None => 9, .Some(x) => Get(x) + c - 7, };
 }

@@ -4,9 +4,9 @@
 // Builds a library whose exported helpers retain what their callable parameter returns, then
 // compiles consumers against it from source and from the published bundle alone.
 // Why and how:
-// CENV1 resolves a callable's environment backing at the caller, where the closure was created;
-// the helper's retention `backed_by(l, f)` must cross the `.bki` boundary with the source verdicts:
-// the accepted consumer runs 42 on both paths, and its twins stay rejected.
+// The helper's retention `backed_by(l, f)` must cross the `.bki` boundary with the source verdicts:
+// the caller keeps the callable's own loans (CO-R49), so the accepted consumer runs 42 on both
+// paths, and its twins stay rejected.
 namespace Buk.Tests
 
 open Buk.Base
@@ -24,22 +24,24 @@ module internal CallableEnvironmentCases =
     let prelude =
         "module Main; import CenvPut.{Put, PutStated}; func Id(s: Span[i32]): Span[i32] { return s; } func Get(s: Span[i32]): i32 { return match s.GetChecked(0) { .None => 8, .Some(v) => v, }; } "
 
-    let main (write: string) =
-        $"export func Main(in storage: Allocator): i32 {{ var a: [i32; 4] = [42; 4]; var l = List[Span[i32]].Create(2) catch {{ _ => trap, }}; Fill(change l, a.AsSpan()); {write} return match l.AsSpan().GetChecked(1) {{ .None => 9, .Some(s) => Get(s), }}; }}"
+    let main (calls: string) (write: string) =
+        $"export func Main(in storage: Allocator): i32 {{ var a: [i32; 4] = [42; 4]; var l = List[Span[i32]].Create(2) catch {{ _ => trap, }}; let s = a.AsSpan(); {calls} {write} return match l.AsSpan().GetChecked(1) {{ .None => 9, .Some(x) => Get(x), }}; }}"
 
-    let fill =
-        "func Fill(change l: List[Span[i32]], s: Span[i32]) { let f: func(): Span[i32] = || Id(s); Put(change l, f); PutStated(change l, || Id(s)); } "
+    // The list is Main's own: the caller keeps the callable's loans, its environment's
+    // captures included, for as long as the list lives (CO-R49).
+    let calls =
+        "let f: func(): Span[i32] = || Id(s); Put(change l, f); PutStated(change l, || Id(s));"
 
-    let accepted = prelude + fill + main ""
+    let accepted = prelude + main calls ""
 
     // The caller writes the array while the list keeps both retained results.
-    let writeWhileLive = prelude + fill + main "a[0] = 7;"
+    let writeWhileLive = prelude + main calls "a[0] = 7;"
 
     // The closure borrows a frame local of Fill, which Fill's Change list outlives.
     let frameLocal =
         prelude
         + "func Fill(change l: List[Span[i32]], s: Span[i32]) { let arr: [i32; 4] = [5; 4]; let f: func(): Span[i32] = || arr.AsSpan(); Put(change l, f); } "
-        + main ""
+        + main "Fill(change l, s);" ""
 
     let dependencies = [ "cenv-put"; "Std.Kernel" ]
     let bundles = [ "Buk.Std.Kernel", false; "cenv-put", true ]

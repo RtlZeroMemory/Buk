@@ -1,5 +1,7 @@
-// corpus: run
+// corpus: fail
 // deps: Std.Kernel
+// expect-error: SEM351 @ 17:91
+// CO-R49 interim (rev-c5-1 F1/F3): a callable retained through a helper keeps its own loans, its frame environment included; the precise single issue path (step 3) restores the run case.
 // C5 (a) CENV1: the helper states its retention of the callable parameter.
 module Main;
 func Clobber(): i32

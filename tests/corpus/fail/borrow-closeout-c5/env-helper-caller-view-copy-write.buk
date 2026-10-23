@@ -1,6 +1,7 @@
-// corpus: run
+// corpus: fail
 // deps: Std.Kernel
-// C5 (a) CENV1: the pass-through stated as backed_by(l, f).
+// expect-error: SEM202 @ 24:5
+// C5 fix F1: the same with a by-value `[copy s]` view capture.
 module Main;
 func Clobber(): i32
 {
@@ -11,15 +12,16 @@ func Clobber(): i32
 }
 func Id(s: Span[i32]): Span[i32] { return s; }
 func Get(s: Span[i32]): i32 { return match s.GetChecked(0) { .None => 8, .Some(v) => v, }; }
+func GetS(s: Span[Span[i32]]): i32 { return match s.GetChecked(0) { .None => 8, .Some(v) => Get(v), }; }
 func Put(change l: List[Span[i32]], f: func(): Span[i32]) { l.AddReserved(f()); }
-func Fill2(change l: List[Span[i32]], f: func(): Span[i32]) [backed_by(l, f)] { Put(change l, f); }
-func Fill(change l: List[Span[i32]], s: Span[i32]) { let f: func(): Span[i32] = || Id(s); Fill2(change l, f); }
 export func Main(in storage: Allocator): i32
 {
     var a: [i32; 4] = [42; 4];
     var l = List[Span[i32]].Create(1) catch { _ => trap, };
-    Fill(change l, a.AsSpan());
-    
+    let s = a.AsSpan();
+    let f: func(): Span[i32] = [copy s] || Id(s);
+    Put(change l, f);
+    a[0] = 7;
     let c = Clobber();
-    return match l.AsSpan().GetChecked(0) { .None => 9, .Some(s) => Get(s) + c - 7, };
+    return match l.AsSpan().GetChecked(0) { .None => 9, .Some(x) => Get(x) + c - 7, };
 }

@@ -1,7 +1,8 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202 @ 22:5
+// expect-error: SEM351 @ 17:91
 // C5 (a) twin: the caller writes the array while the list keeps the helper-retained result.
+// CO-R49 interim (rev-c5-1 F1/F3): the helper route keeps the callable's frame environment, so Fill is rejected before the caller's write; step 3 restores the SEM202 verdict.
 module Main;
 func Clobber(): i32
 {
