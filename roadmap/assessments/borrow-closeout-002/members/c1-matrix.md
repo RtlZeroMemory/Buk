@@ -39,14 +39,24 @@ frame-local views returned from a helper (SEM351); Std Collect copy-out (SEM351)
 F1 mechanism: `BorrowCalls.ownerBackingCall` states an initialized collection backed by its StorageDestination
 and its initializer callable (the elements are the initializer's results); `BorrowRecovery.resultCall` reads an
 initialized creation, which has no call reading, through that contract (`BorrowCalls.terminatorOwnerBacking`).
-F2 mechanism (owner: the compiler-owned move-out primitives, not template completion): `BorrowRecovery.recoverAggregate`
-reads `MirListIntoIter`/`MirSmallListIntoIter` as their collection (same selection) and a step (`MirListNext`, the
-SmallList step `MirSmallListRemove`) as an element of the iterator (RangeProjection at Option's payload path; an
-unknown payload path keeps the whole iterator), in both recoveries. F2 class map: the move-out routes are
-IntoIter/Next and consuming `for` over List, OwnedArray and SmallList, plus a field moved out of a struct element;
-Pop/Remove/Drain do not exist (StorageBinding admits none) and Set cannot retire an owner; SmallList token Replace,
-generic First[T] and a concrete Option-returning helper were already rejected on base. Out of C1: valid
-`.buk/c1/m6/v-concrete-first-option.buk` crashes (native 0xC0000374, oracle 0xC0000005), routed to C11 (CO-R18).
+F2 mechanism, restated once (F-3): the element flow of every compiler-known primitive lives in `MirModel`
+`MirOperation.elements` / `terminatorElements` / `kindElements` and is read by `BorrowRecovery.recoverAggregate`
+and by `MirRelationInference` (`TransparentBorrow`, `DerivedView`, retention flows). Class map (F-2, from that table):
+
+| Primitive | Element flow | Fail pins | Twins |
+| --- | --- | --- | --- |
+| `MirListIntoIter`, `MirSmallListIntoIter`, `MirFixedArrayIntoIter` (IntoIter, consuming `for`) | result holds the elements | `c1-f2-*-for-take-temp`, `c1-f2-*-iter-next-temp`, `c1-f1a-fixed-array-{for-take,iter-next}-temp` | `c1-f2-*-storage-valid`, `c1-f1a-*-storage-valid` |
+| `MirListNext`, `MirSmallListRemove` (a step, SmallList `Remove`) | Some payload is one element | as above, plus `c1-mir062-*` run pins (MIR062 on base) | as above |
+| `MirSmallListDrain` (SmallList `Drain`) | the callback's trailing Take parameter is one element (`callbackArguments`) | `c1-f1b-{small-list-drain-slot,drain-helper-slot}-temp` | `c1-f1b-*-storage-valid`, `c1-f1b-drain-plain-i32-valid` |
+| `MirSmallListSet` terminator (SmallList and OwnedArray `Set`) | the success value is the replaced element (`terminatorElements`) | `c1-n1-*-set-out-*-temp` (6) | `c1-n1-small-set-{out,in-for-take}-storage-valid`; OwnedArray twins after F-4 |
+| OwnedArray initializer (F1) | results join the element backing; at the boundary an undescribed callback result is backed by its captures (F-1c) | `c1-f1-*`, `c1-f1c-*-temp`, `tests/borrow-matrix/c1/sf-oainit-g` (both library modes; BorrowParitySampleTests red at 201 > 200 until CO-R34 raises the ceiling at merge) | `c1-f1c-*-storage-valid`, `sf-oainit-g-valid` |
+
+Remove (BodyBinding.fs:8529/9870), Drain (:3772/:8535/:9821) and Set (StorageBinding.fs:715) all exist; the earlier
+record that denied them was wrong (rev-c1-1 r1 F-2, r2 N-1). Commits: F1 ae5bf5fe5, F2 de78247fa, F-3/F-1a 957520309,
+F-1b 482db1e27, F-1c/F-5 c7ca06273, N-1 (this commit). N-3 (rev-c1-1 r2): the soundness commits sit on the WIP precision
+commit 4760502dc (Change A/B, judged not weakening); no history rewrite (already merged). N-2 (mixed described and
+template-application exits) is C2-2's; `initializerCallbackDefault` stays until C2-2's fix subsumes it. Out of C1:
+valid `.buk/c1/m6/v-concrete-first-option.buk` crashes (native 0xC0000374, oracle 0xC0000005), routed to C11 (CO-R18).
 
 ## Finding outside the rows (BLOCKED, accepted wrong code on base 3cf422e1c)
 
