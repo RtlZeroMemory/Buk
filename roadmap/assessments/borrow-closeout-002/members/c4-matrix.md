@@ -45,6 +45,9 @@ loans.
   (`BUK_RUNTIME_ORACLE=poison-quarantine-v1` at build) with the same exit: 56 programs, `results/accepted-oracle.txt`; the 24 corpus cases: `results/corpusgen-run.txt`.
 - Corpus `DisplayName~closeout-c4` under `BUK_VERIFY=shadow-assert`: 24/24
   (`.buk/test-results/de0fd4f31a044b61929affba6b16d49e/k3nig_NULLPTRXDE_2026-10-24_00_26_26_net10.0.trx`).
+- Final build (after the fact-producer gate fix, `readsLocal` without an IR catch-all; same behaviour): `closeout-c4`
+  corpus + the gate test under shadow-assert 26/26
+  (`.buk/test-results/aa40845c614a49d5b9f2bede74bd0c30/k3nig_NULLPTRXDE_2026-10-24_02_09_31_net10.0.trx`); `check` PASS.
 - Full corpus under `BUK_VERIFY=shadow-assert` (one run): 6091/6093
   (`.buk/test-results/e5019adb54be4e668b94ba893fb49e30/k3nig_NULLPTRXDE_2026-10-24_00_33_50_net10.0.trx`); the 2
   failures are `fail/borrow-closeout-gates/gates-template-fixed-array-t-retention-s2v.buk` in two shards, a
