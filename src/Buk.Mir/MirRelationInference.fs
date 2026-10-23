@@ -2306,12 +2306,12 @@ module internal MirRelationInference =
                 (Some [])
             |> Option.map List.distinct
 
-        // A view derived from an operand (a subslice, a split half, a raw view, a checked
-        // element read or an iterator step) and the path it adds to the result: none, or
-        // the Option payload.
         let terminatorOf block =
             Map.tryFind block blocks |> Option.bind _.Terminator
 
+        // A view derived from an operand (a subslice, a split half, a raw view, a checked
+        // element read or an iterator step) and the path it adds to the result: none, or
+        // the Option payload.
         let (|DerivedView|_|) (kind: MirValueKind) =
             match kind with
             // An element moved out of a collection (a step, a SmallList Remove, the old element a
@@ -2935,7 +2935,11 @@ module internal MirRelationInference =
             | MirPass(_, _, _, _, nested)
             | MirErasedPack(_, _, nested)
             | MirAwait nested -> factsAt at target nested
-            | MirInvokeSuccess _ -> checkedPredecessorValue blocks value |> Option.bind (factsAt at target)
+            // A terminator's success value that moves an element out of its receiver (the old
+            // element a Set returns, MirOperation.kindElements) is read as that element below
+            // (DerivedView); every other success value reads its checked predecessor.
+            | MirInvokeSuccess _ when (MirOperation.kindElements terminatorOf value.Kind).IsNone ->
+                checkedPredecessorValue blocks value |> Option.bind (factsAt at target)
             | MirOpaquePack(_, nested) ->
                 factsAt at { Root = ResultRoot; Path = [] } nested
                 |> Option.map (List.map (fun (_, source) -> target, source))
@@ -3148,7 +3152,8 @@ module internal MirRelationInference =
             | MirPass(_, _, _, _, nested)
             | MirErasedPack(_, _, nested)
             | MirAwait nested -> sourceFactsAt at target nested
-            | MirInvokeSuccess _ -> checkedPredecessorValue blocks value |> Option.bind (sourceFactsAt at target)
+            | MirInvokeSuccess _ when (MirOperation.kindElements terminatorOf value.Kind).IsNone ->
+                checkedPredecessorValue blocks value |> Option.bind (sourceFactsAt at target)
             | MirOpaquePack(_, nested) ->
                 sourceFactsAt at { Root = ResultRoot; Path = [] } nested
                 |> Option.map (List.map (fun (_, source) -> target, source))
