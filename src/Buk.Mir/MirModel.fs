@@ -1106,6 +1106,8 @@ type MirFunction =
       AccessSummary: AccessSummary
       Parameters: MirParameter list
       TakeFailureDispositions: (int * TakeFailureDisposition list) list
+      // The binder's Take retention summaries (C6 B2), read by MirCallContracts.
+      TakeRetentions: (int * TakeRetention) list
       ResultType: TypeId
       FailureType: TypeId option
       Blocks: MirBlock list }
@@ -1925,6 +1927,8 @@ type MirImportedFunction =
       ParameterModes: PassingMode list
       ParameterTypes: TypeId list
       TakeFailureDispositions: (int * TakeFailureDisposition list) list
+      // The binder's Take retention summaries (C6 B2), read by MirCallContracts.
+      TakeRetentions: (int * TakeRetention) list
       ResultType: TypeId
       FailureType: TypeId option
       Pure: bool

@@ -208,6 +208,7 @@ module internal StorageBinding =
               AccessSummary = AccessSummary.independent
               Parameters = [ parameter ]
               TakeFailureDispositions = []
+              TakeRetentions = []
               ResultType = unitType
               FailureType = None
               Body =

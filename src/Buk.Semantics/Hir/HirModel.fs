@@ -650,6 +650,8 @@ type HirBody =
       AccessSummary: AccessSummary
       Parameters: HirParameter list
       TakeFailureDispositions: (int * TakeFailureDisposition list) list
+      // The binder's Take retention summaries (C6 B2, TakeRetentions.compute), read by the owner walk.
+      TakeRetentions: (int * TakeRetention) list
       ResultType: TypeId
       FailureType: TypeId option
       UnsafeCalls: HirUnsafeCallSite list
@@ -1027,6 +1029,8 @@ type HirImportedFunction =
       ParameterModes: PassingMode list
       ParameterTypes: TypeId list
       TakeFailureDispositions: (int * TakeFailureDisposition list) list
+      // The binder's Take retention summaries (C6 B2, TakeRetentions.compute), read by the owner walk.
+      TakeRetentions: (int * TakeRetention) list
       ResultType: TypeId
       FailureType: TypeId option
       Pure: bool

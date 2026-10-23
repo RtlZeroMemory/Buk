@@ -64,6 +64,7 @@
     { "pattern": "^tests/Buk\\.Tests/InterfaceRequestTests\\.fs$", "filters": ["Slice=projection"] },
     { "pattern": "^tests/Buk\\.Tests/ImportFactsTests\\.fs$", "filters": ["Category=ImportFacts"] },
     { "pattern": "^tests/Buk\\.Tests/OwnershipPrecisionTests\\.fs$", "filters": ["Category=OwnershipPrecision"] },
+    { "pattern": "^tests/Buk\\.Tests/TakeRetentionTests\\.fs$", "filters": ["Category=TakeRetention"] },
     { "pattern": "^tests/Buk\\.Tests/PrimitiveForgeryBreadthTests\\.fs$", "filters": ["Category=PrimitiveForgery"] },
     { "pattern": "^tests/Buk\\.Tests/TrustBoundaryTests\\.fs$", "filters": ["Category=TrustBoundary"] },
     { "pattern": "^tests/Buk\\.Tests/WireClosureParityTests\\.fs$", "filters": ["Category=WireClosure"] },

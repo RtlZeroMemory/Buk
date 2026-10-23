@@ -689,6 +689,15 @@ type TakeFailureDisposition =
     /// FALLIBLE-TAKE-RECLAIM-001). The type is the parameter's own type.
     | Reclaimed of TypeId
 
+/// What a function's body can do with one of its Take arguments (BORROW-CLOSEOUT-002 C6 B2, decision
+/// CLOSEOUT-C6-RETENTION1), over every exit, failure included: whether the value (or one holding it) may
+/// reach the result or a failure payload (`HandsBack`), and the parameter positions whose storage may
+/// receive it (`RetainedIn`: a `change` place, a container reached through it, or a place behind write
+/// authority reachable from it, the Take position itself included). A call is the owner's disposition,
+/// or a hands-back carrier, only through argument positions the summary excludes. It complements the
+/// position's TakeFailureDispositions (where the owner is at this body's failure edges).
+type TakeRetention = { HandsBack: bool; RetainedIn: int list }
+
 type AtomicOperation =
     | AtomicCreate
     | AtomicIsAlwaysLockFree
@@ -1551,6 +1560,8 @@ type BoundFunction =
       AccessSummary: AccessSummary
       Parameters: BoundParameter list
       TakeFailureDispositions: (int * TakeFailureDisposition list) list
+      // Published by FunctionSummaries.finalizeFunction from TakeRetention.compute (C6 B2).
+      TakeRetentions: (int * TakeRetention) list
       ResultType: TypeId
       FailureType: TypeId option
       Body: BoundBody
@@ -1593,6 +1604,8 @@ type ImportedFunction =
       ParameterModes: PassingMode list
       ParameterTypes: TypeId list
       TakeFailureDispositions: (int * TakeFailureDisposition list) list
+      // The producer's Take retention summaries as projected (C6 B2); empty where none was published.
+      TakeRetentions: (int * TakeRetention) list
       ResultType: TypeId
       FailureType: TypeId option
       Pure: bool

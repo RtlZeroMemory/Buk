@@ -241,6 +241,37 @@ module internal MirCallContracts =
             | None -> Map.tryFind semanticTarget importedFunctionsById |> Option.map _.ResultType
             |> Option.forall (dispositionCopy >> not)
 
+        // A callee's Take retention summary at a position, as the binder published it (C6 B2,
+        // CLOSEOUT-C6-RETENTION1), on its function or its import.
+        let takeRetentions target =
+            let semanticTarget = dispositionFunction target
+
+            match Map.tryFind semanticTarget functionsById with
+            | Some function' -> function'.TakeRetentions
+            | None ->
+                Map.tryFind semanticTarget importedFunctionsById
+                |> Option.map _.TakeRetentions
+                |> Option.defaultValue []
+
+        let takeRetention target position =
+            takeRetentions target
+            |> List.tryFind (fst >> (=) position)
+            |> Option.map snd
+
+        // Whether a callee may hand back the Take argument at a position: its summary, or the
+        // type-based fallback without one.
+        let takeHandsBackAt target position =
+            match takeRetention target position with
+            | Some summary -> summary.HandsBack
+            | None -> takeHandsBack target
+
+        // Whether a callee hands back every Take argument it takes (a Committed fact names a callee
+        // that keeps one): with summaries, all of them hand back; otherwise the type-based fallback.
+        let takeHandsBackAll target =
+            match takeRetentions target with
+            | [] -> takeHandsBack target
+            | summaries -> summaries |> List.forall (fun (_, summary) -> summary.HandsBack)
+
         let directTakeDisposition target =
             let semanticTarget = dispositionFunction target
 
@@ -338,8 +369,28 @@ module internal MirCallContracts =
                 | MirAwait _
                 | MirScratchAllocator _ -> false
 
-            let retainedLocally (values: MirValue list) =
-                values
+            // The arguments a callee may keep the owner taken at `positions` in: those at its
+            // summaries' RetainedIn positions (C6 B2, FunctionSummaries.receivers), or every argument
+            // when a position has no summary or the owner's position is unknown.
+            let receivers target positions (values: MirValue list) =
+                let retained = positions |> List.map (takeRetention target)
+
+                match positions with
+                | _ :: _ when List.forall Option.isSome retained ->
+                    let kept =
+                        retained
+                        |> List.choose id
+                        |> List.collect (fun summary -> summary.RetainedIn)
+                        |> Set.ofList
+
+                    values
+                    |> List.indexed
+                    |> List.filter (fst >> kept.Contains)
+                    |> List.map snd
+                | _ -> values
+
+            let retainedLocally target positions (values: MirValue list) =
+                receivers target positions values
                 |> List.exists (fun value ->
                     match MirValue.changePassRoot value with
                     | Some root ->
@@ -353,8 +404,8 @@ module internal MirCallContracts =
             // An argument the callee may keep a taken argument in, wherever it is rooted
             // (CLOSEOUT-C6-HANDBACK1, FunctionSummaries.writeCapable): a callee that may hand the
             // owner back beside one is no disposition, since it may divert the owner there.
-            let writeCapable (values: MirValue list) =
-                values
+            let writeCapable target positions (values: MirValue list) =
+                receivers target positions values
                 |> List.exists (fun value ->
                     match MirValue.changePassRoot value with
                     | Some _ -> not (dispositionCopy value.Type)
@@ -366,12 +417,13 @@ module internal MirCallContracts =
             // owner is consumed by it or travels in the payload (Returned), as
             // FunctionSummaries.consumedBy reads it (BORROW-CLOSEOUT-002 C6 B1).
             let takenBy inFailurePayload target values (dispositions, dependencies) index =
-                if retainedLocally values then
+                if retainedLocally target [ index ] values then
                     dispositions, dependencies
                 else
                     match directTakeDisposition target with
-                    | Some disposition when not (takeHandsBack target) -> Set.add disposition dispositions, dependencies
-                    | Some _ when inFailurePayload && not (writeCapable values) ->
+                    | Some disposition when not (takeHandsBackAt target index) ->
+                        Set.add disposition dispositions, dependencies
+                    | Some _ when inFailurePayload && not (writeCapable target [ index ] values) ->
                         Set.add Returned dispositions, dependencies
                     | Some _ -> dispositions, dependencies
                     | None -> dispositions, Set.add (target, index) dependencies
@@ -400,10 +452,15 @@ module internal MirCallContracts =
             // A carrier call: an infallible callee with a direct disposition that may hand the owner
             // back, beside no argument it may keep it in.
             let rec carrierCall target values =
-                takeHandsBack target
+                let positions = ownerPositions values
+
+                List.exists (takeHandsBackAt target) positions
                 && (directTakeDisposition target).IsSome
-                && not (writeCapable values)
-                && List.exists carriesOwner values
+                && not (writeCapable target positions values)
+
+            // The argument positions of a call that carry the owner (FunctionSummaries.ownerPositions).
+            and ownerPositions (values: MirValue list) =
+                values |> List.indexed |> List.filter (snd >> carriesOwner) |> List.map fst
 
             and handsBackCarrier (value: MirValue) =
                 match BorrowForms.passing value with
@@ -506,13 +563,13 @@ module internal MirCallContracts =
                 for value in values do
                     match value.Kind with
                     | MirPass(index, Take, _, _, { Kind = MirClosedThunk(thunk, captures, _, _, _) }) when
-                        not (retainedLocally values)
+                        not (retainedLocally target [ index ] values)
                         ->
                         for _, capture in captures do
                             match dispositionTakenLocal capture with
                             | Some(captureIndex, local) when ownerLocal local ->
                                 match directTakeDisposition target with
-                                | Some disposition when not (takeHandsBack target) ->
+                                | Some disposition when not (takeHandsBackAt target index) ->
                                     dispositions <- Set.add disposition dispositions
                                 | Some _ -> ()
                                 | None ->
@@ -810,10 +867,11 @@ module internal MirCallContracts =
 
             let handBackDischarge local (value: MirValue) =
                 let handsBackOwner target values =
-                    takeHandsBack target
+                    let positions = ownerPositions values
+
+                    List.exists (takeHandsBackAt target) positions
                     && (directTakeDisposition target).IsSome
-                    && List.exists carriesOwner values
-                    && not (writeCapable values)
+                    && not (writeCapable target positions values)
 
                 match BorrowForms.call value with
                 | ValueCall.DirectCall(target, values) when handsBackOwner target values -> registeredDischarge local
@@ -1097,7 +1155,7 @@ module internal MirCallContracts =
                                             | _ -> true
                                         | Committed target ->
                                             directTakeDisposition target <> Some(Committed target)
-                                            || takeHandsBack target
+                                            || takeHandsBackAll target
                                         | Invoked typeId ->
                                             match Map.tryFind typeId typeDefinitions with
                                             | Some { Kind = MirCallable contract } ->
@@ -1159,7 +1217,7 @@ module internal MirCallContracts =
                                                 | _ -> true
                                             | Committed target ->
                                                 directTakeDisposition target <> Some(Committed target)
-                                                || takeHandsBack target
+                                                || takeHandsBackAll target
                                             | Invoked typeId ->
                                                 match Map.tryFind typeId typeDefinitions with
                                                 | Some { Kind = MirCallable contract } ->

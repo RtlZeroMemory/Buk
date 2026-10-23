@@ -1,15 +1,17 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM174 @ 23:28
-// expect-error: SEM174 @ 24:26
-// expect-error: SEM174 @ 25:25
-// expect-error: SEM174 @ 27:25
+// expect-error: SEM174 @ 26:28
+// expect-error: SEM174 @ 27:26
+// expect-error: SEM174 @ 28:25
+// expect-error: SEM174 @ 30:25
 // BORROW-CLOSEOUT-002 C6 B1 unsafe twins of run/fallible-take-routes/hands-back-carrier: a hands-back carrier is the
 // owner's disposition only at the site its value reaches directly. Stored in a local across a failure edge
 // (StoredCarrier), built beside a caller-local `change` argument the callee may keep the owner in (KeptCarrier,
 // in a payload; KeptNested, inside a consuming call), or stored into a caller-local field (LocalStore,
 // the twin of ChangeParam in run/fallible-take-routes/aggregate-use-and-parameter-store), each path stays
-// incomplete (SEM174).
+// incomplete (SEM174). KeepIn may keep the owner in `stash` or hand it back (its Take retention summary:
+// HandsBack, RetainedIn = [0], CLOSEOUT-C6-RETENTION1), so the call-site rule holds for it; a KeepIn that keeps
+// nothing is admitted (run/fallible-take-routes/take-retention-summaries).
 module Main;
 enum A { X }
 struct Holder { L: List[i32]; }
@@ -19,7 +21,7 @@ func FA(v: i32): i32 fails A { if v == 1 { fail A.X; } return v; }
 func Make(in storage: Allocator): List[i32] { var xs = List[i32].Create(2) catch { _ => trap, }; xs.AddReserved(1); return xs; }
 func EatH(take h: Holder) { return; }
 func Wrap(take l: List[i32]): Holder { return Holder { L: take l }; }
-func KeepIn(change stash: Plain, take l: List[i32]): Holder { return Holder { L: take l }; }
+func KeepIn(change stash: Plain, take l: List[i32], in storage: Allocator): Holder { if stash.L.AsSpan().Count() == 0 { stash = Plain { L: take l }; return Holder { L: Make() }; } return Holder { L: take l }; }
 func StoredCarrier(v: i32, take l: List[i32]): i32 fails A { let h = Wrap(take l); let r = try FA(v); EatH(take h); return r; }
 func KeptCarrier(v: i32, take l: List[i32], in storage: Allocator): i32 fails Rejected { var p = Plain { L: Make() }; fail Rejected { H: KeepIn(change p, take l) }; }
 func KeptNested(v: i32, take l: List[i32], in storage: Allocator): i32 fails A { var p = Plain { L: Make() }; EatH(KeepIn(change p, take l)); return try FA(v); }

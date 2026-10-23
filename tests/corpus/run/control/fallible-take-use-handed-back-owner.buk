@@ -1,11 +1,12 @@
-// corpus: fail
+// corpus: run
 // deps: Std.Kernel, Std.Sync
-// expect-error: SEM174
-// CLOSEOUT-C6-HANDBACK1 (CO-R50; was a run case): the handed-back owner RwLock[Cell] carries its own write
-// authority, so `use lock = Keep(take incoming)` is indistinguishable at the call site from a callee that diverts
-// the owner through it and hands back a fresh value; fail closed until the TakeConsumption summary (C6 B2).
-// History: FALLIBLE-TAKE-RECLAIM-001 (BB1, BP-R43 J3) admitted it, reading `use lock = Keep(take incoming)` as
-// registering the call's value whose RwLock cleanup discharges the owner; CLOSEOUT-C6-HANDBACK1 superseded that.
+// expect-exit: 42
+// FALLIBLE-TAKE-RECLAIM-001 (BB1, BP-R43 J3; formerly a SEM174 false-rejection pin): `Keep` may hand its
+// Take parameter back, so `Keep(take incoming)` alone is no disposition, but `use lock = Keep(take
+// incoming)` registers the call's value, whose RwLock cleanup discharges the owner on every later edge.
+// CLOSEOUT-C6-RETENTION1 (C6 B2, CO-R64): the callee's Take retention summary decides it.
+// `Keep` returns `take value` and retains it nowhere (RetainedIn = []), so the owner's own write authority (RwLock)
+// does not matter: Discharged(RwLock.Close).
 module Main;
 import Std.Sync.{RwLock};
 union Error { Bad }
