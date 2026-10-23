@@ -834,7 +834,7 @@ module internal BorrowForwarding =
                       context.Recovery
                       (BorrowedResultEscape
                           { Value = Some carrier
-                            Destination = EscapesUnnamed })
+                            Destination = BackingNotKept })
                       (BorrowRecoveryFacts.locationOf context.Recovery point) with
                     SourceLocal = Some upstream }
                 problem

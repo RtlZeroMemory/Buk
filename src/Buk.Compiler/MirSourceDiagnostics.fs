@@ -735,7 +735,17 @@ module internal MirSourceDiagnostics =
                     (functionNameIn tokens sourced.EnclosingFunctionOrigin
                      |> Option.orElse sourced.TemplateName)
 
-            let backing = quoted "what it borrows from" (nameIn tokens sourced.SourceOrigin)
+            // A heap-owned local's backing resolves to its allocator, which is not what the
+            // escaping value outlives: the escape then names no source (DIAG-003 item 10).
+            let allocatorSource =
+                match sourced.Violation.Rule with
+                | BorrowedResultEscape _ -> allocatorDeclaration tokens sourced.SourceOrigin
+                | _ -> false
+
+            let sourceOrigin =
+                if allocatorSource then None else sourced.SourceOrigin
+
+            let backing = quoted "what it borrows from" (nameIn tokens sourceOrigin)
             // A write token's referent is the caller's storage: the token names it.
             let targetInput =
                 match sourced.Violation.Rule with
@@ -769,19 +779,28 @@ module internal MirSourceDiagnostics =
                     let value = quoted "a borrowed value" (nameIn tokens sourced.ValueOrigin)
                     let destination = quoted "storage" (nameIn tokens sourced.TargetOrigin)
 
-                    let into, advice =
-                        match escape.Destination with
-                        | EscapesIntoPlace _ ->
-                            $"into {destination}",
-                            "store an owned value instead: a Change input keeps only what an input already holds (retention), never a new borrow of that input"
-                        | EscapesByReturn -> "through this return", "return an owned value instead of the borrowed one"
-                        | EscapesByFailure ->
-                            "through this failure", "fail with an owned value instead of the borrowed one"
-                        | EscapesUnnamed ->
-                            "into storage, a result or a failure",
-                            "return or store an owned value instead of the borrowed one"
+                    match escape.Destination with
+                    // BP-R232 (a11): nothing escapes; the reborrow loses the backing it needs.
+                    | BackingNotKept ->
+                        let place = quoted "the place it borrows from" (nameIn tokens sourced.SourceOrigin)
 
-                    "SEM351", $"{value} in {functionName} escapes {into}, which outlives {backing}", advice
+                        "SEM351",
+                        $"a value borrowed through {value} in {functionName} is used here, but it needs the allocation backing of {place}, which bukc cannot track through {value}",
+                        $"read the value through {place} directly, or move it out of {place} before borrowing it"
+                    | _ ->
+                        let into, advice =
+                            match escape.Destination with
+                            | EscapesIntoPlace _ ->
+                                $"into {destination}",
+                                "store an owned value instead: a Change input keeps only what an input already holds (retention), never a new borrow of that input"
+                            | EscapesByReturn -> "through this return", "return an owned value instead of the borrowed one"
+                            | EscapesByFailure ->
+                                "through this failure", "fail with an owned value instead of the borrowed one"
+                            | _ ->
+                                "into storage, a result or a failure",
+                                "return or store an owned value instead of the borrowed one"
+
+                        "SEM351", $"{value} in {functionName} escapes {into}, which outlives {backing}", advice
                 | AllocationBackingEscape(IntoChangeInput(_, sourceMode)) ->
                     let mode =
                         match sourceMode with
@@ -924,11 +943,16 @@ module internal MirSourceDiagnostics =
                     "SEM358",
                     $"this return in {functionName} depends on the allocation backing of a listed source, which the function's stated result relation does not state",
                     "add `backed_by(result, <source>)` beside `borrows`, or state `.SharedFrom(<source>)` or `.ExclusiveFrom(<source>)`, which include it"
-                | FailOutsideStatedRelation false ->
+                // No failure fact is stated: the payload must be owned (BP-R245 F4, rev-final-s2 r2 N2).
+                | FailOutsideStatedRelation(_, true) ->
+                    "SEM358",
+                    $"this fail in {functionName} fails with a borrowed value, but {functionName} states no failure relation, so its failure payload must be owned",
+                    "fail with an owned value, or state the borrow on the function: `borrows(failure, <source>), backed_by(failure, <source>)`"
+                | FailOutsideStatedRelation(false, false) ->
                     "SEM358",
                     $"this fail in {functionName} borrows from a source outside the function's stated failure relation",
                     "fail with a value from a listed source, or list this one: `borrows(failure, <source>), backed_by(failure, <source>)`"
-                | FailOutsideStatedRelation true ->
+                | FailOutsideStatedRelation(true, false) ->
                     "SEM358",
                     $"this fail in {functionName} depends on the allocation backing of a listed source, which the function's stated failure relation does not state",
                     "add `backed_by(failure, <source>)` beside `borrows(failure, <source>)`"
@@ -983,7 +1007,7 @@ module internal MirSourceDiagnostics =
               Message = message
               Related =
                 related
-                    [ sourced.SourceOrigin, $"{backing} is declared here"
+                    [ sourceOrigin, $"{backing} is declared here"
                       sourced.TargetOrigin, $"{targetInput} is declared here"
                       sourced.ValueOrigin, $"{escapingValue} is declared here"
                       sourced.RetentionOrigin,

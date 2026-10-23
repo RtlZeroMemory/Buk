@@ -2225,6 +2225,9 @@ type BorrowEscapeDestination =
     | EscapesByFailure
     /// A producer that does not know the destination (a callback store, a structured child).
     | EscapesUnnamed
+    /// Nothing is shown to escape: a reborrow through the value cannot keep the allocation
+    /// backing of the place it borrows from (BP-R232), so it is rejected where it is taken.
+    | BackingNotKept
 
 /// What a borrowed-value escape names: the escaping value's local, when known, and its
 /// destination.
@@ -2283,7 +2286,9 @@ type MirSourceRule =
     | ReturnOutsideStatedRelation of missingBacking: bool
     /// Decision FR1: a fail exit of a body whose stated failure facts do not cover the
     /// payload it fails with, the failure analog of ReturnOutsideStatedRelation.
-    | FailOutsideStatedRelation of missingBacking: bool
+    /// `ownedCeiling`: the stated failure facts are empty, so the payload must be owned
+    /// (the owned-payload ceiling, BP-R245 F4); nothing was listed.
+    | FailOutsideStatedRelation of missingBacking: bool * ownedCeiling: bool
     /// Fully resolved shared/exclusive origins cannot reduce on one public result
     /// path. This is unsupported source provenance, not an unavailable summary.
     | IrreducibleResultRelation of InferredRelationFailure

@@ -99,6 +99,12 @@ type BorrowDiagnosticTests() =
         let value = diagnostic "SEM358" diagnostics
         Assert.Contains("fail t", primary source value)
         Assert.DoesNotContain(diagnostics, fun value -> value.Id = "SEM351")
+        // Nothing is stated: the text names the owned-payload ceiling (C9, rev-final-s2 r2 N2).
+        Assert.Equal(
+            "this fail in 'F' fails with a borrowed value, but 'F' states no failure relation, so its failure payload must be owned",
+            value.Message
+        )
+
         let advice = String.concat " " value.Notes
         Assert.Contains("borrows(failure, <source>), backed_by(failure, <source>)", advice)
 
@@ -706,3 +712,39 @@ func Work(take owner: Cell, change holder: Holder, value: Span[u8]) { return; }
         let source = read "tests/borrow-matrix/m8/g-generic-container-closure-downgrade.buk"
         let value = rejected source |> diagnostic "SEM202"
         Assert.Contains("a closure reaches the write token", value.Message)
+
+    // BORROW-CLOSEOUT-002 C9 (BP-R232, a11): a reborrow that cannot keep its referent's backing
+    // names the lost backing; nothing escapes, so the text never says "escapes".
+    [<Fact>]
+    member _.``a reborrow that loses its backing names the backing, not an escape``() =
+        let source =
+            read "tests/corpus/fail/borrow-core/bp-r232-var-holder-box-get-is.buk"
+
+        let value = rejected source |> diagnostic "SEM351"
+
+        Assert.Equal(
+            "a value borrowed through 'x' in 'Main' is used here, but it needs the allocation backing of 'b', which bukc cannot track through 'x'",
+            value.Message
+        )
+
+        Assert.StartsWith("g", primary source value)
+
+        Assert.Equal<string list>(
+            [ "read the value through 'b' directly, or move it out of 'b' before borrowing it" ],
+            value.Notes
+        )
+
+        related source "var b" value
+
+    // BORROW-CLOSEOUT-002 C9 (DIAG-003 item 10, surface 2 r3): a heap-owned local's backing
+    // resolves to its allocator, which the escape does not outlive; the text names no allocator.
+    [<Theory;
+      InlineData("tests/corpus/fail/borrow-core/bp-r271-closure-heap-span-escape.buk",
+                 "'t' in 'Fill' escapes into 'l', which outlives what it borrows from");
+      InlineData("tests/corpus/fail/memory-safety/carried-loan-look-list-element-stored-callee-local.buk",
+                 "'m' in 'Build' escapes into 'l', which outlives what it borrows from")>]
+    member _.``a heap-owned local's escape does not name its allocator as the source``(path: string, text: string) =
+        let source = read path
+        let value = rejected source |> diagnostic "SEM351"
+        Assert.Equal(text, value.Message)
+        Assert.DoesNotContain(value.Related, fun note -> note.Label.Contains("storage", StringComparison.Ordinal))
