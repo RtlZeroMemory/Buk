@@ -1,22 +1,35 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM174 @ 17:28
+// expect-error: SEM174 @ 26:28
+// expect-error: SEM174 @ 27:33
+// expect-error: SEM174 @ 28:36
 // FALLIBLE-JOIN-DISPOSITION-001 false-rejection pins (BP-R37, BP-R43 J2; census
 // false-rejection/BB1/fallible-take-sound-false-rejections): each function is sound, yet SEM174.
 // BORROW-CLOSEOUT-002 C6 B1 admitted seven of the ten original shapes (run/fallible-take-routes:
-// hands-back-carrier, aggregate-use-and-parameter-store, named-carrier) and C6 B2 two more
-// (run/fallible-take-routes/take-retention-summaries: ChangeLocalConsume, ThunkIntoResultCallee).
-// ClosureInvoke, consuming the owner by invoking a local callable that captured it, is C6 item 2
-// (a REPAIR through the Invocations path, CO-R64). Not a known-failure mark.
+// hands-back-carrier, aggregate-use-and-parameter-store, named-carrier). The three left are carried
+// with NEW verdicts (C6 matrix): ClosureInvoke consumes the owner by invoking a local callable that
+// captured it (an Invoked disposition names the callable's type, not the owner's: a capture-environment
+// disposition is a new fact); ChangeLocalConsume passes a caller-local non-Copy `change` argument
+// beside the owner (BP-R58 call-site retention; telling that Count never keeps `l` needs the callee's
+// TakeConsumption summary, a new projected fact); ThunkIntoResultCallee hands a thunk capturing the
+// owner to a callee whose result may hold storage (BP-R57 N1 hands-back gate; Run invokes the thunk
+// and returns fresh storage, again a TakeConsumption fact). Not known-failure marks.
 module Main;
 enum A { X }
 struct Holder { L: List[i32]; }
 func FA(v: i32): i32 fails A { if v == 1 { fail A.X; } return v; }
 func Make(in storage: Allocator): List[i32] { var xs = List[i32].Create(2) catch { _ => trap, }; xs.AddReserved(1); return xs; }
 func Eat(take l: List[i32]) { return; }
+struct Tally { N: i32; Log: List[i32]; }
+func Count(change tally: Tally, take l: List[i32]) { tally.N = tally.N + 1; Eat(take l); }
+func Run(take f: func take(), in storage: Allocator): List[i32] { f(); return Make(); }
 func ClosureInvoke(v: i32, take l: List[i32]): i32 fails A { if v == 0 { Eat(take l); return try FA(v); } let g: func take() = [take l] || Eat(take l); g(); return try FA(v); }
+func ChangeLocalConsume(v: i32, take l: List[i32], in storage: Allocator): i32 fails A { if v == 0 { Eat(take l); return try FA(v); } var c = Tally { N: 0, Log: Make() }; Count(change c, take l); return try FA(v); }
+func ThunkIntoResultCallee(v: i32, take l: List[i32], in storage: Allocator): i32 fails A { if v == 0 { Eat(take l); return try FA(v); } let r = Run([take l] || Eat(take l)); return try FA(v); }
 export func Main(in storage: Allocator): i32
 {
     let e = ClosureInvoke(1, Make()) catch { _ => 0, };
-    return e + 42;
+    let i = ChangeLocalConsume(1, Make()) catch { _ => 0, };
+    let j = ThunkIntoResultCallee(1, Make()) catch { _ => 0, };
+    return e + i + j + 42;
 }

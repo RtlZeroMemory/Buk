@@ -1,11 +1,10 @@
-// corpus: run
+// corpus: fail
 // deps: Std.Kernel
-// expect-exit: 42
+// expect-error: SEM174
 // rev-c6-1 probe b11: `Keep` stores the owner carried by `Wrap(take l)` into the change parameter `p` and returns a
-// fresh Holder; the `use` published a false Discharged(Close) on the candidate before CLOSEOUT-C6-HANDBACK1.
-// CLOSEOUT-C6-RETENTION1 (C6 B2, CO-R64): the callee's Take retention summary decides it.
-// `Keep` consumes the carrier (HandsBack = false, RetainedIn = [0], parameter-reached): Committed(Keep); the owner
-// is reclaimed once, through `p`'s owner (TakeRetentionTests checks the published fact).
+// fresh Holder; the `use` published a false Discharged(Close) before CLOSEOUT-C6-HANDBACK1.
+// CLOSEOUT-C6-HANDBACK1 (C6 review F3): a hands-back callee beside a write-capable argument, parameter-reached
+// included, may divert the owner there; no disposition until the carried TakeConsumption summary (C6 B2).
 module Main;
 enum A { X }
 @must_drop struct Holder
