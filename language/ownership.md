@@ -94,6 +94,25 @@ transfer. The policy-discharged reading of decision BF-G3 (ruling A) covers
 only the compiler's own reclaim of a body-local list root (decision
 CLOSEOUT-C6-LIST1).
 
+A fallible Take owner's disposition (the rule for every fallible operation
+accepting a Take owner, below) may be carried by a value that holds it
+(decision CLOSEOUT-C6-CARRIER1, BB1). The value of an infallible call that
+takes the owner and may hand it back (`Wrap(take incoming)`,
+`Holder.Create(take incoming)`, a generic `Keep`), directly or through another
+such call, and an aggregate literal holding the owner as a field carry it to
+the site that value reaches: a consuming call (Committed), a propagated
+failure payload (Returned), a `use` registration (Discharged) or a success
+return. An immutable local initialized from the owner or from such a value,
+with no failure point in its initializer, is the owner's one holder: the
+recognised site that consumes that local before every later failure edge is
+the owner's disposition. The local alone is still no disposition: a failure
+edge while it is live, including one after a branch that consumed it on one
+path only, publishes nothing (SEM174). A store of the owner into a place
+reached through a parameter keeps it in the caller's storage, as a
+parameter-reached container insertion does. Beside a caller-local `change` or
+write-authority argument the callee may keep the owner elsewhere, so none of
+these is a disposition there.
+
 A value of an unproven generic type `T` in Look storage (a Look parameter, a
 field reached through Look `self` or another Look place, or a local bound to
 one) is borrowed exactly like a concrete non-Copy value: copying or moving it

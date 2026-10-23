@@ -397,6 +397,7 @@ module internal MirCallContracts =
                     && (directTakeDisposition target).IsSome
                     && not (retainedLocally values)
                     && List.exists carriesOwner values
+                | MirProduct(_, fields) -> fields |> List.exists (snd >> carriesOwner)
                 | MirInvokeSuccess predecessor ->
                     match Map.tryFind predecessor carrierTerminators with
                     | Some(target, values) ->
@@ -406,25 +407,30 @@ module internal MirCallContracts =
                     | None -> false
                 | _ -> false
 
-            and carriesOwner (value: MirValue) =
+            and carriesOwner (value: MirValue) = movesOwner value || handsBackCarrier value
+
+            // A move of the owner or of a carrier local: a retiring `take` or a transfer.
+            and movesOwner (value: MirValue) =
                 (dispositionTakenLocal value |> Option.exists (snd >> ownerLocal))
-                || handsBackCarrier value
+                || (match value.Kind with
+                    | MirTransfer(true, _, { Kind = MirLoadLocal local }) -> ownerLocal local
+                    | _ -> false)
 
             // The values a carrier chain evaluates beside the owner (FunctionSummaries.carrierRest).
             let rec carrierRest (value: MirValue) =
                 match value.Kind with
                 | MirPass(_, Take, _, _, nested)
                 | MirTransfer(_, _, nested) -> carrierRest nested
-                | MirCall(_, values) ->
-                    values
-                    |> List.collect (fun argument ->
-                        if dispositionTakenLocal argument |> Option.exists (snd >> ownerLocal) then
-                            []
-                        elif handsBackCarrier argument then
-                            carrierRest argument
-                        else
-                            [ argument ])
+                | MirCall(_, values) -> carrierOperands values
+                | MirProduct(_, fields) -> carrierOperands (List.map snd fields)
                 | _ -> []
+
+            and carrierOperands (values: MirValue list) =
+                values
+                |> List.collect (fun argument ->
+                    if movesOwner argument then []
+                    elif handsBackCarrier argument then carrierRest argument
+                    else [ argument ])
 
             // A call's arguments read as ordinary values: a carrier contributes only its rest.
             let argumentValues (values: MirValue list) =
@@ -461,7 +467,7 @@ module internal MirCallContracts =
                 growing <- false
 
                 for local, value in carrierInitializers do
-                    let carrier = handsBackCarrier value
+                    let carrier = carriesOwner value
 
                     if carrier && carrierLocals.Add local then
                         growing <- true
@@ -478,7 +484,7 @@ module internal MirCallContracts =
                         ->
                         for _, capture in captures do
                             match dispositionTakenLocal capture with
-                            | Some(captureIndex, local) when local = parameterLocal ->
+                            | Some(captureIndex, local) when ownerLocal local ->
                                 match directTakeDisposition target with
                                 | Some disposition when not (takeHandsBack target) ->
                                     dispositions <- Set.add disposition dispositions
@@ -693,7 +699,7 @@ module internal MirCallContracts =
                         | MirPass(_, Take, true, _, { Kind = MirLoadLocal local })
                         | MirTransfer(true, _, { Kind = MirLoadLocal local }) -> Some(index, local)
                         | _ -> None)
-                    |> List.filter (snd >> (=) parameterLocal)
+                    |> List.filter (snd >> ownerLocal)
                     |> List.fold
                         (fun (dispositions, dependencies) (index, _) ->
                             match index with
@@ -760,14 +766,8 @@ module internal MirCallContracts =
                 // `use h = Holder { F: take owner, ... }` (BORROW-CLOSEOUT-002 C6 B1, UseCleanup): the
                 // registered aggregate holds the owner as a direct field, as FunctionSummaries.ownerUse
                 // reads it.
-                let directField (value: MirValue) =
-                    match value.Kind with
-                    | MirTransfer(true, _, { Kind = MirLoadLocal local })
-                    | MirPass(_, Take, true, _, { Kind = MirLoadLocal local }) -> local = parameterLocal
-                    | _ -> false
-
                 match value.Kind with
-                | MirProduct(_, fields) when fields |> List.exists (snd >> directField) -> registered
+                | MirProduct(_, fields) when fields |> List.exists (snd >> movesOwner) -> registered
                 | _ ->
 
                     match BorrowForms.call value with
@@ -819,7 +819,7 @@ module internal MirCallContracts =
                 | MirSnapshotLocal(local, value)
                 | (MirInitializeLocal(local, value) | MirStoreLocal(local, value)) ->
                     match value.Kind with
-                    | MirTransfer(true, _, { Kind = MirLoadLocal source }) when source = parameterLocal ->
+                    | MirTransfer(true, _, { Kind = MirLoadLocal source }) when ownerLocal source ->
                         match Map.tryFind local cleanupDispositionsByLocal with
                         | Some disposition -> Set.singleton disposition, Set.empty
                         | None when endsHere local -> Set.singleton (Reclaimed parameter.Type), Set.empty
@@ -828,7 +828,7 @@ module internal MirCallContracts =
                                { Kind = MirPass(_, Take, true, _, { Kind = MirLoadLocal source }) })
                     | MirUnary((MirBoxIntoInner | MirFailureSetCast),
                                { Kind = MirTransfer(true, _, { Kind = MirLoadLocal source }) }) when
-                        source = parameterLocal
+                        ownerLocal source
                         ->
                         // Match the authenticated cleanup of the transferred payload.
                         // A destination without static cleanup still only transfers it.
@@ -845,7 +845,7 @@ module internal MirCallContracts =
                 | MirEvaluate value -> analyzeValue false value
                 | MirRegisterCleanup(_, MirDeferredThunk(target, captures)) when
                     captures
-                    |> List.exists (fun (local, mode, _, _) -> local = parameterLocal && mode = Take)
+                    |> List.exists (fun (local, mode, _, _) -> ownerLocal local && mode = Take)
                     ->
                     (directTakeDisposition target |> Option.toList |> Set.ofList), Set.empty
                 | _ -> Set.empty, Set.empty
@@ -901,14 +901,14 @@ module internal MirCallContracts =
                             (Set.empty, Set.empty)
 
                     match dispositionTakenLocal callable with
-                    | Some(_, local) when local = parameterLocal ->
+                    | Some(_, local) when ownerLocal local ->
                         Set.add (Invoked parameter.Type) dispositions, dependencies
                     | _ -> dispositions, dependencies
                 | Some(MirBoxCreate(_, _, values, _, _, _))
                 | Some(MirSystemBoxAllocate(_, _, values, _, _, _)) ->
                     values
                     |> List.choose dispositionTakenLocal
-                    |> List.filter (snd >> (=) parameterLocal)
+                    |> List.filter (snd >> ownerLocal)
                     |> List.fold
                         (fun (dispositions, dependencies) _ -> Set.add Returned dispositions, dependencies)
                         (Set.empty, Set.empty)
@@ -967,7 +967,7 @@ module internal MirCallContracts =
                                                                                                                                        { Kind = MirTransfer(true,
                                                                                                                                                             _,
                                                                                                                                                             { Kind = MirLoadLocal source }) })) ->
-                                    local = resultLocal && source = parameterLocal
+                                    local = resultLocal && ownerLocal source
                                 | _ -> false))
                         ->
                         Set.singleton Returned, Set.empty

@@ -1,0 +1,36 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM174 @ 28:25
+// expect-error: SEM174 @ 29:24
+// expect-error: SEM122 @ 30:151
+// expect-error: SEM202 @ 31:113
+// expect-error: SEM174 @ 32:25
+// expect-error: SEM123 @ 33:87
+// expect-error: SEM173 @ 34:75
+// expect-error: SEM174 @ 35:24
+// BORROW-CLOSEOUT-002 C6 B1 unsafe twins of run/fallible-take-routes/named-carrier: a carrier local is the owner's
+// disposition only through a recognised site that consumes it before every failure edge. Live across a failure edge
+// (LiveAcross), consumed on one branch only (OneBranch), changed by a callee that may swap the owner out (Changed),
+// overwritten in place (Overwritten), a mutable carrier (VarCarrier), consumed inside a loop body that may not run
+// (LoopOnly), a failure point inside its own initializer (FailingInitializer) and live across an await-free
+// propagating call nested in a later statement (NestedTry): each path stays incomplete (SEM174). A `let` carrier cannot be changed or
+// overwritten (SEM122, SEM202), retired in a loop (SEM123) or built across an exit (SEM173) in the first place.
+module Main;
+enum A { X }
+struct Holder { L: List[i32]; }
+struct Two { L: List[i32]; N: i32; }
+func FA(v: i32): i32 fails A { if v == 1 { fail A.X; } return v; }
+func Make(in storage: Allocator): List[i32] { var xs = List[i32].Create(2) catch { _ => trap, }; xs.AddReserved(1); return xs; }
+func EatH(take h: Holder) { return; }
+func EatTwo(take t: Two) { return; }
+func Swap(change h: Holder, change other: Holder) { return; }
+func Pick(v: i32, w: i32): i32 { return v + w; }
+func LiveAcross(v: i32, take l: List[i32]): i32 fails A { let h = Holder { L: take l }; let r = try FA(v); EatH(take h); return r; }
+func OneBranch(v: i32, take l: List[i32]): i32 fails A { let h = Holder { L: take l }; if v == 2 { EatH(take h); } return try FA(v); }
+func Changed(v: i32, take l: List[i32], in storage: Allocator): i32 fails A { let h = Holder { L: take l }; var o = Holder { L: Make() }; Swap(change h, change o); EatH(take h); return try FA(v); }
+func Overwritten(v: i32, take l: List[i32], in storage: Allocator): i32 fails A { let h = Holder { L: take l }; h.L = Make(); EatH(take h); return try FA(v); }
+func VarCarrier(v: i32, take l: List[i32]): i32 fails A { var h = Holder { L: take l }; EatH(take h); return try FA(v); }
+func LoopOnly(v: i32, take l: List[i32]): i32 fails A { let h = Holder { L: take l }; while v == 7 { EatH(take h); break; } return try FA(v); }
+func FailingInitializer(v: i32, take l: List[i32]): i32 fails A { let h = Two { L: take l, N: try FA(v) }; EatTwo(take h); return 0; }
+func NestedTry(v: i32, take l: List[i32]): i32 fails A { let h = Holder { L: take l }; let r = Pick(try FA(v), 1); EatH(take h); return r; }
+export func Main(in storage: Allocator): i32 { return 42; }

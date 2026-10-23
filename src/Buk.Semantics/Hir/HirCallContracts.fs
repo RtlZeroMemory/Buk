@@ -206,6 +206,8 @@ module internal HirCallContracts =
           Owner: LocalId
           OwnerType: TypeId
           Parameters: Set<LocalId>
+          // Named-local carriers live on the walk's current path (BORROW-CLOSEOUT-002 C6 B1).
+          mutable Carriers: Set<LocalId>
           mutable Flow: OwnerFlow }
 
     let private dispose (walk: OwnerWalk) disposition =
@@ -219,11 +221,82 @@ module internal HirCallContracts =
         | ReturnedSite -> ()
         | StoredSite -> walk.Flow <- { walk.Flow with Incomplete = true }
 
+    // A named-local carrier (BORROW-CLOSEOUT-002 C6 B1): an immutable local initialized from the owner
+    // or from a value carrying it (an aggregate holding it as a field, a hands-back call), with no
+    // failure point in that initializer. The carrier is the owner's one holder until a recognised
+    // site consumes it; a failure edge while it is live, a `change` of it or a store into it makes
+    // the path incomplete, because the compiler's reclaim of a local is no disposition.
+    let private isOwner (walk: OwnerWalk) local =
+        local = walk.Owner || walk.Carriers.Contains local
+
     let private moved (walk: OwnerWalk) value =
         match ownerStep value with
         | MovedLocal(local, _)
-        | BareLocal local -> local = walk.Owner
+        | BareLocal local -> isOwner walk local
         | _ -> false
+
+    let rec private carrierRooted (walk: OwnerWalk) value =
+        match ownerStep value with
+        | BareLocal local
+        | MovedLocal(local, _) -> walk.Carriers.Contains local
+        | Lent nested
+        | Changed nested
+        | Projected nested -> carrierRooted walk nested
+        | _ -> false
+
+    // A recognised site consumed this carrier: it is no longer live on this path.
+    let private retire (walk: OwnerWalk) value =
+        match ownerStep value with
+        | MovedLocal(local, _)
+        | BareLocal local when walk.Carriers.Contains local -> walk.Carriers <- Set.remove local walk.Carriers
+        | _ -> ()
+
+    // A failure edge here while a carrier is live: that path publishes nothing.
+    let private failureEdge (walk: OwnerWalk) =
+        if not walk.Carriers.IsEmpty then
+            walk.Flow <- { walk.Flow with Incomplete = true }
+
+    // Whether evaluating this node itself may leave by a propagated failure (or a cancellation at
+    // an await), after its operands.
+    let private failsHere (value: HirExpression) =
+        match value.Kind with
+        | HirCall(_, _, Some failure, _)
+        | HirCallableCall(_, _, Some failure, _)
+        | HirInterfaceCall(_, _, _, _, Some failure, _, _) -> propagates failure
+        | HirBoxCreate(_, failure, _)
+        | HirListReserve(_, _, failure)
+        | HirListAdd(_, _, _, _, _, _, failure)
+        | HirSmallListSet(_, _, _, _, _, _, failure)
+        | HirFail(_, _, _, failure)
+        | HirTryResult(_, _, _, _, _, _, _, failure) -> propagates failure
+        | HirAwait _ -> true
+        | _ -> false
+
+    // Whether a value may leave by a failure anywhere inside it; a block or a match counts as one.
+    let rec private hasFailurePoint (value: HirExpression) =
+        failsHere value
+        || match ownerStep value with
+           | MovedLocal _
+           | BareLocal _
+           | Leaf -> false
+           | Lent nested
+           | Changed nested
+           | Projected nested
+           | Unwrapped nested
+           | Failed(nested, _)
+           | TriedResult(nested, _) -> hasFailurePoint nested
+           | Carried values
+           | Operands values
+           | Closure(_, values)
+           | TakenThunk(_, _, values)
+           | BoxCreated values
+           | CallbackScope values
+           | Called(_, values)
+           | InterfaceCalled(_, _, _, _, values) -> List.exists hasFailurePoint values
+           | CallableCalled(callable, values) -> List.exists hasFailurePoint (callable :: values)
+           | Inserted(receiver, added, operands, _) -> List.exists hasFailurePoint (receiver :: added :: operands)
+           | Matched _
+           | ValueBlock _ -> true
 
     let rec private reachesParameter (walk: OwnerWalk) value =
         match ownerStep value with
@@ -315,35 +388,54 @@ module internal HirCallContracts =
             && (walk.Sites.Direct target).IsSome
             && not (retainsLocally walk values)
             && List.exists (carriesOwner walk) values
+        | HirProduct(_, fields) ->
+            fields |> List.exists (snd >> carriesOwner walk)
+            && not (fields |> List.exists (snd >> hasFailurePoint))
         | _ -> false
 
-    // The values a carrier chain evaluates beside the owner: the arguments of each call in the
-    // chain that carry no owner, walked as ordinary values.
+    // The values a carrier chain evaluates beside the owner: the operands of each call or aggregate
+    // in the chain that carry no owner, walked as ordinary values. A carrier local the chain moves
+    // is consumed by it.
     let rec private carrierRest (walk: OwnerWalk) (value: HirExpression) =
-        match value.Kind with
-        | HirPass(_, Take, _, _, nested)
-        | HirTransfer(_, _, nested) -> carrierRest walk nested
-        | HirCall(_, _, _, values) ->
+        let operands values =
             values
             |> List.collect (fun argument ->
                 if moved walk argument then
+                    retire walk argument
                     []
                 elif handsBackCarrier walk argument then
                     carrierRest walk argument
                 else
                     [ argument ])
+
+        match value.Kind with
+        | HirPass(_, Take, _, _, nested)
+        | HirTransfer(_, _, nested) -> carrierRest walk nested
+        | HirCall(_, _, _, values) -> operands values
+        | HirProduct(_, fields) -> operands (List.map snd fields)
         | _ -> []
 
+    // A value's operands, then the value itself: a failure edge it may leave by sees the carriers
+    // still live after its operands.
     let rec private ownerExpression (walk: OwnerWalk) site (value: HirExpression) =
+        ownerValue walk site value
+
+        if failsHere value then
+            failureEdge walk
+
+    and private ownerValue (walk: OwnerWalk) site (value: HirExpression) =
         let expression = ownerExpression walk
         let kept = ownerExpression walk StoredSite
 
         match ownerStep value with
         | MovedLocal(local, _)
-        | BareLocal local when local = walk.Owner -> place walk site
+        | BareLocal local when isOwner walk local ->
+            place walk site
+            retire walk value
         | MovedLocal _
         | BareLocal _
         | Leaf -> ()
+        | Changed nested when carrierRooted walk nested -> place walk StoredSite
         | Lent nested
         | Changed nested
         | Projected nested ->
@@ -360,7 +452,21 @@ module internal HirCallContracts =
             | _ -> kept subject
 
             conditions |> List.iter kept
-            values |> List.iter (expression site)
+
+            // Arms are alternative paths: a carrier stays live after the match unless every arm
+            // consumed it.
+            let before = walk.Carriers
+
+            match values with
+            | [] -> ()
+            | _ ->
+                walk.Carriers <-
+                    values
+                    |> List.map (fun arm ->
+                        walk.Carriers <- before
+                        expression site arm
+                        walk.Carriers)
+                    |> Set.unionMany
         | ValueBlock(statements, tail) ->
             statements |> List.iter (ownerStatement walk)
             expression site tail
@@ -378,6 +484,7 @@ module internal HirCallContracts =
         | CallableCalled(callable, values) ->
             if moved walk callable then
                 dispose walk (Invoked walk.OwnerType)
+                retire walk callable
             else
                 kept callable
 
@@ -386,6 +493,7 @@ module internal HirCallContracts =
             if values |> List.exists (moved walk) then
                 dispose walk Returned
 
+            values |> List.iter (retire walk)
             values |> List.iter (expression site)
         | Inserted(receiver, added, operands, propagates) -> ownerInserted walk receiver added operands propagates
         | CallbackScope values ->
@@ -393,6 +501,7 @@ module internal HirCallContracts =
             |> List.iteri (fun position scoped ->
                 if position = 1 && moved walk scoped then
                     dispose walk (EnvironmentDischarged walk.OwnerType)
+                    retire walk scoped
                 else
                     kept scoped)
 
@@ -408,19 +517,23 @@ module internal HirCallContracts =
 
         for argument in values do
             match ownerStep argument with
-            | MovedLocal(local, Some position) when local = walk.Owner ->
+            | MovedLocal(local, Some position) when isOwner walk local ->
                 if retainedLocally then
                     place walk StoredSite
                 else
                     consumedBy walk target position site
+
+                retire walk argument
             | TakenThunk(position, thunk, captures) ->
                 for capture in captures do
                     match ownerStep capture with
-                    | MovedLocal(local, Some captureIndex) when local = walk.Owner ->
+                    | MovedLocal(local, Some captureIndex) when isOwner walk local ->
                         if retainedLocally then
                             place walk StoredSite
                         else
                             invokedBy walk target (position, thunk, captureIndex) site
+
+                        retire walk capture
                     | _ -> ownerExpression walk StoredSite capture
             | _ when handsBackCarrier walk argument ->
                 carrierRest walk argument |> List.iter (ownerExpression walk StoredSite)
@@ -455,12 +568,21 @@ module internal HirCallContracts =
         let statements = List.iter (ownerStatement walk)
 
         match statement with
+        // `let h = Holder { L: take owner }` (or the owner, or a hands-back call): `h` carries the owner.
+        | HirLocalDeclaration(local, false, value, _) when carriesOwner walk value && not (hasFailurePoint value) ->
+            carrierRest walk value |> List.iter kept
+            retire walk value
+            walk.Carriers <- Set.add local walk.Carriers
         | HirLocalDeclaration(_, _, value, _)
         | HirAssignment(_, value, _)
         | HirExpressionStatement(value, _) -> kept value
         // A store into a place reached through a parameter (`out.L = take owner`): the owner
         // survives the caller's failure edges in the caller's storage, as a parameter-reached
         // insertion does (BORROW-CLOSEOUT-002 C6 B1, ChangeParam).
+        // A store into a carrier replaces what it holds: no disposition (C6 B1).
+        | HirFieldAssignment(target, value, _) when carrierRooted walk target ->
+            place walk StoredSite
+            kept value
         | HirFieldAssignment(target, value, _) when reachesParameter walk target && not (moved walk target) ->
             ownerExpression walk ReturnedSite value
             kept target
@@ -468,13 +590,21 @@ module internal HirCallContracts =
             kept value
             kept target
         | HirReturn(_, value, _) -> ownerExpression walk ReturnedSite value
+        // Branches are alternative paths: a carrier stays live after them unless both consumed it; a
+        // loop body may not run, so its carriers join the ones before it.
         | HirIf(condition, yes, no, _) ->
             kept condition
+            let before = walk.Carriers
             statements yes
+            let afterYes = walk.Carriers
+            walk.Carriers <- before
             statements no
+            walk.Carriers <- Set.union afterYes walk.Carriers
         | HirWhile(condition, body, _) ->
             kept condition
+            let before = walk.Carriers
             statements body
+            walk.Carriers <- Set.union before walk.Carriers
         // The explicit discard `_ = owner;` of the whole owner, lowered from the binder's discard
         // block (its hidden local declared alone, with the statement's range): Reclaimed (BB1), as
         // FunctionSummaries.ownerStatement reads it.
@@ -482,16 +612,24 @@ module internal HirCallContracts =
             declared = range && moved walk value
             ->
             dispose walk (Reclaimed walk.OwnerType)
+            retire walk value
         | HirLoop(body, _)
-        | HirAwaitFor(body, _)
+        | HirAwaitFor(body, _) ->
+            let before = walk.Carriers
+            statements body
+            walk.Carriers <- Set.union before walk.Carriers
         | HirBlock(body, _) -> statements body
         | HirUse(_, _, target, value, _) -> ownerUse walk target value
         | HirDefer(_, target, captures, _) ->
             if
                 captures
-                |> List.exists (fun (local, mode, _, _) -> local = walk.Owner && mode = Take)
+                |> List.exists (fun (local, mode, _, _) -> isOwner walk local && mode = Take)
             then
                 walk.Sites.Direct target |> Option.iter (dispose walk)
+
+                for local, mode, _, _ in captures do
+                    if mode = Take then
+                        walk.Carriers <- Set.remove local walk.Carriers
         | HirBreak _
         | HirContinue _ -> ()
 
@@ -505,10 +643,14 @@ module internal HirCallContracts =
             match target with
             | StaticCleanupTarget cleanup -> dispose walk (Discharged cleanup)
             | CallableEnvironmentCleanupTarget _ -> dispose walk (Transferred value.Type)
+
+            retire walk nested
         | _ when moved walk value ->
             match target with
             | StaticCleanupTarget cleanup -> dispose walk (Discharged cleanup)
             | CallableEnvironmentCleanupTarget typeId -> dispose walk (EnvironmentDischarged typeId)
+
+            retire walk value
         // `use h = Holder { F: take owner, ... }`: the registered aggregate holds the owner as a
         // direct field, so its cleanup discharges it on every later edge (BORROW-CLOSEOUT-002 C6 B1,
         // UseCleanup), as `use` of the bare owner does.
@@ -521,13 +663,9 @@ module internal HirCallContracts =
                 | _ -> false)
             ->
             match target, value.Kind with
-            | StaticCleanupTarget cleanup, HirProduct(_, fields) ->
+            | StaticCleanupTarget cleanup, HirProduct _ ->
                 dispose walk (Discharged cleanup)
-
-                fields
-                |> List.map snd
-                |> List.filter (moved walk >> not)
-                |> List.iter (ownerExpression walk StoredSite)
+                carrierRest walk value |> List.iter (ownerExpression walk StoredSite)
             | _ -> ()
         // `use x = Keep(take owner)` or `use x = T.Create(take owner)` (BB1 priority shape, BP-R87):
         // an infallible callee that may hand the owner back either consumed it or returns it inside
@@ -555,6 +693,7 @@ module internal HirCallContracts =
             { Sites = sites
               Owner = body.Parameters[index].LocalId
               OwnerType = body.Parameters[index].Type
+              Carriers = Set.empty
               Parameters = body.Parameters |> List.map _.LocalId |> Set.ofList
               Flow =
                 { Dispositions = Set.empty
