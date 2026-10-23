@@ -309,6 +309,28 @@ MERGES = {
                     'registration (a per-instance cleanup slot checked by HIR/MIR cleanup verification and projected in '
                     'capsules). Admitted meanwhile: visible transfers (return take a, a store, a Take call). Std-rewrite '
                     'impact: STD-REWRITE-OWNERS-001 designs generic resource scoping on transfer, not generic `use`.')}}},
+    'c6-fix2': {
+        'add': {
+            'soundness/partial-move-loop-restored-split-stale-routing': {
+                'refs': ['tests/corpus/fail/partial-move/loop-restored-%s.buk' % name for name in (
+                    'split-read', 'split-change', 'split-loop-break', 'is-split', 'split-closure')]
+                        + ['tests/corpus/run/partial-move/loop-restored-split-read-after-reassign.buk'],
+                'row': lambda refs: soundness_row(
+                    'soundness/partial-move-loop-restored-split-stale-routing', refs,
+                    'roadmap/assessments/borrow-closeout-002/members/c6-matrix.md',
+                    'rev-c6-2 F1 (P1, CO-R71): on the integration after the C6-3 merge e0f500123, a split owner reassigned '
+                    'inside a loop was read and changed through the old hidden local on every later iteration (p22: 302 '
+                    'instead of 1102; wrong value, memory-safe); base 3cf422e1c rejected it (SEM124).',
+                    'A split-routed field read or change never reads a hidden local an earlier whole reassignment of the '
+                    'owner replaced, on any loop iteration.',
+                    'Fixed by C6-4 (974597601, merge of abb4c2a57): BodyState SplitRoutes/SplitRestores record each '
+                    'split-routed read and each whole reassignment; checkLoopSplits (both loop binders) rejects a routed '
+                    'read of an owner split before the loop and reassigned in it (SEM123). Pins p22, p22b, p22c, p22d, '
+                    'p08b are SEM123 (302/902 before); the valid twin runs 42 (C6 matrix F1-loop).',
+                    'BORROW-CLOSEOUT-002 C6 review rev-c6-2 (CO-R71, merge of abb4c2a57)', owner='BORROW-CLOSEOUT-002 C6')},
+            'visibility/cross-package-nonexported-field-read': {
+                'refs': [],
+                'row': lambda refs: c6_visibility_row()}}},
     'fix1': {
         'update': {
             'soundness/view-struct-field-store-call-result-loan': {
@@ -619,6 +641,22 @@ def mir062_row(refs):
          'reason': 'SmallRemoveC: a SmallList Remove returned from a concrete helper (C1 pin i02r).'},
         {'id': 'fixed-array-for-take-c', 'caseRefs': [refs[3]], 'status': 'covered',
          'reason': 'FixedC: a fixed-array consuming for returning the element (C1 pin i03r).'}]
+    return row
+
+
+def c6_visibility_row():
+    """rev-c6-2 F2 side finding (CO-R87): a module-visibility defect outside borrow, routed to lane L1."""
+    row = member_open_row(
+        'visibility/cross-package-nonexported-field-read', 'unclassified',
+        'roadmap/assessments/borrow-closeout-002/members/c6-matrix.md',
+        'rev-c6-2 F2 side finding (reviewer probes sf3b, sf5b, not committed): a dependent package reads the fields of a '
+        'non-exported type it receives from an exported function; accepted (42) on main 3cf422e1c and on the branch.',
+        'Routed to lane L1 (MODULES-003, CO-R87): a module-visibility rule, not a borrow or ownership defect; C6-4 only '
+        'stops such types from splitting (an imported struct never splits).',
+        'BORROW-CLOSEOUT-002 C6 review rev-c6-2 (CO-R87)', 'MODULES-003 (lane L1)')
+    row['partition'] = 'residual'
+    row['mechanism']['verdict'] = 'NEW'
+    row['openGaps'] = ['repair-owner-MODULES-003']
     return row
 
 

@@ -9,12 +9,12 @@ of its gaps (E, D, C, B, A), unless the script's override table names it with a 
 
 | Group | Meaning | Rows | Gate 1 | Gate 2 | Gate 3 |
 | --- | --- | --- | --- | --- | --- |
-| A | pin an existing case and execute | 71 | 24 | 17 | 30 |
+| A | pin an existing case and execute | 72 | 25 | 17 | 30 |
 | B | write a twin, variant or headed case, then execute | 26 | 10 | 8 | 8 |
 | C | needs a reviewed argument | 22 | 3 | 12 | 7 |
 | D | owned by a member (C1-C11) | 8 | 2 | 1 | 5 |
 | E | unreachable or obsolete, with an argument | 8 | 5 | 3 | 0 |
-| all | | 135 | 44 | 41 | 50 |
+| all | | 136 | 45 | 41 | 50 |
 
 ## Group A: pin an existing case and execute
 
@@ -43,6 +43,7 @@ of its gaps (E, D, C, B, A), unless the script's override table names it with a 
 | `soundness/era1-n9-list-token-for-take` | 1 | programme-owned | 0 (0) | `current-execution` (A): execute the existing references on the integrated tree (re-triage executor) | - |
 | `soundness/hands-back-carrier-false-discharged` | 1 | programme-owned | 0 (0) | **C6-3**; `integration-executed-observation` (A): execute the existing references on the integrated tree (re-triage executor) | - |
 | `soundness/owned-array-initializer-element-backing` | 1 | programme-owned | 0 (0) | **C1**; `integration-executed-observation` (A): execute the existing references on the integrated tree (re-triage executor) | - |
+| `soundness/partial-move-loop-restored-split-stale-routing` | 1 | programme-owned | 0 (0) | **C6**; `integration-executed-observation` (A): execute the existing references on the integrated tree (re-triage executor) | - |
 | `soundness/view-struct-field-store-call-result-loan` | 1 | programme-owned | 0 (0) | `integration-executed-observation` (A): execute the existing references on the integrated tree (re-triage executor) | - |
 | `backlog/IE-20` | 2 | unassigned | 0 (0) | `current-execution` (A): execute the existing references on the integrated tree (re-triage executor) | ras2-generic-forward-shared-on-writable.buk: rejected SEM019; ras2-generic-closure-shared-on-writable.buk: rejected SEM359; g2a-bl-ra02b-generic-shared-on-writable.buk: rejected SEM019; generic-callable-exclusive-as-shared.buk: rejected SEM019; generic-callable-exclusive-to-exclusive.buk: accepted exit 42; generic-callable-shared-to-shared.buk: accepted exit 42 |
 | `backlog/IE-24` | 2 | unassigned | 0 (0) | `current-execution` (A): execute the existing references on the integrated tree (re-triage executor) | - |

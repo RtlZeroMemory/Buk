@@ -42737,8 +42737,8 @@
       "kind": "file",
       "path": "tests/corpus/fail/control/fallible-take-use-handed-back-owner.buk",
       "variant": "retained",
-      "inputSha256": "d45a24153a5daeb7b3f24027c9e6002713aaaa6f02276ed78dac5974b789727d",
-      "sourceSha256": "01634cbfb2aa1d7106488b13d7f90473af5f75628657a3d4fe521f09db47b290",
+      "inputSha256": "c001544d5c56dd9bddd23fabbb1a2a5ffcef3d1cd27021d53f36aa63e07eab45",
+      "sourceSha256": "585abb21e187c5331a811738f7da55dbfb2427a63cd03a13403e88535446bf1e",
       "header": {
         "stage": null,
         "deps": [
@@ -46638,6 +46638,150 @@
         "problems": []
       },
       "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~view-struct-array-write-token-const-index-store-va\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/partial-move/loop-restored-is-split.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/partial-move/loop-restored-is-split.buk",
+      "variant": "retained",
+      "inputSha256": "ee6c4b06f7e4bbe0cec10b9c5c2e45bc9b89fffaac4762dc9fed0692a6161076",
+      "sourceSha256": "7eccfe50fb620634b0c06ffa8b027b570d2b8cf9ecc325f6cb9a633a1d5008f0",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~loop-restored-is-split\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/partial-move/loop-restored-split-change.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/partial-move/loop-restored-split-change.buk",
+      "variant": "retained",
+      "inputSha256": "7e877ffaa3849c62efa37a4d03eb7c2bb7f9bd240c7d2e955d73119ecd8fce74",
+      "sourceSha256": "969f7cf289ea8adf64d8c4637734e505d4f551398722d798bce45a7588de0652",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~loop-restored-split-change\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/partial-move/loop-restored-split-closure.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/partial-move/loop-restored-split-closure.buk",
+      "variant": "retained",
+      "inputSha256": "aa58b059fc424c100218472b7c299f21feb877c8e43ad9ec7fc1384b9376b4fa",
+      "sourceSha256": "146d13407c9ec0860f73332701940933443595e811f64ccadef912cb3d836aa6",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~loop-restored-split-closure\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/partial-move/loop-restored-split-loop-break.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/partial-move/loop-restored-split-loop-break.buk",
+      "variant": "retained",
+      "inputSha256": "e25939b6ca4ddbd46dd4c3d3988b419cbcdef7787d8dcf47a097cf17389c9dda",
+      "sourceSha256": "95d465aae202021d3c11b64c3e0573c9dddfd15c9977c45a1dae0abd922bb60a",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~loop-restored-split-loop-break\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/partial-move/loop-restored-split-read.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/partial-move/loop-restored-split-read.buk",
+      "variant": "retained",
+      "inputSha256": "0eefb52bbbf29ca94cacfc93fe78031286e5255aa0ef37860647e3d0d635c35d",
+      "sourceSha256": "6061b80fb91d491e09ce67f66c72ec9b85085b2e5dc38eb956fe36475b8e4fc7",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~loop-restored-split-read\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/partial-move/loop-restored-split-read-after-reassign.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/partial-move/loop-restored-split-read-after-reassign.buk",
+      "variant": "retained",
+      "inputSha256": "acbf006791ffbefd18b3b6813b3f0b7ad28498fd189104dec56de8dd32c8f76c",
+      "sourceSha256": "8200d48b8e41bc207397b099aff15813a0f971f130351340f78cd398c22004dc",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~loop-restored-split-read-after-reassign\"",
       "route": "source",
       "execution": null
     }
@@ -118340,6 +118484,115 @@
         "reviewEvidence": null
       },
       "historicalObservations": []
+    },
+    {
+      "id": "soundness/partial-move-loop-restored-split-stale-routing",
+      "sourceKey": "soundness/partial-move-loop-restored-split-stale-routing",
+      "sourceRecord": {
+        "sourceKey": "soundness/partial-move-loop-restored-split-stale-routing",
+        "sourcePath": "roadmap/assessments/borrow-closeout-002/members/c6-matrix.md",
+        "historicalDescription": "rev-c6-2 F1 (P1, CO-R71): on the integration after the C6-3 merge e0f500123, a split owner reassigned inside a loop was read and changed through the old hidden local on every later iteration (p22: 302 instead of 1102; wrong value, memory-safe); base 3cf422e1c rejected it (SEM124).",
+        "historicalTree": null,
+        "historicalDiagnosticIds": []
+      },
+      "censusKind": "soundness",
+      "rowKind": "production",
+      "caseRefs": [
+        "tests/corpus/fail/partial-move/loop-restored-split-read.buk",
+        "tests/corpus/fail/partial-move/loop-restored-split-change.buk",
+        "tests/corpus/fail/partial-move/loop-restored-split-loop-break.buk",
+        "tests/corpus/fail/partial-move/loop-restored-is-split.buk",
+        "tests/corpus/fail/partial-move/loop-restored-split-closure.buk",
+        "tests/corpus/run/partial-move/loop-restored-split-read-after-reassign.buk"
+      ],
+      "historicalPins": [],
+      "contractArgument": {
+        "path": "language/borrowing.md",
+        "section": "Boundary relations",
+        "text": "A split-routed field read or change never reads a hidden local an earlier whole reassignment of the owner replaced, on any loop iteration."
+      },
+      "unsafeTwinRefs": [],
+      "partition": "programme-owned",
+      "owner": "BORROW-CLOSEOUT-002 C6",
+      "mechanism": {
+        "verdict": "REPAIR",
+        "reason": "Fixed by C6-4 (974597601, merge of abb4c2a57): BodyState SplitRoutes/SplitRestores record each split-routed read and each whole reassignment; checkLoopSplits (both loop binders) rejects a routed read of an owner split before the loop and reassigned in it (SEM123). Pins p22, p22b, p22c, p22d, p08b are SEM123 (302/902 before); the valid twin runs 42 (C6 matrix F1-loop).",
+        "trigger": "BORROW-CLOSEOUT-002 C6 review rev-c6-2 (CO-R71, merge of abb4c2a57)",
+        "stdImpact": "none"
+      },
+      "status": "open",
+      "openGaps": [
+        "integration-executed-observation"
+      ],
+      "observations": [],
+      "shrinkage": null,
+      "sourceInspection": {
+        "tree": null,
+        "kind": "source-inspection",
+        "actualExecution": null,
+        "baseCommit": "3cf422e1c",
+        "sourceChanges": true,
+        "baseTree": "44546c1957bfb5ddbbff06d8ad28e2ac44a0c4a6"
+      },
+      "applicability": {
+        "state": "pending",
+        "candidateKind": "soundness",
+        "censusRefs": [
+          "soundness/partial-move-loop-restored-split-stale-routing"
+        ],
+        "reason": "Member record row (BORROW-CLOSEOUT-002), open until the integration observes it.",
+        "reviewEvidence": null
+      },
+      "historicalObservations": []
+    },
+    {
+      "id": "visibility/cross-package-nonexported-field-read",
+      "sourceKey": "visibility/cross-package-nonexported-field-read",
+      "sourceRecord": {
+        "sourceKey": "visibility/cross-package-nonexported-field-read",
+        "sourcePath": "roadmap/assessments/borrow-closeout-002/members/c6-matrix.md",
+        "historicalDescription": "rev-c6-2 F2 side finding (reviewer probes sf3b, sf5b, not committed): a dependent package reads the fields of a non-exported type it receives from an exported function; accepted (42) on main 3cf422e1c and on the branch.",
+        "historicalTree": null,
+        "historicalDiagnosticIds": []
+      },
+      "censusKind": "unclassified",
+      "rowKind": "production",
+      "caseRefs": [],
+      "historicalPins": [],
+      "contractArgument": null,
+      "unsafeTwinRefs": [],
+      "partition": "residual",
+      "owner": "MODULES-003 (lane L1)",
+      "mechanism": {
+        "verdict": "NEW",
+        "reason": "Routed to lane L1 (MODULES-003, CO-R87): a module-visibility rule, not a borrow or ownership defect; C6-4 only stops such types from splitting (an imported struct never splits).",
+        "trigger": "BORROW-CLOSEOUT-002 C6 review rev-c6-2 (CO-R87)",
+        "stdImpact": "none"
+      },
+      "status": "open",
+      "openGaps": [
+        "repair-owner-MODULES-003"
+      ],
+      "observations": [],
+      "shrinkage": null,
+      "sourceInspection": {
+        "tree": null,
+        "kind": "source-inspection",
+        "actualExecution": null,
+        "baseCommit": "3cf422e1c",
+        "sourceChanges": true,
+        "baseTree": "44546c1957bfb5ddbbff06d8ad28e2ac44a0c4a6"
+      },
+      "applicability": {
+        "state": "pending",
+        "candidateKind": "unclassified",
+        "censusRefs": [
+          "visibility/cross-package-nonexported-field-read"
+        ],
+        "reason": "Member record row (BORROW-CLOSEOUT-002), open until the integration observes it.",
+        "reviewEvidence": null
+      },
+      "historicalObservations": []
     }
   ],
   "evidenceAnchors": [
@@ -119174,10 +119427,10 @@
   "baselineCommit": "687f1f3037a2a1b83632aedea38258c6294467be",
   "provisionalAccounting": {
     "meaning": "Post-performance census counters, recomputed by the ledger test on every run (the block keeps its schema name). Counts are source rows, canonical cases and open links; they are not executed diagnoses. Every row stays open unless adjudicated, and open links may later converge through reviewed canonical reconciliation.",
-    "sourceRows": 694,
-    "canonicalCases": 1809,
-    "applicableOpenSourceRows": 412,
-    "linkedOpenObligationIds": 412,
+    "sourceRows": 696,
+    "canonicalCases": 1815,
+    "applicableOpenSourceRows": 414,
+    "linkedOpenObligationIds": 414,
     "nonCensusSourceRows": 164,
     "candidateSourceRowsByKind": {
       "control": 32,
@@ -119186,12 +119439,12 @@
       "false-rejection": 154,
       "historical": 164,
       "internal-error": 97,
-      "soundness": 75,
-      "unclassified": 109
+      "soundness": 76,
+      "unclassified": 110
     },
     "partitionCounts": {
-      "programme-owned": 219,
-      "residual": 54,
+      "programme-owned": 220,
+      "residual": 55,
       "shrinkage": 0,
       "unassigned": 421
     }

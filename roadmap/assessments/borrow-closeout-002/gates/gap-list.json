@@ -3,8 +3,8 @@
   "scope": "open applicable soundness and internal-error rows; open programme-owned false-rejection rows",
   "counts": {
     "A": {
-      "total": 71,
-      "gate1": 24,
+      "total": 72,
+      "gate1": 25,
       "gate2": 17,
       "gate3": 30
     },
@@ -583,6 +583,29 @@
       "member": "C1",
       "override": null,
       "caseRefs": 4,
+      "twins": 0,
+      "reviewedTwins": 0,
+      "hasSafetyArgument": true,
+      "gaps": [
+        {
+          "gap": "integration-executed-observation",
+          "group": "A",
+          "action": "execute the existing references on the integrated tree (re-triage executor)"
+        }
+      ],
+      "observed": {}
+    },
+    {
+      "id": "soundness/partial-move-loop-restored-split-stale-routing",
+      "gate": 1,
+      "kind": "soundness",
+      "partition": "programme-owned",
+      "owner": "BORROW-CLOSEOUT-002 C6",
+      "verdict": "REPAIR",
+      "group": "A",
+      "member": "C6",
+      "override": null,
+      "caseRefs": 6,
       "twins": 0,
       "reviewedTwins": 0,
       "hasSafetyArgument": true,
