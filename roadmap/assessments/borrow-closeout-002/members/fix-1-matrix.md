@@ -42,5 +42,7 @@ All on `c13c3483e` unless named; text summaries under [fix-1-evidence/](fix-1-ev
 | Oracle snapshot, fix, published-artifact: 4 library cases | write SEM202 @ 14:5, valid exit 42 (`oracle-fix-published-artifact.txt`) |
 | Oracle snapshot, base `1aaf00252` compiler (no `src/Buk.Mir` change from `3cf422e1c`), source-path: 43 fail pins + 2 library writes | 36 accepted exit 7, 2 accepted exit 221 (0xDD quarantine poison: `view-field-store-list-realloc`, `view-field-store-box-list-realloc`), 7 rejected (`oracle-base-source-path.txt`) |
 | Oracle snapshot, base, published-artifact: 2 library writes | both accepted exit 7 (`oracle-base-published-artifact.txt`) |
+| Oracle snapshot, fix, the FIELD-STORE-LOAN-001 valid rows (gate batch 1 rows 1, 5, 6, 7 and their neighbours: rr19a, rr19b, box-take/assign-field-valid, g4b2b4 product/token, corpus box-take-assign-field-valid, carrier-change-rearranges-field) | all 9 accepted exit 42, no oracle violation (`oracle-fix-field-store-valid-rows.txt`) |
+| `Category=BorrowMatrix|Category=BorrowBaselineLedger`, shadow-assert | 115/115 passed, `.buk/test-results/769d9f811d3846ee9c23a4f82eefd62a/k3nig_NULLPTRXDE_2026-10-23_16_15_11_net10.0.trx` |
 | Native, base, 43 fail pins | 36 exit 7, 2 exit 42 (the reallocating pair), 7 rejected (`native-base-fail-pins.txt`) |
 | Native, fix, 196 probes (reviewer probes3/4/5 and earlier, own routes, w3 matrix) | `native-fix-probes.txt`; only mismatches are the reviewer's invalid probes, identical on base |
