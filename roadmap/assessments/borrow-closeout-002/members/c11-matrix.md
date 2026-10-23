@@ -1,6 +1,6 @@
 # BORROW-CLOSEOUT-002 member C11: completion matrix
 
-Member C11 (CLOSEOUT-NEXT3): four pre-existing, fail-closed internal errors. Writer C11-1, branch
+Member C11 (CLOSEOUT-NEXT3): four pre-existing, fail-closed internal errors. Writers C11-1 and C11-2, branch
 `slice/borrow-closeout-002-c11-002`, base `3cf422e1c`. Rows are applied to the census by CO-INT.
 
 | Row | Verdict | Fix (owner) | Committed cases | Executed result |
@@ -8,9 +8,9 @@ Member C11 (CLOSEOUT-NEXT3): four pre-existing, fail-closed internal errors. Wri
 | `internal-error/closure-env-associated-constraint-HIR023` | closed: located rejection (SEM351) for the probe; valid twins run 42 | `DeclarationCompletion.allocateClosureEnvironment`: the environment template is closed under the enclosing constraints and carries them, substituted | `tests/corpus/fail/closeout-c11/closure-env-associated-lend-store.buk`, `tests/corpus/run/closeout-c11/closure-env-associated-item-capture.buk`, `tests/corpus/run/closeout-c11/closure-env-constraint-chain.buk` | see HIR023 below |
 | `internal-error/binder-parallel-replay-duplicate-type` | closed: probe runs 42 at every job count | `LayerScope.append`/`Within` (LayerTable.fs): a `Within` consequence belongs to the entry it is a consequence of, even while an enclosing entry is being created | `tests/corpus/run/closeout-c11/binder-parallel-replay-span-open-item.buk`, `tests/corpus/run/closeout-c11/binder-parallel-nested-shape-adoption.buk`, BinderNodeTests scenario `nestedadopt` | see CMP001 below |
 | `internal-error/opaque-mutview-take-store-MIR056` | internal error closed: all 11 probe paths reach a verdict (4 valid run 42; 5 unsafe twins located SEM329/SEM351); 2 valid probes are now a located SEM351 (precision residual, see below) | `MirFacts.lendsHeldWriteToken`: a write token read in place out of an opaque holder lends, as out of a struct | `tests/corpus/run/closeout-c11/opaque-mutview-{f2-opaque-direct,f5-generic-opaque-direct,f6-inline-opaque,f7-inline-generic-opaque}-valid.buk`, `tests/corpus/fail/closeout-c11/opaque-mutview-{f2-opaque-direct,f5-generic-opaque-direct,f6-inline-opaque,f7-inline-generic-opaque,interface-scratch,take-store-scratch-box}.buk` | see MIR056 below |
-| `internal-error/gi02-match-move-out-of-look-MIR032` | open | | | |
+| `internal-error/gi02-match-move-out-of-look-MIR032` | closed: located rejection SEM207 at the join, in the binder; valid twins run 42 | `BodyBinding` `borrowedJoinValue`: a join of pattern bindings a borrowed subject lent is borrowed after those bindings leave scope (`lentPatternLocals`, recorded beside `PatternBinding.borrowBindings`) | `tests/corpus/fail/closeout-c11/match-move-out-of-look-{generic,concrete,block-arm,take-argument}.buk`, `tests/corpus/fail/closeout-c11/match-move-out-of-owned-used-after.buk`, `tests/corpus/run/closeout-c11/match-look-{copy-field,borrowed-binding}.buk`, `tests/corpus/run/closeout-c11/match-take-scrutinee-move-out{,-generic}.buk` | see MIR032 below |
 | `wrong-code/concrete-list-intoiter-next-return-reclaim` (CO-R18, added by CO-INT) | closed: runs 42 | `MirTransforms.addReclaims`: an exit whose returned or failed value reads in place a local the exit reclaims evaluates the value into a fresh local before the reclaims | `tests/corpus/run/closeout-c11/list-intoiter-next-return-{concrete,generic,some-wrap,struct-literal,tuple}.buk`, `list-intoiter-next-twice-return.buk`, `tests/corpus/fail/closeout-c11/list-intoiter-return-span-of-local.buk` | see wrong-code below |
-| `internal-error/smalllist-intoiter-direct-return-MIR062` (CO-R25) | open | | | |
+| `internal-error/smalllist-intoiter-direct-return-MIR062` (CO-R25) | moved to C1-2 (CO-R29): owner is C1's MirModel element table | none here | none (C11-1's probe copies were handed to the coordinator) | not executed here |
 
 ## HIR023 (CLOSURE-ENV-CONSTRAINTS-001)
 
@@ -113,3 +113,62 @@ Member C11 (CLOSEOUT-NEXT3): four pre-existing, fail-closed internal errors. Wri
   (`.buk/test-results/1ed42f851bbb4657a1d6a203891778ac/k3nig_NULLPTRXDE_2026-10-23_14_02_00_net10.0.trx`); the
   one failure is again `WorkerEmissionTests` sixteen concurrent LLVM programs at jobs 8 under load (also
   failed in the CMP001 wide run, passes alone; LLVM object emission, not touched by C11).
+
+## MIR032 (MATCH-BORROWED-MOVE-OUT-001)
+
+- Cause: `return match x { .Some(v) => v, .None => trap, }` over a Look `x` binds `v` as a lent
+  binding and publishes the match result as a borrowed join (`borrowedResultLocals`). The transfer
+  check of a direct join (`bindOrdinaryTransferInto`, and the `take` argument check) asked
+  `borrowedJoinValue`, which scanned the live locals for a `Borrowed` binding; the arm's pattern
+  bindings are out of scope once the match is bound, so it answered false and MIR flow verification
+  failed with MIR032 (`MirFlowVerification.retireOwnedLocal`). `let r = match ...; return r` and an
+  arm-local `return v` already gave SEM207.
+- Invariant: a pattern binding a borrowed subject lent stays lent for every transfer that reads it,
+  in or out of its scope. The binder records those bindings (match arms and `is` patterns) where
+  `PatternBinding.borrowBindings` marks them, and `borrowedJoinValue` counts them as it counts an
+  in-scope lent binding; the SEM207 is located at the join, as every GC4 join case
+  (`fail/control/gc4-join-*`).
+- A first form read the match's published disposition (`borrowedBound`); the corpus-wide run showed
+  it also counts a write-token field reborrowed from a Change holder (`run/borrow-aliases/generic-join`,
+  `arm-change-mutview-field-return` and `fail/borrow-aliases/returned-view-caller-conflict` moved) and,
+  with an arm-result range, moved the four GC4 join ranges. It was replaced (477a708ac), not pinned.
+- Before (base binary, `.buk/c11/m32-before.log`): the generic census probe gi02, its concrete twin,
+  a block arm (`=> { v }`) and `Keep(take match x {...})` fail with `internal compiler error: MIR032`.
+  After: all four SEM207 at the join (generic 9:39, concrete 8:44, block arm 8:44, take argument 9:42) in
+  Production and `BUK_VERIFY=shadow-assert`; the matrix probe
+  `tests/borrow-matrix/audit/b6/gi02-generic-match-move-out-of-look.buk` (header `reject SEM207`) is `ok` (SEM207 @ 6:39) under `tools/borrow-matrix.ps1 run -LibraryMode source-path`
+  over `audit/b6` (29 ok, 13 unsupported, 3 wrong-diagnostic `aw0*b` SEM416, all as in the CO-INT base snapshot).
+- A value `if` over an `is` pattern (`return if x is .Some(v) { v } else { trap }`) is SEM207 at the join
+  as well (probe only; not pinned).
+- Unsafe twin: an owned scrutinee whose payload a match moves out, used after, stays SEM117 @ 9:158
+  (unchanged before and after).
+- Valid twins (Copy field `v.Value`, borrowed binding observed through `r.Value`, `take` scrutinee,
+  generic `take` scrutinee): run 42 before and after, in Production, shadow-assert and an oracle build
+  (`BUK_RUNTIME_ORACLE=poison-quarantine-v1`).
+- Corpus and PerfParity under shadow-assert (`Category=Corpus|Category=PerfParity`, on 477a708ac): 6363/6363
+  (`.buk/test-results/110214ed49bb478ea189140677956aa8/k3nig_NULLPTRXDE_2026-10-23_15_36_13_net10.0.trx`); no perf-parity golden moved.
+
+## FactProducerGate fix (coordinator FIX, wave-2 run)
+
+- 83c91d018 added two catch-alls to `primitiveWithWork/addReclaims` (`reclaimed` choose and the
+  terminator rebuild). The reclaimed roots now come from the plan's places; the spill is two guarded
+  arms (`MirReturn`, `MirFail`) of the existing terminator match, so addReclaims keeps its one
+  allowlisted site. The MIR032 fix adds no catch-all and no allowlist entry.
+- Under shadow-assert, `FactProducerGateTests`, `closeout-c11`, `gc4-join`, `borrow-aliases` and the four
+  borrow parity selections (ContractSchedule, Pathology, Dense, MirRenumberingDense2): 115/115
+  (`.buk/test-results/f1022d2efe24486097adf51af2412ada/k3nig_NULLPTRXDE_2026-10-23_15_23_24_net10.0.trx`).
+
+## Carried
+
+- HIR check (C11-1 ruling): "a closure environment template's constraints name only its own
+  parameters" is not enforced by a HIR verifier; carried as this one-line record (HIR023's fix makes
+  it hold by construction in `allocateClosureEnvironment`).
+- MIR056 precision residual (two valid probes located SEM351): owned by C2-2's row
+  `precision/opaque-holder-mutview-take-slot-SEM351`, not carried by C11.
+- MIR062 family: moved to C1-2 (CO-R29).
+
+## READY evidence (C11-2)
+
+- `Slice=architecture` under shadow-assert: 192/192
+  (`.buk/test-results/befea65ae14849629de919d11947b576/k3nig_NULLPTRXDE_2026-10-23_15_57_36_net10.0.trx`).
+- MIR032 valid twins on the final build (477a708ac): 42 in Production, shadow-assert and an oracle build.
