@@ -673,9 +673,10 @@ module internal BorrowIssue =
 
         let rec visit (value: MirValue) =
             match BorrowForms.passing value with
-            | ValuePassing.PassedArgument(value = nested) when holdsWriteToken origins nested.Type ->
-                place typeDefinitions [] nested |> Option.iter (tokens.Add >> ignore)
-            | _ -> ()
+            | ValuePassing.PassedArgument(value = nested) ->
+                if holdsWriteToken origins nested.Type then
+                    place typeDefinitions [] nested |> Option.iter (tokens.Add >> ignore)
+            | ValuePassing.NoPassingForm -> ()
 
             MirValue.children value |> List.iter visit
 
@@ -2521,6 +2522,49 @@ module internal BorrowIssue =
         context.CopiedDescriptors.Add descriptor
         copyReachingLoans context descriptor |> ignore
 
+    // A changed root carries what its parts carried (changeAuthorityRoots) before a copied
+    // descriptor of it reads them; each widened carrier is entered at the change point.
+    // Forwarding applies the same rule to the carriers it adds. The reach memo assumed store
+    // facts only, so it is cleared after the widening.
+    let private widenCollectedChangeRoots (context: LoanIssueContext) entries =
+        let recovery = context.Recovery
+        let state = context.State
+
+        let changeAuthority =
+            changeAuthorityPoints
+                context.Origins
+                recovery
+                (graphFor recovery.Boundary recovery.Graphs recovery.Function)
+                entries
+
+        let enter point (issue: LoanIssue) (carriers: ResizeArray<Place>) (target: Place) =
+            let added = not (carriers.Contains target)
+
+            if added then
+                carriers.Add target
+
+            let forwarded = state.CarrierOrigins.ForwardedAt
+
+            let entered =
+                match forwarded.TryGetValue((issue.Loan, target.Root)) with
+                | true, points -> points.Add point
+                | false, _ ->
+                    forwarded.Add((issue.Loan, target.Root), HashSet [ point ])
+                    true
+
+            added || entered
+
+        widenChangedRoots
+            context.Origins
+            recovery
+            state
+            (fun issue carrier at -> carrierReaches recovery state.CarrierOrigins issue carrier at)
+            enter
+            changeAuthority
+        |> ignore
+
+        context.CopiedDescriptorReach.Clear()
+
     // Copied descriptors also read the carriers forwarding adds (a directly invoked closure's
     // capture store, a forwarded store, a widened Change root): forwarding re-applies
     // copyReachingLoans in its fixpoint through this function. The reach memo is cleared
@@ -3718,41 +3762,7 @@ module internal BorrowIssue =
 
         issueCopiedCaptureLoans context
 
-        // A changed root carries what its parts carried (changeAuthorityRoots) before a copied
-        // descriptor of it reads them. Forwarding applies the same rule to the carriers it adds.
-        let changeAuthority =
-            changeAuthorityPoints
-                origins
-                recovery
-                (graphFor recovery.Boundary recovery.Graphs recovery.Function)
-                entries
-
-        widenChangedRoots
-            origins
-            recovery
-            state
-            (fun issue carrier at -> carrierReaches recovery state.CarrierOrigins issue carrier at)
-            (fun point issue carriers (target: Place) ->
-                let added = not (carriers.Contains target)
-
-                if added then
-                    carriers.Add target
-
-                let forwarded = state.CarrierOrigins.ForwardedAt
-
-                let entered =
-                    match forwarded.TryGetValue((issue.Loan, target.Root)) with
-                    | true, points -> points.Add point
-                    | _ ->
-                        forwarded.Add((issue.Loan, target.Root), HashSet [ point ])
-                        true
-
-                added || entered)
-            changeAuthority
-        |> ignore
-
-        // The reach memo assumed store facts only; the widening added entered points.
-        context.CopiedDescriptorReach.Clear()
+        widenCollectedChangeRoots context entries
 
         issueCopiedDescriptorLoans context
 
