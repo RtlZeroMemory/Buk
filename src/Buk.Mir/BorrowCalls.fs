@@ -797,7 +797,7 @@ module internal BorrowCalls =
 
     // A borrow leaf (a span or view) held by value in an environment points only into its
     // referent, never into the environment's own storage (C5 (a), CO-R9).
-    let private borrowLeaf (typeDefinitions: Map<TypeId, MirTypeDefinition>) typeId =
+    let internal borrowLeaf (typeDefinitions: Map<TypeId, MirTypeDefinition>) typeId =
         match Map.tryFind typeId typeDefinitions |> Option.map _.Kind with
         | Some(MirSpan _ | MirMutableSpan _ | MirView _ | MirMutView _) -> true
         | _ -> false

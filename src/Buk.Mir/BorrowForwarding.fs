@@ -1974,8 +1974,10 @@ module internal BorrowForwarding =
         | Some((_, resultType, _, _, _) as call) ->
             projectedResultBorrowSources context.Origins.Boundary.Calls.Definitions resultType selection call
             // A callable whose creating literal is known lends what its captures hold
-            // (C5 (a), CO-R9): each capture is checked as the borrowed argument, and an
-            // environment with owned storage stays the callable itself.
+            // (C5 (a), CO-R9): each capture is checked as the borrowed argument, with whether
+            // it is captured by reference; an environment with owned storage stays the
+            // callable itself. Any other argument is passed by reference unless it is a
+            // borrow leaf (a span or view), whose own storage no result points into.
             |> List.collect (fun argument ->
                 match
                     closureEnvironmentCaptures
@@ -1984,9 +1986,9 @@ module internal BorrowForwarding =
                         context.Origins.Initializers
                         argument
                 with
-                | Some captures -> List.map snd captures
-                | None -> [ argument ])
-            |> List.exists (fun argument ->
+                | Some captures -> captures
+                | None -> [ not (borrowLeaf context.Origins.Boundary.Calls.Definitions argument.Type), argument ])
+            |> List.exists (fun (byReference, argument) ->
                 // A callable parameter of unknown origin lends its environment, which its
                 // caller resolves where the closure was created (C5 (a), CENV1): the store
                 // is the parameter's retention into the target (`backed_by(l, f)`), stated
@@ -2001,14 +2003,22 @@ module internal BorrowForwarding =
                     else
                         None
 
+                // A by-reference access to an owner's storage (a Look/Change argument or a
+                // by-reference capture) borrows that storage, not only what the owner holds
+                // (C5 FIX F2/F4): the storage escapes unless it is the target's own; the loans
+                // a borrow-capable owner carries are checked as a stored value besides.
+                let storageEscapes () =
+                    byReference
+                    && storedPlace context.Origins argument
+                       |> Option.exists (fun source ->
+                           not (ownStoreRoot context (lazy (tokenHolders context)) target destination source))
+
                 match callableParameter with
                 | Some source -> not (retainedSource check target source)
-                | None when canCarryBorrow context.Recovery Set.empty argument.Type ->
-                    unretained check visited target throughToken destination pointId argument
                 | None ->
-                    storedPlace context.Origins argument
-                    |> Option.exists (fun source ->
-                        not (ownStoreRoot context (lazy (tokenHolders context)) target destination source)))
+                    storageEscapes ()
+                    || (canCarryBorrow context.Recovery Set.empty argument.Type
+                        && unretained check visited target throughToken destination pointId argument))
         | None -> false
 
     // Reports `value` stored into `written` when `escapes` says it outlives what it borrows.
