@@ -771,7 +771,7 @@ module internal BodyBinding =
             let bodyUnsafeCategory = fun a -> synchronize (fun () -> bodyUnsafeCategory a)
 
             let bodyAllocateClosureEnvironment =
-                fun a b c d -> synchronize (fun () -> bodyAllocateClosureEnvironment a b c d)
+                fun a b c d e -> synchronize (fun () -> bodyAllocateClosureEnvironment a b c d e)
 
             let bodyAllocateFunctionBody =
                 fun () -> synchronize (fun () -> bodyAllocateFunctionBody ())
@@ -3729,6 +3729,7 @@ module internal BodyBinding =
                                             closureRange
                                             generated.Steps
                                             header.GenericParameters
+                                            header.Constraints
                                             captures
 
                                     generatedEnvironments.Add(environmentDefinition, generated)
