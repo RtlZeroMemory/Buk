@@ -64597,10 +64597,10 @@
       ],
       "historicalPins": [
         {
-          "path": ".buk/product-workers/final-s3-r3/p-assign",
-          "present": false,
-          "sourceSha256": null,
-          "reason": "named historical input unavailable; absence supplies no clearance"
+          "path": "roadmap/assessments/borrow-closeout-002/gates/evidence/fallible-join-a-historical/p-assign.buk",
+          "present": true,
+          "sourceSha256": "09f7004f3edfe6265518a2b08b909930e032a0276311ada07015dc0c00efb1dd",
+          "reason": "recovered copy of the absent historical pin .buk/product-workers/final-s3-r3/p-assign/src/main.buk (main checkout archive, LF; roadmap/assessments/borrow-closeout-002/gates/evidence/fallible-join-a-historical/README.md)"
         }
       ],
       "contractArgument": {
@@ -64774,10 +64774,10 @@
       ],
       "historicalPins": [
         {
-          "path": ".buk/product-workers/final-s3-r3/p-let",
-          "present": false,
-          "sourceSha256": null,
-          "reason": "named historical input unavailable; absence supplies no clearance"
+          "path": "roadmap/assessments/borrow-closeout-002/gates/evidence/fallible-join-a-historical/p-let.buk",
+          "present": true,
+          "sourceSha256": "337c9e393f55d7bc16611cf1848ce16f0e43b72d42525527fc3e36957b22cf43",
+          "reason": "recovered copy of the absent historical pin .buk/product-workers/final-s3-r3/p-let/src/main.buk (main checkout archive, LF; roadmap/assessments/borrow-closeout-002/gates/evidence/fallible-join-a-historical/README.md)"
         }
       ],
       "contractArgument": {
@@ -64961,10 +64961,10 @@
       ],
       "historicalPins": [
         {
-          "path": ".buk/product-workers/final-s3-r3/p-letty",
-          "present": false,
-          "sourceSha256": null,
-          "reason": "named historical input unavailable; absence supplies no clearance"
+          "path": "roadmap/assessments/borrow-closeout-002/gates/evidence/fallible-join-a-historical/p-letty.buk",
+          "present": true,
+          "sourceSha256": "d4387342be7082bac265c1ca44e581c867be8ca3c310b4cae11756794f1c2181",
+          "reason": "recovered copy of the absent historical pin .buk/product-workers/final-s3-r3/p-letty/src/main.buk (main checkout archive, LF; roadmap/assessments/borrow-closeout-002/gates/evidence/fallible-join-a-historical/README.md)"
         }
       ],
       "contractArgument": {
@@ -65136,10 +65136,10 @@
       ],
       "historicalPins": [
         {
-          "path": ".buk/product-workers/final-s3-r3/p-match",
-          "present": false,
-          "sourceSha256": null,
-          "reason": "named historical input unavailable; absence supplies no clearance"
+          "path": "roadmap/assessments/borrow-closeout-002/gates/evidence/fallible-join-a-historical/p-match.buk",
+          "present": true,
+          "sourceSha256": "b0a7e2a6402397faf2dedb94bc14c2eb6877b6bb2118b5de2887943f310fce07",
+          "reason": "recovered copy of the absent historical pin .buk/product-workers/final-s3-r3/p-match/src/main.buk (main checkout archive, LF; roadmap/assessments/borrow-closeout-002/gates/evidence/fallible-join-a-historical/README.md)"
         }
       ],
       "contractArgument": {
@@ -65311,10 +65311,10 @@
       ],
       "historicalPins": [
         {
-          "path": ".buk/product-workers/final-s3-r3/p-nested",
-          "present": false,
-          "sourceSha256": null,
-          "reason": "named historical input unavailable; absence supplies no clearance"
+          "path": "roadmap/assessments/borrow-closeout-002/gates/evidence/fallible-join-a-historical/p-nested.buk",
+          "present": true,
+          "sourceSha256": "bd05186021a5ee3585cf0bb01247f385d0174522ce0d05822f7c45c477e11684",
+          "reason": "recovered copy of the absent historical pin .buk/product-workers/final-s3-r3/p-nested/src/main.buk (main checkout archive, LF; roadmap/assessments/borrow-closeout-002/gates/evidence/fallible-join-a-historical/README.md)"
         }
       ],
       "contractArgument": {
@@ -65488,10 +65488,10 @@
       ],
       "historicalPins": [
         {
-          "path": ".buk/product-workers/final-s3-r3/p-struct",
-          "present": false,
-          "sourceSha256": null,
-          "reason": "named historical input unavailable; absence supplies no clearance"
+          "path": "roadmap/assessments/borrow-closeout-002/gates/evidence/fallible-join-a-historical/p-struct.buk",
+          "present": true,
+          "sourceSha256": "48ea31f2e9911067c8b7bccf558eaad1c547ed5b99b20bf83b51727f8edd8931",
+          "reason": "recovered copy of the absent historical pin .buk/product-workers/final-s3-r3/p-struct/src/main.buk (main checkout archive, LF; roadmap/assessments/borrow-closeout-002/gates/evidence/fallible-join-a-historical/README.md)"
         }
       ],
       "contractArgument": {
@@ -65665,10 +65665,10 @@
       ],
       "historicalPins": [
         {
-          "path": ".buk/product-workers/final-s3-r3/p-tuple",
-          "present": false,
-          "sourceSha256": null,
-          "reason": "named historical input unavailable; absence supplies no clearance"
+          "path": "roadmap/assessments/borrow-closeout-002/gates/evidence/fallible-join-a-historical/p-tuple.buk",
+          "present": true,
+          "sourceSha256": "b5fc0b7c4fe4fdd9e44d422425ee2e27fafde5e1f8ff4a75a8c32e652b16af9e",
+          "reason": "recovered copy of the absent historical pin .buk/product-workers/final-s3-r3/p-tuple/src/main.buk (main checkout archive, LF; roadmap/assessments/borrow-closeout-002/gates/evidence/fallible-join-a-historical/README.md)"
         }
       ],
       "contractArgument": {
@@ -65840,10 +65840,10 @@
       ],
       "historicalPins": [
         {
-          "path": ".buk/product-workers/final-s3-r3/p-var",
-          "present": false,
-          "sourceSha256": null,
-          "reason": "named historical input unavailable; absence supplies no clearance"
+          "path": "roadmap/assessments/borrow-closeout-002/gates/evidence/fallible-join-a-historical/p-var.buk",
+          "present": true,
+          "sourceSha256": "2dafd00dfb5589803aa7a4689408fc964f7b33902421457e467d1ff1bf11c5c3",
+          "reason": "recovered copy of the absent historical pin .buk/product-workers/final-s3-r3/p-var/src/main.buk (main checkout archive, LF; roadmap/assessments/borrow-closeout-002/gates/evidence/fallible-join-a-historical/README.md)"
         }
       ],
       "contractArgument": {

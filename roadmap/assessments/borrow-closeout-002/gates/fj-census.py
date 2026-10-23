@@ -17,6 +17,7 @@ main checkout archive; their copies and executed results are in `evidence/fallib
 Dry run unless --apply. Idempotent. Run merge-census.py's repins and the ledger after.
 """
 import argparse
+import hashlib
 import importlib.util
 import json
 import os
@@ -69,6 +70,17 @@ def main():
             report.append('case ' + path)
     for name in ['p-assign', 'p-let', 'p-letty', 'p-match', 'p-nested', 'p-struct', 'p-tuple', 'p-var']:
         row = rows['fallible-join/a/' + name]
+        # The absent pin becomes the recovered copy (a present pin is content-bound, BorrowBaselineLedgerTests).
+        old = '.buk/product-workers/final-s3-r3/' + name
+        copy = EVID + name + '.buk'
+        for pin in row['historicalPins']:
+            if pin['path'] == old:
+                with open(copy, 'rb') as handle:
+                    digest = hashlib.sha256(handle.read()).hexdigest()
+                pin.update({'path': copy, 'present': True, 'sourceSha256': digest,
+                            'reason': 'recovered copy of the absent historical pin ' + old + '/src/main.buk (main checkout '
+                                      'archive, LF; ' + EVID + 'README.md)'})
+                report.append('pin fallible-join/a/%s -> %s' % (name, copy))
         gap = MISSING + name
         if gap not in row['openGaps']:
             continue
