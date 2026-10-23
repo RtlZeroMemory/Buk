@@ -1,0 +1,48 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// BORROW-CLOSEOUT-002 C2 (BP-R257e, rev-final-ice-r1 P3-1): FillTwo[I] stores iterator's item into h.A and other's into
+// h.B of a Change Holder[I.Item], and returns a view of h.A.
+// Valid: no source changes while the view lives. Unsafe twin: fail/borrow-closeout/retention-two-fields-view-source-write.
+// The carried precision row (writing values2, viewed only by h.B, is SEM202) is census row precision/retention-union-per-root.
+module Main;
+import Std.Kernel.{Iterator};
+struct Cursor
+{
+    Items: Span[u8];
+    Left: i32;
+    func Next(change self): Option[Span[u8]]
+    {
+        if self.Left <= 0 { return .None; }
+        self.Left = self.Left - 1;
+        return .Some(self.Items);
+    }
+}
+conform Cursor to Iterator
+{
+    relation ItemRelation = .StableShared;
+}
+struct Holder[T] { A: List[T]; B: List[T]; }
+func FillTwo[I](change iterator: I, change other: I, change h: Holder[I.Item]): Span[I.Item] fails I.Error
+    requires I: Iterator
+{
+    let gotA = try match (await I.Next(change iterator)) { .None => false, .Some(x) => { h.A.AddReserved(take x); true }, };
+    let gotB = try match (await I.Next(change other)) { .None => false, .Some(y) => { h.B.AddReserved(take y); true }, };
+    if not gotA or not gotB { return h.A.AsSpan(); }
+    return h.A.AsSpan();
+}
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Run(in storage: Allocator): i32 fails AllocError
+{
+    var values1: [u8; 4] = [40; 4];
+    var values2: [u8; 4] = [2; 4];
+    var la = try List[Span[u8]].Create(1);
+    var lb = try List[Span[u8]].Create(1);
+    var h = Holder[Span[u8]] { A: take la, B: take lb };
+    var c1 = Cursor { Items: values1.AsSpan(), Left: 1 };
+    var c2 = Cursor { Items: values2.AsSpan(), Left: 1 };
+    let s = await FillTwo[Cursor](change c1, change c2, change h);
+    let first = match s.GetChecked(0) { .None => 0, .Some(e) => i32.From(ReadS(e)), };
+    return first + 2;
+}
+export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }
