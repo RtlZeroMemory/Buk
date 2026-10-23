@@ -984,31 +984,39 @@ module internal BorrowExports =
                         |> Option.exists (borrowLeaf typeDefinitions >> not))
                 | None -> false
 
-            // A by-reference access to an owner (BorrowCalls.borrowLeaf at the type the access
-            // names is false) borrows the owner's own storage, not only what it holds: an owner
-            // in this function's local storage, or a temporary with no place, backs the result
-            // with frame storage. An element-address local, a view's referent and a caller's
-            // place are followed by the scan as before.
+            // A value of these types has no storage a view can point into, or its storage is
+            // checked elsewhere: a span or view (BorrowCalls.borrowLeaf), a StringView or view
+            // struct (a descriptor held by value), a callable (its environment: the closure scan)
+            // and an open template type (its applications).
+            let holdsNoViewableStorage typeId =
+                borrowLeaf typeDefinitions typeId
+                || typeId = recovery.Builtins.StringView
+                || Map.tryFind typeId typeDefinitions
+                   |> Option.exists (fun definition -> definition.Kind = MirViewStruct)
+                || recovery.CallableTypes.Contains typeId
+                || openTemplateType typeId
+
+            // A by-reference access to an owner borrows the owner's own storage, not only what it
+            // holds: an owner in this function's local storage backs the result with frame
+            // storage. An element-address local, a view's referent, a caller's place and a value
+            // with no place (a call's borrowed result) are followed by the scan as before.
             let ownerStorage (operand: MirValue) =
-                match place [] operand with
-                | Some source when
-                    isLocalSource source
-                    && not (Map.containsKey source.Root elementAddresses)
-                    && localStorage source
-                    ->
-                    Some(Some source.Root)
-                | Some _ -> None
-                | None when MirValue.isStaticConstant operand -> None
-                | None -> Some None
+                if holdsNoViewableStorage operand.Type then
+                    None
+                else
+                    match place [] operand with
+                    | Some source when
+                        isLocalSource source
+                        && not (Map.containsKey source.Root elementAddresses)
+                        && localStorage source
+                        ->
+                        Some(Some source.Root)
+                    | _ -> None
 
             recoveredOrigins
             |> List.tryPick (fun origin ->
                 match compilerKnownLoan typeDefinitions origin with
-                | Some(operand, _, _) ->
-                    if borrowLeaf typeDefinitions operand.Type then
-                        scan visited operand
-                    else
-                        ownerStorage operand |> Option.orElseWith (fun () -> scan visited operand)
+                | Some(operand, _, _) -> ownerStorage operand |> Option.orElseWith (fun () -> scan visited operand)
                 | None ->
                     match resolvedCall origin with
                     | Some(signature, _, relations, _, arguments) ->
