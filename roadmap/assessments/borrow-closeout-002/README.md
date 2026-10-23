@@ -13,6 +13,7 @@ Each member head merged with `git merge --no-ff`, in dependency order. Tests are
 
 | # | Member | Member head | Merge commit | Conflicts and resolutions | Tests (TRX, passed/total) | Census script |
 | --- | --- | --- | --- | --- | --- | --- |
+| 1 | C11 (HIR023, CLOSURE-ENV-CONSTRAINTS-001) | `4f5e3af08` | `3fd849952` | none | `test -Affected` shadow-assert: 12271/12271 passed (`.buk/test-results/28bab46c3f444aabb87b94b547c0b6f1/k3nig_NULLPTRXDE_2026-10-23_09_54_23_net10.0.trx`), but the harness issued no evidence because records were committed during the run (roadmap-only commits `1aaf00252`, `160127ce6`, `f4344de2b`); after the census step `BorrowBaselineLedgerTests` + `DisplayName~closeout-c11` 101/101 (`.buk/test-results/ad75bad3e2144c80b0fb13f508044762/`) | [merge-census.py](merge-census.py) `c11-hir023` |
 
 ## Census moves
 
@@ -30,6 +31,26 @@ The gap list of the dated record's gates 1-3 (every open soundness, internal-err
 programme-owned false-rejection row, grouped by what closes it) is `gates/gap-list.md` with its
 JSON twin. Gate 4 (accepted-program regressions against the Sprint-1 baseline) and the
 pre-check evidence are recorded here as they execute.
+
+### Executor rules for the gate rows (CO-R20)
+
+The re-triage executor (BP-R90; the sprint's copy of
+`borrow-final-integration-001/retriage-census.py`) alone writes `adjudicated`. Coordinator ruling CO-R20 adds:
+
+- (a) A historical probe that no longer reaches the borrow check (front-end drift) or now reports a different
+  located diagnostic is not edited: it moves to the row's `historicalPins` (present, hash-bound, never executed
+  evidence) and a committed headed copy "reconstructed from" it becomes the executing reference, beside its valid
+  neighbour (the same program without the unsafe step, 42 natively and in an oracle build). A rejection closes a
+  soundness row only when it is a located borrow or ownership diagnostic at the unsafe step; a copy that cannot
+  reach the check leaves the row open with that reason. Each legitimate ID drift is one C9 diagnostic note (no
+  verdict change). Script: [gates/drift-census.py](gates/drift-census.py).
+- (b) The existing unsafe fail pins of a soundness row whose references were valid controls only become its case
+  references (same script).
+- (c) A soundness row whose defect was a miscompile of a VALID program closes when every valid reference meets its
+  header natively and in an oracle build, for the explicit row list WC-05, WC-12, WC-17 and WC-18 (and rows added by
+  name later), and only when each reference is a discriminating witness: a recorded run on the miscompiling code
+  failed its header (exit 103, a double-reclaim or crash). A reference without such a recorded failing run keeps
+  the row open until one is reconstructed.
 
 ### Gate 4 reference: base snapshot
 

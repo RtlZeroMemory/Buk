@@ -17,15 +17,27 @@ CENSUS = 'roadmap/assessments/borrow-baseline-001/census.json'
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 FIELD_STORE = (
-    'Mechanism FIELD-STORE-LOAN-001 (PLACES, Sprint 4): a view or write token stored into a field of a LOCAL holder is '
-    'not an escape. BA1/BA8 require the stored descriptor to carry every source loan until the last reachable use of '
+    'Scope (rev-gates-1 r1 F4): this argument covers PLAIN (non-view) struct holders only; a `view struct` holder is '
+    'not covered until F1 (soundness/view-struct-field-store-call-result-loan) is fixed. '
+    'Mechanism FIELD-STORE-LOAN-001 (PLACES, Sprint 4): a view or write token stored into a field of a LOCAL plain '
+    'struct holder is not an escape. BA1/BA8 require the stored descriptor to carry every source loan until the last reachable use of '
     'the holder field; the solver keeps the loan on the holder place (field-path precise) and checks every later '
     'write of the source against it, so a write while the field is live is a located conflict (SEM202) and any '
     'route that lets the holder outlive the source (return, store into a Change parameter or list, capture, failure '
     'payload, a nested field returned, a whole copy kept live) is a located SEM351/SEM202. The valid references read '
     'the stored view before the source is written again (or never write it), and the holder dies in the frame, so no '
     'use follows an invalidation: native 42 and oracle-build 42 show no dangling read. The thirteen shared twins pin '
-    'each outliving route and each live-write route of the same shape.')
+    'the outliving routes and the live-write routes; each row also names the twin of its own shape.')
+
+TOKEN_TWINS = (
+    ' Own-shape twin g4b2b4-field-store-token-holder-live: SEM117 (a use after move of the token, rev-gates-1 r1 F5); '
+    'the twin that shows the loan following the token is gates-r3-token-read-source (SEM202 at the source write).')
+
+HELD_F1 = (
+    'HELD OPEN (rev-gates-1 r1 F1, P1): the holder is a `view struct`; a field store into a local view-struct holder '
+    'loses its loan when the holder is passed by Look to a call whose result reads that field (accepted unsound, '
+    'including a use after free: probes iso-i-view1-helper, p-e-row1-box-uaf). The row stays open until that fix '
+    'lands and its regression is attached as a twin. ')
 
 CRS1 = (
     'Decision CRS1 (ratified, BP-R101): a Change input that is not a write token is a retention source for its '
@@ -77,22 +89,26 @@ BATCHES = {
     1: {
         'title': 'FIELD-STORE-LOAN-001 local holder field stores (gate 3)',
         'rows': {
-            'live-matrix-mark/tests/borrow-matrix/box-take/assign-field-valid.buk': FIELD_STORE,
-            'live-matrix-mark/tests/borrow-matrix/g4b2b4/field-store-product-valid.buk': FIELD_STORE,
-            'live-matrix-mark/tests/borrow-matrix/g4b2b4/field-store-token-valid.buk': FIELD_STORE,
+            'live-matrix-mark/tests/borrow-matrix/box-take/assign-field-valid.buk':
+                HELD_F1 + 'Own-shape twin box-take/assign-field-write (SEM202).',
+            'live-matrix-mark/tests/borrow-matrix/g4b2b4/field-store-product-valid.buk':
+                FIELD_STORE + ' Own-shape twin g4b2b4-field-store-product-holder-live (SEM202).',
+            'live-matrix-mark/tests/borrow-matrix/g4b2b4/field-store-token-valid.buk':
+                FIELD_STORE + TOKEN_TWINS,
             'precision/roadmap/assessments/borrow-re-review-2026-09-probes/rr19a-view-field-store-local-var.buk':
                 FIELD_STORE + ' rr19a: the holder is a `var` local reassigned field-wise; same reading.',
             'precision/roadmap/assessments/borrow-re-review-2026-09-probes/rr19b-view-field-store-fresh.buk':
-                FIELD_STORE + ' rr19b: the holder is constructed fresh before the store; same reading.',
+                HELD_F1 + 'rr19b: the view-struct holder is constructed fresh before the store.',
             'precision/tests/corpus/fail/borrow-precision/box-take-assign-field-valid.buk':
-                FIELD_STORE + ' Extra twin box-take/assign-field-write: writing the source while the field is live.',
+                HELD_F1 + 'Own-shape twin box-take/assign-field-write (SEM202).',
             'precision/tests/corpus/fail/borrow-precision/carrier-change-rearranges-field.buk':
-                FIELD_STORE + ' The carrier is rearranged by a Change call that moves fields within the holder; the '
-                'loan follows the moved field path (live twin carrier-change-rearranges-field-live, SEM202).',
+                HELD_F1 + 'The carrier is rearranged by a Change call that moves fields within the holder; `a`\'s '
+                'loan stays on the WHOLE holder (WC-15; rev-gates-1 r1 F6). Own-shape twin '
+                'carrier-change-rearranges-field-live (SEM202).',
             'precision/tests/corpus/fail/borrow-precision/g4b2b4-field-store-product-valid.buk':
                 FIELD_STORE + ' Extra twin g4b2b4-field-store-product-holder-live (SEM202).',
             'precision/tests/corpus/fail/borrow-precision/g4b2b4-field-store-token-valid.buk':
-                FIELD_STORE + ' Extra twin g4b2b4-field-store-token-holder-live (SEM202).',
+                FIELD_STORE + TOKEN_TWINS,
             'integration-observation/BP-R53/x-field-loop-view-SEM351':
                 'h is a local, so storing a view of `list` in h.S escapes nothing; the stored span is read through '
                 'Pass(h.S) before the next reallocating Add and overwritten before any later read, so no use follows '
@@ -222,6 +238,16 @@ def main():
             fresh = json.load(handle)
         for case_id, text in fresh['cases'].items():
             seen[case_id] = text + ' (' + fresh['anchor'] + ')'
+    native = os.path.join(HERE, 'evidence', 'native-results.txt')
+    if os.path.exists(native):
+        # The native leg (rev-gates-1 r1 F2): a bukc-host build without the runtime oracle, then the executable.
+        for line in open(native, encoding='utf-8').read().splitlines():
+            if '\t' in line:
+                case_id, text = line.split('\t', 1)
+                if case_id in seen:
+                    seen[case_id] += '; ' + text + ' (CO-INT native leg)'
+                else:
+                    seen[case_id] = text + ' (CO-INT native leg)'
     lines = ['# BORROW-CLOSEOUT-002 gate batch %d: %s' % (number, batch['title']), '',
              'Generated by [batch.py](batch.py) from the census (do not edit by hand). For each row the reviewer',
              'checks (1) every listed unsafe twin is a genuine unsafe variant of the valid references and is',

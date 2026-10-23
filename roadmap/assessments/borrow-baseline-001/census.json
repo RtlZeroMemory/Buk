@@ -37469,6 +37469,78 @@
       "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~unapplied-dependent-guard\"",
       "route": "source",
       "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/closeout-c11/closure-env-associated-lend-store.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/closeout-c11/closure-env-associated-lend-store.buk",
+      "variant": "retained",
+      "inputSha256": "b3adf1e14086f84f4551b2a59c66104cf073fa7912f3101ec10416cb53da6ec7",
+      "sourceSha256": "24a8a25c53c9a16e72d1fc59b0abebc6d96edfb32eb70354e4dbbdcdbc6f7384",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~closure-env-associated-lend-store\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/closeout-c11/closure-env-associated-item-capture.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/closeout-c11/closure-env-associated-item-capture.buk",
+      "variant": "retained",
+      "inputSha256": "d5e7bb91f8cf169726c1e9b03aa6fcc7d92259c21b42866c2dbf599bba9ce6ce",
+      "sourceSha256": "ba2b0d567b58a174094a8cdb8d4072d595a368f966810c12b437d420837775e3",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~closure-env-associated-item-capture\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/closeout-c11/closure-env-constraint-chain.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/closeout-c11/closure-env-constraint-chain.buk",
+      "variant": "retained",
+      "inputSha256": "6fbc12167d2449ffb5e7fbc7fdc199783bb18626ecc45723f202007ab76b4f56",
+      "sourceSha256": "f0502a6ef4cf30d1e6eaf0511a388fd3711e7f2f05b612b0456896c2582ede17",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~closure-env-constraint-chain\"",
+      "route": "source",
+      "execution": null
     }
   ],
   "rows": [
@@ -104000,7 +104072,10 @@
       "censusKind": "internal-error",
       "rowKind": "internal-error",
       "caseRefs": [
-        "roadmap/assessments/borrow-final-ice-001/probes/closure-env-associated-constraint.buk"
+        "roadmap/assessments/borrow-final-ice-001/probes/closure-env-associated-constraint.buk",
+        "tests/corpus/fail/closeout-c11/closure-env-associated-lend-store.buk",
+        "tests/corpus/run/closeout-c11/closure-env-associated-item-capture.buk",
+        "tests/corpus/run/closeout-c11/closure-env-constraint-chain.buk"
       ],
       "historicalPins": [],
       "contractArgument": null,
@@ -104009,13 +104084,13 @@
       "owner": "BORROW-CLOSEOUT-002 C11 (CLOSURE-ENV-CONSTRAINTS-001)",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "Pre-existing outside the programme (BP-R257 (c), BP-R257f): identical HIR023 on landed main 6560eba58 and on FINAL-INT d23d90e63, both modes (main reproduction: F:/Buk-worktrees/cb3-bisect). Suspected site (a reading, not a reproduction): ClosureBinding.environmentHeader builds the environment template with Constraints = [], so the environment parameter's .Item application carries no Iterator constraint. The programme's seven ClosureBinding.fs commits (5a00448ef, 7bbaea4bc, 2d7a6650a, 655190eaa, c2de280ba, merges 9d90febe3 and 54b959aa9) change only the capture-demand walker (CaptureDemand.NameOrigin, raiseDemand, the token-write capture mode) and capture origin ranges; environmentHeader/environmentDefinition and the HirTypes associated constraint check are byte-unchanged in the range. Fail-closed, no wrong-code twin. Follow-up: roadmap/slices/CLOSURE-ENV-CONSTRAINTS-001.md. Record: roadmap/assessments/borrow-final-ice-001/README.md.",
+        "reason": "Pre-existing outside the programme (BP-R257 (c), BP-R257f): identical HIR023 on landed main 6560eba58 and on FINAL-INT d23d90e63, both modes (main reproduction: F:/Buk-worktrees/cb3-bisect). Suspected site (a reading, not a reproduction): ClosureBinding.environmentHeader builds the environment template with Constraints = [], so the environment parameter's .Item application carries no Iterator constraint. The programme's seven ClosureBinding.fs commits (5a00448ef, 7bbaea4bc, 2d7a6650a, 655190eaa, c2de280ba, merges 9d90febe3 and 54b959aa9) change only the capture-demand walker (CaptureDemand.NameOrigin, raiseDemand, the token-write capture mode) and capture origin ranges; environmentHeader/environmentDefinition and the HirTypes associated constraint check are byte-unchanged in the range. Fail-closed, no wrong-code twin. Follow-up: roadmap/slices/CLOSURE-ENV-CONSTRAINTS-001.md. Record: roadmap/assessments/borrow-final-ice-001/README.md. Repaired by BORROW-CLOSEOUT-002 C11 (merge of 4f5e3af08): DeclarationCompletion.allocateClosureEnvironment closes the closure environment template under the enclosing constraints and carries them substituted, so the environment's associated projection (I.Item) has its proving constraint. The probe is the located SEM351 at the store (Production and shadow-assert); the two run twins run 42 natively and in an oracle build (C11 matrix, members/c11-matrix.md).",
         "trigger": "BP-R257 (c) (FINAL-ICE four-cell table, 21 October 2026); CLOSEOUT-NEXT3 (owner, 23 October 2026): BORROW-CLOSEOUT-002 member C11",
         "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "repair-owner-CLOSURE-ENV-CONSTRAINTS-001"
+        "integration-executed-observation"
       ],
       "observations": [],
       "shrinkage": null,
@@ -108131,7 +108206,7 @@
   "provisionalAccounting": {
     "meaning": "Post-performance census counters, recomputed by the ledger test on every run (the block keeps its schema name). Counts are source rows, canonical cases and open links; they are not executed diagnoses. Every row stays open unless adjudicated, and open links may later converge through reviewed canonical reconciliation.",
     "sourceRows": 673,
-    "canonicalCases": 1468,
+    "canonicalCases": 1471,
     "applicableOpenSourceRows": 391,
     "linkedOpenObligationIds": 391,
     "nonCensusSourceRows": 164,
