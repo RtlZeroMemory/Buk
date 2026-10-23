@@ -1,0 +1,46 @@
+# FIX-1 completion matrix (BORROW-CLOSEOUT-002-FIX-001)
+
+Branch `slice/borrow-closeout-002-fix-001`, base `3cf422e1c`. Design: [designs/fix-1.md](../designs/fix-1.md).
+Rulings: CO-R23 (Initializers fact, routes), CO-R27 (WC-15 at the caller, routes x reads).
+Commits: `317206d51` (Initializers), `108739455` (WC-15 first form), `c13c3483e` (WC-15 final form, re-copy, pins).
+
+## Rows
+
+| Row | Verdict | Evidence |
+| --- | --- | --- |
+| rev-gates-1 F1: field store into a local view-struct holder loses its loan through a call result | fixed (REPAIR of the Initializers fact) | 12 fail pins `tests/corpus/fail/borrow-closeout-fix1/view-*.buk`, SEM202 at the write; all accepted on base (native exit 7, or 42 with oracle poison for the two reallocating cases, see Oracle) |
+| CO-R23 partial-write routes: direct, nested field store, `change` pass (function, method) | fixed | `view-field-store-nested-field`, `view-change-helper-store-look-helper`, `view-change-method-store-self-method` (base exit 7) |
+| CO-R23 route: write through a token or view of the local | fixed by CO-R27 (token route below) | `change-field-rearrange-token-*` |
+| CO-R23 route: by-change match / `is` binding | no separate route: a binding of a Look subject cannot be written (SEM202 binding "field assignment requires a mutable root"); a writable binding comes from a token (`GetMutChecked`), which is the token route | probe `.buk/fix1/own/w4-option-change-match.buk` |
+| CO-R23 route: `take` of a field | not a write of the remaining parts; CO-INT re-checks against C6's partial moves at merge | design note, Limits |
+| precision side (CO-R23 pin): the overwritten initial source is no longer borrowed | fixed (base SEM202, now accepts 42) | `tests/corpus/run/borrow-closeout-fix1/view-field-store-old-source-write.buk` |
+| w3 class (CO-R27): a Change call moves one part's view into another part; the read of that part lost the loan | fixed (REPAIR: caller-side WC-15 widening + copied-descriptor re-run in forwarding) | 31 fail pins `change-field-rearrange-*.buk` (7 routes x 4 reads + plain struct, field-store source, retention-then-shift); 24 accepted on base (exit 7), 7 already rejected on base (closure direct/copy, passed direct/copy, generic identity, token helper/identity) |
+| valid neighbours (no stale write) | run 42 | 44 run pins `tests/corpus/run/borrow-closeout-fix1/*.buk` |
+| library callee, source-path and published-artifact | fixed | `tests/borrow-matrix/places/sf-view-field-store-helper-{write,valid}`, `sf-change-field-rearrange-{write,valid}` |
+| corpus moves of valid verdicts | none on the final form | corpus 5962/5962 (TRX below); the whole-root draft moved 3 valid cases, none explainable as WC-15, so the rule was narrowed (design note) |
+| BP-R233 rerun: FIELD-STORE-LOAN-001 negatives and the reviewer's probes | unchanged except the defects | 196-case probe run, `.buk/fix1/everything-wc5.txt` (ignored), classification `.buk/fix1/check.py`; the reviewer's invalid probes (SEM206/SEM207/SEM105/SEM299/SEM354/SYN035) fail identically on base |
+
+## Census (for CO-INT)
+
+- `soundness/view-struct-field-store-call-result-loan`: fixed; cases `tests/corpus/fail/borrow-closeout-fix1/view-*.buk`,
+  twins `tests/corpus/run/borrow-closeout-fix1/view-*-valid.buk`, library `tests/borrow-matrix/places/sf-view-field-store-helper-*`.
+- `soundness/change-call-field-rearrangement-carrier`: fixed; cases `tests/corpus/fail/borrow-closeout-fix1/change-field-rearrange-*.buk`,
+  twins `...-valid.buk`, library `tests/borrow-matrix/places/sf-change-field-rearrange-*`.
+- Gate batch 1 rows 1, 5, 6, 7: attach `view-field-store-look-helper` (row 5), `view-field-store-box-helper-copy` and
+  `view-field-store-box-list-realloc` (rows 1, 6), `view-field-store-carrier-helper` (row 7) as unsafe twins.
+
+## Executed evidence
+
+All on `c13c3483e` unless named; text summaries under [fix-1-evidence/](fix-1-evidence/).
+
+| Run | Result |
+| --- | --- |
+| Corpus, `test -Filter Category=Corpus`, `BUK_VERIFY=shadow-assert` | 5962/5962 passed, `.buk/test-results/7e5ce8502e4c428d8e7437a9f84d873e/k3nig_NULLPTRXDE_2026-10-23_15_20_22_net10.0.trx` (CorpusTests0-15, CorpusHeaderTests) |
+| Borrow-matrix sample, `Category=BorrowMatrixSample`, shadow-assert | 4/4 passed, `.buk/test-results/ccb6349a011f4a1a84b1cb0a31a71f6f/k3nig_NULLPTRXDE_2026-10-23_16_12_12_net10.0.trx` |
+| `Slice=architecture` | 192/192 passed, `.buk/test-results/3a4c79a6d2894e0aa929f4601922218d/k3nig_NULLPTRXDE_2026-10-23_16_12_59_net10.0.trx` |
+| Oracle snapshot (`poison-quarantine-v1`), fix, source-path: 43 fail pins, 44 run pins, the 3 corpus cases the draft moved, 4 library cases | 45 rejected SEM202 at the write, 49 accepted exit 42, no oracle violation (`oracle-fix-source-path.txt`) |
+| Oracle snapshot, fix, published-artifact: 4 library cases | write SEM202 @ 14:5, valid exit 42 (`oracle-fix-published-artifact.txt`) |
+| Oracle snapshot, base `1aaf00252` compiler (no `src/Buk.Mir` change from `3cf422e1c`), source-path: 43 fail pins + 2 library writes | 36 accepted exit 7, 2 accepted exit 221 (0xDD quarantine poison: `view-field-store-list-realloc`, `view-field-store-box-list-realloc`), 7 rejected (`oracle-base-source-path.txt`) |
+| Oracle snapshot, base, published-artifact: 2 library writes | both accepted exit 7 (`oracle-base-published-artifact.txt`) |
+| Native, base, 43 fail pins | 36 exit 7, 2 exit 42 (the reallocating pair), 7 rejected (`native-base-fail-pins.txt`) |
+| Native, fix, 196 probes (reviewer probes3/4/5 and earlier, own routes, w3 matrix) | `native-fix-probes.txt`; only mismatches are the reviewer's invalid probes, identical on base |

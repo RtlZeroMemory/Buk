@@ -1,0 +1,4 @@
+tests/borrow-matrix/places/sf-change-field-rearrange-valid/                                     accepted   exit=42     
+tests/borrow-matrix/places/sf-change-field-rearrange-write/                                     rejected   exit=None  SEM202@14:5 
+tests/borrow-matrix/places/sf-view-field-store-helper-valid/                                    accepted   exit=42     
+tests/borrow-matrix/places/sf-view-field-store-helper-write/                                    rejected   exit=None  SEM202@14:5 

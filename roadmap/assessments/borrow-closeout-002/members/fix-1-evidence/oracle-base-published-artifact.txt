@@ -1,0 +1,2 @@
+tests/borrow-matrix/places/sf-change-field-rearrange-write                                      accepted   exit=7      
+tests/borrow-matrix/places/sf-view-field-store-helper-write                                     accepted   exit=7      
