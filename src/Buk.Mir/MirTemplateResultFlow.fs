@@ -150,9 +150,45 @@ module internal MirTemplateResultFlow =
     let private planLocals (plan: MirCancellationPlan) =
         (plan.Origins |> List.map snd) @ plan.Actions |> List.collect cleanupLocals
 
+    // The syntactic half of the split test, without the flow fixed point: every return
+    // exit returns a product literal of the result type, directly or through a local whose
+    // only definitions are product literals. Most templates fail it at once.
+    let private returnsProductLiterals (function': MirFunction) =
+        let definitions = Dictionary<LocalId, MirValue list>()
+
+        for block in function'.Blocks do
+            for instruction in block.Instructions do
+                match instruction with
+                | MirInitializeLocal(local, value)
+                | MirStoreLocal(local, value)
+                | MirSnapshotLocal(local, value) ->
+                    match definitions.TryGetValue local with
+                    | true, values -> definitions[local] <- value :: values
+                    | _ -> definitions[local] <- [ value ]
+                | _ -> ()
+
+        let rec literal (value: MirValue) =
+            match value.Kind with
+            | MirProduct(typeId, _) -> typeId = function'.ResultType
+            | MirTransfer(_, _, inner) -> literal inner
+            | MirLoadLocal local ->
+                match definitions.TryGetValue local with
+                | true, [ definition ] -> literal definition
+                | _ -> false
+            | _ -> false
+
+        let returns =
+            function'.Blocks
+            |> List.choose (fun block ->
+                match block.Terminator with
+                | Some(MirReturn value) -> Some value
+                | _ -> None)
+
+        not returns.IsEmpty && List.forall literal returns
+
     /// The parameter roots whose values can reach each top-level part of the template's
     /// result, by part name; None when the result is not split (see the file header).
-    let partFlows (typeDefinitions: Map<TypeId, MirTypeDefinition>) (function': MirFunction) =
+    let private computePartFlows (typeDefinitions: Map<TypeId, MirTypeDefinition>) (function': MirFunction) =
         let roots =
             function'.Parameters
             |> List.mapi (fun index parameter ->
@@ -376,6 +412,33 @@ module internal MirTemplateResultFlow =
                 (Some Map.empty)
             |> Option.filter (fun parts -> parts.Count = definition.Fields.Length)
         | _ -> None
+
+    // One result per template body: applications of one template, and every scheduler
+    // pass over them, read the same body (the blocks list is immutable and shared).
+    let private cache =
+        System.Runtime.CompilerServices.ConditionalWeakTable<
+            MirBlock list,
+            Map<TypeId, MirTypeDefinition> * TypeId * Map<string, Set<BoundaryRoot>> option
+         >()
+
+    /// The parameter roots whose values can reach each top-level part of the template's
+    /// result, by part name; None when the result is not split (see the file header).
+    let partFlows (typeDefinitions: Map<TypeId, MirTypeDefinition>) (function': MirFunction) =
+        match cache.TryGetValue function'.Blocks with
+        | true, (definitions, resultType, parts) when
+            obj.ReferenceEquals(definitions, typeDefinitions)
+            && resultType = function'.ResultType
+            ->
+            parts
+        | _ ->
+            let parts =
+                if returnsProductLiterals function' then
+                    computePartFlows typeDefinitions function'
+                else
+                    None
+
+            cache.AddOrUpdate(function'.Blocks, (typeDefinitions, function'.ResultType, parts))
+            parts
 
     /// Drops each source of a result atom under a split part whose root is a parameter
     /// the part's flow does not reach; an atom left without sources is dropped. Whole
