@@ -899,11 +899,12 @@ module internal BorrowIssue =
         // Until the invocation retains that storage, such a closure is refused where it is
         // invoked or handed to a call (soundness defect #11, CO-R70; fail closed).
         let byReferenceOwner (value: MirValue) =
-            match value.Kind with
-            | MirPass(_, (Look | Change), _, _, _) ->
+            match BorrowForms.passing value with
+            | ValuePassing.PassedArgument(mode = (Look | Change)) ->
                 not (BorrowCalls.borrowLeaf definitions value.Type)
                 && not (holdsWriteToken origins value.Type)
-            | _ -> false
+            | ValuePassing.PassedArgument _
+            | ValuePassing.NoPassingForm -> false
 
         [ for token in targets do
               match capacity token with

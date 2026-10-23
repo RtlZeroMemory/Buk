@@ -807,19 +807,30 @@ module internal BorrowCalls =
     // definition is its only write, so no later assignment, `change` pass, field write or
     // write through a token of it can replace the value it stored (CO-R36).
     let rec private closureCreation
+        (typeDefinitions: Map<TypeId, MirTypeDefinition>)
         (immutableLocals: Set<LocalId>)
         (initializers: Map<LocalId, MirValue>)
         visiting
         (value: MirValue)
         =
-        match value.Kind with
-        | MirClosedThunk(_, captures, _, _, _) -> Some captures
-        | MirTransfer(_, _, nested)
-        | MirPass(_, _, _, _, nested) -> closureCreation immutableLocals initializers visiting nested
-        | MirLoadLocal local when not (Set.contains local visiting) && immutableLocals.Contains local ->
-            Map.tryFind local initializers
-            |> Option.bind (closureCreation immutableLocals initializers (Set.add local visiting))
-        | _ -> None
+        match BorrowForms.parts value with
+        | ValueParts.Captures captures -> Some captures
+        | ValueParts.Wrapped nested -> closureCreation typeDefinitions immutableLocals initializers visiting nested
+        | ValueParts.Product _ -> None
+        | ValueParts.NoParts ->
+            match place typeDefinitions [] value with
+            | Some loaded when
+                loaded.Projections.IsEmpty
+                && value.Kind = MirLoadLocal loaded.Root
+                && not (Set.contains loaded.Root visiting)
+                && immutableLocals.Contains loaded.Root
+                ->
+                Map.tryFind loaded.Root initializers
+                |> Option.bind (
+                    closureCreation typeDefinitions immutableLocals initializers (Set.add loaded.Root visiting)
+                )
+            | Some _
+            | None -> None
 
     /// C5 (a), CO-R9: the captured values whose backing is a closure environment's
     /// backing, each with whether it is captured by reference (Look/Change: its place)
@@ -835,10 +846,10 @@ module internal BorrowCalls =
         =
         match Map.tryFind callable.Type typeDefinitions with
         | Some { Kind = MirCallable _ } ->
-            closureCreation immutableLocals initializers Set.empty callable
+            closureCreation typeDefinitions immutableLocals initializers Set.empty callable
             |> Option.bind (fun captures ->
                 (Some [], captures)
-                ||> List.fold (fun recovered (_, capture) ->
+                ||> List.fold (fun recovered capture ->
                     let captured =
                         match BorrowForms.passing capture with
                         | ValuePassing.PassedArgument(mode = (Look | Change); value = captured) ->
