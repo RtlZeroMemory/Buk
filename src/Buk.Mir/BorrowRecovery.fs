@@ -2357,6 +2357,9 @@ module internal BorrowRecovery =
         let function' = context.Function
         let found = recovery.Found
 
+        let terminatorOf block =
+            Map.tryFind block graph.BlocksById |> Option.bind _.Terminator
+
         let push (child, prefix, selection) =
             recovery.Pending.Push(child, prefix, selection, at, fallback, visiting)
 
@@ -2417,15 +2420,16 @@ module internal BorrowRecovery =
         // C1 soundness F2: what a compiler-known operation moves out of a collection's elements
         // (MirOperation.elements, the one table): a consuming iterator holds its collection's
         // storage and elements (same selection), and a step's or Remove's Some payload is one
-        // element of it. Without this an owner moved out of a container lost its element
-        // backing (accepted wrong code on 3cf422e1c).
+        // element of it, as is the old element a Set returns (N-1, read through its terminator).
+        // Without this an owner moved out of a container lost its element backing (accepted
+        // wrong code on 3cf422e1c).
         | _ when
-            (match MirOperation.elements value.Kind with
+            (match MirOperation.kindElements terminatorOf value.Kind with
              | Some(_, (HoldsElements | MovesElementOut _)) -> true
              | Some(_, MovesElementsToCallback)
              | None -> false)
             ->
-            match MirOperation.elements value.Kind with
+            match MirOperation.kindElements terminatorOf value.Kind with
             | Some(child, HoldsElements) -> push (child, prefix, selection)
             | Some(child, MovesElementOut resultPath) ->
                 let element = RangeProjection(0UL, System.UInt64.MaxValue)

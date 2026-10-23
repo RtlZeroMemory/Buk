@@ -1596,6 +1596,20 @@ module MirOperation =
         | MirBinary(operand, MirSmallListDrain, _) -> Some(operand, MovesElementsToCallback)
         | _ -> None
 
+    /// The element flow of a terminator's success value: a SmallList or OwnedArray Set
+    /// returns the element it replaced (C1 N-1).
+    let terminatorElements (terminator: MirTerminator option) =
+        match terminator with
+        | Some(MirSmallListSet(receiver, _, _, _, _)) -> Some(receiver, MovesElementOut DirectOperationResult)
+        | _ -> None
+
+    /// The element flow of a value kind (elements), reading an invoke's success value through
+    /// its predecessor's terminator (terminatorElements).
+    let kindElements (terminatorOf: BlockId -> MirTerminator option) (kind: MirValueKind) =
+        match kind with
+        | MirInvokeSuccess predecessor -> terminatorElements (terminatorOf predecessor)
+        | kind -> elements kind
+
     /// The callback calls under `value` that receive an operand's elements
     /// (MovesElementsToCallback), each with that operand. The call passes only the
     /// callback's captures; its trailing Take parameter receives one element of the operand

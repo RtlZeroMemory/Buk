@@ -2465,15 +2465,19 @@ module internal MirRelationInference =
         // A view derived from an operand (a subslice, a split half, a raw view, a checked
         // element read or an iterator step) and the path it adds to the result: none, or
         // the Option payload.
+        let terminatorOf block =
+            Map.tryFind block blocks |> Option.bind _.Terminator
+
         let (|DerivedView|_|) (kind: MirValueKind) =
             match kind with
-            // An element moved out of a collection (a step, a SmallList Remove), MirOperation.elements.
+            // An element moved out of a collection (a step, a SmallList Remove, the old element a
+            // Set returns), MirOperation.kindElements.
             | _ when
-                (match MirOperation.elements kind with
+                (match MirOperation.kindElements terminatorOf kind with
                  | Some(_, MovesElementOut _) -> true
                  | _ -> false)
                 ->
-                match MirOperation.elements kind with
+                match MirOperation.kindElements terminatorOf kind with
                 | Some(source, MovesElementOut OptionPayloadOperationResult) ->
                     Some(source, OptionSemanticRoles.payloadPath)
                 | Some(source, MovesElementOut DirectOperationResult) -> Some(source, [])

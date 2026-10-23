@@ -3,9 +3,9 @@
   "scope": "open applicable soundness and internal-error rows; open programme-owned false-rejection rows",
   "counts": {
     "A": {
-      "total": 57,
-      "gate1": 16,
-      "gate2": 11,
+      "total": 65,
+      "gate1": 19,
+      "gate2": 16,
       "gate3": 30
     },
     "B": {
@@ -21,9 +21,9 @@
       "gate3": 3
     },
     "D": {
-      "total": 17,
-      "gate1": 4,
-      "gate2": 6,
+      "total": 9,
+      "gate1": 1,
+      "gate2": 1,
       "gate3": 7
     },
     "E": {
@@ -406,6 +406,29 @@
       "observed": {}
     },
     {
+      "id": "soundness/element-move-out-drops-allocation-backing",
+      "gate": 1,
+      "kind": "soundness",
+      "partition": "programme-owned",
+      "owner": "BORROW-CLOSEOUT-002 C1 (BORROW-ELEMENT-BACKING-001)",
+      "verdict": "REPAIR",
+      "group": "A",
+      "member": "C1",
+      "override": null,
+      "caseRefs": 41,
+      "twins": 0,
+      "reviewedTwins": 0,
+      "hasSafetyArgument": true,
+      "gaps": [
+        {
+          "gap": "integration-executed-observation",
+          "group": "A",
+          "action": "execute the existing references on the integrated tree (re-triage executor)"
+        }
+      ],
+      "observed": {}
+    },
+    {
       "id": "soundness/era1-n9-list-token-for-take",
       "gate": 1,
       "kind": "soundness",
@@ -422,6 +445,52 @@
       "gaps": [
         {
           "gap": "current-execution",
+          "group": "A",
+          "action": "execute the existing references on the integrated tree (re-triage executor)"
+        }
+      ],
+      "observed": {}
+    },
+    {
+      "id": "soundness/owned-array-initializer-element-backing",
+      "gate": 1,
+      "kind": "soundness",
+      "partition": "programme-owned",
+      "owner": "BORROW-CLOSEOUT-002 C1 (BORROW-ELEMENT-BACKING-001)",
+      "verdict": "REPAIR",
+      "group": "A",
+      "member": "C1",
+      "override": null,
+      "caseRefs": 4,
+      "twins": 0,
+      "reviewedTwins": 0,
+      "hasSafetyArgument": true,
+      "gaps": [
+        {
+          "gap": "integration-executed-observation",
+          "group": "A",
+          "action": "execute the existing references on the integrated tree (re-triage executor)"
+        }
+      ],
+      "observed": {}
+    },
+    {
+      "id": "wrong-code/concrete-list-intoiter-next-return-reclaim",
+      "gate": 1,
+      "kind": "soundness",
+      "partition": "programme-owned",
+      "owner": "BORROW-CLOSEOUT-002 C11",
+      "verdict": "REPAIR",
+      "group": "A",
+      "member": "C11",
+      "override": null,
+      "caseRefs": 8,
+      "twins": 0,
+      "reviewedTwins": 0,
+      "hasSafetyArgument": true,
+      "gaps": [
+        {
+          "gap": "integration-executed-observation",
           "group": "A",
           "action": "execute the existing references on the integrated tree (re-triage executor)"
         }
@@ -500,6 +569,136 @@
           "gap": "current-execution-in-ledger",
           "group": "A",
           "action": "test-method references: execute in the pre-check full suite and record the TRX observation"
+        }
+      ],
+      "observed": {}
+    },
+    {
+      "id": "internal-error/binder-parallel-replay-duplicate-type",
+      "gate": 2,
+      "kind": "internal-error",
+      "partition": "programme-owned",
+      "owner": "BORROW-CLOSEOUT-002 C11 (BINDER-PARALLEL-REPLAY-001)",
+      "verdict": "REPAIR",
+      "group": "A",
+      "member": "C11",
+      "override": null,
+      "caseRefs": 3,
+      "twins": 0,
+      "reviewedTwins": 0,
+      "hasSafetyArgument": false,
+      "gaps": [
+        {
+          "gap": "integration-executed-observation",
+          "group": "A",
+          "action": "execute the existing references on the integrated tree (re-triage executor)"
+        }
+      ],
+      "observed": {}
+    },
+    {
+      "id": "internal-error/closure-env-associated-constraint-HIR023",
+      "gate": 2,
+      "kind": "internal-error",
+      "partition": "programme-owned",
+      "owner": "BORROW-CLOSEOUT-002 C11 (CLOSURE-ENV-CONSTRAINTS-001)",
+      "verdict": "REPAIR",
+      "group": "A",
+      "member": "C11",
+      "override": null,
+      "caseRefs": 4,
+      "twins": 0,
+      "reviewedTwins": 0,
+      "hasSafetyArgument": false,
+      "gaps": [
+        {
+          "gap": "integration-executed-observation",
+          "group": "A",
+          "action": "execute the existing references on the integrated tree (re-triage executor)"
+        }
+      ],
+      "observed": {}
+    },
+    {
+      "id": "internal-error/gi02-match-move-out-of-look-MIR032",
+      "gate": 2,
+      "kind": "internal-error",
+      "partition": "programme-owned",
+      "owner": "BORROW-CLOSEOUT-002 C11 (MATCH-BORROWED-MOVE-OUT-001)",
+      "verdict": "REPAIR",
+      "group": "A",
+      "member": "C11",
+      "override": null,
+      "caseRefs": 11,
+      "twins": 0,
+      "reviewedTwins": 0,
+      "hasSafetyArgument": false,
+      "gaps": [
+        {
+          "gap": "integration-executed-observation",
+          "group": "A",
+          "action": "execute the existing references on the integrated tree (re-triage executor)"
+        }
+      ],
+      "observed": {
+        "tests/borrow-matrix/audit/b6/gi02-generic-match-move-out-of-look.buk": "internal-error MIR032",
+        "roadmap/assessments/borrow-final-integration-001/probes/gi02-concrete-match-move-out-of-look.buk": "internal-error MIR032"
+      }
+    },
+    {
+      "id": "internal-error/opaque-mutview-take-store-MIR056",
+      "gate": 2,
+      "kind": "internal-error",
+      "partition": "programme-owned",
+      "owner": "BORROW-CLOSEOUT-002 C11 (OPAQUE-VIEW-TAKE-STORE-001)",
+      "verdict": "REPAIR",
+      "group": "A",
+      "member": "C11",
+      "override": null,
+      "caseRefs": 21,
+      "twins": 0,
+      "reviewedTwins": 0,
+      "hasSafetyArgument": false,
+      "gaps": [
+        {
+          "gap": "integration-executed-observation",
+          "group": "A",
+          "action": "execute the existing references on the integrated tree (re-triage executor)"
+        }
+      ],
+      "observed": {
+        "roadmap/assessments/borrow-final-integration-001/probes/mir056-opaque-mutview-take-store-valid.buk": "internal-error MIR056",
+        "roadmap/assessments/borrow-final-integration-001/probes/mir056-tw-r1-opaque-mutview-interface-valid.buk": "internal-error MIR056",
+        "roadmap/assessments/borrow-final-integration-001/probes/mir056-tw-r1-opaque-mutview-interface-scratch.buk": "internal-error MIR056",
+        "roadmap/assessments/borrow-final-integration-001/probes/mir056-revfix1-f2-opaque-direct-sv.buk": "internal-error MIR056",
+        "roadmap/assessments/borrow-final-integration-001/probes/mir056-revfix1-f2-opaque-direct.buk": "internal-error MIR056",
+        "roadmap/assessments/borrow-final-integration-001/probes/mir056-revfix1-f5-generic-opaque-direct-sv.buk": "internal-error MIR056",
+        "roadmap/assessments/borrow-final-integration-001/probes/mir056-revfix1-f5-generic-opaque-direct.buk": "internal-error MIR056",
+        "roadmap/assessments/borrow-final-integration-001/probes/mir056-revfix1-f6-inline-opaque-sv.buk": "internal-error MIR056",
+        "roadmap/assessments/borrow-final-integration-001/probes/mir056-revfix1-f6-inline-opaque.buk": "internal-error MIR056",
+        "roadmap/assessments/borrow-final-integration-001/probes/mir056-revfix1-f7-inline-generic-opaque-sv.buk": "internal-error MIR056",
+        "roadmap/assessments/borrow-final-integration-001/probes/mir056-revfix1-f7-inline-generic-opaque.buk": "internal-error MIR056"
+      }
+    },
+    {
+      "id": "internal-error/smalllist-intoiter-direct-return-MIR062",
+      "gate": 2,
+      "kind": "internal-error",
+      "partition": "programme-owned",
+      "owner": "BORROW-CLOSEOUT-002 C1 (BORROW-ELEMENT-BACKING-001)",
+      "verdict": "REPAIR",
+      "group": "A",
+      "member": "C1",
+      "override": null,
+      "caseRefs": 4,
+      "twins": 0,
+      "reviewedTwins": 0,
+      "hasSafetyArgument": false,
+      "gaps": [
+        {
+          "gap": "integration-executed-observation",
+          "group": "A",
+          "action": "execute the existing references on the integrated tree (re-triage executor)"
         }
       ],
       "observed": {}
@@ -3037,52 +3236,6 @@
       }
     },
     {
-      "id": "soundness/element-move-out-drops-allocation-backing",
-      "gate": 1,
-      "kind": "soundness",
-      "partition": "programme-owned",
-      "owner": "BORROW-CLOSEOUT-002 C1 (BORROW-ELEMENT-BACKING-001)",
-      "verdict": "REPAIR",
-      "group": "D",
-      "member": "C1",
-      "override": null,
-      "caseRefs": 33,
-      "twins": 0,
-      "reviewedTwins": 0,
-      "hasSafetyArgument": true,
-      "gaps": [
-        {
-          "gap": "integration-executed-observation",
-          "group": "A",
-          "action": "execute the existing references on the integrated tree (re-triage executor)"
-        }
-      ],
-      "observed": {}
-    },
-    {
-      "id": "soundness/owned-array-initializer-element-backing",
-      "gate": 1,
-      "kind": "soundness",
-      "partition": "programme-owned",
-      "owner": "BORROW-CLOSEOUT-002 C1 (BORROW-ELEMENT-BACKING-001)",
-      "verdict": "REPAIR",
-      "group": "D",
-      "member": "C1",
-      "override": null,
-      "caseRefs": 4,
-      "twins": 0,
-      "reviewedTwins": 0,
-      "hasSafetyArgument": true,
-      "gaps": [
-        {
-          "gap": "integration-executed-observation",
-          "group": "A",
-          "action": "execute the existing references on the integrated tree (re-triage executor)"
-        }
-      ],
-      "observed": {}
-    },
-    {
       "id": "soundness/view-struct-field-store-call-result-loan",
       "gate": 1,
       "kind": "soundness",
@@ -3101,29 +3254,6 @@
           "gap": "repair-owner-FIX-1",
           "group": "D",
           "action": "closed by the owning member's merge and its executed anchors"
-        }
-      ],
-      "observed": {}
-    },
-    {
-      "id": "wrong-code/concrete-list-intoiter-next-return-reclaim",
-      "gate": 1,
-      "kind": "soundness",
-      "partition": "programme-owned",
-      "owner": "BORROW-CLOSEOUT-002 C11",
-      "verdict": "REPAIR",
-      "group": "D",
-      "member": "C11",
-      "override": null,
-      "caseRefs": 8,
-      "twins": 0,
-      "reviewedTwins": 0,
-      "hasSafetyArgument": true,
-      "gaps": [
-        {
-          "gap": "integration-executed-observation",
-          "group": "A",
-          "action": "execute the existing references on the integrated tree (re-triage executor)"
         }
       ],
       "observed": {}
@@ -3162,146 +3292,6 @@
       "observed": {
         "tests/borrow-matrix/g1c/ie40-scope-fail-span-read-after.buk": "rejected SEM351"
       }
-    },
-    {
-      "id": "internal-error/binder-parallel-replay-duplicate-type",
-      "gate": 2,
-      "kind": "internal-error",
-      "partition": "programme-owned",
-      "owner": "BORROW-CLOSEOUT-002 C11 (BINDER-PARALLEL-REPLAY-001)",
-      "verdict": "REPAIR",
-      "group": "D",
-      "member": "C11",
-      "override": null,
-      "caseRefs": 1,
-      "twins": 0,
-      "reviewedTwins": 0,
-      "hasSafetyArgument": false,
-      "gaps": [
-        {
-          "gap": "repair-owner-BINDER-PARALLEL-REPLAY-001",
-          "group": "D",
-          "action": "closed by the owning member's merge and its executed anchors"
-        }
-      ],
-      "observed": {}
-    },
-    {
-      "id": "internal-error/closure-env-associated-constraint-HIR023",
-      "gate": 2,
-      "kind": "internal-error",
-      "partition": "programme-owned",
-      "owner": "BORROW-CLOSEOUT-002 C11 (CLOSURE-ENV-CONSTRAINTS-001)",
-      "verdict": "REPAIR",
-      "group": "D",
-      "member": "C11",
-      "override": null,
-      "caseRefs": 4,
-      "twins": 0,
-      "reviewedTwins": 0,
-      "hasSafetyArgument": false,
-      "gaps": [
-        {
-          "gap": "integration-executed-observation",
-          "group": "A",
-          "action": "execute the existing references on the integrated tree (re-triage executor)"
-        }
-      ],
-      "observed": {}
-    },
-    {
-      "id": "internal-error/gi02-match-move-out-of-look-MIR032",
-      "gate": 2,
-      "kind": "internal-error",
-      "partition": "programme-owned",
-      "owner": "BORROW-CLOSEOUT-002 C11 (MATCH-BORROWED-MOVE-OUT-001)",
-      "verdict": "REPAIR",
-      "group": "D",
-      "member": "C11",
-      "override": null,
-      "caseRefs": 2,
-      "twins": 0,
-      "reviewedTwins": 0,
-      "hasSafetyArgument": false,
-      "gaps": [
-        {
-          "gap": "repair-owner-MATCH-BORROWED-MOVE-OUT-001",
-          "group": "D",
-          "action": "closed by the owning member's merge and its executed anchors"
-        },
-        {
-          "gap": "retriage-6b12fb819-still-reproduces",
-          "group": "D",
-          "action": "the defect still reproduces: needs its owning repair"
-        }
-      ],
-      "observed": {
-        "tests/borrow-matrix/audit/b6/gi02-generic-match-move-out-of-look.buk": "internal-error MIR032",
-        "roadmap/assessments/borrow-final-integration-001/probes/gi02-concrete-match-move-out-of-look.buk": "internal-error MIR032"
-      }
-    },
-    {
-      "id": "internal-error/opaque-mutview-take-store-MIR056",
-      "gate": 2,
-      "kind": "internal-error",
-      "partition": "programme-owned",
-      "owner": "BORROW-CLOSEOUT-002 C11 (OPAQUE-VIEW-TAKE-STORE-001)",
-      "verdict": "REPAIR",
-      "group": "D",
-      "member": "C11",
-      "override": null,
-      "caseRefs": 11,
-      "twins": 0,
-      "reviewedTwins": 0,
-      "hasSafetyArgument": false,
-      "gaps": [
-        {
-          "gap": "repair-owner-OPAQUE-VIEW-TAKE-STORE-001",
-          "group": "D",
-          "action": "closed by the owning member's merge and its executed anchors"
-        },
-        {
-          "gap": "retriage-6b12fb819-still-reproduces",
-          "group": "D",
-          "action": "the defect still reproduces: needs its owning repair"
-        }
-      ],
-      "observed": {
-        "roadmap/assessments/borrow-final-integration-001/probes/mir056-opaque-mutview-take-store-valid.buk": "internal-error MIR056",
-        "roadmap/assessments/borrow-final-integration-001/probes/mir056-tw-r1-opaque-mutview-interface-valid.buk": "internal-error MIR056",
-        "roadmap/assessments/borrow-final-integration-001/probes/mir056-tw-r1-opaque-mutview-interface-scratch.buk": "internal-error MIR056",
-        "roadmap/assessments/borrow-final-integration-001/probes/mir056-revfix1-f2-opaque-direct-sv.buk": "internal-error MIR056",
-        "roadmap/assessments/borrow-final-integration-001/probes/mir056-revfix1-f2-opaque-direct.buk": "internal-error MIR056",
-        "roadmap/assessments/borrow-final-integration-001/probes/mir056-revfix1-f5-generic-opaque-direct-sv.buk": "internal-error MIR056",
-        "roadmap/assessments/borrow-final-integration-001/probes/mir056-revfix1-f5-generic-opaque-direct.buk": "internal-error MIR056",
-        "roadmap/assessments/borrow-final-integration-001/probes/mir056-revfix1-f6-inline-opaque-sv.buk": "internal-error MIR056",
-        "roadmap/assessments/borrow-final-integration-001/probes/mir056-revfix1-f6-inline-opaque.buk": "internal-error MIR056",
-        "roadmap/assessments/borrow-final-integration-001/probes/mir056-revfix1-f7-inline-generic-opaque-sv.buk": "internal-error MIR056",
-        "roadmap/assessments/borrow-final-integration-001/probes/mir056-revfix1-f7-inline-generic-opaque.buk": "internal-error MIR056"
-      }
-    },
-    {
-      "id": "internal-error/smalllist-intoiter-direct-return-MIR062",
-      "gate": 2,
-      "kind": "internal-error",
-      "partition": "programme-owned",
-      "owner": "BORROW-CLOSEOUT-002 C1 (BORROW-ELEMENT-BACKING-001)",
-      "verdict": "REPAIR",
-      "group": "D",
-      "member": "C1",
-      "override": null,
-      "caseRefs": 4,
-      "twins": 0,
-      "reviewedTwins": 0,
-      "hasSafetyArgument": false,
-      "gaps": [
-        {
-          "gap": "integration-executed-observation",
-          "group": "A",
-          "action": "execute the existing references on the integrated tree (re-triage executor)"
-        }
-      ],
-      "observed": {}
     },
     {
       "id": "false-rejection/slot-box-option-open-item-sem351",

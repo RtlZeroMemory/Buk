@@ -2022,6 +2022,16 @@ module internal BodyBinding =
             // binds at another depth or resets it.
             let whileConditionDepth = ref -1
 
+            // The pattern bindings a borrowed subject lent (BA10). A join is checked after
+            // its arms' bindings left scope, so their lending outlives the scope here.
+            let lentPatternLocals = HashSet<LocalId>()
+
+            let recordLentPatternLocals previousIds borrowedSubject =
+                if borrowedSubject then
+                    for binding in bodyState.Locals.Values do
+                        if binding.Borrowed && not (Set.contains binding.Id previousIds) then
+                            lentPatternLocals.Add binding.Id |> ignore
+
             // A value join (match, value `if`, value block, catch) yields one of its
             // results: a result that is a borrowed place makes transferring the join (a
             // return, a store or a take argument) a transfer of that place (GC4).
@@ -2032,6 +2042,7 @@ module internal BodyBinding =
                 && (BoundFlow.retainedOwnerLocals isCopy value
                     |> Seq.exists (fun local ->
                         bodyState.LookParameters.Contains local
+                        || lentPatternLocals.Contains local
                         || bodyState.Locals.Values
                            |> Seq.exists (fun candidate -> candidate.Id = local && candidate.Borrowed)))
 
@@ -4003,6 +4014,8 @@ module internal BodyBinding =
                                         previousLocalIds
                                         (borrowedSubject, not moved && heldTokenField subjectSyntax)
                                         isWriteToken
+
+                                    recordLentPatternLocals previousLocalIds borrowedSubject
 
                                     registerFieldAliases exclusive pattern
 
@@ -10701,6 +10714,8 @@ module internal BodyBinding =
                                     outerLocalIds
                                     (borrowedBound subject, heldToken)
                                     isWriteToken
+
+                                recordLentPatternLocals outerLocalIds (borrowedBound subject)
 
                                 registerFieldAliases exclusive pattern
 
