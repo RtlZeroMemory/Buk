@@ -103265,12 +103265,12 @@
       "historicalPins": [],
       "contractArgument": null,
       "unsafeTwinRefs": [],
-      "partition": "unassigned",
-      "owner": "lane C BINDER-PARALLEL-REPLAY-001 (parallel body binding: BinderNodes.mergeTask/replayCore)",
+      "partition": "programme-owned",
+      "owner": "BORROW-CLOSEOUT-002 C11 (BINDER-PARALLEL-REPLAY-001)",
       "mechanism": {
         "verdict": "REPAIR",
         "reason": "Pre-existing outside the programme (BP-R257 (c)): identical CMP001 on landed main 6560eba58 and on FINAL-INT d23d90e63, both modes (main reproduction: F:/Buk-worktrees/cb3-bisect at 6560eba58, the probe built with bukc build --locked and a fresh BUK_CACHE_DIR); BinderNodes.fs and LayerTable.fs have no commit in 6560eba58..d23d90e63. With BUK_JOBS=1 the program binds: main SEM351 @60:23 both modes; FINAL-INT internal MIR062 before BP-R257e, native 42 and oracle build 42 after it. So the fault is the parallel merge replaying a created entry its target already holds. Fail-closed, no wrong-code twin. Follow-up: roadmap/slices/BINDER-PARALLEL-REPLAY-001.md. Record: roadmap/assessments/borrow-final-ice-001/README.md.",
-        "trigger": "BP-R257 (c) (FINAL-ICE four-cell table, 21 October 2026)",
+        "trigger": "BP-R257 (c) (FINAL-ICE four-cell table, 21 October 2026); CLOSEOUT-NEXT3 (owner, 23 October 2026): BORROW-CLOSEOUT-002 member C11",
         "stdImpact": "none"
       },
       "status": "open",
@@ -103318,12 +103318,12 @@
       "historicalPins": [],
       "contractArgument": null,
       "unsafeTwinRefs": [],
-      "partition": "unassigned",
-      "owner": "lane G CLOSURE-ENV-CONSTRAINTS-001 (closure environment templates, generic application metadata)",
+      "partition": "programme-owned",
+      "owner": "BORROW-CLOSEOUT-002 C11 (CLOSURE-ENV-CONSTRAINTS-001)",
       "mechanism": {
         "verdict": "REPAIR",
         "reason": "Pre-existing outside the programme (BP-R257 (c), BP-R257f): identical HIR023 on landed main 6560eba58 and on FINAL-INT d23d90e63, both modes (main reproduction: F:/Buk-worktrees/cb3-bisect). Suspected site (a reading, not a reproduction): ClosureBinding.environmentHeader builds the environment template with Constraints = [], so the environment parameter's .Item application carries no Iterator constraint. The programme's seven ClosureBinding.fs commits (5a00448ef, 7bbaea4bc, 2d7a6650a, 655190eaa, c2de280ba, merges 9d90febe3 and 54b959aa9) change only the capture-demand walker (CaptureDemand.NameOrigin, raiseDemand, the token-write capture mode) and capture origin ranges; environmentHeader/environmentDefinition and the HirTypes associated constraint check are byte-unchanged in the range. Fail-closed, no wrong-code twin. Follow-up: roadmap/slices/CLOSURE-ENV-CONSTRAINTS-001.md. Record: roadmap/assessments/borrow-final-ice-001/README.md.",
-        "trigger": "BP-R257 (c) (FINAL-ICE four-cell table, 21 October 2026)",
+        "trigger": "BP-R257 (c) (FINAL-ICE four-cell table, 21 October 2026); CLOSEOUT-NEXT3 (owner, 23 October 2026): BORROW-CLOSEOUT-002 member C11",
         "stdImpact": "none"
       },
       "status": "open",
@@ -105212,12 +105212,12 @@
       "historicalPins": [],
       "contractArgument": null,
       "unsafeTwinRefs": [],
-      "partition": "unassigned",
-      "owner": "lane L2 OPAQUE-VIEW-TAKE-STORE-001 (lowering of a store through a taken opaque view)",
+      "partition": "programme-owned",
+      "owner": "BORROW-CLOSEOUT-002 C11 (OPAQUE-VIEW-TAKE-STORE-001)",
       "mechanism": {
         "verdict": "REPAIR",
         "reason": "Pre-existing outside the programme (BP-R257 (c), BP-R257f): a Take parameter of an opaque over MutView[Pair] that stores through its view (`s.Value.B = take t`, directly or through an interface method) is MIR056 \"invalid storage transfer placement\" at the function, on landed main 6560eba58 (cb3-bisect) and on the candidate, both modes; the opaque-free twin runs 42 natively and in an oracle build. The refusing check MirCleanupVerification.invalidTransferPlacement is byte-unchanged in 6560eba58..HEAD, and no programme hunk of MirLowering.fs touches opaque, transfer or retirement lowering. Fail-closed (the scratch twin is MIR056 too), no wrong-code twin. Follow-up: roadmap/slices/OPAQUE-VIEW-TAKE-STORE-001.md. Record: roadmap/assessments/borrow-final-integration-001/integration-record.md. rev-fix-1 r1 F3: the same MIR056 for field stores through an opaque over MutView[Pair] (f2), a generic opaque G[T]: T at MutView (f5), an inline opaque W { M: MutView[Pair]; } (f6) and an inline generic opaque (f7), scratch and storage twins alike, on main and the candidate.",
-        "trigger": "BP-R257 (c) (FINAL-FIX tw-r1, MERGE 72)",
+        "trigger": "BP-R257 (c) (FINAL-FIX tw-r1, MERGE 72); CLOSEOUT-NEXT3 (owner, 23 October 2026): BORROW-CLOSEOUT-002 member C11",
         "stdImpact": "none"
       },
       "status": "open",
@@ -106181,12 +106181,12 @@
       "historicalPins": [],
       "contractArgument": null,
       "unsafeTwinRefs": [],
-      "partition": "unassigned",
-      "owner": "lane L2 MATCH-BORROWED-MOVE-OUT-001 (a match that moves a non-Copy payload out of a Look parameter)",
+      "partition": "programme-owned",
+      "owner": "BORROW-CLOSEOUT-002 C11 (MATCH-BORROWED-MOVE-OUT-001)",
       "mechanism": {
         "verdict": "REPAIR",
         "reason": "Pre-existing outside the programme (BP-R257 (c)): a match arm that moves a non-Copy payload out of a Look parameter fails closed with MIR032 \"borrowed non-Copy parameter cannot transfer ownership\" (build exit 5) instead of the located SEM207, generic (audit b6 gi02) and concrete alike, in both verification modes, identically on main 6560eba58 and the candidate, in an owner the programme did not change; no wrong-code twin. Stub roadmap/slices/MATCH-BORROWED-MOVE-OUT-001.md. Record: roadmap/assessments/borrow-final-integration-001/integration-record.md.",
-        "trigger": "BP-R257 (c) (FINAL-INT-10 PRECHECK item 2)",
+        "trigger": "BP-R257 (c) (FINAL-INT-10 PRECHECK item 2); CLOSEOUT-NEXT3 (owner, 23 October 2026): BORROW-CLOSEOUT-002 member C11",
         "stdImpact": "none"
       },
       "status": "open",
@@ -107459,10 +107459,10 @@
       "unclassified": 109
     },
     "partitionCounts": {
-      "programme-owned": 201,
+      "programme-owned": 205,
       "residual": 47,
       "shrinkage": 0,
-      "unassigned": 425
+      "unassigned": 421
     }
   }
 }
