@@ -1,0 +1,22 @@
+// corpus: run
+// deps: Std.Kernel
+// C5 (a): a by-value captured view in the caller's own frame; the result is backed by the array.
+module Main;
+func Clobber(): i32
+{
+    var junk: [i32; 64] = [7; 64];
+    var k: usize = 0;
+    while k < 64 { junk[k] = 7; k = k + 1; }
+    return junk[3];
+}
+func Id(s: Span[i32]): Span[i32] { return s; }
+func Get(s: Span[i32]): i32 { return match s.GetChecked(0) { .None => 8, .Some(v) => v, }; }
+export func Main(): i32
+{
+    var a: [i32; 4] = [42; 4];
+    let s = a.AsSpan(); let f: func(): Span[i32] = || Id(s);
+    let r = f();
+    
+    let c = Clobber();
+    return Get(r) + c - 7;
+}

@@ -795,15 +795,67 @@ module internal BorrowCalls =
 
             Option.map2 (@) recovered values)
 
-    let private borrowedCapturePlaces typeDefinitions captures =
-        borrowedCaptureValues captures
-        |> Option.bind (
-            List.fold
-                (fun recovered value ->
-                    Option.map2 (fun sources source -> source :: sources) recovered (place typeDefinitions [] value))
-                (Some [])
-        )
-        |> Option.map List.distinct
+    // A borrow leaf (a span or view) held by value in an environment points only into its
+    // referent, never into the environment's own storage (C5 (a), CO-R9).
+    let private borrowLeaf (typeDefinitions: Map<TypeId, MirTypeDefinition>) typeId =
+        match Map.tryFind typeId typeDefinitions |> Option.map _.Kind with
+        | Some(MirSpan _ | MirMutableSpan _ | MirView _ | MirMutView _) -> true
+        | _ -> false
+
+    // Whether a local is declared immutable (`let`): its definition is its only write, so
+    // no later assignment, `change` pass, field write or write through a token of it can
+    // replace the value its definition stored (CO-R36; FIX-1's partial-write rule).
+    let private declaredImmutable (blocks: Map<BlockId, MirBlock>) local =
+        blocks
+        |> Map.exists (fun _ block ->
+            block.Instructions
+            |> List.exists (function
+                | MirDeclareLocal(declared, false, _) -> declared = local
+                | _ -> false))
+
+    // The closure literal a callable value was created by: the literal itself, or an
+    // immutable local stored exactly once whose initializer chain reaches one.
+    let rec private closureCreation blocks (initializers: Map<LocalId, MirValue>) visiting (value: MirValue) =
+        match value.Kind with
+        | MirClosedThunk(_, captures, _, _, _) -> Some captures
+        | MirTransfer(_, _, nested)
+        | MirPass(_, _, _, _, nested) -> closureCreation blocks initializers visiting nested
+        | MirLoadLocal local when not (Set.contains local visiting) && declaredImmutable blocks local ->
+            Map.tryFind local initializers
+            |> Option.bind (closureCreation blocks initializers (Set.add local visiting))
+        | _ -> None
+
+    /// C5 (a), CO-R9: the captured values whose backing is a closure environment's
+    /// backing, each with whether it is captured by reference (Look/Change: its place)
+    /// or held by value (a borrow leaf: what it holds). A callable value's environment
+    /// is backed by the union of what its captures hold; None when the environment holds
+    /// a by-value capture with owned storage a view could point into (only the
+    /// environment backs that), or when the value's creating literal is not known here.
+    let internal closureEnvironmentCaptures
+        (typeDefinitions: Map<TypeId, MirTypeDefinition>)
+        (blocks: Map<BlockId, MirBlock>)
+        (initializers: Map<LocalId, MirValue>)
+        (callable: MirValue)
+        =
+        match Map.tryFind callable.Type typeDefinitions with
+        | Some { Kind = MirCallable _ } ->
+            closureCreation blocks initializers Set.empty callable
+            |> Option.bind (fun captures ->
+                (Some [], captures)
+                ||> List.fold (fun recovered (_, capture) ->
+                    let captured =
+                        match BorrowForms.passing capture with
+                        | ValuePassing.PassedArgument(mode = (Look | Change); value = captured) ->
+                            Some(true, captured)
+                        | ValuePassing.PassedArgument(mode = Take; value = captured) when
+                            borrowLeaf typeDefinitions captured.Type
+                            ->
+                            Some(false, captured)
+                        | ValuePassing.PassedArgument(mode = Take)
+                        | ValuePassing.NoPassingForm -> None
+
+                    Option.map2 (fun values value -> values @ [ value ]) recovered captured))
+        | _ -> None
 
     let private computedResultOrigins (context: BorrowOriginFacts) (value: MirValue) (path: string list) =
         let call =
@@ -916,6 +968,22 @@ module internal BorrowCalls =
                             Option.map2 (@) recovered places)
                         |> Option.map List.distinct)
 
+        // A closure environment's backing (closureEnvironmentCaptures): a borrowed capture
+        // names its place, a by-value borrow leaf its own backing.
+        let environmentBacking (callable: MirValue) =
+            closureEnvironmentCaptures typeDefinitions blocks immutableInitializers callable
+            |> Option.bind (fun captures ->
+                (Some [], captures)
+                ||> List.fold (fun recovered (byReference, captured) ->
+                    let places =
+                        if byReference then
+                            place [] captured |> Option.map List.singleton
+                        else
+                            valueBoundaryAt context visiting captured []
+
+                    Option.map2 (@) recovered places))
+            |> Option.map List.distinct
+
         let direct () =
             match place [] passed |> Option.bind (appendPath passed.Type path) with
             | Some place -> Some [ place ]
@@ -961,10 +1029,16 @@ module internal BorrowCalls =
                 | MirBinary(operand, (MirSpanPrefix | MirSpanSuffix | MirSpanSlice | MirMutableSpanSlice), _), _ ->
                     valueBoundaryAt context visiting operand path
                 | MirTransfer(_, _, nested), _ -> valueBoundaryAt context visiting nested path
-                | MirClosedThunk(_, captures, _, _, _), [] -> borrowedCapturePlaces typeDefinitions captures
+                | MirClosedThunk _, [] -> environmentBacking passed
                 | _ -> callBoundary ()
 
         match passed.Kind, path with
+        // A callable local created by a closure literal in this body lends what its
+        // captures hold (C5 (a)): an environment of borrowed captures and by-value views
+        // names their backing, so `let f = || Id(s); l.AddReserved(f())` borrows `s`'s
+        // referent, not `f`. An environment holding owned storage keeps naming `f`.
+        | MirLoadLocal local, [] when not (Set.contains local visiting) ->
+            environmentBacking passed |> Option.orElseWith direct
         | MirLoadLocal local, _ :: _ when not (Set.contains local visiting) ->
             match Map.tryFind passed.Type typeDefinitions, Map.tryFind local immutableInitializers with
             | Some { Kind = MirViewStruct }, Some initializer ->

@@ -1,0 +1,25 @@
+// corpus: run
+// deps: Std.Kernel
+// C5 (a) z11: the same result stored into a Change product's field.
+module Main;
+func Clobber(): i32
+{
+    var junk: [i32; 64] = [7; 64];
+    var k: usize = 0;
+    while k < 64 { junk[k] = 7; k = k + 1; }
+    return junk[3];
+}
+func Id(s: Span[i32]): Span[i32] { return s; }
+func Get(s: Span[i32]): i32 { return match s.GetChecked(0) { .None => 8, .Some(v) => v, }; }
+struct H { S: Span[i32]; }
+func Fill(change h: H, s: Span[i32]) { let f: func(): Span[i32] = || Id(s); h.S = f(); }
+export func Main(): i32
+{
+    var a: [i32; 4] = [42; 4];
+    var b: [i32; 4] = [1; 4];
+    var h = H { S: b.AsSpan() };
+    Fill(change h, a.AsSpan());
+    
+    let c = Clobber();
+    return Get(h.S) + c - 7;
+}

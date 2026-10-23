@@ -1964,6 +1964,19 @@ module internal BorrowForwarding =
         match resolvedCall context.Origins value with
         | Some((_, resultType, _, _, _) as call) ->
             projectedResultBorrowSources context.Origins.Boundary.Calls.Definitions resultType selection call
+            // A callable whose creating literal is known lends what its captures hold
+            // (C5 (a), CO-R9): each capture is checked as the borrowed argument, and an
+            // environment with owned storage stays the callable itself.
+            |> List.collect (fun argument ->
+                match
+                    closureEnvironmentCaptures
+                        context.Origins.Boundary.Calls.Definitions
+                        context.Origins.Blocks
+                        context.Origins.Initializers
+                        argument
+                with
+                | Some captures -> List.map snd captures
+                | None -> [ argument ])
             |> List.exists (fun argument ->
                 if canCarryBorrow context.Recovery Set.empty argument.Type then
                     unretained check visited target throughToken destination pointId argument

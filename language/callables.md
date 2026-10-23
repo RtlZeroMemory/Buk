@@ -452,6 +452,20 @@ shared from every source, `change` sources included (EL1a). Refinement checks
 include backing, invalidation, retention and exclusive authority, not only
 input-name subsets.
 
+A result that is backed by the environment resolves, where the closure was
+created, to what the environment holds (decision CENV1). That is the union of
+its captures' backing. A borrowed capture contributes its place. A by-value
+span or view contributes what it views. The environment's own storage is added
+only when the environment holds a by-value capture with owned storage that a
+view could point into, such as a copied array or an aggregate with an owned
+field. So the result of `let f: func(): Span[i32] = || Id(s); f()` is backed by
+what `s` views, and it may be stored wherever a view of `s` may be stored. A
+result that may view a copied array stays backed by the callable value and
+cannot outlive it. The creating closure literal is known only for the literal
+itself and for an immutable local whose single initializer reaches it. A `var`
+callable, a callable read from a field and a callable passed by `change` keep
+the callable value as the result's backing.
+
 A caller applies a stated result contract exactly: an exclusive borrow stays
 exclusive, and every backing source, including the environment and each nested
 result path, stays a dependency of the result.
