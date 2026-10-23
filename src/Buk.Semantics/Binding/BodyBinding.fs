@@ -2022,18 +2022,42 @@ module internal BodyBinding =
             // binds at another depth or resets it.
             let whileConditionDepth = ref -1
 
+            let borrowedBound =
+                PatternBinding.borrowedValue
+                    bodyState
+                    isBorrowedType
+                    isWriteToken
+                    tryDefinition
+                    borrowedResultLocals.Contains
+
             // A value join (match, value `if`, value block, catch) yields one of its
             // results: a result that is a borrowed place makes transferring the join (a
-            // return, a store or a take argument) a transfer of that place (GC4).
+            // return, a store or a take argument) a transfer of that place (GC4). An arm's
+            // pattern bindings are out of scope once the join is bound, so a join of lent
+            // pattern bindings is known by the disposition its match published.
             let borrowedJoinValue (value: BoundExpression) =
                 (value.Kind.IsBoundMatch
                  || value.Kind.IsBoundBlockValue
                  || value.Kind.IsBoundCatch)
-                && (BoundFlow.retainedOwnerLocals isCopy value
-                    |> Seq.exists (fun local ->
-                        bodyState.LookParameters.Contains local
-                        || bodyState.Locals.Values
-                           |> Seq.exists (fun candidate -> candidate.Id = local && candidate.Borrowed)))
+                && (borrowedBound value
+                    || BoundFlow.retainedOwnerLocals isCopy value
+                       |> Seq.exists (fun local ->
+                           bodyState.LookParameters.Contains local
+                           || bodyState.Locals.Values
+                              |> Seq.exists (fun candidate -> candidate.Id = local && candidate.Borrowed)))
+
+            // The diagnostic range of a borrowed join's transfer names the arm result that
+            // would move (the lent binding), falling back to the whole join.
+            let borrowedJoinRange (value: BoundExpression) fallback =
+                let rec mover (expression: BoundExpression) =
+                    match expression.Kind with
+                    | BoundMatch(_, _, arms, _) -> arms |> List.tryPick (fun arm -> mover arm.Value)
+                    | BoundBlockValue(_, tail)
+                    | BoundTransfer(false, _, tail) -> mover tail
+                    | BoundLocal _ when not (isCopy expression.Type) -> Some expression.Origin
+                    | _ -> None
+
+                mover value |> Option.defaultValue fallback
 
             let withWhileConditionDepth depth (bind: unit -> 'T) : 'T =
                 let outerConditionDepth = whileConditionDepth.Value
@@ -2043,14 +2067,6 @@ module internal BodyBinding =
                     bind ()
                 finally
                     whileConditionDepth.Value <- outerConditionDepth
-
-            let borrowedBound =
-                PatternBinding.borrowedValue
-                    bodyState
-                    isBorrowedType
-                    isWriteToken
-                    tryDefinition
-                    borrowedResultLocals.Contains
 
             // The owned local a `let`/`var` initializer names whole (`let s = h`): lowering
             // moves it into the new local (transferOwnedLocal), so the binding retires here
@@ -4860,7 +4876,7 @@ module internal BodyBinding =
                                                 diagnostic
                                                     "SEM207"
                                                     bodyTree
-                                                    range
+                                                    (borrowedJoinRange value range)
                                                     "borrowed value ownership cannot be transferred"
                                             )
                                         else
@@ -11457,13 +11473,13 @@ module internal BodyBinding =
                             // only into a place store, where TokenReach follows it.
                             && not (placeStore && not explicitTake && writeTokenFieldProjection)
                         then
-                            Error(
-                                diagnostic
-                                    "SEM207"
-                                    bodyTree
-                                    (expressionRange operand)
-                                    "borrowed value ownership cannot be transferred"
-                            )
+                            let range =
+                                if borrowedJoin then
+                                    borrowedJoinRange value (expressionRange operand)
+                                else
+                                    expressionRange operand
+
+                            Error(diagnostic "SEM207" bodyTree range "borrowed value ownership cannot be transferred")
                         elif wholeOwnerTransfer.IsSome then
                             let token, local = wholeOwnerTransfer.Value
 
