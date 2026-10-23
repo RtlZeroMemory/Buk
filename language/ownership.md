@@ -68,6 +68,60 @@ conservatively. A `while` body that always leaves the function never reaches
 its backedge, so the loop exits only where its condition first fails and a
 binding the body moved is still available after the loop.
 
+A non-Copy field leaves an owned local or Take parameter by itself (a partial
+move, PARTIAL-MOVE-RECLAIM-001): `let next = node.Next;` or a pattern that takes
+out of it, `node.Next is .Some(take b)`, nested to any depth (`o.B.C`). When
+another field of the owner owns something, the owner is *split* on that path:
+each remaining field lives on as its own owned local, still read, changed,
+borrowed or moved as `node.Data`, and reclaimed exactly once on every exit;
+the owner itself is gone, so a whole use of it (a read, `take`, `change`, a
+borrow, a return or a second move of the same field) is SEM422. Where an `is`
+pattern does not match, nothing moved and the owner stays whole; a split on one
+path and a whole use after the join is SEM422 as well. Only a plain struct or
+tuple declared in this package splits; an imported type, a type with an
+`@cleanup` routine or a MustDrop obligation, a sealed type, a Look or Change
+place, and an owner armed by `use` or required by a pending `defer` keep their
+whole-owner rules (SEM124, SEM207, SEM155). An owner declared outside a loop
+splits inside it only when the body gives it a whole value again before the
+backedge (SEM123 otherwise). A whole assignment `o = ...` ends the split: `o.F`
+names the new owner, while each remaining field's local keeps its old value
+until its scope ends, so a borrow of it taken before (a closure, a span) still
+reads the old value. A loop that gives a whole value to an owner split before
+the loop cannot read a remaining field before that assignment (SEM123): from the
+second iteration on the owner is whole. When every other field is Copy, the
+field leaves with its retired single-field owner as before.
+
+A `List[T]` whose payload is in MustDrop scope (`requires T: MustDrop`) is the
+same owned MustDrop value as its concrete twin wherever source moves or
+registers it: returning, storing or transferring it needs the visible `take`
+(SEM120), and `use x = take a;` is judged as for any MustDrop value. Its
+cleanup depends on the instantiation, so like `use` of a bare open `T` it has
+no exact @cleanup to register (SEM165); such a list is disposed of by a
+transfer. The policy-discharged reading of decision BF-G3 (ruling A) covers
+only the compiler's own reclaim of a body-local list root (decision
+CLOSEOUT-C6-LIST1).
+
+A fallible Take owner's disposition (the rule for every fallible operation
+accepting a Take owner, below) may be carried by a value that holds it
+(decision CLOSEOUT-C6-CARRIER1, BB1). The value of an infallible call that
+takes the owner and may hand it back (`Wrap(take incoming)`,
+`Holder.Create(take incoming)`, a generic `Keep`), directly or through another
+such call, and an aggregate literal holding the owner as a field carry it to
+the site that value reaches: a consuming call (Committed), a propagated
+failure payload (Returned), a `use` registration (Discharged) or a success
+return. An immutable local initialized from the owner or from such a value,
+with no failure point in its initializer, is the owner's one holder: the
+recognised site that consumes that local before every later failure edge is
+the owner's disposition. The local alone is still no disposition: a failure
+edge while it is live, including one after a branch that consumed it on one
+path only, publishes nothing (SEM174). A store of the owner into a place
+reached through a parameter keeps it in the caller's storage, as a
+parameter-reached container insertion does. Beside a `change` argument or
+write authority reachable from any argument (the owner's own included),
+caller-local or reached through a parameter, a callee that may hand the owner
+back may divert it there and hand back a fresh value, so none of these is a
+disposition there until a callee summary proves that it keeps nothing (decision CLOSEOUT-C6-HANDBACK1).
+
 A value of an unproven generic type `T` in Look storage (a Look parameter, a
 field reached through Look `self` or another Look place, or a local bound to
 one) is borrowed exactly like a concrete non-Copy value: copying or moving it

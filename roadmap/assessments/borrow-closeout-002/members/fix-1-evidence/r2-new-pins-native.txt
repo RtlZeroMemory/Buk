@@ -1,0 +1,84 @@
+change-field-rearrange-closure-body-captured-token-pass	np-prod	rejected :: 19:5: SEM202
+change-field-rearrange-closure-body-defer-change-call	np-prod	rejected :: 20:5: SEM202
+change-field-rearrange-closure-body-defer-local-store-back	np-prod	rejected :: 25:5: SEM202
+change-field-rearrange-closure-body-defer-store	np-prod	rejected :: 20:5: SEM202
+change-field-rearrange-closure-body-local-field-store-back	np-prod	rejected :: 25:5: SEM202
+change-field-rearrange-closure-body-local-store-back	np-prod	rejected :: 25:5: SEM202
+change-field-rearrange-closure-body-nested-literal	np-prod	rejected :: 20:5: SEM202
+change-field-rearrange-closure-body-nested-local-store-back	np-prod	rejected :: 25:5: SEM202
+change-field-rearrange-closure-body-replace-then-defer	np-prod	rejected :: 17:5: SEM202
+change-field-rearrange-closure-body-token-pass-fallible	np-prod	rejected :: 25:5: SEM202
+change-field-rearrange-closure-body-token-pass	np-prod	rejected :: 20:5: SEM202
+change-field-rearrange-closure-body-defer-store-valid	np-prod	accepted exit=42
+change-field-rearrange-closure-body-local-store-back-valid	np-prod	accepted exit=42
+change-field-rearrange-closure-body-nested-literal-valid	np-prod	accepted exit=42
+view-struct-array-change-then-const-index-store-write	np-prod	rejected :: 19:5: SEM202
+view-struct-array-const-index-store-same-element-write	np-prod	rejected :: 16:5: SEM202
+view-struct-array-const-index-store-write	np-prod	rejected :: 16:5: SEM202
+view-struct-array-cross-computed-overwrite-write	np-prod	rejected :: 24:5: SEM202
+view-struct-array-subslice-shift-write	np-prod	rejected :: 23:5: SEM202
+view-struct-array-swap-elements-write	np-prod	rejected :: 21:5: SEM202
+view-struct-array-write-token-const-index-store	np-prod	rejected :: 16:5: SEM202
+view-struct-array-change-then-const-index-store-valid	np-prod	accepted exit=42
+view-struct-array-const-index-store-valid	np-prod	accepted exit=42
+view-struct-array-cross-computed-overwrite-valid	np-prod	accepted exit=42
+view-struct-array-subslice-shift-valid	np-prod	accepted exit=42
+view-struct-array-swap-elements-valid	np-prod	accepted exit=42
+view-struct-array-token-set-then-const-index-store-valid	np-prod	accepted exit=42
+view-struct-array-write-token-const-index-store-valid	np-prod	accepted exit=42
+change-field-rearrange-closure-body-captured-token-pass	np-sa	rejected :: 19:5: SEM202
+change-field-rearrange-closure-body-defer-change-call	np-sa	rejected :: 20:5: SEM202
+change-field-rearrange-closure-body-defer-local-store-back	np-sa	rejected :: 25:5: SEM202
+change-field-rearrange-closure-body-defer-store	np-sa	rejected :: 20:5: SEM202
+change-field-rearrange-closure-body-local-field-store-back	np-sa	rejected :: 25:5: SEM202
+change-field-rearrange-closure-body-local-store-back	np-sa	rejected :: 25:5: SEM202
+change-field-rearrange-closure-body-nested-literal	np-sa	rejected :: 20:5: SEM202
+change-field-rearrange-closure-body-nested-local-store-back	np-sa	rejected :: 25:5: SEM202
+change-field-rearrange-closure-body-replace-then-defer	np-sa	rejected :: 17:5: SEM202
+change-field-rearrange-closure-body-token-pass-fallible	np-sa	rejected :: 25:5: SEM202
+change-field-rearrange-closure-body-token-pass	np-sa	rejected :: 20:5: SEM202
+change-field-rearrange-closure-body-defer-store-valid	np-sa	accepted exit=42
+change-field-rearrange-closure-body-local-store-back-valid	np-sa	accepted exit=42
+change-field-rearrange-closure-body-nested-literal-valid	np-sa	accepted exit=42
+view-struct-array-change-then-const-index-store-write	np-sa	rejected :: 19:5: SEM202
+view-struct-array-const-index-store-same-element-write	np-sa	rejected :: 16:5: SEM202
+view-struct-array-const-index-store-write	np-sa	rejected :: 16:5: SEM202
+view-struct-array-cross-computed-overwrite-write	np-sa	rejected :: 24:5: SEM202
+view-struct-array-subslice-shift-write	np-sa	rejected :: 23:5: SEM202
+view-struct-array-swap-elements-write	np-sa	rejected :: 21:5: SEM202
+view-struct-array-write-token-const-index-store	np-sa	rejected :: 16:5: SEM202
+view-struct-array-change-then-const-index-store-valid	np-sa	accepted exit=42
+view-struct-array-const-index-store-valid	np-sa	accepted exit=42
+view-struct-array-cross-computed-overwrite-valid	np-sa	accepted exit=42
+view-struct-array-subslice-shift-valid	np-sa	accepted exit=42
+view-struct-array-swap-elements-valid	np-sa	accepted exit=42
+view-struct-array-token-set-then-const-index-store-valid	np-sa	accepted exit=42
+view-struct-array-write-token-const-index-store-valid	np-sa	accepted exit=42
+change-field-rearrange-closure-body-captured-token-pass	np-base	rejected :: 19:5: SEM202
+change-field-rearrange-closure-body-defer-change-call	np-base	accepted exit=7
+change-field-rearrange-closure-body-defer-local-store-back	np-base	accepted exit=7
+change-field-rearrange-closure-body-defer-store	np-base	accepted exit=7
+change-field-rearrange-closure-body-local-field-store-back	np-base	accepted exit=7
+change-field-rearrange-closure-body-local-store-back	np-base	accepted exit=7
+change-field-rearrange-closure-body-nested-literal	np-base	accepted exit=7
+change-field-rearrange-closure-body-nested-local-store-back	np-base	accepted exit=7
+change-field-rearrange-closure-body-replace-then-defer	np-base	accepted exit=7
+change-field-rearrange-closure-body-token-pass-fallible	np-base	rejected :: 25:5: SEM202
+change-field-rearrange-closure-body-token-pass	np-base	rejected :: 20:5: SEM202
+change-field-rearrange-closure-body-defer-store-valid	np-base	accepted exit=42
+change-field-rearrange-closure-body-local-store-back-valid	np-base	accepted exit=42
+change-field-rearrange-closure-body-nested-literal-valid	np-base	accepted exit=42
+view-struct-array-change-then-const-index-store-write	np-base	rejected :: MIR061 forwarded relation cannot weaken its source loan
+view-struct-array-const-index-store-same-element-write	np-base	rejected :: MIR061 forwarded relation cannot weaken its source loan
+view-struct-array-const-index-store-write	np-base	rejected :: MIR061 forwarded relation cannot weaken its source loan
+view-struct-array-cross-computed-overwrite-write	np-base	rejected :: MIR061 forwarded relation cannot weaken its source loan
+view-struct-array-subslice-shift-write	np-base	rejected :: MIR061 forwarded relation cannot weaken its source loan
+view-struct-array-swap-elements-write	np-base	rejected :: MIR061 forwarded relation cannot weaken its source loan
+view-struct-array-write-token-const-index-store	np-base	rejected :: 16:5: SEM202
+view-struct-array-change-then-const-index-store-valid	np-base	rejected :: MIR061 forwarded relation cannot weaken its source loan
+view-struct-array-const-index-store-valid	np-base	rejected :: MIR061 forwarded relation cannot weaken its source loan
+view-struct-array-cross-computed-overwrite-valid	np-base	rejected :: MIR061 forwarded relation cannot weaken its source loan
+view-struct-array-subslice-shift-valid	np-base	rejected :: MIR061 forwarded relation cannot weaken its source loan
+view-struct-array-swap-elements-valid	np-base	rejected :: MIR061 forwarded relation cannot weaken its source loan
+view-struct-array-token-set-then-const-index-store-valid	np-base	rejected :: MIR061 forwarded relation cannot weaken its source loan
+view-struct-array-write-token-const-index-store-valid	np-base	accepted exit=42

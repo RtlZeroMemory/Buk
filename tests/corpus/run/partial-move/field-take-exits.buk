@@ -1,0 +1,50 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// PARTIAL-MOVE-RECLAIM-001 (BB2; C6 A): the remaining field of a split owner is reclaimed once on an early
+// return, a `break` and a `continue` (owners declared inside the loop body; leak trap 103, second reclaim traps).
+module Main;
+struct Node { Data: List[u8]; Next: Option[Box[Node]]; }
+func Mk(n: i32, in storage: Allocator): Option[Box[Node]]
+{
+    if n == 0 { return .None; }
+    var d = List[u8].Create(4) catch { _ => panic, };
+    d.AddReserved(1);
+    d.AddReserved(2);
+    let next = Mk(n - 1);
+    let node = Node { Data: take d, Next: take next };
+    return .Some(Box[Node].Create(take node) catch { _ => panic, });
+}
+func One(in storage: Allocator): List[u8] { var d = List[u8].Create(4) catch { _ => panic, }; d.AddReserved(7); return d; }
+func Count(d: List[u8]): i32 { return i32.Truncate(d.AsSpan().Count()); }
+func NodeOf(n: i32, in storage: Allocator): Node { let d = One(); let m = Mk(n); return Node { Data: take d, Next: take m }; }
+func Early(take head: Node, stop: bool): i32
+{
+    let next = head.Next;
+    if stop { return Count(head.Data); }
+    return Count(head.Data) + match next { .Some(b) => 1, .None => 0, };
+}
+func Loops(in storage: Allocator): i32
+{
+    var total = 0;
+    var i = 0;
+    loop
+    {
+        i = i + 1;
+        let n = NodeOf(1);
+        if n.Next is .Some(take b)
+        {
+            total = total + Count(n.Data);
+            if i == 3 { break; }
+            continue;
+        }
+        total = total + 100;
+    }
+    return total;
+}
+export func Main(in storage: Allocator): i32
+{
+    let a = Early(NodeOf(1), true);
+    let b = Early(NodeOf(1), false);
+    return a + b + Loops() + 36;
+}

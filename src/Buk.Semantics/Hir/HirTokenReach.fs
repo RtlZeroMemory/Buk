@@ -143,6 +143,7 @@ module HirTokenReach =
 
     /// The TokenReach view of one HIR body.
     let body
+        (exactCleanupOwners: Set<TypeId>)
         (typeDefinitions: Map<TypeId, HirTypeDefinition>)
         isCopy
         consumesPattern
@@ -219,7 +220,7 @@ module HirTokenReach =
                     let current =
                         match statement with
                         | HirExpressionStatement(value, _) when
-                            HirTypes.tupleBindingRetirement typeDefinitions preceding value
+                            HirTypes.aggregateBindingRetirement exactCleanupOwners typeDefinitions preceding value
                             ->
                             let fieldCount =
                                 Map.tryFind value.Type typeDefinitions
@@ -407,8 +408,14 @@ module HirTokenReach =
 
     /// The first use in a body that needs write authority from a downgraded token: the
     /// use's source range and the shared access the token was reached through.
-    let firstSharedWrite (typeDefinitions: Map<TypeId, HirTypeDefinition>) isCopy consumesPattern (hirBody: HirBody) =
-        let view = body typeDefinitions isCopy consumesPattern hirBody
+    let firstSharedWrite
+        (exactCleanupOwners: Set<TypeId>)
+        (typeDefinitions: Map<TypeId, HirTypeDefinition>)
+        isCopy
+        consumesPattern
+        (hirBody: HirBody)
+        =
+        let view = body exactCleanupOwners typeDefinitions isCopy consumesPattern hirBody
         let facts = TokenReach.solve view
 
         // Deferred to MIR (decision TOKEN-REACH-DEFER1, BP-R163): a local stored whole more

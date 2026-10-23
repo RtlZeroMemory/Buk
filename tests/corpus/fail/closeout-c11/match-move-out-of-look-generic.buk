@@ -1,0 +1,11 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM207 @ 9:39
+// Census row internal-error/gi02-match-move-out-of-look-MIR032 (MATCH-BORROWED-MOVE-OUT-001):
+// a generic `return match x { .Some(v) => v, ... }` over a Look `x: Option[T]` moves the lent
+// payload binding out; the binder rejects the transfer of the borrowed join (SEM207) instead of MIR032.
+module Main;
+
+func Get[T](x: Option[T]): T { return match x { .Some(v) => v, .None => trap, }; }
+@move_only struct Token { Value: i32; }
+export func Main(): i32 { let o: Option[Token] = .Some(Token { Value: 42 }); let t = Get(o); return t.Value; }

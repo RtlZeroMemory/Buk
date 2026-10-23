@@ -1,0 +1,13 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM117 @ 12:75
+// PARTIAL-MOVE-RECLAIM-001 (BB2; C6 A) unsafe twin: a closure that captures a split owner whole is a whole use.
+module Main;
+struct Node { Data: List[u8]; Next: Option[Box[Node]]; }
+func Mk(in storage: Allocator): Option[Box[Node]] { return .None; }
+func One(in storage: Allocator): List[u8] { return List[u8].Create(4) catch { _ => panic, }; }
+func Count(d: List[u8]): i32 { return i32.Truncate(d.AsSpan().Count()); }
+func Drop(take n: Node) { return; }
+func NodeOf(in storage: Allocator): Node { let d = One(); let m = Mk(); return Node { Data: take d, Next: take m }; }
+func F(take n: Node): i32 { let next = n.Next; let g: func take(): i32 = [take n] || Count(n.Data); return g(); }
+export func Main(in storage: Allocator): i32 { return F(NodeOf()); }

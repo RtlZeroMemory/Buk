@@ -366,9 +366,13 @@ module internal BorrowCalls =
                     let callback =
                         arguments
                         |> List.tryFindIndex (fun argument ->
-                            match argument.Kind with
-                            | MirCall(callee, _) -> callee = plan.Initializer
-                            | _ -> false)
+                            match BorrowForms.call argument with
+                            | ValueCall.DirectCall(callee, _) -> callee = plan.Initializer
+                            | ValueCall.ScopeCall _
+                            | ValueCall.InterfaceCall _
+                            | ValueCall.CallableCall _
+                            | ValueCall.InvokedCall _
+                            | ValueCall.NotACall -> false)
 
                     let initializerSources =
                         match callback with
@@ -468,9 +472,7 @@ module internal BorrowCalls =
     // collection operation exposes it or stores a value allocated from it into an element,
     // so it is no source of what an element holds (its element backing).
     let internal collectionStorageDestination (context: BorrowBoundaryFacts) terminator =
-        match terminator with
-        | Some(MirBoxCreate(_, ownerType, arguments, _, _, _))
-        | Some(MirSystemBoxAllocate(_, ownerType, arguments, _, _, _)) ->
+        let destination ownerType (arguments: MirValue list) =
             match Map.tryFind ownerType context.Calls.Definitions |> Option.map _.Kind with
             | Some(MirList _)
             | Some(MirOwnedArray _) ->
@@ -479,7 +481,35 @@ module internal BorrowCalls =
                 |> Option.bind (List.tryFindIndex ((=) StorageDestination))
                 |> Option.map (fun index -> List.item index arguments)
             | _ -> None
-        | _ -> None
+
+        match terminator with
+        | Some(MirBoxCreate(_, ownerType, arguments, _, _, _))
+        | Some(MirSystemBoxAllocate(_, ownerType, arguments, _, _, _)) -> destination ownerType arguments
+        | Some(MirReturn _)
+        | Some(MirFail _)
+        | Some(MirInvoke _)
+        | Some(MirInvokeNoPanic _)
+        | Some(MirInvokePanic _)
+        | Some(MirInvokeFailurePanic _)
+        | Some(MirCallableInvoke _)
+        | Some(MirInterfaceInvokeNoPanic _)
+        | Some(MirInterfaceInvoke _)
+        | Some(MirInterfaceInvokePanic _)
+        | Some(MirInterfaceInvokeFailurePanic _)
+        | Some(MirListReserve _)
+        | Some(MirSystemListReserve _)
+        | Some(MirSmallListAdd _)
+        | Some(MirSmallListSet _)
+        | Some(MirCheckedBinary _)
+        | Some(MirCheckedBinaryFailure _)
+        | Some(MirCheckedRefCount _)
+        | Some(MirTryResult _)
+        | Some(MirPanic)
+        | Some(MirTrap)
+        | Some(MirGoto _)
+        | Some(MirBranch _)
+        | Some(MirUnreachable)
+        | None -> None
 
     // The compiler-owned storage contract of an owner creation (constructor storage plus,
     // for an initialized collection, its initializer: ownerBackingCall). An initialized

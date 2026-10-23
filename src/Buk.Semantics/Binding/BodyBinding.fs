@@ -1735,6 +1735,13 @@ module internal BodyBinding =
             // exit edge, a suspension included (BP-R257g, BP-R257h).
             let incomingRequiresDisposition typeId = payloadRequiresDischarge typeId
 
+            // BORROW-CLOSEOUT-002 C6 C (BP-R261a/b): source that moves or registers a value states
+            // that transfer by the value's own reading, never the policy-discharged one. A generic
+            // `List[T]` whose payload is in MustDrop scope needs the visible `take` and admits
+            // `use` exactly as its concrete MustDrop twin does; the BF-G3 ruling-A permission
+            // (isMustDrop) covers only the compiler's own reclaim of a body-local root.
+            let transferIsMustDrop typeId = payloadRequiresDischarge typeId
+
             // An old value may be overwritten in place when nothing reachable through its
             // owned storage needs a disposition or is a reference count, erased owner or
             // callable. One walk judges each reachable type once (GraphComponents.allReachable),
@@ -2022,6 +2029,16 @@ module internal BodyBinding =
             // binds at another depth or resets it.
             let whileConditionDepth = ref -1
 
+            // The pattern bindings a borrowed subject lent (BA10). A join is checked after
+            // its arms' bindings left scope, so their lending outlives the scope here.
+            let lentPatternLocals = HashSet<LocalId>()
+
+            let recordLentPatternLocals previousIds borrowedSubject =
+                if borrowedSubject then
+                    for binding in bodyState.Locals.Values do
+                        if binding.Borrowed && not (Set.contains binding.Id previousIds) then
+                            lentPatternLocals.Add binding.Id |> ignore
+
             // A value join (match, value `if`, value block, catch) yields one of its
             // results: a result that is a borrowed place makes transferring the join (a
             // return, a store or a take argument) a transfer of that place (GC4).
@@ -2032,6 +2049,7 @@ module internal BodyBinding =
                 && (BoundFlow.retainedOwnerLocals isCopy value
                     |> Seq.exists (fun local ->
                         bodyState.LookParameters.Contains local
+                        || lentPatternLocals.Contains local
                         || bodyState.Locals.Values
                            |> Seq.exists (fun candidate -> candidate.Id = local && candidate.Borrowed)))
 
@@ -2190,6 +2208,45 @@ module internal BodyBinding =
                 movedChangeParameters ()
                 |> Seq.map (fun parameter -> changeExitDiagnostic range parameter exit)
 
+            // Whether `use` can register a value of this type: a Take callable, or a type with
+            // one exact @cleanup (the SEM170 advice names `use` only then). A pure, synchronized
+            // lookup: diagnostics are also built speculatively (closure Take candidates), so it
+            // must request no application and must not race the parallel binder.
+            let registrable typeId =
+                tryDefinition typeId
+                |> Option.exists (fun definition ->
+                    match definition.Kind with
+                    | CallableType contract -> contract.Invocation = Take
+                    | _ -> false)
+                || synchronize (fun () ->
+                    match DeclarationContracts.tryCleanup completedCleanupHeaders typeId with
+                    | true, _ -> true
+                    | _ ->
+                        Seq.concat
+                            [ declarationState.Headers :> seq<FunctionHeader>
+                              declarationState.CollectionCleanupHeaders :> seq<FunctionHeader>
+                              declarationState.ImportedHeaders :> seq<FunctionHeader>
+                              declarationState.ImportedTemplateHeaders :> seq<FunctionHeader> ]
+                        |> MemberBinding.cleanupCandidates
+                            builtins
+                            (DeclarationIndex.applicationsById declarationState.SourceApplications)
+                            typeId
+                        |> List.length = 1)
+
+            // One report per owner at one operation: nested operators that share
+            // a start (`a + b + c`) would otherwise repeat the same diagnostic.
+            let unreported (problems: seq<Diagnostic>) =
+                problems
+                |> Seq.filter (fun (problem: Diagnostic) ->
+                    Seq.append bodyState.Errors cancellationEdges
+                    |> Seq.exists (fun (known: Diagnostic) ->
+                        known.Id = problem.Id
+                        && known.FileId = problem.FileId
+                        && (known.Range |> Option.map _.Start) = (problem.Range |> Option.map _.Start)
+                        && known.Message = problem.Message)
+                    |> not)
+                |> List.ofSeq
+
             let exitEdgeDiagnostics edge range =
                 // A NoSuspend value may not be held across a suspension at all, registered or
                 // not: MIR reports it there (SEM349), which is that site's one report.
@@ -2206,7 +2263,15 @@ module internal BodyBinding =
                             | PatternBinding.CancellationEdge -> cancellationObliged isMustDrop local.Type
 
                         if obliged then
-                            Some(PatternBinding.exitEdgeDiagnostic edge bodyTree range name local.Origin)
+                            Some(
+                                PatternBinding.exitEdgeDiagnostic
+                                    edge
+                                    (registrable local.Type)
+                                    bodyTree
+                                    range
+                                    name
+                                    local.Origin
+                            )
                         else
                             None)
 
@@ -2225,23 +2290,14 @@ module internal BodyBinding =
                         |> Seq.map (fun parameter ->
                             PatternBinding.exitEdgeDiagnostic
                                 edge
+                                (registrable parameter.Type)
                                 bodyTree
                                 range
                                 parameter.Name
                                 (Some parameter.Origin))
 
-                // One report per owner at one operation: nested operators that share
-                // a start (`a + b + c`) would otherwise repeat the same diagnostic.
                 Seq.concat [ owners; parameters; changeEdgeDiagnostics edge range ]
-                |> Seq.filter (fun (problem: Diagnostic) ->
-                    Seq.append bodyState.Errors cancellationEdges
-                    |> Seq.exists (fun (known: Diagnostic) ->
-                        known.Id = problem.Id
-                        && known.FileId = problem.FileId
-                        && (known.Range |> Option.map _.Start) = (problem.Range |> Option.map _.Start)
-                        && known.Message = problem.Message)
-                    |> not)
-                |> List.ofSeq
+                |> unreported
 
             // Inside a scoped closure body, an outer MustDrop owner that the body later
             // takes becomes an implicit Take capture only after capture inference. Each
@@ -2266,7 +2322,13 @@ module internal BodyBinding =
                             candidates.Add(
                                 local.Id,
                                 report,
-                                PatternBinding.exitEdgeDiagnostic edge bodyTree range name local.Origin
+                                PatternBinding.exitEdgeDiagnostic
+                                    edge
+                                    (registrable local.Type)
+                                    bodyTree
+                                    range
+                                    name
+                                    local.Origin
                             )
 
             // A suspension point is a cancellation exit (decision EI-CANCEL-MUSTDROP): the
@@ -2359,6 +2421,168 @@ module internal BodyBinding =
 
                 tryDefinition owner
                 |> Option.exists (fun definition -> definition.Sealed && not (bodyIsLocalType owner))
+
+            // The root name and field path of a place rooted at a name (`o.B.C` is `o`, [B; C]).
+            let rec fieldChain syntax =
+                match syntax with
+                | NameExpression token -> Some(token, [])
+                | MemberExpression(receiver, Some field, _) ->
+                    fieldChain receiver |> Option.map (fun (root, path) -> root, path @ [ field ])
+                | _ -> None
+
+            // PARTIAL-MOVE-RECLAIM-001 (BB2): the hidden local that holds a remaining field of a
+            // split owner, keyed by the owner's local (never its name) and live only in the scope
+            // that declared it.
+            let splitTarget syntax =
+                match fieldChain syntax with
+                | Some(root, (_ :: _ as path)) ->
+                    match bodyState.Locals.TryGetValue root.Text with
+                    | true, local when not local.Available ->
+                        match bodyState.Splits.TryGetValue local.Id with
+                        | true, split ->
+                            let routed =
+                                Map.tryFind (path |> List.map _.Text |> String.concat ".") split.Remaining
+                                |> Option.filter bodyState.Locals.ContainsKey
+
+                            if routed.IsSome then
+                                bodyState.SplitRoutes.Add((local.Id, root.Range))
+
+                            routed
+                        | _ -> None
+                    | _ -> None
+                | _ -> None
+
+            // A place that names a remaining field of a split owner reads its hidden local instead:
+            // `owner.field` (at any depth) and any place, call receiver or passed operand built on it.
+            let rec splitPlace syntax =
+                match syntax with
+                | MemberExpression(_, Some token, range) when (splitTarget syntax).IsSome ->
+                    NameExpression
+                        { token with
+                            Text = (splitTarget syntax).Value
+                            Range = range }
+                | MemberExpression(receiver, field, range) -> MemberExpression(splitPlace receiver, field, range)
+                | BracketExpression(receiver, items, range) -> BracketExpression(splitPlace receiver, items, range)
+                | GroupedExpression(inner, range) -> GroupedExpression(splitPlace inner, range)
+                | PassingExpression(mode, operand, range) -> PassingExpression(mode, splitPlace operand, range)
+                | CallExpression(callee, arguments, range) -> CallExpression(splitPlace callee, arguments, range)
+                | _ -> syntax
+
+            let splitting syntax =
+                if bodyState.Splits.Count = 0 then
+                    syntax
+                else
+                    splitPlace syntax
+
+            // PARTIAL-MOVE-RECLAIM-001 (BB2): a move of the non-Copy field path `o.F` (`o.B.C`)
+            // out of an available owned local or Take parameter `o` splits `o` when every
+            // aggregate on the path is a plain struct or tuple (no cleanup routine, no MustDrop
+            // root or obligation, not sealed) and some field left behind owns something; with
+            // only Copy fields left, the field leaves with its retired single-field owner as
+            // before. Returns the owner and, per aggregate on the path, its definition and the
+            // field that moves on.
+            let splitPlan (place: ExpressionSyntax) =
+                // Only a representation visible here is split: a module-private type of another
+                // module keeps its fields behind SEM369 (C6 review F2), reported by the ordinary path.
+                let splittable typeId =
+                    let hasCleanup, _ = DeclarationContracts.tryCleanup completedCleanupHeaders typeId
+
+                    tryDefinition typeId
+                    |> Option.filter (fun definition ->
+                        (definition.Kind.IsStructType || definition.Kind.IsTupleType)
+                        // A struct declared in this package only (rev-c6-2 F2): the representation
+                        // check knows only local headers, so an imported type never splits.
+                        && (definition.Kind.IsTupleType
+                            || (DeclarationIndex.localTypeHeader
+                                    declarationState.Names
+                                    declarationState.SourceApplications
+                                    typeId)
+                                .IsSome)
+                        && (bodyPrivateRepresentation typeId (expressionRange place)).IsNone
+                        && not hasCleanup
+                        && not definition.MustDropRoot
+                        && not definition.Sealed
+                        && not (isMustDrop typeId))
+
+                let rec layers typeId (fields: Token list) =
+                    match fields with
+                    | [] -> Some []
+                    | field :: rest ->
+                        splittable typeId
+                        |> Option.bind (fun definition ->
+                            definition.Fields
+                            |> List.tryFind (fun candidate -> candidate.Name = field.Text)
+                            |> Option.bind (fun moved ->
+                                layers moved.Type rest |> Option.map (fun inner -> (definition, moved) :: inner)))
+
+                match fieldChain (BindingModel.ungroupPlace place) with
+                | Some(owner, (_ :: _ as fields)) ->
+                    match bodyState.Locals.TryGetValue owner.Text with
+                    | true, local when
+                        local.Available
+                        && not local.Borrowed
+                        && not (bodyState.ArmedUses.ContainsKey local.Id)
+                        ->
+                        layers local.Type fields
+                        |> Option.filter (fun path ->
+                            let _, moved = List.last path
+
+                            not (isCopy moved.Type)
+                            && not (isWriteToken moved.Type)
+                            && not (PlaceBinding.isView (tryDefinition moved.Type))
+                            && path
+                               |> List.exists (fun (definition, moved) ->
+                                   definition.Fields
+                                   |> List.exists (fun other ->
+                                       other.FieldId <> moved.FieldId && not (isCopy other.Type))))
+                        |> Option.map (fun path -> owner, local, path)
+                    | _ -> None
+                | _ -> None
+
+            // The hidden local name of a remaining field path of a split owner: unique per split
+            // and never a source name.
+            let splitCount = ref 0
+
+            let splitHiddenName (owner: Token) path =
+                $"{owner.Text}%%split{splitCount.Value}.{path}"
+
+            // The whole-owner pattern of a split by `o.F is P`: the moved field gets `P`, every
+            // other field the hidden local of its path (taken when not Copy). The type must be
+            // nameable in a pattern here. Returns the pattern and the remaining paths.
+            let splitPattern (owner: Token) (path: (SemanticTypeDefinition * SemanticField) list) patternSyntax =
+                let remaining = ResizeArray<string * string>()
+
+                let rec layer prefix (path: (SemanticTypeDefinition * SemanticField) list) =
+                    match path with
+                    | [] -> Some patternSyntax
+                    | (definition, moved) :: rest ->
+                        layer (prefix + moved.Name + ".") rest
+                        |> Option.bind (fun inner ->
+                            let child (field: SemanticField) =
+                                if field.FieldId = moved.FieldId then
+                                    inner
+                                else
+                                    let hidden = splitHiddenName owner (prefix + field.Name)
+                                    remaining.Add(prefix + field.Name, hidden)
+
+                                    PatternSyntax.BindingPattern({ owner with Text = hidden }, not (isCopy field.Type))
+
+                            match definition.Kind with
+                            | TupleType _ ->
+                                Some(PatternSyntax.TuplePattern(definition.Fields |> List.map child, owner.Range))
+                            | _ when bodyIsKnownType definition.Name ->
+                                Some(
+                                    PatternSyntax.ProductPattern(
+                                        { owner with Text = definition.Name },
+                                        definition.Fields
+                                        |> List.map (fun field -> Some { owner with Text = field.Name }, child field),
+                                        false,
+                                        owner.Range
+                                    )
+                                )
+                            | _ -> None)
+
+                layer "" path |> Option.map (fun pattern -> pattern, Map.ofSeq remaining)
 
             let rec patternHasTake syntax =
                 match syntax with
@@ -3870,6 +4094,28 @@ module internal BodyBinding =
                                 { Kind = BoundUnary(BoundNot, operand)
                                   Type = builtins.Bool
                                   Origin = range })
+                | IsExpression(subjectSyntax, false, patternSyntax, isRange) when
+                    patternHasTake patternSyntax
+                    && (splitPlan subjectSyntax
+                        |> Option.exists (fun (owner, _, path) -> (splitPattern owner path patternSyntax).IsSome))
+                    ->
+                    // PARTIAL-MOVE-RECLAIM-001 (BB2): `o.F is P` that takes out of `F` while another
+                    // field of `o` owns something is the whole-owner pattern
+                    // `o is S { F: P, G: take <hidden>, ... }`. Where it matches, `o` is consumed and
+                    // its other fields live on as hidden owned locals with ordinary cleanup on every
+                    // exit (`o.G` reads them); where it does not, `o` stays whole.
+                    let owner, local, path = (splitPlan subjectSyntax).Value
+                    let product, remaining = (splitPattern owner path patternSyntax).Value
+
+                    bindCondition (IsExpression(NameExpression owner, false, product, isRange))
+                    |> Result.map (fun bound ->
+                        splitCount.Value <- splitCount.Value + 1
+
+                        bodyState.Splits[local.Id] <-
+                            { Moved = path |> List.map (snd >> _.Name) |> String.concat "."
+                              Remaining = remaining }
+
+                        bound)
                 | IsExpression(subjectSyntax, negated, patternSyntax, _) ->
                     bindWithoutExpected bindExpression subjectSyntax
                     |> Result.bind (fun subject ->
@@ -4004,6 +4250,8 @@ module internal BodyBinding =
                                         (borrowedSubject, not moved && heldTokenField subjectSyntax)
                                         isWriteToken
 
+                                    recordLentPatternLocals previousLocalIds borrowedSubject
+
                                     registerFieldAliases exclusive pattern
 
                                     let subjectLocal, next = SemanticContext.addLocal bodyState.Context
@@ -4024,6 +4272,8 @@ module internal BodyBinding =
             // retains an index address instead of copying its selected element.
             // A checked MutView records the authority for both stores and Change.
             and bindPlace exclusive (syntax: ExpressionSyntax) : Result<BoundExpression, Diagnostic> =
+                let syntax = splitting syntax
+
                 match syntax with
                 | GroupedExpression(inner, _) -> bindPlace exclusive inner
                 | BracketExpression(receiverSyntax, [ item ], range) ->
@@ -4158,6 +4408,8 @@ module internal BodyBinding =
                 | _ -> bindWithoutExpected bindExpression syntax
 
             and bindExpression (syntax: ExpressionSyntax) : Result<BoundExpression, Diagnostic> =
+                let syntax = splitting syntax
+
                 match syntax with
                 | GroupedExpression(inner, _) -> bindExpression inner
                 | _ ->
@@ -4693,6 +4945,8 @@ module internal BodyBinding =
                     (parameterTypes: TypeId list)
                     (arguments: ExpressionSyntax list)
                     =
+                    let arguments = arguments |> List.map splitting
+
                     match
                         ArgumentBinding.layout
                             bodyTree
@@ -6935,7 +7189,7 @@ module internal BodyBinding =
                               Origin = token.Range }
 
                         Ok(fieldAliasUse local value)
-                    | true, _ -> Error(diagnostic "SEM117" bodyTree token.Range $"binding '{token.Text}' was retired")
+                    | true, _ -> Error(BodyState.retiredUse bodyState bodyTree token)
                     | _ when BodyState.isPoisoned bodyState token.Text ->
                         Error(BodyState.poisonedUse bodyState bodyTree token.Range token.Text)
                     | _ ->
@@ -9289,7 +9543,7 @@ module internal BodyBinding =
 
                                         bindCallFailure $"callable '{name.Text}'" failureType |> Result.bind finish))
                         | _ -> Error(diagnostic "SEM031" bodyTree name.Range $"binding '{name.Text}' is not callable")
-                    | true, _ -> Error(diagnostic "SEM117" bodyTree name.Range $"binding '{name.Text}' was retired")
+                    | true, _ -> Error(BodyState.retiredUse bodyState bodyTree name)
                     | _ when BodyState.isPoisoned bodyState name.Text ->
                         Error(BodyState.poisonedUse bodyState bodyTree name.Range name.Text)
                     | _ ->
@@ -10702,6 +10956,8 @@ module internal BodyBinding =
                                     (borrowedBound subject, heldToken)
                                     isWriteToken
 
+                                recordLentPatternLocals outerLocalIds (borrowedBound subject)
+
                                 registerFieldAliases exclusive pattern
 
                                 heldTokenArms <-
@@ -11267,6 +11523,9 @@ module internal BodyBinding =
                 boundOperand
                 syntax
                 : Result<BoundExpression, Diagnostic> =
+                // Visible transfer reads the value's own MustDrop classification (C6 C).
+                let isMustDrop = transferIsMustDrop
+
                 // An assignment statement stores into an existing place. TokenReach follows
                 // these stores (as it follows a `let` or `var` of the projection), so only
                 // they keep a write-token projection of a borrowed holder on the authority path.
@@ -11526,9 +11785,7 @@ module internal BodyBinding =
                             | NameExpression token ->
                                 match bodyState.Locals.TryGetValue token.Text with
                                 | true, local when not local.Available ->
-                                    Error(
-                                        diagnostic "SEM117" bodyTree token.Range $"binding '{token.Text}' was retired"
-                                    )
+                                    Error(BodyState.retiredUse bodyState bodyTree token)
                                 | true, local when explicitTake ->
                                     StorageBinding.transferOwner
                                         bodyTree
@@ -11605,6 +11862,8 @@ module internal BodyBinding =
 
                     match statement, next with
                     | TupleBindingStatement _, Some(BoundBlock(declarations, _)) -> declarations |> List.iter bound.Add
+                    // A partial move's split (PARTIAL-MOVE-RECLAIM-001) declares its locals in this scope.
+                    | BindingStatement _, Some(BoundBlock(declarations, _)) -> declarations |> List.iter bound.Add
                     | _, Some declaration -> bound.Add declaration
                     | _, None -> ()
 
@@ -11842,7 +12101,7 @@ module internal BodyBinding =
                         None
                     | _, Error problem -> reject problem
                     | Some _, Ok value when
-                        not (isMustDrop value.Type)
+                        not (transferIsMustDrop value.Type)
                         && (tryDefinition value.Type
                             |> Option.exists (fun definition ->
                                 match definition.Kind with
@@ -12012,6 +12271,93 @@ module internal BodyBinding =
                     | None -> bodyState.Errors.Add(diagnostic "SEM326" bodyTree syntax.Range "constant name is missing")
 
                     None
+                | BindingStatement(kind, Some name, None, valueSyntax, range) when (splitPlan valueSyntax).IsSome ->
+                    // PARTIAL-MOVE-RECLAIM-001 (BB2): `let x = o.F;` moves `F` out of `o` while another
+                    // field of `o` owns something. As a tuple binding does, `o` moves into a hidden
+                    // holder whose fields become locals of this scope: `x` for the moved path and a
+                    // hidden local per remaining field (`o.G` reads it), each an ordinary owned local
+                    // with its own cleanup on every exit; the emptied holder is then retired, and `o`
+                    // is retired whole (a whole use is SEM422).
+                    let owner, local, path = (splitPlan valueSyntax).Value
+
+                    let ownerValue =
+                        { Kind = BoundLocal local.Id
+                          Type = local.Type
+                          Origin = owner.Range }
+
+                    match StorageBinding.transferOwner bodyTree bodyState owner range ownerValue local with
+                    | Error problem ->
+                        bodyState.Errors.Add problem
+                        BodyState.poison bodyState name.Text
+                        None
+                    | Ok _ ->
+                        let declarations = ResizeArray<BoundStatement>()
+                        let remaining = ResizeArray<string * string>()
+
+                        let holderOf (value: BoundExpression) =
+                            let holder, next = SemanticContext.addLocal bodyState.Context
+                            bodyState.Context <- next
+                            declarations.Add(BoundLocalDeclaration(holder, false, value, range))
+
+                            { Kind = BoundLocal holder
+                              Type = value.Type
+                              Origin = range }
+
+                        // Every field of a holder is declared, then the emptied holder is retired
+                        // (the adjacent shape HIR's and MIR's aggregate retirement authenticate),
+                        // and only then is the moved field's own holder split in turn.
+                        let rec split (held: BoundExpression) prefix path =
+                            match path with
+                            | [] -> ()
+                            | (definition: SemanticTypeDefinition, moved: SemanticField) :: rest ->
+                                let mutable inner = None
+
+                                for field in definition.Fields do
+                                    let fieldValue =
+                                        { Kind = BoundField(held, field.FieldId)
+                                          Type = field.Type
+                                          Origin = range }
+
+                                    if field.FieldId = moved.FieldId then
+                                        match rest with
+                                        | [] ->
+                                            addLocal name.Text field.Type (kind = Mutable) name.Range
+                                            |> Option.iter (fun id ->
+                                                declarations.Add(
+                                                    BoundLocalDeclaration(id, (kind = Mutable), fieldValue, range)
+                                                ))
+                                        | _ -> inner <- Some(holderOf fieldValue, prefix + field.Name + ".", rest)
+                                    else
+                                        let hidden = splitHiddenName owner (prefix + field.Name)
+
+                                        addLocal hidden field.Type local.Mutable range
+                                        |> Option.iter (fun id ->
+                                            remaining.Add(prefix + field.Name, hidden)
+
+                                            declarations.Add(
+                                                BoundLocalDeclaration(id, local.Mutable, fieldValue, range)
+                                            ))
+
+                                declarations.Add(
+                                    BoundExpressionStatement(
+                                        { Kind = BoundTransfer(true, None, held)
+                                          Type = held.Type
+                                          Origin = range },
+                                        range
+                                    )
+                                )
+
+                                inner |> Option.iter (fun (nested, prefix, rest) -> split nested prefix rest)
+
+                        split (holderOf ownerValue) "" path
+
+                        splitCount.Value <- splitCount.Value + 1
+
+                        bodyState.Splits[local.Id] <-
+                            { Moved = path |> List.map (snd >> _.Name) |> String.concat "."
+                              Remaining = Map.ofSeq remaining }
+
+                        Some(BoundBlock(List.ofSeq declarations, range))
                 | BindingStatement(kind, name, annotation, value, range) ->
                     let declared =
                         annotation
@@ -12247,6 +12593,10 @@ module internal BodyBinding =
                         None
                     | (true, local), Ok value ->
                         local.Available <- true
+                        // A whole new value ends the split (BORROW-CLOSEOUT-002 C6 review F1): `o.F`
+                        // reads the new owner, and the hidden locals keep the old remaining fields.
+                        if bodyState.Splits.Remove local.Id then
+                            bodyState.SplitRestores.Add local.Id
 
                         // An adopted `var` stays adopted: its new value has the same contract.
                         local.NoopEvidence <-
@@ -12920,6 +13270,7 @@ module internal BodyBinding =
 
                     Some(BoundBlock(bindScopedStatements loopDepth desugared, range))
                 | WhileStatement(condition, body, range) ->
+                    let splitMark = BodyState.markLoopSplits bodyState
                     let before = bodyState.Locals.Keys |> Seq.toList |> Set.ofList
                     let beforeCondition = availability before
                     let beforeRetirements = retirements before
@@ -12987,6 +13338,8 @@ module internal BodyBinding =
                                 else
                                     retirements before
 
+                            BodyState.checkLoopSplits bodyTree bodyState splitMark
+
                             BodyState.finishLoop
                                 bodyTree
                                 range
@@ -13009,6 +13362,7 @@ module internal BodyBinding =
                         bodyState.Errors.Add problem
                         None
                 | LoopStatement(body, range) ->
+                    let splitMark = BodyState.markLoopSplits bodyState
                     let before = bodyState.Locals.Keys |> Seq.toList |> Set.ofList
                     let initial = availability before
                     let beforeRetirements = retirements before
@@ -13027,6 +13381,8 @@ module internal BodyBinding =
                             beforeRetirements
                         else
                             retirements before
+
+                    BodyState.checkLoopSplits bodyTree bodyState splitMark
 
                     BodyState.finishLoop
                         bodyTree

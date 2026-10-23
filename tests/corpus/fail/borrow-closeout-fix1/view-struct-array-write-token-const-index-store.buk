@@ -1,0 +1,18 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 16:5
+// FIX-1-2 (CO-R52): a view struct holding a MutableSpan keeps the reborrow path; the viewed array is written while it is live.
+// Probe note: FIX-1-2: a view struct holding a MutableSpan (a write token) keeps the reborrow path: a constant-index store of its Span field, then a write of the array its MutableSpan views while the element is live
+module Main;
+view struct W { Out: MutableSpan[u8]; In: Span[u8]; }
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var b: [u8; 4] = [1; 4];
+    let c: [u8; 4] = [1; 4];
+    var ws: [W; 1] = [W { Out: b.AsMutableSpan(), In: a.AsSpan() }];
+    ws[0].In = c.AsSpan();
+    b[0] = 7;
+    return i32.From(Head(ws[0].In)) + 41;
+}

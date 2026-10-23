@@ -1,0 +1,27 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// census wrong-code/concrete-list-intoiter-next-return-reclaim (CO-R25 exit matrix, review rev-c11-1 F1):
+// `return NextOf(change it)` with a concrete helper that reads `it` in place through its change
+// parameter. Before the reclaim spill: heap corruption (0xC0000374). After the spill, Production gave 42
+// but paranoid gave SEM351 and shadow-assert an internal error, because the Primitive borrow solve read
+// the spill local, not the exit value; MirReclaimPlan.unspilled now reads it as the exit value (VC1).
+module Main;
+func NextOf(change it: List[Box[i32]]): Option[Box[i32]] { return it.Next(); }
+func FirstBox(take l: List[Box[i32]]): Option[Box[i32]]
+{
+    var it = l.IntoIter();
+    return NextOf(change it);
+}
+export func Main(in storage: Allocator): i32
+{
+    var keep = List[Box[i32]].Create(1, in: storage) catch { _ => trap, };
+    scratch 256 as temp
+    {
+        var xs = List[Box[i32]].Create(1, in: storage) catch { _ => trap, };
+        xs.AddReserved(Box[i32].Create(1, in: storage) catch { _ => trap, });
+        match FirstBox(take xs) { .Some(b) => keep.AddReserved(take b), .None => trap, };
+    }
+    let s = keep.AsSpan();
+    return s[0].Get() + 41;
+}

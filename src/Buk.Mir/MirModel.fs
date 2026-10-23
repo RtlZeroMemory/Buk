@@ -1108,6 +1108,11 @@ type MirFunction =
       TakeFailureDispositions: (int * TakeFailureDisposition list) list
       ResultType: TypeId
       FailureType: TypeId option
+      // The locals reclaim insertion introduced after the borrow solve to evaluate an exit's
+      // value before that exit's reclaims (MirReclaimPlan.spillExit); empty before Primitive.
+      // The borrow solve reads each such exit in its unspilled form (MirReclaimPlan.unspilled),
+      // the form the SemanticGeneric solve checked, so every verification mode agrees (VC1).
+      ExitSpills: LocalId list
       Blocks: MirBlock list }
 
 type MirFieldDefinition =
@@ -1250,8 +1255,9 @@ type MirOperationElements =
     /// The result, at this path, is one element moved out of the operand (an iterator step,
     /// a SmallList Remove).
     | MovesElementOut of MirOperationLoanPath
-    /// The operation moves the operand's elements into a callback's Take parameter (Drain).
-    | MovesElementsToCallback
+    /// The operation moves the operand's elements into this callback call's trailing Take
+    /// parameter (Drain).
+    | MovesElementsToCallback of MirValue
 
 type MirOperationValueClassification =
     { Operand: MirValue
@@ -1584,17 +1590,89 @@ module MirOperation =
         | MirAwait _
         | MirScratchAllocator _ -> None
 
+    /// The element flow of a terminator's success value: a SmallList or OwnedArray Set
+    /// returns the element it replaced (C1 N-1).
+    let terminatorElements (terminator: MirTerminator option) =
+        match terminator with
+        | Some(MirSmallListSet(receiver, _, _, _, _)) -> Some(receiver, MovesElementOut DirectOperationResult)
+        | Some(MirReturn _)
+        | Some(MirFail _)
+        | Some(MirInvoke _)
+        | Some(MirInvokeNoPanic _)
+        | Some(MirInvokePanic _)
+        | Some(MirInvokeFailurePanic _)
+        | Some(MirCallableInvoke _)
+        | Some(MirInterfaceInvokeNoPanic _)
+        | Some(MirInterfaceInvoke _)
+        | Some(MirInterfaceInvokePanic _)
+        | Some(MirInterfaceInvokeFailurePanic _)
+        | Some(MirBoxCreate _)
+        | Some(MirSystemBoxAllocate _)
+        | Some(MirListReserve _)
+        | Some(MirSystemListReserve _)
+        | Some(MirSmallListAdd _)
+        | Some(MirCheckedBinary _)
+        | Some(MirCheckedBinaryFailure _)
+        | Some(MirCheckedRefCount _)
+        | Some(MirTryResult _)
+        | Some(MirPanic)
+        | Some(MirTrap)
+        | Some(MirGoto _)
+        | Some(MirBranch _)
+        | Some(MirUnreachable)
+        | None -> None
+
     /// The element flow of a compiler-known operation and its operand (MirOperationElements):
     /// every primitive that moves an element out of a collection, or takes a collection's
-    /// elements over, is listed here and nowhere else.
-    let elements (kind: MirValueKind) =
+    /// elements over, is listed here and nowhere else. An invoke's success value reads its
+    /// predecessor's terminator (terminatorElements).
+    let kindElements (terminatorOf: BlockId -> MirTerminator option) (kind: MirValueKind) =
         match kind with
         | MirUnary((MirListIntoIter | MirSmallListIntoIter), operand)
         | MirBinary(operand, MirFixedArrayIntoIter, _) -> Some(operand, HoldsElements)
         | MirUnary(MirListNext, operand)
         | MirBinary(operand, MirSmallListRemove, _) -> Some(operand, MovesElementOut payload)
-        | MirBinary(operand, MirSmallListDrain, _) -> Some(operand, MovesElementsToCallback)
-        | _ -> None
+        | MirBinary(operand, MirSmallListDrain, callback) -> Some(operand, MovesElementsToCallback callback)
+        | MirInvokeSuccess predecessor -> terminatorElements (terminatorOf predecessor)
+        | MirUnary _
+        | MirBinary _
+        | MirConstantParameter _
+        | MirScalarConstantRecipe _
+        | MirInt32Constant _
+        | MirFloatConstant _
+        | MirInt64Constant _
+        | MirUnsignedConstant _
+        | MirStringConstant _
+        | MirBooleanConstant _
+        | MirUnitConstant
+        | MirLoadLocal _
+        | MirFunctionAddress _
+        | MirInterfaceMethodAddress _
+        | MirTransfer _
+        | MirPass _
+        | MirCall _
+        | MirCallableCall _
+        | MirClosedThunk _
+        | MirInterfaceCall _
+        | MirOpaquePack _
+        | MirErasedPack _
+        | MirAtomicOperation _
+        | MirIntegerNamed _
+        | MirFloatOperation _
+        | MirStructuredCallbackScope _
+        | MirProduct _
+        | MirFixedArrayValue _
+        | MirFixedArrayRepeat _
+        | MirField _
+        | MirSumCase _
+        | MirCaseTest _
+        | MirCasePayload _
+        | MirInvokeFailure _
+        | MirAwait _
+        | MirScratchAllocator _ -> None
+
+    /// The element flow of a value operation (kindElements without a terminator reading).
+    let elements (kind: MirValueKind) = kindElements (fun _ -> None) kind
 
     /// The callback calls under `value` that receive an operand's elements
     /// (MovesElementsToCallback), each with that operand. The call passes only the
@@ -1603,10 +1681,10 @@ module MirOperation =
     let rec elementCallbacks (value: MirValue) =
         let nested = MirValue.children value |> List.collect elementCallbacks
 
-        match elements value.Kind, value.Kind with
-        | Some(operand, MovesElementsToCallback), MirBinary(_, _, ({ Kind = MirCall _ } as callback)) ->
-            (callback, operand) :: nested
-        | _ -> nested
+        match elements value.Kind with
+        | Some(operand, MovesElementsToCallback callback) -> (callback, operand) :: nested
+        | Some(_, (HoldsElements | MovesElementOut _))
+        | None -> nested
 
     /// A call's arguments as its callee's parameters receive them: a callback that receives
     /// an operand's elements (elementCallbacks) takes, as its trailing argument, the operand,

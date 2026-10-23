@@ -197,26 +197,30 @@ module internal BorrowAffine =
 
         changedCallRootsInValue facts root @ List.ofSeq passed
 
+    // The locals the deferred actions an instruction registers or plans capture by `change`.
+    let internal deferredChangedRoots instruction =
+        match instruction with
+        | MirRegisterCleanup(_, action) -> cleanupChangedRoots action
+        | MirCancellationSnapshot(_, origins, actions, _, _) ->
+            (origins |> List.map snd) @ actions |> List.collect cleanupChangedRoots
+        | MirSuspendPoint(_, _, _, _, plan, resumePlan) ->
+            planChangedRoots plan
+            @ (resumePlan |> Option.toList |> List.collect planChangedRoots)
+        | MirDeclareLocal _
+        | (MirInitializeLocal _ | MirStoreLocal _)
+        | MirSnapshotLocal _
+        | MirStoreField _
+        | MirEvaluate _
+        | MirRunCleanups _
+        | MirRetireLocal _
+        | MirStorageDead _
+        | MirReserveArgument _
+        | MirReleaseArgument _
+        | MirStorageReclaim _ -> []
+
     let private instructionChangedRoots facts instruction =
         (MirInstruction.values instruction |> List.collect (changedRootsInValue facts))
-        @ (match instruction with
-           | MirRegisterCleanup(_, action) -> cleanupChangedRoots action
-           | MirCancellationSnapshot(_, origins, actions, _, _) ->
-               (origins |> List.map snd) @ actions |> List.collect cleanupChangedRoots
-           | MirSuspendPoint(_, _, _, _, plan, resumePlan) ->
-               planChangedRoots plan
-               @ (resumePlan |> Option.toList |> List.collect planChangedRoots)
-           | MirDeclareLocal _
-           | (MirInitializeLocal _ | MirStoreLocal _)
-           | MirSnapshotLocal _
-           | MirStoreField _
-           | MirEvaluate _
-           | MirRunCleanups _
-           | MirRetireLocal _
-           | MirStorageDead _
-           | MirReserveArgument _
-           | MirReleaseArgument _
-           | MirStorageReclaim _ -> [])
+        @ deferredChangedRoots instruction
 
     // The points reachable from the successors of `starts` without passing `blocked`.
     let private reachablePointsAfter

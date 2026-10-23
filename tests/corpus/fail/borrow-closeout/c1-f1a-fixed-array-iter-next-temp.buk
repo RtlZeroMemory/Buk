@@ -1,0 +1,19 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM329 @ 10:5
+// C1 soundness F-1a pin (accepted wrong code on base 3cf422e1c: native 42, oracle 0xDDDDDDDD+41): `arr.IntoIter().Next()` moves a temp Box out of a fixed array into a storage list;
+// a fixed array's consuming iterator holds its elements (MirOperation.elements).
+module Main;
+export func Main(in storage: Allocator): i32
+{
+    var keep = List[Box[i32]].Create(2, in: storage) catch { _ => trap, };
+    scratch 256 as temp
+    {
+        let b0 = Box[i32].Create(1, in: temp) catch { _ => trap, };
+        var arr = [b0];
+        var it = arr.IntoIter();
+        match it.Next() { .Some(b) => keep.AddReserved(take b), .None => trap, };
+    }
+    let s = keep.AsSpan();
+    return s[0].Get() + 41;
+}
