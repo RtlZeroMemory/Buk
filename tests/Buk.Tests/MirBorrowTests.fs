@@ -1795,7 +1795,7 @@ type MirBorrowTests() =
     [<Fact; Trait("Category", "MIR"); Trait("Category", "BorrowCore")>]
     member _.``a carrier of a fallible Take owner escaping a failure exit is MIR057``() =
         let source =
-            "module Main; enum A { X } @must_drop struct Res { Id: i32; @cleanup func Close(take self) [noalloc, no_panic, no_trap] { return; } } struct Holder { R: Res; } func Consume(take h: Holder) [noalloc, no_panic, no_trap] { return; } func Use(v: i32, take r: Res): i32 fails A { let h = Holder { R: take r }; if v == 1 { Consume(take h); fail A.X; } Consume(take h); return v; } export func Main(): i32 { return Use(2, Res { Id: 1 }) catch { _ => 42, }; }"
+            "module Main; enum A { X } @move_only struct Res { Id: i32; } struct Holder { R: Res; } func Consume(take h: Holder) { return; } func Use(v: i32, take r: Res): i32 fails A { let h = Holder { R: take r }; if v == 1 { Consume(take h); fail A.X; } Consume(take h); return v; } export func Main(): i32 { return Use(2, Res { Id: 1 }) catch { _ => 42, }; }"
 
         let bound = Helpers.bind source |> Helpers.get
         let builtins = Helpers.builtins bound.Module.Context
