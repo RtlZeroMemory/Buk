@@ -1,0 +1,20 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM351 @ 11:5
+// Twin of list-intoiter-next-return-*: a returned span of the iterator a body owns stays a
+// located borrow rejection; the exit spill (after the borrow solve) changes no verdict.
+module Main;
+func Bad(take l: List[i32]): Span[i32]
+{
+    var it = l.IntoIter();
+    let _ = it.Next();
+    return it.AsSpan();
+}
+export func Main(in storage: Allocator): i32
+{
+    var xs = List[i32].Create(2, in: storage) catch { _ => trap, };
+    xs.AddReserved(1);
+    xs.AddReserved(42);
+    let s = Bad(take xs);
+    return s[0];
+}

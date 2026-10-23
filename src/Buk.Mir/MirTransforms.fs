@@ -3076,6 +3076,8 @@ module internal MirTransforms =
             let mutable nextBlock =
                 (function'.Blocks |> List.map (_.Id >> BlockId.value) |> List.max) + 1
 
+            let mutable nextLocal = LocalId.value (MirFunctionLocals.next function')
+
             { function' with
                 Blocks =
                     function'.Blocks
@@ -3146,9 +3148,42 @@ module internal MirTransforms =
                             :: yesBlocks
                             @ noBlocks
                         | _ ->
-                            [ { block with
-                                  Instructions =
-                                      block.Instructions @ reclaimsAt block.Id MirReclaimPlan.ReclaimSite.AtEnd } ]) }
+                            let reclaims = reclaimsAt block.Id MirReclaimPlan.ReclaimSite.AtEnd
+
+                            let reclaimed =
+                                reclaims
+                                |> List.choose (function
+                                    | MirStorageReclaim place -> Some place.Root
+                                    | _ -> None)
+
+                            // An exit's reclaims run before its terminator, which evaluates the
+                            // returned or failed value only then. A value that reads in place a
+                            // local this exit reclaims (a direct `return it.Next()`) is evaluated
+                            // into a fresh local first, so it never reads reclaimed storage.
+                            match block.Terminator with
+                            | Some(MirReturn value | MirFail value) when
+                                reclaimed |> List.exists (fun root -> MirValue.readsLocal root value)
+                                ->
+                                let spill = LocalId.create nextLocal
+                                nextLocal <- nextLocal + 1
+
+                                let loaded =
+                                    { Kind = MirLoadLocal spill
+                                      Type = value.Type }
+
+                                [ { block with
+                                      Instructions =
+                                          block.Instructions
+                                          @ [ MirDeclareLocal(spill, false, value.Type)
+                                              MirInitializeLocal(spill, value) ]
+                                          @ reclaims
+                                      Terminator =
+                                          match block.Terminator with
+                                          | Some(MirFail _) -> Some(MirFail loaded)
+                                          | _ -> Some(MirReturn loaded) } ]
+                            | _ ->
+                                [ { block with
+                                      Instructions = block.Instructions @ reclaims } ]) }
 
         let boolValue value =
             { Kind = MirBooleanConstant value

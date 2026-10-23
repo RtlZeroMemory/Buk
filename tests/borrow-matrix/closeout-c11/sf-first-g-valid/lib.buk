@@ -1,0 +1,2 @@
+module Lib;
+export func FirstG[T](take l: List[T]): Option[T] { var it = l.IntoIter(); return it.Next(); }
