@@ -20,7 +20,7 @@ export func Main(): i32
     let t = b.AsSpan();
     var k = CallHolder { F: || Id(s) }; k.F = || Id(t); let h = k.F;
     let r = h();
-    
+
     let c = Clobber();
     return Get(r) + c - 7;
 }

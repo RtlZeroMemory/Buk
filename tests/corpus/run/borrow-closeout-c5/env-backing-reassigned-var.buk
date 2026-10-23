@@ -20,7 +20,7 @@ export func Main(): i32
     let t = b.AsSpan();
     var f: func(): Span[i32] = || Id(s); f = || Id(t);
     let r = f();
-    
+
     let c = Clobber();
     return Get(r) + c - 7;
 }

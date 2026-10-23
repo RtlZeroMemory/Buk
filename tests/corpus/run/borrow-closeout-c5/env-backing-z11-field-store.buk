@@ -19,7 +19,7 @@ export func Main(): i32
     var b: [i32; 4] = [1; 4];
     var h = H { S: b.AsSpan() };
     Fill(change h, a.AsSpan());
-    
+
     let c = Clobber();
     return Get(h.S) + c - 7;
 }
