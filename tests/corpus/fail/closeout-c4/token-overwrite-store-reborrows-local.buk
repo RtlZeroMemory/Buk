@@ -1,0 +1,18 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 15:9
+// expect-error: SEM202 @ 16:5
+// BA16b twin: a stored value reborrowed from m by Change conflicts with r.
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Half(change s: MutableSpan[u8]): MutableSpan[u8] { let (l, r) = s.SplitAtMut(2); return l; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var m = a.AsMutableSpan();
+    let r = m.AsSpan();
+    m = Half(change m);
+    W(m);
+    return i32.From(ReadS(r));
+}

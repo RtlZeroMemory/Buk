@@ -1,0 +1,19 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// BA16b: m is overwritten on both branches; the reborrow r of the old token keeps reading a.
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func ReadM(s: MutableSpan[u8]): u8 { return match s.AsSpan().GetChecked(0) { .None => 9, .Some(v) => v, }; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var b: [u8; 4] = [1; 4];
+    var m = a.AsMutableSpan();
+    let r = m.AsSpan();
+    if r.Count() == 4 { m = b.AsMutableSpan(); }
+    else { m = b.AsMutableSpan(); }
+    W(m);
+    return i32.From(ReadS(r));
+}
