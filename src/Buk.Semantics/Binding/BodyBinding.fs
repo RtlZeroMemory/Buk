@@ -2198,16 +2198,29 @@ module internal BodyBinding =
                 |> Seq.map (fun parameter -> changeExitDiagnostic range parameter exit)
 
             // Whether `use` can register a value of this type: a Take callable, or a type with
-            // one exact @cleanup (the SEM170 advice names `use` only then).
+            // one exact @cleanup (the SEM170 advice names `use` only then). A pure, synchronized
+            // lookup: diagnostics are also built speculatively (closure Take candidates), so it
+            // must request no application and must not race the parallel binder.
             let registrable typeId =
                 tryDefinition typeId
                 |> Option.exists (fun definition ->
                     match definition.Kind with
                     | CallableType contract -> contract.Invocation = Take
                     | _ -> false)
-                || (match resolveCleanup None typeId with
-                    | Ok(Some _) -> true
-                    | _ -> false)
+                || synchronize (fun () ->
+                    match DeclarationContracts.tryCleanup completedCleanupHeaders typeId with
+                    | true, _ -> true
+                    | _ ->
+                        Seq.concat
+                            [ declarationState.Headers :> seq<FunctionHeader>
+                              declarationState.CollectionCleanupHeaders :> seq<FunctionHeader>
+                              declarationState.ImportedHeaders :> seq<FunctionHeader>
+                              declarationState.ImportedTemplateHeaders :> seq<FunctionHeader> ]
+                        |> MemberBinding.cleanupCandidates
+                            builtins
+                            (DeclarationIndex.applicationsById declarationState.SourceApplications)
+                            typeId
+                        |> List.length = 1)
 
             let exitEdgeDiagnostics edge range =
                 // A NoSuspend value may not be held across a suspension at all, registered or

@@ -1,22 +1,36 @@
 # C6 completion matrix (BORROW-CLOSEOUT-002-C6-001)
 
-Census rows are reported here; CO-INT applies census changes by script (CO-R4..CO-R8). State: Phase A.
+Census rows are reported here; CO-INT applies census changes by script (CO-R4..CO-R8). State: A, C, D implemented
+(C6-1, heads 1afbfc07e..f7d3f45dd); B open (successor C6-2). Executed results below are focused corpus runs on the
+branch build (Production mode); the shadow-assert focused run, BP-R233 reruns and the matrix sample are E1-E3.
 
-| Item | Census row | Invariant (c6-design.md) | Regression (fails before) | Unsafe twins | Executed result | State |
+| Item | Census row | Disposition | Regression (failed before) | Unsafe twins | Executed result | State |
 | --- | --- | --- | --- | --- | --- | --- |
-| A | `false-rejection/BB2/partial-move-reclaim` | A | run cell: both spellings, nested `o.B.C`, early return, break/continue, failure edge, panic; reclaim counters | A list (8 fail pins) | open | open |
-| B1 | `false-rejection/BB1/fallible-take-sound-false-rejections` | B1 | the ten shapes move to `run/` (42 native + oracle) | B list; `fail/control/fallible-take-*` unchanged | open | open |
-| B2 | (same row; ChangeLocalConsume, ThunkIntoResultCallee) | B2 | TakeConsumption summary pins; source-free in both modes | forged `.bki` Consumed refused | open | open |
-| B3 | `false-rejection/keep3-aggregate-token-retention-sem174` | B3 | Keep3 run 42 + oracle | `scratch-claim-container-token-aggregate-scratch` SEM329; BP-R61 pin per Q1 | open | open |
-| C1 | `false-rejection/generic-use-policy-discharged-list-SEM164` | C | probe as run cell 42 + oracle | concrete twins unchanged; unconsumed generic Take List SEM170 | open | open |
-| C2 | `diagnostic/generic-return-take-list-without-visible-take-SEM120` | C | probe as fail cell SEM120 | valid `return take a;` 42 + oracle | open | open |
-| C3 | (rev-final-s2 r2 N3, SEM170 suspension advice) | C | diagnostic text pin | - | open | open |
-| D | `false-rejection/free-function-generic-cleanup-lend-SEM095` | D | `fi12-cleanup-lend-{field,nest}-sv` run 42 + oracle | `fi12-cleanup-lend-{field,nest}-temp` stay rejected | open | open |
-| E1 | - | - | focused selection once under `BUK_VERIFY=shadow-assert` | - | open | open |
-| E2 | - | - | BP-R233 rerun: OWNERSHIP, BF-G3, FALLIBLE-TAKE probe sets + axes cross product | - | open | open |
-| E3 | - | - | borrow-matrix sample (heavy) once before READY | - | open | open |
-| E4 | - | - | `pwsh ./tools/buk.ps1 check` | - | open | open |
+| A | `false-rejection/BB2/partial-move-reclaim` | closed: admitted (CLOSEOUT-C6-SPLIT1) | `run/partial-move/field-take-{both-spellings,nested,exits,failure-edge,panic-edge,sibling-scope-owner,false-edge-whole,tuple,var-owner}`, `run/recursive-storage/is-take-field-storage-sibling` (was the fail pin), `OwnershipPrecisionTests` imported struct source + source-free | `fail/partial-move/*` (14: SEM422 whole take/read/return/change, moved field, second split, join; SEM123+SEM422 loop; SEM155 defer; SEM207 @cleanup, Change, Look; SEM124 use-armed; SEM117 closure capture); `fail/control/fallible-take-discard-field` SEM174 unchanged | run cells 42 native and under `BUK_RUNTIME_ORACLE=poison-quarantine-v1` (panic edge 101); recursive-storage 155/155, control 112/112, memory-safety 2707/2709 (the 2 = moved pins below) | implemented |
+| A-moved | (no census row) BA10 pins `fail/memory-safety/g4br-c1-two-owner-fields-is-take`, `fail/memory-safety/g4b-n4-tuple-field-take`; CALLABLE-ENV-DROP-001 pin `fail/callable-env-drop/invoke-field-sibling` | rejected -> accepted (sound: the remaining field gets its own owner) | moved to `run/partial-move/{ba10-two-owner-fields-is-take,ba10-tuple-field-take,callable-field-sibling}` | - | 42 native + oracle | implemented |
+| B1 | `false-rejection/BB1/fallible-take-sound-false-rejections` (+ rev-gates-3 `bb1-u4-generic-keep`) | open | - | - | - | open (C6-2) |
+| B2 | (same row: ChangeLocalConsume, ThunkIntoResultCallee) | open | - | - | - | open (C6-2) |
+| B3 | `false-rejection/keep3-aggregate-token-retention-sem174` + BP-R61 pin (ruling Q1) | open | - | - | - | open (C6-2) |
+| C1 | `false-rejection/generic-use-policy-discharged-list-SEM164` | re-verdict: SEM164 gone; now SEM165 exactly as `use` of a bare open T; admission = NEW (instantiation-dependent cleanup registration), carried | `fail/generic-policy-list/use-take-generic-list` (SEM165), twin `use-take-generic-bare-value` (SEM165 + SEM170) | concrete twins unchanged | SEM165 both | implemented (reclassified) |
+| C2 | `diagnostic/generic-return-take-list-without-visible-take-SEM120` | closed: SEM120 (+ SEM170) like the concrete twin (CLOSEOUT-C6-LIST1) | `fail/generic-policy-list/return-generic-list-without-take` (accepted before) | `fail/generic-policy-list/return-concrete-list-without-take`; valid twin `run/generic-policy-list/return-take-generic-list`; `unconsumed-generic-take-list` SEM170 | as pinned; Std builds (grants PASS) | implemented |
+| C3 | rev-final-s2 r2 N3 (SEM170 advice) | closed: advice offers `use` only for a registrable type | `OwnershipPrecisionTests` advice test | - | 2/2 | implemented |
+| D | `false-rejection/free-function-generic-cleanup-lend-SEM095` | closed for the field form; the nested probe is a correct rejection (Cell[Cell[T]] needs Cell[T]: Lend; concrete twin SEM095 too) | `run/generic-cleanup/free-function-cleanup-lend-field` | `fail/generic-cleanup/free-function-cleanup-lend-{field-temp (SEM351), nest (SEM095), nest-temp (SEM095), missing-bound (SEM095)}` | generic-cleanup 6/6, generics 130/130, interfaces 38/38, memory-safety, callable-env-drop 354/355 (the 1 = moved pin), binder-facts, text, derive-container pass | implemented |
+| E1 | - | focused selection once under `BUK_VERIFY=shadow-assert` | | | | open |
+| E2 | - | BP-R233 rerun: OWNERSHIP, BF-G3, FALLIBLE-TAKE probe sets + axes | | | | open |
+| E3 | - | borrow-matrix sample (heavy) once before READY | | | | open |
+| E4 | - | `pwsh ./tools/buk.ps1 check` | | | | open |
 
-Language/record deliverables (with C2 and A): `language/ownership.md` (partial move; visible take of a generic
-MustDrop-scope List), RS A21, rationale under `roadmap/assessments/borrow-closeout-002/designs/`, a decision-log
-row, the `lang.recursive-storage` limitation row removed, `PARTIAL-MOVE-RECLAIM-001` status.
+Docs in branch: `language/ownership.md` (added section; census-pinned, CO-R22: no cited line edited; BorrowBaselineLedger
+hash failures on it are expected in-branch, resolved by CO-R10 at merge), decision rows CLOSEOUT-C6-SPLIT1 and
+CLOSEOUT-C6-LIST1, `designs/c6-generic-list-visible-transfer.md`, RS A21 text, `lang.recursive-storage` limitation
+removed, `PARTIAL-MOVE-RECLAIM-001` status.
+
+Output change to attribute (BP-R263 re-pin rule): `ImportFactsTests` T2.1 goldens of `run/borrow-fix-g1c/generic-consume-outcome`,
+`run/borrow-fix-g1c2/thread-scope-send-failure` and `run/borrow-fix-g1c2/runtime-spawn-direct-view-parent-write` differ only in
+`Buk.Std.Kernel.bki#payload` (objects identical). Bisected to item C (`bindOrdinaryTransferInto` reading
+`transferIsMustDrop`; with that one line reverted the case passes): a Std.Kernel generic body's transfer of a MustDrop-scope
+value binds through the explicit-transfer path now. Not re-pinned here; re-pin at integration attributed to CLOSEOUT-C6-LIST1
+(the exact Kernel function is still to be named, C6-2).
+Other executed results: oracle `run/partial-move` 12/12, `run/generic-policy-list` 3/3, `run/generic-cleanup` 1/1,
+`is-take-field-storage-sibling` 1/1; native generics 130/130, borrow-closeout 206/206, borrow-fix-g5 44/44, control 112/112,
+borrow-fix-g1c* 85/88 (the 3 parity goldens above); `OwnershipPrecisionTests` 2/2; grants PASS.
