@@ -46,6 +46,33 @@ FR1 = (
     '(SEM351), or state a source the body does not use (SEM358), across try, set, two exits, members, generics and '
     'source-free forms. Each must stay rejected and located.')
 
+G10B2 = (
+    'A scratch-backed value stored into a local and overwritten INSIDE the scratch block is dead before the region '
+    'ends: the overwrite kills the scratch-backed store, so nothing scratch-backed is read after the release. The '
+    'valid references read the stored value before the overwrite, or not at all, inside the block (with and without '
+    'a panic edge). The twins keep the scratch value on one branch or across a loop iteration past the block and '
+    'must stay a located SEM351. BP-R148 (REPAIRS R2) re-read the census-named matrix case itself as a CORRECT '
+    'rejection (its header now says `reject SEM351`): `out = Mk()` can panic while `out` still holds the List retained '
+    'from the scratch region, and Panic is a controlled cleanup exit, so the caller would drop `outer` through the '
+    'freed scratch allocator. So the valid programs of the row are the panic-free forms (nopanic, read-before: 42), and the '
+    'matrix case joins the twins. The reviewer confirms that reading (the row closes on its panic-free references, '
+    'with the matrix case as a reviewed unsafe twin) or refutes it.')
+
+RR15 = (
+    'A generic function pulling from a Change iterator reads each item with the stated or forwarded ItemRelation of '
+    'the iterator, not as an exclusive borrow of the iterator\'s cursor field: an item that does not borrow from the '
+    'iterator does not keep the iterator borrowed, so the next pull is not a conflict. The twins change the cursor '
+    'while an item that does borrow it is live, or write the source before reading the item, and stay located. The '
+    '`repair-in-progress` label is stale (REPAIRS landed at 819d2461c): the reviewer checks the executed references.')
+
+V11 = (
+    'The caller-side loan of a non-transfer BackedBy source loans the allocation backing of the source, not the '
+    'source place: `return source.One()` with a local `source` whose claim lives in outer storage returns a value '
+    'backed by that outer storage, which outlives the frame, so the local\'s death invalidates nothing the result '
+    'holds. An owned (non-view) result with no stated relation to self outlives nothing. The scratch twins (the claim '
+    'in a scratch region that dies first, source-path and source-free) stay SEM351. The reviewer also checks the '
+    'pending contract-repair review.')
+
 BATCHES = {
     1: {
         'title': 'FIELD-STORE-LOAN-001 local holder field stores (gate 3)',
@@ -101,6 +128,50 @@ BATCHES = {
                 'cannot outlive anything. A stored value that can carry a borrow (a Span) keeps its retention: the '
                 'twins store a scratch-backed span (directly and through an inferred fixed-array span) and must stay '
                 'a located rejection. The reviewer also checks the pending contract-repair review.'),
+        },
+    },
+    3: {
+        'title': 'REPAIRS, RELATIONS, OWNERSHIP precision rows (gate 3)',
+        'rows': {
+            'live-matrix-mark/tests/borrow-matrix/g10b2/g10b2-overwritten-in-block-valid.buk': G10B2,
+            'qualification-residual/tests/borrow-matrix/g10b2/g10b2-overwritten-in-block-valid.buk': G10B2,
+            'live-matrix-mark/tests/borrow-matrix/g2b2/rr15b-generic-iterator-pull.buk': RR15,
+            'qualification-residual/tests/borrow-matrix/g2b2/rr15b-generic-iterator-pull.buk': RR15,
+            'live-matrix-mark/tests/borrow-matrix/g2b2/rr15d-generic-iterator-first-item.buk': RR15,
+            'qualification-residual/tests/borrow-matrix/g2b2/rr15d-generic-iterator-first-item.buk': RR15,
+            'integration-observation/BP-R22/plus-chain-view-recursion-SEM351': (
+                'Each view result of the mutually recursive calls in one `+` chain is read (.Value) and dies inside '
+                'the expression; temporary liveness ends at the read, so no later write meets a live view. The split '
+                'form in separate lets is the same program. Twins keep a view past its source (stored, returned), '
+                'change the source while a chain view is live, or store a non-scalar projection; each stays a '
+                'located rejection. The `repair-in-progress` label is stale (REPAIRS landed at 819d2461c): the '
+                'reviewer checks the executed references, not the label.'),
+            'integration-observation/BP-R22/owned-method-result-return-SEM351': V11,
+            'precision/v11-call-result-backing-loan': V11,
+            'false-rejection/shared-retain-read-as-receiver-backed': (
+                'Shared.Retain returns an owned claim (a counted handle), not a view of its receiver: the result '
+                'keeps the allocation backing of the shared value, never the receiver place, so returning a retained '
+                'claim past the receiver local outlives nothing. The scratch-backed twin (the shared value lives in a '
+                'scratch region that dies first) stays SEM351, because the claim keeps the allocation backing.'),
+            'false-rejection/BB1/fallible-take-use-handed-back-owner': (
+                'A callee that hands its Take parameter back (`use lock = Keep(take incoming)`, or a constructor '
+                'result owning it) returns the same owner, so the `use` binding discharges the obligation the Take '
+                'input carried, on every path, including the failure edge of the fallible Take function. The twin '
+                'join-a-p-assign leaves the owner moved outside a recognised disposition site (incomplete path) and '
+                'must stay SEM174.'),
+            'repairs-residual/r4-wrap-outer-list-valid-SEM351': (
+                'The returned wrapper keeps the backing of the caller\'s allocator parameter (an outer list owned by '
+                'the caller), which outlives the call, so returning it escapes nothing. Thirteen twins pin every way '
+                'the backing could instead be the body\'s own frame or a scratch region (scratch caller, scratch list '
+                'stored outer, local then return, into a Change parameter, direct wrap, stated partial or omitted '
+                'paths, own-view locals, reassigned and overwritten locals); each stays located.'),
+            'false-rejection/never-returning-mixed-change-look-ceiling-SEM351': (
+                'BP-R264/BP-R264a: for a body that never returns normally, the result contract holds vacuously, so the '
+                'ceiling is the plain conservative reading of the signature (the one callers apply to a bodyless '
+                'boundary). Callers keep every Look and Change loan the signature allows; the valid references never '
+                'write a source while a result they could hold is live. The fourteen twins write the source while a '
+                'kept result is live, store a callee local, or store into the Change origin, across methods, generics, '
+                'failures, view-struct results and source-free; each stays located.'),
         },
     },
 }
