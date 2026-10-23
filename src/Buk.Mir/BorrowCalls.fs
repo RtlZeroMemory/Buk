@@ -1283,13 +1283,22 @@ module internal BorrowCalls =
 
             signature, pairs, summary, arguments
 
-        match instruction with
-        | Some _ ->
+        // A callback that receives an operand's elements retains them as it retains its
+        // trailing Take parameter (MirOperation.callbackArguments, C1 F-1b).
+        let callbacks = roots |> List.collect MirOperation.elementCallbacks
+
+        let directCalls =
             [ for value in roots |> List.collect values do
                   match directCall boundary value with
                   | Some(signature, _, relations, summary, arguments) ->
-                      yield retained (unverifiedValue value) (signature, relations, summary, arguments)
+                      yield
+                          retained
+                              (unverifiedValue value)
+                              (signature, relations, summary, MirOperation.callbackArguments callbacks value arguments)
                   | None -> () ]
+
+        match instruction with
+        | Some _ -> directCalls
         | None ->
             let unverifiedCall =
                 match terminator with
@@ -1311,11 +1320,7 @@ module internal BorrowCalls =
              )
              |> Option.map (retained unverifiedCall)
              |> Option.toList)
-            @ [ for value in roots |> List.collect values do
-                    match directCall boundary value with
-                    | Some(signature, _, relations, summary, arguments) ->
-                        yield retained (unverifiedValue value) (signature, relations, summary, arguments)
-                    | None -> () ]
+            @ directCalls
 
     /// The place a retention's Change argument names: its own place (`ownPlace`: the
     /// argument place, which names a field through a fixed-array element, `change hs[0].S`,

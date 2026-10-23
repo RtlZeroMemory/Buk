@@ -1596,6 +1596,29 @@ module MirOperation =
         | MirBinary(operand, MirSmallListDrain, _) -> Some(operand, MovesElementsToCallback)
         | _ -> None
 
+    /// The callback calls under `value` that receive an operand's elements
+    /// (MovesElementsToCallback), each with that operand. The call passes only the
+    /// callback's captures; its trailing Take parameter receives one element of the operand
+    /// (C1 F-1b).
+    let rec elementCallbacks (value: MirValue) =
+        let nested = MirValue.children value |> List.collect elementCallbacks
+
+        match elements value.Kind, value.Kind with
+        | Some(operand, MovesElementsToCallback), MirBinary(_, _, ({ Kind = MirCall _ } as callback)) ->
+            (callback, operand) :: nested
+        | _ -> nested
+
+    /// A call's arguments as its callee's parameters receive them: a callback that receives
+    /// an operand's elements (elementCallbacks) takes, as its trailing argument, the operand,
+    /// which stands for every element it may receive (an upper bound of the element's backing).
+    let callbackArguments (callbacks: (MirValue * MirValue) list) (call: MirValue) (arguments: MirValue list) =
+        match
+            callbacks
+            |> List.tryFind (fun (callback, _) -> LanguagePrimitives.PhysicalEquality callback call)
+        with
+        | Some(_, operand) -> arguments @ [ operand ]
+        | None -> arguments
+
     let unaryClassification = classifyUnary
 
     let unaryEffect =

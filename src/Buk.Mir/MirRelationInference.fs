@@ -520,6 +520,9 @@ module internal MirRelationInference =
                                       Type = typeId })
                                 |> captureFlows canHold (fun _ _ -> true)
 
+                        let callbacks =
+                            MirInstruction.values instruction |> List.collect MirOperation.elementCallbacks
+
                         for value in MirInstruction.values instruction |> List.collect callValues do
                             if
                                 not hiddenOnly
@@ -532,7 +535,12 @@ module internal MirRelationInference =
 
                             match resolveCall value with
                             | Some(signature, _, relations, arguments, _) ->
-                                yield! callFlows (signature, relations, arguments)
+                                yield!
+                                    callFlows (
+                                        signature,
+                                        relations,
+                                        MirOperation.callbackArguments callbacks value arguments
+                                    )
                             | None -> () ]
 
                   yield! flows |> List.map (fun (local, value) -> point, local, value)
@@ -541,6 +549,10 @@ module internal MirRelationInference =
 
               let flows =
                   [ yield! payloadFlows (MirTerminator.blockValues block.Terminator)
+
+                    let callbacks =
+                        MirTerminator.blockValues block.Terminator
+                        |> List.collect MirOperation.elementCallbacks
 
                     for value in MirTerminator.blockValues block.Terminator |> List.collect callValues do
                         if not hiddenOnly then
@@ -559,7 +571,12 @@ module internal MirRelationInference =
                         | ValueCall.CallableCall _ ->
                             match resolveCall value with
                             | Some(signature, _, relations, arguments, _) ->
-                                yield! callFlows (signature, relations, arguments)
+                                yield!
+                                    callFlows (
+                                        signature,
+                                        relations,
+                                        MirOperation.callbackArguments callbacks value arguments
+                                    )
                             | None -> ()
 
                     match MirFacts.mutatorRetention block.Terminator with
