@@ -468,9 +468,16 @@ module internal MirSourceDiagnostics =
 
             // A borrow that carries the place's own name (a capture of it, a structured
             // child's reservation) is named by the call that took it (DIAG-003 item 16).
+            // The call that started the reserving child names it (DIAG-003 item 16; BP-R268: the
+            // FN4 loan facts keep the reservation's issue point, the start call).
+            let startCall = callNameIn tokens origins.IssuedOrigin
+
             let message =
                 if reservation then
-                    $"{sourceText} {happens} here while a structured child's reservation of it is still live"
+                    match startCall with
+                    | Some call ->
+                        $"{sourceText} {happens} here while the structured child started by the call to '{call}' still reserves it"
+                    | None -> $"{sourceText} {happens} here while a structured child's reservation of it is still live"
                 else
                     match selfNamed, callNameIn tokens origins.IssuedOrigin with
                     | true, Some call ->
@@ -562,7 +569,10 @@ module internal MirSourceDiagnostics =
               Message = message
               Related =
                 related (
-                    [ origins.IssuedOrigin, $"{sourceText} is borrowed here"
+                    [ origins.IssuedOrigin,
+                      (match reservation, startCall with
+                       | true, Some call -> $"the call to '{call}' starts a structured child that reserves {sourceText} here"
+                       | _ -> $"{sourceText} is borrowed here")
                       origins.ActivatedOrigin, $"the structured child's change of {sourceText} becomes active here"
                       origins.WitnessUseOrigin, $"{itemText} is used later here"
                       origins.SourceOrigin, $"{sourceText} is declared here"
