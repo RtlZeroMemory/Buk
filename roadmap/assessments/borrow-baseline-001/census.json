@@ -37825,7 +37825,7 @@
       "kind": "source-path",
       "path": "tests/borrow-matrix/g10b/g10b-sf-from-take-generic-wrapper",
       "variant": "retained",
-      "inputSha256": "0ce3194d582252edc83fbdc8ec12e36a83041d8d2c79d61399327798b094d97f",
+      "inputSha256": "a6ad96b24be3b3551e614de62806d2ff2157b43fe61dc15f9ca7a94a445e4706",
       "sourceSha256": "c3da6e4f9b5a3b6e4813838fbbf81032b5c353427bc2a92ad7d214899cdf100f",
       "header": {
         "stage": null,
@@ -37855,7 +37855,7 @@
       "kind": "source-path",
       "path": "tests/borrow-matrix/g10b/g10b-sf-from-take-list-u8",
       "variant": "retained",
-      "inputSha256": "8749dc7c0b11a613c1b1aa7c7ee7c7fd49c5d551ecd905b04914c1d86599b555",
+      "inputSha256": "626290206f7cd57867ceb7704c60c6e09decc947774e7738fc13b67a15105b5c",
       "sourceSha256": "4ae1acbffc405a407e45ec444588f769547cb3ec9308ae3dad9d5437b8cfa21e",
       "header": {
         "stage": null,
@@ -37884,7 +37884,7 @@
       "kind": "source-path",
       "path": "tests/borrow-matrix/g10r/g10r-sf-from-take-string",
       "variant": "retained",
-      "inputSha256": "392f20afb86e614cecefce590b39a6b2684d8fe00875cd5555d95405b3765d02",
+      "inputSha256": "f5b4979777eb0995cd77b68e5bf7dad2ea29421d635684c8c817c7a2fb9c9c40",
       "sourceSha256": "4a71dad54f394fa504f964685acef1cf30b95c84092ddc061499bd12341d80b9",
       "header": {
         "stage": null,
@@ -37914,7 +37914,7 @@
       "kind": "file",
       "path": "tests/corpus/fail/borrow-core/gates-joins-look-holder-write-token-forward-exclusive.buk",
       "variant": "retained",
-      "inputSha256": "94d51172105a0d726468ceb493cf80b41b242b8cfb1eea58576d72e500e63396",
+      "inputSha256": "dcedb8e3a5a4d0f8a988233d0e9352c89225dc3dc586e3ca34b6f7db2e080942",
       "sourceSha256": "8b3d3a226a9718429e0085f75b20b956387034a5c410129ba92ce359b6b6cfc6",
       "header": {
         "stage": null,
@@ -37939,7 +37939,7 @@
       "kind": "file",
       "path": "tests/corpus/fail/borrow-core/gates-joins-look-holder-write-token-forward-visible.buk",
       "variant": "retained",
-      "inputSha256": "2e060369aae22222478e0e7c82d91f1ac2ea3820c5bb828340771bbf3a9d294d",
+      "inputSha256": "b42271ce422443f71cf86bdda90585a6aea2d01d8b4133c0acc9f6b613283fbc",
       "sourceSha256": "c05a125c14fad93d5d1f6f01921abef03e5324a65d2942e466fec3ebf0ca6162",
       "header": {
         "stage": null,
@@ -37964,7 +37964,7 @@
       "kind": "file",
       "path": "tests/corpus/fail/borrow-core/gates-joins-opaque-mixed-holder-forward.buk",
       "variant": "retained",
-      "inputSha256": "b148d7c7a0fa0d6ab54d851347b53ce44ed8c4770238edbb62be60fd85ea4136",
+      "inputSha256": "8a42bccd5374985afc80cad3df4976126ae0905989b79a0f00e7a13988a2b3b9",
       "sourceSha256": "6514e77266adc551ad461d188a03a29203bb82b7499180a759817875db79ffa4",
       "header": {
         "stage": null,
@@ -38014,7 +38014,7 @@
       "kind": "file",
       "path": "tests/corpus/fail/generics/generic-panic-edge-overwrite-field.buk",
       "variant": "retained",
-      "inputSha256": "9295c63a32dec2d94e451b06bdc2f3c9add93df1a628fce27be987af0ee76e19",
+      "inputSha256": "efb9c737f80bb5a1f30e82940cb9a1d768106644c1c6dbcfb1dafc65802cbc63",
       "sourceSha256": "91dad37a5f0a051f9715dc2c3a40929e94dd3372af06b1cac353a1fd3ac8d734",
       "header": {
         "stage": null,
@@ -38038,7 +38038,7 @@
       "kind": "file",
       "path": "tests/corpus/fail/generics/generic-panic-edge-overwrite-mutview.buk",
       "variant": "retained",
-      "inputSha256": "154c54db78b9e911ce87fd073cd3e23b4df065da8426e8a159f36795a3819b65",
+      "inputSha256": "9cef72dd248e8f818568b74e54f7c9e674a9d63f38dbf85858c886020b3fcd26",
       "sourceSha256": "011938812bfd8d1230a0846d52be00401cec68381562260715e10990b4dad31e",
       "header": {
         "stage": null,
@@ -38062,7 +38062,7 @@
       "kind": "file",
       "path": "tests/corpus/fail/generics/generic-panic-edge-overwrite-place.buk",
       "variant": "retained",
-      "inputSha256": "60be154982477a3eae4dbc67c3351ad94dfdf2b9a74ebe13f8b6a087f2fa2bde",
+      "inputSha256": "294a318470ee77233983cddf69e05e4b1cd917ae4bbcd61c610d778eb4c3c7b7",
       "sourceSha256": "5e0b956ab64f4cdee9c049dc819537ab779f86498e0bcd82ac6ad5afc72728ac",
       "header": {
         "stage": null,
@@ -38086,7 +38086,7 @@
       "kind": "file",
       "path": "tests/corpus/fail/generics/generic-panic-edge-overwrite-span.buk",
       "variant": "retained",
-      "inputSha256": "8208486fa7eb663f9a1c62db0cbf5340e392661e1708384828d73701d87c9182",
+      "inputSha256": "1ced5eca618478ffb23e99c3eaed8af2496a314788c152619dc94a96e95d8362",
       "sourceSha256": "fa43487c3f52592e193538087b433877bcc665d098b09b2a67b34a627c027180",
       "header": {
         "stage": null,
@@ -38110,7 +38110,7 @@
       "kind": "file",
       "path": "tests/corpus/fail/span-index-shared-field-steal.buk",
       "variant": "retained",
-      "inputSha256": "4523a134a8b703e03212c98fe2992033c2e91af16a9b89bde4c1fd2f613676b5",
+      "inputSha256": "0d786e9ab89e9841d7cc8e8a201a74f6cb5c7157c420a5c8eede89bf034cb43f",
       "sourceSha256": "e31bb595e4ebc4d5f28ccfa50d918ca93bba7c4a52af569e81059a3fd52b2bd2",
       "header": {
         "stage": null,
@@ -38211,7 +38211,7 @@
       "kind": "file",
       "path": "tests/corpus/run/borrow-core/gates-joins-generic-closure-instance-whole-result-valid.buk",
       "variant": "retained",
-      "inputSha256": "772bffb9a3575c86fb6c5529417bd35d2b0b5cb5541ae706f9a8e64efd30d7e7",
+      "inputSha256": "a3b83c5813e34d1a864f1f9423e6b9e38527108079b2655167757754566c522e",
       "sourceSha256": "74a562fbc4720f7fb31d8de5ba5e4194c7a902b0d99139f91fc247186bace9b7",
       "header": {
         "stage": null,
@@ -38236,7 +38236,7 @@
       "kind": "file",
       "path": "tests/corpus/run/borrow-core/gates-joins-generic-take-identity-view-struct-valid.buk",
       "variant": "retained",
-      "inputSha256": "5fce090b013cd14e8c08bd43b33219752801741370088c9d58ed3e136a2931a4",
+      "inputSha256": "50c4374e9cf26ae2b2df043365cc531deb32fda07fe5faad865ce4d7fcf75f87",
       "sourceSha256": "b7901ddc23c37f5ef83fa017f5e3ae108b66bb65e61ec2a5f870c8f72dd5dd71",
       "header": {
         "stage": null,
@@ -38261,7 +38261,7 @@
       "kind": "file",
       "path": "tests/corpus/run/borrow-core/gates-joins-generic-transfer-mixed-valid.buk",
       "variant": "retained",
-      "inputSha256": "73e6c77df5d9e7465d716c0ea7467e10ba4f284c0a3f22122d9ff045edf91adc",
+      "inputSha256": "b321d543c53f185da05d4902a95060bf49bcb385fb32a136c7455a8d1a88cca8",
       "sourceSha256": "e42c6aa8c2164d2a26db8737d2816833954e623b6d29d192e35a55946d5bb91a",
       "header": {
         "stage": null,
@@ -38286,7 +38286,7 @@
       "kind": "file",
       "path": "tests/corpus/run/span-index-shared-field-get.buk",
       "variant": "retained",
-      "inputSha256": "13b5dc4e4cf5306e814056412bafbc8753a706023c3edf67ab159f27561f02c3",
+      "inputSha256": "a9848ed14514ddcd2dcf0166769dcffc7735d10987928190ec8b3bc347121163",
       "sourceSha256": "07c647fc23f3fbf112018d5e2e26f74beed6666a5c17da30373e30e5127676e3",
       "header": {
         "stage": null,
@@ -38310,7 +38310,7 @@
       "kind": "file",
       "path": "tests/corpus/run/span-index-shared-field-retain.buk",
       "variant": "retained",
-      "inputSha256": "b729beae7ba36a691c9eaaa93a1a9d45db2cb5061164eab282a3dbb16ebbd675",
+      "inputSha256": "caebfd6c6586f02e9ed47c5ce9df49a0c3dc44d49b3a0dae09f6e0ccf589e1d2",
       "sourceSha256": "5a1758815327ba94d71bf0038c7bda4a89d87d76a7dd873954e71f55a38150bb",
       "header": {
         "stage": null,
@@ -38334,7 +38334,7 @@
       "kind": "file",
       "path": "tests/corpus/run/template-suspension/r5-dependent-await-applied-direct.buk",
       "variant": "retained",
-      "inputSha256": "6502d87c82d5e5a0ed2d11eabe68eca1df568632362bf2eaf231f378740a9ff8",
+      "inputSha256": "d76801bdd86162f7375138f82ff8e518c6851a9f91b5690fe0f661ca29dab746",
       "sourceSha256": "9ef1d23c0b89a7349d27aaa446a6bb67d65f11ee1248f89f1e414c4601e430c3",
       "header": {
         "stage": null,
@@ -38409,7 +38409,7 @@
       "kind": "file",
       "path": "tests/corpus/fail/closeout-c11/closure-env-associated-lend-store.buk",
       "variant": "retained",
-      "inputSha256": "b3adf1e14086f84f4551b2a59c66104cf073fa7912f3101ec10416cb53da6ec7",
+      "inputSha256": "8f795cf799f34e3e0ac02998e45860881e1c31320e270f7f25517217665de924",
       "sourceSha256": "24a8a25c53c9a16e72d1fc59b0abebc6d96edfb32eb70354e4dbbdcdbc6f7384",
       "header": {
         "stage": null,
@@ -38433,7 +38433,7 @@
       "kind": "file",
       "path": "tests/corpus/run/closeout-c11/closure-env-associated-item-capture.buk",
       "variant": "retained",
-      "inputSha256": "d5e7bb91f8cf169726c1e9b03aa6fcc7d92259c21b42866c2dbf599bba9ce6ce",
+      "inputSha256": "0cc293066a2b3f0b2d6d4dafea5900450c6b1521a9c4540c2b49243ccf407db0",
       "sourceSha256": "ba2b0d567b58a174094a8cdb8d4072d595a368f966810c12b437d420837775e3",
       "header": {
         "stage": null,
@@ -38457,7 +38457,7 @@
       "kind": "file",
       "path": "tests/corpus/run/closeout-c11/closure-env-constraint-chain.buk",
       "variant": "retained",
-      "inputSha256": "6fbc12167d2449ffb5e7fbc7fdc199783bb18626ecc45723f202007ab76b4f56",
+      "inputSha256": "3f9966db3e82e2818be71302bba2cf362b265dc6f5431d119e735e8e5d8bdecc",
       "sourceSha256": "f0502a6ef4cf30d1e6eaf0511a388fd3711e7f2f05b612b0456896c2582ede17",
       "header": {
         "stage": null,
@@ -38473,6 +38473,102 @@
         "problems": []
       },
       "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~closure-env-constraint-chain\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-closeout/c1-f1-owned-array-initializer-temp-move.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-closeout/c1-f1-owned-array-initializer-temp-move.buk",
+      "variant": "retained",
+      "inputSha256": "d2b796655d6b161eac76bf295de13a0fdaf305769f6d96c9dbe0a88d0dcb95c9",
+      "sourceSha256": "939a0d1ff1843eeb1b209aea6a8747c68fe5ab50fb7450258c7be9051afe8ec1",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~c1-f1-owned-array-initializer-temp-move\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-closeout/c1-owned-array-initializer-temp-element-escape.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-closeout/c1-owned-array-initializer-temp-element-escape.buk",
+      "variant": "retained",
+      "inputSha256": "7ea45402cff9875a125672d6c46ab4a392c854bf18846f8891d65bdc82706efa",
+      "sourceSha256": "a928b0ded5d24f7c5ee7b7adf3686051b587de8abd1e314ffac840b8efecd92f",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~c1-owned-array-initializer-temp-element-escape\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-closeout/c1-f1-owned-array-initializer-storage-move-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-closeout/c1-f1-owned-array-initializer-storage-move-valid.buk",
+      "variant": "retained",
+      "inputSha256": "027f4a922b45ba153f0e955b304b5f392c6f9b1775dac79cab41044efa2ffb50",
+      "sourceSha256": "758dfc344f8c3622ebd8e0094defb47fedc3d22156a94530703486b7ac1891ad",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~c1-f1-owned-array-initializer-storage-move-valid\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-closeout/c1-owned-array-initializer-storage-element-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-closeout/c1-owned-array-initializer-storage-element-valid.buk",
+      "variant": "retained",
+      "inputSha256": "eabd4b5d83861d7cd0aaf9a7e9adacc6d2eda597048f396841512e24151d335c",
+      "sourceSha256": "d7b51efcbcbb4a6810a39aea85f38c79099d04c854949f72d21c3e1dff88b805",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~c1-owned-array-initializer-storage-element-valid\"",
       "route": "source",
       "execution": null
     }
@@ -108305,6 +108401,64 @@
         "reviewEvidence": null
       },
       "historicalObservations": []
+    },
+    {
+      "id": "soundness/owned-array-initializer-element-backing",
+      "sourceKey": "soundness/owned-array-initializer-element-backing",
+      "sourceRecord": {
+        "sourceKey": "soundness/owned-array-initializer-element-backing",
+        "sourcePath": "roadmap/assessments/borrow-closeout-002/members/c1-matrix.md",
+        "historicalDescription": "BORROW-CLOSEOUT-002 C1 (CO-R12): accepted wrong code on main 3cf422e1c. An OwnedArray created in storage whose initializer allocates its elements in a scratch region (temp): an element Replace-moved out of the array, or the array moved out, and read after the region ran native 42 and in the oracle build -572662266 (0xDDDDDDDD + 41: the moved-out temp Box payload read after the scratch release; no VIOLATION line). Probe roadmap/assessments/borrow-closeout-002/members/c1-probes/u-oa-storage-init-temp.buk.",
+        "historicalTree": null,
+        "historicalDiagnosticIds": []
+      },
+      "censusKind": "soundness",
+      "rowKind": "production",
+      "caseRefs": [
+        "tests/corpus/fail/borrow-closeout/c1-owned-array-initializer-temp-element-escape.buk",
+        "tests/corpus/fail/borrow-closeout/c1-f1-owned-array-initializer-temp-move.buk",
+        "tests/corpus/run/borrow-closeout/c1-owned-array-initializer-storage-element-valid.buk",
+        "tests/corpus/run/borrow-closeout/c1-f1-owned-array-initializer-storage-move-valid.buk"
+      ],
+      "historicalPins": [],
+      "contractArgument": {
+        "path": "language/borrowing.md",
+        "section": "Boundary relations",
+        "text": "An initialized collection is backed by its storage destination and by its initializer callable, whose results are its elements, so a value moved out of it carries the backing of the initializer."
+      },
+      "unsafeTwinRefs": [],
+      "partition": "programme-owned",
+      "owner": "BORROW-CLOSEOUT-002 C1 (BORROW-ELEMENT-BACKING-001)",
+      "mechanism": {
+        "verdict": "REPAIR",
+        "reason": "BorrowCalls.ownerBackingCall states an initialized collection backed by its StorageDestination and its initializer callable (the elements are the results of the initializer); BorrowRecovery.resultCall reads an initialized creation, which has no call reading, through that contract (BorrowCalls.terminatorOwnerBacking). Rejection-only: the pins are SEM329 located at 10:5 (native and oracle builds); the storage twins run 42 natively and in oracle builds (C1 matrix).",
+        "trigger": "BORROW-CLOSEOUT-002 C1 F1 (CO-R12, merge of ae5bf5fe5)",
+        "stdImpact": "none"
+      },
+      "status": "open",
+      "openGaps": [
+        "integration-executed-observation"
+      ],
+      "observations": [],
+      "shrinkage": null,
+      "sourceInspection": {
+        "tree": null,
+        "kind": "source-inspection",
+        "actualExecution": null,
+        "baseCommit": "3cf422e1c",
+        "sourceChanges": true,
+        "baseTree": "44546c1957bfb5ddbbff06d8ad28e2ac44a0c4a6"
+      },
+      "applicability": {
+        "state": "pending",
+        "candidateKind": "soundness",
+        "censusRefs": [
+          "soundness/owned-array-initializer-element-backing"
+        ],
+        "reason": "Member record row (BORROW-CLOSEOUT-002), open until the integration observes it.",
+        "reviewEvidence": null
+      },
+      "historicalObservations": []
     }
   ],
   "evidenceAnchors": [
@@ -109139,10 +109293,10 @@
   "baselineCommit": "687f1f3037a2a1b83632aedea38258c6294467be",
   "provisionalAccounting": {
     "meaning": "Post-performance census counters, recomputed by the ledger test on every run (the block keeps its schema name). Counts are source rows, canonical cases and open links; they are not executed diagnoses. Every row stays open unless adjudicated, and open links may later converge through reviewed canonical reconciliation.",
-    "sourceRows": 673,
-    "canonicalCases": 1471,
-    "applicableOpenSourceRows": 391,
-    "linkedOpenObligationIds": 391,
+    "sourceRows": 674,
+    "canonicalCases": 1475,
+    "applicableOpenSourceRows": 392,
+    "linkedOpenObligationIds": 392,
     "nonCensusSourceRows": 164,
     "candidateSourceRowsByKind": {
       "control": 31,
@@ -109151,11 +109305,11 @@
       "false-rejection": 145,
       "historical": 164,
       "internal-error": 95,
-      "soundness": 68,
+      "soundness": 69,
       "unclassified": 109
     },
     "partitionCounts": {
-      "programme-owned": 205,
+      "programme-owned": 206,
       "residual": 47,
       "shrinkage": 0,
       "unassigned": 421
