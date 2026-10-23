@@ -468,8 +468,10 @@ These are named limits, each fail-closed: the result keeps the callable value
 as its backing. That covers a `var` callable, a callable read from a field, a
 callable passed by `change`, and a callable captured by another closure. It
 also covers a result returned from the creating function. When a callable is
-passed to a helper that retains its result, the caller keeps the callable's
-own loans, its environment included.
+passed to a helper that retains its result (`backed_by(l, f)`, stated or
+inferred), the caller keeps what invoking it returns: the captures of its known
+creation, each under its capture mode. A callable whose creation is not known
+keeps its own loans, its frame environment included.
 
 A stored call result keeps what its result relations lend (decision CENV2). A
 relation whose source path reaches a span or view inside an owner (`FieldOf(v)`

@@ -1762,6 +1762,26 @@ module internal BorrowForwarding =
                       |> List.exists (fun exit ->
                           carrierReaches recovery context.State.CarrierOrigins issue carrier exit)))
 
+    // A closure's view through one view capture stored into another capture stays in the
+    // creating frame: the creator names it as the same view of the captured value, issues
+    // its loan at each invocation (BorrowRecovery.callbackStoredViews) and checks where it
+    // flows from there. A captured owner borrowed by reference has the same named creator
+    // place; its scope and later uses bound that loan. An owner captured by value (`copy c`,
+    // a Take capture) lives in the closure's environment, which no creator place names: a
+    // view of its storage is stored out of that environment and escapes (defect #11,
+    // CO-R92). A borrow leaf's view points into its referent, which the creator names.
+    let private creatorNamesCapturedView
+        (context: ForwardingContext)
+        captures
+        (source: Place)
+        (operand: MirValue)
+        (view: MirValue)
+        =
+        (borrowLeaf context.Origins.Boundary.Calls.Definitions operand.Type
+         || context.Recovery.Function.Parameters
+            |> List.exists (fun parameter -> parameter.LocalId = source.Root && parameter.Mode <> Take))
+        && creatorNamesView context.Recovery captures view
+
     // A value stored into a writable parameter's storage (a field, element or whole
     // store, or a call's retention into it) keeps its dependencies past the call.
     // Each must be a retained source's value (above); an incoming borrow from any
@@ -1821,20 +1841,7 @@ module internal BorrowForwarding =
                 && viewPlace source
                 && not (retainedSource target source))
 
-        // A closure's view through one view capture stored into another capture stays
-        // in the creating frame: the creator names it as the same view of the captured
-        // value, issues its loan at each invocation (BorrowRecovery.callbackStoredViews)
-        // and checks where it flows from there. A captured owner borrowed by reference
-        // has the same named creator place; its scope and later uses bound that loan.
-        // An owner captured by value (`copy c`, a Take capture) lives in the closure's
-        // environment, which no creator place names: a view of its storage is stored
-        // out of that environment and escapes (defect #11, CO-R92). A borrow leaf's view
-        // points into its referent, which the creator names.
-        let creatorStorage (source: Place) (operand: MirValue) =
-            borrowLeaf typeDefinitions operand.Type
-            || function'.Parameters
-               |> List.exists (fun parameter -> parameter.LocalId = source.Root && parameter.Mode <> Take)
-
+        // A view between captures the creator names (creatorNamesCapturedView).
         let storesDirectBorrow =
             storedValues
             |> List.exists (fun (nested, prefix, selection, _) ->
@@ -1847,8 +1854,7 @@ module internal BorrowForwarding =
                         place [] operand
                         |> Option.exists (fun source ->
                             (capturedTogether source
-                             && creatorStorage source operand
-                             && creatorNamesView recovery closureCapturesOfThis nested)
+                             && creatorNamesCapturedView context closureCapturesOfThis source operand nested)
                             || (referentPlace source
                                 && (retainedSource target source || ownReferent context destination source)))
                     )
