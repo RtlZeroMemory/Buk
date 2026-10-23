@@ -998,28 +998,6 @@ module internal BorrowIssue =
             [ for _, captures in DenseMap.tryFind point graph.Environments |> Option.defaultValue [] do
                   yield! tokenRetained None point issuePoint captures ]
 
-        // The places a callable source's environment is backed by, when the retention's
-        // target cannot hold the callable and its creating literal is known
-        // (BorrowCalls.closureEnvironmentCaptures, the boundary places of the source).
-        let environmentRetention
-            (signature: BoundarySignature)
-            (arguments: MirValue list)
-            target
-            source
-            (value: MirValue)
-            =
-            BoundarySignature.item signature.HasReceiver target arguments
-            |> Option.filter (fun (targetArgument: MirValue) ->
-                recovery.CallableTypes.Contains value.Type
-                && not (recovery.CanHoldCallable targetArgument.Type value.Type)
-                && (closureEnvironmentCaptures
-                        origins.Boundary.Calls.Definitions
-                        origins.Blocks
-                        origins.Initializers
-                        value)
-                    .IsSome)
-            |> Option.bind (fun _ -> boundaryPlaces origins signature arguments source)
-
         // A retention through an exclusive view local (`SetU(change slot, b.AsSpan())` with
         // `slot` a MutView) writes the referent every alias of that view shares, as a
         // payload write does: each alias carries the retained value.
@@ -1052,28 +1030,17 @@ module internal BorrowIssue =
                                | MirMutableSpan payload -> canHold payload
                                | _ -> true)
 
-                       // A callable retained where it cannot be held keeps only what invoking it
-                       // returns: its environment's backing at creation (C5 (a), CENV1). When that
-                       // backing is not known, the callable's own loans (its frame environment
-                       // included) are kept.
-                       let kept =
-                           match environmentRetention signature arguments target source value with
-                           | Some places -> places |> List.map RetainedDependencies.EnvironmentPlace
-                           | None -> [ retentionKeeps signature source ]
-
                        (if referentHolds then
                             viewedAliasesWith (not (holdsWriteToken origins value.Type)) origins targetPlace
                         else
                             [ targetPlace ])
-                       |> List.collect (fun alias ->
-                           kept
-                           |> List.map (fun keeps ->
-                               { Point = point
-                                 IssuePoint = issuePoint
-                                 Target = alias
-                                 Value = value
-                                 Keeps = keeps
-                                 WriteToken = None }))
+                       |> List.map (fun alias ->
+                           { Point = point
+                             IssuePoint = issuePoint
+                             Target = alias
+                             Value = value
+                             Keeps = retentionKeeps signature source
+                             WriteToken = None })
                    | _ -> []))
 
         let payloadRetained point issuePoint roots =
@@ -3627,8 +3594,6 @@ module internal BorrowIssue =
             | RetainedDependencies.AllocationBacking ->
                 issueScratchBackingLoans context retention.Point (Some retention.IssuePoint) carrier retention.Value
             | RetainedDependencies.ReferentBacking -> ()
-            | RetainedDependencies.EnvironmentPlace source ->
-                issueCaptureLoan context false retention.IssuePoint carrier source SharedLoan
 
         issueCopiedCaptureLoans context
 

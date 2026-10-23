@@ -532,28 +532,11 @@ module internal BorrowModel =
     // there (OD2b), only the allocation backing its referent place carries (its container's
     // and its contents'), when its referent type can hold backing; the callee may move or
     // claim the contents into the target (rulings BP-R75, BP-R79, BP-R82).
-    // A callable retained into a target that cannot hold it keeps only what invoking it
-    // returns: its environment's backing at creation (C5 (a), CENV1), one shared loan per
-    // place BorrowCalls.closureEnvironmentCaptures resolves, in place of the callable's
-    // own loans (its frame environment included).
     and [<RequireQualifiedAccess>] RetainedDependencies =
         | Everything
         | ViewLoans
         | AllocationBacking
         | ReferentBacking
-        | EnvironmentPlace of Place
-
-    [<RequireQualifiedAccess>]
-    module RetainedDependencies =
-        /// Whether a retention keeps its value's own dependencies, which the store checks
-        /// follow: not a token's referent backing nor a callable's resolved environment.
-        let keepsValue =
-            function
-            | RetainedDependencies.ReferentBacking
-            | RetainedDependencies.EnvironmentPlace _ -> false
-            | RetainedDependencies.Everything
-            | RetainedDependencies.ViewLoans
-            | RetainedDependencies.AllocationBacking -> true
 
     type BorrowAccessFacts =
         { AffineFacts: (PointId * AffineFact) list
