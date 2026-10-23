@@ -115,6 +115,7 @@
     <Compile Include="FiniteScalarNativeTests.fs" />
     <Compile Include="PublishedExitNativeTests.fs" />
     <Compile Include="ImportedCleanupNativeTests.fs" />
+    <Compile Include="PartialMoveNativeTests.fs" />
     <Compile Include="PatternCoverageTests.fs" />
     <Compile Include="NativeAdmissionTests.fs" />
     <Compile Include="NativeIoTests.fs" />

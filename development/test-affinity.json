@@ -63,6 +63,7 @@
     { "pattern": "^tests/Buk\\.Tests/(BorrowStructure|HirVerifier|MirAsync|MirBorrow|MirVerifier)Tests\\.fs$", "filters": ["Slice=mir"] },
     { "pattern": "^tests/Buk\\.Tests/InterfaceRequestTests\\.fs$", "filters": ["Slice=projection"] },
     { "pattern": "^tests/Buk\\.Tests/ImportFactsTests\\.fs$", "filters": ["Category=ImportFacts"] },
+    { "pattern": "^tests/Buk\\.Tests/PartialMoveNativeTests\\.fs$", "filters": ["Category=PartialMove"] },
     { "pattern": "^tests/Buk\\.Tests/PrimitiveForgeryBreadthTests\\.fs$", "filters": ["Category=PrimitiveForgery"] },
     { "pattern": "^tests/Buk\\.Tests/TrustBoundaryTests\\.fs$", "filters": ["Category=TrustBoundary"] },
     { "pattern": "^tests/Buk\\.Tests/WireClosureParityTests\\.fs$", "filters": ["Category=WireClosure"] },
