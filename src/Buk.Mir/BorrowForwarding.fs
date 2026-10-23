@@ -1,7 +1,7 @@
 // What this file is:
 // BorrowForwarding owns loan forwarding along reaching stores and closure environments.
 // What it does:
-// Forwards issued loans to the locals, fields and results that later hold the borrowed value, through calls, closure environments and same-authority pairs, and rejects provenance the facts cannot follow.
+// Forwards issued loans to the locals, fields and results that later hold the borrowed value, through calls, closure environments and same-authority pairs, and rejects provenance the facts cannot follow. Its carrier fixpoint also applies the caller-side WC-15 widening (BorrowIssue.widenChangedRoots) to forwarded carriers and re-copies copied descriptors (collection's recopyDescriptors) so a helper result sees them.
 // Why and how:
 // Carrier propagation must see every store that moves a borrowed value (D3 module 8). forwardLoans runs its stages in order over one ForwardingContext (BORROW-SPLIT-002): carrier propagation to a fixpoint, source expansion, the provenance-drop check, and per entry the materialization and retention-escape checks.
 namespace Buk.Mir

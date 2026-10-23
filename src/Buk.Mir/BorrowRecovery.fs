@@ -1,7 +1,7 @@
 // What this file is:
 // BorrowRecovery owns current-context loan-origin recovery, reaching stores and stable owners.
 // What it does:
-// Consumes MirFacts' immutable point/CFG products, derives current affine and captured-environment facts, finds the stores that reach a use, expands loan sources along forwarded relations and recovers stable owner paths and carried borrow values.
+// Consumes MirFacts' immutable point/CFG products, derives current affine and captured-environment facts, finds the stores that reach a use, expands loan sources along forwarded relations and recovers stable owner paths and carried borrow values. Names the roots a point changes opaquely (opaqueChangedRootsAt) and whether a type holds a write token (holdsBoundaryWriteToken).
 // Why and how:
 // Loan issue, forwarding, exports and accesses all start from the values a local's reaching stores recover (D3 module 5). The work is bounded by the recovery problem, and caches live in the per-function fact records.
 // Each root owns fresh callee readings, affine/environment lazies and mutable recovery
@@ -751,14 +751,40 @@ module internal BorrowRecovery =
 
         callable |> Option.bind (literal 0 at)
 
+    // Whether values of a type hold a write token: the type is one, or a field, case
+    // payload or element of it holds one.
+    let internal holdsBoundaryWriteToken (boundary: BorrowBoundaryFacts) typeId =
+        let typeDefinitions = boundary.Calls.Definitions
+
+        let rec holds visited typeId =
+            MirParameterPassing.writeToken typeDefinitions typeId
+            || (not (Set.contains typeId visited)
+                && (Map.tryFind typeId typeDefinitions
+                    |> Option.map (fun definition ->
+                        (definition.Fields |> List.map _.Type)
+                        @ (definition.Cases |> List.collect (fun case -> case.Fields |> List.map _.Type)))
+                    |> Option.orElse (
+                        Map.tryFind typeId boundary.FixedArrays
+                        |> Option.map (fun array -> [ array.ElementTypeId ])
+                    )
+                    |> Option.defaultValue []
+                    |> List.exists (holds (Set.add typeId visited))))
+
+        holds Set.empty typeId
+
     /// The locals a point changes in place through an effect the body does not model store by
     /// store: a call's Change argument or receiver, a mutator terminator, and the Change
     /// captures of an environment passed to a call. A directly invoked closure literal's
-    /// Change captures are left out: callbackReplaces and callbackStoredCaptures follow its
-    /// body's stores exactly.
-    let internal opaqueChangedRootsAt (context: BorrowRecoveryFacts) (graph: BorrowStoreGraph) at =
+    /// Change captures are left out only when its body changes none of them opaquely itself
+    /// (bodyChangesCaptures): then callbackReplaces and callbackStoredCaptures follow its
+    /// body's stores exactly. Otherwise they are changed here, as a passed environment's are.
+    let rec private opaqueRoots (context: BorrowRecoveryFacts) (graph: BorrowStoreGraph) visiting at =
         let _, roots = graph.Entries[at]
         let direct = invokedClosure context graph at
+
+        let exempt environment =
+            Some environment = direct
+            && not (bodyChangesCaptures context visiting environment)
 
         (roots |> List.collect (changedCallRootsInValue context.Boundary.Calls))
         @ (DenseMap.tryFind at graph.Terminators
@@ -767,10 +793,55 @@ module internal BorrowRecovery =
                @ mutatorChangedRoots terminator)
            |> Option.defaultValue [])
         @ (graph.Environments[at]
-           |> List.filter (fun environment -> Some environment <> direct)
+           |> List.filter (exempt >> not)
            |> List.collect (changedCapturePlaces context)
            |> List.map _.Root)
         |> List.distinct
+
+    // Whether a closure body changes one of its captures where its stores do not show it: an
+    // opaque change of a capture parameter (opaqueRoots, through nested closures), or any
+    // write token passed to a call (fail closed: the token may view a capture). A body that
+    // cannot be read, or a recursive literal chain, counts as a change.
+    and private bodyChangesCaptures (context: BorrowRecoveryFacts) visiting (target, captures: MirValue list) =
+        if Set.contains target visiting then
+            true
+        else
+            match context.Boundary.Calls.BodyAt target with
+            | Some callee when captures.Length <= callee.Parameters.Length ->
+                let calleeGraph = graphFor context.Boundary context.Graphs callee
+                let visiting = Set.add target visiting
+
+                let captureLocals =
+                    List.take captures.Length callee.Parameters |> List.map _.LocalId |> Set.ofList
+
+                let passesToken (value: MirValue) =
+                    let pending = Stack<MirValue>([ value ])
+                    let mutable found = false
+
+                    while pending.Count > 0 && not found do
+                        let current = pending.Pop()
+
+                        match BorrowForms.passing current with
+                        | ValuePassing.PassedArgument(value = nested) ->
+                            if holdsBoundaryWriteToken context.Boundary nested.Type then
+                                found <- true
+                        | ValuePassing.NoPassingForm -> ()
+
+                        MirValue.children current |> List.iter pending.Push
+
+                    found
+
+                calleeGraph.Entries
+                |> DenseMap.toSeq
+                |> Seq.exists (fun (point, (_, values)) ->
+                    opaqueRoots context calleeGraph visiting point
+                    |> List.exists captureLocals.Contains
+                    || values |> List.exists passesToken)
+            | Some _
+            | None -> true
+
+    let internal opaqueChangedRootsAt (context: BorrowRecoveryFacts) (graph: BorrowStoreGraph) at =
+        opaqueRoots context graph Set.empty at
 
     // A directly invoked literal can replace a captured descriptor. Prove the
     // selected store on every normal callee exit and apply it only after success;
