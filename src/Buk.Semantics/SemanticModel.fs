@@ -696,7 +696,9 @@ type TakeFailureDisposition =
 /// authority reachable from it, the Take position itself included). A call is the owner's disposition,
 /// or a hands-back carrier, only through argument positions the summary excludes. It complements the
 /// position's TakeFailureDispositions (where the owner is at this body's failure edges).
-type TakeRetention = { HandsBack: bool; RetainedIn: int list }
+type TakeRetention =
+    { HandsBack: bool
+      RetainedIn: int list }
 
 type AtomicOperation =
     | AtomicCreate

@@ -57,7 +57,9 @@ module internal TakeRetentions =
     let private definedLocals (value: BoundExpression) =
         match value.Kind with
         | BoundMatch(_, subject, arms, result) ->
-            subject :: result :: (arms |> List.collect (_.Pattern >> BoundFlow.patternLocals))
+            subject
+            :: result
+            :: (arms |> List.collect (_.Pattern >> BoundFlow.patternLocals))
         | BoundIs(_, subject, pattern, result, _) -> subject :: result :: BoundFlow.patternLocals pattern
         | BoundCatch(_, error, _, result) -> [ error; result ]
         | BoundAttempt(_, _, _, error, result) -> [ error; result ]
@@ -263,13 +265,13 @@ module internal TakeRetentions =
 
     // A call's retention: each tainted argument at a Take position is kept where the callee's
     // summary says (or in every write-capable argument, without one); a tainted `change` argument
-    // may be emptied into anything (top).
+    // may be emptied into anything (top); a Copy place holds no owner to empty.
     let private callRetention (flow: Flow) (summary: int -> TakeRetention option) values =
         let indexed = List.indexed values
 
         for position, argument in indexed do
             match Steps.ownerStep argument with
-            | Steps.Changed nested when placeTainted flow nested -> top flow
+            | Steps.Changed nested when placeTainted flow nested && not (flow.Inputs.Copy nested.Type) -> top flow
             | _ when mentions flow argument ->
                 let receivers =
                     match summary position with
@@ -381,8 +383,11 @@ module internal TakeRetentions =
             count <- flow.Tainted.Count
             function'.Body.Statements |> List.iter (visitStatement flow)
 
+        // Top hands back only where the result or the failure payload can hold the owner.
         if flow.Top then
-            { HandsBack = true
+            { HandsBack =
+                not (inputs.Copy function'.ResultType)
+                || (function'.FailureType |> Option.exists (inputs.Copy >> not))
               RetainedIn = writeCapablePositions inputs function' }
         else
             { HandsBack = flow.HandsBack

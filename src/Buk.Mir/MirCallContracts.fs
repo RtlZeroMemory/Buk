@@ -254,9 +254,7 @@ module internal MirCallContracts =
                 |> Option.defaultValue []
 
         let takeRetention target position =
-            takeRetentions target
-            |> List.tryFind (fst >> (=) position)
-            |> Option.map snd
+            takeRetentions target |> List.tryFind (fst >> (=) position) |> Option.map snd
 
         // Whether a callee may hand back the Take argument at a position: its summary, or the
         // type-based fallback without one.
@@ -383,10 +381,7 @@ module internal MirCallContracts =
                         |> List.collect (fun summary -> summary.RetainedIn)
                         |> Set.ofList
 
-                    values
-                    |> List.indexed
-                    |> List.filter (fst >> kept.Contains)
-                    |> List.map snd
+                    values |> List.indexed |> List.filter (fst >> kept.Contains) |> List.map snd
                 | _ -> values
 
             let retainedLocally target positions (values: MirValue list) =

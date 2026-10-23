@@ -377,10 +377,7 @@ module internal HirCallContracts =
         | _ :: _ when List.forall Option.isSome retained ->
             let kept = retained |> List.choose id |> Set.unionMany
 
-            values
-            |> List.indexed
-            |> List.filter (fst >> kept.Contains)
-            |> List.map snd
+            values |> List.indexed |> List.filter (fst >> kept.Contains) |> List.map snd
         | _ -> values
 
     let private retainsLocally (walk: OwnerWalk) target positions values =

@@ -1,0 +1,47 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// BORROW-CLOSEOUT-002 C6 B2 (CLOSEOUT-C6-RETENTION1): `Finish` passes a move-only field of its owner by `change`, which
+// widens its summary to top; top hands back only where the result or the failure payload can hold the owner, and
+// `Finish` returns nothing and fails with a Copy payload, so `output.Finish()` stays the owner's Committed disposition
+// (the Std.Platform FinishFileFailure shape). The owner is finished once (oracle build).
+module Main;
+union FinishError { Flush(i32), Close(i32) }
+union OpError[E] { Operation(E), OperationAndFinish(E, FinishError) }
+@move_only opaque Handle: i64;
+struct WState { Handle: Handle; Released: bool; }
+func CloseH(change h: Handle): i32 { return 0; }
+func FlushH(h: Handle): i32 { return 0; }
+@must_drop export opaque W: WState
+{
+    export func Open(): W { return W { Value: WState { Handle: Handle { Value: 7 }, Released: false } }; }
+    export func Finish(take self) fails FinishError
+    {
+        use retained = take self;
+        let flushError = FlushH(retained.Value.Handle);
+        retained.Value.Released = true;
+        let closeError = CloseH(change retained.Value.Handle);
+        retained.Abandon();
+        if flushError != 0 { fail FinishError.Flush(flushError); }
+        if closeError != 0 { fail FinishError.Close(closeError); }
+    }
+    @cleanup export func Abandon(take self)
+    {
+        if not self.Value.Released
+        {
+            self.Value.Released = true;
+            _ = CloseH(change self.Value.Handle);
+        }
+    }
+}
+export func FinishFailure[E](take output: W, take error: E) fails OpError[E]
+{
+    output.Finish() catch { finish => fail OpError[E].OperationAndFinish(take error, take finish), };
+    fail OpError[E].Operation(take error);
+}
+export func Main(in storage: Allocator): i32
+{
+    var r = 1;
+    FinishFailure(take W.Open(), 3) catch { _ => { r = 42; }, };
+    return r;
+}
