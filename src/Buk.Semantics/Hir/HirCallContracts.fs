@@ -267,6 +267,7 @@ module internal HirCallContracts =
         | HirListReserve(_, _, failure)
         | HirListAdd(_, _, _, _, _, _, failure)
         | HirSmallListSet(_, _, _, _, _, _, failure)
+        | HirMutableSpanGetDisjointMutChecked(_, _, _, _, _, failure)
         | HirFail(_, _, _, failure)
         | HirTryResult(_, _, _, _, _, _, _, failure) -> propagates failure
         | HirAwait _ -> true
