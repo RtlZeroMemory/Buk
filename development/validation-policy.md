@@ -24,7 +24,7 @@ harness (`pwsh ./tools/buk.ps1 help`) implements every rule marked as checked.
   Release rebuild (`build -Full` does the same by hand), so S3 is `grants`, then
   `validate`, with no separate rebuild before it (deterministic builds keep the
   grants valid, HS3). Its checks that neither
-  build nor read test evidence (truth, architecture, numeric policy, diff check)
+  build nor read test evidence (truth, the harness self-test, architecture, numeric policy, lock check, diff check)
   run concurrently with the full suite and may only verify, never rebuild, the
   build. The receipt follows that run. A slice branch then lands with `land`
   (verified fast-forward of `origin/main`); the main-checkout route uses
@@ -108,9 +108,11 @@ candidate whose every changed path is docs-eligible ([docs profile](#docs-profil
 `foundation` for documentation, roadmap, status and harness work that changes
 no compiler behavior; `stdlib-core` and `semantic-generics-interfaces` (both strict numeric
 policy) and `advanced-concurrency` (adds the Linux lane) for compiler and Std
-work. Every profile that builds and tests also runs `harness-self-test` first,
-so a red harness self-test cannot reach `main` through a compiler or Std slice
-(main once carried one for six days because `stdlib-core` did not run it).
+work. Every profile that builds and tests also runs `harness-self-test`,
+concurrently with the suite like the other checks that neither build nor produce
+test evidence, so a red harness self-test cannot reach `main` through a compiler
+or Std slice (main once carried one for six days because `stdlib-core` did not
+run it) and adds no serial time.
 Select the profile whose steps cover the change; do not weaken a profile
 to hide a failing step. `validate`, `publish` and `land` refuse a profile
 without the `release-build` and `tests` steps when any changed path is a

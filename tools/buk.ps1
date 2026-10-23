@@ -82,8 +82,11 @@ $script:RequiredArchitectureIds = @(
 # Validation steps with a route in Invoke-Step; profiles may use only these.
 $script:ProfileSteps = @('doctor', 'truth', 'harness-self-test', 'format-check', 'release-build', 'tests', 'architecture', 'native-run', 'numeric-policy', 'lock-check', 'linux-native', 'diff-check')
 # Steps that neither build nor produce test evidence. In a profile with 'tests'
-# they run as isolated child processes concurrently with the suite.
-$script:ConcurrentProfileSteps = @('truth', 'architecture', 'numeric-policy', 'lock-check', 'diff-check')
+# they run as isolated child processes concurrently with the suite. The harness
+# self-test works in generated fixture repositories; its one real test run reads the
+# verified build and leaves no evidence in the record (C10, ruling CO-R19), so it
+# adds no serial time to an S3.
+$script:ConcurrentProfileSteps = @('truth', 'harness-self-test', 'architecture', 'numeric-policy', 'lock-check', 'diff-check')
 
 # ---- Help ----
 
