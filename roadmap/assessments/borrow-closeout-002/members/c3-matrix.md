@@ -34,9 +34,38 @@ with constraints 1-6). Design: `closeout/designs/places-survivors.md` (S2).
 ## Rows
 | Row | Verdict | Committed cases | Executed |
 | --- | --- | --- | --- |
-| `precision/tests/corpus/fail/relation-completion/parametric-tuple-swap-part-coarse.buk` | closed (NEW, implemented): moved to `tests/corpus/run/relation-completion/` | same file, run 42 | open |
-| `precision/tests/corpus/fail/relation-completion/parametric-tuple-swap-fresh-part-coarse.buk` | closed (NEW, implemented): moved to run | same file, run 42 | open |
-| `precision/tests/corpus/fail/relation-completion/parametric-method-part-coarse.buk` | closed (NEW, implemented): moved to run | same file, run 42 | open |
+| `precision/tests/corpus/fail/relation-completion/parametric-tuple-swap-part-coarse.buk` | closed (NEW, implemented): moved to `tests/corpus/run/relation-completion/` | same file, run 42 | 42 Production, shadow-assert and oracle build (probe runs); corpus shadow-assert pass |
+| `precision/tests/corpus/fail/relation-completion/parametric-tuple-swap-fresh-part-coarse.buk` | closed (NEW, implemented): moved to run | same file, run 42 | 42 Production, shadow-assert and oracle build (probe runs); corpus shadow-assert pass |
+| `precision/tests/corpus/fail/relation-completion/parametric-method-part-coarse.buk` | closed (NEW, implemented): moved to run | same file, run 42 | 42 Production, shadow-assert and oracle build (probe runs); corpus shadow-assert pass |
+
+## Cases
+- Run pins (SEM202 before, 42 after in Production, shadow-assert and an oracle build):
+  `tests/corpus/run/borrow-closeout/c3-v-{swap-part,swap-fresh,method-part,same-type,via-id,via-local}-valid.buk`
+  and the three moved rows.
+- Fail pins (SEM202 before and after): `tests/corpus/fail/borrow-closeout/c3-x-{swap-dying-part,swap-read-a,
+  same-type-dying,method-dying,cross-call,store-then,via-id-dying,loop-dying}.buk`; named precision limits
+  `c3-x-outer-coarse.buk` (a template forwarding another application's result) and `c3-x-sum-unsplit.buk`
+  (a sum result). The six `fail/relation-completion/parametric-*-outlived` twins stay SEM202.
+- Source-free pairs `tests/borrow-matrix/closeout-c3/` (lib.buk templates imported by main.buk):
+  `sf-{swap-part,swap-fresh,method-part,via-id,same-type}-valid` accept 42, `sf-{swap-read-a,method-dying,store-then}`
+  reject SEM202; the same verdict in `source-path` and `published-artifact`, Production and shadow-assert, oracle
+  builds (`.buk/c3/matrix/sf1-*`: 32 ok + 2 pre-existing unsupported of `relation-completion`, Box admission).
+- Probe-only (not pinned): `SwapC` concrete swap runs 42 before and after; a loop of long-lived parts runs 42 before
+  and after. Fallible axis unreachable: a fallible template taking open values by `take` is SEM174 (no disposition).
 
 ## Evidence
-(filled at READY)
+- BP-R233: the PLACES S2 probe set (the ten `relation-completion/parametric-*` cells), `tests/borrow-matrix/places`
+  and `tests/borrow-matrix/relation-completion` rerun with the cross product {swap, method, helper call, local
+  product, call-produced part, view write, forwarding, sum, loop, same type} x {live part, dying part} x {in-source,
+  source-free}: no verdict other than the rows' flips moved.
+- Forged test: `SummaryProductionTests.an application splits a product result per part and a mis-split contract is
+  rejected` (shadow-assert 1/1).
+- Focused under shadow-assert after the cache fix (SummaryProductionTests, relation-completion, c3 corpus): 102/102,
+  TRX `.buk/test-results/2b7fc05dd73c46209ce5646c20d8574b/k3nig_NULLPTRXDE_2026-10-24_01_09_42_net10.0.trx`.
+- Corpus shadow run (`Category=Corpus|BorrowParityTests|SummaryProductionTests`, shadow-assert, before the
+  behaviour-preserving cache fix): 6088/6088, TRX
+  `.buk/test-results/738f54b14d1c49e2b1497850830f78a9/k3nig_NULLPTRXDE_2026-10-23_23_26_31_net10.0.trx`.
+- Determinism: `bukc explain borrow --json` of five probes identical across BUK_JOBS 1, 8, 1 (`.buk/c3/det.py`).
+- Performance: the first sample run (blame-aborted at 20 min, 1580/3239 cases, 0 verdict diffs against C6's run)
+  showed per-application recomputation (g12/generic-list-closure-dropped 1.7 s -> 259 s); fixed in 6a71014de
+  (syntactic precheck, one cached result per template body): 5.7 s under load.
