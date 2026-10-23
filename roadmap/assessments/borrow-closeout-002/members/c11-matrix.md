@@ -350,7 +350,7 @@ Member C11 (CLOSEOUT-NEXT3): four pre-existing, fail-closed internal errors. Wri
   `change-call-result-outlives-moved-source` (c05) and `change-call-result-readd-to-same-list` (c04b);
   source-free `sf-inferred-viewfree-access-accept` (sf01a, accept 42 both modes),
   `sf-inferred-viewfree-access-scratch-escape` (sf02, SEM351), `sf-stated-viewfree-access-exact` (the
-  stated twin, SEM202 both modes: the bit is read across the boundary). Format: ProjectionFormatTests
+  stated twin, SEM351 at FirstBox's return in both modes where the inferred twin runs 42: the bit is read across the boundary). Format: ProjectionFormatTests
   "function rows carry the stated relation bit and a row without it is refused" (BKI113 for a row
   without the field); compiler/projection-interface.md names the field under projection-22.
 - E1 (review rev-c11-3, source-free generic `NextOfG[T]` at Box[i32], SEM358 both modes, same package 42):

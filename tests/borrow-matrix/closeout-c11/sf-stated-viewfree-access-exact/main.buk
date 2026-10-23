@@ -1,9 +1,9 @@
 // deps: Std.Kernel
-// expect-verdict: reject SEM202
+// expect-verdict: reject SEM351
 // Stated twin of sf-inferred-viewfree-access-accept (C11, CO-R96): the library STATES
 // `borrows(result, it), backed_by(result, it)`, projected with StatedRelations = true, so the source-free
-// caller reads the borrow exactly although the result holds no view: the second NextOf call changes `it`
-// while the first result still borrows it.
+// caller reads the borrow exactly although the result holds no view: FirstBox's `return r` returns a borrow
+// of its local iterator (SEM351), where the inferred twin runs 42 in both library modes.
 module Main;
 import Lib.{NextOf};
 func FirstBox(take l: List[Box[i32]]): Option[Box[i32]]
