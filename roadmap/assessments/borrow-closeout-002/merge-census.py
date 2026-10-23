@@ -362,8 +362,7 @@ MERGES = {
                          '`o.<field>` to the hidden local only while the owner local is retired; a whole reassignment '
                          'ends the split. a01/a02/a03c run 42 natively and in oracle builds (C6 matrix F1).')},
             'diagnostic/partial-move-split-bypasses-representation-privacy': {
-                'refs': ['tests/corpus/fail/modules-partial-move-private-representation',
-                         'tests/corpus/fail/modules-partial-move-private-representation-read'],
+                'refs': [],  # the two-module pins are named in the note (package dirs: no library closure)
                 'close': ['repair-owner-C6-3'],
                 'note': ('Fixed by BORROW-CLOSEOUT-002 C6-3 (0139a05b0, merge of 1c2679acf): splitPlan.splittable requires '
                          'the representation visible in this module (the SEM369 predicate); the two-module pins are '

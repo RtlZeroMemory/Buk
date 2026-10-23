@@ -42878,54 +42878,6 @@
       "execution": null
     },
     {
-      "id": "tests/corpus/fail/modules-partial-move-private-representation",
-      "kind": "source-path",
-      "path": "tests/corpus/fail/modules-partial-move-private-representation",
-      "variant": "retained",
-      "inputSha256": "016c7547162c94328b23917ba09cd3f5b19fecd7e0a420478335ea5967814fe3",
-      "sourceSha256": "c0ee909fb4eca4da2861dd2bab3b54a25116acbf3e50550531bce2804a7cc4f9",
-      "header": {
-        "stage": null,
-        "deps": [
-          "Std.Kernel"
-        ],
-        "verdict": null,
-        "holes": [],
-        "knownFailure": null,
-        "matrix": null,
-        "twinOf": null,
-        "rewrite": null,
-        "problems": []
-      },
-      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path tests/corpus/fail/modules-partial-move-private-representation -Output .buk/census/replay",
-      "route": "source",
-      "execution": null
-    },
-    {
-      "id": "tests/corpus/fail/modules-partial-move-private-representation-read",
-      "kind": "source-path",
-      "path": "tests/corpus/fail/modules-partial-move-private-representation-read",
-      "variant": "retained",
-      "inputSha256": "46c78514965fa514a3dc10e1993616225d16434ca8513de33c60d2ce4db9f0b9",
-      "sourceSha256": "5c179e3dd2e3e7ff13f0bf59e432ca0f445ec29c0edf067538175a2f87790dbd",
-      "header": {
-        "stage": null,
-        "deps": [
-          "Std.Kernel"
-        ],
-        "verdict": null,
-        "holes": [],
-        "knownFailure": null,
-        "matrix": null,
-        "twinOf": null,
-        "rewrite": null,
-        "problems": []
-      },
-      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path tests/corpus/fail/modules-partial-move-private-representation-read -Output .buk/census/replay",
-      "route": "source",
-      "execution": null
-    },
-    {
       "id": "tests/corpus/fail/partial-move/reassigned-split-owner-field-take.buk",
       "kind": "file",
       "path": "tests/corpus/fail/partial-move/reassigned-split-owner-field-take.buk",
@@ -114103,10 +114055,7 @@
       },
       "censusKind": "diagnostic-stage",
       "rowKind": "production",
-      "caseRefs": [
-        "tests/corpus/fail/modules-partial-move-private-representation",
-        "tests/corpus/fail/modules-partial-move-private-representation-read"
-      ],
+      "caseRefs": [],
       "historicalPins": [],
       "contractArgument": null,
       "unsafeTwinRefs": [],
@@ -114114,7 +114063,7 @@
       "owner": "BORROW-CLOSEOUT-002 C6-3",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "splittable requires the type representation to be visible in the current module (the SEM369 predicate). C6-3 fixes it (CO-R42) with a two-module fail pin. Fixed by BORROW-CLOSEOUT-002 C6-3 (0139a05b0, merge of 1c2679acf): splitPlan.splittable requires the representation visible in this module (the SEM369 predicate); the two-module pins are SEM369 (C6 matrix F2).",
+        "reason": "splittable requires the type representation to be visible in the current module (the SEM369 predicate). C6-3 fixes it (CO-R42) with a two-module fail pin. Fixed by BORROW-CLOSEOUT-002 C6-3 (0139a05b0, merge of 1c2679acf): splitPlan.splittable requires the representation visible in this module (the SEM369 predicate); the two-module pins are SEM369 (C6 matrix F2). Its two-module pins tests/corpus/fail/modules-partial-move-private-representation{,-read} (SEM369) are named here, not census cases: the census projection (tools/borrow-matrix.ps1 Get-CaseLibraryPackages) gives a corpus package directory no library closure although its header declares deps, so its input identity would miss Std changes.",
         "trigger": "BORROW-CLOSEOUT-002 C6 member review rev-c6-1 r1 (CO-R42)",
         "stdImpact": "none"
       },
@@ -115124,7 +115073,7 @@
   "provisionalAccounting": {
     "meaning": "Post-performance census counters, recomputed by the ledger test on every run (the block keeps its schema name). Counts are source rows, canonical cases and open links; they are not executed diagnoses. Every row stays open unless adjudicated, and open links may later converge through reviewed canonical reconciliation.",
     "sourceRows": 689,
-    "canonicalCases": 1661,
+    "canonicalCases": 1659,
     "applicableOpenSourceRows": 407,
     "linkedOpenObligationIds": 407,
     "nonCensusSourceRows": 164,
