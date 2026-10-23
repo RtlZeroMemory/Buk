@@ -6,7 +6,7 @@ Member C11 (CLOSEOUT-NEXT3): four pre-existing, fail-closed internal errors. Wri
 | Row | Verdict | Fix (owner) | Committed cases | Executed result |
 | --- | --- | --- | --- | --- |
 | `internal-error/closure-env-associated-constraint-HIR023` | closed: located rejection (SEM351) for the probe; valid twins run 42 | `DeclarationCompletion.allocateClosureEnvironment`: the environment template is closed under the enclosing constraints and carries them, substituted | `tests/corpus/fail/closeout-c11/closure-env-associated-lend-store.buk`, `tests/corpus/run/closeout-c11/closure-env-associated-item-capture.buk`, `tests/corpus/run/closeout-c11/closure-env-constraint-chain.buk` | see HIR023 below |
-| `internal-error/binder-parallel-replay-duplicate-type` | open | | | |
+| `internal-error/binder-parallel-replay-duplicate-type` | closed: probe runs 42 at every job count | `LayerScope.append`/`Within` (LayerTable.fs): a `Within` consequence belongs to the entry it is a consequence of, even while an enclosing entry is being created | `tests/corpus/run/closeout-c11/binder-parallel-replay-span-open-item.buk`, `tests/corpus/run/closeout-c11/binder-parallel-nested-shape-adoption.buk`, BinderNodeTests scenario `nestedadopt` | see CMP001 below |
 | `internal-error/opaque-mutview-take-store-MIR056` | open | | | |
 | `internal-error/gi02-match-move-out-of-look-MIR032` | open | | | |
 | `wrong-code/concrete-list-intoiter-next-return-reclaim` (CO-R18, added by CO-INT) | closed: runs 42 | `MirTransforms.addReclaims`: an exit whose returned or failed value reads in place a local the exit reclaims evaluates the value into a fresh local before the reclaims | `tests/corpus/run/closeout-c11/list-intoiter-next-return-{concrete,generic,some-wrap,struct-literal,tuple}.buk`, `list-intoiter-next-twice-return.buk`, `tests/corpus/fail/closeout-c11/list-intoiter-return-span-of-local.buk` | see wrong-code below |
@@ -59,3 +59,29 @@ Member C11 (CLOSEOUT-NEXT3): four pre-existing, fail-closed internal errors. Wri
   (`.buk/test-results/6adf5212a8814b33a209b1d188856cd0/k3nig_NULLPTRXDE_2026-10-23_12_15_25_net10.0.trx`).
 - Separate pre-existing row: a SmallList `IntoIter` + direct `return it.Next()` is an internal error
   `MIR062 relation contract of function#.. was not produced` (CO-R25, next).
+
+## CMP001 (BINDER-PARALLEL-REPLAY-001)
+
+- Cause: `LayerScope.append` sent every event to the entry being created before a `Within`
+  attribution. A body that creates a shape (`Span[Resource]`) while its function application entry
+  (`FillView[Resources]`) is still being created logged the shape's adoption writes
+  (`ApplicationIndex` row and `ById` add, growth record, request) on the application entry. When an
+  earlier merged body already held the shape, the merge skipped the shape entry but replayed those
+  writes from the application entry: `LayerMap.Add` duplicate key (CMP001).
+- Invariant: a consequence write belongs to the entry it is a consequence of (`Within`), so a replay
+  that skips a held entry skips its consequences. `append` now prefers the `Within` entry while no
+  entry was opened inside that attribution (`attributingDepth`); an entry opened inside it still
+  takes its own events. The skip rule itself is unchanged: an entry is skipped only when its
+  structural spelled key is already assigned, so a same-key replay of a different shape still fails
+  closed.
+- Before (experiment build without the fix): the census probe and the plain `Fill[CrateX]` form fail
+  with CMP001 at the default job count; BinderNodeTests `nestedadopt` fails (duplicate key TypeId 66).
+  After: both run 42 at the default job count and at `BUK_JOBS` 1, 2 and 8, in shadow-assert and an
+  oracle build; `emit hir` and `emit mir` are byte-identical at `BUK_JOBS` 1, 2 and 8
+  (hashes 28ba0aa0fc2fe865 and 5796a5887f56d5a4); `nestedadopt` passes (serial-equal at 2 and 8).
+- Tests under `BUK_VERIFY=shadow-assert`: BinderNodeTests, BodyReplayTests and `closeout-c11` 81/81
+  (`.buk/test-results/dc37fc3e9dd742448203afab0dbaea6e/k3nig_NULLPTRXDE_2026-10-23_12_57_24_net10.0.trx`);
+  `Reuse|Replay|Session|Incremental|Binder|Layer` and PerfParity 753/754
+  (`.buk/test-results/73d37b7b1d774785a3a8ac7b33264aaf/k3nig_NULLPTRXDE_2026-10-23_13_01_53_net10.0.trx`):
+  the one failure, `WorkerEmissionTests` sixteen concurrent LLVM programs at jobs 8 (LLVM object
+  bytes, untouched by this change), passed 7/7 when rerun alone; recorded as load-sensitive.
