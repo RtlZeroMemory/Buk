@@ -1,8 +1,10 @@
 // corpus: fail
 // deps: Std.Kernel, Std.Memory
-// expect-error: SEM351 @ 13:40
+// expect-error: SEM202 @ 20:5
+// expect-error: SEM329 @ 20:5
 // BP-R252 (rev-residuals-2 r6 P1-1, n6c2): Copy writes 'other' (scratch-backed) into src's first element, then stores src's elements into l.
 // The stored element keeps 'other's scratch backing, not src's entry dependencies: SEM351 in Copy on base 97be3c294; FR-04 1a266cfee read freed memory.
+// C4b: Copy states that l keeps other (scratch-backed), so the scratch end is rejected at the caller (was SEM351 in Copy).
 module Main;
 func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
 func Clobber(seed: u8): u8 { var junk: [u8; 256] = [seed; 256]; junk[3] = seed + 1; return junk[3] - junk[60]; }

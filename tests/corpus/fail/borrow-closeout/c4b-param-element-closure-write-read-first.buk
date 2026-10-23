@@ -1,6 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM351 @ 0:0
+// expect-error: SEM351 @ 12:84
 // C4b: the valid caller order of the q6 closure form stays rejected in Copy: closure and call routes stay fail closed (the
 // captured-local hole C5-2 owns, .buk/c4b/x1/closure-local-store-only.buk, would otherwise reach a caller).
 module Main;

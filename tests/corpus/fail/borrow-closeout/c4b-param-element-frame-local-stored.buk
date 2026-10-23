@@ -1,6 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM351 @ 0:0
+// expect-error: SEM351 @ 12:35
 // C4b twin: Copy stores a span of its own frame local into src's element; the join names that local, so the store escapes.
 module Main;
 import Std.Kernel.{Iterator};

@@ -1,6 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202 @ 0:0
+// expect-error: SEM202 @ 24:5
 // C4b pin of rev-residuals r7 q8 (loop back edge): the second iteration stores the element the first one wrote (b) into l;
 // the caller writes b while l keeps it. Rejected at the caller (l keeps other through the flow-insensitive join).
 module Main;

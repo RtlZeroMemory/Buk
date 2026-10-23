@@ -1,6 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM351 @ 0:0
+// expect-error: SEM351 @ 12:84
 // C4b pin of rev-residuals r7 q6 (closure write): a closure writes other into src's first element; what a closure or call stores
 // is not named by its inputs, so the element read stays unresolved (fail closed) and Copy is rejected.
 module Main;
