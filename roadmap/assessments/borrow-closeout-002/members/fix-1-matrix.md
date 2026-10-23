@@ -2,7 +2,8 @@
 
 Branch `slice/borrow-closeout-002-fix-001`, base `3cf422e1c`. Design: [designs/fix-1.md](../designs/fix-1.md).
 Rulings: CO-R23 (Initializers fact, routes), CO-R27 (WC-15 at the caller, routes x reads).
-Commits: `317206d51` (Initializers), `108739455` (WC-15 first form), `c13c3483e` (WC-15 final form, re-copy, pins).
+Commits: `317206d51` (Initializers), `108739455` (WC-15 first form), `c13c3483e` (WC-15 final form, re-copy, pins),
+`ad736c80d` (gate fixes only: the collection widening moved into its own function, the token visit names both passing forms).
 
 ## Rows
 
@@ -44,5 +45,7 @@ All on `c13c3483e` unless named; text summaries under [fix-1-evidence/](fix-1-ev
 | Oracle snapshot, base, published-artifact: 2 library writes | both accepted exit 7 (`oracle-base-published-artifact.txt`) |
 | Oracle snapshot, fix, the FIELD-STORE-LOAN-001 valid rows (gate batch 1 rows 1, 5, 6, 7 and their neighbours: rr19a, rr19b, box-take/assign-field-valid, g4b2b4 product/token, corpus box-take-assign-field-valid, carrier-change-rearranges-field) | all 9 accepted exit 42, no oracle violation (`oracle-fix-field-store-valid-rows.txt`) |
 | `Category=BorrowMatrix|Category=BorrowBaselineLedger`, shadow-assert | 115/115 passed, `.buk/test-results/769d9f811d3846ee9c23a4f82eefd62a/k3nig_NULLPTRXDE_2026-10-23_16_15_11_net10.0.trx` |
+| `pwsh ./tools/buk.ps1 check` on `ad736c80d` | passed (truth, architecture 34/34, lock-check, scalars, diff-check) |
+| Native, fix `ad736c80d`, 146 cases (43 fail pins, 44 run pins, 3 moved corpus cases, 56-case w3 matrix) | 146/146 as expected (`.buk/fix1/final-native.txt`, ignored); confirms the gate-fix refactor is behaviour-identical |
 | Native, base, 43 fail pins | 36 exit 7, 2 exit 42 (the reallocating pair), 7 rejected (`native-base-fail-pins.txt`) |
 | Native, fix, 196 probes (reviewer probes3/4/5 and earlier, own routes, w3 matrix) | `native-fix-probes.txt`; only mismatches are the reviewer's invalid probes, identical on base |
