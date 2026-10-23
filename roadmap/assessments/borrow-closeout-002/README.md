@@ -21,7 +21,7 @@ committed LF bytes; the ledger tests run after each.
 
 | Script | Rows | Move | Evidence |
 | --- | --- | --- | --- |
-| [c11-census.py](c11-census.py) | the four C11 internal-error rows (`internal-error/binder-parallel-replay-duplicate-type`, `internal-error/closure-env-associated-constraint-HIR023`, `internal-error/opaque-mutview-take-store-MIR056`, `internal-error/gi02-match-move-out-of-look-MIR032`) | `unassigned` to `programme-owned`, owner BORROW-CLOSEOUT-002 C11 (CLOSEOUT-NEXT3); status open until C11's executed anchors close them | ledger tests on the setup commit |
+| [c11-census.py](c11-census.py) | the four C11 internal-error rows (`internal-error/binder-parallel-replay-duplicate-type`, `internal-error/closure-env-associated-constraint-HIR023`, `internal-error/opaque-mutview-take-store-MIR056`, `internal-error/gi02-match-move-out-of-look-MIR032`) | `unassigned` to `programme-owned`, owner BORROW-CLOSEOUT-002 C11 (CLOSEOUT-NEXT3); status open until C11's executed anchors close them | `BorrowBaselineLedgerTests` under shadow-assert on `6bcbe6e6c`: 93/93 passed (`.buk/test-results/514b00d6ebdf4c8cbcfce10d3fdd02e9/k3nig_NULLPTRXDE_2026-10-23_09_23_53_net10.0.trx`) |
 
 ## Exit-gate evidence (T5.6)
 
