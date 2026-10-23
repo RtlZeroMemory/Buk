@@ -43496,6 +43496,102 @@
       "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~c1-n1-oa-set-in-for-take-storage-valid\"",
       "route": "source",
       "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-closeout-gates/gates-join-a-p-struct-historical.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-closeout-gates/gates-join-a-p-struct-historical.buk",
+      "variant": "retained",
+      "inputSha256": "9116c51c781a6e01ef2bcf75a2d076e490ccf331ce1860667620e35b07558161",
+      "sourceSha256": "30caa5a8f1453cf9be61bd1b3b04fa235b65e5b558c27d1693371385df9f59a6",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~gates-join-a-p-struct-historical\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-closeout-gates/gates-join-a-p-tuple-historical.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-closeout-gates/gates-join-a-p-tuple-historical.buk",
+      "variant": "retained",
+      "inputSha256": "06549ceb0bf5f5be7364ddd947afed039394d75538dfb1f58b1d462257f12a1b",
+      "sourceSha256": "4b866bef92d5e773f6d02d6933fcde2ba90275dbfb5b257629c4a04efec7ba1b",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~gates-join-a-p-tuple-historical\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-closeout-gates/gates-join-a-p-struct-eat-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-closeout-gates/gates-join-a-p-struct-eat-valid.buk",
+      "variant": "retained",
+      "inputSha256": "434e387a85e7790a5249894ce94db31b1d4ec0bdde01b6dcb9f9d779138aa83b",
+      "sourceSha256": "7beea1ff6910ab6c86837a51f9fd72cc92e84975251b4f4cee6c346ec87db017",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~gates-join-a-p-struct-eat-valid\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-closeout-gates/gates-join-a-p-tuple-eat-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-closeout-gates/gates-join-a-p-tuple-eat-valid.buk",
+      "variant": "retained",
+      "inputSha256": "4cddb4a0d7be1cdee710e0652f51b889100ec2546f906ea537fac4926b45b2fa",
+      "sourceSha256": "e0188b5bafcd4f81122e1c17e1f235c20582f06aacc78c336475a901cc0f7509",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~gates-join-a-p-tuple-eat-valid\"",
+      "route": "source",
+      "execution": null
     }
   ],
   "rows": [
@@ -64517,13 +64613,13 @@
       "owner": "FALLIBLE-JOIN-DISPOSITION-001",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "Executed on the final integration tree a7763b7dc4d8acfb6ae102af1319f46a0ca2617a (commit 9d4f8c57fd0f7235328b55afe42f81fe37bc3426): Every executed case behaves as its oracle states. Executed: join-a-p-assign.buk rejected SEM174. Evidence: roadmap/assessments/borrow-closeout-001/evidence/cases.json (oracle-build snapshot, shadow-assert, + native runs). Earlier reason: Repaired by FALLIBLE-JOIN-DISPOSITION-001 (soundness integration, BP-R86): Save is SEM174 in both modes and publishes no false Committed(Eat). Earlier reason: Confirmed existing-contract violation (BP-R32): accepted, native exit 42, and `facts failure` publishes Save parameter[1]=Committed(Eat) for the path where Eat never ran. Repair to SEM174 like the `_ = l` sibling; Sprint 1 changes no verdict.",
+        "reason": "Executed on the final integration tree a7763b7dc4d8acfb6ae102af1319f46a0ca2617a (commit 9d4f8c57fd0f7235328b55afe42f81fe37bc3426): Every executed case behaves as its oracle states. Executed: join-a-p-assign.buk rejected SEM174. Evidence: roadmap/assessments/borrow-closeout-001/evidence/cases.json (oracle-build snapshot, shadow-assert, + native runs). Earlier reason: Repaired by FALLIBLE-JOIN-DISPOSITION-001 (soundness integration, BP-R86): Save is SEM174 in both modes and publishes no false Committed(Eat). Earlier reason: Confirmed existing-contract violation (BP-R32): accepted, native exit 42, and `facts failure` publishes Save parameter[1]=Committed(Eat) for the path where Eat never ran. Repair to SEM174 like the `_ = l` sibling; Sprint 1 changes no verdict. CO-R74 language-obsolete argument (gap class E): the recovered historical probe (roadmap/assessments/borrow-closeout-002/gates/evidence/fallible-join-a-historical/p-assign.buk, README) is refused before ownership analysis by today's language (SEM144: `List[i32].Create(0)` needs a storage destination (`in: storage`), which `Mixed` has none of), so the historical shape cannot be written and the row cannot reproduce; the class stays covered by the SEM174 pins of its siblings.",
         "trigger": "BORROW-CLOSEOUT-001 CENSUS-TRIAGE",
         "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "missing-pin:.buk/product-workers/final-s3-r3/p-assign"
+        "historical-applicability"
       ],
       "observations": [
         {
@@ -64694,14 +64790,14 @@
       "owner": "FALLIBLE-JOIN-DISPOSITION-001",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "Executed on the final integration tree a7763b7dc4d8acfb6ae102af1319f46a0ca2617a (commit 9d4f8c57fd0f7235328b55afe42f81fe37bc3426): Rejected SEM149 + SEM174 (the let is refused before the join; the Join(a) rule covers the shape). Executed: join-a-p-let.buk rejected SEM149,SEM174. Evidence: roadmap/assessments/borrow-closeout-001/evidence/cases.json (oracle-build snapshot, shadow-assert, + native runs). Earlier reason: Rejected before and after (SEM149, then SEM174); the Join(a) rule of FALLIBLE-JOIN-DISPOSITION-001 covers the shape (soundness integration, BP-R86, BP-R90). Earlier reason: Reconstruction is rejected at `let held = l` (SEM149, with SEM174) before the join matters, so it neither tests nor clears Join(a); the sibling reconstructions confirm the defect (BP-R32). CLOSEOUT-002 gate re-pointing (CO-R20): historical probes kept as historicalPins; executing references are the headed copies, their valid neighbours and the unsafe pins.",
+        "reason": "Executed on the final integration tree a7763b7dc4d8acfb6ae102af1319f46a0ca2617a (commit 9d4f8c57fd0f7235328b55afe42f81fe37bc3426): Rejected SEM149 + SEM174 (the let is refused before the join; the Join(a) rule covers the shape). Executed: join-a-p-let.buk rejected SEM149,SEM174. Evidence: roadmap/assessments/borrow-closeout-001/evidence/cases.json (oracle-build snapshot, shadow-assert, + native runs). Earlier reason: Rejected before and after (SEM149, then SEM174); the Join(a) rule of FALLIBLE-JOIN-DISPOSITION-001 covers the shape (soundness integration, BP-R86, BP-R90). Earlier reason: Reconstruction is rejected at `let held = l` (SEM149, with SEM174) before the join matters, so it neither tests nor clears Join(a); the sibling reconstructions confirm the defect (BP-R32). CLOSEOUT-002 gate re-pointing (CO-R20): historical probes kept as historicalPins; executing references are the headed copies, their valid neighbours and the unsafe pins. CO-R74 language-obsolete argument (gap class E): the recovered historical probe (roadmap/assessments/borrow-closeout-002/gates/evidence/fallible-join-a-historical/p-let.buk, README) is refused before ownership analysis by today's language (SEM149: `let x = l;` would make a second owner of a local's storage), so the historical shape cannot be written and the row cannot reproduce; the class stays covered by the SEM174 pins of its siblings.",
         "trigger": "BORROW-CLOSEOUT-001 CENSUS-TRIAGE",
         "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "missing-pin:.buk/product-workers/final-s3-r3/p-let",
-        "current-execution"
+        "current-execution",
+        "historical-applicability"
       ],
       "observations": [
         {
@@ -64881,13 +64977,13 @@
       "owner": "FALLIBLE-JOIN-DISPOSITION-001",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "Executed on the final integration tree a7763b7dc4d8acfb6ae102af1319f46a0ca2617a (commit 9d4f8c57fd0f7235328b55afe42f81fe37bc3426): Every executed case behaves as its oracle states. Executed: join-a-p-letty.buk rejected SEM174. Evidence: roadmap/assessments/borrow-closeout-001/evidence/cases.json (oracle-build snapshot, shadow-assert, + native runs). Earlier reason: Repaired by FALLIBLE-JOIN-DISPOSITION-001 (soundness integration, BP-R86): Save is SEM174 in both modes and publishes no false Committed(Eat). Earlier reason: Confirmed existing-contract violation (BP-R32): accepted, native exit 42, and `facts failure` publishes Save parameter[1]=Committed(Eat) for the path where Eat never ran. Repair to SEM174 like the `_ = l` sibling; Sprint 1 changes no verdict.",
+        "reason": "Executed on the final integration tree a7763b7dc4d8acfb6ae102af1319f46a0ca2617a (commit 9d4f8c57fd0f7235328b55afe42f81fe37bc3426): Every executed case behaves as its oracle states. Executed: join-a-p-letty.buk rejected SEM174. Evidence: roadmap/assessments/borrow-closeout-001/evidence/cases.json (oracle-build snapshot, shadow-assert, + native runs). Earlier reason: Repaired by FALLIBLE-JOIN-DISPOSITION-001 (soundness integration, BP-R86): Save is SEM174 in both modes and publishes no false Committed(Eat). Earlier reason: Confirmed existing-contract violation (BP-R32): accepted, native exit 42, and `facts failure` publishes Save parameter[1]=Committed(Eat) for the path where Eat never ran. Repair to SEM174 like the `_ = l` sibling; Sprint 1 changes no verdict. CO-R74 language-obsolete argument (gap class E): the recovered historical probe (roadmap/assessments/borrow-closeout-002/gates/evidence/fallible-join-a-historical/p-letty.buk, README) is refused before ownership analysis by today's language (SEM149: `let x: List[i32] = l;` would make a second owner of a local's storage), so the historical shape cannot be written and the row cannot reproduce; the class stays covered by the SEM174 pins of its siblings.",
         "trigger": "BORROW-CLOSEOUT-001 CENSUS-TRIAGE",
         "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "missing-pin:.buk/product-workers/final-s3-r3/p-letty"
+        "historical-applicability"
       ],
       "observations": [
         {
@@ -65056,13 +65152,13 @@
       "owner": "FALLIBLE-JOIN-DISPOSITION-001",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "Executed on the final integration tree a7763b7dc4d8acfb6ae102af1319f46a0ca2617a (commit 9d4f8c57fd0f7235328b55afe42f81fe37bc3426): Every executed case behaves as its oracle states. Executed: join-a-p-match.buk rejected SEM174. Evidence: roadmap/assessments/borrow-closeout-001/evidence/cases.json (oracle-build snapshot, shadow-assert, + native runs). Earlier reason: Repaired by FALLIBLE-JOIN-DISPOSITION-001 (soundness integration, BP-R86): Save is SEM174 in both modes and publishes no false Committed(Eat). Earlier reason: Confirmed existing-contract violation (BP-R32): accepted, native exit 42, and `facts failure` publishes Save parameter[1]=Committed(Eat) for the path where Eat never ran. Repair to SEM174 like the `_ = l` sibling; Sprint 1 changes no verdict.",
+        "reason": "Executed on the final integration tree a7763b7dc4d8acfb6ae102af1319f46a0ca2617a (commit 9d4f8c57fd0f7235328b55afe42f81fe37bc3426): Every executed case behaves as its oracle states. Executed: join-a-p-match.buk rejected SEM174. Evidence: roadmap/assessments/borrow-closeout-001/evidence/cases.json (oracle-build snapshot, shadow-assert, + native runs). Earlier reason: Repaired by FALLIBLE-JOIN-DISPOSITION-001 (soundness integration, BP-R86): Save is SEM174 in both modes and publishes no false Committed(Eat). Earlier reason: Confirmed existing-contract violation (BP-R32): accepted, native exit 42, and `facts failure` publishes Save parameter[1]=Committed(Eat) for the path where Eat never ran. Repair to SEM174 like the `_ = l` sibling; Sprint 1 changes no verdict. CO-R74/CO-R76: the historical probe was recovered (roadmap/assessments/borrow-closeout-002/gates/evidence/fallible-join-a-historical/p-match.buk, README): accepted correctly (native 42, oracle 42, `_ = l;` reclaims the owner before the failure point); its published failure set Committed(Eat)|Reclaimed(application) over-approximates, row precision/fallible-join-disposition-set-includes-non-failure-path.",
         "trigger": "BORROW-CLOSEOUT-001 CENSUS-TRIAGE",
         "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "missing-pin:.buk/product-workers/final-s3-r3/p-match"
+        "current-execution"
       ],
       "observations": [
         {
@@ -65231,13 +65327,13 @@
       "owner": "FALLIBLE-JOIN-DISPOSITION-001",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "Executed on the final integration tree a7763b7dc4d8acfb6ae102af1319f46a0ca2617a (commit 9d4f8c57fd0f7235328b55afe42f81fe37bc3426): Every executed case behaves as its oracle states. Executed: join-a-p-nested.buk rejected SEM174. Evidence: roadmap/assessments/borrow-closeout-001/evidence/cases.json (oracle-build snapshot, shadow-assert, + native runs). Earlier reason: Repaired by FALLIBLE-JOIN-DISPOSITION-001 (soundness integration, BP-R86): Save is SEM174 in both modes and publishes no false Committed(Eat). Earlier reason: Confirmed existing-contract violation (BP-R32): accepted, native exit 42, and `facts failure` publishes Save parameter[1]=Committed(Eat) for the path where Eat never ran. Repair to SEM174 like the `_ = l` sibling; Sprint 1 changes no verdict.",
+        "reason": "Executed on the final integration tree a7763b7dc4d8acfb6ae102af1319f46a0ca2617a (commit 9d4f8c57fd0f7235328b55afe42f81fe37bc3426): Every executed case behaves as its oracle states. Executed: join-a-p-nested.buk rejected SEM174. Evidence: roadmap/assessments/borrow-closeout-001/evidence/cases.json (oracle-build snapshot, shadow-assert, + native runs). Earlier reason: Repaired by FALLIBLE-JOIN-DISPOSITION-001 (soundness integration, BP-R86): Save is SEM174 in both modes and publishes no false Committed(Eat). Earlier reason: Confirmed existing-contract violation (BP-R32): accepted, native exit 42, and `facts failure` publishes Save parameter[1]=Committed(Eat) for the path where Eat never ran. Repair to SEM174 like the `_ = l` sibling; Sprint 1 changes no verdict. CO-R74 language-obsolete argument (gap class E): the recovered historical probe (roadmap/assessments/borrow-closeout-002/gates/evidence/fallible-join-a-historical/p-nested.buk, README) is refused before ownership analysis by today's language (SEM149: `let x = l;` (in the nested branch) would make a second owner of a local's storage), so the historical shape cannot be written and the row cannot reproduce; the class stays covered by the SEM174 pins of its siblings.",
         "trigger": "BORROW-CLOSEOUT-001 CENSUS-TRIAGE",
         "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "missing-pin:.buk/product-workers/final-s3-r3/p-nested"
+        "historical-applicability"
       ],
       "observations": [
         {
@@ -65386,7 +65482,9 @@
       "censusKind": "soundness",
       "rowKind": "production",
       "caseRefs": [
-        "roadmap/assessments/borrow-baseline-001/fallible-probes/join-a-p-struct.buk"
+        "roadmap/assessments/borrow-baseline-001/fallible-probes/join-a-p-struct.buk",
+        "tests/corpus/fail/borrow-closeout-gates/gates-join-a-p-struct-historical.buk",
+        "tests/corpus/run/borrow-closeout-gates/gates-join-a-p-struct-eat-valid.buk"
       ],
       "historicalPins": [
         {
@@ -65406,13 +65504,13 @@
       "owner": "FALLIBLE-JOIN-DISPOSITION-001",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "Executed on the final integration tree a7763b7dc4d8acfb6ae102af1319f46a0ca2617a (commit 9d4f8c57fd0f7235328b55afe42f81fe37bc3426): Every executed case behaves as its oracle states. Executed: join-a-p-struct.buk rejected SEM174. Evidence: roadmap/assessments/borrow-closeout-001/evidence/cases.json (oracle-build snapshot, shadow-assert, + native runs). Earlier reason: Repaired by FALLIBLE-JOIN-DISPOSITION-001 (soundness integration, BP-R86): Save is SEM174 in both modes and publishes no false Committed(Eat). Earlier reason: Confirmed existing-contract violation (BP-R32): accepted, native exit 42, and `facts failure` publishes Save parameter[1]=Committed(Eat) for the path where Eat never ran. Repair to SEM174 like the `_ = l` sibling; Sprint 1 changes no verdict.",
+        "reason": "Executed on the final integration tree a7763b7dc4d8acfb6ae102af1319f46a0ca2617a (commit 9d4f8c57fd0f7235328b55afe42f81fe37bc3426): Every executed case behaves as its oracle states. Executed: join-a-p-struct.buk rejected SEM174. Evidence: roadmap/assessments/borrow-closeout-001/evidence/cases.json (oracle-build snapshot, shadow-assert, + native runs). Earlier reason: Repaired by FALLIBLE-JOIN-DISPOSITION-001 (soundness integration, BP-R86): Save is SEM174 in both modes and publishes no false Committed(Eat). Earlier reason: Confirmed existing-contract violation (BP-R32): accepted, native exit 42, and `facts failure` publishes Save parameter[1]=Committed(Eat) for the path where Eat never ran. Repair to SEM174 like the `_ = l` sibling; Sprint 1 changes no verdict. CO-R20(a)/CO-R74: the historical probe was recovered (roadmap/assessments/borrow-closeout-002/gates/evidence/fallible-join-a-historical/p-struct.buk, README) and is pinned as tests/corpus/fail/borrow-closeout-gates/gates-join-a-p-struct-historical.buk (SEM174 located at the Take parameter, shadow-assert native build on 854a229e9) beside its valid neighbour tests/corpus/run/borrow-closeout-gates/gates-join-a-p-struct-eat-valid.buk (42 native and oracle).",
         "trigger": "BORROW-CLOSEOUT-001 CENSUS-TRIAGE",
         "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "missing-pin:.buk/product-workers/final-s3-r3/p-struct"
+        "current-execution"
       ],
       "observations": [
         {
@@ -65561,7 +65659,9 @@
       "censusKind": "soundness",
       "rowKind": "production",
       "caseRefs": [
-        "roadmap/assessments/borrow-baseline-001/fallible-probes/join-a-p-tuple.buk"
+        "roadmap/assessments/borrow-baseline-001/fallible-probes/join-a-p-tuple.buk",
+        "tests/corpus/fail/borrow-closeout-gates/gates-join-a-p-tuple-historical.buk",
+        "tests/corpus/run/borrow-closeout-gates/gates-join-a-p-tuple-eat-valid.buk"
       ],
       "historicalPins": [
         {
@@ -65581,13 +65681,13 @@
       "owner": "FALLIBLE-JOIN-DISPOSITION-001",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "Executed on the final integration tree a7763b7dc4d8acfb6ae102af1319f46a0ca2617a (commit 9d4f8c57fd0f7235328b55afe42f81fe37bc3426): Every executed case behaves as its oracle states. Executed: join-a-p-tuple.buk rejected SEM174. Evidence: roadmap/assessments/borrow-closeout-001/evidence/cases.json (oracle-build snapshot, shadow-assert, + native runs). Earlier reason: Repaired by FALLIBLE-JOIN-DISPOSITION-001 (soundness integration, BP-R86): Save is SEM174 in both modes and publishes no false Committed(Eat). Earlier reason: Confirmed existing-contract violation (BP-R32): accepted, native exit 42, and `facts failure` publishes Save parameter[1]=Committed(Eat) for the path where Eat never ran. Repair to SEM174 like the `_ = l` sibling; Sprint 1 changes no verdict.",
+        "reason": "Executed on the final integration tree a7763b7dc4d8acfb6ae102af1319f46a0ca2617a (commit 9d4f8c57fd0f7235328b55afe42f81fe37bc3426): Every executed case behaves as its oracle states. Executed: join-a-p-tuple.buk rejected SEM174. Evidence: roadmap/assessments/borrow-closeout-001/evidence/cases.json (oracle-build snapshot, shadow-assert, + native runs). Earlier reason: Repaired by FALLIBLE-JOIN-DISPOSITION-001 (soundness integration, BP-R86): Save is SEM174 in both modes and publishes no false Committed(Eat). Earlier reason: Confirmed existing-contract violation (BP-R32): accepted, native exit 42, and `facts failure` publishes Save parameter[1]=Committed(Eat) for the path where Eat never ran. Repair to SEM174 like the `_ = l` sibling; Sprint 1 changes no verdict. CO-R20(a)/CO-R74: the historical probe was recovered (roadmap/assessments/borrow-closeout-002/gates/evidence/fallible-join-a-historical/p-tuple.buk, README) and is pinned as tests/corpus/fail/borrow-closeout-gates/gates-join-a-p-tuple-historical.buk (SEM174 located at the Take parameter, shadow-assert native build on 854a229e9) beside its valid neighbour tests/corpus/run/borrow-closeout-gates/gates-join-a-p-tuple-eat-valid.buk (42 native and oracle).",
         "trigger": "BORROW-CLOSEOUT-001 CENSUS-TRIAGE",
         "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "missing-pin:.buk/product-workers/final-s3-r3/p-tuple"
+        "current-execution"
       ],
       "observations": [
         {
@@ -65756,13 +65856,13 @@
       "owner": "FALLIBLE-JOIN-DISPOSITION-001",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "Executed on the final integration tree a7763b7dc4d8acfb6ae102af1319f46a0ca2617a (commit 9d4f8c57fd0f7235328b55afe42f81fe37bc3426): Every executed case behaves as its oracle states. Executed: join-a-p-var.buk rejected SEM174. Evidence: roadmap/assessments/borrow-closeout-001/evidence/cases.json (oracle-build snapshot, shadow-assert, + native runs). Earlier reason: Repaired by FALLIBLE-JOIN-DISPOSITION-001 (soundness integration, BP-R86): Save is SEM174 in both modes and publishes no false Committed(Eat). Earlier reason: Confirmed existing-contract violation (BP-R32): accepted, native exit 42, and `facts failure` publishes Save parameter[1]=Committed(Eat) for the path where Eat never ran. Repair to SEM174 like the `_ = l` sibling; Sprint 1 changes no verdict.",
+        "reason": "Executed on the final integration tree a7763b7dc4d8acfb6ae102af1319f46a0ca2617a (commit 9d4f8c57fd0f7235328b55afe42f81fe37bc3426): Every executed case behaves as its oracle states. Executed: join-a-p-var.buk rejected SEM174. Evidence: roadmap/assessments/borrow-closeout-001/evidence/cases.json (oracle-build snapshot, shadow-assert, + native runs). Earlier reason: Repaired by FALLIBLE-JOIN-DISPOSITION-001 (soundness integration, BP-R86): Save is SEM174 in both modes and publishes no false Committed(Eat). Earlier reason: Confirmed existing-contract violation (BP-R32): accepted, native exit 42, and `facts failure` publishes Save parameter[1]=Committed(Eat) for the path where Eat never ran. Repair to SEM174 like the `_ = l` sibling; Sprint 1 changes no verdict. CO-R74 language-obsolete argument (gap class E): the recovered historical probe (roadmap/assessments/borrow-closeout-002/gates/evidence/fallible-join-a-historical/p-var.buk, README) is refused before ownership analysis by today's language (SEM149: `var x = l;` would make a second owner of a local's storage), so the historical shape cannot be written and the row cannot reproduce; the class stays covered by the SEM174 pins of its siblings.",
         "trigger": "BORROW-CLOSEOUT-001 CENSUS-TRIAGE",
         "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "missing-pin:.buk/product-workers/final-s3-r3/p-var"
+        "historical-applicability"
       ],
       "observations": [
         {
@@ -114829,6 +114929,55 @@
         "reviewEvidence": null
       },
       "historicalObservations": []
+    },
+    {
+      "id": "precision/fallible-join-disposition-set-includes-non-failure-path",
+      "sourceKey": "precision/fallible-join-disposition-set-includes-non-failure-path",
+      "sourceRecord": {
+        "sourceKey": "precision/fallible-join-disposition-set-includes-non-failure-path",
+        "sourcePath": "roadmap/assessments/borrow-closeout-002/gates/evidence/fallible-join-a-historical/README.md",
+        "historicalDescription": "CO-R76 (fallible-join/a p-match, roadmap/assessments/borrow-closeout-002/gates/evidence/fallible-join-a-historical/p-match.buk): `match v { 0 => { Eat(take l); return 0; }, _ => { _ = l; }, }; return try FA(v);` is accepted correctly (native 42, oracle 42) but publishes `fallible-take-dispositions: parameter[1]=Committed(Eat)|Reclaimed(application)`; Committed(Eat) belongs to the v == 0 path, which has no failure edge.",
+        "historicalTree": null,
+        "historicalDiagnosticIds": []
+      },
+      "censusKind": "diagnostic-stage",
+      "rowKind": "production",
+      "caseRefs": [],
+      "historicalPins": [],
+      "contractArgument": null,
+      "unsafeTwinRefs": [],
+      "partition": "programme-owned",
+      "owner": "BORROW-CLOSEOUT-002 C6",
+      "mechanism": {
+        "verdict": "REPAIR",
+        "reason": "The published disposition set lists the dispositions that reach failure edges only (here Reclaimed). Not soundness: every member means consumed and consumers handle all members; a fact-accuracy precision defect. With B2 (residual/BB1/take-consumption-summary) in C6's failure-disposition publication queue; p-match is pinned with a fact-text check after the fix.",
+        "trigger": "BORROW-CLOSEOUT-002 CO-INT gate work (CO-R76)",
+        "stdImpact": "none"
+      },
+      "status": "open",
+      "openGaps": [
+        "repair-owner-BORROW-CLOSEOUT-002-C6"
+      ],
+      "observations": [],
+      "shrinkage": null,
+      "sourceInspection": {
+        "tree": null,
+        "kind": "source-inspection",
+        "actualExecution": null,
+        "baseCommit": "3cf422e1c",
+        "sourceChanges": true,
+        "baseTree": "44546c1957bfb5ddbbff06d8ad28e2ac44a0c4a6"
+      },
+      "applicability": {
+        "state": "pending",
+        "candidateKind": "diagnostic-stage",
+        "censusRefs": [
+          "precision/fallible-join-disposition-set-includes-non-failure-path"
+        ],
+        "reason": "Member record row (BORROW-CLOSEOUT-002), open until the integration observes it.",
+        "reviewEvidence": null
+      },
+      "historicalObservations": []
     }
   ],
   "evidenceAnchors": [
@@ -115663,14 +115812,14 @@
   "baselineCommit": "687f1f3037a2a1b83632aedea38258c6294467be",
   "provisionalAccounting": {
     "meaning": "Post-performance census counters, recomputed by the ledger test on every run (the block keeps its schema name). Counts are source rows, canonical cases and open links; they are not executed diagnoses. Every row stays open unless adjudicated, and open links may later converge through reviewed canonical reconciliation.",
-    "sourceRows": 690,
-    "canonicalCases": 1679,
-    "applicableOpenSourceRows": 408,
-    "linkedOpenObligationIds": 408,
+    "sourceRows": 691,
+    "canonicalCases": 1683,
+    "applicableOpenSourceRows": 409,
+    "linkedOpenObligationIds": 409,
     "nonCensusSourceRows": 164,
     "candidateSourceRowsByKind": {
       "control": 32,
-      "diagnostic-stage": 60,
+      "diagnostic-stage": 61,
       "experiment": 2,
       "false-rejection": 153,
       "historical": 164,
@@ -115679,7 +115828,7 @@
       "unclassified": 109
     },
     "partitionCounts": {
-      "programme-owned": 216,
+      "programme-owned": 217,
       "residual": 53,
       "shrinkage": 0,
       "unassigned": 421

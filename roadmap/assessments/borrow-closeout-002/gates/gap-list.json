@@ -3,14 +3,14 @@
   "scope": "open applicable soundness and internal-error rows; open programme-owned false-rejection rows",
   "counts": {
     "A": {
-      "total": 65,
-      "gate1": 19,
+      "total": 68,
+      "gate1": 22,
       "gate2": 16,
       "gate3": 30
     },
     "B": {
-      "total": 34,
-      "gate1": 18,
+      "total": 26,
+      "gate1": 10,
       "gate2": 8,
       "gate3": 8
     },
@@ -27,8 +27,8 @@
       "gate3": 9
     },
     "E": {
-      "total": 3,
-      "gate1": 0,
+      "total": 8,
+      "gate1": 5,
       "gate2": 3,
       "gate3": 0
     }
@@ -381,6 +381,81 @@
         }
       ],
       "observed": {}
+    },
+    {
+      "id": "fallible-join/a/p-match",
+      "gate": 1,
+      "kind": "soundness",
+      "partition": "programme-owned",
+      "owner": "FALLIBLE-JOIN-DISPOSITION-001",
+      "verdict": "REPAIR",
+      "group": "A",
+      "member": null,
+      "override": null,
+      "caseRefs": 1,
+      "twins": 0,
+      "reviewedTwins": 0,
+      "hasSafetyArgument": true,
+      "gaps": [
+        {
+          "gap": "current-execution",
+          "group": "A",
+          "action": "execute the existing references on the integrated tree (re-triage executor)"
+        }
+      ],
+      "observed": {
+        "roadmap/assessments/borrow-baseline-001/fallible-probes/join-a-p-match.buk": "rejected SEM174"
+      }
+    },
+    {
+      "id": "fallible-join/a/p-struct",
+      "gate": 1,
+      "kind": "soundness",
+      "partition": "programme-owned",
+      "owner": "FALLIBLE-JOIN-DISPOSITION-001",
+      "verdict": "REPAIR",
+      "group": "A",
+      "member": null,
+      "override": null,
+      "caseRefs": 3,
+      "twins": 0,
+      "reviewedTwins": 0,
+      "hasSafetyArgument": true,
+      "gaps": [
+        {
+          "gap": "current-execution",
+          "group": "A",
+          "action": "execute the existing references on the integrated tree (re-triage executor)"
+        }
+      ],
+      "observed": {
+        "roadmap/assessments/borrow-baseline-001/fallible-probes/join-a-p-struct.buk": "rejected SEM174"
+      }
+    },
+    {
+      "id": "fallible-join/a/p-tuple",
+      "gate": 1,
+      "kind": "soundness",
+      "partition": "programme-owned",
+      "owner": "FALLIBLE-JOIN-DISPOSITION-001",
+      "verdict": "REPAIR",
+      "group": "A",
+      "member": null,
+      "override": null,
+      "caseRefs": 3,
+      "twins": 0,
+      "reviewedTwins": 0,
+      "hasSafetyArgument": true,
+      "gaps": [
+        {
+          "gap": "current-execution",
+          "group": "A",
+          "action": "execute the existing references on the integrated tree (re-triage executor)"
+        }
+      ],
+      "observed": {
+        "roadmap/assessments/borrow-baseline-001/fallible-probes/join-a-p-tuple.buk": "rejected SEM174"
+      }
     },
     {
       "id": "member-observation/SOLVER/raw/C06-coincident",
@@ -1844,211 +1919,6 @@
         "tests/corpus/run/borrow-fix-g1c/generic-use-list-fail-exit.buk": "accepted exit 42",
         "tests/corpus/run/borrow-fix-g5b/wc18-generic-use-list-materialized-only.buk": "accepted exit 42",
         "tests/corpus/run/memory-safety/g3b1-g1c-mir046-add-of-call-taking-fallible-result.buk": "accepted exit 42"
-      }
-    },
-    {
-      "id": "fallible-join/a/p-assign",
-      "gate": 1,
-      "kind": "soundness",
-      "partition": "programme-owned",
-      "owner": "FALLIBLE-JOIN-DISPOSITION-001",
-      "verdict": "REPAIR",
-      "group": "B",
-      "member": null,
-      "override": null,
-      "caseRefs": 1,
-      "twins": 0,
-      "reviewedTwins": 0,
-      "hasSafetyArgument": true,
-      "gaps": [
-        {
-          "gap": "missing-pin:.buk/product-workers/final-s3-r3/p-assign",
-          "group": "B",
-          "action": "the pinned probe lived under an ignored .buk path and is gone: commit a headed case for it"
-        }
-      ],
-      "observed": {
-        "roadmap/assessments/borrow-baseline-001/fallible-probes/join-a-p-assign.buk": "rejected SEM174"
-      }
-    },
-    {
-      "id": "fallible-join/a/p-let",
-      "gate": 1,
-      "kind": "soundness",
-      "partition": "programme-owned",
-      "owner": "FALLIBLE-JOIN-DISPOSITION-001",
-      "verdict": "REPAIR",
-      "group": "B",
-      "member": null,
-      "override": null,
-      "caseRefs": 3,
-      "twins": 0,
-      "reviewedTwins": 0,
-      "hasSafetyArgument": true,
-      "gaps": [
-        {
-          "gap": "missing-pin:.buk/product-workers/final-s3-r3/p-let",
-          "group": "B",
-          "action": "the pinned probe lived under an ignored .buk path and is gone: commit a headed case for it"
-        },
-        {
-          "gap": "current-execution",
-          "group": "A",
-          "action": "execute the existing references on the integrated tree (re-triage executor)"
-        }
-      ],
-      "observed": {
-        "roadmap/assessments/borrow-baseline-001/fallible-probes/join-a-p-let.buk": "rejected SEM149,SEM174"
-      }
-    },
-    {
-      "id": "fallible-join/a/p-letty",
-      "gate": 1,
-      "kind": "soundness",
-      "partition": "programme-owned",
-      "owner": "FALLIBLE-JOIN-DISPOSITION-001",
-      "verdict": "REPAIR",
-      "group": "B",
-      "member": null,
-      "override": null,
-      "caseRefs": 1,
-      "twins": 0,
-      "reviewedTwins": 0,
-      "hasSafetyArgument": true,
-      "gaps": [
-        {
-          "gap": "missing-pin:.buk/product-workers/final-s3-r3/p-letty",
-          "group": "B",
-          "action": "the pinned probe lived under an ignored .buk path and is gone: commit a headed case for it"
-        }
-      ],
-      "observed": {
-        "roadmap/assessments/borrow-baseline-001/fallible-probes/join-a-p-letty.buk": "rejected SEM174"
-      }
-    },
-    {
-      "id": "fallible-join/a/p-match",
-      "gate": 1,
-      "kind": "soundness",
-      "partition": "programme-owned",
-      "owner": "FALLIBLE-JOIN-DISPOSITION-001",
-      "verdict": "REPAIR",
-      "group": "B",
-      "member": null,
-      "override": null,
-      "caseRefs": 1,
-      "twins": 0,
-      "reviewedTwins": 0,
-      "hasSafetyArgument": true,
-      "gaps": [
-        {
-          "gap": "missing-pin:.buk/product-workers/final-s3-r3/p-match",
-          "group": "B",
-          "action": "the pinned probe lived under an ignored .buk path and is gone: commit a headed case for it"
-        }
-      ],
-      "observed": {
-        "roadmap/assessments/borrow-baseline-001/fallible-probes/join-a-p-match.buk": "rejected SEM174"
-      }
-    },
-    {
-      "id": "fallible-join/a/p-nested",
-      "gate": 1,
-      "kind": "soundness",
-      "partition": "programme-owned",
-      "owner": "FALLIBLE-JOIN-DISPOSITION-001",
-      "verdict": "REPAIR",
-      "group": "B",
-      "member": null,
-      "override": null,
-      "caseRefs": 1,
-      "twins": 0,
-      "reviewedTwins": 0,
-      "hasSafetyArgument": true,
-      "gaps": [
-        {
-          "gap": "missing-pin:.buk/product-workers/final-s3-r3/p-nested",
-          "group": "B",
-          "action": "the pinned probe lived under an ignored .buk path and is gone: commit a headed case for it"
-        }
-      ],
-      "observed": {
-        "roadmap/assessments/borrow-baseline-001/fallible-probes/join-a-p-nested.buk": "rejected SEM174"
-      }
-    },
-    {
-      "id": "fallible-join/a/p-struct",
-      "gate": 1,
-      "kind": "soundness",
-      "partition": "programme-owned",
-      "owner": "FALLIBLE-JOIN-DISPOSITION-001",
-      "verdict": "REPAIR",
-      "group": "B",
-      "member": null,
-      "override": null,
-      "caseRefs": 1,
-      "twins": 0,
-      "reviewedTwins": 0,
-      "hasSafetyArgument": true,
-      "gaps": [
-        {
-          "gap": "missing-pin:.buk/product-workers/final-s3-r3/p-struct",
-          "group": "B",
-          "action": "the pinned probe lived under an ignored .buk path and is gone: commit a headed case for it"
-        }
-      ],
-      "observed": {
-        "roadmap/assessments/borrow-baseline-001/fallible-probes/join-a-p-struct.buk": "rejected SEM174"
-      }
-    },
-    {
-      "id": "fallible-join/a/p-tuple",
-      "gate": 1,
-      "kind": "soundness",
-      "partition": "programme-owned",
-      "owner": "FALLIBLE-JOIN-DISPOSITION-001",
-      "verdict": "REPAIR",
-      "group": "B",
-      "member": null,
-      "override": null,
-      "caseRefs": 1,
-      "twins": 0,
-      "reviewedTwins": 0,
-      "hasSafetyArgument": true,
-      "gaps": [
-        {
-          "gap": "missing-pin:.buk/product-workers/final-s3-r3/p-tuple",
-          "group": "B",
-          "action": "the pinned probe lived under an ignored .buk path and is gone: commit a headed case for it"
-        }
-      ],
-      "observed": {
-        "roadmap/assessments/borrow-baseline-001/fallible-probes/join-a-p-tuple.buk": "rejected SEM174"
-      }
-    },
-    {
-      "id": "fallible-join/a/p-var",
-      "gate": 1,
-      "kind": "soundness",
-      "partition": "programme-owned",
-      "owner": "FALLIBLE-JOIN-DISPOSITION-001",
-      "verdict": "REPAIR",
-      "group": "B",
-      "member": null,
-      "override": null,
-      "caseRefs": 1,
-      "twins": 0,
-      "reviewedTwins": 0,
-      "hasSafetyArgument": true,
-      "gaps": [
-        {
-          "gap": "missing-pin:.buk/product-workers/final-s3-r3/p-var",
-          "group": "B",
-          "action": "the pinned probe lived under an ignored .buk path and is gone: commit a headed case for it"
-        }
-      ],
-      "observed": {
-        "roadmap/assessments/borrow-baseline-001/fallible-probes/join-a-p-var.buk": "rejected SEM174"
       }
     },
     {
@@ -3614,6 +3484,136 @@
       ],
       "observed": {
         "tests/corpus/run/borrow-precision/carrier-change-rearranges-field.buk": "accepted exit 42"
+      }
+    },
+    {
+      "id": "fallible-join/a/p-assign",
+      "gate": 1,
+      "kind": "soundness",
+      "partition": "programme-owned",
+      "owner": "FALLIBLE-JOIN-DISPOSITION-001",
+      "verdict": "REPAIR",
+      "group": "E",
+      "member": null,
+      "override": null,
+      "caseRefs": 1,
+      "twins": 0,
+      "reviewedTwins": 0,
+      "hasSafetyArgument": true,
+      "gaps": [
+        {
+          "gap": "historical-applicability",
+          "group": "E",
+          "action": "re-derive the historical row or close it obsolete with an argument"
+        }
+      ],
+      "observed": {
+        "roadmap/assessments/borrow-baseline-001/fallible-probes/join-a-p-assign.buk": "rejected SEM174"
+      }
+    },
+    {
+      "id": "fallible-join/a/p-let",
+      "gate": 1,
+      "kind": "soundness",
+      "partition": "programme-owned",
+      "owner": "FALLIBLE-JOIN-DISPOSITION-001",
+      "verdict": "REPAIR",
+      "group": "E",
+      "member": null,
+      "override": null,
+      "caseRefs": 3,
+      "twins": 0,
+      "reviewedTwins": 0,
+      "hasSafetyArgument": true,
+      "gaps": [
+        {
+          "gap": "current-execution",
+          "group": "A",
+          "action": "execute the existing references on the integrated tree (re-triage executor)"
+        },
+        {
+          "gap": "historical-applicability",
+          "group": "E",
+          "action": "re-derive the historical row or close it obsolete with an argument"
+        }
+      ],
+      "observed": {
+        "roadmap/assessments/borrow-baseline-001/fallible-probes/join-a-p-let.buk": "rejected SEM149,SEM174"
+      }
+    },
+    {
+      "id": "fallible-join/a/p-letty",
+      "gate": 1,
+      "kind": "soundness",
+      "partition": "programme-owned",
+      "owner": "FALLIBLE-JOIN-DISPOSITION-001",
+      "verdict": "REPAIR",
+      "group": "E",
+      "member": null,
+      "override": null,
+      "caseRefs": 1,
+      "twins": 0,
+      "reviewedTwins": 0,
+      "hasSafetyArgument": true,
+      "gaps": [
+        {
+          "gap": "historical-applicability",
+          "group": "E",
+          "action": "re-derive the historical row or close it obsolete with an argument"
+        }
+      ],
+      "observed": {
+        "roadmap/assessments/borrow-baseline-001/fallible-probes/join-a-p-letty.buk": "rejected SEM174"
+      }
+    },
+    {
+      "id": "fallible-join/a/p-nested",
+      "gate": 1,
+      "kind": "soundness",
+      "partition": "programme-owned",
+      "owner": "FALLIBLE-JOIN-DISPOSITION-001",
+      "verdict": "REPAIR",
+      "group": "E",
+      "member": null,
+      "override": null,
+      "caseRefs": 1,
+      "twins": 0,
+      "reviewedTwins": 0,
+      "hasSafetyArgument": true,
+      "gaps": [
+        {
+          "gap": "historical-applicability",
+          "group": "E",
+          "action": "re-derive the historical row or close it obsolete with an argument"
+        }
+      ],
+      "observed": {
+        "roadmap/assessments/borrow-baseline-001/fallible-probes/join-a-p-nested.buk": "rejected SEM174"
+      }
+    },
+    {
+      "id": "fallible-join/a/p-var",
+      "gate": 1,
+      "kind": "soundness",
+      "partition": "programme-owned",
+      "owner": "FALLIBLE-JOIN-DISPOSITION-001",
+      "verdict": "REPAIR",
+      "group": "E",
+      "member": null,
+      "override": null,
+      "caseRefs": 1,
+      "twins": 0,
+      "reviewedTwins": 0,
+      "hasSafetyArgument": true,
+      "gaps": [
+        {
+          "gap": "historical-applicability",
+          "group": "E",
+          "action": "re-derive the historical row or close it obsolete with an argument"
+        }
+      ],
+      "observed": {
+        "roadmap/assessments/borrow-baseline-001/fallible-probes/join-a-p-var.buk": "rejected SEM174"
       }
     },
     {
