@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Lane | C (documents only) |
-| Minimum review tier | A (roadmap, agent context and assessment text) |
+| Minimum review tier | C (harness computed: `tools/buk.ps1` is publication-gate code; the other paths are A) |
 | Depends on | [BORROW-FINAL-INTEGRATION-001](BORROW-FINAL-INTEGRATION-001.md) landed at `819d2461c` (PR #85) |
 | Unblocks | [BORROW-CLOSEOUT-002](BORROW-CLOSEOUT-002.md) as the current work |
 | Decisions | CLOSEOUT-NEXT2 (owner, 22 October 2026) |
