@@ -1,0 +1,21 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// EB(C) pv r10 (census precision/element-backing-container-upper-bound): a stated backed_by(result, a, e) Replace helper over a temp List's storage element runs.
+module Main;
+func Swap(a: MutView[Box[i32]], take e: Box[i32]): Box[i32] [backed_by(result, a, e)] { return a.Replace(take e); }
+export func Main(in storage: Allocator): i32
+{
+    var keep = List[Box[i32]].Create(1, in: storage) catch { _ => trap, };
+    scratch 256 as temp
+    {
+        var xs = List[Box[i32]].Create(1, in: temp) catch { _ => trap, };
+        xs.AddReserved(Box[i32].Create(1, in: storage) catch { _ => trap, });
+        let e = Box[i32].Create(40, in: storage) catch { _ => trap, };
+        var h = xs.AsMutableSpan();
+        let a = match h.GetMutChecked(0) { .Some(x) => x, .None => trap, };
+        keep.AddReserved(Swap(a, take e));
+    }
+    let s = keep.AsSpan();
+    return s[0].Get() + 41;
+}

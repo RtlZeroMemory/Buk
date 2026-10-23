@@ -1,0 +1,19 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// EB(C) rule 2 (CO-R68 (1), load; nv shape): the old static-span element replaced out of a temp List is backed by what filled it, not the buffer.
+module Main;
+export func Main(in storage: Allocator): i32
+{
+    var keep = List[Span[u8]].Create(1, in: storage) catch { _ => trap, };
+    scratch 256 as temp
+    {
+        var xs = List[Span[u8]].Create(1, in: temp) catch { _ => trap, };
+        xs.AddReserved("*bc".AsBytes());
+        var h = xs.AsMutableSpan();
+        let a = match h.GetMutChecked(0) { .Some(x) => x, .None => trap, };
+        keep.AddReserved(a.Replace("def".AsBytes()));
+    }
+    let s = keep.AsSpan();
+    return i32.From(s[0][0]);
+}

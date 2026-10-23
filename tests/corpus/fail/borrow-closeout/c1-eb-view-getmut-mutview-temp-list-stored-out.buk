@@ -1,0 +1,19 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 10:5
+// expect-error: SEM329 @ 10:5
+// EB(C) view twin (CO-R68 (1)): a GetMutChecked MutView into a temp List's element is a view inside the buffer; storing it out stays rejected.
+module Main;
+export func Main(in storage: Allocator): i32
+{
+    var keep = List[MutView[Box[i32]]].Create(1, in: storage) catch { _ => trap, };
+    scratch 256 as temp
+    {
+        var xs = List[Box[i32]].Create(1, in: temp) catch { _ => trap, };
+        xs.AddReserved(Box[i32].Create(41, in: storage) catch { _ => trap, });
+        let t = xs.AsMutableSpan();
+        match t.GetMutChecked(0) { .Some(e) => keep.AddReserved(take e), .None => trap, };
+    }
+    let s = keep.AsSpan();
+    return 42;
+}

@@ -1,0 +1,17 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// EB(C) rule 2 (CO-R68 (1), load): a static-span element copied out of a temp List's span view does not keep the List or its buffer.
+module Main;
+export func Main(in storage: Allocator): i32
+{
+    var keep = List[Span[u8]].Create(1, in: storage) catch { _ => trap, };
+    scratch 256 as temp
+    {
+        var xs = List[Span[u8]].Create(1, in: temp) catch { _ => trap, };
+        xs.AddReserved("*bc".AsBytes());
+        let v = xs.AsSpan()[0]; keep.AddReserved(v);
+    }
+    let s = keep.AsSpan();
+    return i32.From(s[0][0]);
+}

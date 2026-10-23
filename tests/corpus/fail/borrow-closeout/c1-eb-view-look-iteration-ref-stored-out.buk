@@ -1,0 +1,16 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM329 @ 9:5
+// EB(C) view twin (CO-R68 (1)): a Look iteration yields in-place references into the temp buffer; storing one out stays rejected.
+module Main;
+export func Main(in storage: Allocator): i32
+{
+    var keep = List[View[Box[i32]]].Create(1, in: storage) catch { _ => trap, };
+    scratch 256 as temp
+    {
+        var xs = List[Box[i32]].Create(1, in: temp) catch { _ => trap, };
+        xs.AddReserved(Box[i32].Create(41, in: storage) catch { _ => trap, });
+        for e in xs.AsSpan() { keep.AddReserved(e); }
+    }
+    return 42;
+}

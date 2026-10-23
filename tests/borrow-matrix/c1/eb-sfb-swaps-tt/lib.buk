@@ -1,0 +1,2 @@
+module Lib;
+export func SwapS[T](sp: MutableSpan[T], take e: T, change keep: List[T]) { let x = match sp.GetMutChecked(0) { .Some(t) => t, .None => trap, }; keep.AddReserved(x.Replace(take e)); }

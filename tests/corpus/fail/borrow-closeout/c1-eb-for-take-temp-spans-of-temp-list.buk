@@ -1,16 +1,18 @@
 // corpus: fail
 // deps: Std.Kernel
+// expect-error: SEM202 @ 10:5
 // expect-error: SEM329 @ 10:5
-// CARRIED (CO-R39, row precision/element-backing-container-upper-bound, EB(C) separation, NEW): a valid program (temp List of static spans iterated out; 42 on base only through the F2 hole) stays rejected until carrier-loan selection keeps the buffer BackingLoan off element paths; flips to a run case with EB(C).
-// (header)
+// EB(C) load twin of v70: elements that are spans of a temp List keep that List's loans when moved out by `for take`.
 module Main;
 export func Main(in storage: Allocator): i32
 {
     var keep = List[Span[u8]].Create(1, in: storage) catch { _ => trap, };
     scratch 256 as temp
     {
+        var bytes = List[u8].Create(1, in: temp) catch { _ => trap, };
+        bytes.AddReserved(42);
         var xs = List[Span[u8]].Create(1, in: temp) catch { _ => trap, };
-        xs.AddReserved("*bc".AsBytes());
+        xs.AddReserved(bytes.AsSpan());
         for v in take xs { keep.AddReserved(v); }
     }
     let s = keep.AsSpan();

@@ -1,0 +1,19 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM351 @ 6:157
+// EB(C) rule 5 twin (vB3): a temp element replaced out through the helper's write token is kept past its region.
+module Main;
+func SwapS(sp: MutableSpan[Box[i32]], take e: Box[i32], change keep: List[Box[i32]]) { let x = match sp.GetMutChecked(0) { .Some(t) => t, .None => trap, }; keep.AddReserved(x.Replace(take e)); }
+export func Main(in storage: Allocator): i32
+{
+    var keep = List[Box[i32]].Create(1, in: storage) catch { _ => trap, };
+    scratch 256 as temp
+    {
+        var xs = List[Box[i32]].Create(1, in: temp) catch { _ => trap, };
+        xs.AddReserved(Box[i32].Create(1, in: temp) catch { _ => trap, });
+        let e = Box[i32].Create(40, in: storage) catch { _ => trap, };
+        SwapS(xs.AsMutableSpan(), take e, change keep);
+    }
+    let s = keep.AsSpan();
+    return s[0].Get() + 41;
+}

@@ -1,0 +1,15 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: accept 42
+module Main;
+import Lib.{SetOAG};
+export func Main(in storage: Allocator): i32
+{
+    var keep = List[Box[i32]].Create(2, in: storage) catch { _ => trap, };
+    scratch 256 as temp
+    {
+        var xs = OwnedArray[Box[i32]].Create(1, |i| Box[i32].Create(1, in: storage) catch { _ => trap, }, in: temp) catch { _ => trap, };
+        keep.AddReserved(SetOAG[Box[i32]](change xs, Box[i32].Create(1, in: storage) catch { _ => trap, }));
+    }
+    let s = keep.AsSpan();
+    return s[0].Get() + 41;
+}

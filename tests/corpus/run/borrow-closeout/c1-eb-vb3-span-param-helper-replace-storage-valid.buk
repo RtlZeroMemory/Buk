@@ -1,0 +1,19 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// EB(C) rule 5 (boundary, vB3): a helper storing the element it replaces out of a write-token span into a Change list retains the token's element backing (backed_by(keep, sp)); storage elements in a temp List run.
+module Main;
+func SwapS(sp: MutableSpan[Box[i32]], take e: Box[i32], change keep: List[Box[i32]]) { let x = match sp.GetMutChecked(0) { .Some(t) => t, .None => trap, }; keep.AddReserved(x.Replace(take e)); }
+export func Main(in storage: Allocator): i32
+{
+    var keep = List[Box[i32]].Create(1, in: storage) catch { _ => trap, };
+    scratch 256 as temp
+    {
+        var xs = List[Box[i32]].Create(1, in: temp) catch { _ => trap, };
+        xs.AddReserved(Box[i32].Create(1, in: storage) catch { _ => trap, });
+        let e = Box[i32].Create(40, in: storage) catch { _ => trap, };
+        SwapS(xs.AsMutableSpan(), take e, change keep);
+    }
+    let s = keep.AsSpan();
+    return s[0].Get() + 41;
+}
