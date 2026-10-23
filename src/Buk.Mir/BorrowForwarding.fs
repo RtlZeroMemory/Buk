@@ -1973,8 +1973,8 @@ module internal BorrowForwarding =
             // A callable whose creating literal is known lends what its captures hold
             // (C5 (a), CO-R9): each capture is checked as the borrowed argument, with whether
             // it is captured by reference; an environment with owned storage stays the
-            // callable itself. Any other argument is passed by reference unless it is a
-            // borrow leaf (a span or view), whose own storage no result points into.
+            // callable itself. Any other argument is an access to its own storage; a borrow
+            // leaf's (a span's or view's) own storage is never what a result points into.
             |> List.collect (fun argument ->
                 match
                     closureEnvironmentCaptures
@@ -1984,7 +1984,7 @@ module internal BorrowForwarding =
                         argument
                 with
                 | Some captures -> captures
-                | None -> [ not (borrowLeaf context.Origins.Boundary.Calls.Definitions argument.Type), argument ])
+                | None -> [ true, argument ])
             |> List.exists (fun (byReference, argument) ->
                 // A callable parameter of unknown origin lends its environment, which its
                 // caller resolves where the closure was created (C5 (a), CENV1): the store
@@ -2006,6 +2006,7 @@ module internal BorrowForwarding =
                 // a borrow-capable owner carries are checked as a stored value besides.
                 let storageEscapes () =
                     byReference
+                    && not (borrowLeaf context.Origins.Boundary.Calls.Definitions argument.Type)
                     && storedPlace context.Origins argument
                        |> Option.exists (fun source ->
                            not (ownStoreRoot context (lazy (tokenHolders context)) target destination source))
