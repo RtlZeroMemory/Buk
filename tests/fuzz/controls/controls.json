@@ -46,7 +46,7 @@
       "name": "stack-copy-local",
       "kind": "test",
       "patch": "stack-copy-local.patch",
-      "removes": "the BP-R248 binder repair (BodyBinding: a Look pass of a Copy indexed element lends the element place, PlaceBinding.lookElementPlace), so the copy-local span dangles into a dead callee frame; the stack-lifetime oracle (LlvmStorage.poisonDeadFrames, BORROW-CLOSEOUT-002 C10b) must expose it",
+      "removes": "the BP-R248 repair: the binder's element-place Look pass (BodyBinding, PlaceBinding.lookElementPlace) and its root cause, the element-view restriction of MirFacts.isElementAddress (a Copy element copy reads through to the array again), so the copy-local span ItemsB(arr[i]) is accepted and dangles into a dead callee frame; the stack-lifetime oracle (LlvmStorage.poisonDeadFrames, BORROW-CLOSEOUT-002 C10b) must expose it",
       "filter": "FullyQualifiedName~RuntimeOracleTests.StackLifetime oracle poisons dead frames",
       "environment": { "BUK_ORACLE_CONTROL_EXPECTED": "1" }
     }
