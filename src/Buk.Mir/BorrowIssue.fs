@@ -1091,6 +1091,112 @@ module internal BorrowIssue =
                                     WriteToken = None }
                       | None -> () ]
 
+        // C5 (b), CENV1: the creation-site carrier. A retention into a callable local's
+        // environment (`backed_by(self, x)` resolved to the callable argument) lands where
+        // the environment's closure stores it: every Change capture (a captured write token
+        // included) of every closure the local can hold, a flow-insensitive union over its
+        // whole stores and the callables calls retain into it, each a place of this body
+        // that outlives the callable. The retention into the local is kept. A contributor
+        // that cannot be enumerated (a parameter's or unknown callable, a closure that
+        // captures the local by Change) fails closed with a located rejection.
+        let carryIntoCaptures (retentions: CallRetention list) =
+            let definitions = origins.Boundary.Calls.Definitions
+            let structure = recovery.Boundary.StructureFor recovery.Function
+
+            let parameters =
+                recovery.Function.Parameters |> List.map _.LocalId |> Set.ofList
+
+            let callableLocal local =
+                not (parameters.Contains local)
+                && Map.tryFind local structure.LocalTypes
+                   |> Option.exists recovery.CallableTypes.Contains
+
+            let wholeLocal local = { Root = local; Projections = [] }
+
+            // Locals some closure captures by Change: such a closure may replace them.
+            let changeCaptured =
+                let found = HashSet<LocalId>()
+
+                let rec visit (value: MirValue) =
+                    match value.Kind with
+                    | MirClosedThunk(_, captures, _, _, _) ->
+                        for _, capture in captures do
+                            match BorrowForms.passing capture with
+                            | ValuePassing.PassedArgument(mode = Change; value = { Kind = MirLoadLocal local }) ->
+                                found.Add local |> ignore
+                            | _ -> ()
+                    | _ -> ()
+
+                    MirValue.children value |> List.iter visit
+
+                for block in recovery.Function.Blocks do
+                    for instruction in block.Instructions do
+                        MirInstruction.values instruction |> List.iter visit
+
+                    MirTerminator.blockValues block.Terminator |> List.iter visit
+
+                found
+
+            let rec captures visiting (value: MirValue) =
+                match value.Kind with
+                | MirClosedThunk(_, closureCaptures, _, _, _) ->
+                    (Some [], closureCaptures)
+                    ||> List.fold (fun recovered (_, capture) ->
+                        match BorrowForms.passing capture with
+                        | ValuePassing.PassedArgument(mode = mode; value = passed) when
+                            captureAuthority definitions mode passed = Change
+                            ->
+                            Option.map2 (fun places place -> places @ [ place ]) recovered (place definitions [] passed)
+                        | ValuePassing.PassedArgument _
+                        | ValuePassing.NoPassingForm -> recovered)
+                | MirTransfer(_, _, nested)
+                | MirPass(_, _, _, _, nested) -> captures visiting nested
+                | MirFunctionAddress _ -> Some []
+                | MirLoadLocal local when callableLocal local -> holds visiting local
+                | _ -> None
+
+            and holds visiting local =
+                if Set.contains local visiting then
+                    Some []
+                elif changeCaptured.Contains local then
+                    None
+                else
+                    let visiting = Set.add local visiting
+
+                    let contributors =
+                        (Map.tryFind local structure.Cfg.Initializers |> Option.defaultValue [])
+                        @ (retentions
+                           |> List.filter (fun retention ->
+                               retention.Target = wholeLocal local
+                               && recovery.CanHoldCallable retention.Value.Type structure.LocalTypes[local])
+                           |> List.map _.Value)
+
+                    (Some [], contributors)
+                    ||> List.fold (fun recovered value -> Option.map2 (@) recovered (captures visiting value))
+
+            let carried =
+                [ for retention in retentions do
+                      if retention.Target.Projections.IsEmpty && callableLocal retention.Target.Root then
+                          match holds Set.empty retention.Target.Root with
+                          | Some places ->
+                              for captured in List.distinct places do
+                                  for alias in
+                                      viewedAliasesWith
+                                          (not (holdsWriteToken origins retention.Value.Type))
+                                          origins
+                                          captured do
+                                      yield { retention with Target = alias }
+                          | None ->
+                              RecoveryProblem.setRule
+                                  recovery.Problem
+                                  (BorrowRecoveryFacts.violation
+                                      recovery
+                                      (BorrowedResultEscape BorrowEscapeWitness.unnamed)
+                                      (BorrowRecoveryFacts.locationOf recovery retention.Point))
+                                  "MIR061 a retention into a callable environment whose captures are unknown is not admitted" ]
+
+            retentions @ carried
+
         [ for pointId, afterPoint, instruction, roots in entries do
               match instruction, afterPoint with
               | Some instruction, Some issuePoint ->
@@ -1139,6 +1245,7 @@ module internal BorrowIssue =
                           for call in retainingCalls origins.Boundary None roots block.Terminator do
                               yield! retained pointId issuePoint call
                   | None -> () ]
+        |> carryIntoCaptures
 
     // One copied descriptor: a call result stored at `IssuePoint` into `Carrier` (through
     // `StoredIn`) that copies the descriptor `Source` the call read at `ReadPoint`.

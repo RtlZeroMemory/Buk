@@ -309,8 +309,8 @@ module Projection =
     /// lend with the stated authority, a transfer or retention from the wrong mode, or a
     /// prior payload (FN2) of anything but one whole Change or Look write token. `descriptors` reads
     /// a relation companion; a directly held write token (MutView, MutableSpan) lends
-    /// exclusive referent authority by Look. A callable type stating a retention into its
-    /// environment is refused too (C5 interim, CO-R41). The importer refuses such a bundle (BKI223).
+    /// exclusive referent authority by Look. A callable type's facts are checked against its
+    /// invocation mode the same way (C5, CENV1). The importer refuses such a bundle (BKI223).
     let relationSignatureMismatch
         (descriptors: ContentHash -> RelationDescriptor option)
         (typeApplications: TypeApplicationContract list)
@@ -369,17 +369,27 @@ module Projection =
                 interface'.Methods
                 |> List.exists (fun method' ->
                     mismatch method'.HasReceiver method'.Parameters method'.FailureType method'.Relations)
-            // Interim (C5, ruling CO-R41): a callable type stating a retention into its
-            // environment, which no caller carries onto the captures yet.
+            // C5 (b), CENV1: a callable type's facts obey its invocation mode (a retention into
+            // the environment only on `func change`, BA8), as the binder's do.
             | TypeDeclaration { Kind = CallableTypeContract shape } ->
-                shape.Relations
-                |> List.exists (fun hash ->
-                    descriptors hash
-                    |> Option.map RelationDescriptor.relations
-                    |> Option.defaultValue []
-                    |> List.exists (function
-                        | BackedBy({ Root = EnvironmentRoot }, _) -> true
-                        | _ -> false))
+                let atoms =
+                    shape.Relations
+                    |> List.collect (fun hash ->
+                        descriptors hash
+                        |> Option.map RelationDescriptor.relations
+                        |> Option.defaultValue [])
+
+                match RelationDescriptor.create atoms with
+                | Error _ -> true
+                | Ok descriptor ->
+                    RelationDescriptor.validateSignatureWithEnvironment
+                        false
+                        (Some shape.Invocation)
+                        shape.ParameterModes
+                        (shape.ParameterKeys |> List.map writeToken)
+                        descriptor
+                    |> List.isEmpty
+                    |> not
             | _ -> false)
 
     /// The first function declaration whose published `Disjoint` names a place that is not one of
