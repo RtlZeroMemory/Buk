@@ -6,10 +6,10 @@
 | Minimum review tier | C (diagnostic IDs and structured output, borrow relations, projection, ownership, verifier and trust base, publication evidence) |
 | Depends on | [BORROW-CORE-001](BORROW-CORE-001.md) (Sprint 2; this branch is stacked on its integration branch until it lands) |
 | Delivers | [BORROW-WITNESS-001](BORROW-WITNESS-001.md) (Sprint 3), [BORROW-PRECISION-001](BORROW-PRECISION-001.md) (Sprint 4), [BORROW-QUALIFY-001](BORROW-QUALIFY-001.md) (Sprint 5) |
-| Unblocks | the Std rewrite ([STD-REWRITE-OWNERS-001](STD-REWRITE-OWNERS-001.md)) |
+| Unblocks | [BORROW-CLOSEOUT-002](BORROW-CLOSEOUT-002.md), then the Std rewrite ([STD-REWRITE-OWNERS-001](STD-REWRITE-OWNERS-001.md); CLOSEOUT-NEXT2) |
 | Decisions | FN1–FN7; programme rulings BP-R127 and BP-R140 (landing grouping) |
 | Profile | stdlib-core |
-| Status | in progress (integration) |
+| Status | landed at `819d2461c` via [PR #85](https://github.com/RtlZeroMemory/Buk/pull/85) (S3 stdlib-core passed; full suite 13622/13622) |
 
 ## Goal
 

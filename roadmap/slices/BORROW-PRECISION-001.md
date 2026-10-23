@@ -10,7 +10,7 @@
 | Unblocks | [BORROW-QUALIFY-001](BORROW-QUALIFY-001.md) |
 | Decisions | BA11 (ratified 2026-09-28); FN2, FN3 stage 1 (ratified); FN3 stage 2 (owner checkpoint in this sprint); the three Sprint-1 T1.10 rows (owner) |
 | Profile | stdlib-core |
-| Status | queued (sprint of the accepted [Final Borrow Checker plan](../borrow-final-plan.md)) |
+| Status | landed at `819d2461c` via [PR #85](https://github.com/RtlZeroMemory/Buk/pull/85) ([BORROW-FINAL-INTEGRATION-001](BORROW-FINAL-INTEGRATION-001.md), one integration of Sprints 3-5; S3 stdlib-core passed; dated record [borrow-qualify-001](../assessments/borrow-qualify-001/README.md)) |
 
 Line numbers are those of `2d5e2a3b`; re-anchor by function name.
 

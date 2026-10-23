@@ -9,7 +9,7 @@
 | Unblocks | [BORROW-PRECISION-001](BORROW-PRECISION-001.md) |
 | Decisions | FN5 (ratified) |
 | Profile | stdlib-core |
-| Status | queued (sprint of the accepted [Final Borrow Checker plan](../borrow-final-plan.md)) |
+| Status | landed at `819d2461c` via [PR #85](https://github.com/RtlZeroMemory/Buk/pull/85) ([BORROW-FINAL-INTEGRATION-001](BORROW-FINAL-INTEGRATION-001.md), one integration of Sprints 3-5; S3 stdlib-core passed; dated record [borrow-qualify-001](../assessments/borrow-qualify-001/README.md)) |
 
 Line numbers are those of `2d5e2a3b`; re-anchor by function name.
 

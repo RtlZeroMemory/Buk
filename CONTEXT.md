@@ -45,17 +45,18 @@
 > the end-state timing targets, S3 ≤ 16 min and the heap criterion are missed and carried. It is the plan's last sprint;
 > its priced remainders are follow-up slices in lane C.
 > [BUILD-RUNTIME-PATCH-001](roadmap/slices/BUILD-RUNTIME-PATCH-001.md) landed (lane H: the patched runtime pack).
-> Sprint 1 of the Final Borrow Checker plan, [BORROW-BASELINE-001](roadmap/slices/BORROW-BASELINE-001.md), lands the
-> census, the [gate table](roadmap/assessments/borrow-baseline-001/gate-table.md) and the memory-error oracle.
-> **Current work: [BORROW-CORE-001](roadmap/slices/BORROW-CORE-001.md)**, Sprint 2 of the
-> [Final Borrow Checker plan](roadmap/borrow-final-plan.md) (accepted 13 October 2026,
-> decisions FN1–FN7): five sprints, [BORROW-BASELINE-001](roadmap/slices/BORROW-BASELINE-001.md) →
-> [BORROW-CORE-001](roadmap/slices/BORROW-CORE-001.md) → [BORROW-WITNESS-001](roadmap/slices/BORROW-WITNESS-001.md) →
-> [BORROW-PRECISION-001](roadmap/slices/BORROW-PRECISION-001.md) → [BORROW-QUALIFY-001](roadmap/slices/BORROW-QUALIFY-001.md),
-> each one bundle with the existing borrow and ownership slices as members; then the Std rewrite on the
-> qualified checker, following the cemented [Std rewrite plan](roadmap/stdlib-rewrite-plan.md)
-> ([STD-REWRITE-PLAN-001](roadmap/slices/STD-REWRITE-PLAN-001.md); it starts after BORROW-QUALIFY-001
-> with [STD-REWRITE-OWNERS-001](roadmap/slices/STD-REWRITE-OWNERS-001.md)). The [roadmap](roadmap/roadmap.md) owns the full order.
+> **The [Final Borrow Checker plan](roadmap/borrow-final-plan.md) has landed** (Sprints 1-5, decisions FN1–FN7):
+> [BORROW-BASELINE-001](roadmap/slices/BORROW-BASELINE-001.md) (census, gate table, memory-error oracle),
+> [BORROW-CORE-001](roadmap/slices/BORROW-CORE-001.md) at `6560eba58`, and
+> [BORROW-WITNESS-001](roadmap/slices/BORROW-WITNESS-001.md), [BORROW-PRECISION-001](roadmap/slices/BORROW-PRECISION-001.md)
+> and [BORROW-QUALIFY-001](roadmap/slices/BORROW-QUALIFY-001.md) at `819d2461c` via
+> [PR #85](https://github.com/RtlZeroMemory/Buk/pull/85) (one integration,
+> [BORROW-FINAL-INTEGRATION-001](roadmap/slices/BORROW-FINAL-INTEGRATION-001.md); S3 stdlib-core passed). The
+> [dated qualification record](roadmap/assessments/borrow-qualify-001/README.md) holds the exit gates, their executed
+> results and the named limits. **Next work: [BORROW-CLOSEOUT-002](roadmap/slices/BORROW-CLOSEOUT-002.md)**, the close-out
+> sprint for every carried residual; then the Std rewrite, following the cemented [Std rewrite plan](roadmap/stdlib-rewrite-plan.md),
+> starting with [STD-REWRITE-OWNERS-001](roadmap/slices/STD-REWRITE-OWNERS-001.md); today's `lib/` Std is replaced by it
+> (decision CLOSEOUT-NEXT2). The [roadmap](roadmap/roadmap.md) owns the full order.
 
 Read this first in every session. It is short on purpose. It points to the
 owners; it does not replace them.
@@ -125,9 +126,9 @@ holds the conflict decisions and the bugs the wave fixed.
 | --- | --- |
 | L1: language surface and packages | [MODULES-003](roadmap/slices/MODULES-003.md) (PR67 landed TEXT-CONST-001, PRELUDE-RESULT-001 and SYNTAX-ERGO-001) |
 | L2: types and data | [NEVER-VALUE-001](roadmap/slices/NEVER-VALUE-001.md) (PR67 landed PATTERN-ALTERNATIVE-001) |
-| S: standard library in Buk | [TEXT-DEBUG-001](roadmap/slices/TEXT-DEBUG-001.md), a readiness row of the [Std rewrite plan](roadmap/stdlib-rewrite-plan.md); the plan starts after BORROW-QUALIFY-001 with [STD-REWRITE-OWNERS-001](roadmap/slices/STD-REWRITE-OWNERS-001.md) |
+| S: standard library in Buk | [TEXT-DEBUG-001](roadmap/slices/TEXT-DEBUG-001.md), a readiness row of the [Std rewrite plan](roadmap/stdlib-rewrite-plan.md); the plan starts after BORROW-CLOSEOUT-002 with [STD-REWRITE-OWNERS-001](roadmap/slices/STD-REWRITE-OWNERS-001.md) |
 | M: Std system layer (Sys, Platform, IO, Sync, Thread, Runtime) | [FILE-ERROR-KIND-001](roadmap/slices/FILE-ERROR-KIND-001.md) |
-| C: compiler core | [BORROW-CORE-001](roadmap/slices/BORROW-CORE-001.md), Sprint 2 of the [Final Borrow Checker plan](roadmap/borrow-final-plan.md) ([BORROW-BASELINE-001](roadmap/slices/BORROW-BASELINE-001.md), Sprint 1, landed the census, the [gate table](roadmap/assessments/borrow-baseline-001/gate-table.md) and the memory-error oracle; [MEMORY-SAFETY-003](roadmap/slices/MEMORY-SAFETY-003.md) landed via PR66) (PR65 review tiers landed; [RECURSIVE-STORAGE-001](roadmap/slices/RECURSIVE-STORAGE-001.md) and [CALLABLE-ENV-DROP-001](roadmap/slices/CALLABLE-ENV-DROP-001.md) landed with the ERA1 wave) |
+| C: compiler core | [BORROW-CLOSEOUT-002](roadmap/slices/BORROW-CLOSEOUT-002.md), the borrow close-out sprint (the [Final Borrow Checker plan](roadmap/borrow-final-plan.md), Sprints 1-5, landed; Sprints 3-5 at `819d2461c` via PR #85; [MEMORY-SAFETY-003](roadmap/slices/MEMORY-SAFETY-003.md) landed via PR66) (PR65 review tiers landed; [RECURSIVE-STORAGE-001](roadmap/slices/RECURSIVE-STORAGE-001.md) and [CALLABLE-ENV-DROP-001](roadmap/slices/CALLABLE-ENV-DROP-001.md) landed with the ERA1 wave) |
 | G: generics and iterator foundation | [CONST-HEAD-DISPATCH-001](roadmap/slices/CONST-HEAD-DISPATCH-001.md) (PR63 delivered call anchors and inline arrays) |
 | H: harness, tests and tooling | [HARNESS-TRAIN-002](roadmap/slices/HARNESS-TRAIN-002.md) ([BUILD-RUNTIME-PATCH-001](roadmap/slices/BUILD-RUNTIME-PATCH-001.md) first, see the delivery order) |
 | F: flagship application | [FLAGSHIP-001](roadmap/slices/FLAGSHIP-001.md): `dogfood/bsum` stage 0 landed (file summaries, five modules); friction in [PAIN-POINTS](dogfood/bsum/PAIN-POINTS.md) |

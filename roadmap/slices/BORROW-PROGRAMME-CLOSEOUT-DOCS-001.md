@@ -1,0 +1,38 @@
+# BORROW-PROGRAMME-CLOSEOUT-DOCS-001: record the landed borrow programme and the next order
+
+| Field | Value |
+| --- | --- |
+| Lane | C (documents only) |
+| Minimum review tier | A (roadmap, agent context and assessment text) |
+| Depends on | [BORROW-FINAL-INTEGRATION-001](BORROW-FINAL-INTEGRATION-001.md) landed at `819d2461c` (PR #85) |
+| Unblocks | [BORROW-CLOSEOUT-002](BORROW-CLOSEOUT-002.md) as the current work |
+| Decisions | CLOSEOUT-NEXT2 (owner, 22 October 2026) |
+| Profile | foundation (`truth` ties `status/project-state.json` `nextGoal` to the lane C row, and no `status/` path is docs-eligible) |
+| Status | in progress |
+
+## Goal
+
+Make the repository's orientation documents state the landed Final Borrow Checker
+programme and the owner's next order: BORROW-CLOSEOUT-002, then the Std rewrite,
+which replaces today's `lib/` Std.
+
+## Scope
+
+- `CONTEXT.md`: the borrow paragraph and the lane C and S rows.
+- `roadmap/roadmap.md`: Delivery order, lane C and S rows, cross-lane prerequisites.
+- `roadmap/borrow-final-plan.md` status; the Sprint 3-5, integration, close-out and
+  STD-REWRITE-OWNERS-001 spec headers; `roadmap/slices/README.md`.
+- `roadmap/assessments/borrow-qualify-001/README.md` gates 5 and 6: which code the parity
+  run and the soak measured, and the one later code change (FINAL-FIX-10).
+- `development/decision-log.md`: row CLOSEOUT-NEXT2.
+- `status/project-state.json`: the lane C entry of `nextGoal` only.
+
+Out of scope: any `status/*.json` capability or feature state, any gate state of the dated
+record, code and tests.
+
+## Acceptance
+
+- `pwsh ./tools/buk.ps1 check` passes; no changed path outside the scope above.
+- The three lane tables name BORROW-CLOSEOUT-002 as lane C's next slice and the Std
+  rewrite's start after it.
+- No new capability or qualification claim.

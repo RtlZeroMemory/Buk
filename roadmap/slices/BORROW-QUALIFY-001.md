@@ -6,10 +6,10 @@
 | Sprint | 5 of 5 in the [Final Borrow Checker plan](../borrow-final-plan.md) |
 | Minimum review tier | C (verifier and trust base, publication evidence) |
 | Depends on | [BORROW-PRECISION-001](BORROW-PRECISION-001.md) landed |
-| Unblocks | the Std rewrite, which builds on the qualified checker (owner order, FN1) |
+| Unblocks | [BORROW-CLOSEOUT-002](BORROW-CLOSEOUT-002.md), then the Std rewrite, which builds on the qualified checker (owner order, FN1; CLOSEOUT-NEXT2) |
 | Decisions | FN1, FN6, FN7 (ratified) |
 | Profile | stdlib-core (plus the recorded full parity run and qualifying fuzz soak) |
-| Status | queued (sprint of the accepted [Final Borrow Checker plan](../borrow-final-plan.md)) |
+| Status | landed at `819d2461c` via [PR #85](https://github.com/RtlZeroMemory/Buk/pull/85) ([BORROW-FINAL-INTEGRATION-001](BORROW-FINAL-INTEGRATION-001.md), one integration of Sprints 3-5; S3 stdlib-core passed; dated record [borrow-qualify-001](../assessments/borrow-qualify-001/README.md)) |
 
 ## Goal
 

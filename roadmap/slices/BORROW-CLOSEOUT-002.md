@@ -5,8 +5,8 @@
 | Lane | C |
 | Minimum review tier | C (borrow semantics) |
 | Depends on | [BORROW-QUALIFY-001](BORROW-QUALIFY-001.md) landed |
-| Decisions | CLOSEOUT-NEXT1 (owner instruction, 21 October 2026); rulings BP-R242, BP-R221, BP-R230, BP-R235, BP-R222, BP-R252, BP-R255, BP-R238e |
-| Status | specified (next in the Delivery order after BORROW-QUALIFY-001) |
+| Decisions | CLOSEOUT-NEXT1 (owner instruction, 21 October 2026); CLOSEOUT-NEXT2 (owner, 22 October 2026: it precedes the Std rewrite); rulings BP-R242, BP-R221, BP-R230, BP-R235, BP-R222, BP-R252, BP-R255, BP-R238e |
+| Status | specified; next in the Delivery order (BORROW-QUALIFY-001 landed at `819d2461c`); the Std rewrite starts after it (CLOSEOUT-NEXT2) |
 
 Member stubs: [BORROW-ELEMENT-BACKING-001](BORROW-ELEMENT-BACKING-001.md) (C1),
 [BORROW-TEMPLATE-DEFERRED-PATHS-001](BORROW-TEMPLATE-DEFERRED-PATHS-001.md) (C2),
@@ -21,8 +21,8 @@ assessment folder at its start.
 
 Status: specified 2026-10-21 by the Final Borrow Checker coordinator at the owner's instruction ("document
 all deferred items well for the next slice after we land this one, so it is one big sprint: close out").
-Next in the Delivery order after BORROW-QUALIFY-001 lands (decision row CLOSEOUT-NEXT1); it may run beside
-STD-REWRITE-OWNERS-001 where members touch no shared owner. Up to 6 writers (owner, 2026-10-21).
+Next in the Delivery order after BORROW-QUALIFY-001 lands (decision row CLOSEOUT-NEXT1); the Std rewrite,
+STD-REWRITE-OWNERS-001 first, starts after it (CLOSEOUT-NEXT2, owner 2026-10-22). Up to 6 writers (owner, 2026-10-21).
 
 ## Goal
 Close every precision, diagnostic and harness row that the Sprints 3-5 landing carried as a documented
