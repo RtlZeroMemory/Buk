@@ -24,6 +24,8 @@ C1F = 'tests/corpus/fail/borrow-closeout/%s.buk'
 C1R = 'tests/corpus/run/borrow-closeout/%s.buk'
 
 MERGES = {
+    # The observations the pin-only stale predicate of 8c73d9d08 moved to history wrongly (base: its parent).
+    'restore-observations': {'restore': '395fa68b9'},
     'c11-hir023': {
         'update': {
             'internal-error/closure-env-associated-constraint-HIR023': {
@@ -500,11 +502,40 @@ def main():
             row['mechanism']['reason'] = row['mechanism']['reason'] + ' ' + entry['note']
             report.append('reason ' + row_id)
 
-    # An observation of a case whose bytes a member changed is stale (ledger "observation input"): it becomes history.
+    # An observation of a case whose bytes a member changed is stale (ledger "observation input", the predicate of
+    # BorrowBaselineLedgerTests.observedInput): its input equals neither the case pin's inputSha256 nor the live
+    # projection's wholeInputSha256 (the whole input, dependencies included). Stale observations become history;
+    # `restore-observations` moves back the ones the pin-only predicate of 8c73d9d08 sent there wrongly.
+    def suspects(observations):
+        return sorted({obs['caseId'] for obs in observations
+                       if obs['caseId'] in cases and obs.get('inputSha256')
+                       and obs['inputSha256'] != cases[obs['caseId']]['inputSha256']})
+
+    def stale_in(observations, whole):
+        return [obs for obs in observations
+                if obs['caseId'] in cases and obs.get('inputSha256')
+                and obs['inputSha256'] != cases[obs['caseId']]['inputSha256']
+                and obs['inputSha256'] != whole.get(obs['caseId'])]
+
+    pool = [obs for row in census['rows'] for obs in row.get('observations') or []]
+    if plan.get('restore'):
+        pool += [obs for row in census['rows'] for obs in row.get('historicalObservations') or []]
+    ids = [case_id for case_id in suspects(pool) if os.path.exists(case_id)]
+    whole = {case_id: entry['wholeInputSha256'] for case_id, entry in project(ids, 'stale').items()} if ids else {}
+    if plan.get('restore'):
+        base = json.loads(subprocess.run(['git', 'show', plan['restore'] + ':' + CENSUS], capture_output=True,
+                                         text=True, encoding='utf-8', check=True).stdout)
+        before = {row['id']: row.get('observations') or [] for row in base['rows']}
+        for row in census['rows']:
+            back = [obs for obs in row.get('historicalObservations') or []
+                    if obs in before.get(row['id'], []) and obs not in stale_in([obs], whole)
+                    and obs not in (row.get('observations') or [])]
+            if back:
+                row['historicalObservations'] = [obs for obs in row['historicalObservations'] if obs not in back]
+                row['observations'] = (row.get('observations') or []) + back
+                report.append('restored %d observations %s' % (len(back), row['id']))
     for row in census['rows']:
-        stale = [obs for obs in row.get('observations') or []
-                 if obs['caseId'] in cases and obs.get('inputSha256')
-                 and obs['inputSha256'] != cases[obs['caseId']]['inputSha256']]
+        stale = stale_in(row.get('observations') or [], whole)
         if stale:
             row['observations'] = [obs for obs in row['observations'] if obs not in stale]
             row.setdefault('historicalObservations', []).extend(stale)
