@@ -1,0 +1,48 @@
+fail-token-overwrite-alias-write-while-reborrow-lives [n] REJECT SEM202 :: 16:5: SEM202 [borrow] 'a' is changed here while 'r', which borrows from it, is still live | note 13:5 'a' is borrowed here
+fail-token-overwrite-alias-write-while-reborrow-lives [o] REJECT SEM202 :: 16:5: SEM202 [borrow] 'a' is changed here while 'r', which borrows from it, is still live | note 13:5 'a' is borrowed here
+fail-token-overwrite-branch-new-token-of-source [n] REJECT SEM202 :: 15:25: SEM202 [borrow] 'a' is changed here while 'r', which borrows from it, is still live | note 13:5 'a' is borrowed here
+fail-token-overwrite-branch-new-token-of-source [o] REJECT SEM202 :: 15:25: SEM202 [borrow] 'a' is changed here while 'r', which borrows from it, is still live | note 13:5 'a' is borrowed here
+fail-token-overwrite-change-callee-overwrite [n] REJECT SEM202 :: 18:5: SEM202 [borrow] 'm' is changed here while 'r', which borrows from it, is still live | note 17:5 'm' is borrowed here
+fail-token-overwrite-change-callee-overwrite [o] REJECT SEM202 :: 18:5: SEM202 [borrow] 'm' is changed here while 'r', which borrows from it, is still live | note 17:5 'm' is borrowed here
+fail-token-overwrite-change-capture-of-local [n] REJECT SEM202 :: 15:5: SEM202 [borrow] 'm' is changed here while 'f', which borrows from it, is still live | note 14:5 'm' is borrowed here
+fail-token-overwrite-change-capture-of-local [o] REJECT SEM202 :: 15:5: SEM202 [borrow] 'm' is changed here while 'f', which borrows from it, is still live | note 14:5 'm' is borrowed here
+fail-token-overwrite-change-parameter-not-retired [n] REJECT SEM202 :: 10:95: SEM202 [borrow] 's' is changed here while 'r', which borrows from it, is still live | note 10:75 's' is borrowed here
+fail-token-overwrite-change-parameter-not-retired [o] REJECT SEM202 :: 10:95: SEM202 [borrow] 's' is changed here while 'r', which borrows from it, is still live | note 10:75 's' is borrowed here
+fail-token-overwrite-change-repoint-write-source [n] REJECT SEM202 :: 17:5: SEM202 [borrow] 'm' is changed here while 'r', which borrows from it, is still live | note 16:5 'm' is borrowed here
+fail-token-overwrite-change-repoint-write-source [o] REJECT SEM202 :: 17:5: SEM202 [borrow] 'm' is changed here while 'r', which borrows from it, is still live | note 16:5 'm' is borrowed here
+fail-token-overwrite-change-result-write-source [n] REJECT SEM202 :: 17:5: SEM202 [borrow] 'a' is changed here while 'r', which borrows from it, is still live | note 14:5 'a' is borrowed here
+fail-token-overwrite-change-result-write-source [o] REJECT SEM202 :: 17:5: SEM202 [borrow] 'a' is changed here while 'r', which borrows from it, is still live | note 14:5 'a' is borrowed here
+fail-token-overwrite-conditional-write-through [n] REJECT SEM202 :: 17:5: SEM202 [borrow] 'm' is changed here while 'r', which borrows from it, is still live | note 15:5 'm' is borrowed here
+fail-token-overwrite-conditional-write-through [o] REJECT SEM202 :: 17:5: SEM202 [borrow] 'm' is changed here while 'r', which borrows from it, is still live | note 15:5 'm' is borrowed here
+fail-token-overwrite-copied-reborrow-write-source [n] REJECT SEM202 :: 18:5: SEM202 [borrow] 'a' is changed here while 'r2', which borrows from it, is still live | note 14:5 'a' is borrowed here
+fail-token-overwrite-copied-reborrow-write-source [o] REJECT SEM202 :: 18:5: SEM202 [borrow] 'a' is changed here while 'r2', which borrows from it, is still live | note 14:5 'a' is borrowed here
+fail-token-overwrite-look-capture-of-local [n] REJECT SEM202 :: 15:5: SEM202 [borrow] 'm' is changed here while 'f', which borrows from it, is still live | note 14:5 'm' is borrowed here
+fail-token-overwrite-look-capture-of-local [o] REJECT SEM202 :: 15:5: SEM202 [borrow] 'm' is changed here while 'f', which borrows from it, is still live | note 14:5 'm' is borrowed here
+fail-token-overwrite-loop-previous-reborrow [n] REJECT SEM202 :: 15:5: SEM202 [borrow] 'a' is changed here while 'r', which borrows from it, is still live | note 12:5 'a' is borrowed here
+fail-token-overwrite-loop-previous-reborrow [o] REJECT SEM202 :: 15:5: SEM202 [borrow] 'a' is changed here while 'r', which borrows from it, is still live | note 12:5 'a' is borrowed here
+fail-token-overwrite-loop-write-through-first-turn [n] REJECT SEM202 :: 18:19: SEM202 [borrow] 'm' is changed here while 'r', which borrows from it, is still live | note 16:5 'm' is borrowed here
+fail-token-overwrite-loop-write-through-first-turn [o] REJECT SEM202 :: 18:19: SEM202 [borrow] 'm' is changed here while 'r', which borrows from it, is still live | note 16:5 'm' is borrowed here
+fail-token-overwrite-new-token-of-source [n] REJECT SEM202 :: 14:5: SEM202 [borrow] 'a' is changed here while 'r', which borrows from it, is still live | note 12:5 'a' is borrowed here
+fail-token-overwrite-new-token-of-source [o] REJECT SEM202 :: 14:5: SEM202 [borrow] 'a' is changed here while 'r', which borrows from it, is still live | note 12:5 'a' is borrowed here
+fail-token-overwrite-store-reads-local [n] REJECT SEM202 :: 16:5: SEM202 [borrow] 'm' is changed here while 'r', which borrows from it, is still live | note 15:5 'm' is borrowed here
+fail-token-overwrite-store-reads-local [o] REJECT SEM202 :: 16:5: SEM202 [borrow] 'm' is changed here while 'r', which borrows from it, is still live | note 15:5 'm' is borrowed here
+fail-token-overwrite-store-reborrows-local [n] REJECT SEM202 :: 14:9: SEM202 [borrow] 'm' is changed here while 'r', which borrows from it, is still live | note 13:5 'm' is borrowed here
+fail-token-overwrite-store-reborrows-local [o] REJECT SEM202 :: 14:9: SEM202 [borrow] 'm' is changed here while 'r', which borrows from it, is still live | note 13:5 'm' is borrowed here
+fail-token-overwrite-write-source-while-reborrow-lives [n] REJECT SEM202 :: 16:5: SEM202 [borrow] 'a' is changed here while 'r', which borrows from it, is still live | note 13:5 'a' is borrowed here
+fail-token-overwrite-write-source-while-reborrow-lives [o] REJECT SEM202 :: 16:5: SEM202 [borrow] 'a' is changed here while 'r', which borrows from it, is still live | note 13:5 'a' is borrowed here
+fail-token-overwrite-write-through-before-overwrite [n] REJECT SEM202 :: 15:5: SEM202 [borrow] 'm' is changed here while 'r', which borrows from it, is still live | note 14:5 'm' is borrowed here
+fail-token-overwrite-write-through-before-overwrite [o] REJECT SEM202 :: 15:5: SEM202 [borrow] 'm' is changed here while 'r', which borrows from it, is still live | note 14:5 'm' is borrowed here
+run-token-overwrite-after-change-repoint-valid [n] ACCEPT run=42
+run-token-overwrite-after-change-repoint-valid [o] ACCEPT run=42
+run-token-overwrite-after-move-valid [n] ACCEPT run=42
+run-token-overwrite-after-move-valid [o] ACCEPT run=42
+run-token-overwrite-both-branches-valid [n] ACCEPT run=42
+run-token-overwrite-both-branches-valid [o] ACCEPT run=42
+run-token-overwrite-change-result-valid [n] ACCEPT run=42
+run-token-overwrite-change-result-valid [o] ACCEPT run=42
+run-token-overwrite-loop-valid [n] ACCEPT run=42
+run-token-overwrite-loop-valid [o] ACCEPT run=42
+run-token-overwrite-shared-reborrow-valid [n] ACCEPT run=42
+run-token-overwrite-shared-reborrow-valid [o] ACCEPT run=42
+run-token-overwrite-write-source-after-reborrow-valid [n] ACCEPT run=42
+run-token-overwrite-write-source-after-reborrow-valid [o] ACCEPT run=42
