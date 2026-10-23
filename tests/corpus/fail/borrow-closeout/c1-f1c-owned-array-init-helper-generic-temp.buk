@@ -1,0 +1,21 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM329 @ 11:5
+// C1 soundness F-1c pin (accepted wrong code on 957520309: native 42, oracle 0xDDDDDDDD+41): a generic helper OaInitG[T] whose initializer returns an open T step of its Change list (contract was BackedBy(result, [storage]) only);
+// the helper's contract states its result backed by the initializer callback's captures (G10B default).
+module Main;
+func OaInitG[T](change it: List[T], in storage: Allocator): OwnedArray[T] fails AllocError { return try OwnedArray[T].Create(1, |i| match it.Next() { .Some(b) => b, .None => trap, }); }
+export func Main(in storage: Allocator): i32
+{
+    var keep = List[OwnedArray[Box[i32]]].Create(1, in: storage) catch { _ => trap, };
+    scratch 256 as temp
+    {
+        var src = List[Box[i32]].Create(1, in: storage) catch { _ => trap, };
+        src.AddReserved(Box[i32].Create(1, in: temp) catch { _ => trap, });
+        var xs = OaInitG[Box[i32]](change src) catch { _ => trap, };
+        keep.AddReserved(take xs);
+    }
+    let k = keep.AsSpan();
+    let s = k[0].AsSpan();
+    return s[0].Get() + 41;
+}

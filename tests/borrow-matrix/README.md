@@ -69,6 +69,10 @@ sample of it (part 2, [below](#the-s3-sample)). In the test suite:
   `SaveG[T]`); the published retention admits the store (`-valid`, 42) and keeps the array
   borrowed in the holder, so a write while the holder is live is SEM202 (`-kept-write`).
   Run them in both library modes.
+- `c1/`: BORROW-CLOSEOUT-002 C1 soundness F-1c source-free pair: a library generic `OaInitG[T]` whose
+  OwnedArray initializer returns a step of its Change list publishes its result backed by that list and its
+  storage, so a caller's temp element kept past the region is SEM329 (`sf-oainit-g`); the storage twin runs 42
+  (`-valid`). Run them in both library modes.
 - `holes.json`: the audit's holes H-01 to H-26 with their severity, owning spec
   and story slice, so a run can report by hole and by slice.
 

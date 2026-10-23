@@ -1364,9 +1364,60 @@ module internal MirRelationInference =
             | Some _
             | None -> None
 
+        // C1 soundness F-1c: an initialized owner's elements are its initializer callback's
+        // results (BorrowCalls.ownerBackingCall). A callback whose contract names no result
+        // source for an allocation-backed or open result (a template application, or an open
+        // exit, read as independent by undescribedIndependent) leaves each result to the
+        // caller default (G10B), as the in-body recovery reads it
+        // (BorrowRecovery.undescribedBacking): backed by every callback argument (its
+        // captures) that can carry a relation or allocation backing, or is an allocator.
+        let initializerCallbackDefault (value: MirValue) =
+            resolveOwnerBacking value
+            |> Option.bind (fun (_, _, _, (arguments: MirValue list), _) ->
+                arguments
+                |> List.choose (fun argument ->
+                    match argument.Kind with
+                    | MirCall _ -> resolveCall argument
+                    | _ -> None)
+                |> List.tryPick
+                    (fun
+                        ((signature: BoundarySignature),
+                         resultType,
+                         relations,
+                         (callbackArguments: MirValue list),
+                         isForeign) ->
+                        // No result source: no result fact, or an owned result (a template
+                        // application's undescribed result reads as owned, undescribedIndependent).
+                        let undescribed =
+                            InferredBorrowOrigin.resultOrigins signature relations
+                            |> List.forall (fun (_, origin) -> Option.isNone origin)
+                            && (catalog.AllocationBackedTypes.Contains resultType || holdsOpen resultType)
+
+                        let sources =
+                            callbackArguments
+                            |> List.indexed
+                            |> List.filter (fun (_, argument) ->
+                                mayCarryRelation Set.empty argument.Type
+                                || catalog.AllocationBackedTypes.Contains argument.Type
+                                || argument.Type = builtins.Allocator)
+                            |> List.map (fun (index, _) ->
+                                { Root = BoundarySignature.indexRoot signature.HasReceiver index
+                                  Path = [] })
+
+                        if undescribed && not sources.IsEmpty then
+                            RelationDescriptor.create [ BackedBy({ Root = ResultRoot; Path = [] }, sources) ]
+                            |> Result.toOption
+                            |> Option.map (fun relations ->
+                                signature, value.Type, relations, callbackArguments, isForeign)
+                        else
+                            None))
+
         let relationCall value =
             let calls =
-                [ resolveCall value; resolveOwnerBacking value; failurePayloadCall value ]
+                [ resolveCall value
+                  resolveOwnerBacking value
+                  initializerCallbackDefault value
+                  failurePayloadCall value ]
                 |> List.choose id
 
             match calls with
@@ -2810,7 +2861,15 @@ module internal MirRelationInference =
                 // The initializer also carries its payload's dependencies. Only
                 // the constructor's storage destination names this allocation.
                 | Some(signature, resultType, relations, arguments, isForeign) ->
-                    callFacts at target (signature, resultType, relations, arguments, isForeign, [])
+                    callFacts
+                        at
+                        target
+                        (signature,
+                         resultType,
+                         relations,
+                         arguments,
+                         isForeign,
+                         initializerCallbackDefault value |> Option.toList)
                 | None ->
                     match operationBacking value with
                     | Some(source, _) -> operationFacts at target value source false

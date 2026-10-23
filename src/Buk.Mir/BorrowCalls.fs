@@ -347,22 +347,39 @@ module internal BorrowCalls =
             ))
 
     // C1 (soundness F1): an initialized collection's elements are the initializer's results,
-    // so the owner is also backed by everything the initializer callable (its last
-    // argument) carries: its captures are an upper bound of what each result may live in.
-    // The StorageDestination alone backs only the buffer, never what was put in it.
-    let private ownerBackingCall typeDefinitions ownerType initialized (arguments: MirValue list) =
+    // so the owner is also backed by what each result of the initializer callback (the
+    // argument that calls the plan's initializer, F-5) may live in: the callback's result
+    // reading (its contract, or the caller default for a result it does not describe, G10B).
+    // The StorageDestination alone backs only the buffer, never what was put in it. An
+    // initializer no argument calls names every argument (fail closed).
+    let private ownerBackingCall
+        typeDefinitions
+        ownerType
+        (initializer: MirInitializationPlan option)
+        (arguments: MirValue list)
+        =
         storageOwnerBacking typeDefinitions ownerType arguments
         |> Option.map (fun backing ->
             let backing =
-                match backing with
-                | BackedBy(target, sources) when initialized && not arguments.IsEmpty ->
-                    BackedBy(
-                        target,
-                        sources
-                        @ [ { Root = ParameterRoot(arguments.Length - 1)
-                              Path = [] } ]
-                    )
-                | backing -> backing
+                match backing, initializer with
+                | BackedBy(target, sources), Some plan ->
+                    let callback =
+                        arguments
+                        |> List.tryFindIndex (fun argument ->
+                            match argument.Kind with
+                            | MirCall(callee, _) -> callee = plan.Initializer
+                            | _ -> false)
+
+                    let initializerSources =
+                        match callback with
+                        | Some index -> [ index ]
+                        | None -> List.init arguments.Length id
+                        |> List.map (fun index ->
+                            { Root = ParameterRoot index
+                              Path = [] })
+
+                    BackedBy(target, sources @ initializerSources |> List.distinct)
+                | backing, _ -> backing
 
             let relations =
                 RelationDescriptor.create [ backing ]
@@ -412,10 +429,10 @@ module internal BorrowCalls =
         | Some(MirBoxCreate(_, ownerType, arguments, _, _, None))
         | Some(MirSystemBoxAllocate(_, ownerType, arguments, _, _, None)) ->
             ownerCreation context.Calls.Definitions ownerType arguments,
-            ownerBackingCall context.Calls.Definitions ownerType false arguments
-        | Some(MirBoxCreate(_, ownerType, arguments, _, _, Some _))
-        | Some(MirSystemBoxAllocate(_, ownerType, arguments, _, _, Some _)) ->
-            None, ownerBackingCall context.Calls.Definitions ownerType true arguments
+            ownerBackingCall context.Calls.Definitions ownerType None arguments
+        | Some(MirBoxCreate(_, ownerType, arguments, _, _, (Some _ as plan)))
+        | Some(MirSystemBoxAllocate(_, ownerType, arguments, _, _, (Some _ as plan))) ->
+            None, ownerBackingCall context.Calls.Definitions ownerType plan arguments
         | Some terminator ->
             match BorrowForms.terminatorCall terminator with
             | ValueCall.DirectCall(target, arguments) -> callable context.Calls target arguments, None
