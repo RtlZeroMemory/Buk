@@ -1263,53 +1263,48 @@ module internal MirRelationInference =
             let loads = Dictionary<LocalId, int>()
 
             let rec count (value: MirValue) =
-                match value.Kind with
-                | MirLoadLocal local ->
+                match BorrowForms.loadedLocal value with
+                | Some local ->
                     loads[local] <-
                         match loads.TryGetValue local with
                         | true, count -> count + 1
                         | false, _ -> 1
-                | _ -> ()
+                | None -> ()
 
                 MirValue.children value |> List.iter count
 
             for block in function'.Blocks do
                 for instruction in block.Instructions do
-                    match instruction with
-                    | MirInitializeLocal(local, value)
-                    | MirStoreLocal(local, value) ->
+                    match MirInstruction.store instruction with
+                    | Some(MirInstructionStore.WholeLocal(local, value)) ->
                         match stores.TryGetValue local with
                         | true, values -> values.Add value
                         | false, _ -> stores[local] <- ResizeArray [ value ]
                     // A field store or snapshot changes or copies the local in place.
-                    | MirStoreField(local, _, value)
-                    | MirSnapshotLocal(local, value) ->
+                    | Some(MirInstructionStore.Field(local, _, value))
+                    | Some(MirInstructionStore.SnapshotLocal(local, value)) ->
                         match stores.TryGetValue local with
                         | true, values -> values.Add value
                         | false, _ -> stores[local] <- ResizeArray [ value; value ]
-                    | _ -> ()
+                    | None -> ()
 
                 (block.Instructions |> List.collect MirInstruction.values)
                 @ (block.Terminator |> Option.map MirTerminator.values |> Option.defaultValue [])
                 |> List.iter count
 
             let rec exchange visiting (value: MirValue) =
-                match value.Kind with
-                | MirTransfer(_, _, nested)
-                | MirPass(_, _, _, _, nested) -> exchange visiting nested
-                | MirLoadLocal local when not (Set.contains local visiting) ->
+                match BorrowForms.parts value, BorrowForms.loadedLocal value with
+                | ValueParts.Wrapped nested, _ -> exchange visiting nested
+                | _, Some local when not (Set.contains local visiting) ->
                     match stores.TryGetValue local, loads.TryGetValue local with
                     | (true, values), (true, 1) when values.Count = 1 -> exchange (Set.add local visiting) values[0]
                     | _ -> None
-                | _ when (replaceExchangeToken value).IsSome -> Some value
-                | _ -> None
+                | _ -> replaceExchangeToken value |> Option.map (fun _ -> value)
 
             fun (value: MirValue) ->
-                match value.Kind with
-                | MirLoadLocal _ ->
-                    exchange Set.empty value
-                    |> Option.filter (fun exchanged -> exchanged.Type = value.Type)
-                | _ -> None
+                BorrowForms.loadedLocal value
+                |> Option.bind (fun _ -> exchange Set.empty value)
+                |> Option.filter (fun exchanged -> exchanged.Type = value.Type)
 
         let exchanged (value: MirValue) =
             spilledExchange value |> Option.defaultValue value
@@ -2131,9 +2126,9 @@ module internal MirRelationInference =
              |> List.map (fun parameter -> parameter.LocalId, parameter.Type))
             @ [ for block in function'.Blocks do
                     for instruction in block.Instructions do
-                        match instruction with
-                        | MirDeclareLocal(local, _, typeId) -> yield local, typeId
-                        | _ -> () ]
+                        match MirInstruction.declaration instruction with
+                        | Some(local, _, typeId) -> yield local, typeId
+                        | None -> () ]
             |> Map.ofList
 
         let canHoldView typeId =
