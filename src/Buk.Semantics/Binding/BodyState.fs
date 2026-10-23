@@ -125,7 +125,8 @@ type internal BodyBindingState =
       // each split owner given a whole new value, in binding order: the loop check reads them
       // (checkLoopSplits, C6 review rev-c6-2 F1).
       SplitRoutes: ResizeArray<LocalId * TextRange>
-      SplitRestores: ResizeArray<LocalId>
+      // Each restore with the SplitRoutes count at it: only earlier reads saw the old split.
+      SplitRestores: ResizeArray<LocalId * int>
       // The origins of the declaration body's closures and defers (decision ID1).
       GeneratedOrigins: GeneratedNames.BodyOrigins
       // BA10 exclusive aliases: pattern bindings out of a field of a var or Change holder.
@@ -186,7 +187,7 @@ module internal BodyState =
           ClosureTakeCaptures = Dictionary<FunctionId, ClosureTakeCapture list>()
           Splits = Dictionary<LocalId, SplitOwner>()
           SplitRoutes = ResizeArray<LocalId * TextRange>()
-          SplitRestores = ResizeArray<LocalId>()
+          SplitRestores = ResizeArray<LocalId * int>()
           GeneratedOrigins = generatedOrigins
           FieldAliases = HashSet<LocalId>() }
 
@@ -982,14 +983,45 @@ module internal BodyState =
         initial
         |> Map.iter (fun name available -> state.Locals[name].Available <- available && afterBody[name])
 
+    // The split owners on one edge of a branch (C6 review rev-c6-2 q13): each branch starts from
+    // the state at its own entry, so one branch's whole new value or split never leaks into the
+    // other. At the join an owner stays split only where every edge that reaches it agrees.
+    let snapshotSplits (state: BodyBindingState) =
+        state.Splits |> Seq.map (fun entry -> entry.Key, entry.Value) |> Map.ofSeq
+
+    let restoreSplits (state: BodyBindingState) (splits: Map<LocalId, SplitOwner>) =
+        state.Splits.Clear()
+        splits |> Map.iter (fun owner split -> state.Splits[owner] <- split)
+
+    let joinSplits
+        (state: BodyBindingState)
+        (afterTrue: Map<LocalId, SplitOwner>, trueDiverges)
+        (afterFalse: Map<LocalId, SplitOwner>, falseDiverges)
+        =
+        match trueDiverges, falseDiverges with
+        | true, _ -> afterFalse
+        | false, true -> afterTrue
+        | false, false ->
+            afterTrue
+            |> Map.filter (fun owner split -> Map.tryFind owner afterFalse = Some split)
+        |> restoreSplits state
+
     // The split owners and the split bookkeeping counts at a loop's entry (checkLoopSplits).
     type LoopSplitMark =
         { Split: Set<LocalId>
           Routes: int
           Restores: int }
 
+    // Only an owner retired at the loop's entry is split there: a `Splits` entry whose owner is
+    // whole again (a non-matching `o.F is P` edge, C6 review rev-c6-2 P2-1) routes nothing.
     let markLoopSplits (state: BodyBindingState) =
-        { Split = state.Splits.Keys |> Set.ofSeq
+        let retired =
+            state.Locals.Values
+            |> Seq.filter (fun local -> not local.Available)
+            |> Seq.map _.Id
+            |> Set.ofSeq
+
+        { Split = state.Splits.Keys |> Seq.filter retired.Contains |> Set.ofSeq
           Routes = state.SplitRoutes.Count
           Restores = state.SplitRestores.Count }
 
@@ -998,15 +1030,22 @@ module internal BodyState =
     // read the old value there (C6 review rev-c6-2 F1). Such a read is rejected (SEM123); a read
     // after the reassignment names the new owner and is not routed.
     let checkLoopSplits tree (state: BodyBindingState) (mark: LoopSplitMark) =
+        // The first restore of each owner split at loop entry, by the routes recorded before it;
+        // a read after it names the new owner or a split made inside the loop (review q07).
         let restored =
             state.SplitRestores
             |> Seq.skip mark.Restores
-            |> Seq.filter mark.Split.Contains
-            |> Set.ofSeq
+            |> Seq.filter (fst >> mark.Split.Contains)
+            |> Seq.distinctBy fst
+            |> Map.ofSeq
 
         state.SplitRoutes
+        |> Seq.mapi (fun index route -> index, route)
         |> Seq.skip mark.Routes
-        |> Seq.filter (fst >> restored.Contains)
+        |> Seq.filter (fun (index, (owner, _)) ->
+            Map.tryFind owner restored
+            |> Option.exists (fun routesAtRestore -> index < routesAtRestore))
+        |> Seq.map snd
         |> Seq.distinctBy fst
         |> Seq.toList
         |> List.iter (fun (_, range) ->

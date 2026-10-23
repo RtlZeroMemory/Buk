@@ -1,0 +1,31 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// BORROW-CLOSEOUT-002 C6 review rev-c6-2 P2-1 (CO-R93; probe q15): a non-matching `o.Next is .Some(take b)` leaves
+// `o` whole on its false edge, so the loop below starts with an owner that is not split: the loop's own split
+// (`let n = o.Next`) and its reassignment are the p04 class, 3 x 1 + 39. Every list is reclaimed once (oracle build).
+module Main;
+struct Node { Data: List[u8]; Next: List[u8]; }
+func L(n: i32, in storage: Allocator): List[u8] { var d = List[u8].Create(8) catch { _ => panic, }; var i = 0; while i < n { d.AddReserved(1); i = i + 1; } return d; }
+func Count(d: List[u8]): i32 { return i32.Truncate(d.AsSpan().Count()); }
+func Eat(take d: List[u8]): i32 { return Count(d); }
+func EatN(take n: Node): i32 { return Count(n.Data) + Count(n.Next); }
+func NodeOf(a: i32, b: i32, in storage: Allocator): Node { let d = L(a); let n = L(b); return Node { Data: take d, Next: take n }; }
+struct Opt { Data: List[u8]; Next: Option[List[u8]]; }
+func OptOf(a: i32, b: i32, in storage: Allocator): Opt { let d = L(a); let n: Option[List[u8]] = .Some(L(b)); return Opt { Data: take d, Next: take n }; }
+func OptNone(a: i32, in storage: Allocator): Opt { let d = L(a); let n: Option[List[u8]] = .None; return Opt { Data: take d, Next: take n }; }
+export func Main(in storage: Allocator): i32
+{
+    var o = OptNone(1);
+    if o.Next is .Some(take b) { return Count(b); }
+    var total = 0;
+    var i = 0;
+    while i < 3
+    {
+        let n = o.Next;
+        total = total + Count(o.Data);
+        o = OptNone(1);
+        i = i + 1;
+    }
+    return total + 39;
+}

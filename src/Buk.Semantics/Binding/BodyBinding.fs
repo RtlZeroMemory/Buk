@@ -2445,12 +2445,18 @@ module internal BodyBinding =
             // `owner.field` (at any depth) and any place, call receiver or passed operand built on it.
             let rec splitPlace syntax =
                 match syntax with
-                | MemberExpression(_, Some token, range) when (splitTarget syntax).IsSome ->
-                    NameExpression
-                        { token with
-                            Text = (splitTarget syntax).Value
-                            Range = range }
-                | MemberExpression(receiver, field, range) -> MemberExpression(splitPlace receiver, field, range)
+                | MemberExpression(receiver, field, range) ->
+                    // One splitTarget call per place: it records the routed read (SplitRoutes).
+                    (match
+                        field
+                        |> Option.bind (fun token -> splitTarget syntax |> Option.map (fun hidden -> token, hidden))
+                     with
+                     | Some(token, hidden) ->
+                         NameExpression
+                             { token with
+                                 Text = hidden
+                                 Range = range }
+                     | None -> MemberExpression(splitPlace receiver, field, range))
                 | BracketExpression(receiver, items, range) -> BracketExpression(splitPlace receiver, items, range)
                 | GroupedExpression(inner, range) -> GroupedExpression(splitPlace inner, range)
                 | PassingExpression(mode, operand, range) -> PassingExpression(mode, splitPlace operand, range)
@@ -12580,7 +12586,7 @@ module internal BodyBinding =
                         // A whole new value ends the split (BORROW-CLOSEOUT-002 C6 review F1): `o.F`
                         // reads the new owner, and the hidden locals keep the old remaining fields.
                         if bodyState.Splits.Remove local.Id then
-                            bodyState.SplitRestores.Add local.Id
+                            bodyState.SplitRestores.Add((local.Id, bodyState.SplitRoutes.Count))
 
                         // An adopted `var` stays adopted: its new value has the same contract.
                         local.NoopEvidence <-
@@ -13002,6 +13008,7 @@ module internal BodyBinding =
                         None
                 | IfStatement(condition, whenTrue, whenFalse, hasElse, range) ->
                     let before = bodyState.Locals.Keys |> Seq.toList |> Set.ofList
+                    let splitsBeforeCondition = BodyState.snapshotSplits bodyState
 
                     match bindCondition condition with
                     | Ok condition when condition.Type = builtins.Bool ->
@@ -13069,6 +13076,12 @@ module internal BodyBinding =
                             let initial = availability before
                             let initialUses = bodyState.ArmedUses
                             let initialRetirements = retirements before
+                            // A sole positive `is` splits its owner only where it matches.
+                            let splitsWhenFalse =
+                                if matchedOnly then
+                                    splitsBeforeCondition
+                                else
+                                    BodyState.snapshotSplits bodyState
 
                             if matchedOnly then
                                 retireMatchedOwners true condition.Origin condition owners
@@ -13085,17 +13098,25 @@ module internal BodyBinding =
                             let afterTrue = availability before
                             let afterTrueUses = bodyState.ArmedUses
                             let afterTrueRetirements = retirements before
+                            let afterTrueSplits = BodyState.snapshotSplits bodyState
                             restoreLocals before
                             restoreAvailability initial
+                            BodyState.restoreSplits bodyState splitsWhenFalse
                             bodyState.ArmedUses <- initialUses
                             let boundFalse = bindNestedStatements loopDepth whenFalse
                             let afterFalse = availability before
                             let afterFalseUses = bodyState.ArmedUses
                             let afterFalseRetirements = retirements before
+                            let afterFalseSplits = BodyState.snapshotSplits bodyState
                             restoreLocals before
 
                             let trueDiverges = BoundFlow.sequenceDivergesWithFacts isNeverType boundTrue
                             let falseDiverges = BoundFlow.sequenceDivergesWithFacts isNeverType boundFalse
+
+                            BodyState.joinSplits
+                                bodyState
+                                (afterTrueSplits, trueDiverges)
+                                (afterFalseSplits, falseDiverges)
 
                             // Retirements on a branch that leaves the function (return, failure,
                             // panic) reach neither the join nor the loop's backedge or exit, so
