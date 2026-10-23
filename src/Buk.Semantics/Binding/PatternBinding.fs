@@ -746,14 +746,20 @@ module internal PatternBinding =
 
     // A MustDrop owner live on a diverging exit edge: nothing reclaims it there, because
     // only `use`/`defer` registrations run on the edge. A value without an exact @cleanup
-    // cannot be registered (SEM165), so it must be consumed before the edge.
-    let exitEdgeDiagnostic edge tree range owner (introduced: TextRange option) =
+    // (an open generic value, a generic `List[T]` whose payload is in MustDrop scope)
+    // cannot be registered (SEM165), so the advice offers `use` only when `registrable`
+    // (BORROW-CLOSEOUT-002 C6 C, rev-final-s2 r2 N3) and otherwise asks for a transfer.
+    let exitEdgeDiagnostic edge registrable tree range owner (introduced: TextRange option) =
         let message =
-            match edge with
-            | PanicEdge ->
+            match edge, registrable with
+            | PanicEdge, true ->
                 $"MustDrop owner '{owner}' is still live where this operation may panic; consume it first or register it with `use retained = take {owner};`"
-            | CancellationEdge ->
+            | PanicEdge, false ->
+                $"MustDrop owner '{owner}' is still live where this operation may panic; consume or transfer it first (its type has no exact @cleanup for `use` to register)"
+            | CancellationEdge, true ->
                 $"MustDrop owner '{owner}' is still live at this suspension, where a cancellation exits; consume it before the suspension or, when its type has an exact @cleanup, register it with `use retained = take {owner};`"
+            | CancellationEdge, false ->
+                $"MustDrop owner '{owner}' is still live at this suspension, where a cancellation exits; consume or transfer it before the suspension (its type has no exact @cleanup for `use` to register)"
 
         { diagnostic "SEM170" tree range message with
             Related =

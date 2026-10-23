@@ -1,0 +1,23 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// C1 soundness F-1c storage twin of fail/borrow-closeout/c1-f1c-owned-array-init-helper-generic-callee-struct-temp: the element lives in storage.
+// (one more header line so both files share line numbers)
+module Main;
+struct W { A: i32; B: Box[i32]; }
+func HeadW[T](change it: List[T]): T { return match it.Next() { .Some(b) => b, .None => trap, }; }
+func OaInitC(change it: List[W], in storage: Allocator): OwnedArray[W] fails AllocError { return try OwnedArray[W].Create(1, |i| HeadW[W](change it)); }
+export func Main(in storage: Allocator): i32
+{
+    var keep = List[OwnedArray[W]].Create(1, in: storage) catch { _ => trap, };
+    scratch 256 as temp
+    {
+        var src = List[W].Create(1, in: storage) catch { _ => trap, };
+        src.AddReserved(W { A: 0, B: Box[i32].Create(1, in: storage) catch { _ => trap, } });
+        var xs = OaInitC(change src) catch { _ => trap, };
+        keep.AddReserved(take xs);
+    }
+    let k = keep.AsSpan();
+    let s = k[0].AsSpan();
+    return s[0].B.Get() + 41;
+}

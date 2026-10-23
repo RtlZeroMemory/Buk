@@ -1,0 +1,13 @@
+// corpus: run
+// expect-exit: 42
+// Was fail/memory-safety/g4br-c1-two-owner-fields-is-take (SEM207, BA10 with BF-G4A: "a second non-Copy field
+// would be left without an owner"). Since PARTIAL-MOVE-RECLAIM-001 (BORROW-CLOSEOUT-002 C6 A, decision
+// CLOSEOUT-C6-SPLIT1) the holder splits: `Other` lives on as its own owned local, so no field is left without an
+// owner; it runs 42 natively and in an oracle build.
+module Main;
+@move_only struct Token { Value: i32; }
+union Maybe { None, Some(Token) }
+struct Two { State: Maybe; Other: Token; }
+func Own(take t: Token): i32 { return t.Value; }
+func Probe(take holder: Two): i32 { if holder.State is .Some(take item) { return Own(take item); } return 0; }
+export func Main(): i32 { return Probe(take Two { State: Maybe.Some(Token { Value: 42 }), Other: Token { Value: 1 } }); }

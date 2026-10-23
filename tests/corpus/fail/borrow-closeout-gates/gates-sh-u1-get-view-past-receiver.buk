@@ -1,0 +1,23 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM351 @ 17:5
+// BORROW-CLOSEOUT-002 T5.6 gate case, pinned from F:/Buk-worktrees/rev-gates-3/.buk/rev/probes/sh-u1-get-view-past-receiver.buk (reviewer rev-gates-3 r1 P3-5).
+// shared-retain neighbour: Shared.Get (a view) returned through a method past the receiver local (SEM351).
+module Main;
+struct State { Value: i32; }
+struct Res
+{
+    State: Shared[State];
+    @cleanup func Finish(take self) [noalloc, no_panic, no_trap] { self.State.Release(); return; }
+    func Peek(self): View[State] { return self.State.Get(); }
+}
+func First(in storage: Allocator): View[State] fails AllocError
+{
+    use source = Res { State: try Shared[State].Create(State { Value: 40 }, in: storage) };
+    return source.Peek();
+}
+export func Main(in storage: Allocator): i32
+{
+    let v = First() catch { _ => trap, };
+    return v.Value + 2;
+}

@@ -1,0 +1,12 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// CO-R29 MIR062 family (c): a fixed-array `for take` returning Option[Box] (internal error MIR062 on base 3cf422e1c).
+module Main;
+import Std.Kernel.{CapacityError, Rejected};
+export func FixedC(take a: [Box[i32]; 1]): Option[Box[i32]] { for x in take a { return .Some(x); } return .None; }
+export func Main(in storage: Allocator): i32
+{
+    let a = [Box[i32].Create(1, in: storage) catch { _ => trap, }];
+    match FixedC(take a) { .Some(b) => { return b.Get() + 41; }, .None => trap, };
+}

@@ -1,9 +1,0 @@
-// corpus: fail
-// expect-error: SEM124
-// Mirror of tests/borrow-matrix/g4b2b4/struct-field-let-noncopy-sibling.buk.
-// G4B2B4: a let cannot move one of two non-Copy fields (BF-G4A: a partial move).
-module Main;
-@move_only struct Token { Value: i32; }
-struct Holder { T: Token; U: Token; }
-func Own(take t: Token): i32 { return t.Value; }
-export func Main(): i32 { var h = Holder { T: Token { Value: 42 }, U: Token { Value: 1 } }; let s = h.T; return Own(take s); }

@@ -866,6 +866,97 @@ module internal FuzzBki =
             | Some mutated -> List.contains priorOfSlot mutated
         | _ -> true
 
+    // ---- The Reclaimed twin (FUZZ row L2, the declarations section; BORROW-CLOSEOUT-002 C10) ----
+    //
+    // `Keep(v: i32, take h: Holder): i32 fails A` takes a must_drop owner and ends it in a local
+    // before its fallible call, so its declaration publishes a failure disposition for parameter 1.
+    // The re-sealed declaration variants forge that row: Reclaimed of the owner's own type (a
+    // must_drop owner carries a cleanup obligation, so MIR refuses it, MIR057), Reclaimed of another
+    // type, Returned (the caller would still own it), a dropped row, a row moved to the non-Take
+    // parameter and a duplicated row. An admitted variant must hold every oracle (both consumers run
+    // 42 cleanly); the violation, a use of the owner after it was taken, stays refused under any
+    // contract.
+
+    let private reclaimProgram (tail: string) =
+        "module Main; import Holds.Hold.{Make, Keep}; export func Main(): i32 { use h = Make(40); let r = Keep(2, take h) catch { _ => 0, }; "
+        + tail
+        + " }"
+
+    let reclaimTwinWith (request: BuildRequest option) =
+        twinOf
+            "holds"
+            "hold"
+            false
+            "module Holds.Hold; export enum A { X } @must_drop export struct Holder { V: i32; @cleanup func Close(take self) { return; } } export func Make(v: i32): Holder { return Holder { V: v }; } func FA(v: i32): i32 fails A { if v == 1 { fail A.X; } return v; } export func Keep(v: i32, take h: Holder): i32 fails A { use kept = take h; return try FA(v); }"
+            (reclaimProgram "return r + 40;")
+            (reclaimProgram "return r + h.V;")
+            request
+
+    let private keepDeclaration (declarations: DeclarationContract list) =
+        declarations
+        |> List.tryPick (fun declaration ->
+            match declaration.Shape with
+            | FunctionDeclaration function' when declaration.Name = "Keep" -> Some(declaration, function')
+            | _ -> None)
+
+    /// Reclaimed variant `index` of a run seeded `seed`: a forged failure disposition of Keep in the
+    /// declarations section (the library publishes no relation section, so no relation family).
+    let reclaimVariant (image: byte array) seed index =
+        let random = FuzzCore.caseRandom seed index
+
+        let declarations =
+            archiveSections image
+            |> List.find (fst >> (=) "declarations")
+            |> snd
+            |> ProjectionCodec.decodeDeclarations
+
+        match declarations with
+        | Ok declarations ->
+            let keep, function' =
+                match keepDeclaration declarations with
+                | Some found -> found
+                | None -> failwith "the Reclaimed twin publishes no Keep declaration"
+
+            let owner = function'.Parameters[1].TypeKey
+
+            let other =
+                declarations
+                |> List.tryPick (fun declaration ->
+                    match declaration.Shape with
+                    | TypeDeclaration _ when declaration.Name = "A" -> Some declaration.DeclarationKey
+                    | _ -> None)
+                |> Option.defaultValue function'.Parameters[0].TypeKey
+
+            let genuine =
+                function'.TakeFailureDispositions
+                |> List.tryFind (fst >> (=) 1)
+                |> Option.map snd
+                |> Option.defaultValue []
+
+            let family, dispositions =
+                match random.Next 6 with
+                | 0 -> "reclaimed-own-mustdrop", [ 1, [ ReclaimedContract owner ] ]
+                | 1 -> "reclaimed-other-type", [ 1, [ ReclaimedContract other ] ]
+                | 2 -> "returned-forged", [ 1, [ ReturnedContract ] ]
+                | 3 -> "disposition-drop", []
+                | 4 -> "disposition-moved-to-look", [ 0, genuine ]
+                | _ -> "reclaimed-added", [ 1, genuine @ [ ReclaimedContract owner ] ]
+
+            let forged =
+                { keep with
+                    Shape =
+                        FunctionDeclaration
+                            { function' with
+                                TakeFailureDispositions = dispositions } }
+
+            { Family = family
+              Relation = "declarations"
+              Bytes =
+                declarations
+                |> List.map (fun declaration -> if declaration = keep then forged else declaration)
+                |> ProjectionCodec.encodeDeclarations }
+        | Error problem -> failwithf "the genuine declarations section is refused: %A" problem
+
     /// The diagnostic code a refusal names (BKI*, SEM*, MIR*, ...), if any.
     let refusalCode (failure: 'failure) =
         let found =

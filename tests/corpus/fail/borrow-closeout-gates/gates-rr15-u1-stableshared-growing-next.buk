@@ -1,0 +1,34 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 32:42
+// BORROW-CLOSEOUT-002 T5.6 gate case, pinned from F:/Buk-worktrees/rev-gates-3/.buk/rev/probes/rr15-u1-stableshared-growing-next.buk (reviewer rev-gates-3 r1 P3-2).
+// Residual pin (row residual/stable-shared-conformance-admits-reallocating-next): a stated StableShared conformance whose Next reallocates its own List is ADMITTED at the conformance; the program is rejected only at the caller, because the item reads as a shared loan of the iterator (SEM202 at the second Pull). Must be refused at the conformance before any "a later Next does not invalidate" precision lands.
+module Main;
+import Std.Kernel.{Iterator, Rejected};
+struct Grow
+{
+    Buf: List[u8];
+    func Next(change self): Option[Span[u8]]
+    {
+        self.Buf.Add(42) catch { _ => panic, };
+        return .Some(self.Buf.AsSpan());
+    }
+}
+conform Grow to Iterator
+{
+    relation ItemRelation = .StableShared;
+}
+func Pull[I](change it: I): Option[I.Item] fails I.Error requires I: Iterator
+{
+    return try await I.Next(change it);
+}
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+export func Main(in storage: Allocator): i32
+{
+    var l = List[u8].Create(1) catch { _ => panic, };
+    var g = Grow { Buf: take l };
+    let first = match await Pull(change g) { .Some(item) => item, .None => trap, };
+    var k = 0;
+    while k < 8 { let more = match await Pull(change g) { .Some(item) => item, .None => trap, }; k = k + 1; }
+    return i32.From(ReadS(first));
+}

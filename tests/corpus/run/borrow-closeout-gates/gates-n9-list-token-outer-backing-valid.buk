@@ -1,0 +1,28 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+// BORROW-CLOSEOUT-002 T5.6 gate case (CO-R20), reconstructed from roadmap/assessments/era1-integration-001/std-rewrite-regressions/n9-list-token-for-take.buk.
+// era1 n9 valid neighbour: the stored array lives in the outer scope; runs 42 natively and in a poison-quarantine oracle build.
+module Main;
+struct Holder { S: Span[u8]; }
+struct VH { V: MutView[Holder]; }
+
+func Read(arr: [Holder; 1]): u8 { return match arr[0].S.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Clob(): i32 { let q: [u8; 64] = [7; 64]; return i32.From(q[3]); }
+export func Main(in storage: Allocator): i32
+{
+    let z: [u8; 1] = [42; 1];
+    let a: [u8; 4] = [42; 4];
+    var arr: [Holder; 1] = [Holder { S: z.AsSpan() }];
+    var arr2: [Holder; 1] = [Holder { S: z.AsSpan() }];
+    {
+
+        var m = arr.AsMutableSpan();
+        let v = match m.GetMutChecked(0) { .Some(x) => x, .None => trap, };
+        var m2 = arr2.AsMutableSpan();
+        let v2 = match m2.GetMutChecked(0) { .Some(x) => x, .None => trap, };
+        var xs = List[MutView[Holder]].Create(1) catch { _ => trap, }; xs.AddReserved(take v); for x in take xs { x.Set(take Holder { S: a.AsSpan() }); }
+    }
+    let c = Clob();
+    return i32.From(Read(arr)) + c - 7;
+}
