@@ -1,0 +1,25 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// BORROW-CLOSEOUT-002 C6 B (BP-R233): rev-gates-3 probe bb1-u1-receiver-change-keep.buk (reviewer verdict: reject SEM174).
+// Reviewer probe: receiver route: the hand-back callee is a change method on a caller-local receiver (it may keep the owner there).
+// CLOSEOUT-C6-RETENTION1 (C6 B2, CO-R106): `Keep` hands the owner back and retains it nowhere (RetainedIn = []), so the
+// caller-local receiver cannot hold it: the `use` is Discharged(Close). Storing twins: fail bb1-u1-store, bb1-u1-store-closure.
+module Main;
+enum A { X }
+@must_drop struct Holder
+{
+    L: List[i32];
+    func Create(take l: List[i32]): Holder { return Holder { L: take l }; }
+    @cleanup func Close(take self) { return; }
+}
+struct Plain { L: List[i32]; }
+func FA(v: i32): i32 fails A { if v == 1 { fail A.X; } return v; }
+func Make(in storage: Allocator): List[i32] { var xs = List[i32].Create(2) catch { _ => trap, }; xs.AddReserved(1); return xs; }
+struct Stash
+{
+    P: Plain;
+    func Keep(change self, take l: List[i32]): Holder { return Holder { L: take l }; }
+}
+func Use(v: i32, take l: List[i32], in storage: Allocator): i32 fails A { var s = Stash { P: Plain { L: Make() } }; use h = s.Keep(take l); return try FA(v); }
+export func Main(in storage: Allocator): i32 { return Use(1, Make()) catch { _ => 42, }; }

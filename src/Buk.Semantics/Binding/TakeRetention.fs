@@ -163,6 +163,8 @@ module internal TakeRetentions =
         { Inputs: Inputs
           Summary: FunctionId -> int -> TakeRetention option
           Positions: Map<LocalId, int>
+          // The positions whose storage can receive a value (writeCapablePositions).
+          Writable: Set<int>
           Tainted: HashSet<LocalId>
           mutable HandsBack: bool
           mutable Retained: Set<int>
@@ -304,9 +306,16 @@ module internal TakeRetentions =
         | Steps.CallbackScope values ->
             if List.exists (mentions flow) values then
                 top flow
+        // A primitive operation may store a tainted operand through any operand that carries write
+        // authority (a view or span store); an atomic may store it anywhere (top).
         | Steps.Operands values ->
-            if storesOperands value && List.exists (mentions flow) values then
-                top flow
+            if List.exists (mentions flow) values then
+                if storesOperands value then
+                    top flow
+                else
+                    values
+                    |> List.filter (fun operand -> flow.Inputs.WriteAuthority operand.Type)
+                    |> List.iter (placeRoot flow true)
         | Steps.Matched(subject, _, _)
         | Steps.Lent subject
         | Steps.TriedResult(subject, _) -> bindsFrom [ subject ]
@@ -340,10 +349,16 @@ module internal TakeRetentions =
 
         match statement with
         | BoundLocalDeclaration(local, _, value, _)
-        | BoundAssignment(local, value, _)
         | BoundUse(_, local, _, value, _) ->
             if mentions flow value then
                 taint flow local
+        // A whole new value of a write-capable parameter is stored in the caller's place.
+        | BoundAssignment(local, value, _) ->
+            if mentions flow value then
+                match Map.tryFind local flow.Positions with
+                | Some position when flow.Writable.Contains position ->
+                    flow.Retained <- Set.add position flow.Retained
+                | _ -> taint flow local
         | BoundFieldAssignment(target, value, _) ->
             if mentions flow value then
                 placeRoot flow false target
@@ -372,6 +387,7 @@ module internal TakeRetentions =
                 function'.Parameters
                 |> List.mapi (fun index parameter -> parameter.LocalId, index)
                 |> Map.ofList
+              Writable = writeCapablePositions inputs function' |> Set.ofList
               Tainted = HashSet [ function'.Parameters[position].LocalId ]
               HandsBack = false
               Retained = Set.empty

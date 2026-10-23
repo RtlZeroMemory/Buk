@@ -50,3 +50,24 @@ type TakeRetentionTests() =
                 | Discharged _ -> true
                 | _ -> false
         )
+
+    // CO-R106: a hands-back callee that retains the owner nowhere (RetainedIn = []) beside a caller-local
+    // write-capable argument is a carrier: the `use` of its Holder discharges the owner (Discharged(Close)).
+    [<Theory; Trait("Category", "TakeRetention")>]
+    [<InlineData("run/fallible-take-routes/bb1-u1-receiver-change-keep.buk")>]
+    [<InlineData("run/fallible-take-routes/bb1-u6-write-token-keep.buk")>]
+    [<InlineData("run/control/fallible-take-use-hand-back-local-change.buk")>]
+    member _.``a non-retaining hands-back callee beside a caller-local argument is discharged by the use``
+        (relative: string)
+        =
+        let bound = corpusSource relative |> Helpers.bind |> Helpers.get
+
+        let functionNamed name =
+            bound.Module.Functions |> List.find (_.Name >> (=) name)
+
+        let close = (functionNamed "Close").FunctionId
+
+        Assert.Equal<(int * TakeFailureDisposition list) list>(
+            [ 1, [ Discharged close ] ],
+            (functionNamed "Use").TakeFailureDispositions
+        )

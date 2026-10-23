@@ -1,9 +1,9 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM174 @ 26:28
-// expect-error: SEM174 @ 27:26
-// expect-error: SEM174 @ 28:25
-// expect-error: SEM174 @ 30:25
+// expect-error: SEM174 @ 25:28
+// expect-error: SEM174 @ 26:26
+// expect-error: SEM174 @ 27:25
+// expect-error: SEM174 @ 29:25
 // BORROW-CLOSEOUT-002 C6 B1 unsafe twins of run/fallible-take-routes/hands-back-carrier: a hands-back carrier is the
 // owner's disposition only at the site its value reaches directly. Stored in a local across a failure edge
 // (StoredCarrier), built beside a caller-local `change` argument the callee may keep the owner in (KeptCarrier,
