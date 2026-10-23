@@ -873,3 +873,82 @@ module internal MirReclaimPlan =
                     | ReclaimSite.OnBranch taken ->
                         add (blockId, Some successors[branchEdgeOrdinal taken]) read exitUses, pointUses)
                 (exitUses, pointUses)
+
+    /// An exit whose value reads in place a local the exit reclaims (a direct `return it.Next()`):
+    /// `spill`, a fresh local, takes the value before the exit's `reclaims`, and the exit returns
+    /// or fails with it, so the exit never reads reclaimed storage. MirTransforms.addReclaims
+    /// records `spill` in the function's ExitSpills; `unspilled` is the inverse the solve reads.
+    let spillExit (spill: LocalId) (block: MirBlock) (value: MirValue) (reclaims: MirInstruction list) exit =
+        { block with
+            Instructions =
+                block.Instructions
+                @ [ MirDeclareLocal(spill, false, value.Type); MirInitializeLocal(spill, value) ]
+                @ reclaims
+            Terminator =
+                Some(
+                    exit
+                        { Kind = MirLoadLocal spill
+                          Type = value.Type }
+                ) }
+
+    /// The body as the borrow solve reads it (MirBorrow.collectBoundaryLoans): each exit
+    /// spillExit spilled evaluates its value in the terminator again, after the exit's reclaims,
+    /// which is the form the SemanticGeneric solve checked with those reclaims at planned points.
+    /// So a spill local is read as the exit value itself and every verification mode reaches the
+    /// same verdict (VC1). The spill's initialization becomes its storage end, so every
+    /// instruction keeps its position (point ids and witness locations). Only a local the
+    /// function records in ExitSpills, in spillExit's exact form, is resolved; any other exit is
+    /// read as it stands.
+    let unspilled (function': MirFunction) =
+        if function'.ExitSpills.IsEmpty then
+            function'
+        else
+            let spills = Set.ofList function'.ExitSpills
+
+            // The position and value of a recorded spill's initialization, in spillExit's form: it
+            // directly follows the spill's immutable declaration, and only the exit's reclaims
+            // follow it.
+            let spilledValue (instructions: MirInstruction array) spill =
+                instructions
+                |> Array.tryFindIndex (fun instruction ->
+                    instruction.IsMirInitializeLocal
+                    && MirInstruction.wholeDefinition instruction |> Option.exists (fst >> (=) spill))
+                |> Option.filter (fun index ->
+                    index > 0
+                    && MirInstruction.declaration instructions[index - 1]
+                       |> Option.exists (fun (local, mutable', _) -> local = spill && not mutable')
+                    && instructions[index + 1 ..] |> Array.forall _.IsMirStorageReclaim)
+                |> Option.bind (fun index ->
+                    MirInstruction.wholeDefinition instructions[index]
+                    |> Option.map (fun (_, value) -> index, value))
+
+            let unspill (block: MirBlock) =
+                block.Terminator
+                |> Option.filter (fun terminator -> terminator.IsMirReturn || terminator.IsMirFail)
+                |> Option.bind (fun terminator ->
+                    MirTerminator.values terminator
+                    |> List.tryExactlyOne
+                    |> Option.filter _.Kind.IsMirLoadLocal
+                    |> Option.bind MirValue.argumentWindowRoot
+                    |> Option.filter spills.Contains
+                    |> Option.bind (fun spill ->
+                        let instructions = Array.ofList block.Instructions
+
+                        spilledValue instructions spill
+                        |> Option.map (fun (index, value) ->
+                            instructions[index] <- MirStorageDead spill
+
+                            { block with
+                                Instructions = List.ofArray instructions
+                                Terminator =
+                                    Some(
+                                        if terminator.IsMirReturn then
+                                            MirReturn value
+                                        else
+                                            MirFail value
+                                    ) })))
+                |> Option.defaultValue block
+
+            { function' with
+                Blocks = List.map unspill function'.Blocks
+                ExitSpills = [] }

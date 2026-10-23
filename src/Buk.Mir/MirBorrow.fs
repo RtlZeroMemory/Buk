@@ -367,9 +367,10 @@ module internal MirBorrow =
         =
         // The solver reads every awaited value as its awaited call (R20, R28): the form of the
         // body once its awaits are lowered, at the same positions. A template keeps only the
-        // demands that are the same in every application (templateSuspensionPlan).
+        // demands that are the same in every application (templateSuspensionPlan). A Primitive
+        // exit spilled after the solve is read as its exit value (MirReclaimPlan.unspilled, VC1).
         let function' =
-            let stripped = MirAsync.awaitStripped function'
+            let stripped = MirAsync.awaitStripped (MirReclaimPlan.unspilled function')
 
             if
                 not stripped.AwaitPlan.IsEmpty

@@ -48,8 +48,9 @@ Member C11 (CLOSEOUT-NEXT3): four pre-existing, fail-closed internal errors. Wri
 - Before (experiment build with the spill disabled): concrete, generic, next-twice, `.Some(it.Next())`,
   struct literal and tuple returns exit 0xC0000374 (-1073740940). Already 42 before: `for b in take`
   early return, match/if value arms (block results are spilled), field move out of the item,
-  `return match it.Next() {...}`. After: all 42 in Production, `BUK_VERIFY=shadow-assert` and an
-  oracle build. A view of the owned iterator returned (twin) stays SEM351 @ 11:5; a List of spans
+  `return match it.Next() {...}`. After: these committed cases run 42 in Production,
+  `BUK_VERIFY=shadow-assert` and an oracle build. A sibling through a concrete change helper
+  (`return NextOf(change it)`) still disagreed by mode until the C11-3 fix round (section below). A view of the owned iterator returned (twin) stays SEM351 @ 11:5; a List of spans
   returned through `it.Next()` keeps its base verdict (SEM351).
 - Review rev-c1-1 O-2: the in-source `FirstG[T]` probe runs 42 (Production, shadow-assert, oracle);
   its source-free pair, committed as `tests/borrow-matrix/closeout-c11/sf-first-g-valid`, is `ok` in
@@ -58,7 +59,8 @@ Member C11 (CLOSEOUT-NEXT3): four pre-existing, fail-closed internal errors. Wri
   6342/6342 passed, no perf-parity golden moved
   (`.buk/test-results/6adf5212a8814b33a209b1d188856cd0/k3nig_NULLPTRXDE_2026-10-23_12_15_25_net10.0.trx`).
 - Separate pre-existing row: a SmallList `IntoIter` + direct `return it.Next()` is an internal error
-  `MIR062 relation contract of function#.. was not produced` (CO-R25, next).
+  `MIR062 relation contract of function#.. was not produced`; moved to C1-2 with the MIR062 family
+  (CO-R29), not C11's.
 
 ## CMP001 (BINDER-PARALLEL-REPLAY-001)
 
@@ -158,11 +160,102 @@ Member C11 (CLOSEOUT-NEXT3): four pre-existing, fail-closed internal errors. Wri
   borrow parity selections (ContractSchedule, Pathology, Dense, MirRenumberingDense2): 115/115
   (`.buk/test-results/f1022d2efe24486097adf51af2412ada/k3nig_NULLPTRXDE_2026-10-23_15_23_24_net10.0.trx`).
 
+## Fix round C11-3 (review rev-c11-1 r1, ruling CO-R38)
+
+- F1 cause: `BorrowExports.authenticateReturn`. In the Primitive body the exit spill local's `.Some`
+  payload carries the change call's ExclusiveLoan of `it`, which `NextOf`'s
+  `BackedBy(Result.Some, [Param0])` does not authorize, so paranoid gave SEM351 and shadow-assert an
+  internal error; the SemanticGeneric solve checked the direct `return NextOf(change it)`, whose call
+  value has no returned place, and whose backing scan (`backedByLocal`) accepts it.
+- F1 fix (invariant: the borrow solve reads a post-solve exit spill as the exit value itself). The
+  exact record route: `MirFunction.ExitSpills` lists the locals `MirTransforms.addReclaims` creates
+  through `MirReclaimPlan.spillExit`; `MirReclaimPlan.unspilled` turns each recorded spill of that exact
+  form back into the exit value, after the exit's reclaims, as SemanticGeneric modelled it with the
+  reclaims at planned points (the initialization becomes the spill's storage end, so every point keeps
+  its position). `MirBorrow.collectBoundaryLoans` reads the body through it; `MirAuthority` rejects a
+  body before Primitive that records a spill. A user `let` or lowering spill is never resolved.
+- F1 results (`.buk/c11-3/all-out.txt`, Production / paranoid / shadow-assert / oracle): wc-b5 42 in
+  all four (was 42 / SEM351 / internal error / 42); wc-b6, wc-b7, wc-d1, wc-d2, wc-d3, wc-d5, wc-a1,
+  wc-a2, wc-a4, wc-c3, wc-c5 42 in all four; wc-d6 SEM351 in all four (pre-existing precision, as
+  base). Coordinator soundness twins (a helper whose result borrows its change input through a span,
+  an Option payload or a struct field; a local fixed array and a local List; the direct and the `let`
+  exit): all twelve SEM351 at the return in all four modes; seven pinned as
+  `fail/closeout-c11/exit-spill-twin-*`.
+- Census row `false-rejection/let-bound-change-call-result-return` (CO-R43; owner BORROW-CLOSEOUT-002
+  C11 (open)): `let r = NextOf(change it); return r;` is SEM351 in every mode on base and candidate
+  while the direct `return NextOf(change it)` runs 42 (probe `.buk/c11-3/probes/u1-let-return.buk`).
+  REPAIR: `authenticateReturn` already follows a returned let to its call (`returnedCallPaths`), but
+  judges the change call's ExclusiveLoan carried into `r` against `BackedBy`, which authorizes only
+  backing loans, where the direct form is judged by `backedByLocal`; the let form should be judged
+  the same way.
+- Perf-parity goldens (CO-R43): the new field changes every Primitive StructuralFingerprint; this
+  branch does not re-capture. CO-INT re-captures once with the decided-delta note "C11 adds one
+  empty MirFunction.ExitSpills field per function (CO-R43)". Seen moving: DeferPlanParity
+  `run/borrow-aliases/match-alias-defer.buk` (every perf-parity row is expected to move).
+- F2 pins (`run/closeout-c11/`): `list-intoiter-next-return-change-helper` (wc-b5),
+  `-change-helper-generic` (wc-b6), `-in-loop` (wc-d3), `-two-owners` (wc-d5), `-after-await`
+  (wc-d2, deps Std.Kernel, Std.Runtime) and the fail-exit contract pin `list-next-fail-exit` (wc-d1).
+- P3-1: HIR note owner named (Carried). P3-2: transfer recorded in
+  `roadmap/slices/OPAQUE-VIEW-TAKE-STORE-001.md`. P3-3: MIR062 text corrected. P3-4: the
+  `MirFacts.lendsHeldWriteToken` outer comment names opaque representations. P3-5 (syntactic
+  `readsExitReclaim`) recorded: latent, unreachable from source per the review; carried here.
+- Focused evidence (`.buk/c11-3/tests.ps1`, filter FactProducerGate | closeout-c11 | gc4-join |
+  borrow-aliases | t212b | borrow-core-exits), one run per mode, 153 tests each: every corpus case
+  passed under shadow-assert, paranoid and Production (no verdict moved); the only failures were the
+  FactProducerGate catch-all/size rows (fixed by keeping addReclaims' record form and selecting
+  through MirInstruction/MirTerminator helpers) and the perf-parity golden above. Post-fix rerun (C11-4, build of the BKI201 head, `BUK_VERIFY=shadow-assert`,
+  same filter): 153 results, 152 passed, 1 failed, counted from
+  `.buk/test-results/5f9c60eaffc2412cb8adb33276a0565d/k3nig_NULLPTRXDE_2026-10-23_19_45_15_net10.0.trx`;
+  the FactProducerGate rows (28) and every `closeout-c11` result (53) pass; the one failure is the
+  expected DeferPlanParity golden `run/borrow-aliases/match-alias-defer.buk` (CO-R43, CO-INT
+  re-captures).
+- Projection selection (`FullyQualifiedName~ProjectionHostile|~ProjectionFormat|~ProjectionGeneric`,
+  after the BKI201 fix): 159/159 passed, counted from
+  `.buk/test-results/ebd29fa205ac4244b6b594023bb74b52/k3nig_NULLPTRXDE_2026-10-23_19_42_53_net10.0.trx`.
+
+## BKI201: a capsule's private opaque owner (review rev-c11-1 "Elsewhere", CO-R38 triage)
+
+- Cause (owned by the projection contract check, so fixed here): `ProjectionIndexVerify.validOpaqueAccess`
+  looked each OpaqueAccess owner up in the PUBLIC index. An exported generic that constructs or opens an
+  opaque type its package keeps private (`opaque G[T]: MutView[T]`, or a non-generic private opaque)
+  names an owner that is absent there, so the library failed with `BKI201 invalid callable contract`
+  in both library modes, on base and candidate alike.
+- Fix (invariant: every OpaqueAccess row is authenticated by the one check that can see its owner): for
+  a declaration with a generic capsule, an owner this package owns and the public index lacks is left to
+  the capsule check. That check binds the declaration row to the capsule definition
+  (`ProjectionConformanceVerify.genericDefinitionMatchesDeclaration`, called by the capsule check for every
+  capsule definition, `contract.OpaqueAccess = definition.OpaqueAccess`) and the capsule row
+  to the facts it derives from the body against the capsule's private declarations
+  (`ProjectionGenericVerify.invalidDefinitionOpaqueAccess`, `rowMismatch`). The precedent is
+  the callable-type check's `|| declaration.GenericCapsule.IsSome`. A foreign owner, and every owner of
+  a non-capsule declaration, are checked as before.
+- Hostile test `ProjectionHostileTests.generic capsule admits a private opaque owner and rejects forged
+  private owner rows`: the honest capsule loads (before the fix: `VerificationFailed "BKI201 invalid
+  callable contract: Read"`, verified by disabling the rule and rebuilding); five forged private-owner
+  rows (unknown field, an unread field, construction of a missing type, forged change and take
+  operations), each on the declaration alone and on declaration and capsule together, are rejected.
+- Source-free pins (`tools/borrow-matrix.ps1 run`, source-path and published-artifact): committed
+  `tests/borrow-matrix/closeout-c11/sf-private-opaque-replace-scratch` (reviewer's bm2 scratch pair;
+  before: BKI201 in both modes) is ok, SEM329 at the scratch end, in both modes; `sf-first-g-valid`
+  stays ok.
+- Census row `false-rejection/source-free-generic-opaque-replace-SEM358` (owner BORROW-CLOSEOUT-002 C11
+  (open)): the reviewer's storage pair (`.buk/c11-3/bm2/sf-generic-opaque-replace-storage`, expected
+  42) is a located SEM358 at the consumer's `Put` call ("this return in 'Lib.Put' borrows from a source
+  outside the function's stated result relation") in both library modes; the same body in one package
+  runs 42 (review), and with `G` exported the verdict is the same SEM358 (C11-3), so it is independent of
+  the BKI201 fix. The axis is same-package (42) versus library-consumer instantiation (SEM358 in both
+  library modes, source-path included). REPAIR (likely): instantiating the library's `Put` for the
+  consumer reads `Replace`'s owned result through the opaque holder as a borrow of `v`, where the
+  same-package instantiation does not; fail-closed, no wrong
+  code. Not fixed here (precision; no runtime claim made, so no oracle build applies).
+
 ## Carried
 
 - HIR check (C11-1 ruling): "a closure environment template's constraints name only its own
   parameters" is not enforced by a HIR verifier; carried as this one-line record (HIR023's fix makes
-  it hold by construction in `allocateClosureEnvironment`).
+  it hold by construction in `allocateClosureEnvironment`). Owner: lane G, a HIR verification
+  follow-up (a HIR verifier check that every carried environment constraint names only the
+  template's own parameters), to be filed with the next lane G HIR-verification slice.
 - MIR056 precision residual (two valid probes located SEM351): owned by C2-2's row
   `precision/opaque-holder-mutview-take-slot-SEM351`, not carried by C11.
 - MIR062 family: moved to C1-2 (CO-R29).

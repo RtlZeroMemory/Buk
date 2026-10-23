@@ -1,0 +1,24 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM329|SEM351|SEM202
+// BKI201 (C11): the library's exported generic `Put` constructs its PRIVATE `opaque G[T]: MutView[T]`;
+// the public index lacks G, so before the fix the library failed with BKI201 (invalid callable
+// contract of Put) in both library modes. The capsule check authenticates G's rows; the consumer's
+// scratch-allocated value outlives `temp` and stays rejected (SEM329).
+module Main;
+import Lib.{Put};
+struct Pair { A: i32; B: Box[i32]; }
+export func Main(in storage: Allocator): i32
+{
+    var xs = List[Pair].Create(1, in: storage) catch { _ => trap, };
+    xs.AddReserved(Pair { A: 0, B: Box[i32].Create(1, in: storage) catch { _ => trap, } });
+    scratch 256 as temp
+    {
+        let n = Pair { A: 0, B: Box[i32].Create(41, in: temp) catch { _ => trap, } };
+        var hx = xs.AsMutableSpan();
+        let a = match hx.GetMutChecked(0) { .Some(x) => x, .None => trap, };
+        let old = Put(take a, take n);
+        if old.B.Get() != 1 { return 9; }
+    }
+    let s = xs.AsSpan();
+    return s[0].B.Get() + 1;
+}

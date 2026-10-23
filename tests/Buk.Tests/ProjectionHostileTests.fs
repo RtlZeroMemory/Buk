@@ -1916,6 +1916,152 @@ type ProjectionHostileTests() =
             { access with
                 Operations = [ hiddenOwner, hiddenField, OpaqueView, AccessLook ] }
 
+    // BORROW-CLOSEOUT-002 C11 (BKI201): an exported generic may construct and read an opaque type
+    // its package keeps private. The owner is absent from the public index, so the index check leaves
+    // it to the capsule check, which binds every row to the capsule body. The honest capsule loads;
+    // a forged private-owner row, on the declaration alone or on declaration and capsule together,
+    // is rejected.
+    [<Fact; Trait("Category", "Projection")>]
+    member _.``generic capsule admits a private opaque owner and rejects forged private owner rows``() =
+        let context = SemanticContext.create ()
+
+        let source =
+            "module Aggregate.Api; opaque Hidden { Value: i32; Other: i32; } export func Read[T](marker: T): i32 { let h = Hidden { Value: 42, Other: 0 }; return h.Value; }"
+
+        let bound =
+            source
+            |> Helpers.parse
+            |> Binding.bindPackageModule "model" None None (Helpers.canonicalStdAuthority "model") context
+            |> ProjectionFixture.get
+
+        let input =
+            Service.projectPackageInterface
+                ProjectionFixture.package
+                ProjectionFixture.cohort
+                (SemanticContext.builtins context)
+                bound
+                []
+                None
+                None
+            |> ProjectionFixture.get
+
+        let read =
+            input.Declarations |> List.find (fun declaration -> declaration.Name = "Read")
+
+        let access =
+            match read.Shape with
+            | FunctionDeclaration function' ->
+                function'.OpaqueAccess
+                |> Option.defaultWith (fun () -> failwith "expected opaque access contract")
+            | _ -> failwith "expected Read function declaration"
+
+        let hiddenOwner = access.Construction |> List.exactlyOne
+        Assert.DoesNotContain(input.Declarations, fun declaration -> declaration.DeclarationKey = hiddenOwner)
+
+        let genericHash =
+            read.GenericCapsule
+            |> Option.defaultWith (fun () -> failwith "expected Read generic capsule")
+
+        let generic =
+            input.Generics |> List.find (fun capsule -> capsule.Hash = genericHash)
+
+        let load name (bundle: ProjectionInput) hash =
+            let path =
+                Path.Combine(Path.GetTempPath(), $"buk-opaque-private-owner-{name}-{Guid.NewGuid():N}.bki")
+
+            try
+                Projection.emit ProjectionFixture.trust path bundle
+                |> Result.bind (fun _ ->
+                    Projection.openBundle path
+                    |> Result.bind (
+                        Projection.authenticate
+                            ProjectionFixture.verifier
+                            ProjectionFixture.package
+                            ProjectionFixture.cohort
+                    )
+                    |> Result.bind Projection.verify
+                    |> Result.bind (Projection.loadGeneric hash ProjectionFixture.cohort)
+                    |> Result.map ignore)
+            finally
+                if File.Exists path then
+                    File.Delete path
+
+        match load "honest" input genericHash with
+        | Ok() -> ()
+        | other -> failwithf "expected the private opaque owner capsule to load, got %A" other
+
+        let withAccess forgeCapsule (forgedAccess: OpaqueAccessContract) =
+            let forgedGeneric =
+                if forgeCapsule then
+                    { generic with
+                        Definitions =
+                            generic.Definitions
+                            |> List.map (fun definition ->
+                                if definition.DefinitionKey = read.DeclarationKey then
+                                    { definition with
+                                        OpaqueAccess = Some forgedAccess }
+                                else
+                                    definition) }
+                    |> Projection.rehashGenericCapsule
+                else
+                    generic
+
+            { input with
+                Declarations =
+                    input.Declarations
+                    |> List.map (fun declaration ->
+                        if declaration.DeclarationKey <> read.DeclarationKey then
+                            declaration
+                        else
+                            match declaration.Shape with
+                            | FunctionDeclaration function' ->
+                                { declaration with
+                                    GenericCapsule = Some forgedGeneric.Hash
+                                    Shape =
+                                        FunctionDeclaration
+                                            { function' with
+                                                OpaqueAccess = Some forgedAccess } }
+                            | _ -> declaration)
+                Generics =
+                    input.Generics
+                    |> List.map (fun capsule ->
+                        if capsule.Hash = generic.Hash then
+                            forgedGeneric
+                        else
+                            capsule) },
+            forgedGeneric.Hash
+
+        let hiddenField = ProjectionFixture.key $"{StableKey.value hiddenOwner}/field/Value"
+        let otherField = ProjectionFixture.key $"{StableKey.value hiddenOwner}/field/Other"
+
+        for name, forgedAccess in
+            [ "unknown-field",
+              { access with
+                  Fields = [ hiddenOwner, ProjectionFixture.key $"{StableKey.value hiddenOwner}/field/Unknown" ] }
+              "unread-field",
+              { access with
+                  Fields = [ hiddenOwner, otherField ] }
+              "missing-construction",
+              { access with
+                  Construction = [ ProjectionFixture.key "model/Aggregate.Api/type/Missing" ] }
+              "forged-change",
+              { access with
+                  Operations = [ hiddenOwner, hiddenField, OpaqueDirect, AccessChange ] }
+              "forged-take",
+              { access with
+                  Operations = [ hiddenOwner, hiddenField, OpaqueDirect, AccessTake ] } ] do
+            for forgeCapsule in [ false; true ] do
+                let bundle, hash = withAccess forgeCapsule forgedAccess
+
+                match load name bundle hash with
+                | Error(VerificationFailed _) -> ()
+                | other ->
+                    failwithf
+                        "expected forged private opaque owner row %s (capsule forged: %b) to be rejected, got %A"
+                        name
+                        forgeCapsule
+                        other
+
     [<Fact; Trait("Category", "Projection")>]
     member _.``generic opaque AccessTake mappings reject malformed operation owner and field``() =
         let context = SemanticContext.create ()
