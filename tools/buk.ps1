@@ -82,8 +82,11 @@ $script:RequiredArchitectureIds = @(
 # Validation steps with a route in Invoke-Step; profiles may use only these.
 $script:ProfileSteps = @('doctor', 'truth', 'harness-self-test', 'format-check', 'release-build', 'tests', 'architecture', 'native-run', 'numeric-policy', 'lock-check', 'linux-native', 'diff-check')
 # Steps that neither build nor produce test evidence. In a profile with 'tests'
-# they run as isolated child processes concurrently with the suite.
-$script:ConcurrentProfileSteps = @('truth', 'architecture', 'numeric-policy', 'lock-check', 'diff-check')
+# they run as isolated child processes concurrently with the suite. The harness
+# self-test works in generated fixture repositories; its one real test run reads the
+# verified build and leaves no evidence in the record (C10, ruling CO-R19), so it
+# adds no serial time to an S3.
+$script:ConcurrentProfileSteps = @('truth', 'harness-self-test', 'architecture', 'numeric-policy', 'lock-check', 'diff-check')
 
 # ---- Help ----
 
@@ -409,7 +412,42 @@ function Get-DocumentLinkErrors([string] $Root = $script:RepositoryRoot) {
 # anchors, and the agent guides' machine-path check (Get-AgentDefinitionErrors).
 # Every profile runs truth, so it also owns the live test-affinity coverage.
 function Get-RepositoryTruthErrors([string] $Root = $script:RepositoryRoot) {
-    return @(Get-TruthErrors $Root) + @(Get-DocumentLinkErrors $Root) + @(Get-AgentDefinitionErrors $Root | ForEach-Object { "agent definitions: $_" }) + @(Get-TestAffinityErrors $Root)
+    return @(Get-TruthErrors $Root) + @(Get-DocumentLinkErrors $Root) + @(Get-AgentDefinitionErrors $Root | ForEach-Object { "agent definitions: $_" }) + @(Get-TestAffinityErrors $Root) + @(Get-CensusAnchorErrors $Root)
+}
+
+# The borrow-baseline census pins a Markdown source by content (CO-R10): each anchor
+# is the SHA-256 of one line it cites (UTF-8, without its line terminator), with an
+# advisory line number. Truth checks, without a build, that every anchor still
+# resolves to some line of the candidate's bytes, so a docs edit elsewhere in a pinned
+# document passes and an edit of a cited line fails here instead of in the ledger
+# tests on main. Whole-file pins (sha256) stay with the ledger tests; their paths are
+# test inputs (Get-CensusPinnedPaths).
+$script:CensusAnchorRepin = 'roadmap/assessments/borrow-closeout-002/census-anchor-repin.py'
+function Get-CensusAnchorErrors([string] $Root = $script:RepositoryRoot) {
+    $census = Join-Path $Root 'roadmap/assessments/borrow-baseline-001/census.json'
+    if (-not (Test-Path -LiteralPath $census -PathType Leaf)) { return @() }
+    $errors = [Collections.Generic.List[string]]::new()
+    $sources = ([Text.Json.Nodes.JsonNode]::Parse([IO.File]::ReadAllText($census)))['sourceFiles']
+    if ($sources -isnot [Text.Json.Nodes.JsonArray]) { return @('census: no sourceFiles array') }
+    foreach ($source in $sources) {
+        $path = try { $source['path'].GetValue[string]() } catch { $null }
+        if (-not $path) { $errors.Add('census: a sourceFiles entry has no path'); continue }
+        $anchors = $source['anchors']
+        $markdown = $path -cmatch '\.md\z'
+        if ($markdown -ne ($anchors -is [Text.Json.Nodes.JsonArray]) -or $markdown -eq ($null -ne $source['sha256'])) { $errors.Add("census: $path must be pinned by content anchors if it is Markdown and by sha256 otherwise, never both"); continue }
+        if (-not $markdown) { continue }
+        $full = Join-Path $Root $path
+        if (-not (Test-Path -LiteralPath $full -PathType Leaf)) { $errors.Add("census: pinned source $path is missing; re-pin through $script:CensusAnchorRepin"); continue }
+        $lines = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+        foreach ($line in [IO.File]::ReadAllText($full).Split("`n")) { $null = $lines.Add([Convert]::ToHexStringLower([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($line.TrimEnd("`r"))))) }
+        foreach ($anchor in $anchors) {
+            $line = try { $anchor['line'].GetValue[int]() } catch { $null }
+            $sha = try { $anchor['sha256'].GetValue[string]() } catch { $null }
+            if ($null -eq $line -or -not $sha) { $errors.Add("census: malformed anchor in $path"); continue }
+            if (-not $lines.Contains($sha)) { $errors.Add("census: the line $path cites at $line changed or vanished; restore it, or re-adjudicate the citing rows and re-pin through $script:CensusAnchorRepin") }
+        }
+    }
+    return @($errors)
 }
 
 # `land`: a train receipt lands only its exact stack, from the train worktree
@@ -2722,6 +2760,7 @@ function Invoke-Profile([string] $Name, [string] $ReviewPath, $CarryOver, $Carri
         $CarryOver.evidence.evidenceIdentity = [ordered]@{ baseIdentity = $identity.baseIdentity; treeIdentity = $identity.treeIdentity }
     }
     else { $reviewed = $identity; $review = Read-ReviewEvidence $ReviewPath $Name $identity }
+    Assert-TruthClaimsMapped $identity $review
     $slot = if (Test-ProfileNeedsS3Slot $profileData) { Enter-S3Slot (Get-S3SlotOwner) $script:SlotWaitMinutes } else { $null }
     if ($slot) { Enable-ProcessTreeKillOnExit }
     try {
@@ -2791,6 +2830,42 @@ function Test-HarnessFunctionOwnersFixture {
         @('pipeline redefinition', '1 | ForEach-Object { function Get-ReviewTier { ''A'' } }'),
         @('stored then dot-sourced redefinition', '$gate = { function Assert-ReviewUnchanged { } }; . $gate')
     )) { Assert-HarnessRejects "function guard $($case[0])" 'defined more than once' { Test-HarnessFunctionOwners ($live + @($case[1])) } }
+}
+
+# CO-R10: an unrelated edit of a content-anchored Markdown pin passes truth; an edit of a
+# cited line, a vanished pinned file, a whole-file Markdown pin, an anchored non-Markdown pin
+# and a malformed anchor fail it.
+function Test-CensusAnchorDetection {
+    $root = New-GeneratedDirectory 'buk-harness-anchor-'
+    try {
+        $plan = Join-Path $root 'roadmap/plan.md'
+        $census = Join-Path $root 'roadmap/assessments/borrow-baseline-001/census.json'
+        $null = New-Item -ItemType Directory -Force -Path (Split-Path -Parent $plan), (Split-Path -Parent $census)
+        $cited = '| Row | cited |'
+        $sha = [Convert]::ToHexStringLower([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($cited)))
+        $write = { param($sources) [IO.File]::WriteAllText($census, (ConvertTo-Json -Depth 6 -InputObject ([ordered]@{ sourceFiles = @($sources) }))) }
+        $anchored = [ordered]@{ path = 'roadmap/plan.md'; anchors = @([ordered]@{ line = 3; sha256 = $sha }) }
+        & $write @($anchored, [ordered]@{ path = 'roadmap/data.json'; sha256 = '00' })
+        [IO.File]::WriteAllText($plan, "# Plan`r`n`n$cited`nlater`n")
+        $errors = @(Get-CensusAnchorErrors $root); if ($errors.Count) { throw "an intact anchor was rejected: $($errors -join '; ')" }
+        [IO.File]::WriteAllText($plan, "# Plan, edited`n`nnew line`n$cited`n")
+        $errors = @(Get-CensusAnchorErrors $root); if ($errors.Count) { throw "an unrelated edit of an anchored document was rejected: $($errors -join '; ')" }
+        foreach ($case in @(
+            @('cited line edited', { [IO.File]::WriteAllText($plan, "# Plan`n`n| Row | edited |`n") }, 'cites at 3 changed or vanished'),
+            @('pinned document removed', { Remove-Item -LiteralPath $plan }, 'pinned source roadmap/plan.md is missing'),
+            @('whole-file Markdown pin', { & $write @([ordered]@{ path = 'roadmap/plan.md'; sha256 = '00' }) }, 'roadmap/plan.md must be pinned by content anchors'),
+            @('Markdown pin with both', { & $write @([ordered]@{ path = 'roadmap/plan.md'; sha256 = '00'; anchors = @() }) }, 'roadmap/plan.md must be pinned by content anchors'),
+            @('anchored non-Markdown pin', { & $write @([ordered]@{ path = 'roadmap/data.json'; anchors = @() }) }, 'roadmap/data.json must be pinned by content anchors'),
+            @('malformed anchor', { & $write @([ordered]@{ path = 'roadmap/plan.md'; anchors = @([ordered]@{ line = 'x' }) }) }, 'malformed anchor in roadmap/plan.md')
+        )) {
+            [IO.File]::WriteAllText($plan, "# Plan`n`n$cited`n"); & $write @($anchored)
+            & $case[1]
+            $errors = @(Get-CensusAnchorErrors $root) -join '; '
+            if ($errors -notlike "*$($case[2])*") { throw "census anchor check missed: $($case[0]) ($errors)" }
+        }
+    }
+    finally { Remove-GeneratedDirectory $root 'buk-harness-anchor-*' }
+    Write-Host 'PASS census anchors: unrelated edits pass truth; cited-line, missing-file and pin-kind faults fail it'
 }
 
 function New-SelfTestRoot {
@@ -4373,6 +4448,7 @@ function Test-Harness([switch] $WithCompiler) {
     Test-HarnessFunctionOwnersFixture
     Test-AgentDefinitions
     Test-TruthDetection
+    Test-CensusAnchorDetection
     Test-DocumentLinkFixture
     Test-ArtifactClean
     Test-ScalarsCheck
@@ -4424,6 +4500,9 @@ try {
             $identity.paths = @(Get-ChangedPaths $identity.baseIdentity $identity.treeIdentity)
             $identity.reviewTier = if ($identity.paths.Count) { Get-EffectiveReviewTier $identity.baseIdentity $identity.paths $identity.treeIdentity } else { $null }
             $identity.patchIdentity = Get-PatchIdentity $identity.baseIdentity $identity.treeIdentity
+            # The new truth claims since base: each needs one evidenceClaims mapping in the review
+            # JSON before S3 (validate refuses an unmapped claim before its run).
+            $identity.truthClaims = @(Get-TruthClaims $identity)
             $identity | ConvertTo-Json -Depth 8
         }
         'build' {

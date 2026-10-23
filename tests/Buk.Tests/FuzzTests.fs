@@ -458,6 +458,7 @@ type FuzzTests() =
             FuzzBki.genuineTwinWith (Some(NativeSupport.oracleRequest ())),
             FuzzBki.variant,
             FuzzBki.violationMustBeRefused,
+            "SEM202",
             damaged,
             variants,
             seed
@@ -474,6 +475,23 @@ type FuzzTests() =
             FuzzBki.exchangeTwinWith (Some(NativeSupport.oracleRequest ())),
             FuzzBki.exchangeVariant,
             FuzzBki.exchangeViolationMustBeRefused,
+            "SEM202",
+            damaged,
+            variants,
+            seed
+        )
+
+    // FUZZ row L2: the Reclaimed twin under the same oracles. Its targeted variants forge Keep's
+    // failure disposition in the declarations section (Reclaimed of a must_drop owner or of another
+    // type, Returned, dropped, moved or duplicated rows); its violation, a use of the taken owner,
+    // stays refused under every variant.
+    static member ReclaimTwin(damaged: int, variants: int, seed: int) =
+        FuzzTests.ResealedTwin(
+            FuzzBki.reclaimTwinWith None,
+            FuzzBki.reclaimTwinWith (Some(NativeSupport.oracleRequest ())),
+            FuzzBki.reclaimVariant,
+            (fun _ _ -> true),
+            "SEM117",
             damaged,
             variants,
             seed
@@ -485,6 +503,7 @@ type FuzzTests() =
             oracle: FuzzBki.Twin,
             variantOf: byte array -> int -> int -> FuzzBki.Variant,
             mustRefuse: byte array -> FuzzBki.Variant -> bool,
+            violationCode: string,
             damaged: int,
             variants: int,
             seed: int
@@ -561,7 +580,7 @@ type FuzzTests() =
         runBoth "genuine" genuine.Artifact.Objects genuineOracle.Artifact.Objects "source-free"
 
         match twin.Compile twin.Bki twin.Violation with
-        | Error failure -> Assert.Contains("SEM202", $"%A{failure}")
+        | Error failure -> Assert.Contains(violationCode, $"%A{failure}")
         | Ok _ -> failwith "the genuine source-free contract admitted its violation"
 
         let bytes = File.ReadAllBytes twin.Bki
@@ -597,10 +616,15 @@ type FuzzTests() =
             let name = $"variant-{index}-{variant.Family}"
             count $"resealed/family/{variant.Family}"
 
-            match
-                FuzzBki.reseal signer bytes variant.Relation variant.Bytes,
-                FuzzBki.reseal signer oracleBytes variant.Relation variant.Bytes
-            with
+            // A relation variant replaces its content-addressed section; a declarations variant
+            // (FUZZ row L2) rewrites that named section.
+            let resealed image =
+                if variant.Relation.StartsWith("relations/", StringComparison.Ordinal) then
+                    FuzzBki.reseal signer image variant.Relation variant.Bytes
+                else
+                    FuzzBki.resealNamed signer image variant.Relation (fun _ -> variant.Bytes)
+
+            match resealed bytes, resealed oracleBytes with
             | Error "the replacement is the genuine section", _ -> count "resealed/genuine-bytes"
             | Error problem, _
             | _, Error problem -> problems.Add $"{name}: the route could not re-seal: {problem}"
@@ -614,7 +638,12 @@ type FuzzTests() =
                 | Ok compiled, Ok oracleCompiled ->
                     count "resealed/admitted"
 
-                    match FuzzBki.checkBytes variant.Bytes with
+                    match
+                        (if variant.Relation.StartsWith("relations/", StringComparison.Ordinal) then
+                             FuzzBki.checkBytes variant.Bytes
+                         else
+                             None)
+                    with
                     | Some(kind, detail) ->
                         problems.Add $"{name}: admitted a descriptor the oracle refuses ({kind}: {detail})"
                     | None -> ()
@@ -637,6 +666,22 @@ type FuzzTests() =
                 | Ok _ -> count "resealed/violation-admitted-weakened-contract"
 
         Map.ofSeq (counts |> Seq.map (fun pair -> pair.Key, pair.Value)), List.ofSeq problems
+
+    [<Fact; Trait("Category", "Native")>]
+    member _.``bki-relation Reclaimed twin admits its consumer, rejects its violation and forged declaration variants hold``
+        ()
+        =
+        let counts, problems = FuzzTests.ReclaimTwin(4, 24, 1)
+        Assert.True(problems.IsEmpty, String.concat Environment.NewLine problems)
+        // The forged dispositions reached the importer: some declaration family was drawn and the
+        // own-type Reclaimed of a must_drop owner was refused with a code.
+        Assert.True(counts.ContainsKey "resealed/family/reclaimed-own-mustdrop", sprintf "%A" counts)
+
+        Assert.True(
+            counts
+            |> Map.exists (fun key _ -> key.StartsWith("resealed/refused/", StringComparison.Ordinal)),
+            sprintf "%A" counts
+        )
 
     [<Fact; Trait("Category", "Native")>]
     member _.``bki-relation genuine twin admits its consumer, rejects its violation and re-sealed variants hold``() =
@@ -746,7 +791,10 @@ type FuzzSoakTests() =
             let exchangeCounts, exchangeProblems =
                 FuzzTests.ExchangeTwin(budget, variants, options.Seed)
 
-            let problems = problems @ exchangeProblems
+            let reclaimCounts, reclaimProblems =
+                FuzzTests.ReclaimTwin(budget, variants, options.Seed)
+
+            let problems = problems @ exchangeProblems @ reclaimProblems
 
             options.Output
             |> Option.iter (fun directory ->
@@ -759,6 +807,7 @@ type FuzzSoakTests() =
                            resealedVariants = variants
                            counts = counts
                            exchangeCounts = exchangeCounts
+                           reclaimCounts = reclaimCounts
                            problems = problems |},
                         Text.Json.JsonSerializerOptions(WriteIndented = true)
                     )

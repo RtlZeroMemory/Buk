@@ -1,0 +1,28 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// PARTIAL-MOVE-RECLAIM-001 (BB2; C6 A): the remaining fields of a split `var` owner stay mutable: a change of
+// `o.Data` after `let next = o.Next;` changes the field's own local, reclaimed once.
+module Main;
+struct Node { Data: List[u8]; Next: Option[Box[Node]]; }
+func Mk(n: i32, in storage: Allocator): Option[Box[Node]]
+{
+    if n == 0 { return .None; }
+    var d = List[u8].Create(4) catch { _ => panic, };
+    d.AddReserved(1);
+    d.AddReserved(2);
+    let next = Mk(n - 1);
+    let node = Node { Data: take d, Next: take next };
+    return .Some(Box[Node].Create(take node) catch { _ => panic, });
+}
+func One(in storage: Allocator): List[u8] { var d = List[u8].Create(4) catch { _ => panic, }; d.AddReserved(7); return d; }
+func Count(d: List[u8]): i32 { return i32.Truncate(d.AsSpan().Count()); }
+func NodeOf(n: i32, in storage: Allocator): Node { let d = One(); let m = Mk(n); return Node { Data: take d, Next: take m }; }
+export func Main(in storage: Allocator): i32
+{
+    var n = NodeOf(1);
+    let next = n.Next;
+    n.Data.AddReserved(9);
+    n.Data.AddReserved(9);
+    return Count(n.Data) + 39 + match next { .Some(b) => 0, .None => 1, };
+}

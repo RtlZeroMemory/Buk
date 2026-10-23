@@ -1,0 +1,20 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM329 @ 13:5
+// C1 soundness F-1b pin (accepted wrong code on base 3cf422e1c and 957520309: native 42, oracle 0xDDDDDDDD+41): a helper `DrainC(change s, change slot)` drains a temp Box element into the caller's slot (its contract states BackedBy(slot, s));
+// a SmallList.Drain callback's Take payload is an element of the receiver (MirOperation.callbackArguments).
+module Main;
+import Std.Kernel.{CapacityError, Rejected};
+func Put(change sl: SmallList[Box[i32], 2], take p: Box[i32]) fails Rejected[Box[i32], CapacityError] { try sl.Add(take p); }
+func DrainC(change s: SmallList[Box[i32], 2], change slot: Option[Box[i32]]) { s.Drain(|b| { slot = .Some(take b); }); }
+export func Main(in storage: Allocator): i32
+{
+    var slot: Option[Box[i32]] = .None;
+    scratch 256 as temp
+    {
+        var xs = SmallList[Box[i32], 2].Create();
+        Put(change xs, Box[i32].Create(1, in: temp) catch { _ => trap, }) catch { _ => trap, };
+        DrainC(change xs, change slot);
+    }
+    return match slot { .Some(b) => b.Get() + 41, .None => 0, };
+}

@@ -1,0 +1,27 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM351 @ 13:44
+// Census row internal-error/opaque-mutview-take-store-MIR056 (OPAQUE-VIEW-TAKE-STORE-001): a store
+// through the MutView an opaque holds failed the storage-transfer placement check (MIR056) because
+// a write token read out of an opaque holder was not lent as one read out of a struct is
+// (MirFacts.lendsHeldWriteToken). It now reaches its borrow verdict.
+// Unsafe twin: the stored Box is scratch-allocated; its backing cannot be retained into the
+// referent of a token the opaque holds.
+module Main;
+struct Pair { A: i32; B: Box[i32]; }
+opaque Slot: MutView[Pair];
+func Put(take s: Slot, take t: Box[i32]) { s.Value.B = take t; }
+export func Main(in storage: Allocator): i32
+{
+    var xs = List[Pair].Create(1, in: storage) catch { _ => trap, };
+    xs.AddReserved(Pair { A: 0, B: Box[i32].Create(1, in: storage) catch { _ => trap, } });
+    scratch 256 as temp
+    {
+        let t = Box[i32].Create(41, in: temp) catch { _ => trap, };
+        var hx = xs.AsMutableSpan();
+        let a = match hx.GetMutChecked(0) { .Some(x) => x, .None => trap, };
+        Put(Slot { Value: a }, take t);
+    }
+    let s = xs.AsSpan();
+    return s[0].B.Get() + 1;
+}

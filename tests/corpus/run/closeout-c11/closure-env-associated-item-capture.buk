@@ -1,0 +1,57 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// A scoped closure in a generic body captures a value of an associated type (`take item: I.Item`
+// under `requires I: Iterator`). Its environment template carries the enclosing `I: Iterator`
+// constraint, so HIR verification accepts the `I.Item` application (CLOSURE-ENV-CONSTRAINTS-001,
+// census row internal-error/closure-env-associated-constraint-HIR023).
+module Main;
+import Std.Kernel.{Iterator};
+
+struct Counter
+{
+    Remaining: i32;
+    func Next(change self): Option[i32]
+    {
+        if self.Remaining <= 0 { return .None; }
+        self.Remaining = self.Remaining - 1;
+        return .Some(self.Remaining + 20);
+    }
+}
+conform Counter to Iterator;
+
+func GatherStep[I](change iterator: I, change items: List[I.Item]): bool fails I.Error
+    requires I: Iterator
+{
+    return try match (await I.Next(change iterator))
+    {
+        .None => false,
+        .Some(item) => { let put: scoped func take() = [change items, take item] || items.AddReserved(take item); put(); true },
+    };
+}
+
+func Gather[I](change iterator: I, in storage: Allocator): List[I.Item] fails I.Error | AllocError
+    requires I: Iterator
+{
+    var items = try List[I.Item].Create(0);
+    var more = true;
+    while more
+    {
+        try items.Reserve(1);
+        more = try await GatherStep[I](change iterator, change items);
+    }
+    return take items;
+}
+
+func At(items: List[i32], index: usize): i32
+{
+    return match items.AsSpan().GetChecked(index) { .None => 0, .Some(v) => v, };
+}
+
+export func Main(in storage: Allocator): i32
+{
+    var source = Counter { Remaining: 2 };
+    let items = await Gather[Counter](change source) catch { _ => trap, };
+    if At(items, 1) != 20 { return 1; }
+    return At(items, 0) * 2;
+}

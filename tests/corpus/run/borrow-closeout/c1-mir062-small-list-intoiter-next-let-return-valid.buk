@@ -1,0 +1,14 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// CO-R29 MIR062 family (a): a SmallList IntoIter step returned through a local (internal error MIR062 on base 3cf422e1c); the direct `return it.Next()` form is CO-INT's integration pin (C11 direct-return fix).
+module Main;
+import Std.Kernel.{CapacityError, Rejected};
+func Put(change sl: SmallList[Box[i32], 2], take p: Box[i32]) fails Rejected[Box[i32], CapacityError] { try sl.Add(take p); }
+export func FirstSmall(take s: SmallList[Box[i32], 2]): Option[Box[i32]] { var it = s.IntoIter(); let r = it.Next(); return r; }
+export func Main(in storage: Allocator): i32
+{
+    var xs = SmallList[Box[i32], 2].Create();
+    Put(change xs, Box[i32].Create(1, in: storage) catch { _ => trap, }) catch { _ => trap, };
+    match FirstSmall(take xs) { .Some(b) => { return b.Get() + 41; }, .None => trap, };
+}

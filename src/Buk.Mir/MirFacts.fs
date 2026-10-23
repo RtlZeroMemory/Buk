@@ -2481,12 +2481,13 @@ module internal MirFacts =
             | Some { Kind = MirMutView payload } -> Map.tryFind payload typeDefinitions
             | definition -> definition
 
-        // A token projected from a held struct or tuple lends its referent authority.
-        // TokenReach independently downgrades a shared holder; projection alone grants
-        // no descriptor mutation or transfer authority.
+        // A token projected from a held struct, tuple or opaque (whose representation field
+        // is a named field like a struct's) lends its referent authority. TokenReach
+        // independently downgrades a shared holder; projection alone grants no descriptor
+        // mutation or transfer authority.
         let structOwner typeId =
             match Map.tryFind typeId typeDefinitions |> Option.map _.Kind, owner typeId |> Option.map _.Kind with
-            | _, Some(MirStruct | MirViewStruct | MirTuple _)
+            | _, Some(MirStruct | MirViewStruct | MirTuple _ | MirOpaque _)
             | Some(MirView _ | MirMutView _), Some(MirTuple _) -> true
             | _ -> false
 

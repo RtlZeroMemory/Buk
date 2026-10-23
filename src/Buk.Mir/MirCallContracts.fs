@@ -351,15 +351,141 @@ module internal MirCallContracts =
                         && not (passedRoot value |> Option.exists parameterLocals.Contains))
 
             // The owner passed as a direct `take` argument at `index`: the callee's disposition, or its
-            // published failure dispositions, unless it may hand the owner back or keep it locally.
-            let takenBy target values (dispositions, dependencies) index =
+            // published failure dispositions, unless it may hand the owner back or keep it locally. An
+            // infallible callee that may hand the owner back inside a propagated failure payload: the
+            // owner is consumed by it or travels in the payload (Returned), as
+            // FunctionSummaries.consumedBy reads it (BORROW-CLOSEOUT-002 C6 B1).
+            let takenBy inFailurePayload target values (dispositions, dependencies) index =
                 if retainedLocally values then
                     dispositions, dependencies
                 else
                     match directTakeDisposition target with
                     | Some disposition when not (takeHandsBack target) -> Set.add disposition dispositions, dependencies
+                    | Some _ when inFailurePayload -> Set.add Returned dispositions, dependencies
                     | Some _ -> dispositions, dependencies
                     | None -> dispositions, Set.add (target, index) dependencies
+
+            // Compiler temporaries holding a hands-back carrier's value (filled below): the owner's
+            // carrier as the binder's nested call value is.
+            let carrierLocals = HashSet<LocalId>()
+
+            let ownerLocal local =
+                local = parameterLocal || carrierLocals.Contains local
+
+            // Direct calls lowered as terminators (a callee that may panic, or a sequenced non-Copy
+            // result, MirLowering): their success value is the call's value.
+            let carrierTerminators =
+                function'.Blocks
+                |> List.choose (fun block ->
+                    block.Terminator
+                    |> Option.bind MirTerminator.directInvoke
+                    |> Option.map (fun invoke -> block.Id, invoke))
+                |> Map.ofList
+
+            // A hands-back carrier (BORROW-CLOSEOUT-002 C6 B1, FunctionSummaries.handsBackCarrier):
+            // the owner taken by an infallible callee that may hand it back, directly or through
+            // another such call's result passed by `take`, beside no argument the callee may keep
+            // it in. The site the call's value reaches is the owner's disposition site.
+            // A carrier call: an infallible callee with a direct disposition that may hand the owner
+            // back, beside no argument it may keep it in.
+            let rec carrierCall target values =
+                takeHandsBack target
+                && (directTakeDisposition target).IsSome
+                && not (retainedLocally values)
+                && List.exists carriesOwner values
+
+            and handsBackCarrier (value: MirValue) =
+                match BorrowForms.passing value with
+                | ValuePassing.PassedArgument(_, mode, _, _, nested) -> mode = Take && handsBackCarrier nested
+                | ValuePassing.NoPassingForm ->
+                    match BorrowForms.parts value with
+                    | ValueParts.Wrapped nested -> handsBackCarrier nested
+                    | ValueParts.Product fields -> fields |> List.exists (snd >> carriesOwner)
+                    | ValueParts.Captures _
+                    | ValueParts.NoParts ->
+                        match BorrowForms.call value with
+                        | ValueCall.DirectCall(target, values) -> carrierCall target values
+                        | ValueCall.InvokedCall predecessor ->
+                            Map.tryFind predecessor carrierTerminators
+                            |> Option.exists (fun (target, values) -> carrierCall target values)
+                        | ValueCall.InterfaceCall _
+                        | ValueCall.CallableCall _
+                        | ValueCall.ScopeCall _
+                        | ValueCall.NotACall -> false
+
+            and carriesOwner (value: MirValue) =
+                movesOwner value || handsBackCarrier value
+
+            // A move of the owner or of a carrier local: a retiring `take` or a transfer.
+            and movesOwner (value: MirValue) =
+                (dispositionTakenLocal value |> Option.exists (snd >> ownerLocal))
+                || (BorrowForms.movedLocal value |> Option.exists ownerLocal)
+
+            // The values a carrier chain evaluates beside the owner (FunctionSummaries.carrierRest).
+            let rec carrierRest (value: MirValue) =
+                match BorrowForms.passing value with
+                | ValuePassing.PassedArgument(_, _, _, _, nested) -> carrierRest nested
+                | ValuePassing.NoPassingForm ->
+                    match BorrowForms.parts value with
+                    | ValueParts.Wrapped nested -> carrierRest nested
+                    | ValueParts.Product fields -> carrierOperands (List.map snd fields)
+                    | ValueParts.Captures _
+                    | ValueParts.NoParts ->
+                        match BorrowForms.call value with
+                        | ValueCall.DirectCall(_, values) -> carrierOperands values
+                        | ValueCall.InvokedCall _
+                        | ValueCall.InterfaceCall _
+                        | ValueCall.CallableCall _
+                        | ValueCall.ScopeCall _
+                        | ValueCall.NotACall -> []
+
+            and carrierOperands (values: MirValue list) =
+                values
+                |> List.collect (fun argument ->
+                    if movesOwner argument then []
+                    elif handsBackCarrier argument then carrierRest argument
+                    else [ argument ])
+
+            // A call's arguments read as ordinary values: a carrier contributes only its rest.
+            let argumentValues (values: MirValue list) =
+                values
+                |> List.collect (fun value ->
+                    if handsBackCarrier value then
+                        carrierRest value
+                    else
+                        [ value ])
+
+            // The positions where a call takes the owner: directly, or as a hands-back carrier.
+            let ownerPositions (values: MirValue list) =
+                values
+                |> List.choose (fun value ->
+                    match dispositionTakenLocal value with
+                    | Some(index, local) when ownerLocal local -> Some index
+                    | Some _
+                    | None ->
+                        match BorrowForms.passing value with
+                        | ValuePassing.PassedArgument(index, mode, _, _, _) when mode = Take && handsBackCarrier value ->
+                            Some index
+                        | ValuePassing.PassedArgument _
+                        | ValuePassing.NoPassingForm -> None)
+
+            // A carrier temporary: a local initialized from a carrier call's value (nested, or the
+            // success value of its invoke terminator), so a later `take` of it or its transfer into
+            // a failure payload reads as the binder's nested call does. The chain is acyclic, so a pass per carrier depth settles.
+            let carrierInitializers =
+                function'.Blocks
+                |> List.collect (fun block -> block.Instructions |> List.choose MirInstruction.wholeDefinition)
+
+            let mutable growing = true
+
+            while growing do
+                growing <- false
+
+                for local, value in carrierInitializers do
+                    let carrier = carriesOwner value
+
+                    if carrier && carrierLocals.Add local then
+                        growing <- true
 
             // A taken thunk capturing the owner: the callee's disposition when it invokes the thunk,
             // under the same hands-back and retention gates as a direct argument (takenBy).
@@ -373,7 +499,7 @@ module internal MirCallContracts =
                         ->
                         for _, capture in captures do
                             match dispositionTakenLocal capture with
-                            | Some(captureIndex, local) when local = parameterLocal ->
+                            | Some(captureIndex, local) when ownerLocal local ->
                                 match directTakeDisposition target with
                                 | Some disposition when not (takeHandsBack target) ->
                                     dispositions <- Set.add disposition dispositions
@@ -553,20 +679,22 @@ module internal MirCallContracts =
                         (Set.empty, Set.empty)
 
                 let call target values =
-                    let dispositions, dependencies = many values
+                    let dispositions, dependencies = many (argumentValues values)
                     let nested = Set.union dispositions (captureInvocations target values), dependencies
 
-                    values
-                    |> List.choose dispositionTakenLocal
-                    |> List.filter (snd >> (=) parameterLocal)
-                    |> List.fold (fun state (index, _) -> takenBy target values state index) nested
+                    ownerPositions values
+                    |> List.fold (fun state index -> takenBy inFailurePayload target values state index) nested
 
                 match value.Kind with
-                | MirTransfer(true, _, { Kind = MirLoadLocal local }) when local = parameterLocal ->
+                | MirTransfer(true, _, { Kind = MirLoadLocal local }) when ownerLocal local ->
                     if inFailurePayload then
                         Set.singleton Returned, Set.empty
                     else
                         Set.empty, Set.empty
+                // The success value of an invoked carrier call in a propagated failure payload: the
+                // owner travels in it (Returned); the terminator read the call's own arguments.
+                | MirInvokeSuccess _ when inFailurePayload && handsBackCarrier value ->
+                    Set.singleton Returned, Set.empty
                 | MirCall(target, values) -> call target values
                 | MirInterfaceCall(subject, interfaceId, slot, values, interfaceArguments) ->
                     dispositionInterfaceTarget subject interfaceId interfaceArguments slot
@@ -586,7 +714,7 @@ module internal MirCallContracts =
                         | MirPass(_, Take, true, _, { Kind = MirLoadLocal local })
                         | MirTransfer(true, _, { Kind = MirLoadLocal local }) -> Some(index, local)
                         | _ -> None)
-                    |> List.filter (snd >> (=) parameterLocal)
+                    |> List.filter (snd >> ownerLocal)
                     |> List.fold
                         (fun (dispositions, dependencies) (index, _) ->
                             match index with
@@ -612,16 +740,30 @@ module internal MirCallContracts =
             // whole reclaim between): the hidden local of an explicit `_ = owner;` discard, which
             // ends at its statement (Reclaimed, BB1, as FunctionSummaries and HirCallContracts read
             // the discard).
+            // The reclaim of a discarded carrier (C6 B1) names the carrier's own type, and a later
+            // phase may reclaim it field by field: every reclaim rooted at the local is its own.
             let endsAfter (instructions: MirInstruction list) index local =
                 let ownReclaim =
-                    MirStorageReclaim
-                        { Root = local
-                          FieldPath = []
-                          Type = parameter.Type }
+                    function
+                    | MirStorageReclaim reclaim -> reclaim.Root = local
+                    | MirDeclareLocal _
+                    | MirInitializeLocal _
+                    | MirStoreLocal _
+                    | MirSnapshotLocal _
+                    | MirStoreField _
+                    | MirEvaluate _
+                    | MirRegisterCleanup _
+                    | MirRunCleanups _
+                    | MirRetireLocal _
+                    | MirStorageDead _
+                    | MirReserveArgument _
+                    | MirReleaseArgument _
+                    | MirCancellationSnapshot _
+                    | MirSuspendPoint _ -> false
 
                 instructions
                 |> List.skip (index + 1)
-                |> List.skipWhile ((=) ownReclaim)
+                |> List.skipWhile ownReclaim
                 |> List.tryHead = Some(MirStorageDead local)
 
             // `use x = Keep(take owner)` (BB1 priority shape, BP-R87): an infallible callee that may
@@ -632,27 +774,38 @@ module internal MirCallContracts =
                 |> List.map (fun block -> block.Id, block.Terminator)
                 |> Map.ofList
 
-            let handBackDischarge local (value: MirValue) =
-                let registered =
-                    Map.tryFind local cleanupDispositionsByLocal
-                    |> Option.filter (function
-                        | Discharged _ -> true
-                        | Returned
-                        | Transferred _
-                        | EnvironmentDischarged _
-                        | Committed _
-                        | Invoked _
-                        | Reclaimed _ -> false)
+            // The `use` registration of `local` when it discharges the owner.
+            let registeredDischarge local =
+                Map.tryFind local cleanupDispositionsByLocal
+                |> Option.filter (function
+                    | Discharged _ -> true
+                    | Returned
+                    | Transferred _
+                    | EnvironmentDischarged _
+                    | Committed _
+                    | Invoked _
+                    | Reclaimed _ -> false)
 
+            // `use h = Holder { F: take owner, ... }` (BORROW-CLOSEOUT-002 C6 B1, UseCleanup): the
+            // registered aggregate holds the owner as a direct field, as FunctionSummaries.ownerUse
+            // reads it.
+            let aggregateDischarge local (value: MirValue) =
+                match BorrowForms.parts value with
+                | ValueParts.Product fields when fields |> List.exists (snd >> movesOwner) -> registeredDischarge local
+                | ValueParts.Product _
+                | ValueParts.Wrapped _
+                | ValueParts.Captures _
+                | ValueParts.NoParts -> None
+
+            let handBackDischarge local (value: MirValue) =
                 let handsBackOwner target values =
                     takeHandsBack target
                     && (directTakeDisposition target).IsSome
-                    && (values
-                        |> List.exists (dispositionTakenLocal >> Option.exists (snd >> (=) parameterLocal)))
+                    && List.exists carriesOwner values
                     && not (retainedLocally values)
 
                 match BorrowForms.call value with
-                | ValueCall.DirectCall(target, values) when handsBackOwner target values -> registered
+                | ValueCall.DirectCall(target, values) when handsBackOwner target values -> registeredDischarge local
                 // A callee that may panic is a terminator whose success value the `use` registers
                 // (MirLowering: MirInvokePanic, then MirInvokeSuccess); the binder reads the same call
                 // (member review F2).
@@ -660,7 +813,10 @@ module internal MirCallContracts =
                     match Map.tryFind predecessor terminatorsByBlock with
                     | Some(Some(MirInvokePanic(target, values, _, _)))
                     | Some(Some(MirInvokeNoPanic(target, values, _))) ->
-                        if handsBackOwner target values then registered else None
+                        if handsBackOwner target values then
+                            registeredDischarge local
+                        else
+                            None
                     | Some(Some(MirReturn _))
                     | Some(Some(MirFail _))
                     | Some(Some(MirInvoke _))
@@ -693,14 +849,18 @@ module internal MirCallContracts =
                 | ValueCall.ScopeCall _
                 | ValueCall.NotACall -> None
 
+            let ownerDischarge local value =
+                aggregateDischarge local value
+                |> Option.orElseWith (fun () -> handBackDischarge local value)
+
             let instruction failurePayloadLocal endsHere =
                 function
-                | MirInitializeLocal(local, value) when (handBackDischarge local value).IsSome ->
-                    Set.singleton (handBackDischarge local value).Value, Set.empty
+                | MirInitializeLocal(local, value) when (ownerDischarge local value).IsSome ->
+                    Set.singleton (ownerDischarge local value).Value, Set.empty
                 | MirSnapshotLocal(local, value)
                 | (MirInitializeLocal(local, value) | MirStoreLocal(local, value)) ->
                     match value.Kind with
-                    | MirTransfer(true, _, { Kind = MirLoadLocal source }) when source = parameterLocal ->
+                    | MirTransfer(true, _, { Kind = MirLoadLocal source }) when ownerLocal source ->
                         match Map.tryFind local cleanupDispositionsByLocal with
                         | Some disposition -> Set.singleton disposition, Set.empty
                         | None when endsHere local -> Set.singleton (Reclaimed parameter.Type), Set.empty
@@ -708,9 +868,7 @@ module internal MirCallContracts =
                     | MirUnary(MirOwnedArrayFromList,
                                { Kind = MirPass(_, Take, true, _, { Kind = MirLoadLocal source }) })
                     | MirUnary((MirBoxIntoInner | MirFailureSetCast),
-                               { Kind = MirTransfer(true, _, { Kind = MirLoadLocal source }) }) when
-                        source = parameterLocal
-                        ->
+                               { Kind = MirTransfer(true, _, { Kind = MirLoadLocal source }) }) when ownerLocal source ->
                         // Match the authenticated cleanup of the transferred payload.
                         // A destination without static cleanup still only transfers it.
                         let disposition =
@@ -726,7 +884,7 @@ module internal MirCallContracts =
                 | MirEvaluate value -> analyzeValue false value
                 | MirRegisterCleanup(_, MirDeferredThunk(target, captures)) when
                     captures
-                    |> List.exists (fun (local, mode, _, _) -> local = parameterLocal && mode = Take)
+                    |> List.exists (fun (local, mode, _, _) -> ownerLocal local && mode = Take)
                     ->
                     (directTakeDisposition target |> Option.toList |> Set.ofList), Set.empty
                 | _ -> Set.empty, Set.empty
@@ -741,13 +899,11 @@ module internal MirCallContracts =
                 | Some(MirInvokeFailurePanic(target, values, _, _, _)) ->
                     let nested =
                         (captureInvocations target values, Set.empty)
-                        :: (values |> List.map (analyzeValue false))
+                        :: (argumentValues values |> List.map (analyzeValue false))
 
-                    values
-                    |> List.choose dispositionTakenLocal
-                    |> List.filter (snd >> (=) parameterLocal)
+                    ownerPositions values
                     |> List.fold
-                        (fun state (index, _) -> takenBy target values state index)
+                        (fun state index -> takenBy false target values state index)
                         (nested
                          |> List.fold
                              (fun (dispositions, dependencies) (nextDispositions, nextDependencies) ->
@@ -760,17 +916,15 @@ module internal MirCallContracts =
                     dispositionInterfaceTarget subject interfaceId interfaceArguments slot
                     |> Option.map (fun target ->
                         let nested =
-                            values
+                            argumentValues values
                             |> List.map (analyzeValue false)
                             |> List.fold
                                 (fun (dispositions, dependencies) (nextDispositions, nextDependencies) ->
                                     Set.union dispositions nextDispositions, Set.union dependencies nextDependencies)
                                 (captureInvocations target values, Set.empty)
 
-                        values
-                        |> List.choose dispositionTakenLocal
-                        |> List.filter (snd >> (=) parameterLocal)
-                        |> List.fold (fun state (index, _) -> takenBy target values state index) nested)
+                        ownerPositions values
+                        |> List.fold (fun state index -> takenBy false target values state index) nested)
                     |> Option.toList
                     |> List.fold
                         (fun (dispositions, dependencies) (nextDispositions, nextDependencies) ->
@@ -786,14 +940,14 @@ module internal MirCallContracts =
                             (Set.empty, Set.empty)
 
                     match dispositionTakenLocal callable with
-                    | Some(_, local) when local = parameterLocal ->
+                    | Some(_, local) when ownerLocal local ->
                         Set.add (Invoked parameter.Type) dispositions, dependencies
                     | _ -> dispositions, dependencies
                 | Some(MirBoxCreate(_, _, values, _, _, _))
                 | Some(MirSystemBoxAllocate(_, _, values, _, _, _)) ->
                     values
                     |> List.choose dispositionTakenLocal
-                    |> List.filter (snd >> (=) parameterLocal)
+                    |> List.filter (snd >> ownerLocal)
                     |> List.fold
                         (fun (dispositions, dependencies) _ -> Set.add Returned dispositions, dependencies)
                         (Set.empty, Set.empty)
@@ -852,7 +1006,7 @@ module internal MirCallContracts =
                                                                                                                                        { Kind = MirTransfer(true,
                                                                                                                                                             _,
                                                                                                                                                             { Kind = MirLoadLocal source }) })) ->
-                                    local = resultLocal && source = parameterLocal
+                                    local = resultLocal && ownerLocal source
                                 | _ -> false))
                         ->
                         Set.singleton Returned, Set.empty

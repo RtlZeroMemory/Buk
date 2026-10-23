@@ -1,0 +1,9 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM207 @ 8:44
+// Census row internal-error/gi02-match-move-out-of-look-MIR032 (MATCH-BORROWED-MOVE-OUT-001):
+// the concrete twin over `Option[Token]` (@move_only payload): SEM207 at the join.
+module Main;
+@move_only struct Token { Value: i32; }
+func Get(x: Option[Token]): Token { return match x { .Some(v) => v, .None => trap, }; }
+export func Main(): i32 { let o: Option[Token] = .Some(Token { Value: 42 }); let t = Get(o); return t.Value; }
