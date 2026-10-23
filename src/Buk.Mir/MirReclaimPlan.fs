@@ -11,6 +11,10 @@
 // read and retire at the same point, so storage a deferred thunk reads stays live to its exit.
 // It also owns the joint planned events of a body before Primitive (the planned executions and
 // reclaims), their instructions in Primitive's order, and the locals they read (R23).
+// It owns the exit spill too: spillExit evaluates an exit's returned or failed value into a fresh
+// local before the exit's reclaims when that value reads a reclaimed local in place, and
+// unspilled is its inverse for the borrow solve, which reads each recorded spill
+// (MirFunction.ExitSpills) of that exact form as the exit value itself (VC1).
 // Why and how:
 // One producer serves both readers (ruling R10, R29): the SemanticGeneric borrow solve models
 // each planned reclaim at its own point (BorrowAccesses.withPlannedPoints), and

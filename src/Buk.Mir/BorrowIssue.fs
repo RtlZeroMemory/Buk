@@ -2773,12 +2773,51 @@ module internal BorrowIssue =
             let boundaryRelations =
                 RelationDescriptor.lending signature relations |> RelationDescriptor.relations
 
+            // BP-R202, CRS1: a value whose concrete type holds no view cannot point into any
+            // place, so its only dependency on a call's argument is that argument's backing.
+            // An access atom (a contract generic over its payload, `List[T].Next` read at
+            // `T = Box[i32]`) whose target holds no view is issued as that backing, once
+            // beside a BackedBy atom that already states it. Not a template's open type
+            // (BP-R195: it may hold a view once substituted), nor a type that may hold a write
+            // token or a callable (writeTokenHolderTypes fails closed), nor a contract with a
+            // Disjoint, whose exclusive loans it pairs.
+            let concreteNoView target =
+                let openTemplateType =
+                    MirFacts.openTemplateType
+                        context.Recovery.TypeParameters
+                        context.Recovery.Boundary.TypeApplications
+                        typeDefinitions
+
+                holdsNoView context targetType target
+                && targetTypeAt context targetType target
+                   |> Option.exists (fun typeId ->
+                       not (openTemplateType typeId)
+                       && not (context.Recovery.WriteTokenHolderTypes.Contains typeId))
+                && not (
+                    boundaryRelations
+                    |> List.exists (function
+                        | Disjoint _ -> true
+                        | _ -> false)
+                )
+
+            let backedBy target source =
+                boundaryRelations
+                |> List.exists (function
+                    | BackedBy(backed, sources) -> backed = target && List.contains source sources
+                    | _ -> false)
+
+            let addAccess kind target source =
+                if not (concreteNoView target) then
+                    add kind target source
+                elif not (backedBy target source) then
+                    add BackingLoan target source
+
             for relation in boundaryRelations do
                 match relation with
                 | SharedBorrow(({ Root = ResultRoot } as target), sources) ->
-                    sources |> List.iter (add SharedLoan target)
+                    sources |> List.iter (addAccess SharedLoan target)
                 | ExclusiveBorrow(({ Root = ResultRoot } as target), sources) ->
-                    sources |> List.iter (add ExclusiveLoan target)
+                    sources |> List.iter (addAccess ExclusiveLoan target)
                 | BackedBy(({ Root = ResultRoot } as target), sources) -> sources |> List.iter (add BackingLoan target)
                 | InvalidatedBy(({ Root = ResultRoot } as target), NextChange source) ->
                     add InvalidationLoan target source

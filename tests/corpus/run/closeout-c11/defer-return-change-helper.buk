@@ -1,0 +1,29 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// census false-rejection/let-bound-change-call-result-return (C11, review rev-c11-2 F1) - a defer makes
+// lowering spill `return NextOf(change it)` into a local, the same let-bound form. Before, SEM351 at the
+// return in every mode and on base.
+module Main;
+func NextOf(change it: List[Box[i32]]): Option[Box[i32]] { return it.Next(); }
+func FirstBox(take l: List[Box[i32]], change done: bool): Option[Box[i32]]
+{
+    var it = l.IntoIter();
+    defer { done = true; }
+    return NextOf(change it);
+}
+export func Main(in storage: Allocator): i32
+{
+    var keep = List[Box[i32]].Create(1, in: storage) catch { _ => trap, };
+    scratch 256 as temp
+    {
+        var xs = List[Box[i32]].Create(2, in: storage) catch { _ => trap, };
+        xs.AddReserved(Box[i32].Create(1, in: storage) catch { _ => trap, });
+        xs.AddReserved(Box[i32].Create(5, in: storage) catch { _ => trap, });
+        var done = false;
+        match FirstBox(take xs, change done) { .Some(b) => keep.AddReserved(take b), .None => trap, };
+        if done == false { return 3; }
+    }
+    let s = keep.AsSpan();
+    return s[0].Get() + 41;
+}

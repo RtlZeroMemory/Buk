@@ -1,0 +1,21 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM351 @ 16:5
+// Unsafe twin of the view-free call-result rule (C11, CO-R59a) - the payload is a write token (MutableSpan)
+// into a local List that dies at the return.
+module Main;
+func NextOf(change it: List[MutableSpan[i32]]): Option[MutableSpan[i32]] { return it.Next(); }
+func Bad(in storage: Allocator): Option[MutableSpan[i32]]
+{
+    var arr = List[i32].Create(1, in: storage) catch { _ => trap, };
+    arr.AddReserved(41);
+    var l = List[MutableSpan[i32]].Create(1, in: storage) catch { _ => trap, };
+    l.AddReserved(arr.AsMutableSpan());
+    var it = l.IntoIter();
+    let r = NextOf(change it);
+    return r;
+}
+export func Main(in storage: Allocator): i32
+{
+    match Bad() { .Some(s) => { return s[0] + 1; }, .None => { return 0; }, };
+}

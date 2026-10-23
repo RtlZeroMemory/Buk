@@ -187,7 +187,7 @@ Member C11 (CLOSEOUT-NEXT3): four pre-existing, fail-closed internal errors. Wri
   REPAIR: `authenticateReturn` already follows a returned let to its call (`returnedCallPaths`), but
   judges the change call's ExclusiveLoan carried into `r` against `BackedBy`, which authorizes only
   backing loans, where the direct form is judged by `backedByLocal`; the let form should be judged
-  the same way.
+  the same way. Superseded by the C11-4 analysis and fix below (CO-R51, CO-R59a).
 - Perf-parity goldens (CO-R43): the new field changes every Primitive StructuralFingerprint; this
   branch does not re-capture. CO-INT re-captures once with the decided-delta note "C11 adds one
   empty MirFunction.ExitSpills field per function (CO-R43)". Seen moving: DeferPlanParity
@@ -226,7 +226,10 @@ Member C11 (CLOSEOUT-NEXT3): four pre-existing, fail-closed internal errors. Wri
   (`ProjectionConformanceVerify.genericDefinitionMatchesDeclaration`, called by the capsule check for every
   capsule definition, `contract.OpaqueAccess = definition.OpaqueAccess`) and the capsule row
   to the facts it derives from the body against the capsule's private declarations
-  (`ProjectionGenericVerify.invalidDefinitionOpaqueAccess`, `rowMismatch`). The precedent is
+  (`ProjectionGenericVerify.invalidDefinitionOpaqueAccess`, `rowMismatch`). The owner's module and
+  field conditions on every row (Look and Change included) come from the capsule check's `privateIndex`
+  re-run of this same index check over declarations that include the capsule's private ones; that
+  re-run is the module authenticator (review rev-c11-2 P3-2). The precedent is
   the callable-type check's `|| declaration.GenericCapsule.IsSome`. A foreign owner, and every owner of
   a non-capsule declaration, are checked as before.
 - Hostile test `ProjectionHostileTests.generic capsule admits a private opaque owner and rejects forged
@@ -248,6 +251,53 @@ Member C11 (CLOSEOUT-NEXT3): four pre-existing, fail-closed internal errors. Wri
   consumer reads `Replace`'s owned result through the opaque holder as a borrow of `v`, where the
   same-package instantiation does not; fail-closed, no wrong
   code. Not fixed here (precision; no runtime claim made, so no oracle build applies).
+  C11-4 triage (CO-R51; the fix is C11-5's, CO-R59): REPAIR. The opaque holder is irrelevant: a plain
+  library `export func Put[T](take v: MutView[T], take x: T): T { return v.Replace(take x); }` gives the
+  same SEM358; with a Look token (`v: MutView[T]`) the library projects `BackedBy(result, v)` and the
+  storage program runs 42 (probes `.buk/c11-4/s358/{plain,look,opaque}`). Owner: MirRelationInference's
+  Replace-result reading (BP-R175/T2.12c, `replacedBacking`/`factsAt` on the token): a Take token
+  projects no result fact, so the consumer's Explicit application is compared against an empty
+  contract (`verifyResultContract`, statedWitness). Boundaries the fix must keep: `callerDefaultBacks`
+  does not follow a token's referent (BP-R158), and the wrong-code family
+  `tests/borrow-matrix/g10b/sf-generic-replace-result-escape` and its BP-R158 twins stay rejected in both
+  library modes.
+
+## Fix round C11-4 (review rev-c11-2 r1, rulings CO-R51, CO-R58, CO-R59, CO-R59a)
+
+- u1 cause: not the return check. `NextOf(change it)`'s inferred contract (read from List's generic
+  Next, where T may hold a view) states `ExclusiveBorrow(result.Some, it)` beside
+  `BackedBy(result.Some, it)`, so the caller's call-result issue (BorrowIssue.issueCallResultLoans)
+  gave `r` an exclusive loan of `it`. Witness without any exit: `let r = NextOf(change it); let s =
+  NextOf(change it);` was SEM202 at the second call, while direct `it.Next()` calls ran 42.
+- Fix (invariant: a value whose concrete type holds no view cannot point into any place, so its only
+  dependency on a call's argument is that argument's backing (BP-R202, CRS1)): at the call-result issue,
+  an access atom (SharedBorrow/ExclusiveBorrow) whose concrete target holds no view (`holdsNoView`,
+  CRS1's predicate) is issued as a BackingLoan of the same source, once beside a BackedBy atom that
+  already states it. Never for a template's open type (MirFacts.openTemplateType, BP-R195), a type that
+  may hold a write token or a callable (WriteTokenHolderTypes), or a contract with a Disjoint. The
+  call's own exclusive conflict during the call is unchanged. The C11-4 let-substitution in
+  authenticateReturn was removed: the fix reaches every u1 case alone.
+- Verdict moves (Production sweep, 131 probes: C11's sets, the twins below and rev-c5-1's 78 forwarding
+  probes, before = the 4e044ffeb build): exactly four, each a REPAIR acceptance: u1 (SEM351 -> 42), u4
+  let chain (SEM351 -> 42), u7 second change call (SEM202 -> 42), d4c defer spill (SEM351 -> 42).
+  Unchanged twins: NextOf[T] at T = Span, concrete Option of span, MutableSpan item, struct holding a
+  view and an owner, scratch-backed Box element (let and direct, SEM351 scratch backing), a span's
+  borrowed element view, a struct holding a callable, a Take parameter's view and the C11-3 escape
+  twins. Four modes (`.buk/c11-4/modes-{prod,oracle,paranoid,shadow}.txt`): u1, u3, u4, u7, d4c and n12
+  run 42 natively, in an oracle build, under paranoid and under shadow-assert; every twin is SEM351 at
+  the same location in all four.
+- Pins: run/closeout-c11 `let-bound-change-call-result-return`, `let-chain-change-call-result-return`,
+  `change-call-result-live-across-second-call`, `defer-return-change-helper` (d4c),
+  `list-next-return-storage-local` (n12, P3-7: base gave a silent 103); fail/closeout-c11
+  `view-free-twin-{generic-span-item,concrete-span-item,mutspan-item,view-owner-struct,callable-item,
+  scratch-box-element,borrowed-element-view}` (SEM351).
+- CO-R58 F2: committed the reviewer's bm3 accept pairs (`sf-priv-inline-read-accept`,
+  `sf-priv-generic-take-accept`, `sf-priv-two-capsules-accept`) under tests/borrow-matrix/closeout-c11;
+  P3-6 narrowed the scratch pin to SEM329. P3-1 MirReclaimPlan header; P3-2 above; P3-5 addReclaims binds
+  the blocks before building the record.
+- P3-8 precision note (wc-d6 family, not fixed here): n9b, `Pick(change it, change other)` with a local
+  `other` created in `storage`, is SEM351 "'other' ... outlives 'storage'" on base and candidate alike.
+
 
 ## Carried
 
