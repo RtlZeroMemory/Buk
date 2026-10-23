@@ -1,0 +1,21 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// BP-R230 precision probe (pv/r10-helper-return-replace-then-put-valid, EXITS BP-R211 record; census row precision/element-backing-container-upper-bound): sound as written,
+// rejected today because the exchanged-out value reads the container's backing (an upper bound); BORROW-CLOSEOUT-002 C1.
+module Main;
+func Swap(a: MutView[Box[i32]], take e: Box[i32]): Box[i32] [backed_by(result, a, e)] { return a.Replace(take e); }
+export func Main(in storage: Allocator): i32
+{
+    var keep = List[Box[i32]].Create(1, in: storage) catch { _ => trap, };
+    scratch 256 as temp
+    {
+        var xs = List[Box[i32]].Create(1, in: temp) catch { _ => trap, };
+        xs.AddReserved(Box[i32].Create(1, in: storage) catch { _ => trap, });
+        let e = Box[i32].Create(40, in: storage) catch { _ => trap, };
+        var h = xs.AsMutableSpan();
+        let a = match h.GetMutChecked(0) { .Some(x) => x, .None => trap, };
+        keep.AddReserved(Swap(a, take e));
+    }
+    let s = keep.AsSpan();
+    return s[0].Get() + 41;
+}
