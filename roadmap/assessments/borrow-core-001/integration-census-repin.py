@@ -10,7 +10,8 @@ census script has already run on its branch (their adjudications arrive through 
 of roadmap/assessments/borrow-baseline-001/census.json from the integrated tree, with the same
 rules BorrowBaselineLedgerTests checks:
 
-1. sourceFiles[].sha256: the file's bytes.
+1. sourceFiles[].sha256: the file's bytes (a content-anchored Markdown pin is left to
+   roadmap/assessments/borrow-closeout-002/census-anchor-repin.py, ruling CO-R10).
 2. test-method cases: inputSha256 = sourceSha256 = the test file's bytes. Each re-pinned case
    prints its method-body identity against <base> (identical, changed, new or gone), so a changed
    body that no member adjudicated is visible in the record.
@@ -50,11 +51,17 @@ def git(*args):
 def method_body(text, method):
     if text is None:
         return None
-    name = '``' + method.rsplit('.', 1)[-1] + '``' if '``' not in method else method
-    name = '``' + method.split('.', 3)[3] + '``' if method.count('.') >= 3 else name
+    # A qualified name is Buk.Tests.<Class>.<method>; a variant display name is the method alone
+    # and may itself contain dots (C10).
+    qualified = method.startswith('Buk.Tests.') and method.count('.') >= 3
+    name = method if '``' in method else '``' + (method.split('.', 3)[3] if qualified else method) + '``'
     start = text.find('member _.' + name)
     if start < 0:
-        return None
+        # BORROW-CLOSEOUT-002 C10: a Theory case names its variant as the display name with its
+        # argument list, "<method> (<arguments>)"; the declaration is the method alone. A method
+        # that is truly gone still reads as gone.
+        variant = re.fullmatch(r'(.*\S) \([^()]*\)', method)
+        return method_body(text, variant.group(1)) if variant else None
     following = re.compile(r'\n    (member |\[<|// )').search(text, start + 1)
     return text[start:following.start() if following else len(text)]
 
@@ -74,6 +81,9 @@ report, unexplained = [], []
 
 # 1. Source files.
 for source in census['sourceFiles']:
+    if 'anchors' in source:
+        # CO-R10: a Markdown pin is content-anchored; census-anchor-repin.py owns it.
+        continue
     current = sha(source['path'])
     if source['sha256'] != current:
         (report if explained(source['path']) else unexplained).append('source ' + source['path'])

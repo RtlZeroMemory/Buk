@@ -108,18 +108,38 @@ candidate whose every changed path is docs-eligible ([docs profile](#docs-profil
 `foundation` for documentation, roadmap, status and harness work that changes
 no compiler behavior; `stdlib-core` and `semantic-generics-interfaces` (both strict numeric
 policy) and `advanced-concurrency` (adds the Linux lane) for compiler and Std
-work. Select the profile whose steps cover the change; do not weaken a profile
+work. Every profile that builds and tests also runs `harness-self-test` first,
+so a red harness self-test cannot reach `main` through a compiler or Std slice
+(main once carried one for six days because `stdlib-core` did not run it).
+Select the profile whose steps cover the change; do not weaken a profile
 to hide a failing step. `validate`, `publish` and `land` refuse a profile
 without the `release-build` and `tests` steps when any changed path is a
 non-Markdown file under `src/`, `tests/`, `lib/` or `dogfood/`, or any
 `Directory.Build.*`, `Directory.Packages.props` or `packages.lock.json`, or the
 root `global.json`, `Buk.sln` or `NuGet.Config`, or
-`status/compiler-primitives.json` (a test reads it). Compiler refactors therefore
+`status/compiler-primitives.json` (a test reads it), or the borrow-baseline
+census `roadmap/assessments/borrow-baseline-001/census.json` or any path it pins
+by whole-file hash at the base (a `sourceFiles` entry with `sha256`: the ledger
+tests read those bytes). Compiler refactors therefore
 use a profile that builds and tests; code-standard prose with no executable
 change uses `foundation`. A profile that neither builds and tests nor runs the
 harness self-test (`docs`) is refused unless every changed path is
 docs-eligible. Do not rerun the compiler suite merely to re-establish the
 published baseline.
+
+The census pins a Markdown source by content, not by its bytes (ruling CO-R10):
+its `sourceFiles` entry lists `anchors`, the SHA-256 of each line the census
+cites verbatim (a row's `historicalRow`) with an advisory line number. `truth`
+checks without a build that every anchor still resolves somewhere in the
+candidate's bytes, and the ledger tests check the same and that anchors and
+citations agree. An edit elsewhere in a pinned document therefore stays
+docs-eligible; an edit of a cited line fails `truth` until the line is restored
+or its rows are re-adjudicated and re-pinned with
+`roadmap/assessments/borrow-closeout-002/census-anchor-repin.py`, which also
+refreshes the line numbers. Census producers hash committed bytes only:
+`tools/borrow-matrix.ps1 census` and the ledger refuse an input whose working
+bytes differ from what git stores for it (for example a CRLF working copy of an
+LF blob), so a pin never holds only in the checkout that took it.
 
 ### Docs profile
 
@@ -385,7 +405,10 @@ evidence ID requires one `evidenceClaims` entry in the attestation:
 ```
 
 State claims use `state:implemented` or `state:validated`; project feature IDs
-use their feature keys. Each named test must pass in that S3. The attestation
+use their feature keys. Each named test must pass in that S3. `identity` lists
+the candidate's new claims (`truthClaims`), and `validate` refuses, before its
+run and before taking the S3 slot, a claim without exactly one mapping that
+names tests. The attestation
 records meaning, native execution versus compilation, target breadth, owner
 changes and claims honestly: a matching test name cannot establish those facts.
 Unchanged historical evidence is not re-certified by a docs/harness receipt.

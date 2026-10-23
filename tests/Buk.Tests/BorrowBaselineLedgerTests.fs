@@ -37,6 +37,67 @@ module internal BorrowBaselineLedger =
 
     let strings node = items node |> List.map text
 
+    // CO-R10 content anchors: the SHA-256 of one line's UTF-8 text without its terminator,
+    // as roadmap/assessments/borrow-closeout-002/census-anchor-repin.py and `truth` compute it.
+    let lineHash (line: string) =
+        Encoding.UTF8.GetBytes(line.TrimEnd('\r'))
+        |> SHA256.HashData
+        |> Convert.ToHexStringLower
+
+    let anchorLines (path: string) =
+        File.ReadAllText(path).Split('\n') |> Array.map lineHash |> Array.toList
+
+    // C10: the repository paths (relative, `/`-separated) whose working bytes are not the
+    // bytes git stores for them (`git hash-object` with its filters against `--no-filters`),
+    // for example a CRLF working copy of an LF blob. A pin of such bytes holds only in the
+    // checkout that took it, so the ledger refuses it there instead of on clean checkouts.
+    let uncommittedForm (paths: string list) =
+        let paths = paths |> List.distinct |> List.sort
+
+        if paths.IsEmpty then
+            Set.empty
+        else
+            let ids (filters: bool) =
+                let start =
+                    Diagnostics.ProcessStartInfo(
+                        "git",
+                        RedirectStandardInput = true,
+                        RedirectStandardOutput = true,
+                        RedirectStandardError = true,
+                        UseShellExecute = false
+                    )
+
+                for argument in
+                    [ "-C"; root; "hash-object" ]
+                    @ (if filters then [] else [ "--no-filters" ])
+                    @ [ "--stdin-paths" ] do
+                    start.ArgumentList.Add argument
+
+                use git = Diagnostics.Process.Start start
+                let errors = git.StandardError.ReadToEndAsync()
+                let output = git.StandardOutput.ReadToEndAsync()
+                git.StandardInput.Write(String.concat "\n" paths + "\n")
+                git.StandardInput.Close()
+                git.WaitForExit()
+
+                let lines =
+                    output.Result.Split('\n', StringSplitOptions.RemoveEmptyEntries)
+                    |> Array.map (fun line -> line.Trim())
+
+                if git.ExitCode <> 0 || lines.Length <> paths.Length then
+                    invalidOp ("git hash-object over pinned paths failed: " + errors.Result.Trim())
+
+                lines
+
+            let filtered = ids true
+            let raw = ids false
+
+            paths
+            |> List.mapi (fun index path -> path, filtered.[index] <> raw.[index])
+            |> List.filter snd
+            |> List.map fst
+            |> Set.ofList
+
     // This is the replay's failure policy over an already canonically judged
     // class, not another classifier. Both collection and ledger consume it.
     let replayResult (records: JsonNode list) =
@@ -976,8 +1037,58 @@ $evidence = if ($Mode -eq 'passing') { Read-TestEvidence @($Trx) '' $Assembly } 
                 let path = field "path" source
                 check (File.Exists(Path.Combine(root, path))) ("missing source " + path)
 
+                // CO-R10: a Markdown source is pinned by content anchors (the lines the census
+                // cites), anything else by its whole bytes; never both.
+                let anchored = path.EndsWith(".md", StringComparison.Ordinal)
+                check (anchored = not (isNull source.["anchors"])) ("source pin kind " + path)
+                check (anchored = isNull source.["sha256"]) ("source pin kind " + path)
+
                 if File.Exists(Path.Combine(root, path)) then
-                    check (hash (Path.Combine(root, path)) = field "sha256" source) ("source drift " + path)
+                    if anchored then
+                        let lineHashes = anchorLines (Path.Combine(root, path)) |> Set.ofList
+
+                        for anchor in items source.["anchors"] do
+                            check
+                                (lineHashes.Contains(field "sha256" anchor))
+                                ("source anchor drift " + path + ":" + string anchor.["line"])
+                    else
+                        check (hash (Path.Combine(root, path)) = field "sha256" source) ("source drift " + path)
+
+            // Every verbatim citation of a Markdown source is anchored, and every anchor is cited.
+            let citedLines =
+                rows.Values
+                |> Seq.choose (fun row ->
+                    let record = row.["sourceRecord"]
+
+                    if isNull record || isNull record.["sourceLine"] then
+                        None
+                    else
+                        Some(field "sourcePath" record, lineHash (field "historicalRow" record)))
+                |> Seq.filter (fun (path, _) -> path.EndsWith(".md", StringComparison.Ordinal))
+                |> Set.ofSeq
+
+            let anchoredLines =
+                [ for source in items ledger.["sourceFiles"] do
+                      if not (isNull source.["anchors"]) then
+                          for anchor in items source.["anchors"] -> field "path" source, field "sha256" anchor ]
+                |> Set.ofList
+
+            for path, _ in Set.difference citedLines anchoredLines do
+                errors.Add("unanchored citation " + path)
+
+            for path, _ in Set.difference anchoredLines citedLines do
+                errors.Add("uncited anchor " + path)
+
+            // Pins hash working bytes, so every pinned file must be in its committed form.
+            let pinnedPaths =
+                [ for source in items ledger.["sourceFiles"] -> field "path" source
+                  for case in items ledger.["cases"] do
+                      if field "kind" case = "test-method" then
+                          yield field "path" case ]
+                |> List.filter (fun path -> path <> "" && File.Exists(Path.Combine(root, path)))
+
+            for path in uncommittedForm pinnedPaths do
+                errors.Add("pin from working bytes not in committed form " + path)
 
             let anchors = named "evidence anchor" (items ledger.["evidenceAnchors"])
 
@@ -1994,6 +2105,10 @@ type BorrowBaselineLedgerTests() =
     [<InlineData("c33-non-detection")>]
     [<InlineData("duplicate-gap")>]
     [<InlineData("forged-contract-repair")>]
+    [<InlineData("anchor-drift")>]
+    [<InlineData("anchor-loss")>]
+    [<InlineData("uncited-anchor")>]
+    [<InlineData("markdown-whole-file-pin")>]
     member _.``injected reconciliation faults are refused``(fault: string) =
         let ledger = BorrowBaselineLedger.read BorrowBaselineLedger.ledgerPath
         let rows = ledger.["rows"].AsArray()
@@ -2021,6 +2136,26 @@ type BorrowBaselineLedgerTests() =
         | "source-input-drift" -> set cases.[0] "sourceSha256" (String.replicate 64 "0")
         | "header-drift" -> set cases.[0].["header"] "stage" "consumer"
         | "source-drift" -> set ledger.["sourceFiles"].[0] "sha256" (String.replicate 64 "0")
+        | "anchor-drift" -> set ledger.["sourceFiles"].[0].["anchors"].[0] "sha256" (String.replicate 64 "0")
+        | "anchor-loss" -> ledger.["sourceFiles"].[0].["anchors"].AsArray().RemoveAt 0
+        | "uncited-anchor" ->
+            let anchor = JsonObject()
+            anchor.["line"] <- JsonValue.Create 1
+            // A real line of the document that no row cites: it resolves, yet no row cites it.
+            let source = ledger.["sourceFiles"].[0]
+
+            let first =
+                BorrowBaselineLedger.anchorLines (
+                    Path.Combine(BorrowBaselineLedger.root, BorrowBaselineLedger.field "path" source)
+                )
+                |> List.head
+
+            anchor.["sha256"] <- JsonValue.Create first
+            ledger.["sourceFiles"].[0].["anchors"].AsArray().Add anchor
+        | "markdown-whole-file-pin" ->
+            let source = ledger.["sourceFiles"].[0].AsObject()
+            source.Remove "anchors" |> ignore
+            set source "sha256" (BorrowBaselineLedger.hash (Path.Combine(BorrowBaselineLedger.root, BorrowBaselineLedger.field "path" source)))
         | "closed-open-row" -> set row "status" "adjudicated"
         | "self-twin" ->
             set row.["unsafeTwinRefs"].[0] "caseId" (BorrowBaselineLedger.strings row.["caseRefs"] |> List.head)
@@ -2162,6 +2297,11 @@ type BorrowBaselineLedgerTests() =
             | "c33-non-detection" -> "C33 non-detection clearance "
             | "duplicate-gap" -> "duplicate gap "
             | "forged-contract-repair" -> "sprint 1 open soundness row "
+            | "source-drift"
+            | "markdown-whole-file-pin" -> "source pin kind "
+            | "anchor-drift" -> "source anchor drift "
+            | "anchor-loss" -> "unanchored citation "
+            | "uncited-anchor" -> "uncited anchor "
             | _ -> ""
 
         if expected <> "" then
@@ -2487,6 +2627,107 @@ type BorrowBaselineLedgerTests() =
         Assert.NotEqual(0, exit)
         Assert.Contains("census paths must be a JSON array of nonempty strings", log)
         Assert.False(File.Exists output)
+
+    // C10 (rev-final-s4 r2 N1): a pin hashed from a CRLF working copy of an LF blob failed 43
+    // ledger tests on every clean checkout. The census projection and the ledger refuse such
+    // inputs in the checkout that would take the pin; the LF twin stays admitted.
+    [<Fact>]
+    member _.``pins from working bytes outside their committed form are refused``() =
+        let directory = Helpers.testArtifactRoot "borrow-baseline-committed-form"
+        let source = Path.Combine(BorrowBaselineLedger.root, "tests/borrow-matrix/box-take/assign-field-valid.buk")
+        let lf = File.ReadAllText(source).Replace("\r\n", "\n")
+        let lfPath = Path.Combine(directory, "lf-case.buk")
+        let crlfPath = Path.Combine(directory, "crlf-case.buk")
+        File.WriteAllText(lfPath, lf)
+        File.WriteAllText(crlfPath, lf.Replace("\n", "\r\n"))
+
+        let relative (path: string) =
+            Path.GetRelativePath(BorrowBaselineLedger.root, path).Replace('\\', '/')
+
+        Assert.Equal<Set<string>>(
+            Set.singleton (relative crlfPath),
+            BorrowBaselineLedger.uncommittedForm [ relative lfPath; relative crlfPath ]
+        )
+
+        let census (path: string) =
+            let output = Path.Combine(directory, Path.GetFileNameWithoutExtension path + ".json")
+
+            let exit, log =
+                BorrowMatrixTools.pwsh
+                    (TimeSpan.FromMinutes 2.)
+                    [ BorrowMatrixTools.script "borrow-matrix.ps1"
+                      "census"
+                      "-Path"
+                      path
+                      "-Output"
+                      output ]
+
+            exit, log, File.Exists output
+
+        let exit, log, written = census crlfPath
+        Assert.NotEqual(0, exit)
+        Assert.Contains("census inputs are not in their committed form", log)
+        Assert.Contains(relative crlfPath, log)
+        Assert.False written
+        let exit, log, written = census lfPath
+        Assert.True((exit = 0 && written), log)
+
+        // The ledger refuses the incident's shape: a source pin equal to the CRLF working bytes.
+        let ledger = BorrowBaselineLedger.read BorrowBaselineLedger.ledgerPath
+        let pin = JsonObject()
+        pin.["path"] <- JsonValue.Create(relative crlfPath)
+        pin.["sha256"] <- JsonValue.Create(BorrowBaselineLedger.hash crlfPath)
+        ledger.["sourceFiles"].AsArray().Add(pin)
+        let problems = BorrowBaselineLedger.validate ledger BorrowBaselineLedger.projection.Value
+        Assert.Contains("pin from working bytes not in committed form " + relative crlfPath, problems)
+        Assert.DoesNotContain(problems, fun problem -> problem.StartsWith("source drift ", StringComparison.Ordinal))
+
+    // CO-R10: a Markdown pin is content-anchored. An edit elsewhere in the pinned document (here a
+    // copy of the plan with a new first line, so every cited line moves) keeps the ledger clean;
+    // an edit of a cited line is refused as anchor drift and historical row drift.
+    [<Fact>]
+    member _.``content anchors admit unrelated document edits and refuse cited line edits``() =
+        let directory = Helpers.testArtifactRoot "borrow-baseline-content-anchor"
+        let original = "roadmap/borrow-final-plan.md"
+        let text = File.ReadAllText(Path.Combine(BorrowBaselineLedger.root, original))
+        let copy = Path.Combine(directory, "borrow-final-plan.md")
+
+        let relative =
+            Path.GetRelativePath(BorrowBaselineLedger.root, copy).Replace('\\', '/')
+
+        let retarget () =
+            let ledger = BorrowBaselineLedger.read BorrowBaselineLedger.ledgerPath
+
+            for source in BorrowBaselineLedger.items ledger.["sourceFiles"] do
+                if BorrowBaselineLedger.field "path" source = original then
+                    source.["path"] <- JsonValue.Create relative
+
+            for row in BorrowBaselineLedger.items ledger.["rows"] do
+                let record = row.["sourceRecord"]
+
+                if not (isNull record) && BorrowBaselineLedger.field "sourcePath" record = original then
+                    record.["sourcePath"] <- JsonValue.Create relative
+
+            ledger
+
+        File.WriteAllText(copy, "Unrelated new first line.\n" + text)
+        Assert.Empty(BorrowBaselineLedger.validate (retarget ()) BorrowBaselineLedger.projection.Value)
+
+        let ledger = retarget ()
+
+        let cited =
+            BorrowBaselineLedger.items ledger.["rows"]
+            |> List.map (fun row -> row.["sourceRecord"])
+            |> List.find (fun record ->
+                not (isNull record)
+                && BorrowBaselineLedger.field "sourcePath" record = relative
+                && not (isNull record.["sourceLine"]))
+            |> BorrowBaselineLedger.field "historicalRow"
+
+        File.WriteAllText(copy, text.Replace(cited, cited + " (edited)"))
+        let problems = BorrowBaselineLedger.validate ledger BorrowBaselineLedger.projection.Value
+        Assert.Contains(problems, fun problem -> problem.StartsWith("source anchor drift " + relative, StringComparison.Ordinal))
+        Assert.Contains(problems, fun problem -> problem.StartsWith("historical row drift ", StringComparison.Ordinal))
 
     // BP-R9: identity capture never takes the shared worktree index lock, so concurrent captures
     // (parallel tests, pre-check and S3) cannot fail on index.lock or disagree on the tree.

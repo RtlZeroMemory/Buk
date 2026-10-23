@@ -35,6 +35,10 @@
 #             fake compilers, without a real compiler.
 #   census    projects discovered inputs and headers without compiling. The
 #             baseline ledger uses this owner instead of parsing matrix headers.
+#             It refuses any hashed repository input whose working bytes are
+#             not the bytes git commits for it (a CRLF working copy of an LF
+#             blob), so a pin never comes from working bytes a clean checkout
+#             lacks (BORROW-CLOSEOUT-002 C10).
 # Why and how: tests/borrow-matrix/README.md is the format reference. A case is
 # one .buk file (package `probe`, entry src/main.buk), a directory holding
 # main.buk and lib.buk (lib.buk is module Lib of a separate
@@ -259,12 +263,38 @@ function Get-RelativeName([string] $Full) {
     return $relative
 }
 
+# Every file a case or library hash read, for the census's committed-form check.
+$script:HashedInputs = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+
+# The repository inputs among $Paths whose working bytes differ from the bytes git
+# would store for them (its clean filters and end-of-line normalization, as
+# `git hash-object` applies them against `--no-filters`). A hash pinned from such a
+# file matches no clean checkout. Paths outside the repository are not git inputs.
+function Get-UncommittedFormInputs([string[]] $Paths) {
+    $relative = @($Paths | ForEach-Object { [IO.Path]::GetRelativePath($RepositoryRoot, $_).Replace('\', '/') } | Where-Object { -not $_.StartsWith('../', [StringComparison]::Ordinal) -and -not [IO.Path]::IsPathRooted($_) } | Sort-Object -Unique -CaseSensitive)
+    if (-not $relative.Count) { return @() }
+    $ids = foreach ($filters in @($true, $false)) {
+        $start = [Diagnostics.ProcessStartInfo]::new('git')
+        foreach ($argument in @('-C', $RepositoryRoot, 'hash-object') + $(if ($filters) { @() } else { @('--no-filters') }) + @('--stdin-paths')) { $start.ArgumentList.Add($argument) }
+        $start.RedirectStandardInput = $true; $start.RedirectStandardOutput = $true; $start.RedirectStandardError = $true; $start.UseShellExecute = $false
+        $child = [Diagnostics.Process]::Start($start)
+        $errors = $child.StandardError.ReadToEndAsync()
+        $output = $child.StandardOutput.ReadToEndAsync()
+        $child.StandardInput.Write(($relative -join "`n") + "`n"); $child.StandardInput.Close()
+        $child.WaitForExit()
+        $lines = @($output.Result -split "`n" | Where-Object { $_ })
+        if ($child.ExitCode -ne 0 -or $lines.Count -ne $relative.Count) { throw "git hash-object over the census inputs failed ($($child.ExitCode)): $($errors.Result.Trim())" }
+        , $lines
+    }
+    return @(for ($i = 0; $i -lt $relative.Count; $i++) { if ($ids[0][$i] -cne $ids[1][$i]) { $relative[$i] } })
+}
+
 # A conservative shared input: the complete library tree, including native
 # inputs. This avoids reimplementing the package resolver in the runner.
 function Get-LibraryInputHash {
     if (-not $script:LibraryInputHash) {
         $root = Join-Path $RepositoryRoot 'lib'
-        $lines = @(Get-ChildItem -LiteralPath $root -File -Recurse | Where-Object { [IO.Path]::GetRelativePath($root, $_.FullName) -notmatch '(^|[\\/])\.buk([\\/]|$)' } | ForEach-Object { "$([IO.Path]::GetRelativePath($root, $_.FullName).Replace('\', '/')) $((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant())" } | Sort-Object -CaseSensitive)
+        $lines = @(Get-ChildItem -LiteralPath $root -File -Recurse | Where-Object { [IO.Path]::GetRelativePath($root, $_.FullName) -notmatch '(^|[\\/])\.buk([\\/]|$)' } | ForEach-Object { $null = $script:HashedInputs.Add($_.FullName); "$([IO.Path]::GetRelativePath($root, $_.FullName).Replace('\', '/')) $((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant())" } | Sort-Object -CaseSensitive)
         $script:LibraryInputHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($utf8.GetBytes(($lines -join "`n") + "`n"))).ToLowerInvariant()
     }
     return $script:LibraryInputHash
@@ -286,6 +316,7 @@ function New-MatrixCase([string] $Kind, [string] $Full) {
     $id = Get-RelativeName $Full
     $header = Read-CaseHeader ([IO.File]::ReadAllText($headerFile))
     $files = if ($single) { @(Get-Item -LiteralPath $Full) } else { @(Get-ChildItem -LiteralPath $Full -File -Recurse | Where-Object { [IO.Path]::GetRelativePath($Full, $_.FullName) -notmatch '(^|[\\/])\.buk([\\/]|$)' }) }
+    foreach ($file in $files) { $null = $script:HashedInputs.Add($file.FullName) }
     $images = @($files | ForEach-Object { $name = if ($single) { 'source.buk' } else { [IO.Path]::GetRelativePath($Full, $_.FullName).Replace('\', '/') }; "$name $((Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant())" } | Sort-Object -CaseSensitive)
     $inputHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($utf8.GetBytes(($images -join "`n") + "`nlib $(Get-LibraryInputHash)`n"))).ToLowerInvariant()
     return [pscustomobject]@{ id = $id; kind = $Kind; path = $Full; header = $header; inputSha256 = $inputHash; sourceSha256 = (Get-FileHash -LiteralPath $headerFile -Algorithm SHA256).Hash.ToLowerInvariant() }
@@ -329,6 +360,8 @@ function Invoke-CensusAction {
             [ordered]@{ id = $_.id; kind = $_.kind; inputSha256 = $_.inputSha256; sourceSha256 = $_.sourceSha256; header = $_.header }
         })
     $projection = [ordered]@{ schemaVersion = 'buk.borrow-matrix-census.v1'; libraryInputSha256 = Get-LibraryInputHash; cases = $cases }
+    $uncommitted = @(Get-UncommittedFormInputs @($script:HashedInputs))
+    if ($uncommitted.Count) { throw "census inputs are not in their committed form (working bytes differ from the bytes git stores, for example CRLF in an LF blob); renormalize them before pinning: $(@($uncommitted | Select-Object -First 10) -join ', ')" }
     if ($CaptureExecutionIdentity) {
         $projection.executionIdentity = Get-ExecutionIdentity (Resolve-Engine)
         $projection.sourceCommit = "$(& git -C $RepositoryRoot rev-parse HEAD)".Trim()
