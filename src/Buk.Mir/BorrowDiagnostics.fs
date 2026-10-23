@@ -100,23 +100,22 @@ module internal BorrowDiagnostics =
         let interfaceReaches receiver slot =
             defaultSlots.Contains slot && List.tryHead application.Arguments = Some receiver
 
+        // Calls are read by their form (BorrowForms), so every call shape is named here.
+        let callReaches call =
+            match call with
+            | ValueCall.DirectCall(target, _) -> target = application.FunctionId
+            | ValueCall.InterfaceCall(receiver, _, slot, _, _) -> interfaceReaches receiver slot
+            | ValueCall.CallableCall _
+            | ValueCall.ScopeCall _
+            | ValueCall.InvokedCall _
+            | ValueCall.NotACall -> false
+
         let rec valueReaches (value: MirValue) =
-            match value.Kind with
-            | MirCall(target, _) when target = application.FunctionId -> true
-            | MirInterfaceCall(receiver, _, slot, _, _) when interfaceReaches receiver slot -> true
-            | _ -> MirValue.children value |> List.exists valueReaches
+            callReaches (BorrowForms.call value)
+            || MirValue.children value |> List.exists valueReaches
 
         let terminatorReaches terminator =
-            match terminator with
-            | Some(MirInvoke(target, _, _, _))
-            | Some(MirInvokeNoPanic(target, _, _))
-            | Some(MirInvokePanic(target, _, _, _))
-            | Some(MirInvokeFailurePanic(target, _, _, _, _)) when target = application.FunctionId -> true
-            | Some(MirInterfaceInvoke(receiver, _, slot, _, _, _, _))
-            | Some(MirInterfaceInvokeNoPanic(receiver, _, slot, _, _, _))
-            | Some(MirInterfaceInvokePanic(receiver, _, slot, _, _, _, _))
-            | Some(MirInterfaceInvokeFailurePanic(receiver, _, slot, _, _, _, _, _)) -> interfaceReaches receiver slot
-            | _ -> false
+            terminator |> Option.exists (BorrowForms.terminatorCall >> callReaches)
 
         let pointAt (function': MirFunction) (block: MirBlock) index =
             body.SourcePoints

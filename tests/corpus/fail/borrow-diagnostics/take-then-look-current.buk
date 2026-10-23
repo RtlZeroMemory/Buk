@@ -1,5 +1,5 @@
 // corpus: fail
-// expect-error: SEM117
+// expect-error: SEM125
 // BORROW-DIAGNOSTICS-001: take-then-look-current.
 module Main;
 @move_only struct Token { V: i32; }
