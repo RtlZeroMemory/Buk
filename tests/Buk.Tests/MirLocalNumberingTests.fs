@@ -798,6 +798,7 @@ type MirLocalNumberingTests() =
                 (Set.ofList body.SourcePatternLocals)
                 applications
                 (body.FunctionTemplates |> List.map _.Function.FunctionId |> Set.ofList)
+                body.ImportedFunctionTemplateIds
                 (MirFacts.genericParameterTypes body)
                 (MirFacts.copyBoundTypes body)
                 Map.empty
@@ -877,7 +878,8 @@ type MirFunctionKeyTransportTests() =
           Relations = prototype.Relations
           LockOrder = LockOrderSummary.empty
           AccessSummary = prototype.AccessSummary
-          OpaqueAccess = None }
+          OpaqueAccess = None
+          StatedRelations = false }
 
     [<Fact>]
     member _.``imported declaration keys distinguish packages despite equal names and link symbols``() =

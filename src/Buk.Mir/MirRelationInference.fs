@@ -2673,10 +2673,13 @@ module internal MirRelationInference =
                     else
                         origins
 
+                // The token's sources back the whole payload moved out: every one is a fact of
+                // this read's own target, whatever path within the token (an opaque holder's
+                // `w.Value`) it was stated on.
                 factsAt at target (replacedBacking value).Value
                 |> Option.map (
                     List.filter (fun (_, (source, _)) -> Some source <> replacing)
-                    >> List.collect (fun (target, (source, tokenOrigin)) ->
+                    >> List.collect (fun (_, (source, tokenOrigin)) ->
                         tokenOrigins tokenOrigin |> List.map (fun origin -> target, (source, origin)))
                     >> List.distinct
                     >> List.sort

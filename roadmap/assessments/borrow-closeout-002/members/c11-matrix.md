@@ -315,6 +315,73 @@ Member C11 (CLOSEOUT-NEXT3): four pre-existing, fail-closed internal errors. Wri
   `other` created in `storage`, is SEM351 "'other' ... outlives 'storage'" on base and candidate alike.
 
 
+## Fix round C11-5 (CO-R59 SEM358, CO-R58 P3-3/P3-4, review rev-c11-3 r1 / CO-R95, CO-R96, CO-R98)
+
+- SEM358 (census row `false-rejection/source-free-generic-opaque-replace-SEM358`): REPAIR, fixed. Cause:
+  the Replace reading (MirRelationInference `factsAt`, Replace branch) turned a taken token's origin
+  (`take v: MutView[T]`, origin Take) into `ExclusiveBorrow(result, v)` beside the backing. The signature
+  refuses an exclusive borrow of a Take parameter, so `authorized` dropped the whole reading, the template
+  stated no result fact, and every library consumer's application was SEM358. The rule (invariant: a
+  taken token moves in while its referent stays the caller's, so the payload moved out is backed by what
+  backs that referent): a Take token's sources read as `BackingOrigin` only. The library now projects
+  `backed_by(result, v)`. The token's sources are also stated on the read's own target, not on the path
+  within the token (an opaque holder's `w.Value` gave `result.Value`, MIR027 once the reading was
+  authorized). The caller-default predicate (`callerDefaultBacks`, CO-R78) is untouched.
+  Pins (tests/borrow-matrix/closeout-c11): `sf-generic-replace-take-token-valid` (the storage pair; base
+  SEM358, now 42), `sf-generic-replace-take-token-kept-valid` (base SEM358, now 42),
+  `sf-generic-replace-take-token-escape` (SEM329 on base and now). g10b `sf-generic-replace-result-escape`
+  and its BP-R158 twins stay rejected in both library modes (evidence below).
+  Side record (CO-R98): `SwapG[Resource](take slot, ...)` with `slot` bound by a match arm and fed to
+  `kept.AddReserved` is SEM173 ("owning call transfer must follow every argument that can exit") even
+  without any escape, on base too (`.buk/trash/swapg-take`, `.buk/c11-5/pins/esc-noscratch`). Census row
+  `false-rejection/take-token-replace-result-owning-transfer-SEM173`: REPAIR (likely), owner the owning
+  call-transfer rule (BorrowArguments / the SEM173 site) reading a Take token's Replace result; fail-closed.
+- F1 (CO-R95, CO-R96): the view-free access reading (`BorrowIssue.accessIssueKind`, CO-R59a) applies only
+  to INFERRED callee contracts. A stated `borrows` stays exact for direct callers. Local callees: the
+  contract state (`ContractStates`, Explicit = stated); imported callees: the new projected bit
+  `FunctionContract.StatedRelations` (projection-22, ProjectionContracts `current`; carried through
+  `ImportedFunction`, `HirImportedFunction`, `MirImportedFunction`). The predicate is
+  `BorrowCallFacts.RelationsStated` (unknown reads as stated, fail closed: callable, interface and
+  initializer readings stay exact). Capsule definitions carry no bit (relations re-derived at each
+  instantiation, so inferred); an application inheriting a local Explicit template stays Explicit.
+  Failure-payload atoms (FR1, result-shaped through the same call) follow the same rule (P3-1).
+  The open-type guard is now `MirFacts.holdsOpenTemplateType` (deep, BP-R227; P3-2).
+  Pins: fail `closeout-c11/stated-borrows-view-free-result-exact` (s01, SEM202 as base); run
+  `change-call-result-outlives-moved-source` (c05) and `change-call-result-readd-to-same-list` (c04b);
+  source-free `sf-inferred-viewfree-access-accept` (sf01a, accept 42 both modes),
+  `sf-inferred-viewfree-access-scratch-escape` (sf02, SEM351), `sf-stated-viewfree-access-exact` (the
+  stated twin, SEM202 both modes: the bit is read across the boundary). Format: ProjectionFormatTests
+  "function rows carry the stated relation bit and a row without it is refused" (BKI113 for a row
+  without the field); compiler/projection-interface.md names the field under projection-22.
+- E1 (review rev-c11-3, source-free generic `NextOfG[T]` at Box[i32], SEM358 both modes, same package 42):
+  REPAIR, fixed. The application inherited its imported capsule template's Explicit state (an imported
+  template is Explicit only as the body its published contract must cover), so its body was compared
+  exactly with the template's empty contract. BorrowModel.boundaryLoanProgram no longer passes an
+  imported template's Explicit state to its applications. Pins `sf-generic-next-box-accept`,
+  `sf-generic-next-box-two-live` (42 both modes), `sf-generic-next-box-scratch-escape` (SEM351).
+- E2 (h03, MIR062 internal error, base too): open in C11-6 (see handoff). Cause: the application's P3c
+  contract is its template's (no result fact) completed by the EL1 reading of the substituted signature;
+  with a callable parameter that reading is undetermined, so the application states nothing while its
+  body infers `SharedBorrow/BackedBy(result.V, [l, f])`; verifyResultContract then has no rule for an
+  application's uncovered body and raises MIR062. REPAIR: a located rejection at the template's return
+  (statedWitness for an application) or an EL1 reading for callable inputs.
+- E3 (h07, `Box[T].Create(T.From(take l.AsSpan()), in: storage)` SEM351 "outlives 'storage'" in Wrapper,
+  base too): precision record, REPAIR-vs-NEW verdict REPAIR (likely): the template reads the `From`
+  slot's result (a T built from a borrowed span) as escaping `storage`; the program is a UAF attempt in
+  `Mid`, so the rejection is sound but located one frame early. Owner: the T.From slot reading
+  (BA11 instantiatedSlotReading) at a template's Box payload. Census row
+  `precision/template-from-slot-box-payload-SEM351`.
+- P3-3 hostile cells: ProjectionHostileTests "generic capsule admits a private opaque owner and rejects
+  forged private owner rows" gains the capsule-only forgery under an honest declaration row
+  (genericDefinitionMatchesDeclaration); new test "generic capsule rejects a private opaque owner claimed
+  by another module" (two-module package; the capsule's private owner declaration forged to the other
+  module; rejected as VerificationFailed: the private-index re-run's same-module owner condition).
+  The reviewer's s01/sf01a/sf02/c05/c04b cells and the stated twin are committed (P3-4 of rev-c11-3).
+- P3-4 (rev-c11-2): FactPlanTests `ExitSpillTests` (exact form read as the exit value; an unrecorded local
+  and a user `let` read as they stand; a trailing non-reclaim instruction and a mutable declaration break
+  the form), MirVerifierTests "MIR authority refuses an exit spill recorded before reclaim insertion",
+  MirLocalNumberingTests maps ExitSpills through the rename.
+
 ## Carried
 
 - HIR check (C11-1 ruling): "a closure environment template's constraints name only its own

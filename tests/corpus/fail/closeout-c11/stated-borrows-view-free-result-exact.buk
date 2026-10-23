@@ -1,0 +1,18 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 16:5
+// Stated contract exactness (C11, CO-R96, review rev-c11-3 s01) - CursorAt STATES `borrows(result, l)` on a
+// view-free Cursor; a stated contract is read exactly by its direct callers (borrowing.md), so changing `l`
+// while `c` and `d` live stays SEM202. The view-free reading applies only to inferred contracts.
+module Main;
+struct Cursor { Index: usize; }
+func CursorAt(change l: List[i32]): Cursor [borrows(result, l)] { return Cursor { Index: 0 }; }
+export func Main(in storage: Allocator): i32
+{
+    var l = List[i32].Create(2, in: storage) catch { _ => trap, };
+    l.AddReserved(41);
+    let c = CursorAt(change l);
+    let d = CursorAt(change l);
+    l.AddReserved(1);
+    return 42 + i32.Truncate(c.Index) + i32.Truncate(d.Index);
+}

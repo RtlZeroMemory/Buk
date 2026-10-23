@@ -1943,7 +1943,10 @@ type MirImportedFunction =
       AsyncAbiDigest: string option
       Relations: RelationDescriptor
       AccessSummary: AccessSummary
-      OpaqueAccess: MirOpaqueAccess option }
+      OpaqueAccess: MirOpaqueAccess option
+      // Whether the source states the result relations (the projected FunctionContract bit, CO-R96):
+      // a stated contract is read exactly (BorrowIssue.accessIssueKind).
+      StatedRelations: bool }
 
 type MirSourcePoint =
     { FunctionId: FunctionId

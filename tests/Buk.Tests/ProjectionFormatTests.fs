@@ -23,6 +23,68 @@ open Xunit
 
 [<Trait("Slice", "projection")>]
 type ProjectionFormatTests() =
+    // projection-22 (CO-R96): each projected function states whether its source states the result
+    // relations, so a source-free caller reads a stated contract exactly (BorrowIssue.accessIssueKind).
+    // The bit round-trips, and a function row without it is a malformed declaration (BKI113).
+    [<Fact; Trait("Category", "Projection")>]
+    member _.``function rows carry the stated relation bit and a row without it is refused``() =
+        let context = SemanticContext.create ()
+
+        let source =
+            "module Aggregate.Api; export func Stated(s: Span[i32]): Span[i32] [borrows(result, s)] { return s; } export func Inferred(s: Span[i32]): Span[i32] { return s; }"
+
+        let bound =
+            source
+            |> Helpers.parse
+            |> Binding.bindPackageModule "model" None None (Helpers.canonicalStdAuthority "model") context
+            |> ProjectionFixture.get
+
+        let input =
+            Service.projectPackageInterface
+                ProjectionFixture.package
+                ProjectionFixture.cohort
+                (SemanticContext.builtins context)
+                bound
+                []
+                None
+                None
+            |> ProjectionFixture.get
+
+        let stated name =
+            input.Declarations
+            |> List.pick (fun declaration ->
+                match declaration.Shape with
+                | FunctionDeclaration function' when declaration.Name = name -> Some function'.StatedRelations
+                | _ -> None)
+
+        Assert.True(stated "Stated")
+        Assert.False(stated "Inferred")
+
+        let encoded = ProjectionCodec.encodeDeclarations input.Declarations
+
+        match ProjectionCodec.decodeDeclarations encoded with
+        | Ok decoded -> Assert.Equal<DeclarationContract list>(input.Declarations |> List.sortBy _.DeclarationKey, decoded |> List.sortBy _.DeclarationKey)
+        | Error problem -> failwithf "expected the declarations to round-trip, got %A" problem
+
+        // The same rows with the last field of every function shape removed (a projection-21 row).
+        let withoutBit =
+            (Encoding.UTF8.GetString encoded).TrimEnd('\n').Split('\n')
+            |> Array.map (fun row ->
+                row.Split('|')
+                |> Array.map (fun field ->
+                    match ProjectionCodec.decodeText field with
+                    | Ok text when text.StartsWith "f|" ->
+                        ProjectionCodec.encodeText (text.Substring(0, text.LastIndexOf '|'))
+                    | _ -> field)
+                |> String.concat "|")
+
+        let rows = (String.concat "\n" withoutBit) + "\n"
+        Assert.NotEqual<string>(Encoding.UTF8.GetString encoded, rows)
+
+        match ProjectionCodec.decodeDeclarations (Encoding.UTF8.GetBytes rows) with
+        | Error(Malformed message) -> Assert.StartsWith("BKI113", message)
+        | other -> failwithf "expected a function row without the stated relation bit to be refused, got %A" other
+
     [<Fact; Trait("Category", "Projection")>]
     member _.``value if and equivalent match publish identical contracts``() =
         ProjectionFixture.withBundle (fun _ path ->

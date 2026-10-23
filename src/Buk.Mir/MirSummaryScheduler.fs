@@ -230,7 +230,10 @@ module internal MirSummaryScheduler =
                   CarriesBacking =
                     fun typeId ->
                         catalog.AllocationBackedTypes.Contains typeId
-                        || catalog.CallableTypes.Contains typeId }
+                        || catalog.CallableTypes.Contains typeId
+                  // The scheduler issues no call-result loans; a local callee's state is still
+                  // being produced here, so it reads as stated (exact).
+                  RelationsStated = fun target -> Map.tryFind target imports |> Option.forall _.StatedRelations }
               StructureFor = structureFor
               Constructors = constructors
               TypeApplications = typeApplications

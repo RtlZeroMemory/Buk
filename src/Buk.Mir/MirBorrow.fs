@@ -392,7 +392,14 @@ module internal MirBorrow =
               CarriesBacking =
                 fun typeId ->
                     program.RelationCatalog.AllocationBackedTypes.Contains typeId
-                    || program.RelationCatalog.CallableTypes.Contains typeId }
+                    || program.RelationCatalog.CallableTypes.Contains typeId
+              RelationsStated =
+                fun target ->
+                    match Map.tryFind target program.ContractStates with
+                    | Some states -> states.RelationState = Explicit
+                    | None ->
+                        Map.tryFind target program.ImportedFunctions
+                        |> Option.forall _.StatedRelations }
 
         let boundaryFacts: BorrowBoundaryFacts =
             { Calls = callFacts
@@ -705,6 +712,7 @@ module internal MirBorrow =
                     (Set.ofList body.SourcePatternLocals)
                     body.ApplicationLocals
                     (body.FunctionTemplates |> List.map _.Function.FunctionId |> Set.ofList)
+                    body.ImportedFunctionTemplateIds
                     (MirFacts.genericParameterTypes body)
                     (MirFacts.copyBoundTypes body)
                     aggregateProjectionStores

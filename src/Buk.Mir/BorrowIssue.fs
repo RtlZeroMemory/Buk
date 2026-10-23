@@ -2654,13 +2654,19 @@ module internal BorrowIssue =
     // a BackedBy atom that already states it (None). Not a template's open type (BP-R195: it may
     // hold a view once substituted), nor a type that may hold a write token or a callable
     // (writeTokenHolderTypes fails closed), nor a contract with a Disjoint, whose exclusive loans
-    // it pairs; those keep the atom's own kind.
-    let private accessIssueKind (context: LoanIssueContext) targetType relations kind target source =
+    // it pairs; those keep the atom's own kind. Only an inferred contract is read so (CO-R96): a
+    // stated `borrows` is exact for direct callers (a published ceiling reserves the freedom to
+    // add a view later, borrowing.md), and so is every contract whose state is unknown (callable,
+    // interface and initializer readings). The same holds for failure-payload atoms (FR1 reads
+    // them result-shaped through the same call).
+    let private accessIssueKind (context: LoanIssueContext) inferred targetType relations kind target source =
+        // BP-R227: open at any depth (`Wrap[T]`, `Option[L.Out]`), not only at the top.
         let openTemplateType =
-            MirFacts.openTemplateType
+            MirFacts.holdsOpenTemplateType
                 context.Recovery.TypeParameters
                 context.Recovery.Boundary.TypeApplications
                 context.Origins.Boundary.Calls.Definitions
+                context.Recovery.Boundary.FixedArrays
 
         let concreteNoView =
             holdsNoView context targetType target
@@ -2681,9 +2687,31 @@ module internal BorrowIssue =
                 | BackedBy(backed, sources) -> backed = target && List.contains source sources
                 | _ -> false)
 
-        if not concreteNoView then Some kind
+        if not inferred || not concreteNoView then Some kind
         elif backedBy then None
         else Some BackingLoan
+
+    // Whether the call that produced `recovered` (a direct call, or the invoke a result or a
+    // failure payload comes from) has an inferred result contract (BorrowCallFacts.RelationsStated).
+    let private inferredCallContract (context: LoanIssueContext) (recovered: MirValue) =
+        let origins = context.Origins
+
+        let invokeTarget predecessor =
+            Map.tryFind predecessor origins.Blocks
+            |> Option.bind _.Terminator
+            |> Option.bind (fun terminator ->
+                match BorrowForms.terminatorCall terminator with
+                | ValueCall.DirectCall(target, _) -> Some target
+                | _ -> None)
+
+        let target =
+            match BorrowForms.call recovered, BorrowForms.invokeFailure recovered with
+            | ValueCall.DirectCall(target, _), _ -> Some target
+            | ValueCall.InvokedCall predecessor, _
+            | ValueCall.NotACall, Some predecessor -> invokeTarget predecessor
+            | _ -> None
+
+        target |> Option.exists (origins.Boundary.Calls.RelationsStated >> not)
 
     let private issueCallResultLoans
         (context: LoanIssueContext)
@@ -2811,8 +2839,10 @@ module internal BorrowIssue =
             let boundaryRelations =
                 RelationDescriptor.lending signature relations |> RelationDescriptor.relations
 
+            let inferred = inferredCallContract context recovered
+
             let addAccess kind target source =
-                accessIssueKind context targetType boundaryRelations kind target source
+                accessIssueKind context inferred targetType boundaryRelations kind target source
                 |> Option.iter (fun kind -> add kind target source)
 
             for relation in boundaryRelations do
