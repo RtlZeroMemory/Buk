@@ -9,8 +9,9 @@ rewrite builds on its result.**
 **Landed.** Sprints 1-5 are on `origin/main`: BORROW-CORE-001 at `6560eba58`,
 Sprints 3-5 at `819d2461c` via [PR #85](https://github.com/RtlZeroMemory/Buk/pull/85)
 ([BORROW-FINAL-INTEGRATION-001](slices/BORROW-FINAL-INTEGRATION-001.md)). The
-[dated record](assessments/borrow-qualify-001/README.md) holds the exit gates,
-their executed results and the named limits. Next:
+[dated record](assessments/borrow-qualify-001/README.md) holds the exit gates
+(all open; no qualification claimed), their executed results and the named
+limits. Next:
 [BORROW-CLOSEOUT-002](slices/BORROW-CLOSEOUT-002.md), then the Std rewrite
 (decision CLOSEOUT-NEXT2).
 

@@ -4,11 +4,11 @@
 | --- | --- |
 | Lane | S (documents only) |
 | Minimum review tier | C (the harness computes the floor from the paths; the decision log and canonical planning documents are among them) |
-| Depends on | the owner's instruction of 15 October 2026 to merge and cement the plan now, and to start the rewrite only after the Final Borrow Checker programme (FN1) |
-| Unblocks | STD-REWRITE-OWNERS-001 (E0b), the readiness phase and STD-CORE-001, all after BORROW-QUALIFY-001 (E0) |
+| Depends on | the owner's instruction of 15 October 2026 to merge and cement the plan now, and to start the rewrite only after the Final Borrow Checker programme (FN1), and of 22 October 2026 to start it after BORROW-CLOSEOUT-002 (CLOSEOUT-NEXT2) |
+| Unblocks | STD-REWRITE-OWNERS-001 (E0b), the readiness phase and STD-CORE-001, all after BORROW-QUALIFY-001 (E0) and BORROW-CLOSEOUT-002 (CLOSEOUT-NEXT2) |
 | Decisions | SR1–SR39 (v3: SR35–SR39 and their amendments of SR8, SR12, SR14, SR23, SR27, SR32, SR33, SR34); coordinator ruling BP-R67 (scope split, docs profile, landed-slice reconciliation) |
 | Profile | docs |
-| Status | active (cementing; implementation starts after BORROW-QUALIFY-001) |
+| Status | active (cementing; implementation starts after BORROW-CLOSEOUT-002, CLOSEOUT-NEXT2) |
 
 ## Goal
 

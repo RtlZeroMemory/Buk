@@ -6,7 +6,7 @@
 | Minimum review tier | C (borrow semantics) |
 | Depends on | [BORROW-QUALIFY-001](BORROW-QUALIFY-001.md) landed |
 | Decisions | CLOSEOUT-NEXT1 (owner instruction, 21 October 2026); CLOSEOUT-NEXT2 (owner, 22 October 2026: it precedes the Std rewrite); rulings BP-R242, BP-R221, BP-R230, BP-R235, BP-R222, BP-R252, BP-R255, BP-R238e |
-| Status | specified; next in the Delivery order (BORROW-QUALIFY-001 landed at `819d2461c`); the Std rewrite starts after it (CLOSEOUT-NEXT2) |
+| Status | specified; next in the Delivery order (BORROW-QUALIFY-001 code landed at `819d2461c`, gates open); the Std rewrite starts after it (CLOSEOUT-NEXT2) |
 
 Member stubs: [BORROW-ELEMENT-BACKING-001](BORROW-ELEMENT-BACKING-001.md) (C1),
 [BORROW-TEMPLATE-DEFERRED-PATHS-001](BORROW-TEMPLATE-DEFERRED-PATHS-001.md) (C2),
@@ -177,6 +177,9 @@ is re-derived from the landing's re-triage (FINAL-INT appends it below at commit
 - FUZZ L2 (Reclaimed in the bki-relation target, declarations section) and the borrow-program generator parts of
   FUZZ L1-L3 (`tools/generate-borrow-matrix.ps1`): named gaps of the 2026-10-21 qualification (T5.6); L1/L3
   bki-relation parts landed test-only (PriorBackedBy, FN2/CRS1 exchange twin).
+- The [dated record](../assessments/borrow-qualify-001/README.md)'s header still reads "skeleton, not a
+  qualification" with all nine exit gates open; this sprint owns updating that header and the gate states from
+  executed evidence (T5.6; rev-docs-1 F1).
 - Adjacent, lane L1 (not borrow): `fails A | B [noalloc]` parses the annotation list as generic arguments of
   the last member (SEM075; rev-residuals r2 P3-1).
 

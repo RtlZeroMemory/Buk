@@ -52,8 +52,8 @@
 > and [BORROW-QUALIFY-001](roadmap/slices/BORROW-QUALIFY-001.md) at `819d2461c` via
 > [PR #85](https://github.com/RtlZeroMemory/Buk/pull/85) (one integration,
 > [BORROW-FINAL-INTEGRATION-001](roadmap/slices/BORROW-FINAL-INTEGRATION-001.md); S3 stdlib-core passed). The
-> [dated qualification record](roadmap/assessments/borrow-qualify-001/README.md) holds the exit gates, their executed
-> results and the named limits. **Next work: [BORROW-CLOSEOUT-002](roadmap/slices/BORROW-CLOSEOUT-002.md)**, the close-out
+> [dated record](roadmap/assessments/borrow-qualify-001/README.md) (all exit gates open; no qualification claimed)
+> holds the gates' executed results and the named limits. **Next work: [BORROW-CLOSEOUT-002](roadmap/slices/BORROW-CLOSEOUT-002.md)**, the close-out
 > sprint for every carried residual; then the Std rewrite, following the cemented [Std rewrite plan](roadmap/stdlib-rewrite-plan.md),
 > starting with [STD-REWRITE-OWNERS-001](roadmap/slices/STD-REWRITE-OWNERS-001.md); today's `lib/` Std is replaced by it
 > (decision CLOSEOUT-NEXT2). The [roadmap](roadmap/roadmap.md) owns the full order.

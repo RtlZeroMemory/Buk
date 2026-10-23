@@ -10,9 +10,10 @@ folded in the findings of five independent verifier agents (spec alignment and
 facts; an adversarial review; algorithms and OS APIs; compiler feasibility; API
 design); v3 added SR35–SR39.
 
-**Start condition (owner, 15 October 2026; FN1).** No slice of this plan, sprint
-or readiness, starts before [BORROW-QUALIFY-001](slices/BORROW-QUALIFY-001.md)
-has landed on origin/main. §4 lists the readiness rows each sprint needs and the
+**Start condition (owner, 15 October 2026, FN1; 22 October 2026, CLOSEOUT-NEXT2).**
+No slice of this plan, sprint or readiness, starts before
+[BORROW-QUALIFY-001](slices/BORROW-QUALIFY-001.md) and then
+[BORROW-CLOSEOUT-002](slices/BORROW-CLOSEOUT-002.md) have landed on origin/main. §4 lists the readiness rows each sprint needs and the
 borrow-programme sprint each one depends on.
 
 Design changes are the decisions
@@ -313,8 +314,8 @@ by their readiness slices under the coordinator's delegation.
 
 | ID | Item | Gives the rewrite | State (15 October 2026) |
 | --- | --- | --- | --- |
-| E0 | [BORROW-QUALIFY-001](slices/BORROW-QUALIFY-001.md), the last sprint of the [Final Borrow Checker plan](borrow-final-plan.md) | the qualified checker; its assessment states which borrow facilities the rewrite relies on are qualified (place lending, views as places, owner indexing, generic iterator item relations) | queued (owner order FN1; start condition of this plan) |
-| E0b | [STD-REWRITE-OWNERS-001](slices/STD-REWRITE-OWNERS-001.md), the first slice of this plan, right after E0 | the ratified SR text (SR1–SR39, owner, 15 October 2026) applied to the design owners (`std/`, `language/`); the review policy's sprint rules; the async spec edits of §6; the design ledgers; the Buk Stdlib skills; the [staged source profile](std-rewrite-source-profile.md) moved into the Std code standards | queued (stub) |
+| E0 | [BORROW-QUALIFY-001](slices/BORROW-QUALIFY-001.md), the last sprint of the [Final Borrow Checker plan](borrow-final-plan.md) | the qualified checker; its assessment states which borrow facilities the rewrite relies on are qualified (place lending, views as places, owner indexing, generic iterator item relations) | code landed at `819d2461c` (PR #85) with every exit gate of its [dated record](assessments/borrow-qualify-001/README.md) open; no qualification claimed; the start condition also waits for [BORROW-CLOSEOUT-002](slices/BORROW-CLOSEOUT-002.md) (CLOSEOUT-NEXT2) |
+| E0b | [STD-REWRITE-OWNERS-001](slices/STD-REWRITE-OWNERS-001.md), the first slice of this plan, right after E0 and BORROW-CLOSEOUT-002 (CLOSEOUT-NEXT2) | the ratified SR text (SR1–SR39, owner, 15 October 2026) applied to the design owners (`std/`, `language/`); the review policy's sprint rules; the async spec edits of §6; the design ledgers; the Buk Stdlib skills; the [staged source profile](std-rewrite-source-profile.md) moved into the Std code standards | queued (stub) |
 | E1 | [MEMORY-SAFETY-003](slices/MEMORY-SAFETY-003.md) (including [VIEW-WRITE-001](slices/VIEW-WRITE-001.md)) and [EDGE-RECLAIM-001](slices/EDGE-RECLAIM-001.md) | span element writes; struct-held storage owners admitted (the SEM151 part) | landed (PR66; EDGE-RECLAIM-001's SEM151 part in PR69); BORROW-BASELINE-001 T1.9 records MEMORY-SAFETY-003's receipt truth |
 | E2 | [SYNTAX-ERGO-001](slices/SYNTAX-ERGO-001.md) as expanded by the owner and Astra (it folds in [TRY-MARKER-001](slices/TRY-MARKER-001.md) and the Era 1 syntax ergonomics) | the final source idiom (below) | landed in ERA1 except three items, which are now readiness rows (below) |
 | E3 | [TEXT-CONST-001](slices/TEXT-CONST-001.md) with [PRELUDE-RESULT-001](slices/PRELUDE-RESULT-001.md) | text constants; Result in the prelude | landed (PR67) |

@@ -24,6 +24,8 @@ which replaces today's `lib/` Std.
   STD-REWRITE-OWNERS-001 spec headers; `roadmap/slices/README.md`.
 - `roadmap/assessments/borrow-qualify-001/README.md` gates 5 and 6: which code the parity
   run and the soak measured, and the one later code change (FINAL-FIX-10).
+- `roadmap/stdlib-rewrite-plan.md` (start condition, §4 E0/E0b) and
+  `roadmap/slices/STD-REWRITE-PLAN-001.md`: the rewrite waits for BORROW-CLOSEOUT-002.
 - `development/decision-log.md`: row CLOSEOUT-NEXT2.
 - `status/project-state.json`: the lane C entry of `nextGoal` only.
 

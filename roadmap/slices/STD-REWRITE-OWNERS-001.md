@@ -4,7 +4,7 @@
 | --- | --- |
 | Lane | S (documents, ledgers and agent guidance) |
 | Minimum review tier | C (the code standards, review policy, canonical language and Std owners and agent configuration are among its paths) |
-| Depends on | E0 (BORROW-QUALIFY-001 landed at `819d2461c`) and BORROW-CLOSEOUT-002 landed (CLOSEOUT-NEXT2); SR1–SR39 are ratified (owner, 15 October 2026; [STD-REWRITE-RATIFY-001](STD-REWRITE-RATIFY-001.md)); a later amendment waits for its own ratification |
+| Depends on | E0 (BORROW-QUALIFY-001: code landed at `819d2461c`, exit gates open in its dated record) and BORROW-CLOSEOUT-002 landed (CLOSEOUT-NEXT2); SR1–SR39 are ratified (owner, 15 October 2026; [STD-REWRITE-RATIFY-001](STD-REWRITE-RATIFY-001.md)); a later amendment waits for its own ratification |
 | Unblocks | every other slice of the [Std rewrite plan](../stdlib-rewrite-plan.md) (entry item E0b) |
 | Decisions | SR1–SR39 (ratified by the owner on 15 October 2026), with any later amendment as ratified when this slice runs; coordinator ruling BP-R67 (15 October 2026), which split this scope out of STD-REWRITE-PLAN-001 |
 | Profile | foundation (it edits the code standards, `status/` and the skills, which the docs profile excludes) |

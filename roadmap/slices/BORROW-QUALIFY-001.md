@@ -9,7 +9,7 @@
 | Unblocks | [BORROW-CLOSEOUT-002](BORROW-CLOSEOUT-002.md), then the Std rewrite, which builds on the qualified checker (owner order, FN1; CLOSEOUT-NEXT2) |
 | Decisions | FN1, FN6, FN7 (ratified) |
 | Profile | stdlib-core (plus the recorded full parity run and qualifying fuzz soak) |
-| Status | landed at `819d2461c` via [PR #85](https://github.com/RtlZeroMemory/Buk/pull/85) ([BORROW-FINAL-INTEGRATION-001](BORROW-FINAL-INTEGRATION-001.md), one integration of Sprints 3-5; S3 stdlib-core passed; dated record [borrow-qualify-001](../assessments/borrow-qualify-001/README.md)) |
+| Status | code landed at `819d2461c` ([PR #85](https://github.com/RtlZeroMemory/Buk/pull/85); [BORROW-FINAL-INTEGRATION-001](BORROW-FINAL-INTEGRATION-001.md), one integration of Sprints 3-5; S3 stdlib-core passed); the exit gates and the Std-rewrite readiness rows stay open in the [dated record](../assessments/borrow-qualify-001/README.md); no qualification claimed |
 
 ## Goal
 

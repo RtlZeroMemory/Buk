@@ -4,7 +4,7 @@
 | --- | --- |
 | Lane | C |
 | Minimum review tier | C (diagnostic IDs and structured output, borrow relations, projection, ownership, verifier and trust base, publication evidence) |
-| Depends on | [BORROW-CORE-001](BORROW-CORE-001.md) (Sprint 2; this branch is stacked on its integration branch until it lands) |
+| Depends on | [BORROW-CORE-001](BORROW-CORE-001.md) (Sprint 2; this branch was stacked on its integration branch until it landed at `6560eba58`) |
 | Delivers | [BORROW-WITNESS-001](BORROW-WITNESS-001.md) (Sprint 3), [BORROW-PRECISION-001](BORROW-PRECISION-001.md) (Sprint 4), [BORROW-QUALIFY-001](BORROW-QUALIFY-001.md) (Sprint 5) |
 | Unblocks | [BORROW-CLOSEOUT-002](BORROW-CLOSEOUT-002.md), then the Std rewrite ([STD-REWRITE-OWNERS-001](STD-REWRITE-OWNERS-001.md); CLOSEOUT-NEXT2) |
 | Decisions | FN1–FN7; programme rulings BP-R127 and BP-R140 (landing grouping) |
