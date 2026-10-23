@@ -1,6 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM169
+// expect-error: SEM422 @ 12:81
 // PARTIAL-MOVE-RECLAIM-001 (BB2; C6 A) unsafe twin: a split on one arm of an is joined with the whole arm, then a whole use.
 module Main;
 struct Node { Data: List[u8]; Next: Option[Box[Node]]; }

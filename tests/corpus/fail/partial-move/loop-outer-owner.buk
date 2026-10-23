@@ -1,6 +1,7 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM123
+// expect-error: SEM123 @ 13:40
+// expect-error: SEM422 @ 13:99
 // PARTIAL-MOVE-RECLAIM-001 (BB2; C6 A) unsafe twin: a split of an owner declared outside the loop: the back edge reuses it whole.
 module Main;
 struct Node { Data: List[u8]; Next: Option[Box[Node]]; }

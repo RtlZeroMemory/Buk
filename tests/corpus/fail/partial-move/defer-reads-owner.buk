@@ -1,6 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM207
+// expect-error: SEM155 @ 13:59
 // PARTIAL-MOVE-RECLAIM-001 (BB2; C6 A) unsafe twin: a split under a pending defer that reads the owner.
 module Main;
 struct Node { Data: List[u8]; Next: Option[Box[Node]]; }

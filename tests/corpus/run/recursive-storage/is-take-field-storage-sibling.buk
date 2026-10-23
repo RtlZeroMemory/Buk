@@ -1,12 +1,11 @@
-// corpus: fail
+// corpus: run
 // deps: Std.Kernel
-// expect-error: SEM207 @ 22:8
-// FR1 S3 (limitation, recorded): `node.Next is .Some(take b)` moves a field out of a
-// taken node, which needs the node's other fields to own no storage (a field leaves only
-// with its single-field owner, as SEM124 states for a field transfer). Here `Data` owns a
-// List, so the spelling is rejected; the whole-owner pattern
-// `head is Node { Data: take d, Next: .Some(take b) }` is the moving spelling for such a
-// node (run twin: run/recursive-storage/destructure-node-take-next.buk).
+// expect-exit: 42
+// FR1 S3, closed by PARTIAL-MOVE-RECLAIM-001 (BB2; BORROW-CLOSEOUT-002 C6): `node.Next is .Some(take b)` moves
+// a field out of a taken node whose `Data` owns a List. The node splits: `Data` stays with it as its own owned
+// local and is reclaimed once (leak trap 103, second reclaim traps); `head` is not usable whole afterwards
+// (fail/partial-move/*). The whole-owner pattern stays the other spelling
+// (run/recursive-storage/destructure-node-take-next.buk).
 module Main;
 struct Node { Data: List[u8]; Next: Option[Box[Node]]; }
 func Mk(n: i32, in storage: Allocator): Option[Box[Node]]
@@ -22,7 +21,7 @@ func Tail(take head: Node): i32
     if head.Next is .Some(take b)
     {
         let inner = b.IntoInner();
-        return i32.Truncate(inner.Data.AsSpan().Count()) + 40;
+        return i32.Truncate(inner.Data.AsSpan().Count() + head.Data.AsSpan().Count()) + 42;
     }
     return 0;
 }
