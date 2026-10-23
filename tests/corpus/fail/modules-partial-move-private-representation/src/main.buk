@@ -1,0 +1,14 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM369
+// BORROW-CLOSEOUT-002 C6 review F2 (rev-c6-1 probe a12e: `let a = o.A;` on a module-private type of another module does not split it (SEM369), so its private fields never leave as owned values.
+module Main;
+import Lib.{Make};
+func Count(d: List[u8]): i32 { return i32.Truncate(d.AsSpan().Count()); }
+func Eat(take d: List[u8]): i32 { return Count(d); }
+export func Main(in storage: Allocator): i32
+{
+    let o = Make();
+    let a = o.A;
+    return Eat(take a) + Eat(take o.B) + 42;
+}

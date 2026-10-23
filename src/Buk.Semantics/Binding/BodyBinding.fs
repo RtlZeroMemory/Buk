@@ -2437,7 +2437,7 @@ module internal BodyBinding =
                 match fieldChain syntax with
                 | Some(root, (_ :: _ as path)) ->
                     match bodyState.Locals.TryGetValue root.Text with
-                    | true, local ->
+                    | true, local when not local.Available ->
                         match bodyState.Splits.TryGetValue local.Id with
                         | true, split ->
                             Map.tryFind (path |> List.map _.Text |> String.concat ".") split.Remaining
@@ -2476,12 +2476,15 @@ module internal BodyBinding =
             // before. Returns the owner and, per aggregate on the path, its definition and the
             // field that moves on.
             let splitPlan (place: ExpressionSyntax) =
+                // Only a representation visible here is split: a module-private type of another
+                // module keeps its fields behind SEM369 (C6 review F2), reported by the ordinary path.
                 let splittable typeId =
                     let hasCleanup, _ = DeclarationContracts.tryCleanup completedCleanupHeaders typeId
 
                     tryDefinition typeId
                     |> Option.filter (fun definition ->
                         (definition.Kind.IsStructType || definition.Kind.IsTupleType)
+                        && (bodyPrivateRepresentation typeId (expressionRange place)).IsNone
                         && not hasCleanup
                         && not definition.MustDropRoot
                         && not definition.Sealed
@@ -12576,6 +12579,9 @@ module internal BodyBinding =
                         None
                     | (true, local), Ok value ->
                         local.Available <- true
+                        // A whole new value ends the split (BORROW-CLOSEOUT-002 C6 review F1): `o.F`
+                        // reads the new owner, and the hidden locals keep the old remaining fields.
+                        bodyState.Splits.Remove local.Id |> ignore
 
                         // An adopted `var` stays adopted: its new value has the same contract.
                         local.NoopEvidence <-

@@ -1,7 +1,9 @@
-// corpus: run
+// corpus: fail
 // deps: Std.Kernel
-// expect-exit: 42
-// BORROW-CLOSEOUT-002 C6 B (BP-R233): rev-gates-3 probe bb1-u7-change-param-divert.buk (accepted on the base: the owner stays in parameter-reached storage, sound; reviewer verdict: reject SEM174 or accept 42).
+// expect-error: SEM174
+// BORROW-CLOSEOUT-002 C6 B (BP-R233): rev-gates-3 probe bb1-u7-change-param-divert.buk (accepted on the base; reviewer verdict: reject SEM174 or accept 42).
+// CLOSEOUT-C6-HANDBACK1 (C6 review F3): a hands-back callee beside a write-capable argument, parameter-reached
+// included, may divert the owner there; no disposition until the carried TakeConsumption summary (C6 B2).
 // Reviewer probe: worst case of bb1-u2: the hand-back callee DIVERTS the owner into Use's change parameter and returns a fresh Holder.
 module Main;
 enum A { X }

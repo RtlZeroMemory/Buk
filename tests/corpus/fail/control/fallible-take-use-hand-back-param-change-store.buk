@@ -1,6 +1,9 @@
-// corpus: run
+// corpus: fail
 // deps: Std.Kernel, Std.Memory
-// expect-exit: 42
+// expect-error: SEM174
+// CLOSEOUT-C6-HANDBACK1 (CO-R42/CO-R50; was a run case): a hands-back call beside a parameter-reached `change`
+// argument is no Discharged disposition (the callee may divert the owner there, rev-c6-1 b11) until the
+// TakeConsumption summary (C6 B2) proves non-retention.
 // FALLIBLE-TAKE-RECLAIM-001 hand-back use (member review F2): the callee keeps the taken owner in a
 // parameter-reached `change` argument and may panic (MirInvokePanic); the binder, HIR and MIR all read the
 // `use` as Discharged(Holder.Close). It was the internal error MIR057 before the fix.

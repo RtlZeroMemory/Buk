@@ -23,7 +23,8 @@ disposition, BB1).
 ## Rule
 
 - Carrier values: an infallible callee with a direct disposition that may hand the owner back (its result can hold
-  storage), beside no argument it may keep the owner in (BA8/BP-R58/BP-R61 retention); an aggregate literal holding
+  storage), beside no write-capable argument at all, parameter-reached included (CLOSEOUT-C6-HANDBACK1: the callee
+  may divert the owner into it and hand back a fresh value); an aggregate literal holding
   the owner or a carrier as a field with no failure point among its fields. Chains nest.
 - Sites: a carrier passed by `take` to a call is the owner at that position (consuming callee: Committed; a
   hands-back one in a payload: Returned); a carrier in a propagated failure payload is Returned; `use` of a carrier
@@ -38,10 +39,13 @@ disposition, BB1).
 
 ## Why this rule
 
-- **Soundness unchanged.** MIR's path-sensitive flow check (MirFlowVerification, MIR057 "owner escapes failure")
-  still rejects an owner available at a failure edge; the carrier rule only names which published disposition a
-  sound program has. Every admitted shape runs 42 natively and under the poison-quarantine oracle on its success
-  and failure paths.
+- **Who enforces it (C6 review F4, CO-R50).** The binder's path walk and its HIR port (SEM174, HIR049) are the
+  enforcers of carrier disposition at failure edges: a carrier live at a failure edge publishes nothing. MIR's flow
+  check (MirFlowVerification, MIR057 "owner escapes failure") rejects the Take owner itself available at a failure
+  exit, but at SemanticGeneric it does not re-derive carriers, and its disposition derivation is a flow-insensitive
+  fold. MIR re-derivation of hands-back carriers at failure exits is carried NEW (C6 matrix row F4). The carrier
+  rule only names which published disposition a sound program has. Every admitted shape runs 42 natively and under
+  the poison-quarantine oracle on its success and failure paths.
 - **One rule, three readers.** The binder, HIR and MIR read the same carriers. MIR also follows the lowered forms:
   a hands-back callee that may panic is an invoke terminator whose success value carries the owner, and compiler
   temporaries initialized from a carrier are carriers (MirCallContracts.carrierLocals).
@@ -53,6 +57,8 @@ disposition, BB1).
 ## Evidence
 
 `tests/corpus/run/fallible-take-routes/{hands-back-carrier, aggregate-use-and-parameter-store, named-carrier,
-bb1-u2.., bb1-u3.., bb1-u4.., bb1-u7.., bb1-u8..}` (42 native and oracle), twins
-`tests/corpus/fail/fallible-take-routes/{hands-back-carrier-twins, named-carrier-twins, bb1-u1, bb1-u5, bb1-u6}`,
-the thinned pin `fail/control/fallible-take-sound-false-rejections`; C6 matrix row B1.
+bb1-u4..}` (42 native and oracle), twins `tests/corpus/fail/fallible-take-routes/{hands-back-carrier-twins,
+named-carrier-twins, bb1-u1, bb1-u2, bb1-u3, bb1-u5, bb1-u6, bb1-u7, bb1-u8, b11-carrier-divert-into-change-param}`
+(SEM174; u2/u3/u7/u8 and b11 by HANDBACK1), `fail/control/fallible-take-use-{handed-back-owner,
+hand-back-param-change,hand-back-param-change-store}` (SEM174, CO-R50), the thinned pin
+`fail/control/fallible-take-sound-false-rejections`; C6 matrix rows B1, F3 and F4.

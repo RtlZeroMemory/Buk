@@ -109,9 +109,11 @@ the owner's disposition. The local alone is still no disposition: a failure
 edge while it is live, including one after a branch that consumed it on one
 path only, publishes nothing (SEM174). A store of the owner into a place
 reached through a parameter keeps it in the caller's storage, as a
-parameter-reached container insertion does. Beside a caller-local `change` or
-write-authority argument the callee may keep the owner elsewhere, so none of
-these is a disposition there.
+parameter-reached container insertion does. Beside a `change` argument or
+write authority reachable from any argument (the owner's own included),
+caller-local or reached through a parameter, a callee that may hand the owner
+back may divert it there and hand back a fresh value, so none of these is a
+disposition there until a callee summary proves that it keeps nothing (decision CLOSEOUT-C6-HANDBACK1).
 
 A value of an unproven generic type `T` in Look storage (a Look parameter, a
 field reached through Look `self` or another Look place, or a local bound to

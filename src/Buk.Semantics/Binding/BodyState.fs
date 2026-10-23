@@ -244,6 +244,16 @@ module internal BodyState =
     // A use of a retired binding (SEM117). A binding retired by a partial move
     // (PARTIAL-MOVE-RECLAIM-001) is SEM422: it names the field that left and the fields
     // that stay usable, since only the owner as a whole is gone.
+    // The source spelling of a split's hidden local (`o%split0.Data` is `o.Data`, BodyBinding
+    // splitHiddenName); any other name is its own spelling.
+    let sourceSpelling (name: string) =
+        match name.IndexOf "%split" with
+        | -1 -> name
+        | marker ->
+            match name.IndexOf('.', marker) with
+            | -1 -> name
+            | path -> name.Substring(0, marker) + name.Substring path
+
     let retiredUse (bodyState: BodyBindingState) tree (token: Token) =
         match bodyState.Locals.TryGetValue token.Text with
         | true, local when bodyState.Splits.ContainsKey local.Id ->
@@ -255,7 +265,7 @@ module internal BodyState =
                 tree
                 token.Range
                 $"'{owner}' was split when its field '{split.Moved}' was moved out; its remaining fields stay usable as `{owner}.<field>`, but '{owner}' cannot be used as a whole"
-        | _ -> diagnostic "SEM117" tree token.Range $"binding '{token.Text}' was retired"
+        | _ -> diagnostic "SEM117" tree token.Range $"binding '{sourceSpelling token.Text}' was retired"
 
     // A nested body (for example a closure block) returns its first recorded
     // diagnostic as its own failure, and the enclosing statement records that same
