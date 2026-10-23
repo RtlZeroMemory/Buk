@@ -8,7 +8,7 @@
 | Depends on | [BORROW-QUALIFY-001](BORROW-QUALIFY-001.md) landed |
 | Decisions | rulings BP-R257 (c), BP-R257f (22 October 2026) |
 | Profile | stdlib-core |
-| Status | queued (follow-up stub) |
+| Status | absorbed into [BORROW-CLOSEOUT-002](BORROW-CLOSEOUT-002.md) as member C11 (decision CLOSEOUT-NEXT3, 23 October 2026); this file keeps the goal, evidence and done-when |
 
 ## Goal
 

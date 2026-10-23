@@ -5,7 +5,7 @@
 | Lane | C |
 | Minimum review tier | C (borrow semantics) |
 | Depends on | [BORROW-QUALIFY-001](BORROW-QUALIFY-001.md) landed |
-| Decisions | CLOSEOUT-NEXT1 (owner instruction, 21 October 2026); CLOSEOUT-NEXT2 (owner, 22 October 2026: it precedes the Std rewrite); rulings BP-R242, BP-R221, BP-R230, BP-R235, BP-R222, BP-R252, BP-R255, BP-R238e |
+| Decisions | CLOSEOUT-NEXT1 (owner instruction, 21 October 2026); CLOSEOUT-NEXT2 (owner, 22 October 2026: it precedes the Std rewrite); CLOSEOUT-NEXT3 (owner, 23 October 2026: member C11); rulings BP-R242, BP-R221, BP-R230, BP-R235, BP-R222, BP-R252, BP-R255, BP-R238e |
 | Status | specified; next in the Delivery order (BORROW-QUALIFY-001 code landed at `819d2461c`, gates open); the Std rewrite starts after it (CLOSEOUT-NEXT2) |
 
 Member stubs: [BORROW-ELEMENT-BACKING-001](BORROW-ELEMENT-BACKING-001.md) (C1),
@@ -15,7 +15,9 @@ Member stubs: [BORROW-ELEMENT-BACKING-001](BORROW-ELEMENT-BACKING-001.md) (C1),
 [BORROW-CALLABLE-RETENTION-001](BORROW-CALLABLE-RETENTION-001.md) (C5),
 [BORROW-TOKEN-REFERENT-RETENTION-001](BORROW-TOKEN-REFERENT-RETENTION-001.md) (C7, C8),
 [BORROW-DIAG-REPORT-SPANS-001](BORROW-DIAG-REPORT-SPANS-001.md) (C9) and
-[BORROW-REPLAY-VERSIONED-001](BORROW-REPLAY-VERSIONED-001.md) (C10). The design notes named
+[BORROW-REPLAY-VERSIONED-001](BORROW-REPLAY-VERSIONED-001.md) (C10); C11 absorbs
+[BINDER-PARALLEL-REPLAY-001](BINDER-PARALLEL-REPLAY-001.md), [CLOSURE-ENV-CONSTRAINTS-001](CLOSURE-ENV-CONSTRAINTS-001.md),
+[OPAQUE-VIEW-TAKE-STORE-001](OPAQUE-VIEW-TAKE-STORE-001.md) and [MATCH-BORROWED-MOVE-OUT-001](MATCH-BORROWED-MOVE-OUT-001.md). The design notes named
 `closeout/designs/*.md` below are the programme's coordination notes; the sprint copies them into its
 assessment folder at its start.
 
@@ -27,8 +29,9 @@ STD-REWRITE-OWNERS-001 first, starts after it (CLOSEOUT-NEXT2, owner 2026-10-22)
 ## Goal
 Close every precision, diagnostic and harness row that the Sprints 3-5 landing carried as a documented
 residual (rule 0.9 of the 2026-10-21 coordinator prompt). Each row today is fail-closed: a sound program is
-rejected or a diagnostic is coarse; NO row is accepted wrong code and NO row is an internal error (those
-were closed before landing). The sprint lands as one integration (orchestration.md default).
+rejected or a diagnostic is coarse; NO row is accepted wrong code, and no programme-owned row is an internal error
+(those were closed before landing). C11 adds the four pre-existing, fail-closed internal errors the programme found
+outside its own code (CLOSEOUT-NEXT3), so the Std rewrite starts on a compiler with no known internal error. The sprint lands as one integration (orchestration.md default).
 
 ## Rules that carry over (binding)
 - Soundness first; never less permissive for implementation ease; fail closed; deterministic verdicts; one
@@ -191,13 +194,34 @@ is re-derived from the landing's re-triage (FINAL-INT appends it below at commit
 - Adjacent, lane L1 (not borrow): `fails A | B [noalloc]` parses the annotation list as generic arguments of
   the last member (SEM075; rev-residuals r2 P3-1).
 
+### C11. Pre-rewrite internal errors (CLOSEOUT-NEXT3; owners lane C, G and L2)
+- **What.** Four internal errors the programme found and proved pre-existing on main `6560eba58` (BP-R257 (c)). Each
+  fails closed, with no wrong code, on a path the Std rewrite uses heavily. Each stub keeps its goal, its evidence and
+  its done-when; this member owns them.
+  - [BINDER-PARALLEL-REPLAY-001](BINDER-PARALLEL-REPLAY-001.md): CMP001 when a parallel body merge replays a type the
+    target already holds (`BinderNodes.mergeTask`/`replayCore`); `BUK_JOBS=1` binds. Row
+    `internal-error/binder-parallel-replay-duplicate-type`.
+  - [CLOSURE-ENV-CONSTRAINTS-001](CLOSURE-ENV-CONSTRAINTS-001.md): HIR023 when a closure in a generic body captures
+    an associated-type value (`ClosureBinding.environmentHeader` builds `Constraints = []`). Row
+    `internal-error/closure-env-associated-constraint-HIR023`. C2's closure-capture route waits on it.
+  - [OPAQUE-VIEW-TAKE-STORE-001](OPAQUE-VIEW-TAKE-STORE-001.md): MIR056 on a store through a taken opaque view.
+    Row `internal-error/opaque-mutview-take-store-MIR056`.
+  - [MATCH-BORROWED-MOVE-OUT-001](MATCH-BORROWED-MOVE-OUT-001.md): MIR032 instead of a located binder diagnostic
+    (SEM207) for a match that moves a non-Copy payload out of a Look scrutinee. Row
+    `internal-error/gi02-match-move-out-of-look-MIR032`.
+- **Done when.** Each stub's done-when holds: valid probes compile and run 42 natively and in an oracle build, and
+  invalid probes give the located diagnostic. Each probe becomes a regression that fails before its fix. The four
+  census rows move from unassigned to C11 by script and close on executed anchors. Exit gate 2 counts them.
+- **Why here.** They are not borrow defects, but the rewrite would hit each one. The sprint is the last gate before
+  the rewrite, and the fixes are small and independent, so they start in the first wave.
+
 ## Acceptance
 Every row above closed by script with executed evidence on the integrated tree, or re-argued as a residual
 with a written REPAIR-versus-NEW verdict that the sprint's final reviewers accept; no new internal error;
 full matrix snapshot with every move documented; S3 under the strict harness.
 
 ## Review plan
-Tier C final review, at least three distinct surfaces (soundness of C1/C2/C5/C6; diagnostics C9 with the
+Tier C final review, at least three distinct surfaces (soundness of C1/C2/C5/C6 and C11; diagnostics C9 with the
 buk-source-ergonomics lens; integration/harness C10). Member reviews for C1, C2, C5 (soundness-critical).
 
 ## Failure / split criteria
@@ -207,7 +231,7 @@ under OR5 and its rows stay open and owned.
 
 ## Census list at landing
 Filled from the PRECHECK re-triage of BORROW-FINAL-INTEGRATION-001: every open applicable census row the landing
-carries, with its key, member (C1-C10), verdict and reason.
+carries, with its key, member (C1-C10; C11 for the four rows above), verdict and reason.
 
 Re-triage of the final commit `6b12fb819` (anchor `final-int-retriage-6b12fb819`, evidence
 `roadmap/assessments/borrow-final-integration-001/evidence/retriage-6b12fb819/`): 47 residual rows carried here (45
