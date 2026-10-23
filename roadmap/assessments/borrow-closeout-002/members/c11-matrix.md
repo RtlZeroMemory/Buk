@@ -295,6 +295,22 @@ Member C11 (CLOSEOUT-NEXT3): four pre-existing, fail-closed internal errors. Wri
   `sf-priv-generic-take-accept`, `sf-priv-two-capsules-accept`) under tests/borrow-matrix/closeout-c11;
   P3-6 narrowed the scratch pin to SEM329. P3-1 MirReclaimPlan header; P3-2 above; P3-5 addReclaims binds
   the blocks before building the record.
+- Heavy evidence (CO-R59a), one run under `BUK_VERIFY=shadow-assert`, filter
+  `FullyQualifiedName~BorrowMatrixSampleShard|Category=Corpus`: 5935 results, 5934 passed, 1 failed,
+  counted from `.buk/test-results/a4ede644fae34228871444ad75c3a5d5/k3nig_NULLPTRXDE_2026-10-23_21_36_01_net10.0.trx`.
+  The 4 sample-shard results passed (no sampled verdict moved). The one failure was a header error in
+  the new n12 pin (a comment line read as a directive), fixed afterwards and rerun in the focused selection.
+- Source-free (`tools/borrow-matrix.ps1 run`, source-path and published-artifact): tests/borrow-matrix/
+  closeout-c11 ok 5/5 and tests/borrow-matrix/g10b ok 174/174 in both modes (sf-generic-replace-result-escape
+  and the BP-R158 twins stay rejected; sf-scratch-claim-token-put-valid stays 42).
+- FactProducerGate: the rule lives in its own function `BorrowIssue.accessIssueKind` (issueCallResultLoans
+  stays under the size ceiling). P3-5 builds the record with its blocks and then sets ExitSpills in a
+  second update (a named `blocks` binding would add a gate site over the size ceiling).
+- Focused selection on the final build (`.buk/c11-3/tests.ps1 -Mode shadow-assert`, filter FactProducerGate |
+  closeout-c11 | gc4-join | borrow-aliases | t212b | borrow-core-exits): 165 results, 164 passed, 1 failed,
+  counted from `.buk/test-results/6cb78f1148b4489dae5771ba73c25f0e/k3nig_NULLPTRXDE_2026-10-23_23_33_27_net10.0.trx`;
+  FactProducerGate 28/28 and closeout-c11 65/65 pass; the failure is the expected DeferPlanParity golden
+  `run/borrow-aliases/match-alias-defer.buk` (CO-R43).
 - P3-8 precision note (wc-d6 family, not fixed here): n9b, `Pick(change it, change other)` with a local
   `other` created in `storage`, is SEM351 "'other' ... outlives 'storage'" on base and candidate alike.
 

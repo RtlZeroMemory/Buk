@@ -2647,6 +2647,44 @@ module internal BorrowIssue =
             | BackingParameter leaf -> issueAs (isAllocator leaf) leaf carrier
             | BackingLocal leaf -> retainSourceBacking context leaf carrier
 
+    // BP-R202, CRS1: a value whose concrete type holds no view cannot point into any place, so
+    // its only dependency on a call's argument is that argument's backing. An access atom of a
+    // call's result contract (one generic over its payload, `List[T].Next` read at
+    // `T = Box[i32]`) whose target holds no view is issued as that backing, and not at all beside
+    // a BackedBy atom that already states it (None). Not a template's open type (BP-R195: it may
+    // hold a view once substituted), nor a type that may hold a write token or a callable
+    // (writeTokenHolderTypes fails closed), nor a contract with a Disjoint, whose exclusive loans
+    // it pairs; those keep the atom's own kind.
+    let private accessIssueKind (context: LoanIssueContext) targetType relations kind target source =
+        let openTemplateType =
+            MirFacts.openTemplateType
+                context.Recovery.TypeParameters
+                context.Recovery.Boundary.TypeApplications
+                context.Origins.Boundary.Calls.Definitions
+
+        let concreteNoView =
+            holdsNoView context targetType target
+            && targetTypeAt context targetType target
+               |> Option.exists (fun typeId ->
+                   not (openTemplateType typeId)
+                   && not (context.Recovery.WriteTokenHolderTypes.Contains typeId))
+            && not (
+                relations
+                |> List.exists (function
+                    | Disjoint _ -> true
+                    | _ -> false)
+            )
+
+        let backedBy =
+            relations
+            |> List.exists (function
+                | BackedBy(backed, sources) -> backed = target && List.contains source sources
+                | _ -> false)
+
+        if not concreteNoView then Some kind
+        elif backedBy then None
+        else Some BackingLoan
+
     let private issueCallResultLoans
         (context: LoanIssueContext)
         pointId
@@ -2773,44 +2811,9 @@ module internal BorrowIssue =
             let boundaryRelations =
                 RelationDescriptor.lending signature relations |> RelationDescriptor.relations
 
-            // BP-R202, CRS1: a value whose concrete type holds no view cannot point into any
-            // place, so its only dependency on a call's argument is that argument's backing.
-            // An access atom (a contract generic over its payload, `List[T].Next` read at
-            // `T = Box[i32]`) whose target holds no view is issued as that backing, once
-            // beside a BackedBy atom that already states it. Not a template's open type
-            // (BP-R195: it may hold a view once substituted), nor a type that may hold a write
-            // token or a callable (writeTokenHolderTypes fails closed), nor a contract with a
-            // Disjoint, whose exclusive loans it pairs.
-            let concreteNoView target =
-                let openTemplateType =
-                    MirFacts.openTemplateType
-                        context.Recovery.TypeParameters
-                        context.Recovery.Boundary.TypeApplications
-                        typeDefinitions
-
-                holdsNoView context targetType target
-                && targetTypeAt context targetType target
-                   |> Option.exists (fun typeId ->
-                       not (openTemplateType typeId)
-                       && not (context.Recovery.WriteTokenHolderTypes.Contains typeId))
-                && not (
-                    boundaryRelations
-                    |> List.exists (function
-                        | Disjoint _ -> true
-                        | _ -> false)
-                )
-
-            let backedBy target source =
-                boundaryRelations
-                |> List.exists (function
-                    | BackedBy(backed, sources) -> backed = target && List.contains source sources
-                    | _ -> false)
-
             let addAccess kind target source =
-                if not (concreteNoView target) then
-                    add kind target source
-                elif not (backedBy target source) then
-                    add BackingLoan target source
+                accessIssueKind context targetType boundaryRelations kind target source
+                |> Option.iter (fun kind -> add kind target source)
 
             for relation in boundaryRelations do
                 match relation with

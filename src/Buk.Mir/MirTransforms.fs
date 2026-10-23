@@ -3092,85 +3092,91 @@ module internal MirTransforms =
 
                 MirReclaimPlan.spillExit spill block value (reclaimsAt block.Id MirReclaimPlan.ReclaimSite.AtEnd) exit
 
-            // The blocks are built first, so ExitSpills lists every spill they created.
-            let blocks =
-                function'.Blocks
-                |> List.collect (fun block ->
-                    let block =
-                        { block with
-                            Instructions =
-                                block.Instructions
-                                |> List.mapi (fun index instruction ->
-                                    match instruction with
-                                    | MirCancellationSnapshot(kind, origins, actions, _, _) ->
-                                        let available =
-                                            match kind with
-                                            | AwaitCancellation -> plan.BeforeInstruction[(block.Id, index)]
-                                            | InvokeCancellation ->
-                                                retiredByTerminator plan.BeforeTerminator[block.Id] block.Terminator
-
-                                        // A Change parameter's owner is the caller's.
-                                        let available =
-                                            Set.difference (retiredByActions available actions) changedParameters
-
-                                        let reclaims =
-                                            cancellationStorageReclaims
-                                                storageOwnerTypes
-                                                localTypes
-                                                order
-                                                (takenPlaces checkWork)
-                                                kind
-                                                block.Terminator
-                                                available
-                                                actions
-
-                                        MirCancellationSnapshot(kind, origins, actions, reclaims, reclaims)
-                                    | other -> other) }
-
-                    let block =
-                        { block with
-                            Instructions =
-                                block.Instructions
-                                |> List.mapi (fun index instruction ->
-                                    reclaimsAt block.Id (MirReclaimPlan.ReclaimSite.Before index) @ [ instruction ])
-                                |> List.concat }
-
-                    match block.Terminator with
-                    // A branch edge into a join that drops an owner gets its own edge block,
-                    // so the owner is reclaimed on that edge only, as on a goto edge.
-                    | Some(MirBranch(condition, yes, no)) ->
-                        let edge target taken =
-                            match reclaimsAt block.Id (MirReclaimPlan.ReclaimSite.OnBranch taken) with
-                            | [] -> target, []
-                            | reclaims ->
-                                let edgeBlock: MirBlock =
-                                    { Id = BlockId.create nextBlock
-                                      Instructions = reclaims
-                                      Terminator = Some(MirGoto target) }
-
-                                nextBlock <- nextBlock + 1
-                                edgeBlock.Id, [ edgeBlock ]
-
-                        let yes, yesBlocks = edge yes true
-                        let no, noBlocks = edge no false
-
-                        { block with
-                            Terminator = Some(MirBranch(condition, yes, no)) }
-                        :: yesBlocks
-                        @ noBlocks
-                    // An exit's reclaims run before its terminator, which evaluates the
-                    // returned or failed value only then. A value that reads in place a
-                    // local this exit reclaims (a direct `return it.Next()`) is evaluated
-                    // into a fresh local first, so it never reads reclaimed storage.
-                    | Some(MirReturn value) when readsExitReclaim block.Id value -> [ spillExit block value MirReturn ]
-                    | Some(MirFail value) when readsExitReclaim block.Id value -> [ spillExit block value MirFail ]
-                    | _ ->
-                        [ { block with
-                              Instructions = block.Instructions @ reclaimsAt block.Id MirReclaimPlan.ReclaimSite.AtEnd } ])
-
+            // The record takes its blocks first; the second update reads ExitSpills only after
+            // the blocks created every spill (no reliance on field evaluation order).
             { function' with
-                Blocks = blocks
-                ExitSpills = List.rev exitSpills }
+                Blocks =
+                    function'.Blocks
+                    |> List.collect (fun block ->
+                        let block =
+                            { block with
+                                Instructions =
+                                    block.Instructions
+                                    |> List.mapi (fun index instruction ->
+                                        match instruction with
+                                        | MirCancellationSnapshot(kind, origins, actions, _, _) ->
+                                            let available =
+                                                match kind with
+                                                | AwaitCancellation -> plan.BeforeInstruction[(block.Id, index)]
+                                                | InvokeCancellation ->
+                                                    retiredByTerminator
+                                                        plan.BeforeTerminator[block.Id]
+                                                        block.Terminator
+
+                                            // A Change parameter's owner is the caller's.
+                                            let available =
+                                                Set.difference (retiredByActions available actions) changedParameters
+
+                                            let reclaims =
+                                                cancellationStorageReclaims
+                                                    storageOwnerTypes
+                                                    localTypes
+                                                    order
+                                                    (takenPlaces checkWork)
+                                                    kind
+                                                    block.Terminator
+                                                    available
+                                                    actions
+
+                                            MirCancellationSnapshot(kind, origins, actions, reclaims, reclaims)
+                                        | other -> other) }
+
+                        let block =
+                            { block with
+                                Instructions =
+                                    block.Instructions
+                                    |> List.mapi (fun index instruction ->
+                                        reclaimsAt block.Id (MirReclaimPlan.ReclaimSite.Before index)
+                                        @ [ instruction ])
+                                    |> List.concat }
+
+                        match block.Terminator with
+                        // A branch edge into a join that drops an owner gets its own edge block,
+                        // so the owner is reclaimed on that edge only, as on a goto edge.
+                        | Some(MirBranch(condition, yes, no)) ->
+                            let edge target taken =
+                                match reclaimsAt block.Id (MirReclaimPlan.ReclaimSite.OnBranch taken) with
+                                | [] -> target, []
+                                | reclaims ->
+                                    let edgeBlock: MirBlock =
+                                        { Id = BlockId.create nextBlock
+                                          Instructions = reclaims
+                                          Terminator = Some(MirGoto target) }
+
+                                    nextBlock <- nextBlock + 1
+                                    edgeBlock.Id, [ edgeBlock ]
+
+                            let yes, yesBlocks = edge yes true
+                            let no, noBlocks = edge no false
+
+                            { block with
+                                Terminator = Some(MirBranch(condition, yes, no)) }
+                            :: yesBlocks
+                            @ noBlocks
+                        // An exit's reclaims run before its terminator, which evaluates the
+                        // returned or failed value only then. A value that reads in place a
+                        // local this exit reclaims (a direct `return it.Next()`) is evaluated
+                        // into a fresh local first, so it never reads reclaimed storage.
+                        | Some(MirReturn value) when readsExitReclaim block.Id value ->
+                            [ spillExit block value MirReturn ]
+                        | Some(MirFail value) when readsExitReclaim block.Id value -> [ spillExit block value MirFail ]
+                        | _ ->
+                            [ { block with
+                                  Instructions =
+                                      block.Instructions @ reclaimsAt block.Id MirReclaimPlan.ReclaimSite.AtEnd } ]) }
+            |> fun reclaimed ->
+                { reclaimed with
+                    ExitSpills = List.rev exitSpills }
 
         let boolValue value =
             { Kind = MirBooleanConstant value
