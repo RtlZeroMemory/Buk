@@ -36837,6 +36837,638 @@
       "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path roadmap/assessments/borrow-final-integration-001/probes/sem351-heap-local-direct-store.buk -Output .buk/borrow-baseline-001/replay",
       "route": "source",
       "execution": null
+    },
+    {
+      "id": "test/tests/Buk.Tests/MirVerifierTests.fs#MIR conformance invariant compares an empty slot reading with the Owned carve-out/scenario=backed",
+      "kind": "test-method",
+      "path": "tests/Buk.Tests/MirVerifierTests.fs",
+      "variant": "MIR conformance invariant compares an empty slot reading with the Owned carve-out (scenario=backed)",
+      "inputSha256": "178032d53508335fc793e09724d0a8e74cb53e8163bd171dae0da18d02b636b2",
+      "sourceSha256": "178032d53508335fc793e09724d0a8e74cb53e8163bd171dae0da18d02b636b2",
+      "header": null,
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~MirVerifierTests.MIR conformance invariant compares an empty slot reading with the Owned carve-out\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "test/tests/Buk.Tests/MirVerifierTests.fs#MIR conformance invariant compares an empty slot reading with the Owned carve-out/scenario=genuine",
+      "kind": "test-method",
+      "path": "tests/Buk.Tests/MirVerifierTests.fs",
+      "variant": "MIR conformance invariant compares an empty slot reading with the Owned carve-out (scenario=genuine)",
+      "inputSha256": "178032d53508335fc793e09724d0a8e74cb53e8163bd171dae0da18d02b636b2",
+      "sourceSha256": "178032d53508335fc793e09724d0a8e74cb53e8163bd171dae0da18d02b636b2",
+      "header": null,
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~MirVerifierTests.MIR conformance invariant compares an empty slot reading with the Owned carve-out\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "test/tests/Buk.Tests/MirVerifierTests.fs#MIR conformance invariant compares an empty slot reading with the Owned carve-out/scenario=owned",
+      "kind": "test-method",
+      "path": "tests/Buk.Tests/MirVerifierTests.fs",
+      "variant": "MIR conformance invariant compares an empty slot reading with the Owned carve-out (scenario=owned)",
+      "inputSha256": "178032d53508335fc793e09724d0a8e74cb53e8163bd171dae0da18d02b636b2",
+      "sourceSha256": "178032d53508335fc793e09724d0a8e74cb53e8163bd171dae0da18d02b636b2",
+      "header": null,
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~MirVerifierTests.MIR conformance invariant compares an empty slot reading with the Owned carve-out\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "test/tests/Buk.Tests/ProjectionFormatTests.fs#projected conformance rejects member allocation backing its slot does not state",
+      "kind": "test-method",
+      "path": "tests/Buk.Tests/ProjectionFormatTests.fs",
+      "variant": "projected conformance rejects member allocation backing its slot does not state",
+      "inputSha256": "097fd9d34d2a393a239e7d36c91d71fe99295753933e858e9c625528cb089efe",
+      "sourceSha256": "097fd9d34d2a393a239e7d36c91d71fe99295753933e858e9c625528cb089efe",
+      "header": null,
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~ProjectionFormatTests.projected conformance rejects member allocation backing its slot does not state\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/borrow-matrix/g10b/g10b-sf-from-take-generic-wrapper",
+      "kind": "source-path",
+      "path": "tests/borrow-matrix/g10b/g10b-sf-from-take-generic-wrapper",
+      "variant": "retained",
+      "inputSha256": "0ce3194d582252edc83fbdc8ec12e36a83041d8d2c79d61399327798b094d97f",
+      "sourceSha256": "c3da6e4f9b5a3b6e4813838fbbf81032b5c353427bc2a92ad7d214899cdf100f",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Memory"
+        ],
+        "verdict": {
+          "kind": "verdict",
+          "reject": null,
+          "accept": 42,
+          "reason": null
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path tests/borrow-matrix/g10b/g10b-sf-from-take-generic-wrapper -Output .buk/census/replay",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/borrow-matrix/g10b/g10b-sf-from-take-list-u8",
+      "kind": "source-path",
+      "path": "tests/borrow-matrix/g10b/g10b-sf-from-take-list-u8",
+      "variant": "retained",
+      "inputSha256": "8749dc7c0b11a613c1b1aa7c7ee7c7fd49c5d551ecd905b04914c1d86599b555",
+      "sourceSha256": "4ae1acbffc405a407e45ec444588f769547cb3ec9308ae3dad9d5437b8cfa21e",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": {
+          "kind": "verdict",
+          "reject": null,
+          "accept": 42,
+          "reason": null
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path tests/borrow-matrix/g10b/g10b-sf-from-take-list-u8 -Output .buk/census/replay",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/borrow-matrix/g10r/g10r-sf-from-take-string",
+      "kind": "source-path",
+      "path": "tests/borrow-matrix/g10r/g10r-sf-from-take-string",
+      "variant": "retained",
+      "inputSha256": "392f20afb86e614cecefce590b39a6b2684d8fe00875cd5555d95405b3765d02",
+      "sourceSha256": "4a71dad54f394fa504f964685acef1cf30b95c84092ddc061499bd12341d80b9",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Memory"
+        ],
+        "verdict": {
+          "kind": "verdict",
+          "reject": null,
+          "accept": 42,
+          "reason": null
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path tests/borrow-matrix/g10r/g10r-sf-from-take-string -Output .buk/census/replay",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-core/gates-joins-look-holder-write-token-forward-exclusive.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-core/gates-joins-look-holder-write-token-forward-exclusive.buk",
+      "variant": "retained",
+      "inputSha256": "94d51172105a0d726468ceb493cf80b41b242b8cfb1eea58576d72e500e63396",
+      "sourceSha256": "8b3d3a226a9718429e0085f75b20b956387034a5c410129ba92ce359b6b6cfc6",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Memory"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~gates-joins-look-holder-write-token-forward-exclus\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-core/gates-joins-look-holder-write-token-forward-visible.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-core/gates-joins-look-holder-write-token-forward-visible.buk",
+      "variant": "retained",
+      "inputSha256": "2e060369aae22222478e0e7c82d91f1ac2ea3820c5bb828340771bbf3a9d294d",
+      "sourceSha256": "c05a125c14fad93d5d1f6f01921abef03e5324a65d2942e466fec3ebf0ca6162",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Memory"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~gates-joins-look-holder-write-token-forward-visibl\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-core/gates-joins-opaque-mixed-holder-forward.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-core/gates-joins-opaque-mixed-holder-forward.buk",
+      "variant": "retained",
+      "inputSha256": "b148d7c7a0fa0d6ab54d851347b53ce44ed8c4770238edbb62be60fd85ea4136",
+      "sourceSha256": "6514e77266adc551ad461d188a03a29203bb82b7499180a759817875db79ffa4",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Memory"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~gates-joins-opaque-mixed-holder-forward\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/callable-execution/suspending-closure-direct-slot.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/callable-execution/suspending-closure-direct-slot.buk",
+      "variant": "retained",
+      "inputSha256": "e0ed637386c770c7350608ce12787b0b932cba1b88c781519459672b60b46696",
+      "sourceSha256": "f3cd72c2c7857e2cd28aa27c4f690b04dbc91292dc3296b0d45b9b09f4eaccfd",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Runtime"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~suspending-closure-direct-slot\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/generics/generic-panic-edge-overwrite-field.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/generics/generic-panic-edge-overwrite-field.buk",
+      "variant": "retained",
+      "inputSha256": "9295c63a32dec2d94e451b06bdc2f3c9add93df1a628fce27be987af0ee76e19",
+      "sourceSha256": "91dad37a5f0a051f9715dc2c3a40929e94dd3372af06b1cac353a1fd3ac8d734",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~generic-panic-edge-overwrite-field\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/generics/generic-panic-edge-overwrite-mutview.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/generics/generic-panic-edge-overwrite-mutview.buk",
+      "variant": "retained",
+      "inputSha256": "154c54db78b9e911ce87fd073cd3e23b4df065da8426e8a159f36795a3819b65",
+      "sourceSha256": "011938812bfd8d1230a0846d52be00401cec68381562260715e10990b4dad31e",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~generic-panic-edge-overwrite-mutview\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/generics/generic-panic-edge-overwrite-place.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/generics/generic-panic-edge-overwrite-place.buk",
+      "variant": "retained",
+      "inputSha256": "60be154982477a3eae4dbc67c3351ad94dfdf2b9a74ebe13f8b6a087f2fa2bde",
+      "sourceSha256": "5e0b956ab64f4cdee9c049dc819537ab779f86498e0bcd82ac6ad5afc72728ac",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~generic-panic-edge-overwrite-place\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/generics/generic-panic-edge-overwrite-span.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/generics/generic-panic-edge-overwrite-span.buk",
+      "variant": "retained",
+      "inputSha256": "8208486fa7eb663f9a1c62db0cbf5340e392661e1708384828d73701d87c9182",
+      "sourceSha256": "fa43487c3f52592e193538087b433877bcc665d098b09b2a67b34a627c027180",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~generic-panic-edge-overwrite-span\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/span-index-shared-field-steal.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/span-index-shared-field-steal.buk",
+      "variant": "retained",
+      "inputSha256": "4523a134a8b703e03212c98fe2992033c2e91af16a9b89bde4c1fd2f613676b5",
+      "sourceSha256": "e31bb595e4ebc4d5f28ccfa50d918ca93bba7c4a52af569e81059a3fd52b2bd2",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~span-index-shared-field-steal\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/template-suspension/applied-independent-guard.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/template-suspension/applied-independent-guard.buk",
+      "variant": "retained",
+      "inputSha256": "72e64218ec4fb2cbcaebe13d935ea8a151751e6a1356def4e92c7e6676118051",
+      "sourceSha256": "300dbe43dfe8eafb1932523c4c4cf75ffd85c3a4c58203f497399a96db4a77f8",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Runtime",
+          "Std.Sync"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~applied-independent-guard\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/template-suspension/r5-dependent-await-applied-suspending.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/template-suspension/r5-dependent-await-applied-suspending.buk",
+      "variant": "retained",
+      "inputSha256": "b732ab7f0140a2224b278c6c3eb7cc3da943c50285a75f59bb13febd5a06a081",
+      "sourceSha256": "287de827bc5ba0c840226e392e80f8393710321283d2d87572a6848bc35c7343",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Runtime"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~r5-dependent-await-applied-suspending\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/template-suspension/unapplied-independent-guard.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/template-suspension/unapplied-independent-guard.buk",
+      "variant": "retained",
+      "inputSha256": "942724c95efaf5012102a3439bfc644a4a4e6d21dc890f29946f390b67785da0",
+      "sourceSha256": "58314416e66bb4ec3be5a492a41949acc5baa386c143d680af442bd145a0831c",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Runtime",
+          "Std.Sync"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~unapplied-independent-guard\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-core/gates-joins-generic-closure-instance-whole-result-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-core/gates-joins-generic-closure-instance-whole-result-valid.buk",
+      "variant": "retained",
+      "inputSha256": "772bffb9a3575c86fb6c5529417bd35d2b0b5cb5541ae706f9a8e64efd30d7e7",
+      "sourceSha256": "74a562fbc4720f7fb31d8de5ba5e4194c7a902b0d99139f91fc247186bace9b7",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Memory"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~gates-joins-generic-closure-instance-whole-result-\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-core/gates-joins-generic-take-identity-view-struct-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-core/gates-joins-generic-take-identity-view-struct-valid.buk",
+      "variant": "retained",
+      "inputSha256": "5fce090b013cd14e8c08bd43b33219752801741370088c9d58ed3e136a2931a4",
+      "sourceSha256": "b7901ddc23c37f5ef83fa017f5e3ae108b66bb65e61ec2a5f870c8f72dd5dd71",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Memory"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~gates-joins-generic-take-identity-view-struct-vali\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-core/gates-joins-generic-transfer-mixed-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-core/gates-joins-generic-transfer-mixed-valid.buk",
+      "variant": "retained",
+      "inputSha256": "73e6c77df5d9e7465d716c0ea7467e10ba4f284c0a3f22122d9ff045edf91adc",
+      "sourceSha256": "e42c6aa8c2164d2a26db8737d2816833954e623b6d29d192e35a55946d5bb91a",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Memory"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~gates-joins-generic-transfer-mixed-valid\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/span-index-shared-field-get.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/span-index-shared-field-get.buk",
+      "variant": "retained",
+      "inputSha256": "13b5dc4e4cf5306e814056412bafbc8753a706023c3edf67ab159f27561f02c3",
+      "sourceSha256": "07c647fc23f3fbf112018d5e2e26f74beed6666a5c17da30373e30e5127676e3",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~span-index-shared-field-get\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/span-index-shared-field-retain.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/span-index-shared-field-retain.buk",
+      "variant": "retained",
+      "inputSha256": "b729beae7ba36a691c9eaaa93a1a9d45db2cb5061164eab282a3dbb16ebbd675",
+      "sourceSha256": "5a1758815327ba94d71bf0038c7bda4a89d87d76a7dd873954e71f55a38150bb",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~span-index-shared-field-retain\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/template-suspension/r5-dependent-await-applied-direct.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/template-suspension/r5-dependent-await-applied-direct.buk",
+      "variant": "retained",
+      "inputSha256": "6502d87c82d5e5a0ed2d11eabe68eca1df568632362bf2eaf231f378740a9ff8",
+      "sourceSha256": "9ef1d23c0b89a7349d27aaa446a6bb67d65f11ee1248f89f1e414c4601e430c3",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~r5-dependent-await-applied-direct\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/template-suspension/r5-dependent-await-unapplied.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/template-suspension/r5-dependent-await-unapplied.buk",
+      "variant": "retained",
+      "inputSha256": "b21d969b3b9e1e0925c7876ba395780179b4a6bdc84156f485ade8ff96f2ac41",
+      "sourceSha256": "145ee668b7b437302cce443772988b1ee7a177669a2c28741d1b92fb6a11e059",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Runtime"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~r5-dependent-await-unapplied\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/template-suspension/unapplied-dependent-guard.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/template-suspension/unapplied-dependent-guard.buk",
+      "variant": "retained",
+      "inputSha256": "f520c5baa8d14af93d50898ed9f9569af7ce70a4e170b51039c6114ade5e74e5",
+      "sourceSha256": "13f5f5f4bcfb8fc013e60ec69e3e3d3e5a71cf1fe48da45ebde376f340ddecf8",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Runtime",
+          "Std.Sync"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~unapplied-dependent-guard\"",
+      "route": "source",
+      "execution": null
     }
   ],
   "rows": [
@@ -60955,7 +61587,11 @@
       "rowKind": "internal-error",
       "caseRefs": [
         "roadmap/assessments/borrow-backlog-2026-09-probes/gp01-pass-mustdrop-panic.buk",
-        "roadmap/assessments/borrow-backlog-2026-09-probes/gp02-drop-unbounded-mustdrop.buk"
+        "roadmap/assessments/borrow-backlog-2026-09-probes/gp02-drop-unbounded-mustdrop.buk",
+        "tests/corpus/fail/generics/generic-panic-edge-overwrite-mutview.buk",
+        "tests/corpus/fail/generics/generic-panic-edge-overwrite-span.buk",
+        "tests/corpus/fail/generics/generic-panic-edge-overwrite-place.buk",
+        "tests/corpus/fail/generics/generic-panic-edge-overwrite-field.buk"
       ],
       "historicalPins": [],
       "contractArgument": null,
@@ -60964,14 +61600,14 @@
       "owner": "BORROW-CORE-001 TOTAL / BORROW-WITNESS-001 DIAG / BORROW-PRECISION-001 member",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "Executed on the final integration tree a7763b7dc4d8acfb6ae102af1319f46a0ca2617a (commit 9d4f8c57fd0f7235328b55afe42f81fe37bc3426): gp01/gp02 are the signature-level SEM095 (never MIR055). Executed: gp01-pass-mustdrop-panic.buk rejected SEM095; gp02-drop-unbounded-mustdrop.buk rejected SEM095. Evidence: roadmap/assessments/borrow-closeout-001/evidence/cases.json (oracle-build snapshot, shadow-assert, + native runs). Earlier reason: GENERIC-PANIC-EDGE-001 under BB3 (ratified BP-R94): on ffe430cce and on this branch gp01 and gp02 are the signature-level SEM095 at the call (never MIR055), a permitted `requires T: MustDrop` root held across a Panic edge is SEM170 at the definition, the panic-free permitted transfer runs 42, the generic Set, span and place overwrites keep SEM203/SEM149, and a source-free consumer keeps SEM095 (MustDropUseTests). Flipped pins: tests/corpus/fail/generics/generic-panic-edge-unbounded-pass.buk, tests/corpus/fail/generics/generic-panic-edge-unbounded-drop.buk, tests/corpus/fail/generics/generic-panic-edge-permitted-panic.buk, tests/corpus/run/generics/generic-panic-edge-permitted-transfer.buk. Record: roadmap/assessments/borrow-precision-001/members/ownership.md. Earlier reason: Retain historical ID and present source assertion separately; stub membership is not evidence of a present ICE.",
+        "reason": "Executed on the final integration tree a7763b7dc4d8acfb6ae102af1319f46a0ca2617a (commit 9d4f8c57fd0f7235328b55afe42f81fe37bc3426): gp01/gp02 are the signature-level SEM095 (never MIR055). Executed: gp01-pass-mustdrop-panic.buk rejected SEM095; gp02-drop-unbounded-mustdrop.buk rejected SEM095. Evidence: roadmap/assessments/borrow-closeout-001/evidence/cases.json (oracle-build snapshot, shadow-assert, + native runs). Earlier reason: GENERIC-PANIC-EDGE-001 under BB3 (ratified BP-R94): on ffe430cce and on this branch gp01 and gp02 are the signature-level SEM095 at the call (never MIR055), a permitted `requires T: MustDrop` root held across a Panic edge is SEM170 at the definition, the panic-free permitted transfer runs 42, the generic Set, span and place overwrites keep SEM203/SEM149, and a source-free consumer keeps SEM095 (MustDropUseTests). Flipped pins: tests/corpus/fail/generics/generic-panic-edge-unbounded-pass.buk, tests/corpus/fail/generics/generic-panic-edge-unbounded-drop.buk, tests/corpus/fail/generics/generic-panic-edge-permitted-panic.buk, tests/corpus/run/generics/generic-panic-edge-permitted-transfer.buk. Record: roadmap/assessments/borrow-precision-001/members/ownership.md. Earlier reason: Retain historical ID and present source assertion separately; stub membership is not evidence of a present ICE. CLOSEOUT-002 gap list (CO-R13): pinned variant:Set-span-place-write-disposition.",
         "trigger": "BORROW-CLOSEOUT-001 CENSUS-TRIAGE",
         "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "variant:Set-span-place-write-disposition",
-        "variant:source-free"
+        "variant:source-free",
+        "current-execution"
       ],
       "observations": [
         {
@@ -61056,9 +61692,14 @@
         },
         {
           "id": "Set-span-place-write-disposition",
-          "caseRefs": [],
+          "caseRefs": [
+            "tests/corpus/fail/generics/generic-panic-edge-overwrite-mutview.buk",
+            "tests/corpus/fail/generics/generic-panic-edge-overwrite-span.buk",
+            "tests/corpus/fail/generics/generic-panic-edge-overwrite-place.buk",
+            "tests/corpus/fail/generics/generic-panic-edge-overwrite-field.buk"
+          ],
           "status": "open",
-          "reason": "Retained independent source shape/boundary; exact executable mapping or focused evidence remains required."
+          "reason": "Executing cases named by the CLOSEOUT-002 gap list (CO-R13)."
         },
         {
           "id": "source-free",
@@ -61752,16 +62393,15 @@
       "owner": "BORROW-CORE-001 TOTAL / BORROW-WITNESS-001 DIAG / BORROW-PRECISION-001 member",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "Executed on the final integration tree a7763b7dc4d8acfb6ae102af1319f46a0ca2617a (commit 9d4f8c57fd0f7235328b55afe42f81fe37bc3426): ra02b is SEM019 at the generic forward (the reconciled verdict), the closure form SEM359, the holder forwards SEM202; never MIR006 or MIR027. Executed: ra02b-generic-shared-on-writable.buk rejected SEM019; ra02b-generic-shared-on-writable.buk rejected SEM019; ras2-generic-forward-shared-on-writable.buk rejected SEM019; ras2-generic-closure-shared-on-writable.buk rejected SEM359; ras2-holder-downgrade-return.buk rejected SEM202; ras2-look-holder-forward-h2-excl.buk rejected SEM202; ras2-look-holder-forward-h3-visible.buk rejected SEM202. Evidence: roadmap/assessments/borrow-closeout-001/evidence/cases.json (oracle-build snapshot, shadow-assert, + native runs). Earlier reason: IE-20/MIR006: the generic forward is a located SEM019 and a closure coerced in a generic body a located SEM359; MIR006 has one predicate (MirValueVerification.malformedFunction) gating the program and each body before any value is read (P3-a, P3-b). P3-2 and BP-R129: an inferred reading whose authority its source does not hold (a write token in a Look holder forwarded as an exclusive source) stays unavailable, so the body's SEM202 is reported, never MIR027.",
+        "reason": "Executed on the final integration tree a7763b7dc4d8acfb6ae102af1319f46a0ca2617a (commit 9d4f8c57fd0f7235328b55afe42f81fe37bc3426): ra02b is SEM019 at the generic forward (the reconciled verdict), the closure form SEM359, the holder forwards SEM202; never MIR006 or MIR027. Executed: ra02b-generic-shared-on-writable.buk rejected SEM019; ra02b-generic-shared-on-writable.buk rejected SEM019; ras2-generic-forward-shared-on-writable.buk rejected SEM019; ras2-generic-closure-shared-on-writable.buk rejected SEM359; ras2-holder-downgrade-return.buk rejected SEM202; ras2-look-holder-forward-h2-excl.buk rejected SEM202; ras2-look-holder-forward-h3-visible.buk rejected SEM202. Evidence: roadmap/assessments/borrow-closeout-001/evidence/cases.json (oracle-build snapshot, shadow-assert, + native runs). Earlier reason: IE-20/MIR006: the generic forward is a located SEM019 and a closure coerced in a generic body a located SEM359; MIR006 has one predicate (MirValueVerification.malformedFunction) gating the program and each body before any value is read (P3-a, P3-b). P3-2 and BP-R129: an inferred reading whose authority its source does not hold (a write token in a Look holder forwarded as an exclusive source) stays unavailable, so the body's SEM202 is reported, never MIR027. CLOSEOUT-002 gap list (CO-R13): pinned variant:ra02b-original, variant:ra02b-reconciled.",
         "trigger": "BORROW-CLOSEOUT-001 CENSUS-TRIAGE",
         "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "variant:ra02b-original",
-        "variant:ra02b-reconciled",
         "variant:represented-unknown-shape",
-        "retriage-6b12fb819-executed-not-judged-fixed"
+        "retriage-6b12fb819-executed-not-judged-fixed",
+        "current-execution"
       ],
       "observations": [
         {
@@ -61940,15 +62580,19 @@
       "requiredVariants": [
         {
           "id": "ra02b-original",
-          "caseRefs": [],
+          "caseRefs": [
+            "roadmap/assessments/borrow-backlog-2026-09-probes/ra02b-generic-shared-on-writable.buk"
+          ],
           "status": "open",
-          "reason": "Retained independent source shape/boundary; exact executable mapping or focused evidence remains required."
+          "reason": "Executing cases named by the CLOSEOUT-002 gap list (CO-R13)."
         },
         {
           "id": "ra02b-reconciled",
-          "caseRefs": [],
+          "caseRefs": [
+            "roadmap/assessments/borrow-qualification-001/reconciled/ra02b-generic-shared-on-writable.buk"
+          ],
           "status": "open",
-          "reason": "Retained independent source shape/boundary; exact executable mapping or focused evidence remains required."
+          "reason": "Executing cases named by the CLOSEOUT-002 gap list (CO-R13)."
         },
         {
           "id": "represented-unknown-shape",
@@ -61974,7 +62618,10 @@
       "censusKind": "internal-error",
       "rowKind": "internal-error",
       "caseRefs": [
-        "roadmap/assessments/borrow-baseline-001/internal-probes/span-index-shared-field.buk"
+        "roadmap/assessments/borrow-baseline-001/internal-probes/span-index-shared-field.buk",
+        "tests/corpus/run/span-index-shared-field-get.buk",
+        "tests/corpus/run/span-index-shared-field-retain.buk",
+        "tests/corpus/fail/span-index-shared-field-steal.buk"
       ],
       "historicalPins": [],
       "contractArgument": null,
@@ -61983,14 +62630,13 @@
       "owner": "BORROW-CORE-001 TOTAL / BORROW-WITNESS-001 DIAG / BORROW-PRECISION-001 member",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "Executed on the final integration tree a7763b7dc4d8acfb6ae102af1319f46a0ca2617a (commit 9d4f8c57fd0f7235328b55afe42f81fe37bc3426): span-index-shared-field runs 42 (no internal error). Executed: span-index-shared-field.buk accepted, oracle-build exit 42, native ran:42. Evidence: roadmap/assessments/borrow-closeout-001/evidence/cases.json (oracle-build snapshot, shadow-assert, + native runs).",
+        "reason": "Executed on the final integration tree a7763b7dc4d8acfb6ae102af1319f46a0ca2617a (commit 9d4f8c57fd0f7235328b55afe42f81fe37bc3426): span-index-shared-field runs 42 (no internal error). Executed: span-index-shared-field.buk accepted, oracle-build exit 42, native ran:42. Evidence: roadmap/assessments/borrow-closeout-001/evidence/cases.json (oracle-build snapshot, shadow-assert, + native runs). CLOSEOUT-002 gap list (CO-R13): pinned variant:indexed-list-Shared-State-Get-Value, variant:binding-HIR-validity.",
         "trigger": "BORROW-CLOSEOUT-001 CENSUS-TRIAGE",
         "stdImpact": "not yet adjudicated"
       },
       "status": "open",
       "openGaps": [
-        "variant:indexed-list-Shared-State-Get-Value",
-        "variant:binding-HIR-validity"
+        "current-execution"
       ],
       "observations": [
         {
@@ -62035,15 +62681,21 @@
       "requiredVariants": [
         {
           "id": "indexed-list-Shared-State-Get-Value",
-          "caseRefs": [],
+          "caseRefs": [
+            "tests/corpus/run/span-index-shared-field-get.buk"
+          ],
           "status": "open",
-          "reason": "Retained independent source shape/boundary; exact executable mapping or focused evidence remains required."
+          "reason": "Executing cases named by the CLOSEOUT-002 gap list (CO-R13)."
         },
         {
           "id": "binding-HIR-validity",
-          "caseRefs": [],
+          "caseRefs": [
+            "tests/corpus/run/span-index-shared-field-get.buk",
+            "tests/corpus/run/span-index-shared-field-retain.buk",
+            "tests/corpus/fail/span-index-shared-field-steal.buk"
+          ],
           "status": "open",
-          "reason": "Retained independent source shape/boundary; exact executable mapping or focused evidence remains required."
+          "reason": "Executing cases named by the CLOSEOUT-002 gap list (CO-R13)."
         }
       ],
       "historicalObservations": []
@@ -62061,7 +62713,14 @@
       },
       "censusKind": "internal-error",
       "rowKind": "template-stage",
-      "caseRefs": [],
+      "caseRefs": [
+        "tests/corpus/fail/template-suspension/unapplied-independent-guard.buk",
+        "tests/corpus/fail/template-suspension/applied-independent-guard.buk",
+        "tests/corpus/run/template-suspension/unapplied-dependent-guard.buk",
+        "tests/corpus/fail/template-suspension/r5-dependent-await-applied-suspending.buk",
+        "tests/corpus/run/template-suspension/r5-dependent-await-applied-direct.buk",
+        "tests/corpus/run/template-suspension/r5-dependent-await-unapplied.buk"
+      ],
       "historicalPins": [],
       "contractArgument": null,
       "unsafeTwinRefs": [],
@@ -62069,19 +62728,14 @@
       "owner": "BORROW-CORE-001 TOTAL / BORROW-WITNESS-001 DIAG / BORROW-PRECISION-001 member",
       "mechanism": {
         "verdict": "unresolved",
-        "reason": "Retain historical ID and present source assertion separately; stub membership is not evidence of a present ICE.",
+        "reason": "Retain historical ID and present source assertion separately; stub membership is not evidence of a present ICE. CLOSEOUT-002 gap list (CO-R13): pinned variant:unapplied-independent, variant:applied-independent, variant:type-dependent-neighbor, missing-executable-pin, complete-reproduction-route-and-current-stage; missing-executable-pin: the member's corpus regressions under tests/corpus/*/template-suspension/; complete-reproduction-route-and-current-stage: each reference builds through the source route and reports at the template (SEM349) or runs 42; their headers pin the stage.",
         "trigger": "post-performance re-anchor and evidence adjudication",
         "stdImpact": "not yet adjudicated"
       },
       "status": "open",
       "openGaps": [
         "current-execution",
-        "complete-reproduction-route-and-current-stage",
-        "sibling-and-source-free-boundaries",
-        "missing-executable-pin",
-        "variant:unapplied-independent",
-        "variant:applied-independent",
-        "variant:type-dependent-neighbor"
+        "sibling-and-source-free-boundaries"
       ],
       "observations": [],
       "shrinkage": null,
@@ -62105,21 +62759,27 @@
       "requiredVariants": [
         {
           "id": "unapplied-independent",
-          "caseRefs": [],
+          "caseRefs": [
+            "tests/corpus/fail/template-suspension/unapplied-independent-guard.buk"
+          ],
           "status": "open",
-          "reason": "Retained independent source shape/boundary; exact executable mapping or focused evidence remains required."
+          "reason": "Executing cases named by the CLOSEOUT-002 gap list (CO-R13)."
         },
         {
           "id": "applied-independent",
-          "caseRefs": [],
+          "caseRefs": [
+            "tests/corpus/fail/template-suspension/applied-independent-guard.buk"
+          ],
           "status": "open",
-          "reason": "Retained independent source shape/boundary; exact executable mapping or focused evidence remains required."
+          "reason": "Executing cases named by the CLOSEOUT-002 gap list (CO-R13)."
         },
         {
           "id": "type-dependent-neighbor",
-          "caseRefs": [],
+          "caseRefs": [
+            "tests/corpus/run/template-suspension/unapplied-dependent-guard.buk"
+          ],
           "status": "open",
-          "reason": "Retained independent source shape/boundary; exact executable mapping or focused evidence remains required."
+          "reason": "Executing cases named by the CLOSEOUT-002 gap list (CO-R13)."
         }
       ],
       "historicalObservations": []
@@ -62137,7 +62797,15 @@
       },
       "censusKind": "internal-error",
       "rowKind": "verifier-tripwire",
-      "caseRefs": [],
+      "caseRefs": [
+        "tests/borrow-matrix/g10b/g10b-sf-from-take-generic-wrapper",
+        "tests/borrow-matrix/g10b/g10b-sf-from-take-list-u8",
+        "tests/borrow-matrix/g10r/g10r-sf-from-take-string",
+        "test/tests/Buk.Tests/MirVerifierTests.fs#MIR conformance invariant compares an empty slot reading with the Owned carve-out/scenario=genuine",
+        "test/tests/Buk.Tests/MirVerifierTests.fs#MIR conformance invariant compares an empty slot reading with the Owned carve-out/scenario=owned",
+        "test/tests/Buk.Tests/MirVerifierTests.fs#MIR conformance invariant compares an empty slot reading with the Owned carve-out/scenario=backed",
+        "test/tests/Buk.Tests/ProjectionFormatTests.fs#projected conformance rejects member allocation backing its slot does not state"
+      ],
       "historicalPins": [
         {
           "path": "tests/borrow-matrix/g10b/g10b-sf-from-take-generic-wrapper",
@@ -62176,21 +62844,14 @@
       "owner": "BORROW-CORE-001 TOTAL / BORROW-WITNESS-001 DIAG / BORROW-PRECISION-001 member",
       "mechanism": {
         "verdict": "unresolved",
-        "reason": "Retain historical ID and present source assertion separately; stub membership is not evidence of a present ICE.",
+        "reason": "Retain historical ID and present source assertion separately; stub membership is not evidence of a present ICE. CLOSEOUT-002 gap list (CO-R13): pinned variant:g10b-generic-wrapper, variant:g10b-list-u8, variant:g10r-string, variant:empty-slot-forgery, variant:producer-import-refusal, missing-executable-pin, complete-reproduction-route-and-current-stage; missing-executable-pin: the three source-free matrix cases the stub names, the MIR verifier tripwire theory and the BKI202 projection test; complete-reproduction-route-and-current-stage: the matrix cases build source-free (sf) through the consumer; the tripwire builds the MIR conformance by hand past P6 (SemanticGeneric).",
         "trigger": "post-performance re-anchor and evidence adjudication",
         "stdImpact": "not yet adjudicated"
       },
       "status": "open",
       "openGaps": [
         "current-execution",
-        "complete-reproduction-route-and-current-stage",
-        "sibling-and-source-free-boundaries",
-        "missing-executable-pin",
-        "variant:empty-slot-forgery",
-        "variant:g10b-generic-wrapper",
-        "variant:g10b-list-u8",
-        "variant:g10r-string",
-        "variant:producer-import-refusal"
+        "sibling-and-source-free-boundaries"
       ],
       "observations": [],
       "shrinkage": null,
@@ -62214,33 +62875,44 @@
       "requiredVariants": [
         {
           "id": "empty-slot-forgery",
-          "caseRefs": [],
+          "caseRefs": [
+            "test/tests/Buk.Tests/MirVerifierTests.fs#MIR conformance invariant compares an empty slot reading with the Owned carve-out/scenario=owned",
+            "test/tests/Buk.Tests/MirVerifierTests.fs#MIR conformance invariant compares an empty slot reading with the Owned carve-out/scenario=backed"
+          ],
           "status": "open",
-          "reason": "Retained independent source shape/boundary; exact executable mapping or focused evidence remains required."
+          "reason": "Executing cases named by the CLOSEOUT-002 gap list (CO-R13)."
         },
         {
           "id": "g10b-generic-wrapper",
-          "caseRefs": [],
+          "caseRefs": [
+            "tests/borrow-matrix/g10b/g10b-sf-from-take-generic-wrapper"
+          ],
           "status": "open",
-          "reason": "Retained independent source shape/boundary; exact executable mapping or focused evidence remains required."
+          "reason": "Executing cases named by the CLOSEOUT-002 gap list (CO-R13)."
         },
         {
           "id": "g10b-list-u8",
-          "caseRefs": [],
+          "caseRefs": [
+            "tests/borrow-matrix/g10b/g10b-sf-from-take-list-u8"
+          ],
           "status": "open",
-          "reason": "Retained independent source shape/boundary; exact executable mapping or focused evidence remains required."
+          "reason": "Executing cases named by the CLOSEOUT-002 gap list (CO-R13)."
         },
         {
           "id": "g10r-string",
-          "caseRefs": [],
+          "caseRefs": [
+            "tests/borrow-matrix/g10r/g10r-sf-from-take-string"
+          ],
           "status": "open",
-          "reason": "Retained independent source shape/boundary; exact executable mapping or focused evidence remains required."
+          "reason": "Executing cases named by the CLOSEOUT-002 gap list (CO-R13)."
         },
         {
           "id": "producer-import-refusal",
-          "caseRefs": [],
+          "caseRefs": [
+            "test/tests/Buk.Tests/ProjectionFormatTests.fs#projected conformance rejects member allocation backing its slot does not state"
+          ],
           "status": "open",
-          "reason": "Retained independent source shape/boundary; exact executable mapping or focused evidence remains required."
+          "reason": "Executing cases named by the CLOSEOUT-002 gap list (CO-R13)."
         }
       ],
       "historicalObservations": []
@@ -95631,7 +96303,9 @@
       },
       "censusKind": "internal-error",
       "rowKind": "internal-error",
-      "caseRefs": [],
+      "caseRefs": [
+        "tests/corpus/fail/callable-execution/suspending-closure-direct-slot.buk"
+      ],
       "historicalPins": [],
       "contractArgument": null,
       "unsafeTwinRefs": [],
@@ -95639,14 +96313,13 @@
       "owner": "BORROW-CORE-001 TOTAL-VERIFY (TV-14)",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "Executed on the final integration tree a7763b7dc4d8acfb6ae102af1319f46a0ca2617a (commit 9d4f8c57fd0f7235328b55afe42f81fe37bc3426): corpus fail/callable-execution/* are the located SEM229 (batch 2). Executed: direct-closure-suspending-slot.buk rejected SEM229; direct-function-suspending-slot.buk rejected SEM229; suspending-closure-block-body.buk rejected SEM229; suspending-closure-direct-slot.buk rejected SEM229; suspending-closure-erased-receiver.buk rejected SEM229; suspending-thread-scope-body.buk rejected SEM229. Evidence: roadmap/assessments/borrow-closeout-001/evidence/cases.json (oracle-build snapshot, shadow-assert, + native runs). Earlier reason: TV-14 (9eb3fc85c): Execution.satisfiesCallable gives SEM229 in both directions; corpus fail/callable-execution/*.",
+        "reason": "Executed on the final integration tree a7763b7dc4d8acfb6ae102af1319f46a0ca2617a (commit 9d4f8c57fd0f7235328b55afe42f81fe37bc3426): corpus fail/callable-execution/* are the located SEM229 (batch 2). Executed: direct-closure-suspending-slot.buk rejected SEM229; direct-function-suspending-slot.buk rejected SEM229; suspending-closure-block-body.buk rejected SEM229; suspending-closure-direct-slot.buk rejected SEM229; suspending-closure-erased-receiver.buk rejected SEM229; suspending-thread-scope-body.buk rejected SEM229. Evidence: roadmap/assessments/borrow-closeout-001/evidence/cases.json (oracle-build snapshot, shadow-assert, + native runs). Earlier reason: TV-14 (9eb3fc85c): Execution.satisfiesCallable gives SEM229 in both directions; corpus fail/callable-execution/*. CLOSEOUT-002 gap list (CO-R13): pinned variant:located-diagnostic, current-execution-in-ledger; current-execution-in-ledger: the row now has a committed corpus reference (TV-14).",
         "trigger": "BORROW-CLOSEOUT-001 CENSUS-TRIAGE",
         "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "current-execution-in-ledger",
-        "variant:located-diagnostic"
+        "current-execution"
       ],
       "observations": [],
       "shrinkage": null,
@@ -95670,9 +96343,11 @@
       "requiredVariants": [
         {
           "id": "located-diagnostic",
-          "caseRefs": [],
+          "caseRefs": [
+            "tests/corpus/fail/callable-execution/suspending-closure-direct-slot.buk"
+          ],
           "status": "covered",
-          "reason": "TV-14: corpus fail/callable-execution/suspending-closure-direct-slot (SEM229)."
+          "reason": "Executing cases named by the CLOSEOUT-002 gap list (CO-R13)."
         }
       ],
       "presentSourceAssertions": [],
@@ -97696,7 +98371,10 @@
       },
       "censusKind": "internal-error",
       "rowKind": "internal-error",
-      "caseRefs": [],
+      "caseRefs": [
+        "tests/corpus/run/borrow-core/gates-joins-generic-take-identity-view-struct-valid.buk",
+        "tests/corpus/run/borrow-core/gates-joins-generic-transfer-mixed-valid.buk"
+      ],
       "historicalPins": [],
       "contractArgument": null,
       "unsafeTwinRefs": [],
@@ -97704,15 +98382,13 @@
       "owner": "BORROW-PRECISION-001 PLACES S2 family (BORROW-PRECISION-SURVIVORS-001; S2 killed as NEW-scale under BP-R110, so the row stays programme-owned and open)",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "BorrowExports.weakensSource fails closed (MIR061) on a generic Take identity Id[T](take v: T) applied to a view struct: the application's per-field returns BackedBy(result.A, [p0.A]) and BackedBy(result.B, [p0.B]) are compared with its own whole-input contract BackedBy(result, [p0]), and p0 is a precise view-struct source. The base reproduction is a VALID program with no Look/Change mix (should run 42), so this is a precision row: MIR061 on main 6383be76b and on the JOINS branch. Class B unmasks it on the former gate pin generic-transfer-mixed (SEM410 before T4.4 masked it), which is also valid under class B. Related observation: O4 (joins-gate section 7).",
+        "reason": "BorrowExports.weakensSource fails closed (MIR061) on a generic Take identity Id[T](take v: T) applied to a view struct: the application's per-field returns BackedBy(result.A, [p0.A]) and BackedBy(result.B, [p0.B]) are compared with its own whole-input contract BackedBy(result, [p0]), and p0 is a precise view-struct source. The base reproduction is a VALID program with no Look/Change mix (should run 42), so this is a precision row: MIR061 on main 6383be76b and on the JOINS branch. Class B unmasks it on the former gate pin generic-transfer-mixed (SEM410 before T4.4 masked it), which is also valid under class B. Related observation: O4 (joins-gate section 7). CLOSEOUT-002 gap list (CO-R13): pinned variant:executed-regression, missing-executable-pin, current-execution-in-ledger; missing-executable-pin: headed run cases reconstructed from roadmap/assessments/borrow-precision-001/probes/generic-take-identity-view-struct-shared.buk and generic-transfer-mixed.buk (run 42 in both verification modes and in a poison-quarantine oracle build on 3cf422e1c; no internal error); current-execution-in-ledger: the row now has committed corpus references.",
         "trigger": "BP-R129",
         "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "missing-executable-pin",
-        "current-execution-in-ledger",
-        "variant:executed-regression"
+        "current-execution"
       ],
       "observations": [],
       "shrinkage": null,
@@ -97736,9 +98412,12 @@
       "requiredVariants": [
         {
           "id": "executed-regression",
-          "caseRefs": [],
+          "caseRefs": [
+            "tests/corpus/run/borrow-core/gates-joins-generic-take-identity-view-struct-valid.buk",
+            "tests/corpus/run/borrow-core/gates-joins-generic-transfer-mixed-valid.buk"
+          ],
           "status": "open",
-          "reason": "An internal compiler error cannot be a pin; the owner adds the regression with the fix. Probes: roadmap/assessments/borrow-precision-001/probes/generic-take-identity-view-struct-shared.buk, roadmap/assessments/borrow-precision-001/probes/generic-transfer-mixed.buk."
+          "reason": "Executing cases named by the CLOSEOUT-002 gap list (CO-R13)."
         }
       ],
       "presentSourceAssertions": [],
@@ -97758,7 +98437,11 @@
       },
       "censusKind": "internal-error",
       "rowKind": "internal-error",
-      "caseRefs": [],
+      "caseRefs": [
+        "tests/corpus/fail/borrow-core/gates-joins-look-holder-write-token-forward-exclusive.buk",
+        "tests/corpus/fail/borrow-core/gates-joins-look-holder-write-token-forward-visible.buk",
+        "tests/corpus/fail/borrow-core/gates-joins-opaque-mixed-holder-forward.buk"
+      ],
       "historicalPins": [],
       "contractArgument": null,
       "unsafeTwinRefs": [],
@@ -97766,15 +98449,13 @@
       "owner": "BORROW-PRECISION-001 RELATIONS (sibling of P3-2, the MIR027 on the b15m holder-downgrade wrapper)",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "A write token held in a Look holder (h: Holder { M: MutableSpan[u8] }) forwarded as the exclusive source of a result fails closed at the relation signature check: MIR027 BoundaryAuthorityMismatch { ParameterRoot 0, Path [M] }. The base reproductions (exclusive only, and the field-visible pair) are INVALID programs: a token downgraded through a Look holder is never an exclusive source, so they need a located user diagnostic, not an internal error. MIR027 on main 6383be76b and on the JOINS branch. Class B unmasks it on the former gate pin opaque-mixed-holder-forward (SEM410 before T4.4 masked it).",
+        "reason": "A write token held in a Look holder (h: Holder { M: MutableSpan[u8] }) forwarded as the exclusive source of a result fails closed at the relation signature check: MIR027 BoundaryAuthorityMismatch { ParameterRoot 0, Path [M] }. The base reproductions (exclusive only, and the field-visible pair) are INVALID programs: a token downgraded through a Look holder is never an exclusive source, so they need a located user diagnostic, not an internal error. MIR027 on main 6383be76b and on the JOINS branch. Class B unmasks it on the former gate pin opaque-mixed-holder-forward (SEM410 before T4.4 masked it). CLOSEOUT-002 gap list (CO-R13): pinned variant:executed-regression, missing-executable-pin, current-execution-in-ledger; missing-executable-pin: headed fail cases reconstructed from roadmap/assessments/borrow-precision-001/probes/look-holder-write-token-forward-{exclusive,visible}.buk and opaque-mixed-holder-forward.buk (the located SEM202 in both verification modes on 3cf422e1c; no internal error); current-execution-in-ledger: the row now has committed corpus references.",
         "trigger": "BP-R129",
         "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "missing-executable-pin",
-        "current-execution-in-ledger",
-        "variant:executed-regression"
+        "current-execution"
       ],
       "observations": [],
       "shrinkage": null,
@@ -97798,9 +98479,13 @@
       "requiredVariants": [
         {
           "id": "executed-regression",
-          "caseRefs": [],
+          "caseRefs": [
+            "tests/corpus/fail/borrow-core/gates-joins-look-holder-write-token-forward-exclusive.buk",
+            "tests/corpus/fail/borrow-core/gates-joins-look-holder-write-token-forward-visible.buk",
+            "tests/corpus/fail/borrow-core/gates-joins-opaque-mixed-holder-forward.buk"
+          ],
           "status": "open",
-          "reason": "An internal compiler error cannot be a pin; the owner adds the regression with the fix. Probes: roadmap/assessments/borrow-precision-001/probes/look-holder-write-token-forward-exclusive.buk, roadmap/assessments/borrow-precision-001/probes/look-holder-write-token-forward-visible.buk, roadmap/assessments/borrow-precision-001/probes/opaque-mixed-holder-forward.buk."
+          "reason": "Executing cases named by the CLOSEOUT-002 gap list (CO-R13)."
         }
       ],
       "presentSourceAssertions": [],
@@ -97820,7 +98505,9 @@
       },
       "censusKind": "internal-error",
       "rowKind": "internal-error",
-      "caseRefs": [],
+      "caseRefs": [
+        "tests/corpus/run/borrow-core/gates-joins-generic-closure-instance-whole-result-valid.buk"
+      ],
       "historicalPins": [],
       "contractArgument": null,
       "unsafeTwinRefs": [],
@@ -97828,15 +98515,13 @@
       "owner": "BORROW-PRECISION-001 PLACES S2 family (generic instance precision; BORROW-PRECISION-SURVIVORS-001, programme-owned and open, BP-R110)",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "rev-a g02: a closure coerced to func(Span[u8]): Two[T] inside a generic body fails closed (MIR079 invalid callable closure) at the Use[Span[u8]] instance. The relations of the closure there carry a whole-result SharedBorrow(result, [a]) beside result.A, which no atom of the instance reading (result.A, result.B.Some) covers, so CallableContract.admits refuses it. A valid program: the T = i32 form and the concrete Two[Span[u8]] closure run 42. The gate record expected FN3 class A to fix it; class A (implemented in T4.4) does not, because rule 2 admits only an Owned path and the whole-result atom is a borrow.",
+        "reason": "rev-a g02: a closure coerced to func(Span[u8]): Two[T] inside a generic body fails closed (MIR079 invalid callable closure) at the Use[Span[u8]] instance. The relations of the closure there carry a whole-result SharedBorrow(result, [a]) beside result.A, which no atom of the instance reading (result.A, result.B.Some) covers, so CallableContract.admits refuses it. A valid program: the T = i32 form and the concrete Two[Span[u8]] closure run 42. The gate record expected FN3 class A to fix it; class A (implemented in T4.4) does not, because rule 2 admits only an Owned path and the whole-result atom is a borrow. CLOSEOUT-002 gap list (CO-R13): pinned variant:executed-regression, missing-executable-pin, current-execution-in-ledger; missing-executable-pin: headed run case reconstructed from roadmap/assessments/borrow-precision-001/probes/generic-closure-instance-whole-result-MIR079.buk (runs 42 in both verification modes and in a poison-quarantine oracle build on 3cf422e1c; no internal error); current-execution-in-ledger: the row now has committed corpus references.",
         "trigger": "BP-R129",
         "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "missing-executable-pin",
-        "current-execution-in-ledger",
-        "variant:executed-regression"
+        "current-execution"
       ],
       "observations": [],
       "shrinkage": null,
@@ -97860,9 +98545,11 @@
       "requiredVariants": [
         {
           "id": "executed-regression",
-          "caseRefs": [],
+          "caseRefs": [
+            "tests/corpus/run/borrow-core/gates-joins-generic-closure-instance-whole-result-valid.buk"
+          ],
           "status": "open",
-          "reason": "An internal compiler error cannot be a pin; the owner adds the regression with the fix. Probes: roadmap/assessments/borrow-precision-001/probes/generic-closure-instance-whole-result-MIR079.buk."
+          "reason": "Executing cases named by the CLOSEOUT-002 gap list (CO-R13)."
         }
       ],
       "presentSourceAssertions": [],
@@ -107444,7 +108131,7 @@
   "provisionalAccounting": {
     "meaning": "Post-performance census counters, recomputed by the ledger test on every run (the block keeps its schema name). Counts are source rows, canonical cases and open links; they are not executed diagnoses. Every row stays open unless adjudicated, and open links may later converge through reviewed canonical reconciliation.",
     "sourceRows": 673,
-    "canonicalCases": 1441,
+    "canonicalCases": 1468,
     "applicableOpenSourceRows": 391,
     "linkedOpenObligationIds": 391,
     "nonCensusSourceRows": 164,

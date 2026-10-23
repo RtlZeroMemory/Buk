@@ -21,6 +21,7 @@ committed LF bytes; the ledger tests run after each.
 
 | Script | Rows | Move | Evidence |
 | --- | --- | --- | --- |
+| [gates/group-b-census.py](gates/group-b-census.py) | nine gate-2 rows of the gap list (the three JOINS T4.4 rows, TEMPLATE-SUSPENSION-FACTS-001, SPAN-INDEX-VIEW-COPY-001, GENERIC-PANIC-EDGE-001, VERIFIER-CONFORMANCE-EMPTY-SLOT-001, closure-await HIR079, RELATION-ANY-SOURCE-002) | case references and required-variant cases added; the gaps they answer closed with citations, leaving `current-execution` for the re-triage executor; six new headed corpus cases `tests/corpus/{run,fail}/borrow-core/gates-joins-*.buk` reconstructed from `roadmap/assessments/borrow-precision-001/probes/` (no internal error: run 42 in Production, shadow-assert and a poison-quarantine oracle build, or the located SEM202); the ledger affinity covers the newly pinned paths | `test -Filter Category=Corpus&DisplayName~gates-joins` 6/6; `BorrowBaselineLedgerTests` shadow-assert 93/93 |
 | [c11-census.py](c11-census.py) | the four C11 internal-error rows (`internal-error/binder-parallel-replay-duplicate-type`, `internal-error/closure-env-associated-constraint-HIR023`, `internal-error/opaque-mutview-take-store-MIR056`, `internal-error/gi02-match-move-out-of-look-MIR032`) | `unassigned` to `programme-owned`, owner BORROW-CLOSEOUT-002 C11 (CLOSEOUT-NEXT3); status open until C11's executed anchors close them | `BorrowBaselineLedgerTests` under shadow-assert on `6bcbe6e6c`: 93/93 passed (`.buk/test-results/514b00d6ebdf4c8cbcfce10d3fdd02e9/k3nig_NULLPTRXDE_2026-10-23_09_23_53_net10.0.trx`) |
 
 ## Exit-gate evidence (T5.6)
@@ -29,6 +30,16 @@ The gap list of the dated record's gates 1-3 (every open soundness, internal-err
 programme-owned false-rejection row, grouped by what closes it) is `gates/gap-list.md` with its
 JSON twin. Gate 4 (accepted-program regressions against the Sprint-1 baseline) and the
 pre-check evidence are recorded here as they execute.
+
+### Gate 4 reference: base snapshot
+
+The full `tests/borrow-matrix` snapshot of the base (compiler and matrix as origin/main `3cf422e1c`) ran on
+`c4e019280` under `BUK_VERIFY=shadow-assert` with oracle builds (in-process engine, 8.5 min, heavy):
+3299 cases, 3235 ok, 56 unsupported, 5 wrong-diagnostic (the audit b5/b6 `aw*` await cases report SEM416
+where their headers expect SEM202/SEM349/SEM351), 2 known-failure (IE-40, C5), 1 internal error
+(`audit/b6/gi02-generic-match-move-out-of-look`, MIR032, C11's row). Evidence:
+[evidence/base-snapshot-3cf422e1c/](evidence/base-snapshot-3cf422e1c/manifest.json) (snapshot and manifest; the
+plan and inputs are hash-pinned there, not committed). The final tree is compared with it (ruling CO-R13 (a)).
 
 ## End-of-merges work
 

@@ -3,15 +3,15 @@
   "scope": "open applicable soundness and internal-error rows; open programme-owned false-rejection rows",
   "counts": {
     "A": {
-      "total": 11,
+      "total": 16,
       "gate1": 7,
-      "gate2": 4,
+      "gate2": 9,
       "gate3": 0
     },
     "B": {
-      "total": 44,
+      "total": 39,
       "gate1": 21,
-      "gate2": 15,
+      "gate2": 10,
       "gate3": 8
     },
     "C": {
@@ -265,6 +265,123 @@
       "observed": {
         "roadmap/assessments/borrow-baseline-integration-001/probes/bp-r44-m1-splitatmut-mir061.buk": "rejected SEM202"
       }
+    },
+    {
+      "id": "internal/SPAN-INDEX-VIEW-COPY-001",
+      "gate": 2,
+      "kind": "internal-error",
+      "partition": "programme-owned",
+      "owner": "BORROW-CORE-001 TOTAL / BORROW-WITNESS-001 DIAG / BORROW-PRECISION-001 member",
+      "verdict": "REPAIR",
+      "group": "A",
+      "member": null,
+      "override": null,
+      "caseRefs": 4,
+      "twins": 0,
+      "reviewedTwins": 0,
+      "hasSafetyArgument": false,
+      "gaps": [
+        {
+          "gap": "current-execution",
+          "group": "A",
+          "action": "execute the existing references on the integrated tree (re-triage executor)"
+        }
+      ],
+      "observed": {
+        "roadmap/assessments/borrow-baseline-001/internal-probes/span-index-shared-field.buk": "accepted exit 42"
+      }
+    },
+    {
+      "id": "internal/closure-await-nonsuspends-HIR079",
+      "gate": 2,
+      "kind": "internal-error",
+      "partition": "programme-owned",
+      "owner": "BORROW-CORE-001 TOTAL-VERIFY (TV-14)",
+      "verdict": "REPAIR",
+      "group": "A",
+      "member": null,
+      "override": null,
+      "caseRefs": 1,
+      "twins": 0,
+      "reviewedTwins": 0,
+      "hasSafetyArgument": false,
+      "gaps": [
+        {
+          "gap": "current-execution",
+          "group": "A",
+          "action": "execute the existing references on the integrated tree (re-triage executor)"
+        }
+      ],
+      "observed": {}
+    },
+    {
+      "id": "internal/generic-closure-instance-whole-result-MIR079",
+      "gate": 2,
+      "kind": "internal-error",
+      "partition": "programme-owned",
+      "owner": "BORROW-PRECISION-001 PLACES S2 family (generic instance precision; BORROW-PRECISION-SURVIVORS-001, programme-owned and open, BP-R110)",
+      "verdict": "REPAIR",
+      "group": "A",
+      "member": null,
+      "override": null,
+      "caseRefs": 1,
+      "twins": 0,
+      "reviewedTwins": 0,
+      "hasSafetyArgument": false,
+      "gaps": [
+        {
+          "gap": "current-execution",
+          "group": "A",
+          "action": "execute the existing references on the integrated tree (re-triage executor)"
+        }
+      ],
+      "observed": {}
+    },
+    {
+      "id": "internal/generic-take-identity-view-struct-MIR061",
+      "gate": 2,
+      "kind": "internal-error",
+      "partition": "programme-owned",
+      "owner": "BORROW-PRECISION-001 PLACES S2 family (BORROW-PRECISION-SURVIVORS-001; S2 killed as NEW-scale under BP-R110, so the row stays programme-owned and open)",
+      "verdict": "REPAIR",
+      "group": "A",
+      "member": null,
+      "override": null,
+      "caseRefs": 2,
+      "twins": 0,
+      "reviewedTwins": 0,
+      "hasSafetyArgument": false,
+      "gaps": [
+        {
+          "gap": "current-execution",
+          "group": "A",
+          "action": "execute the existing references on the integrated tree (re-triage executor)"
+        }
+      ],
+      "observed": {}
+    },
+    {
+      "id": "internal/look-holder-write-token-forward-MIR027",
+      "gate": 2,
+      "kind": "internal-error",
+      "partition": "programme-owned",
+      "owner": "BORROW-PRECISION-001 RELATIONS (sibling of P3-2, the MIR027 on the b15m holder-downgrade wrapper)",
+      "verdict": "REPAIR",
+      "group": "A",
+      "member": null,
+      "override": null,
+      "caseRefs": 3,
+      "twins": 0,
+      "reviewedTwins": 0,
+      "hasSafetyArgument": false,
+      "gaps": [
+        {
+          "gap": "current-execution",
+          "group": "A",
+          "action": "execute the existing references on the integrated tree (re-triage executor)"
+        }
+      ],
+      "observed": {}
     },
     {
       "id": "verifier-gap/allocator-role-relabel",
@@ -1015,20 +1132,20 @@
       "group": "B",
       "member": null,
       "override": null,
-      "caseRefs": 2,
+      "caseRefs": 6,
       "twins": 0,
       "reviewedTwins": 0,
       "hasSafetyArgument": false,
       "gaps": [
         {
-          "gap": "variant:Set-span-place-write-disposition",
-          "group": "B",
-          "action": "give variant Set-span-place-write-disposition an executed headed case (or name an existing one)"
-        },
-        {
           "gap": "variant:source-free",
           "group": "B",
           "action": "give variant source-free an executed headed case (or name an existing one)"
+        },
+        {
+          "gap": "current-execution",
+          "group": "A",
+          "action": "execute the existing references on the integrated tree (re-triage executor)"
         }
       ],
       "observed": {
@@ -1077,16 +1194,6 @@
       "hasSafetyArgument": false,
       "gaps": [
         {
-          "gap": "variant:ra02b-original",
-          "group": "B",
-          "action": "give variant ra02b-original an executed headed case (or name an existing one)"
-        },
-        {
-          "gap": "variant:ra02b-reconciled",
-          "group": "B",
-          "action": "give variant ra02b-reconciled an executed headed case (or name an existing one)"
-        },
-        {
           "gap": "variant:represented-unknown-shape",
           "group": "B",
           "action": "give variant represented-unknown-shape an executed headed case (or name an existing one)"
@@ -1095,6 +1202,11 @@
           "gap": "retriage-6b12fb819-executed-not-judged-fixed",
           "group": "B",
           "action": "executed but not judgeable: give the reference a verdict header (or the located diagnostic it now reports, with a reviewed reason) and re-execute"
+        },
+        {
+          "gap": "current-execution",
+          "group": "A",
+          "action": "execute the existing references on the integrated tree (re-triage executor)"
         }
       ],
       "observed": {
@@ -1108,36 +1220,6 @@
       }
     },
     {
-      "id": "internal/SPAN-INDEX-VIEW-COPY-001",
-      "gate": 2,
-      "kind": "internal-error",
-      "partition": "programme-owned",
-      "owner": "BORROW-CORE-001 TOTAL / BORROW-WITNESS-001 DIAG / BORROW-PRECISION-001 member",
-      "verdict": "REPAIR",
-      "group": "B",
-      "member": null,
-      "override": null,
-      "caseRefs": 1,
-      "twins": 0,
-      "reviewedTwins": 0,
-      "hasSafetyArgument": false,
-      "gaps": [
-        {
-          "gap": "variant:indexed-list-Shared-State-Get-Value",
-          "group": "B",
-          "action": "give variant indexed-list-Shared-State-Get-Value an executed headed case (or name an existing one)"
-        },
-        {
-          "gap": "variant:binding-HIR-validity",
-          "group": "B",
-          "action": "give variant binding-HIR-validity an executed headed case (or name an existing one)"
-        }
-      ],
-      "observed": {
-        "roadmap/assessments/borrow-baseline-001/internal-probes/span-index-shared-field.buk": "accepted exit 42"
-      }
-    },
-    {
       "id": "internal/TEMPLATE-SUSPENSION-FACTS-001",
       "gate": 2,
       "kind": "internal-error",
@@ -1147,7 +1229,7 @@
       "group": "B",
       "member": null,
       "override": null,
-      "caseRefs": 0,
+      "caseRefs": 6,
       "twins": 0,
       "reviewedTwins": 0,
       "hasSafetyArgument": false,
@@ -1158,34 +1240,9 @@
           "action": "execute the existing references on the integrated tree (re-triage executor)"
         },
         {
-          "gap": "complete-reproduction-route-and-current-stage",
-          "group": "B",
-          "action": "write the named sibling/boundary probes as headed cases and execute them"
-        },
-        {
           "gap": "sibling-and-source-free-boundaries",
           "group": "B",
           "action": "write the named sibling/boundary probes as headed cases and execute them"
-        },
-        {
-          "gap": "missing-executable-pin",
-          "group": "B",
-          "action": "no committed case: write the reproduction as a headed case and execute it"
-        },
-        {
-          "gap": "variant:unapplied-independent",
-          "group": "B",
-          "action": "give variant unapplied-independent an executed headed case (or name an existing one)"
-        },
-        {
-          "gap": "variant:applied-independent",
-          "group": "B",
-          "action": "give variant applied-independent an executed headed case (or name an existing one)"
-        },
-        {
-          "gap": "variant:type-dependent-neighbor",
-          "group": "B",
-          "action": "give variant type-dependent-neighbor an executed headed case (or name an existing one)"
         }
       ],
       "observed": {}
@@ -1200,7 +1257,7 @@
       "group": "B",
       "member": null,
       "override": null,
-      "caseRefs": 0,
+      "caseRefs": 7,
       "twins": 0,
       "reviewedTwins": 0,
       "hasSafetyArgument": false,
@@ -1211,171 +1268,9 @@
           "action": "execute the existing references on the integrated tree (re-triage executor)"
         },
         {
-          "gap": "complete-reproduction-route-and-current-stage",
-          "group": "B",
-          "action": "write the named sibling/boundary probes as headed cases and execute them"
-        },
-        {
           "gap": "sibling-and-source-free-boundaries",
           "group": "B",
           "action": "write the named sibling/boundary probes as headed cases and execute them"
-        },
-        {
-          "gap": "missing-executable-pin",
-          "group": "B",
-          "action": "no committed case: write the reproduction as a headed case and execute it"
-        },
-        {
-          "gap": "variant:empty-slot-forgery",
-          "group": "B",
-          "action": "give variant empty-slot-forgery an executed headed case (or name an existing one)"
-        },
-        {
-          "gap": "variant:g10b-generic-wrapper",
-          "group": "B",
-          "action": "give variant g10b-generic-wrapper an executed headed case (or name an existing one)"
-        },
-        {
-          "gap": "variant:g10b-list-u8",
-          "group": "B",
-          "action": "give variant g10b-list-u8 an executed headed case (or name an existing one)"
-        },
-        {
-          "gap": "variant:g10r-string",
-          "group": "B",
-          "action": "give variant g10r-string an executed headed case (or name an existing one)"
-        },
-        {
-          "gap": "variant:producer-import-refusal",
-          "group": "B",
-          "action": "give variant producer-import-refusal an executed headed case (or name an existing one)"
-        }
-      ],
-      "observed": {}
-    },
-    {
-      "id": "internal/closure-await-nonsuspends-HIR079",
-      "gate": 2,
-      "kind": "internal-error",
-      "partition": "programme-owned",
-      "owner": "BORROW-CORE-001 TOTAL-VERIFY (TV-14)",
-      "verdict": "REPAIR",
-      "group": "B",
-      "member": null,
-      "override": null,
-      "caseRefs": 0,
-      "twins": 0,
-      "reviewedTwins": 0,
-      "hasSafetyArgument": false,
-      "gaps": [
-        {
-          "gap": "current-execution-in-ledger",
-          "group": "A",
-          "action": "test-method references: execute in the pre-check full suite and record the TRX observation"
-        },
-        {
-          "gap": "variant:located-diagnostic",
-          "group": "B",
-          "action": "give variant located-diagnostic an executed headed case (or name an existing one)"
-        }
-      ],
-      "observed": {}
-    },
-    {
-      "id": "internal/generic-closure-instance-whole-result-MIR079",
-      "gate": 2,
-      "kind": "internal-error",
-      "partition": "programme-owned",
-      "owner": "BORROW-PRECISION-001 PLACES S2 family (generic instance precision; BORROW-PRECISION-SURVIVORS-001, programme-owned and open, BP-R110)",
-      "verdict": "REPAIR",
-      "group": "B",
-      "member": null,
-      "override": null,
-      "caseRefs": 0,
-      "twins": 0,
-      "reviewedTwins": 0,
-      "hasSafetyArgument": false,
-      "gaps": [
-        {
-          "gap": "missing-executable-pin",
-          "group": "B",
-          "action": "no committed case: write the reproduction as a headed case and execute it"
-        },
-        {
-          "gap": "current-execution-in-ledger",
-          "group": "A",
-          "action": "test-method references: execute in the pre-check full suite and record the TRX observation"
-        },
-        {
-          "gap": "variant:executed-regression",
-          "group": "B",
-          "action": "give variant executed-regression an executed headed case (or name an existing one)"
-        }
-      ],
-      "observed": {}
-    },
-    {
-      "id": "internal/generic-take-identity-view-struct-MIR061",
-      "gate": 2,
-      "kind": "internal-error",
-      "partition": "programme-owned",
-      "owner": "BORROW-PRECISION-001 PLACES S2 family (BORROW-PRECISION-SURVIVORS-001; S2 killed as NEW-scale under BP-R110, so the row stays programme-owned and open)",
-      "verdict": "REPAIR",
-      "group": "B",
-      "member": null,
-      "override": null,
-      "caseRefs": 0,
-      "twins": 0,
-      "reviewedTwins": 0,
-      "hasSafetyArgument": false,
-      "gaps": [
-        {
-          "gap": "missing-executable-pin",
-          "group": "B",
-          "action": "no committed case: write the reproduction as a headed case and execute it"
-        },
-        {
-          "gap": "current-execution-in-ledger",
-          "group": "A",
-          "action": "test-method references: execute in the pre-check full suite and record the TRX observation"
-        },
-        {
-          "gap": "variant:executed-regression",
-          "group": "B",
-          "action": "give variant executed-regression an executed headed case (or name an existing one)"
-        }
-      ],
-      "observed": {}
-    },
-    {
-      "id": "internal/look-holder-write-token-forward-MIR027",
-      "gate": 2,
-      "kind": "internal-error",
-      "partition": "programme-owned",
-      "owner": "BORROW-PRECISION-001 RELATIONS (sibling of P3-2, the MIR027 on the b15m holder-downgrade wrapper)",
-      "verdict": "REPAIR",
-      "group": "B",
-      "member": null,
-      "override": null,
-      "caseRefs": 0,
-      "twins": 0,
-      "reviewedTwins": 0,
-      "hasSafetyArgument": false,
-      "gaps": [
-        {
-          "gap": "missing-executable-pin",
-          "group": "B",
-          "action": "no committed case: write the reproduction as a headed case and execute it"
-        },
-        {
-          "gap": "current-execution-in-ledger",
-          "group": "A",
-          "action": "test-method references: execute in the pre-check full suite and record the TRX observation"
-        },
-        {
-          "gap": "variant:executed-regression",
-          "group": "B",
-          "action": "give variant executed-regression an executed headed case (or name an existing one)"
         }
       ],
       "observed": {}
