@@ -1,6 +1,6 @@
 pins    cases=126 accepted=58 rejected=68 oracle=0 internal=0 prod-vs-shadow-moves=0
 pins-pa cases=4 accepted=2 rejected=2 oracle=0 internal=0 prod-vs-shadow-moves=0
-own2    cases=19 accepted=4 rejected=10 oracle=0 internal=0 prod-vs-shadow-moves=0
+own2    cases=19 accepted=6 rejected=13 oracle=0 internal=0 prod-vs-shadow-moves=0
 s1      cases=119 accepted=15 rejected=104 oracle=0 internal=0 prod-vs-shadow-moves=0
    vs reviewer s1: 119 cases, 0 moved
 s2-pa   cases=5 accepted=1 rejected=4 oracle=0 internal=0 prod-vs-shadow-moves=0
