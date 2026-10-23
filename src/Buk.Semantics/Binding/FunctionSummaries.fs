@@ -1781,7 +1781,8 @@ module internal FunctionSummaries =
     // A hands-back carrier (BORROW-CLOSEOUT-002 C6 B1): the owner moved by `take` into an infallible
     // callee that may hand it back (`Wrap(take owner)`, `Holder.Create(take owner)`, a generic
     // `Keep`), directly or through another such call's result passed by `take`, beside no argument
-    // the callee may keep it in (retainsLocally). The owner is then consumed by that callee or
+    // the callee may keep it in, wherever it is rooted (writeCapable, CLOSEOUT-C6-HANDBACK1). The owner
+    // is then consumed by that callee or
     // inside the call's value, so the site the value reaches is the owner's disposition site.
     // MirCallContracts.handsBackCarrier reads the same nested call values.
     let rec private carriesOwner (walk: OwnerWalk) (value: BoundExpression) =
@@ -2082,8 +2083,8 @@ module internal FunctionSummaries =
         // `use x = Keep(take owner)` or `use x = T.Create(take owner)` (BB1 priority shape, BP-R87):
         // an infallible callee that may hand the owner back either consumed it or returns it inside
         // the value `use` registers, whose cleanup then discharges it on every later edge. Beside a
-        // caller-local `change` argument the callee may keep it elsewhere, so the path stays
-        // incomplete there (ownerArguments).
+        // write-capable argument, parameter-reached included (writeCapable, CLOSEOUT-C6-HANDBACK1),
+        // the callee may keep it elsewhere, so this is no disposition (ownerArguments).
         | Called(callee, values) when
             (match target with
              | StaticCleanupTarget _ -> true
