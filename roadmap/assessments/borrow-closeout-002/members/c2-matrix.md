@@ -33,7 +33,8 @@ All focused runs under `BUK_VERIFY=shadow-assert`. Matrix cases run natively and
 
 ## Evidence
 
-- BP-R233 (all C2 changes, ba345e517 + pins): corpus `borrow-closeout|memory-safety|relations` and the closeout-b matrix
-  in both library modes: see the READY event (TRX path, counts).
-- Borrow-matrix sample (`Category=BorrowMatrixSample`, heavy): see the READY event.
+- BP-R233 (all C2 changes, ba345e517 + pins, shadow-assert): corpus `borrow-closeout|memory-safety|relations` 2821/2821
+  (TRX `.buk/test-results/c082cb0f1a6a4ce395d32666ea04e366/`); closeout-b matrix 19 cases x 2 library modes, 38/38 ok
+  (`.buk/c2/mx-r233-*`).
+- Borrow-matrix sample (`Category=BorrowMatrixSample`, heavy, shadow-assert): 4/4 (TRX `.buk/test-results/bc5198afdb874feaa0cb8963244a8cce/`).
 - Golden moves: none. The cohort-step goldens returned to base with the strip.
