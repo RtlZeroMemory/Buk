@@ -520,7 +520,22 @@ module internal BorrowExports =
     // inference defers only on open types, and each concrete application of its enclosing
     // template is checked (C2, BORROW-CLOSEOUT-002).
     let private resultDeferred (context: ExportContext) (inferred: Result<MirRelationInference.ExitInference, _>) =
-        (context.Template || context.ContractState = None)
+        let recovery = context.Recovery
+        let function' = recovery.Function
+
+        let openApplication () =
+            let openType =
+                MirFacts.holdsOpenTemplateType
+                    recovery.TypeParameters
+                    recovery.Boundary.TypeApplications
+                    context.Origins.Boundary.Calls.Definitions
+                    context.Origins.Boundary.FixedArrays
+
+            context.ContractState = None
+            && (openType function'.ResultType
+                || function'.Parameters |> List.exists (fun parameter -> openType parameter.Type))
+
+        (context.Template || openApplication ())
         && (match inferred with
             | Ok MirRelationInference.ExitInference.Deferred -> true
             | Ok(MirRelationInference.ExitInference.Described _)
