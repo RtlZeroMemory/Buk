@@ -359,6 +359,12 @@ module internal MirBorrow =
                             LiveLocals = []
                             PendingLiveLocals = [] }) }
 
+    // The locals declared immutable (`let`): a definition is their only write (CO-R36).
+    let private immutableLocals (graph: BorrowStoreGraph) =
+        graph.Structure.Cfg.Declarations
+        |> List.choose (fun (local, mutable', _) -> if mutable' then None else Some local)
+        |> Set.ofList
+
     let internal collectBoundaryLoans
         (program: BoundaryLoanProgram)
         functionAt
@@ -452,10 +458,7 @@ module internal MirBorrow =
               Initializers =
                 graph.Initializers
                 |> Map.filter (fun local _ -> not (mutableLocals.Contains local))
-              ImmutableLocals =
-                graph.Structure.Cfg.Declarations
-                |> List.choose (fun (local, mutable', _) -> if mutable' then None else Some local)
-                |> Set.ofList
+              ImmutableLocals = immutableLocals graph
               Affine = affine
               Snapshots = snapshotSources ignore function'
               SnapshotPoints =

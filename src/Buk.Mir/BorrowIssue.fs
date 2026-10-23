@@ -996,15 +996,17 @@ module internal BorrowIssue =
         let storageModes =
             inputs
             |> List.map (fun (value: MirValue) ->
-                match call, BorrowForms.passing value with
-                | None, ValuePassing.PassedArgument(mode = ((Look | Change) as mode)) when
-                    not (BorrowCalls.borrowLeaf definitions value.Type)
-                    && not (holdsWriteToken origins value.Type)
-                    ->
-                    Some mode
-                | None, ValuePassing.PassedArgument _
-                | None, ValuePassing.NoPassingForm
-                | Some _, _ -> None)
+                if call.IsSome then
+                    None
+                else
+                    match BorrowForms.passing value with
+                    | ValuePassing.PassedArgument(mode = ((Look | Change) as mode)) when
+                        not (BorrowCalls.borrowLeaf definitions value.Type)
+                        && not (holdsWriteToken origins value.Type)
+                        ->
+                        Some mode
+                    | ValuePassing.PassedArgument _
+                    | ValuePassing.NoPassingForm -> None)
 
         [ for token in targets do
               match capacity token with
@@ -1050,6 +1052,35 @@ module internal BorrowIssue =
             RetainedDependencies.AllocationBacking
         else
             RetainedDependencies.Everything
+
+    // What a contract's retention keeps (retentionKeeps). A callable retained where it cannot
+    // be held keeps only what invoking it returns: its known creation's captures (C5, CENV1),
+    // not its frame environment. A creation that is not known keeps the callable's own loans,
+    // its frame environment included (CO-R36).
+    let private contractKeeps
+        (origins: BorrowOriginFacts)
+        (recovery: BorrowRecoveryFacts)
+        (signature: BoundarySignature)
+        (arguments: MirValue list)
+        target
+        source
+        (value: MirValue)
+        =
+        match retentionKeeps signature source with
+        | RetainedDependencies.Everything when
+            recovery.CallableTypes.Contains value.Type
+            && BoundarySignature.item signature.HasReceiver target arguments
+               |> Option.exists (fun (targetArgument: MirValue) ->
+                   not (recovery.CanHoldCallable targetArgument.Type value.Type))
+            && (closureEnvironmentCaptures
+                    origins.Boundary.Calls.Definitions
+                    origins.ImmutableLocals
+                    origins.Initializers
+                    value)
+                .IsSome
+            ->
+            RetainedDependencies.EnvironmentCaptures
+        | keeps -> keeps
 
     // A closure invoked at a point that stores a captured value into one of its Change
     // captures keeps that value's allocation backing in the destination, as a call's
@@ -1152,26 +1183,7 @@ module internal BorrowIssue =
                                | MirMutableSpan payload -> canHold payload
                                | _ -> true)
 
-                       // A callable retained where it cannot be held keeps only what invoking it
-                       // returns: its known creation's captures (C5, CENV1), not its frame
-                       // environment. A creation that is not known keeps the callable's own
-                       // loans, its frame environment included (CO-R36).
-                       let keeps =
-                           match retentionKeeps signature source with
-                           | RetainedDependencies.Everything when
-                               recovery.CallableTypes.Contains value.Type
-                               && BoundarySignature.item signature.HasReceiver target arguments
-                                  |> Option.exists (fun (targetArgument: MirValue) ->
-                                      not (recovery.CanHoldCallable targetArgument.Type value.Type))
-                               && (closureEnvironmentCaptures
-                                       origins.Boundary.Calls.Definitions
-                                       origins.ImmutableLocals
-                                       origins.Initializers
-                                       value)
-                                   .IsSome
-                               ->
-                               RetainedDependencies.EnvironmentCaptures
-                           | keeps -> keeps
+                       let keeps = contractKeeps origins recovery signature arguments target source value
 
                        (if referentHolds then
                             viewedAliasesWith (not (holdsWriteToken origins value.Type)) origins targetPlace
