@@ -2780,7 +2780,7 @@
       "group": "C",
       "member": null,
       "override": null,
-      "caseRefs": 1,
+      "caseRefs": 3,
       "twins": 0,
       "reviewedTwins": 0,
       "hasSafetyArgument": true,
@@ -2791,16 +2791,6 @@
           "action": "reviewed contract repair (BP-R32: slice spec plus hash-pinned review evidence)"
         },
         {
-          "gap": "owning-repair-FALLIBLE-TAKE-RECLAIM-001",
-          "group": "C",
-          "action": "state which landed repair closes it (argument) or route it to a member"
-        },
-        {
-          "gap": "sibling-probes-mutviewtake-mutviewstruct-spanalias-unpinned",
-          "group": "B",
-          "action": "write the named sibling/boundary probes as headed cases and execute them"
-        },
-        {
           "gap": "contract-repair-review-pending",
           "group": "C",
           "action": "reviewed contract repair (BP-R32: slice spec plus hash-pinned review evidence)"
@@ -2809,6 +2799,11 @@
           "gap": "contract-repair",
           "group": "C",
           "action": "reviewed contract repair (BP-R32: slice spec plus hash-pinned review evidence)"
+        },
+        {
+          "gap": "integration-executed-observation",
+          "group": "A",
+          "action": "execute the existing references on the integrated tree (re-triage executor)"
         }
       ],
       "observed": {
