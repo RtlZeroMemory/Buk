@@ -39155,55 +39155,6 @@
       "execution": null
     },
     {
-      "id": "tests/corpus/fail/borrow-closeout-gates/gates-template-fixed-array-t-retention-s2v.buk",
-      "kind": "file",
-      "path": "tests/corpus/fail/borrow-closeout-gates/gates-template-fixed-array-t-retention-s2v.buk",
-      "variant": "retained",
-      "inputSha256": "939c3ca5a4ce58117e9f52330316f1d6514bded1212d43804518ffd5fdb6e6be",
-      "sourceSha256": "a31315da623d0a771e5ff7c164ac213c11232fdcb12649eb3aecab53d8dd410e",
-      "header": {
-        "stage": null,
-        "deps": [
-          "Std.Kernel",
-          "Std.Memory"
-        ],
-        "verdict": null,
-        "holes": [],
-        "knownFailure": null,
-        "matrix": null,
-        "twinOf": null,
-        "rewrite": null,
-        "problems": []
-      },
-      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~gates-template-fixed-array-t-retention-s2v\"",
-      "route": "source",
-      "execution": null
-    },
-    {
-      "id": "tests/corpus/fail/borrow-closeout-gates/gates-template-fixed-array-t-retention-s7.buk",
-      "kind": "file",
-      "path": "tests/corpus/fail/borrow-closeout-gates/gates-template-fixed-array-t-retention-s7.buk",
-      "variant": "retained",
-      "inputSha256": "6f49ff6cb03c6d663d87cca5ef39953b6eb770ac39af07f7c9bcfc2adb5a8e4b",
-      "sourceSha256": "4db8c5fa080bcd3c5271c4411f0daf72d00a2bcf0c49fa92e6fd2fe29b3930cb",
-      "header": {
-        "stage": null,
-        "deps": [
-          "Std.Kernel"
-        ],
-        "verdict": null,
-        "holes": [],
-        "knownFailure": null,
-        "matrix": null,
-        "twinOf": null,
-        "rewrite": null,
-        "problems": []
-      },
-      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~gates-template-fixed-array-t-retention-s7\"",
-      "route": "source",
-      "execution": null
-    },
-    {
       "id": "tests/corpus/fail/borrow-fix-g10b2/g10b2-overwritten-after-block-escapes.buk",
       "kind": "file",
       "path": "tests/corpus/fail/borrow-fix-g10b2/g10b2-overwritten-after-block-escapes.buk",
@@ -46782,6 +46733,55 @@
         "problems": []
       },
       "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~loop-restored-split-read-after-reassign\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-closeout-gates/gates-template-fixed-array-t-retention-s2v-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-closeout-gates/gates-template-fixed-array-t-retention-s2v-valid.buk",
+      "variant": "retained",
+      "inputSha256": "0954dba6bdbadf508881ce0ad10919f696e54cc92052badc9b1f0d61ed667c6a",
+      "sourceSha256": "32eb2e5b9fa2ab77bc7746c518534898aabc363491fadefa43f661ea34323d01",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Memory"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~gates-template-fixed-array-t-retention-s2v-valid\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-closeout-gates/gates-template-fixed-array-t-retention-s7-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-closeout-gates/gates-template-fixed-array-t-retention-s7-valid.buk",
+      "variant": "retained",
+      "inputSha256": "309fbb81a02e99be618ce78d3ee1650ffd8f78dc5d4385fb28c1c0dbdd2bfd26",
+      "sourceSha256": "456188bf16d74b3259e9a6f96f02b7bb1cdda3f196644e587440d385c012db5c",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~gates-template-fixed-array-t-retention-s7-valid\"",
       "route": "source",
       "execution": null
     }
@@ -117244,8 +117244,8 @@
       "censusKind": "false-rejection",
       "rowKind": "production",
       "caseRefs": [
-        "tests/corpus/fail/borrow-closeout-gates/gates-template-fixed-array-t-retention-s7.buk",
-        "tests/corpus/fail/borrow-closeout-gates/gates-template-fixed-array-t-retention-s2v.buk",
+        "tests/corpus/run/borrow-closeout-gates/gates-template-fixed-array-t-retention-s7-valid.buk",
+        "tests/corpus/run/borrow-closeout-gates/gates-template-fixed-array-t-retention-s2v-valid.buk",
         "tests/corpus/run/borrow-closeout/c1-f1a-pour-fixed-generic-storage-valid.buk",
         "tests/corpus/run/borrow-closeout/c1-f6-generic-fixed-array-field-outer-valid.buk",
         "tests/corpus/run/borrow-closeout/c1-f6-template-fixed-array-addreserved-valid.buk"
@@ -117282,7 +117282,7 @@
       "owner": "BORROW-CLOSEOUT-002 C4b",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "NEW pending C4b: retention inference treats a fixed array of an open element as holding what its element holds; the two pins (valid programs rejected SEM351 today) flip to run cases with the C4b fix. Repaired by BORROW-CLOSEOUT-002 C1-3 (merge of af07b7157, rev-gates-2 F6): MirFacts.typesHoldingWith (and typesHoldingAny) treat a fixed array directly over a type-parameter root as a retention holder; PourFixedG publishes BackedBy(p1, [p0]); v20, s7, s2v run 42 (C1 matrix, REPAIRs).",
+        "reason": "NEW pending C4b: retention inference treats a fixed array of an open element as holding what its element holds; the two pins (valid programs rejected SEM351 today) flip to run cases with the C4b fix. Repaired by BORROW-CLOSEOUT-002 C1-3 (merge of af07b7157, rev-gates-2 F6): MirFacts.typesHoldingWith (and typesHoldingAny) treat a fixed array directly over a type-parameter root as a retention holder; PourFixedG publishes BackedBy(p1, [p0]); v20, s7, s2v run 42 (C1 matrix, REPAIRs). Wave 6 (CO-R91): the gate pins s7 and s2v flipped to run cases (42 native and oracle on 7b8e683bc), admitted by the C1-3 REPAIR.",
         "trigger": "BORROW-CLOSEOUT-002 gate batch 2 review (rev-gates-2 r1 F6)",
         "stdImpact": "none"
       },
@@ -118593,6 +118593,55 @@
         "reviewEvidence": null
       },
       "historicalObservations": []
+    },
+    {
+      "id": "soundness/take-helper-moved-out-element-loses-element-backing",
+      "sourceKey": "soundness/take-helper-moved-out-element-loses-element-backing",
+      "sourceRecord": {
+        "sourceKey": "soundness/take-helper-moved-out-element-loses-element-backing",
+        "sourcePath": "roadmap/assessments/borrow-closeout-002/members/c1-matrix.md",
+        "historicalDescription": "rev-c1-3 (CO-R100): accepted wrong code introduced by the merged C1 (af07b7157 and earlier) that main 3cf422e1c rejects (SEM351 in the callee): a concrete helper moving an element out of a Take collection (`First(take vs)`) loses the element's backing at the caller (uR13 exit 47, uS13 oracle 261).",
+        "historicalTree": null,
+        "historicalDiagnosticIds": []
+      },
+      "censusKind": "soundness",
+      "rowKind": "production",
+      "caseRefs": [],
+      "historicalPins": [],
+      "contractArgument": null,
+      "unsafeTwinRefs": [],
+      "partition": "programme-owned",
+      "owner": "BORROW-CLOSEOUT-002 C1",
+      "mechanism": {
+        "verdict": "REPAIR",
+        "reason": "The caller keeps the element backing of a value a Take helper moves out of its collection. C1-4 fixes it (rejection-only interim); the integration does not land before that merge.",
+        "trigger": "BORROW-CLOSEOUT-002 C1 review rev-c1-3 (CO-R100)",
+        "stdImpact": "none"
+      },
+      "status": "open",
+      "openGaps": [
+        "repair-owner-BORROW-CLOSEOUT-002-C1"
+      ],
+      "observations": [],
+      "shrinkage": null,
+      "sourceInspection": {
+        "tree": null,
+        "kind": "source-inspection",
+        "actualExecution": null,
+        "baseCommit": "3cf422e1c",
+        "sourceChanges": true,
+        "baseTree": "44546c1957bfb5ddbbff06d8ad28e2ac44a0c4a6"
+      },
+      "applicability": {
+        "state": "pending",
+        "candidateKind": "soundness",
+        "censusRefs": [
+          "soundness/take-helper-moved-out-element-loses-element-backing"
+        ],
+        "reason": "Member record row (BORROW-CLOSEOUT-002), open until the integration observes it.",
+        "reviewEvidence": null
+      },
+      "historicalObservations": []
     }
   ],
   "evidenceAnchors": [
@@ -119427,10 +119476,10 @@
   "baselineCommit": "687f1f3037a2a1b83632aedea38258c6294467be",
   "provisionalAccounting": {
     "meaning": "Post-performance census counters, recomputed by the ledger test on every run (the block keeps its schema name). Counts are source rows, canonical cases and open links; they are not executed diagnoses. Every row stays open unless adjudicated, and open links may later converge through reviewed canonical reconciliation.",
-    "sourceRows": 696,
+    "sourceRows": 697,
     "canonicalCases": 1815,
-    "applicableOpenSourceRows": 414,
-    "linkedOpenObligationIds": 414,
+    "applicableOpenSourceRows": 415,
+    "linkedOpenObligationIds": 415,
     "nonCensusSourceRows": 164,
     "candidateSourceRowsByKind": {
       "control": 32,
@@ -119439,11 +119488,11 @@
       "false-rejection": 154,
       "historical": 164,
       "internal-error": 97,
-      "soundness": 76,
+      "soundness": 77,
       "unclassified": 110
     },
     "partitionCounts": {
-      "programme-owned": 220,
+      "programme-owned": 221,
       "residual": 55,
       "shrinkage": 0,
       "unassigned": 421

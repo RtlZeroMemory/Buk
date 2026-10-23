@@ -21,8 +21,8 @@
       "gate3": 7
     },
     "D": {
-      "total": 8,
-      "gate1": 2,
+      "total": 9,
+      "gate1": 3,
       "gate2": 1,
       "gate3": 5
     },
@@ -3321,6 +3321,29 @@
           "gap": "structural:twin-review",
           "group": "C",
           "action": "adjudication needs every pinned twin reviewed"
+        }
+      ],
+      "observed": {}
+    },
+    {
+      "id": "soundness/take-helper-moved-out-element-loses-element-backing",
+      "gate": 1,
+      "kind": "soundness",
+      "partition": "programme-owned",
+      "owner": "BORROW-CLOSEOUT-002 C1",
+      "verdict": "REPAIR",
+      "group": "D",
+      "member": "C1",
+      "override": null,
+      "caseRefs": 0,
+      "twins": 0,
+      "reviewedTwins": 0,
+      "hasSafetyArgument": false,
+      "gaps": [
+        {
+          "gap": "repair-owner-BORROW-CLOSEOUT-002-C1",
+          "group": "D",
+          "action": "closed by the owning member's merge and its executed anchors"
         }
       ],
       "observed": {}

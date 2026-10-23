@@ -12,9 +12,9 @@ of its gaps (E, D, C, B, A), unless the script's override table names it with a 
 | A | pin an existing case and execute | 72 | 25 | 17 | 30 |
 | B | write a twin, variant or headed case, then execute | 26 | 10 | 8 | 8 |
 | C | needs a reviewed argument | 22 | 3 | 12 | 7 |
-| D | owned by a member (C1-C11) | 8 | 2 | 1 | 5 |
+| D | owned by a member (C1-C11) | 9 | 3 | 1 | 5 |
 | E | unreachable or obsolete, with an argument | 8 | 5 | 3 | 0 |
-| all | | 136 | 45 | 41 | 50 |
+| all | | 137 | 46 | 41 | 50 |
 
 ## Group A: pin an existing case and execute
 
@@ -156,6 +156,7 @@ of its gaps (E, D, C, B, A), unless the script's override table names it with a 
 | Row | Gate | Partition | Twins (reviewed) | Gaps and closing actions | Last executed |
 | --- | --- | --- | --- | --- | --- |
 | `soundness/partial-move-stale-split-after-reassignment` | 1 | programme-owned | 2 (0) | **C6-3**; `integration-executed-observation` (A): execute the existing references on the integrated tree (re-triage executor); `structural:twin-review` (C): adjudication needs every pinned twin reviewed | - |
+| `soundness/take-helper-moved-out-element-loses-element-backing` | 1 | programme-owned | 0 (0) | **C1**; `repair-owner-BORROW-CLOSEOUT-002-C1` (D): closed by the owning member's merge and its executed anchors | - |
 | `wrong-code/concrete-list-intoiter-next-return-reclaim` | 1 | programme-owned | 7 (0) | **C11**; `integration-executed-observation` (A): execute the existing references on the integrated tree (re-triage executor); `structural:twin-review` (C): adjudication needs every pinned twin reviewed | - |
 | `backlog/IE-40` | 2 | residual | 1 (0) | **C5**; `carried-BORROW-CLOSEOUT-002` (D): closed by the owning member's merge and its executed anchors; `unsafe-twin` (C): review the 1 pinned unsafe twin(s) (reviewer batch), then mark them reviewed; `retriage-6b12fb819-executed-not-judged-fixed` (B): executed but not judgeable: give the reference a verdict header (or the located diagnostic it now reports, with a reviewed reason) and re-execute | ie40-scope-fail-span-read-after.buk: rejected SEM351 |
 | `false-rejection/let-bound-change-call-result-return` | 3 | programme-owned | 0 (0) | **C11**; `repair-owner-BORROW-CLOSEOUT-002-C11` (D): closed by the owning member's merge and its executed anchors; `structural:safety-argument` (C): adjudication needs a safety argument | - |

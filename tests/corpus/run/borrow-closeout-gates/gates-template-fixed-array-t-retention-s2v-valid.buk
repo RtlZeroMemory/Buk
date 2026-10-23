@@ -1,8 +1,8 @@
-// corpus: fail
+// corpus: run
 // deps: Std.Kernel, Std.Memory
-// expect-error: SEM351 @ 11:5
+// expect-exit: 42
 // BORROW-CLOSEOUT-002 T5.6 gate case (CO-R20), reconstructed from F:/Buk-worktrees/rev-gates-2/.buk/rev/probes/bp/s2v-generic-elem-fixed-array-outer.buk (reviewer rev-gates-2 r1 F6).
-// KNOWN FALSE REJECTION (row false-rejection/template-fixed-array-T-retention-not-inferred, owner C4b): a VALID program (a template over T stores [T; 1] into a Change field; outer-storage span) is rejected SEM351; this pin flips to a run case with the C4b fix.
+// Flipped to a run case in wave 6 (CO-R91): the merged C1-3 REPAIR (af07b7157: MirFacts.typesHoldingWith treats a fixed array over a type parameter as a retention holder) admits it; 42 native and in an oracle build on 7b8e683bc. Earlier: a KNOWN FALSE REJECTION (SEM351) of row false-rejection/template-fixed-array-T-retention-not-inferred.
 module Main;
 enum Grow { Value }
 struct Frontier[T,P] { Policy: P; Item: Option[T]; Length: usize; }

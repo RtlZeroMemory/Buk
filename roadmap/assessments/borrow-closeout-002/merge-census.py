@@ -309,6 +309,31 @@ MERGES = {
                     'registration (a per-instance cleanup slot checked by HIR/MIR cleanup verification and projected in '
                     'capsules). Admitted meanwhile: visible transfers (return take a, a store, a Take call). Std-rewrite '
                     'impact: STD-REWRITE-OWNERS-001 designs generic resource scoping on transfer, not generic `use`.')}}},
+    'wave6': {
+        'update': {
+            'false-rejection/template-fixed-array-T-retention-not-inferred': {
+                'refs': [],
+                'retarget': {
+                    'tests/corpus/fail/borrow-closeout-gates/gates-template-fixed-array-t-retention-s7.buk':
+                        'tests/corpus/run/borrow-closeout-gates/gates-template-fixed-array-t-retention-s7-valid.buk',
+                    'tests/corpus/fail/borrow-closeout-gates/gates-template-fixed-array-t-retention-s2v.buk':
+                        'tests/corpus/run/borrow-closeout-gates/gates-template-fixed-array-t-retention-s2v-valid.buk'},
+                'close': [],
+                'note': ('Wave 6 (CO-R91): the gate pins s7 and s2v flipped to run cases (42 native and oracle on '
+                         '7b8e683bc), admitted by the C1-3 REPAIR.')}},
+        'add': {
+            'soundness/take-helper-moved-out-element-loses-element-backing': {
+                'refs': [],
+                'row': lambda refs: member_open_row(
+                    'soundness/take-helper-moved-out-element-loses-element-backing', 'soundness',
+                    'roadmap/assessments/borrow-closeout-002/members/c1-matrix.md',
+                    'rev-c1-3 (CO-R100): accepted wrong code introduced by the merged C1 (af07b7157 and earlier) that main '
+                    '3cf422e1c rejects (SEM351 in the callee): a concrete helper moving an element out of a Take '
+                    'collection (`First(take vs)`) loses the element\'s backing at the caller (uR13 exit 47, uS13 oracle '
+                    '261).',
+                    'The caller keeps the element backing of a value a Take helper moves out of its collection. C1-4 fixes '
+                    'it (rejection-only interim); the integration does not land before that merge.',
+                    'BORROW-CLOSEOUT-002 C1 review rev-c1-3 (CO-R100)', 'BORROW-CLOSEOUT-002 C1')}}},
     'c6-fix2': {
         'add': {
             'soundness/partial-move-loop-restored-split-stale-routing': {
