@@ -121,7 +121,11 @@ export func Main(in storage: Allocator): i32
             + "func Keep(take guard: Guard, x: i32): i32 { let y = x + 1; guard.Close(); return y; }\n"
             + "export func Main(): i32 { return 42; }\n"
 
-        match Helpers.parse source |> Binding.bindModule context |> Result.bind (EntryPoint.validateExecutable builtins) with
+        match
+            Helpers.parse source
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+        with
         | Error diagnostics ->
             let advice owner =
                 diagnostics
