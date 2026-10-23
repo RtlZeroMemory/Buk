@@ -276,9 +276,6 @@ module internal MirCallContracts =
         let invocationDependencies =
             Dictionary<FunctionId * int, Set<(FunctionId * int) * (FunctionId * int)>>()
 
-        // The carrier locals each analysis found, by function (MirCallFacts.FunctionCarriers).
-        let carriersByFunction = Dictionary<FunctionId, Set<LocalId>>()
-
         let analyzeTakeDisposition (function': MirFunction) (parameter: MirParameter) =
             let parameterLocal = parameter.LocalId
 
@@ -500,12 +497,6 @@ module internal MirCallContracts =
 
                     if carrier && carrierLocals.Add local then
                         growing <- true
-
-            if carrierLocals.Count > 0 then
-                carriersByFunction[function'.FunctionId] <-
-                    match carriersByFunction.TryGetValue function'.FunctionId with
-                    | true, known -> Set.union known (Set.ofSeq carrierLocals)
-                    | _ -> Set.ofSeq carrierLocals
 
             // A taken thunk capturing the owner: the callee's disposition when it invokes the thunk,
             // under the same hands-back and retention gates as a direct argument (takenBy).
@@ -1820,7 +1811,6 @@ module internal MirCallContracts =
           EffectSafe = freeze effectFunctionSafeCache
           NonBlocking = freeze functionNonBlockingCache
           InvalidTakeDispositions = invalidTakeDispositions
-          FunctionCarriers = carriersByFunction |> Seq.map (fun pair -> pair.Key, pair.Value) |> Map.ofSeq
           FunctionRelations = functionRelations
           FunctionAccessSummaries = functionAccessSummaries
           FunctionRoles = functionRoles

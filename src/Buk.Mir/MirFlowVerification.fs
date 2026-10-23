@@ -771,11 +771,6 @@ module internal MirFlowVerification =
 
         let parameterLocals = function'.Parameters |> List.map _.LocalId |> Set.ofList
 
-        let functionCarriers =
-            callFacts.FunctionCarriers
-            |> Map.tryFind function'.FunctionId
-            |> Option.defaultValue Set.empty
-
         let protectedOwners blockId =
             protectedOwnersByFunction
             |> Map.tryFind function'.FunctionId
@@ -2605,17 +2600,6 @@ module internal MirFlowVerification =
                                     && available.Contains parameter.LocalId
                                     && not (excluded.Contains parameter.LocalId))
                                 |> Option.map _.LocalId
-                                // A hands-back carrier holds the fallible Take owner: available at a
-                                // failure exit, the owner escapes it (C6 review F4).
-                                |> Option.orElseWith (fun () ->
-                                    if failureEdge && function'.FailureType.IsSome then
-                                        functionCarriers
-                                        |> Seq.tryFind (fun local ->
-                                            available.Contains local
-                                            && not (excluded.Contains local)
-                                            && not (resolvedByCopyOnlyCase facts local))
-                                    else
-                                        None)
                                 |> Option.orElseWith (fun () -> firstUnresolvedOwner facts available excluded)
                             else
                                 None
