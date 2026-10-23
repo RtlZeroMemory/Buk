@@ -3174,7 +3174,7 @@ function Test-TestAffinity {
     Test-AffectedProjectFixture
     $affinity = Read-TestAffinity
     foreach ($case in @(
-        @{ paths = @('roadmap/plan.md', 'language/ownership.md', 'status/stdlib-capabilities.json', 'tools/buk.ps1', 'development/test-affinity.json'); filter = ''; wide = 0 },
+        @{ paths = @('roadmap/plan.md', 'language/syntax.md', 'status/stdlib-capabilities.json', 'tools/buk.ps1', 'development/test-affinity.json'); filter = ''; wide = 0 },
         @{ paths = @('lib/Std.Runtime/src/runtime.buk'); includes = 'Slice=runtime'; wide = 0 },
         @{ paths = @('src/Buk.Backend.Llvm/LlvmModule.fs'); includes = 'Category=LLVM'; wide = 0 },
         @{ paths = @('status/compiler-primitives.json'); filter = 'Slice=architecture'; wide = 0 },

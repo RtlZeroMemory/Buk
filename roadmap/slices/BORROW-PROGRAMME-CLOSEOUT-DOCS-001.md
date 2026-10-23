@@ -28,9 +28,12 @@ which replaces today's `lib/` Std.
   `roadmap/slices/STD-REWRITE-PLAN-001.md`: the rewrite waits for BORROW-CLOSEOUT-002.
 - `development/decision-log.md`: row CLOSEOUT-NEXT2.
 - `status/project-state.json`: the lane C entry of `nextGoal` only.
+- `tools/buk.ps1`: the test-affinity self-test's no-tests example uses `language/syntax.md`
+  instead of `language/ownership.md`, which the census rule now maps to
+  `Category=BorrowBaselineLedger`; the example, not the rule, was stale.
 
 Out of scope: any `status/*.json` capability or feature state, any gate state of the dated
-record, code and tests.
+record, compiler code and tests.
 
 ## Acceptance
 
