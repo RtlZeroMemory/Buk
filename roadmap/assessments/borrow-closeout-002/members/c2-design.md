@@ -69,5 +69,6 @@ precision) and the rows needing per-target deferral carried with REPAIR/NEW reco
 **Outcome (CO-R31, CO-R37, CO-R40).** The DeferredOpen form above is carried as NEW (no executed false rejection
 depends on it; facts in the matrix) and its atom and cohort step were stripped. Landed instead: the SwapSlot
 REPAIR, the Look-source retention reading and in-package application check, the open-application deferral, the
-mixed-authority application reading (EL1) and the N-2 caller default in inference (one predicate,
-BorrowRecovery.callerDefaultFollows). None changes a documented language rule; each implements G10B/EL1 as stated.
+mixed-authority application reading (EL1) and the N-2 caller default in inference, with one caller-default
+source predicate for inference, recovery and the export check (MirRelationCatalog.callerDefaultSource, CO-R78;
+the first round kept a second filter in inference that excluded callables: soundness #12). None changes a documented language rule; each implements G10B/EL1 as stated.
