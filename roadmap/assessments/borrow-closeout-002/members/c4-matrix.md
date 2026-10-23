@@ -7,7 +7,7 @@ Rows are applied to the census by CO-INT.
 
 | Row | Verdict | Fix (owner) | Committed cases | Executed result |
 | --- | --- | --- | --- | --- |
-| `plan-disposition/Precision queue: overwritten-carrier/reassignment survivors (rr23/PP-04)` | closed: implemented (NEW, BA16b) | `BorrowAccesses.tokenOverwriteKills` and `overwrittenTokenUses` (called from `generateAccesses` before `lifetimeKills`); decision row BA16b; `language/borrowing.md`; rationale `designs/ba16-token-overwrite.md` | `tests/corpus/run/closeout-c4/*.buk` (7), `tests/corpus/fail/closeout-c4/*.buk` (17) | rr23 neighbour SEM202 -> runs 42 natively and in an oracle build; see Evidence |
+| `plan-disposition/Precision queue: overwritten-carrier/reassignment survivors (rr23/PP-04)` | closed: implemented (NEW, BA16b) | `BorrowAccesses.tokenOverwriteKills` and `overwrittenTokenUses` (called from `generateAccesses` before `lifetimeKills`); decision row BA16b; `language/borrowing.md`; rationale `designs/ba16-token-overwrite.md` | `tests/corpus/run/closeout-c4/*.buk` (12), `tests/corpus/fail/closeout-c4/*.buk` (23) | rr23 neighbour SEM202 -> runs 42 natively and in an oracle build; see Evidence |
 | `qualification-historical/roadmap/assessments/borrow-re-review-2026-09-probes/rr23-token-var-reassigned-old-reborrow.buk` | closed: the original oracle (accept 42) now holds | as above | `tests/corpus/run/closeout-c4/token-overwrite-shared-reborrow-valid.buk` (the same program) | original probe and its reconciled successor: SEM202 -> 42 (native and oracle) |
 | reconciled pin `roadmap/assessments/borrow-qualification-001/reconciled/rr23-token-var-reassigned-old-reborrow.buk` (`expect-verdict: reject SEM202`) | census-pinned file, not edited (CO-R6): CO-INT re-pins it to `accept 42` | none here | none | executes accept 42 on this branch |
 
@@ -41,13 +41,21 @@ loans.
   a callee overwriting a Change token (stays rejected, body-local rule), a Change parameter overwritten in a
   callee (stays rejected), moved-then-overwritten (valid) and with `r` alive (rejected at the move), stores that
   read `m` (`Pass(take m)`, `Half(change m)`: rejected), copies of `r` after the overwrite (rejected at the write).
+- Source-storage axis and derivations (`c4-probes/probes2/`, results `p2-base.txt` / `p2-fix.txt`): a List-backed
+  old token (valid, 42), with the List moved out or out of scope while `r` lives (rejected at the move / scope
+  end: the backing restriction is kept), a scratch-backed List whose view escapes the block through the old
+  reborrow (SEM202 + SEM329 kept), a let-held List with retained backing beside it (valid), a view derived from the
+  reborrow (`r.Prefix(2)`: valid; write of `a` and write through `m` before the overwrite rejected), two reborrows
+  retired by one overwrite (valid; write of `a` while the second lives rejected), an affine prefix whose index
+  changes before the overwrite (valid, no staleness rejection). Every valid one rejected SEM202 on base, 42 native
+  and oracle on the fix.
 - Oracle: every accepted program of the probe sets runs natively and in an oracle build
   (`BUK_RUNTIME_ORACLE=poison-quarantine-v1` at build) with the same exit: 56 programs, `results/accepted-oracle.txt`; the 24 corpus cases: `results/corpusgen-run.txt`.
 - Corpus `DisplayName~closeout-c4` under `BUK_VERIFY=shadow-assert`: 24/24
   (`.buk/test-results/de0fd4f31a044b61929affba6b16d49e/k3nig_NULLPTRXDE_2026-10-24_00_26_26_net10.0.trx`).
-- Final build (after the fact-producer gate fix, `readsLocal` without an IR catch-all; same behaviour): `closeout-c4`
-  corpus + the gate test under shadow-assert 26/26
-  (`.buk/test-results/aa40845c614a49d5b9f2bede74bd0c30/k3nig_NULLPTRXDE_2026-10-24_02_09_31_net10.0.trx`); `check` PASS.
+- Final build (after the fact-producer gate fix, `readsLocal` without an IR catch-all; same behaviour): all 35
+  `closeout-c4` corpus cases under shadow-assert 35/35 (trx-summary: 35 tests;
+  `.buk/test-results/abaa4a50d3714ed288ca44414a22581f/k3nig_NULLPTRXDE_2026-10-24_02_26_36_net10.0.trx`); `check` PASS.
 - Full corpus under `BUK_VERIFY=shadow-assert` (one run): 6091/6093
   (`.buk/test-results/e5019adb54be4e668b94ba893fb49e30/k3nig_NULLPTRXDE_2026-10-24_00_33_50_net10.0.trx`); the 2
   failures are `fail/borrow-closeout-gates/gates-template-fixed-array-t-retention-s2v.buk` in two shards, a
@@ -61,4 +69,6 @@ loans.
   derived-write 60 s bound (closures, 6, storage) and the numeric-policy cancellation pass alone (load timeouts);
   `MaterializationParityTests` pre-T1.5 goldens and `StructuralFingerprintTests` canonical roots still differ: these
   are the integration's pending fingerprint re-capture (CO-R43: MirFunction.ExitSpills moves every MIR fingerprint;
-  CO-R60), not C4 (C4 changes only borrow access generation, which no MIR fingerprint reads).
+  CO-R60), not C4: the new keep-copy/generic hash `ad1ee982ba37...` is the one the integration's own run printed
+  (`F:/Buk-worktrees/borrow-closeout-002-integration-001/.buk/test-results/07eecc3b78cf47f5ac7f8f2aa9c76907/...00_14_28...trx`),
+  and C4 changes only borrow access generation. TRX counts by `trx-summary`: corpus 6093, focused 1618, rerun 7.
