@@ -27,6 +27,25 @@ FIELD_STORE = (
     'use follows an invalidation: native 42 and oracle-build 42 show no dangling read. The thirteen shared twins pin '
     'each outliving route and each live-write route of the same shape.')
 
+CRS1 = (
+    'Decision CRS1 (ratified, BP-R101): a Change input that is not a write token is a retention source for its '
+    'allocation backing only. A helper that adds a shared claim or a collected element into a Change container '
+    'retains it into the container\'s allocation backing, and the caller keeps the loan of the claim\'s source until '
+    'the container\'s last use. In the valid references the container and the claims live in the same (or an outer) '
+    'storage, so the container never outlives what its elements borrow and no use follows a release (42 natively and '
+    'in oracle builds). The twins put the claim\'s backing in a scratch region that dies before the container (and '
+    'the async-carrier variant), and must stay a located SEM351. The reviewer also checks the pending contract-repair '
+    'review of CRS1 (BP-R101 conditions).')
+
+FR1 = (
+    'Decision FR1 (BP-R184): a typed failure payload is the function\'s second exit value with its own relation '
+    'facts (stated `fails E` relations or inferred ones), followed by callers exactly as a result is. A borrowed or '
+    'transferred failure payload therefore keeps its source loan at the catch or propagation site. The valid '
+    'references catch or propagate payloads whose backing outlives the handler (42 natively and in oracle builds); '
+    'the twins write the source while a caught payload is live (SEM202), let the payload escape the frame or return '
+    '(SEM351), or state a source the body does not use (SEM358), across try, set, two exits, members, generics and '
+    'source-free forms. Each must stay rejected and located.')
+
 BATCHES = {
     1: {
         'title': 'FIELD-STORE-LOAN-001 local holder field stores (gate 3)',
@@ -53,6 +72,35 @@ BATCHES = {
                 'an invalidation (the read-first program exits 89 as written). Its twin bp-r53-x-field reads h.S AFTER '
                 'the reallocating Add and must stay rejected. Closed by FIELD-STORE-LOAN-001 (BP-R133 re-owned it to '
                 'PLACES); its open gap `owning-repair-PLACES` is answered by that landed repair.',
+        },
+    },
+    2: {
+        'title': 'RESIDUALS contracts: CRS1 Change-container retention, FR1 failure payloads, FR-04, BP-R254 (gate 3)',
+        'rows': {
+            'residual/CRS1/g10b-collect-shared-claim-change-helper': CRS1,
+            'residual/CRS1/g10b-loop-shared-claim-change-helper': CRS1,
+            'residual/CRS1/g3c-default-collect-claim-change-helper': CRS1,
+            'residual/CRS1/confref-collect-forwarded-item-field-change-helper': CRS1,
+            'residual/CRS1/claim-change-to-change-store': CRS1,
+            'live-matrix-mark/tests/borrow-matrix/g2b3/fr03-c04-p51-stringmap-failure-payload.buk': FR1,
+            'live-matrix-mark/tests/borrow-matrix/g2b3/fr03-failure-payload-take.buk': FR1,
+            'qualification-residual/tests/borrow-matrix/g2b3/fr03-c04-p51-stringmap-failure-payload.buk': FR1,
+            'qualification-residual/tests/borrow-matrix/g2b3/fr03-failure-payload-take.buk': FR1,
+            'backlog/FR-04': (
+                'BP-R221: an element read through a span iterator over a Look list or span keeps what the element '
+                'keeps, not the input storage. Copy retains it into the Change list, so the caller keeps the loan of '
+                'the original source for the life of the list and a write to that source while the list is live is '
+                'a located SEM202. The valid references read the list while every element source is alive (or the '
+                'elements own their data); the twins let the source die first (scope), store a callee local, store '
+                'the list\'s own storage, retain into an outer list, write through a mutable view after, and repeat '
+                'the shape generically and source-free; each must stay rejected and located. The reviewer also '
+                'checks the pending contract-repair review (BP-R221 records).'),
+            'false-rejection/bp-r254-generic-member-scalar-retention-SEM356': (
+                'BP-R254: a builtin Copy scalar (or a fixed array) argument of a non-concrete type application is no '
+                'symbolic type and carries no borrow, so a generic member that stores it retains nothing; storing it '
+                'cannot outlive anything. A stored value that can carry a borrow (a Span) keeps its retention: the '
+                'twins store a scratch-backed span (directly and through an inferred fixed-array span) and must stay '
+                'a located rejection. The reviewer also checks the pending contract-repair review.'),
         },
     },
 }
