@@ -296,6 +296,59 @@ MERGES = {
                     'registration (a per-instance cleanup slot checked by HIR/MIR cleanup verification and projected in '
                     'capsules). Admitted meanwhile: visible transfers (return take a, a store, a Take call). Std-rewrite '
                     'impact: STD-REWRITE-OWNERS-001 designs generic resource scoping on transfer, not generic `use`.')}}},
+    'c1-repairs': {
+        'update': {
+            'soundness/element-move-out-drops-allocation-backing': {
+                'refs': [C1F % name for name in ('c1-f1a-fixed-array-for-take-temp', 'c1-f1a-fixed-array-iter-next-temp')]
+                        + [C1R % name for name in (
+                            'c1-f1a-fixed-array-for-take-storage-valid', 'c1-f1a-fixed-array-iter-next-storage-valid',
+                            'c1-f4-temp-list-storage-box-for-take-valid', 'c1-f4-temp-list-storage-box-iter-next-valid',
+                            'c1-f4-temp-ownedarray-storage-init-for-take-valid',
+                            'c1-f4-temp-ownedarray-storage-init-replace-valid',
+                            'c1-f4-owned-array-init-captures-temp-returns-storage-box-valid',
+                            'c1-n1-oa-fromlist-set-out-storage-valid', 'c1-n1-oa-init-set-out-storage-valid',
+                            'c1-n1-oa-set-in-for-take-storage-valid')],
+                'close': [],
+                'note': ('REPAIRs of the soundness fixes (BORROW-CLOSEOUT-002 C1-3, merge of af07b7157 = ab0ace134 + '
+                         'ecd3c9474 together; CO-R28, CO-R32, CO-R39, CO-R69): EB(C) change A (a creation is no origin of '
+                         'its elements, BorrowRecovery.creationBufferAllocator) applied to the backing recovery only, so '
+                         'tests/borrow-matrix/qualification/stringview-live-backing stays SEM202; a transferred Copy scalar '
+                         'hands no backing (MirRelationInference.callBoundaryOrigins, FR1 S2). The v13a-d, vSts and v50 '
+                         'storage forms run 42 natively and in oracle builds; F-1a fixed-array pins (C1 matrix, REPAIRs).')},
+            'false-rejection/template-fixed-array-T-retention-not-inferred': {
+                'refs': [C1R % name for name in ('c1-f1a-pour-fixed-generic-storage-valid',
+                                                 'c1-f6-generic-fixed-array-field-outer-valid',
+                                                 'c1-f6-template-fixed-array-addreserved-valid')],
+                'twins': [(C1F % 'c1-f1a-pour-fixed-generic-temp',
+                           'C1-3: the generic PourFixedG into temp storage escapes its element (SEM329)'),
+                          (C1F % 'c1-f6-template-fixed-array-addreserved-write',
+                           'C1-3: a write while the retained fixed-array element lives (SEM202)'),
+                          ('tests/borrow-matrix/c1/sf-s9-keep-fixed-array-T',
+                           'C1-3 source-free: the published fixed-array-over-T keep (both library modes)'),
+                          ('tests/borrow-matrix/c1/sf-s9w-keep-fixed-array-T-write',
+                           'C1-3 source-free: write while the retained element lives (both library modes)')],
+                'close': ['repair-owner-C4b'],
+                'verdict': 'REPAIR',
+                'note': ('Repaired by BORROW-CLOSEOUT-002 C1-3 (merge of af07b7157, rev-gates-2 F6): MirFacts.typesHoldingWith '
+                         '(and typesHoldingAny) treat a fixed array directly over a type-parameter root as a retention '
+                         'holder; PourFixedG publishes BackedBy(p1, [p0]); v20, s7, s2v run 42 (C1 matrix, REPAIRs).')},
+            'precision/element-backing-container-upper-bound': {
+                'refs': [], 'close': [], 'carried': True,
+                'note': ('BORROW-CLOSEOUT-002 C1-3 (merge of af07b7157): NEW record kept, fail-closed (C1 matrix row 14); '
+                         'phase 2 (EB(C) carrier-loan separation) re-admits it.')},
+            'precision/is-bound-payload-reborrow-backing': {
+                'refs': [], 'close': [], 'carried': True,
+                'note': ('BORROW-CLOSEOUT-002 C1-3 (merge of af07b7157): NEW record kept, located SEM351 (C1 matrix row 15).')},
+            'precision/collect-into-list-template-iterator-backing': {
+                'refs': [], 'close': [], 'carried': True,
+                'note': ('BORROW-CLOSEOUT-002 C1-3 (merge of af07b7157): NEW record kept, coarse but sound (C1 matrix row 16).')},
+            'residual/derived-write-scan-uncharged-capacity': {
+                'refs': [], 'close': [], 'carried': True,
+                'note': ('BORROW-CLOSEOUT-002 C1-3 (merge of af07b7157): NEW record kept, uncharged work (C1 matrix row 17).')}},
+        'add': {
+            'residual/temp-list-static-spans-iterated-out-SEM329': {
+                'refs': [C1F % 'c1-f4-temp-list-static-spans-iterated-out'],
+                'row': lambda refs: c1_residual_row(refs)}}},
     'c11-fix': {
         'update': {
             'wrong-code/concrete-list-intoiter-next-return-reclaim': {
@@ -499,6 +552,19 @@ def mir062_row(refs):
          'reason': 'SmallRemoveC: a SmallList Remove returned from a concrete helper (C1 pin i02r).'},
         {'id': 'fixed-array-for-take-c', 'caseRefs': [refs[3]], 'status': 'covered',
          'reason': 'FixedC: a fixed-array consuming for returning the element (C1 pin i03r).'}]
+    return row
+
+
+def c1_residual_row(refs):
+    """C1's carried v70 (CO-R39, decision EB-SOUNDNESS-COST1): a sound false rejection phase 2 re-admits."""
+    row = residual_row('residual/temp-list-static-spans-iterated-out-SEM329', refs,
+                       'C1 v70: a temp List[Span[u8]] of static spans iterated out is SEM329 (sound false rejection).',
+                       'NEW (CO-R39, decision EB-SOUNDNESS-COST1, C1 matrix REPAIRs): it needs carrier-loan selection that '
+                       'keeps a buffer\'s backing loan off element paths (the EB(C) separation); the pin flips with EB(C). '
+                       'Phase 2 re-admits it.')
+    row['owner'] = 'BORROW phase 2 (carried NEW from BORROW-CLOSEOUT-002 C1)'
+    row['sourceRecord']['sourcePath'] = 'roadmap/assessments/borrow-closeout-002/members/c1-matrix.md'
+    row['mechanism']['trigger'] = 'BORROW-CLOSEOUT-002 C1 (merge of af07b7157), carried under CO-R39'
     return row
 
 
