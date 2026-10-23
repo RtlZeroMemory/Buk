@@ -288,9 +288,19 @@ module internal BorrowPlaces =
 
     // The place a value names: a local with its field, case-payload and view steps.
     // `element` resolves the forms this walk does not name (an element of a fixed
-    // array for call arguments); `place` resolves none of them.
-    let rec internal placeWith element (typeDefinitions: Map<TypeId, MirTypeDefinition>) projections (value: MirValue) =
-        let place = placeWith element
+    // array for call arguments); `place` resolves none of them. `viewStep` resolves a
+    // field read through a view token held in a local (not a formed field view), given the
+    // walk itself, the receiver, the field and the steps below: `place` names it by the
+    // token alone (`mv.B` is `mv`, the token's own referent); BorrowIssue.heldTokenPlace
+    // keeps the steps through a held write token.
+    let rec internal placeWith
+        element
+        viewStep
+        (typeDefinitions: Map<TypeId, MirTypeDefinition>)
+        projections
+        (value: MirValue)
+        =
+        let place = placeWith element viewStep
 
         match value.Kind with
         | MirLoadLocal local ->
@@ -301,7 +311,7 @@ module internal BorrowPlaces =
             match Map.tryFind receiver.Type typeDefinitions with
             | Some { Kind = MirView _ }
             | Some { Kind = MirMutView _ } when not (MirFacts.formedFieldView typeDefinitions receiver) ->
-                place typeDefinitions projections receiver
+                viewStep (place typeDefinitions) receiver field projections
             | _ -> place typeDefinitions (FieldProjection field :: projections) receiver
         | MirCasePayload(receiver, caseId, field, _) ->
             place typeDefinitions (CaseFieldProjection(caseId, field) :: projections) receiver
@@ -314,8 +324,17 @@ module internal BorrowPlaces =
         | MirBinary(nested, (MirSpanFromRaw _ | MirMutableSpanFromRaw _), _) -> place typeDefinitions projections nested
         | _ -> element projections value
 
+    // The view step of `place`: a field read through a held view token names the token's place.
+    let internal throughTokenStep
+        (walk: PlaceProjection list -> MirValue -> Place option)
+        receiver
+        (_: FieldId)
+        projections
+        =
+        walk projections receiver
+
     let internal place typeDefinitions projections value =
-        placeWith (fun _ _ -> None) typeDefinitions projections value
+        placeWith (fun _ _ -> None) throughTokenStep typeDefinitions projections value
 
     // A computed view can preserve a place for accesses while still needing
     // its producer's authority and backing rules during boundary inference.
@@ -333,7 +352,12 @@ module internal BorrowPlaces =
     // Resolve named fixed-array elements through the same place algebra used for
     // fields and locals. Checked accesses are recovered from their success value.
     let rec internal argumentPlace typeDefinitions blocks affineValue projections (value: MirValue) =
-        placeWith (argumentElementPlace typeDefinitions blocks affineValue) typeDefinitions projections value
+        placeWith
+            (argumentElementPlace typeDefinitions blocks affineValue)
+            throughTokenStep
+            typeDefinitions
+            projections
+            value
 
     and internal argumentElementPlace typeDefinitions blocks affineValue projections (value: MirValue) =
         match (checkedPredecessorValue blocks value |> Option.defaultValue value).Kind with

@@ -352,57 +352,35 @@ module internal BorrowIssue =
     // (`mv.B` is `mv`), which is the token's own referent. A value that reaches a write token
     // held in that referent (`mv.B`, `m2.V.B`) names a different referent, so this place keeps
     // the steps through the held token, up to the deepest write token on the path, and the
-    // view walk follows each token step to its referent (viewedStepsOf, referentSteps).
+    // view walk follows each token step to its referent (viewedStepsOf, referentStepsOf).
     // None for a value that crosses no held token.
-    let rec internal heldTokenPlace (typeDefinitions: Map<TypeId, MirTypeDefinition>) fixedArrays (value: MirValue) =
-        let heldStep (receiver: MirValue) =
-            MirParameterPassing.writeToken typeDefinitions receiver.Type
-            && not (MirFacts.formedFieldView typeDefinitions receiver)
+    let internal heldTokenPlace (typeDefinitions: Map<TypeId, MirTypeDefinition>) fixedArrays (value: MirValue) =
+        // A field read through a held write token keeps the steps up to the deepest write
+        // token below that token's referent; any other view step is `place`'s.
+        let keepStep (walk: PlaceProjection list -> MirValue -> Place option) (receiver: MirValue) field projections =
+            let path = FieldProjection field :: projections
 
-        let rec split (projections: PlaceProjection list) (value: MirValue) =
-            match value.Kind with
-            | MirPass(_, _, _, _, nested)
-            | MirTransfer(_, _, nested)
-            | MirOpaquePack(_, nested)
-            | MirErasedPack(_, _, nested) -> split projections nested
-            | MirUnary(operation, nested) when (MirOperation.unaryClassification operation).PreservesPlace ->
-                split projections nested
-            | MirField(receiver, field) when heldStep receiver -> Some(receiver, FieldProjection field :: projections)
-            | MirField(receiver, field) -> split (FieldProjection field :: projections) receiver
-            | MirCasePayload(receiver, caseId, field, _) ->
-                split (CaseFieldProjection(caseId, field) :: projections) receiver
-            | _ -> None
-
-        // The longest prefix of `path` (below a token whose referent type is `payload`) that
-        // ends at a write token.
-        let tokenDepth payload (path: PlaceProjection list) =
-            [ path.Length .. -1 .. 1 ]
-            |> List.tryFind (fun length ->
-                typeAtPlace typeDefinitions fixedArrays payload (List.take length path)
-                |> Option.exists (MirParameterPassing.writeToken typeDefinitions))
-
-        match split [] value with
-        | Some(receiver, path) ->
-            let payload =
+            let depth =
                 match Map.tryFind receiver.Type typeDefinitions with
-                | Some { Kind = MirMutView payload } -> Some payload
+                | Some { Kind = MirMutView payload } ->
+                    [ path.Length .. -1 .. 1 ]
+                    |> List.tryFind (fun length ->
+                        typeAtPlace typeDefinitions fixedArrays payload (List.take length path)
+                        |> Option.exists (MirParameterPassing.writeToken typeDefinitions))
                 | _ -> None
 
-            let depth = payload |> Option.bind (fun payload -> tokenDepth payload path)
-
-            match heldTokenPlace typeDefinitions fixedArrays receiver, depth with
-            | Some outer, Some depth ->
-                Some
-                    { outer with
-                        Projections = outer.Projections @ List.take depth path }
-            | Some outer, None -> Some outer
-            | None, Some depth ->
-                place typeDefinitions [] receiver
+            match depth with
+            | Some depth ->
+                walk [] receiver
                 |> Option.map (fun outer ->
                     { outer with
                         Projections = outer.Projections @ List.take depth path })
-            | None, None -> None
-        | None -> None
+            | None -> BorrowPlaces.throughTokenStep walk receiver field projections
+
+        let kept =
+            BorrowPlaces.placeWith (fun _ _ -> None) keepStep typeDefinitions [] value
+
+        if kept = place typeDefinitions [] value then None else kept
 
     // The place a value of `viewed` stands for: a local, field, case payload or view read
     // that `place` resolves. A total match outside `viewed`, not a guarded or-pattern arm in it:
@@ -611,6 +589,106 @@ module internal BorrowIssue =
                 Projections = collapse rootType target.Projections }
         | None -> target
 
+    // The type of a place of this body.
+    let private placeType (origins: BorrowOriginFacts) (place: Place) =
+        Map.tryFind place.Root origins.Views.LocalTypes
+        |> Option.bind (fun typeId ->
+            typeAtPlace origins.Boundary.Calls.Definitions origins.Boundary.FixedArrays typeId place.Projections)
+
+    // The length of a place's path up to its first write token, if it passes one.
+    let private firstTokenLength (origins: BorrowOriginFacts) (target: Place) =
+        [ 0 .. target.Projections.Length - 1 ]
+        |> List.tryFind (fun length ->
+            { target with
+                Projections = List.take length target.Projections }
+            |> placeType origins
+            |> Option.exists (MirParameterPassing.writeToken origins.Boundary.Calls.Definitions))
+
+    let private isElementStep projection =
+        match projection with
+        | IndexProjection _
+        | RangeProjection _
+        | AffineIndexProjection _
+        | AffineRangeProjection _ -> true
+        | FieldProjection _
+        | CaseFieldProjection _ -> false
+
+    // The path below a write token `token` split at the next write token inside its
+    // referent (a MutView's payload, or a span's element after its element step): the held
+    // steps up to that token, and the steps below it. No such token holds the whole path.
+    let private heldSegment (origins: BorrowOriginFacts) (token: Place) (rest: PlaceProjection list) =
+        let typeDefinitions = origins.Boundary.Calls.Definitions
+
+        let referent =
+            match
+                placeType origins token
+                |> Option.bind (fun typeId -> Map.tryFind typeId typeDefinitions),
+                rest
+            with
+            | Some { Kind = MirMutView payload }, _ -> Some(payload, 0)
+            | Some { Kind = MirMutableSpan payload }, first :: _ when isElementStep first -> Some(payload, 1)
+            | _ -> None
+
+        let segment =
+            referent
+            |> Option.bind (fun (payload, skip) ->
+                [ skip + 1 .. rest.Length ]
+                |> List.tryFind (fun count ->
+                    typeAtPlace
+                        typeDefinitions
+                        origins.Boundary.FixedArrays
+                        payload
+                        (List.take count rest |> List.skip skip)
+                    |> Option.exists (MirParameterPassing.writeToken typeDefinitions)))
+            |> Option.defaultValue rest.Length
+
+        List.splitAt segment rest
+
+    // The places one step of a token names for the held steps below the token: a view's
+    // place names its payload, a span's names its elements through an element step, and a
+    // storage place names the write-token paths whose field steps end with the held field
+    // steps (every write-token path when none does: fail closed).
+    let private referentStepPlaces
+        (origins: BorrowOriginFacts)
+        (held: PlaceProjection list)
+        (below: PlaceProjection list)
+        (step: Place)
+        =
+        let extend (path: PlaceProjection list) =
+            { step with
+                Projections = step.Projections @ path @ below }
+
+        let element, fields =
+            match held with
+            | first :: fields when isElementStep first -> Some first, fields
+            | fields -> None, fields
+
+        let fieldSteps = List.filter (isElementStep >> not)
+
+        match placeType origins step with
+        | Some typeId ->
+            match Map.tryFind typeId origins.Boundary.Calls.Definitions with
+            | Some { Kind = MirMutView _ } -> [ extend fields ]
+            | Some { Kind = MirMutableSpan _ } ->
+                [ extend (
+                      (element |> Option.defaultValue (RangeProjection(0UL, System.UInt64.MaxValue)))
+                      :: fields
+                  ) ]
+            | _ ->
+                let paths = writeTokenPaths origins typeId
+                let wanted = fieldSteps held
+
+                let matching =
+                    paths
+                    |> List.filter (fun path ->
+                        let steps = fieldSteps path
+
+                        steps.Length >= wanted.Length
+                        && List.skip (steps.Length - wanted.Length) steps = wanted)
+
+                (if matching.IsEmpty then paths else matching) |> List.map extend
+        | None -> []
+
     // The places an exclusive view place writes through: one defined by a checked
     // element index or another exclusive compiler-known view of a place stands for that
     // place (the whole array, for an element), and one defined by a borrowing call's
@@ -628,11 +706,13 @@ module internal BorrowIssue =
 
         let views = origins.Views
 
-        let defined =
+        // What the definitions of the place's local at a prefix of its path at least
+        // `shortest` steps long view.
+        let definedFrom shortest =
             Map.tryFind target.Root views.Definitions
             |> Option.defaultValue []
             |> List.collect (fun (path, value) ->
-                if startsWith path target.Projections then
+                if path.Length >= shortest && startsWith path target.Projections then
                     viewed (List.skip path.Length target.Projections) value
                 else
                     [])
@@ -657,109 +737,41 @@ module internal BorrowIssue =
             else
                 []
 
-        // A place inside a write token's referent (a held token's place, heldTokenPlace) is
-        // that place inside each place the token views: the steps below the first token on
-        // the path are carried through each of the token's own steps, into a token (a
-        // span's element first) or into the write-token paths of a storage place whose
-        // field steps end with them (every such path when none does: fail closed).
+        let firstToken = firstTokenLength origins target
+
         let referentSteps =
-            let fixedArrays = origins.Boundary.FixedArrays
-
-            let typeOf (place: Place) =
-                Map.tryFind place.Root views.LocalTypes
-                |> Option.bind (fun typeId -> typeAtPlace typeDefinitions fixedArrays typeId place.Projections)
-
-            let fieldSteps (projections: PlaceProjection list) =
-                projections
-                |> List.filter (function
-                    | FieldProjection _
-                    | CaseFieldProjection _ -> true
-                    | IndexProjection _
-                    | RangeProjection _
-                    | AffineIndexProjection _
-                    | AffineRangeProjection _ -> false)
-
-            let firstToken =
-                [ 0 .. target.Projections.Length - 1 ]
-                |> List.tryFind (fun length ->
-                    { target with
-                        Projections = List.take length target.Projections }
-                    |> typeOf
-                    |> Option.exists (MirParameterPassing.writeToken typeDefinitions))
-
             match firstToken with
-            | Some length ->
-                let token =
-                    { target with
-                        Projections = List.take length target.Projections }
-
-                let rest = List.skip length target.Projections
-
-                // The first write token below the token's referent along `rest`: a MutView's
-                // payload, or a span's element after its element step.
-                let referent =
-                    match typeOf token |> Option.bind (fun typeId -> Map.tryFind typeId typeDefinitions), rest with
-                    | Some { Kind = MirMutView payload }, _ -> Some(payload, 0)
-                    | Some { Kind = MirMutableSpan payload },
-                      (IndexProjection _ | RangeProjection _ | AffineIndexProjection _ | AffineRangeProjection _) :: _ ->
-                        Some(payload, 1)
-                    | _ -> None
-
-                let segment =
-                    referent
-                    |> Option.bind (fun (payload, skip) ->
-                        [ skip + 1 .. rest.Length ]
-                        |> List.tryFind (fun count ->
-                            typeAtPlace typeDefinitions fixedArrays payload (List.take count rest |> List.skip skip)
-                            |> Option.exists (MirParameterPassing.writeToken typeDefinitions)))
-                    |> Option.defaultValue rest.Length
-
-                let held, below = List.splitAt segment rest
-
-                viewedSteps repoints origins token
-                |> List.collect (fun (step: Place) ->
-                    let extend (path: PlaceProjection list) =
-                        { step with
-                            Projections = step.Projections @ path @ below }
-
-                    // A span's place names its elements through an element step; a view's
-                    // place names its payload.
-                    let element, fields =
-                        match held with
-                        | (IndexProjection _ | RangeProjection _ | AffineIndexProjection _ | AffineRangeProjection _ as elementStep) :: fields ->
-                            Some elementStep, fields
-                        | fields -> None, fields
-
-                    match typeOf step |> Option.bind (fun typeId -> Map.tryFind typeId typeDefinitions) with
-                    | Some { Kind = MirMutView _ } -> [ extend fields ]
-                    | Some { Kind = MirMutableSpan _ } ->
-                        [ extend (
-                              (element |> Option.defaultValue (RangeProjection(0UL, System.UInt64.MaxValue)))
-                              :: fields
-                          ) ]
-                    | _ ->
-                        match typeOf step with
-                        | Some typeId ->
-                            let paths = writeTokenPaths origins typeId
-
-                            let wanted = fieldSteps held
-
-                            let matching =
-                                paths
-                                |> List.filter (fun path ->
-                                    let steps = fieldSteps path
-
-                                    steps.Length >= wanted.Length
-                                    && List.skip (steps.Length - wanted.Length) steps = wanted)
-
-                            (if matching.IsEmpty then paths else matching) |> List.map extend
-                        | None -> [])
+            | Some length -> referentStepsOf repoints origins target length
             | None -> []
+
+        // Below a write token the referent walk (referentSteps) names the places; a definition
+        // of the token itself or above it only views the token's whole source (a call result
+        // names its whole argument), so only field stores below the token stay. A walk that
+        // names nothing keeps every definition (fail closed).
+        let defined =
+            match referentSteps, firstToken with
+            | [], _
+            | _, None -> definedFrom 0
+            | _, Some length -> definedFrom (length + 1)
 
         defined @ repointed @ referentSteps
         |> List.map (collapsedPlace origins)
         |> List.filter ((<>) target)
         |> List.distinct
+
+    // A place inside a write token's referent (a held token's place, heldTokenPlace) is
+    // that place inside each place the token views: the steps below the first token on
+    // the path (at `length`) are carried through each of the token's own steps
+    // (referentStepPlaces).
+    and private referentStepsOf repoints (origins: BorrowOriginFacts) (target: Place) length =
+        let token =
+            { target with
+                Projections = List.take length target.Projections }
+
+        let held, below = heldSegment origins token (List.skip length target.Projections)
+
+        viewedSteps repoints origins token
+        |> List.collect (referentStepPlaces origins held below)
 
     // Pure in (repoints, place) for one body's origin facts: memoized per origin facts.
     and private viewedSteps repoints (origins: BorrowOriginFacts) (target: Place) =
@@ -1191,9 +1203,95 @@ module internal BorrowIssue =
     // that can hold one, or an allocator argument, whose scratch block's storage the
     // target then keeps (G10B2B: issueScratchBackingLoans issues it). A call's retention
     // pairs are BorrowCalls.retainingCalls'.
-    let internal callRetentions (origins: BorrowOriginFacts) (recovery: BorrowRecoveryFacts) entries =
-        let boundaryPlace = boundaryPlace origins
+    // Where a write through `value` lands besides its own place (nestedLanding): the
+    // referent places of a token held in another token's referent. A held token whose
+    // referent this body cannot name is not admitted (MIR061, fail closed).
+    let private landedPlaces (origins: BorrowOriginFacts) (recovery: BorrowRecoveryFacts) repoints point value =
+        let parameters = recovery.Function.Parameters |> List.map _.LocalId |> Set.ofList
 
+        match nestedLanding repoints origins parameters value with
+        | NestedLanding.Lands places -> places
+        | NestedLanding.NotNested -> []
+        | NestedLanding.Unresolved ->
+            RecoveryProblem.setRule
+                recovery.Problem
+                (BorrowRecoveryFacts.violation
+                    recovery
+                    (BorrowedResultEscape BorrowEscapeWitness.unnamed)
+                    (BorrowRecoveryFacts.locationOf recovery point))
+                "MIR061 a store through a write token held in an unnamed referent is not admitted"
+
+            []
+
+    // A call's retention-contract pairs (`target` keeps `source`). A retention through an
+    // exclusive view local (`SetU(change slot, b.AsSpan())` with `slot` a MutView) writes
+    // the referent every alias of that view shares, as a payload write does: each alias
+    // carries the retained value, and so does each place a token held in another token's
+    // referent lands at (landedPlaces).
+    let private contractRetained
+        (origins: BorrowOriginFacts)
+        (recovery: BorrowRecoveryFacts)
+        argumentPlace
+        point
+        issuePoint
+        (signature: BoundarySignature, pairs, arguments: MirValue list)
+        =
+        let canHold typeId =
+            canCarryLoan recovery Set.empty typeId || recovery.CallableTypes.Contains typeId
+
+        pairs
+        |> List.collect (fun (target, source) ->
+            match
+                boundaryPlace origins signature arguments target
+                |> Option.orElseWith (fun () ->
+                    BoundarySignature.item signature.HasReceiver target arguments
+                    |> Option.bind argumentPlace),
+                BoundarySignature.item signature.HasReceiver source arguments
+            with
+            | Some targetPlace, Some value when
+                (canHold value.Type || value.Type = recovery.Builtins.Allocator)
+                && (BoundarySignature.item signature.HasReceiver target arguments
+                    |> Option.exists (fun argument -> canHold argument.Type))
+                ->
+                let argument = BoundarySignature.item signature.HasReceiver target arguments
+
+                // A view whose referent can hold no borrow retains only by rebinding the
+                // view itself (`slot = replacement`): its aliases and the place it views keep
+                // nothing.
+                let referentHolds =
+                    argument
+                    |> Option.bind (fun argument -> Map.tryFind argument.Type origins.Boundary.Calls.Definitions)
+                    |> Option.forall (fun definition ->
+                        match definition.Kind with
+                        | MirMutView payload
+                        | MirMutableSpan payload -> canHold payload
+                        | _ -> true)
+
+                let repoints = not (holdsWriteToken origins value.Type)
+
+                let landed =
+                    argument
+                    |> Option.map (landedPlaces origins recovery repoints point)
+                    |> Option.defaultValue []
+
+                let aliases =
+                    if referentHolds || not landed.IsEmpty then
+                        viewedAliasesWith repoints origins targetPlace
+                    else
+                        [ targetPlace ]
+
+                aliases @ landed
+                |> List.distinct
+                |> List.map (fun alias ->
+                    { Point = point
+                      IssuePoint = issuePoint
+                      Target = alias
+                      Value = value
+                      Keeps = retentionKeeps signature source
+                      WriteToken = None })
+            | _ -> [])
+
+    let internal callRetentions (origins: BorrowOriginFacts) (recovery: BorrowRecoveryFacts) entries =
         let canHold typeId =
             canCarryLoan recovery Set.empty typeId || recovery.CallableTypes.Contains typeId
 
@@ -1220,18 +1318,6 @@ module internal BorrowIssue =
         let typeHolders roots =
             lazy (MirFacts.typesHoldingAny ignore origins.Boundary.Calls.Definitions origins.Boundary.FixedArrays roots)
 
-        let parameters = recovery.Function.Parameters |> List.map _.LocalId |> Set.ofList
-
-        // A write through a held token whose referent this body cannot name (nestedLanding).
-        let unresolvedLanding point =
-            RecoveryProblem.setRule
-                recovery.Problem
-                (BorrowRecoveryFacts.violation
-                    recovery
-                    (BorrowedResultEscape BorrowEscapeWitness.unnamed)
-                    (BorrowRecoveryFacts.locationOf recovery point))
-                "MIR061 a store through a write token held in an unnamed referent is not admitted"
-
         let tokenRetained =
             writeTokenRetentions
                 origins
@@ -1244,66 +1330,9 @@ module internal BorrowIssue =
             [ for _, captures in DenseMap.tryFind point graph.Environments |> Option.defaultValue [] do
                   yield! tokenRetained None point issuePoint captures ]
 
-        // A retention through an exclusive view local (`SetU(change slot, b.AsSpan())` with
-        // `slot` a MutView) writes the referent every alias of that view shares, as a
-        // payload write does: each alias carries the retained value.
         let retained point issuePoint (signature: BoundarySignature, pairs, summary, arguments: MirValue list) =
             tokenRetained (Some(signature, summary)) point issuePoint arguments
-            @ (pairs
-               |> List.collect (fun (target, source) ->
-                   match
-                       boundaryPlace signature arguments target
-                       |> Option.orElseWith (fun () ->
-                           BoundarySignature.item signature.HasReceiver target arguments
-                           |> Option.bind argumentPlace),
-                       BoundarySignature.item signature.HasReceiver source arguments
-                   with
-                   | Some targetPlace, Some value when
-                       (canHold value.Type || value.Type = recovery.Builtins.Allocator)
-                       && (BoundarySignature.item signature.HasReceiver target arguments
-                           |> Option.exists (fun argument -> canHold argument.Type))
-                       ->
-                       // A view whose referent can hold no borrow retains only by rebinding
-                       // the view itself (`slot = replacement`): its aliases and the place it
-                       // views keep nothing.
-                       let referentHolds =
-                           BoundarySignature.item signature.HasReceiver target arguments
-                           |> Option.bind (fun argument ->
-                               Map.tryFind argument.Type origins.Boundary.Calls.Definitions)
-                           |> Option.forall (fun definition ->
-                               match definition.Kind with
-                               | MirMutView payload
-                               | MirMutableSpan payload -> canHold payload
-                               | _ -> true)
-
-                       let repoints = not (holdsWriteToken origins value.Type)
-
-                       let aliases =
-                           match
-                               BoundarySignature.item signature.HasReceiver target arguments
-                               |> Option.map (nestedLanding repoints origins parameters)
-                           with
-                           | Some(NestedLanding.Lands places) ->
-                               viewedAliasesWith repoints origins targetPlace @ places |> List.distinct
-                           | Some NestedLanding.Unresolved ->
-                               unresolvedLanding point
-                               []
-                           | Some NestedLanding.NotNested
-                           | None ->
-                               if referentHolds then
-                                   viewedAliasesWith repoints origins targetPlace
-                               else
-                                   [ targetPlace ]
-
-                       aliases
-                       |> List.map (fun alias ->
-                           { Point = point
-                             IssuePoint = issuePoint
-                             Target = alias
-                             Value = value
-                             Keeps = retentionKeeps signature source
-                             WriteToken = None })
-                   | _ -> []))
+            @ contractRetained origins recovery argumentPlace point issuePoint (signature, pairs, arguments)
 
         let payloadRetained point issuePoint roots =
             [ for receiver, incoming in roots |> List.collect MirOperation.payloadWrites do
@@ -1313,15 +1342,7 @@ module internal BorrowIssue =
                           |> Option.map (viewedAliases origins)
                           |> Option.defaultValue []
 
-                      let targets =
-                          match nestedLanding true origins parameters receiver with
-                          | NestedLanding.Lands places -> coarse @ places |> List.distinct
-                          | NestedLanding.Unresolved ->
-                              unresolvedLanding point
-                              []
-                          | NestedLanding.NotNested -> coarse
-
-                      for alias in targets do
+                      for alias in coarse @ landedPlaces origins recovery true point receiver |> List.distinct do
                           yield
                               { Point = point
                                 IssuePoint = issuePoint
@@ -1341,19 +1362,13 @@ module internal BorrowIssue =
                       // A view Set is lowered through a receiver local (`mv.B.Set(x)`); a
                       // token held in another token's referent lands at that referent too.
                       let landed =
-                          match
-                              nestedLanding
-                                  true
-                                  origins
-                                  parameters
-                                  { Kind = MirLoadLocal local
-                                    Type = incoming.Type }
-                          with
-                          | NestedLanding.Lands places -> places
-                          | NestedLanding.Unresolved ->
-                              unresolvedLanding pointId
-                              []
-                          | NestedLanding.NotNested -> []
+                          landedPlaces
+                              origins
+                              recovery
+                              true
+                              pointId
+                              { Kind = MirLoadLocal local
+                                Type = incoming.Type }
 
                       for alias in
                           viewedAliases origins { Root = local; Projections = [] } @ landed
