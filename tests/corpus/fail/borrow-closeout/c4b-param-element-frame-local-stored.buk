@@ -1,0 +1,26 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM351 @ 0:0
+// C4b twin: Copy stores a span of its own frame local into src's element; the join names that local, so the store escapes.
+module Main;
+import Std.Kernel.{Iterator};
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Clobber(seed: u8): u8 { var junk: [u8; 256] = [seed; 256]; junk[3] = seed + 1; return junk[3] - junk[60]; }
+func Copy(change l: List[Span[u8]], change src: List[Span[u8]], other: Span[u8])
+{
+    var c: [u8; 4] = [7; 4];
+    var ws = src.AsMutableSpan(); ws[0] = c.AsSpan();
+    for x in src.AsSpan() { l.AddReserved(x); }
+}
+export func Main(in storage: Allocator): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var b: [u8; 4] = [42; 4];
+    var m = List[Span[u8]].Create(4) catch { _ => trap, };
+    m.AddReserved(a.AsSpan());
+    var l = List[Span[u8]].Create(4) catch { _ => trap, };
+    Copy(change l, change m, b.AsSpan());
+    let r = match l.AsSpan().GetChecked(0) { .None => 9, .Some(s) => i32.From(Head(s)), };
+    b[0] = 1;
+    return r;
+}
