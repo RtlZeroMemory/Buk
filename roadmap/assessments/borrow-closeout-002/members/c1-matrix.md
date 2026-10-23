@@ -34,11 +34,19 @@ frame-local views returned from a helper (SEM351); Std Collect copy-out (SEM351)
 | Census key | Commit | Fail pins (located) | Storage twins | Executed result | State |
 | --- | --- | --- | --- | --- | --- |
 | `soundness/owned-array-initializer-element-backing` (F1) | F1 | `fail/borrow-closeout/c1-owned-array-initializer-temp-element-escape` (Replace-out), `fail/borrow-closeout/c1-f1-owned-array-initializer-temp-move` (C moved out); both SEM329 @ 10:5 | `run/borrow-closeout/c1-owned-array-initializer-storage-element-valid`, `run/borrow-closeout/c1-f1-owned-array-initializer-storage-move-valid` | pins SEM329 native and oracle builds; twins 42 native, 42 oracle; focused `DisplayName~c1-owned-array|DisplayName~c1-f1-` 5/6 under shadow-assert (the sixth is the F2 iterate pin) | implemented |
-| `soundness/element-move-out-drops-allocation-backing` (F2) | F2 | `fail/borrow-closeout/c1-f1-owned-array-initializer-temp-iter` + per-route pins (open) | `run/borrow-closeout/c1-f1-owned-array-initializer-storage-iter-valid` + per-route twins (open) | open | open |
+| `soundness/element-move-out-drops-allocation-backing` (F2) | F2 | `fail/borrow-closeout/c1-f1-owned-array-initializer-temp-iter`, `fail/borrow-closeout/c1-f2-{list-add-iter-next,generic-make-iter-next,owned-array-from-list-iter-next,list-for-take,owned-array-for-take,small-list-for-take,small-list-iter-next,list-struct-element-field}-temp`; all SEM329 at the scratch statement | `run/borrow-closeout/c1-f1-owned-array-initializer-storage-iter-valid`, `run/borrow-closeout/c1-f2-*-storage-valid` (8), PLAIN-RETENTION1 twins `c1-f2-plain-i32-list-temp-iterated-out-valid`, `c1-f2-list-storage-box-iterated-after-region-valid`; existing Std Collect twin `run/borrow-closeout/collect-storage-claims` | pins SEM329 native and oracle builds (base: accepted, native 42, oracle 0xDDDDDDDD+41); twins 42 native and 42 oracle; focused `DisplayName~borrow-closeout/c1-` 24/24 under shadow-assert (TRX .buk/test-results/0902b3a6578142358786a0e5dfca001e) | implemented |
 
 F1 mechanism: `BorrowCalls.ownerBackingCall` states an initialized collection backed by its StorageDestination
 and its initializer callable (the elements are the initializer's results); `BorrowRecovery.resultCall` reads an
 initialized creation, which has no call reading, through that contract (`BorrowCalls.terminatorOwnerBacking`).
+F2 mechanism (owner: the compiler-owned move-out primitives, not template completion): `BorrowRecovery.recoverAggregate`
+reads `MirListIntoIter`/`MirSmallListIntoIter` as their collection (same selection) and a step (`MirListNext`, the
+SmallList step `MirSmallListRemove`) as an element of the iterator (RangeProjection at Option's payload path; an
+unknown payload path keeps the whole iterator), in both recoveries. F2 class map: the move-out routes are
+IntoIter/Next and consuming `for` over List, OwnedArray and SmallList, plus a field moved out of a struct element;
+Pop/Remove/Drain do not exist (StorageBinding admits none) and Set cannot retire an owner; SmallList token Replace,
+generic First[T] and a concrete Option-returning helper were already rejected on base. Out of C1: valid
+`.buk/c1/m6/v-concrete-first-option.buk` crashes (native 0xC0000374, oracle 0xC0000005), routed to C11 (CO-R18).
 
 ## Finding outside the rows (BLOCKED, accepted wrong code on base 3cf422e1c)
 

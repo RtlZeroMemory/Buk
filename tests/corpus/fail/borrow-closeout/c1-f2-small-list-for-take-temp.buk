@@ -1,0 +1,20 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM329 @ 12:5
+// C1 soundness F2 pin (accepted wrong code on base 3cf422e1c: native 42, oracle 0xDDDDDDDD+41): `for b in take xs` over a SmallList holding a temp Box;
+// the moved-out element keeps the element backing of its container.
+module Main;
+import Std.Kernel.{CapacityError, Rejected};
+func Put(change sl: SmallList[Box[i32], 2], take p: Box[i32]) fails Rejected[Box[i32], CapacityError] { try sl.Add(take p); }
+export func Main(in storage: Allocator): i32
+{
+    var keep = List[Box[i32]].Create(1, in: storage) catch { _ => trap, };
+    scratch 256 as temp
+    {
+        var xs = SmallList[Box[i32], 2].Create();
+        Put(change xs, Box[i32].Create(1, in: temp) catch { _ => trap, }) catch { _ => trap, };
+        for b in take xs { keep.AddReserved(take b); }
+    }
+    let s = keep.AsSpan();
+    return s[0].Get() + 41;
+}

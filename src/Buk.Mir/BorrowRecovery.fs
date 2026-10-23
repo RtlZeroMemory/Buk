@@ -2407,6 +2407,24 @@ module internal BorrowRecovery =
         | MirClosedThunk(_, captures, _, _, _) ->
             for _, child in captures do
                 push (child, prefix, selection)
+        // C1 soundness F2: a consuming iterator is its collection (IntoIter keeps the storage
+        // and its elements), and a step moves an element out of it: Next's Some payload (a
+        // SmallList step is a Remove at 0) carries what that element carried, so it is
+        // recovered as an element of the iterator. Without these arms an owner moved out of
+        // a container lost its element backing (accepted wrong code on 3cf422e1c).
+        | MirUnary((MirListIntoIter | MirSmallListIntoIter), child) -> push (child, prefix, selection)
+        | MirUnary(MirListNext, child)
+        | MirBinary(child, MirSmallListRemove, _) ->
+            let element = RangeProjection(0UL, System.UInt64.MaxValue)
+
+            match appendProjections typeDefinitions value.Type OptionSemanticRoles.payloadPath [] with
+            | Some path when startsWith path selection ->
+                push (child, prefix, element :: List.skip path.Length selection)
+            | Some path ->
+                selectedCarrier prefix selection path
+                |> Option.iter (fun prefix -> push (child, prefix, [ element ]))
+            // An unknown payload path keeps the whole iterator (fail closed).
+            | None -> push (child, prefix, [])
         | _ ->
             fallback
             |> Option.iter (fun (value, prefix, selection) ->
