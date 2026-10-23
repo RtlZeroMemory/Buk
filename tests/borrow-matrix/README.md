@@ -69,6 +69,9 @@ sample of it (part 2, [below](#the-s3-sample)). In the test suite:
   `SaveG[T]`); the published retention admits the store (`-valid`, 42) and keeps the array
   borrowed in the holder, so a write while the holder is live is SEM202 (`-kept-write`).
   Run them in both library modes.
+- `closeout-c11/`: BORROW-CLOSEOUT-002 C11 source-free case: a library generic returning
+  `it.Next()` of the List it takes runs 42 (`sf-first-g-valid`; the exit evaluates the value
+  before reclaiming the iterator). Run it in both library modes.
 - `holes.json`: the audit's holes H-01 to H-26 with their severity, owning spec
   and story slice, so a run can report by hole and by slice.
 
