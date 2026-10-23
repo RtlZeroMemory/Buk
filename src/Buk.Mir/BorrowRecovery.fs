@@ -3487,9 +3487,34 @@ module internal BorrowRecovery =
 
                         let wholeValue = destinationType = Some value.Type
 
+                        // A value added as one element of the destination (`outer.AddReserved(take
+                        // inner)`) is that element: the selection past the element projection
+                        // selects inside it (rev-c1-2 F2), so a nested collection keeps EB(C)'s
+                        // element reading instead of its whole value.
+                        let elementValue =
+                            match storeSelection, destinationType with
+                            | (RangeProjection _ | IndexProjection _ | AffineIndexProjection _ | AffineRangeProjection _) :: _,
+                              Some container ->
+                                let element =
+                                    match Map.tryFind container context.Boundary.FixedArrays with
+                                    | Some array -> Some array.ElementTypeId
+                                    | None ->
+                                        match
+                                            Map.tryFind container context.Boundary.Calls.Definitions
+                                            |> Option.map _.Kind
+                                        with
+                                        | Some(MirList element | MirOwnedArray element | MirSmallList(element, _, _)) ->
+                                            Some element
+                                        | _ -> None
+
+                                element = Some value.Type
+                            | _ -> false
+
                         let storeSelection =
                             if target.Path.IsEmpty && source.Path.IsEmpty && wholeValue then
                                 storeSelection
+                            elif target.Path.IsEmpty && source.Path.IsEmpty && elementValue then
+                                List.tail storeSelection
                             else
                                 []
 
