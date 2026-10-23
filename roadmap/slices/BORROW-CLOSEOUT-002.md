@@ -39,6 +39,9 @@ were closed before landing). The sprint lands as one integration (orchestration.
 - **Design rule from 2026-10-21 (BP-R236):** rules about open (generic) values are stated as provenance
   invariants, never as shape lists; each member design names its invariant in one sentence.
 - Members whose change can move many verdicts run the full borrow-matrix snapshot against the landed tree.
+- **Scope rule (owner, 2026-10-22; CLOSEOUT-NEXT2, BP-R267):** today's `lib/` Std is replaced by the rewrite
+  after this sprint. A row whose cause lives only in today's Std source is recorded and carried to the rewrite,
+  not fixed; compiler, borrow and language roots are fixed here.
 
 ## Members (one per owner area; designs exist unless noted)
 Census row keys are the live census (`roadmap/assessments/borrow-baseline-001/census.json`); the final list
@@ -180,6 +183,10 @@ is re-derived from the landing's re-triage (FINAL-INT appends it below at commit
 - The [dated record](../assessments/borrow-qualify-001/README.md)'s header still reads "skeleton, not a
   qualification" with all nine exit gates open; this sprint owns updating that header and the gate states from
   executed evidence (T5.6; rev-docs-1 F1).
+- The census pins `roadmap/borrow-final-plan.md` and `roadmap/slices/BORROW-PRECISION-001.md` as `sourceFiles`
+  (hashes and line numbers), so BORROW-PROGRAMME-CLOSEOUT-DOCS-001 left them unchanged: the PRECISION Status still
+  reads "queued" and the plan's start sentence and sprint graph predate the landing. Update both and re-pin the
+  census through its owning script in the same change, with the ledger run as evidence.
 - Adjacent, lane L1 (not borrow): `fails A | B [noalloc]` parses the annotation list as generic arguments of
   the last member (SEM075; rev-residuals r2 P3-1).
 

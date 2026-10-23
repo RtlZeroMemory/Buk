@@ -312,7 +312,7 @@ recorded decision. The stub gates with no default (DEFAULT-PARAM-001,
 NAMED-PAYLOAD-001, CLOSURE-ASSIGN-001 and CORE-CLONE-BACKING-001) are settled
 by their readiness slices under the coordinator's delegation.
 
-| ID | Item | Gives the rewrite | State (15 October 2026) |
+| ID | Item | Gives the rewrite | State (15 October 2026; E0 and E0b 23 October) |
 | --- | --- | --- | --- |
 | E0 | [BORROW-QUALIFY-001](slices/BORROW-QUALIFY-001.md), the last sprint of the [Final Borrow Checker plan](borrow-final-plan.md) | the qualified checker; its assessment states which borrow facilities the rewrite relies on are qualified (place lending, views as places, owner indexing, generic iterator item relations) | code landed at `819d2461c` (PR #85) with every exit gate of its [dated record](assessments/borrow-qualify-001/README.md) open; no qualification claimed; the start condition also waits for [BORROW-CLOSEOUT-002](slices/BORROW-CLOSEOUT-002.md) (CLOSEOUT-NEXT2) |
 | E0b | [STD-REWRITE-OWNERS-001](slices/STD-REWRITE-OWNERS-001.md), the first slice of this plan, right after E0 and BORROW-CLOSEOUT-002 (CLOSEOUT-NEXT2) | the ratified SR text (SR1–SR39, owner, 15 October 2026) applied to the design owners (`std/`, `language/`); the review policy's sprint rules; the async spec edits of §6; the design ledgers; the Buk Stdlib skills; the [staged source profile](std-rewrite-source-profile.md) moved into the Std code standards | queued (stub) |
