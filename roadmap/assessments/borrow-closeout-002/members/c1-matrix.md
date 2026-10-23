@@ -1,6 +1,6 @@
 # C1 completion matrix (BORROW-CLOSEOUT-002, element backing EB(C))
 
-State: Phase A, 2026-10-23. Every acceptance line is `open` until executed evidence is named here.
+State: READY candidate (C1-3), 2026-10-23. Soundness items and REPAIRs done; precision rows carried with NEW records (CO-R32(4), CO-R39).
 The reviewer probe sets that named the pv/nv cases (`rev-core-s1-soundness/.buk/.../s1/{pv,nv}`) and
 rev-exits-1 (`.buk/rv/p`) were removed with their worktrees; only pv r01 and r10 survive
 (`roadmap/assessments/borrow-final-integration-001/probes/`). C1 regenerates the families from the
@@ -11,15 +11,35 @@ cases.
 
 | Census row | Verdict today | Twin set (must stay rejected) | Acceptance line | Committed case paths | Executed result | State |
 | --- | --- | --- | --- | --- | --- | --- |
-| `precision/element-backing-container-upper-bound` | NEW, fail-closed | bp-r211-* (12), bp-r238-{b3,e2,e8,f1,h1,h2}, bp-r179 q01-q10/w03-w05 pins, bp-r202-n05*, bp-r117b-rev-a1, fn2-a1-change, new element-temp twin per pv shape, `u-oa-init-temp` | regenerated pv r01-r21, a02-a04, c02, nv n01-n06 run 42 natively and in oracle builds as `run/borrow-closeout/eb-*` corpus cases; every twin located; BP-R233 rerun + cross product |  |  | open |
-| `precision/is-bound-payload-reborrow-backing` | NEW, located SEM351 | `fail/borrow-closeout/var-holder-box-get-write-while-bound` (SEM202) | `bp-r232-var-holder-box-get-is` runs 42 natively and in an oracle build (moved to run/), or NEW record with REPAIR-vs-NEW verdict after a 2 h box |  |  | open |
-| `precision/collect-into-list-template-iterator-backing` | NEW, coarse but sound | `fail/memory-safety/bp-r245-collect-view-items-write` | recommendation: route to C2 EL1 (own facts + deferred open paths lets CollectIntoList publish `BackedBy(result, storage)` with `I.Item` deferred); fallback carry with a one-line record (coarse contract is sound; applications narrow, CRS1); pending ruling |  |  | open |
-| `residual/derived-write-scan-uncharged-capacity` | NEW, uncharged work | n/a (diagnostic-stage) | `derivedWriteSites` scan and `reaches`/`elementStorage`/`rawOrigin` walks charged to JoinWork; pe-n50/pe-n100/ps-n100 end accepted within budget or in the located capacity refusal, pinned |  |  | open |
-| FN2 lift (BP-R178) | restriction active | a1 (`bp-r117b-rev-a1-scratch-old-into-outer`), `fn2-a1-change-token`, q/w pins | allocation-backed FN2 payloads admitted; a1, fn2-a1-change, q/w rejected through EB (located); FN2 storage twin 42/42 |  |  | open |
-| Performance (BP-R238a/e carry) | ~4x on pathological inputs | n/a | N=15 stores / N=8 closures rows kept (both modes); N=50 refusal-or-accept row added; timings vs main recorded (indicative, machine.ps1); mirWork exact |  |  | open |
+| `precision/element-backing-container-upper-bound` | NEW, fail-closed | bp-r211-* (12), bp-r238-{b3,e2,e8,f1,h1,h2}, bp-r179 q01-q10/w03-w05 pins, bp-r202-n05*, bp-r117b-rev-a1, fn2-a1-change, new element-temp twin per pv shape, `u-oa-init-temp` | regenerated pv r01-r21, a02-a04, c02, nv n01-n06 run 42 natively and in oracle builds as `run/borrow-closeout/eb-*` corpus cases; every twin located; BP-R233 rerun + cross product | `roadmap/assessments/borrow-final-integration-001/probes/eb-pv-r{01,10}-*-valid.buk` (census caseRefs); `fail/borrow-closeout/c1-f4-temp-list-static-spans-iterated-out` (v70, names this row); twins as listed | REPAIR-vs-NEW: **NEW** (BP-R230, CO-R39). Mechanism: EB(C), an element backing tracked apart from the buffer carrier, so a buffer's scratch BackingLoan (`BorrowIssue.issueScratchBackingLoans`, carrier path []) no longer covers element paths and a moved-out or replaced element is read through EB(C) instead of the container upper bound. Today: pv r01/r10 and v70 rejected (located), every twin rejected; sound | carried (CO-R32(4), CO-R39, decision EB-SOUNDNESS-COST1) |
+| `precision/is-bound-payload-reborrow-backing` | NEW, located SEM351 | `fail/borrow-closeout/var-holder-box-get-write-while-bound` (SEM202) | `bp-r232-var-holder-box-get-is` runs 42 natively and in an oracle build (moved to run/), or NEW record with REPAIR-vs-NEW verdict after a 2 h box | `fail/borrow-core/bp-r232-var-holder-box-get-is` (SEM351 located), twin `fail/borrow-closeout/var-holder-box-get-write-while-bound` (SEM202); storage forms `run/borrow-closeout/var-holder-box-get-{generic,match,reassigned}` | REPAIR-vs-NEW: **NEW** (BP-R232). Mechanism: the payload of an `is` binding on a var holder's Option field needs its own backing (the binding's reborrow read through the payload, not the holder's SharedLoan weakened by `BorrowRecovery.forwardedSources`); same element-backing fact family as EB(C). Today: located SEM351, twin SEM202; sound | carried (CO-R32(4)) |
+| `precision/collect-into-list-template-iterator-backing` | NEW, coarse but sound | `fail/memory-safety/bp-r245-collect-view-items-write` | recommendation: route to C2 EL1 (own facts + deferred open paths lets CollectIntoList publish `BackedBy(result, storage)` with `I.Item` deferred); fallback carry with a one-line record (coarse contract is sound; applications narrow, CRS1); pending ruling | `fail/memory-safety/bp-r245-collect-view-items-write` (twin, rejected) | Routed to C2 (CO-R12 Q1); no C1 change. Census verdict NEW stands; coarse contract sound | routed to C2 |
+| `residual/derived-write-scan-uncharged-capacity` | NEW, uncharged work | n/a (diagnostic-stage) | `derivedWriteSites` scan and `reaches`/`elementStorage`/`rawOrigin` walks charged to JoinWork; pe-n50/pe-n100/ps-n100 end accepted within budget or in the located capacity refusal, pinned | none (diagnostic-stage; probes pe-n50/pe-n100/ps-n100 recorded in the census row) | REPAIR-vs-NEW: **NEW** (rev-final-s4 r2 F5). Mechanism: charge `BorrowRecovery.parameterElementsWritten`'s derivedWriteSites scan and the reaches/elementStorage/rawOrigin walks to JoinWork with a located capacity refusal. Sound and terminating today (uncharged time only); not started under the CO-R32 budget | carried (CO-R32(4)) |
+| FN2 lift (BP-R178) | restriction active | a1 (`bp-r117b-rev-a1-scratch-old-into-outer`), `fn2-a1-change-token`, q/w pins | allocation-backed FN2 payloads admitted; a1, fn2-a1-change, q/w rejected through EB (located); FN2 storage twin 42/42 | pins unchanged: `bp-r117b-rev-a1-scratch-old-into-outer`, `fn2-a1-change-token`, bp-r179 q/w pins | REPAIR-vs-NEW: **NEW** (BP-R185/BP-R230): lifting the FN2 restriction to allocation-backed payloads needs EB(C) (the prior payload read through the element backing). Restriction stays active (fail-closed); a1, fn2-a1-change and q/w stay rejected | carried (CO-R32(4)) |
+| Performance (BP-R238a/e carry) | ~4x on pathological inputs | n/a | N=15 stores / N=8 closures rows kept (both modes); N=50 refusal-or-accept row added; timings vs main recorded (indicative, machine.ps1); mirWork exact | none new (BP-R238 rows unchanged) | REPAIR-vs-NEW: **NEW**: the ~4x on pathological inputs belongs to the EB(C) separation (the carrier walks it replaces); no timing claim made. mirWork unchanged by C1 (recovery pushes only into metered work, rev-c1-1 r2) | carried (CO-R32(4)) |
 
-Evidence to fill: focused selection (shadow-assert, once) TRX path and counts; borrow-matrix sample
-once before READY; oracle builds per accepted probe; `check`.
+Evidence (code at ecd3c9474; TRX counts taken from the TRX files by the writer):
+- Heavy, `BUK_VERIFY=shadow-assert`, filter `FullyQualifiedName~BorrowMatrixSample|Category=Corpus`: 5943/5943 passed
+  (4 BorrowMatrixSample shards passed), `.buk/test-results/daaf84142584410e81d2052f1bec1f17` (worktree-local). The
+  harness withheld its evidence stamp only because this matrix (docs) was edited during the run; no code changed.
+- Focused, shadow-assert, filter `DisplayName~borrow-closeout/c1-|FullyQualifiedName~FactProducerGate|FullyQualifiedName~BorrowRelationTests`:
+  254/254 (FactProducerGate 28, c1 pins 64, BorrowRelation 162), `.buk/test-results/b657abe73138462ca13ccbf4b76d6b48`, PASS test-evidence.
+- Known red outside these filters: BorrowParitySampleTests 201 > 200 on this branch alone; resolved by CO-R34 (ceiling 240,
+  PARITY-CEIL2) on the integration branch.
+
+## BP-R233 rerun (C1-3, ecd3c9474; reviewer sets rev-c1-1 r1+r2, 169 flat probes + sf/sf2 in both library modes; native and oracle builds)
+
+| Result | Probes |
+| --- | --- |
+| Every u* rejected, every other v* 42 native and in oracle builds (no VIOLATION) | all but the rows below; pv r01/r10 (`borrow-final-integration-001/probes/eb-pv-r{01,10}-*-valid`) 42 native and oracle |
+| Carried (CO-R39) | v70 SEM329 |
+| Same verdict on base 3cf422e1c (language exclusions or probe errors, not C1 regressions) | v02 SEM227, v40 SEM330, v41 SEM299, v06 SEM078, v09 SEM118, v09b SEM152, vA-oa-set-{for-take,replace-out} SEM149 (the probe drops Set's result) |
+| Same verdict on base, helper-boundary contract (located SEM351 at the callee) | vB2, vB3, vS5, sfB-swaps-ts-valid (both modes); not created by C1 |
+| Accepted wrong code, same on base: N-2 (CO-R33, owner C2-2, fixed in C2 2b1accb3d: uM1-3 SEM329) | uM1, uM2, uM3 (-572662266 native and oracle) |
+| Crash, routed to C11 (O-2, CO-R18) | v30, sf-first-g-valid (both modes) 0xC0000005 |
+| Fixed by C1 (wrong code on base) | sfA-putg-tt, sfD-drains-tt, sfP-pourfixed-tt: base accepted -572662266; now SEM329 in both modes |
+
+Logs: `.buk/c1/runs/r233all-c13.log`, base comparison `.buk/c1/runs/basecmp`, `.buk/c1/runs/r233-sf2-base`.
 
 ## Soundness items (CO-R12, CO-R16; rejection-only, before any precision change)
 
@@ -53,10 +73,20 @@ and by `MirRelationInference` (`TransparentBorrow`, `DerivedView`, retention flo
 
 Remove (BodyBinding.fs:8529/9870), Drain (:3772/:8535/:9821) and Set (StorageBinding.fs:715) all exist; the earlier
 record that denied them was wrong (rev-c1-1 r1 F-2, r2 N-1). Commits: F1 ae5bf5fe5, F2 de78247fa, F-3/F-1a 957520309,
-F-1b 482db1e27, F-1c/F-5 c7ca06273, N-1 (this commit). N-3 (rev-c1-1 r2): the soundness commits sit on the WIP precision
+F-1b 482db1e27, F-1c/F-5 c7ca06273, N-1 c05d42b1f, FactProducerGate fix 092e7c1ea, REPAIRs ab0ace134 + backing-recovery fix ecd3c9474 (merge these two together only: ab0ace134 alone accepts `tests/borrow-matrix/qualification/stringview-live-backing`, which ecd3c9474 rejects again with SEM202). N-3 (rev-c1-1 r2): the soundness commits sit on the WIP precision
 commit 4760502dc (Change A/B, judged not weakening); no history rewrite (already merged). N-2 (mixed described and
 template-application exits) is C2-2's; `initializerCallbackDefault` stays until C2-2's fix subsumes it. Out of C1:
 valid `.buk/c1/m6/v-concrete-first-option.buk` crashes (native 0xC0000374, oracle 0xC0000005), routed to C11 (CO-R18).
+
+## REPAIRs created by the soundness fixes (rev-c1-1 F-4, rev-gates-2 F6; CO-R28, CO-R32, CO-R39)
+
+| Case | Mechanism | Pin | Result |
+| --- | --- | --- | --- |
+| v13a, v13b, v13c, v13d (temp collection of storage elements, consumed or Replace-out) | EB(C) change A: a creation is no origin of its elements (`BorrowRecovery.creationBufferAllocator`, folded into the transfers arm) | `run/borrow-closeout/c1-f4-*-valid` (4) | 42 native and oracle; v13d was SEM329 on base too |
+| vSts-oa-{init,fromlist}-set-out, vSts-oa-set-in-for-take | same | `run/borrow-closeout/c1-n1-oa-*-storage-valid` (3) | 42 (borrow-matrix oracle builds) |
+| v50 (initializer uses temp internally, returns a storage Box) | `MirRelationInference.callBoundaryOrigins` applies FR1 S2: a transferred Copy scalar hands no backing (the closure's contract read `Box.Create(t.Get(), in: storage)` as backed by temp) | `run/borrow-closeout/c1-f4-owned-array-init-captures-temp-returns-storage-box-valid` | 42 native and oracle |
+| v20 (PourFixedG), s7, s2v (rev-gates-2 F6, census `false-rejection/template-fixed-array-T-retention-not-inferred`) | `MirFacts.typesHoldingWith`: a fixed array directly over a type-parameter root is a retention holder (also `typesHoldingAny`) | `run/borrow-closeout/c1-f1a-pour-fixed-generic-storage-valid`, `c1-f6-*-valid`; unsafe twins `fail/.../c1-f1a-pour-fixed-generic-temp` (now SEM329), `c1-f6-template-fixed-array-addreserved-write` (SEM202), `tests/borrow-matrix/c1/sf-s9*` (both modes) | 42; PourFixedG publishes `BackedBy(p1, [p0])` |
+| v70 (temp `List[Span[u8]]` of static spans iterated out) | CARRIED, NEW (CO-R39, decision EB-SOUNDNESS-COST1): needs carrier-loan selection that keeps a buffer's backing loan off element paths (EB(C) separation) | `fail/borrow-closeout/c1-f4-temp-list-static-spans-iterated-out` (SEM329, flips with EB(C)) | SEM329 |
 
 ## Finding outside the rows (BLOCKED, accepted wrong code on base 3cf422e1c)
 

@@ -2717,14 +2717,16 @@ module internal BorrowRecovery =
     // EB(C) (C1, change A): a selection inside a created collection's elements does not
     // reach the allocator that backs its buffer (BorrowCalls.collectionStorageDestination);
     // what reached the elements (initializer results, retentions, derived writes) still does.
-    // The allocator argument of such a creation, when `selection` selects its elements.
+    // The allocator argument of such a creation, when the backing recovery's `selection`
+    // selects its elements. Only the backing recovery: in the borrow recovery the reported
+    // creation carries its initializer's loans to every element.
     let private creationBufferAllocator (recovery: BorrowValueRecovery) (value: MirValue) selection =
         let elementSelection =
             match selection with
             | (RangeProjection _ | IndexProjection _ | AffineIndexProjection _) :: _ -> true
             | _ -> false
 
-        if not elementSelection then
+        if not elementSelection || not recovery.AllocationBackingOnly then
             None
         else
             match BorrowForms.call value with
@@ -3051,8 +3053,10 @@ module internal BorrowRecovery =
         | Some(operand, _, path), _ ->
             recoverCompilerKnownView recovery value operand path (prefix, selection, at, fallback, visiting)
         | _, MirBinary(_, MirMutableSpanSplitAt, _) -> found.Add(value, prefix, selection, recoveredAt fallback at)
-        | _ when not transfers.IsEmpty || not priorPayloads.IsEmpty ->
-            if reportsCall value then
+        // EB(C) (C1, change A): a creation is no origin of its elements (bufferOnly): they hold
+        // only what its sources (an initializer's results) and later writes put there.
+        | _ when not transfers.IsEmpty || not priorPayloads.IsEmpty || bufferOnly.IsSome ->
+            if reportsCall value && bufferOnly.IsNone then
                 found.Add(value, prefix, selection, recoveredAt fallback at)
 
             recoverCallSources recovery value transfers priorPayloads (prefix, selection, at, fallback, visiting)

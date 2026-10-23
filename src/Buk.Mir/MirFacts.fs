@@ -1402,11 +1402,15 @@ module internal MirFacts =
     // The types whose values can hold a value of a root type: through fields, cases,
     // opaque representations, fixed-array elements and the payloads `payloadsOf`
     // names for a type kind.
-    let private typesHolding
+    // `heldRoot` names the roots that have no definition (a type parameter): a definition or
+    // a fixed array holding one directly is a root too. A fixed array has no definition, so
+    // `isRoot` never reads it (C1, rev-gates-2 F6: `[T; N]` over a type parameter).
+    let private typesHoldingWith
         (payloadsOf: MirTypeKind -> TypeId list)
         (checkWork: unit -> unit)
         (definitions: Map<TypeId, MirTypeDefinition>)
         (fixedArrays: Map<TypeId, MirFixedArray>)
+        (heldRoot: TypeId -> bool)
         (isRoot: MirTypeDefinition -> seq<TypeId> -> bool)
         =
         let typeIds = Seq.append definitions.Keys fixedArrays.Keys
@@ -1445,14 +1449,22 @@ module internal MirFacts =
             checkWork
             typeIds
             children
-            (definitions
-             |> Seq.choose (fun entry ->
-                 checkWork ()
+            (Seq.append
+                (definitions
+                 |> Seq.choose (fun entry ->
+                     checkWork ()
 
-                 if isRoot entry.Value (children entry.Key) then
-                     Some entry.Key
-                 else
-                     None))
+                     if isRoot entry.Value (children entry.Key) then
+                         Some entry.Key
+                     else
+                         None))
+                (fixedArrays.Keys
+                 |> Seq.filter (fun typeId ->
+                     checkWork ()
+                     children typeId |> Seq.exists heldRoot)))
+
+    let private typesHolding payloadsOf checkWork definitions fixedArrays isRoot =
+        typesHoldingWith payloadsOf checkWork definitions fixedArrays (fun _ -> false) isRoot
 
     // The payloads through which a value holds other values: aggregate elements,
     // collections, views, and single-value owners and claims (Box, Shared, Weak,
@@ -1640,11 +1652,17 @@ module internal MirFacts =
         (fixedArrays: Map<TypeId, MirFixedArray>)
         (typeParameters: Set<TypeId>)
         =
-        typesHolding heldPayloads checkWork definitions fixedArrays (fun definition children ->
-            (match definition.Kind with
-             | MirCallable _ -> true
-             | _ -> false)
-            || children |> Seq.exists typeParameters.Contains)
+        typesHoldingWith
+            heldPayloads
+            checkWork
+            definitions
+            fixedArrays
+            typeParameters.Contains
+            (fun definition children ->
+                (match definition.Kind with
+                 | MirCallable _ -> true
+                 | _ -> false)
+                || children |> Seq.exists typeParameters.Contains)
         |> Set.union typeParameters
 
     /// The types whose values can hold a value of one of `roots` (a type parameter, the
@@ -1658,7 +1676,7 @@ module internal MirFacts =
         (fixedArrays: Map<TypeId, MirFixedArray>)
         (roots: Set<TypeId>)
         =
-        typesHolding heldPayloads checkWork definitions fixedArrays (fun definition children ->
+        typesHoldingWith heldPayloads checkWork definitions fixedArrays roots.Contains (fun definition children ->
             (match definition.Kind with
              | MirErasedInterface _ -> true
              | MirBox _
