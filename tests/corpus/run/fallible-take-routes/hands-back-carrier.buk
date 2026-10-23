@@ -1,0 +1,58 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// BORROW-CLOSEOUT-002 C6 B1 (census false-rejection/BB1/fallible-take-sound-false-rejections, shapes FailWrap and
+// WrapThenCommit; rev-gates-3 probe bb1-u4-generic-keep): an infallible callee that may hand a fallible Take owner
+// back (Wrap, MH.Create, a generic Keep) carries it to the site its value reaches, directly or through another
+// such call: a propagated failure payload (Returned), a consuming call (Committed) or `use` (Discharged). Each
+// function runs its success and its failure path; the owner is reclaimed once on each (oracle build). The `P`
+// forms use callees that may panic (checked `v + 1`), which MIR lowers to invoke terminators whose success value
+// carries the owner.
+module Main;
+enum A { X }
+struct Holder { L: List[i32]; }
+struct Rejected { H: Holder; }
+@must_drop struct MH
+{
+    L: List[i32];
+    func Create(take l: List[i32]): MH { return MH { L: take l }; }
+    func CreateP(take l: List[i32], v: i32): MH { let w = v + 1; return MH { L: take l }; }
+    @cleanup func Close(take self) { return match self { MH { L: l } => Eat(take l), }; }
+}
+func FA(v: i32): i32 fails A { if v == 1 { fail A.X; } return v; }
+func Make(in storage: Allocator): List[i32] { var xs = List[i32].Create(2) catch { _ => trap, }; xs.AddReserved(1); return xs; }
+func Eat(take l: List[i32]) { return; }
+func EatH(take h: Holder) { return; }
+func Wrap(take l: List[i32]): Holder { return Holder { L: take l }; }
+func Rewrap(take h: Holder): Holder { return take h; }
+func WrapP(take l: List[i32], v: i32): Holder { let w = v + 1; return Holder { L: take l }; }
+func RewrapP(take h: Holder, v: i32): Holder { let w = v + 1; return take h; }
+func EatHP(take h: Holder, v: i32) { let w = v + 1; return; }
+func Keep[T](take value: T): T requires T: MustDrop { return take value; }
+func FailWrap(v: i32, take l: List[i32]): i32 fails Rejected { if v == 0 { Eat(take l); return 0; } fail Rejected { H: Wrap(take l) }; }
+func FailNested(v: i32, take l: List[i32]): i32 fails Rejected { if v == 0 { Eat(take l); return 0; } fail Rejected { H: Rewrap(take Wrap(take l)) }; }
+func WrapThenCommit(v: i32, take l: List[i32]): i32 fails A { if v == 0 { Eat(take l); return try FA(v); } EatH(Wrap(take l)); return try FA(v); }
+func UseKeep(v: i32, take l: List[i32]): i32 fails A { use h = Keep(take MH.Create(take l)); return try FA(v); }
+func FailWrapP(v: i32, take l: List[i32]): i32 fails Rejected { if v == 0 { Eat(take l); return 0; } fail Rejected { H: WrapP(take l, v) }; }
+func FailNestedP(v: i32, take l: List[i32]): i32 fails Rejected { if v == 0 { Eat(take l); return 0; } fail Rejected { H: RewrapP(take WrapP(take l, v), v) }; }
+func WrapThenCommitP(v: i32, take l: List[i32]): i32 fails A { if v == 0 { Eat(take l); return try FA(v); } EatHP(WrapP(take l, v), v); return try FA(v); }
+func UseKeepP(v: i32, take l: List[i32]): i32 fails A { use h = Keep(take MH.CreateP(take l, v)); return try FA(v); }
+func Length(r: Rejected): i32 { return match r.H.L.AsSpan().GetChecked(0) { .None => 9, .Some(x) => x, }; }
+export func Main(in storage: Allocator): i32
+{
+    let a = FailWrap(0, Make()) catch { _ => 9, };
+    let b = FailWrap(1, Make()) catch { r => Length(r), };
+    let c = FailNested(0, Make()) catch { _ => 9, };
+    let d = FailNested(1, Make()) catch { r => Length(r), };
+    let e = WrapThenCommit(1, Make()) catch { _ => 0, };
+    let f = WrapThenCommit(2, Make()) catch { _ => 9, };
+    let g = UseKeep(1, Make()) catch { _ => 0, };
+    let h = UseKeep(2, Make()) catch { _ => 9, };
+    let pa = FailWrapP(1, Make()) catch { r => Length(r), };
+    let pb = FailNestedP(1, Make()) catch { r => Length(r), };
+    let pc = WrapThenCommitP(1, Make()) catch { _ => 0, };
+    let pd = WrapThenCommitP(2, Make()) catch { _ => 9, };
+    let pe = UseKeepP(1, Make()) catch { _ => 0, };
+    let pf = UseKeepP(2, Make()) catch { _ => 9, };
+    return a + b + c + d + e + f + g + h + pa + pb + pc + pd + pe + pf + 30;
+}

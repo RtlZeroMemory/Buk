@@ -1,6 +1,8 @@
-// corpus: fail
-// expect-error: SEM207
-// BA10: nested, tuple and product patterns over a field of a holder borrow it.
+// corpus: run
+// expect-exit: 42
+// Was fail/memory-safety/g4b-n4-tuple-field-take (SEM207, BA10). Since PARTIAL-MOVE-RECLAIM-001 (BORROW-CLOSEOUT-002
+// C6 A, decision CLOSEOUT-C6-SPLIT1) `p.Pair is (take t, k)` splits the owned `var p`: `p.I` lives on as its own
+// owned local; it runs 42 natively and in an oracle build.
 module Main;
 @move_only struct Token { Value: i32; }
 union Opt { Some(Token), None }

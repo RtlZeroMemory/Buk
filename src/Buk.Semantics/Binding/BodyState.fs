@@ -42,6 +42,13 @@ type internal ClosureTakeCapture =
       Type: TypeId
       Witness: TextRange }
 
+/// PARTIAL-MOVE-RECLAIM-001 (BB2): an owner whose field `Moved` (a dotted path) left it.
+/// Each remaining field path lives on as the hidden local named in `Remaining`; the owner
+/// itself is retired, so a whole use of it is SEM422 (BodyState.retiredUse).
+type internal SplitOwner =
+    { Moved: string
+      Remaining: Map<string, string> }
+
 // Per-body mutable facts share one capture across the recursive ordinary binder.
 type internal BodyBindingState =
     { mutable AmbientFailureType: TypeId option
@@ -111,6 +118,9 @@ type internal BodyBindingState =
       // The Take captures of each closed thunk this body created, in capture order,
       // for the environment check where the thunk receives its callable type (SEM418).
       ClosureTakeCaptures: Dictionary<FunctionId, ClosureTakeCapture list>
+      // PARTIAL-MOVE-RECLAIM-001 (BB2): an owner split by a field move, by its local: the
+      // field path it moved out and the hidden local of each remaining field path (BodyBinding).
+      Splits: Dictionary<LocalId, SplitOwner>
       // The origins of the declaration body's closures and defers (decision ID1).
       GeneratedOrigins: GeneratedNames.BodyOrigins
       // BA10 exclusive aliases: pattern bindings out of a field of a var or Change holder.
@@ -169,6 +179,7 @@ module internal BodyState =
           DeferredThunks = ResizeArray<BoundFunction * SemanticGenericParameter list * FunctionHeader>()
           NestedTargets = HashSet<FunctionId>()
           ClosureTakeCaptures = Dictionary<FunctionId, ClosureTakeCapture list>()
+          Splits = Dictionary<LocalId, SplitOwner>()
           GeneratedOrigins = generatedOrigins
           FieldAliases = HashSet<LocalId>() }
 
@@ -230,12 +241,30 @@ module internal BodyState =
         bodyState.Cascades.Add problem |> ignore
         problem
 
+    // A use of a retired binding (SEM117). A binding retired by a partial move
+    // (PARTIAL-MOVE-RECLAIM-001) is SEM422: it names the field that left and the fields
+    // that stay usable, since only the owner as a whole is gone.
+    let retiredUse (bodyState: BodyBindingState) tree (token: Token) =
+        match bodyState.Locals.TryGetValue token.Text with
+        | true, local when bodyState.Splits.ContainsKey local.Id ->
+            let split = bodyState.Splits[local.Id]
+            let owner = token.Text
+
+            diagnostic
+                "SEM422"
+                tree
+                token.Range
+                $"'{owner}' was split when its field '{split.Moved}' was moved out; its remaining fields stay usable as `{owner}.<field>`, but '{owner}' cannot be used as a whole"
+        | _ -> diagnostic "SEM117" tree token.Range $"binding '{token.Text}' was retired"
+
     // A nested body (for example a closure block) returns its first recorded
     // diagnostic as its own failure, and the enclosing statement records that same
     // instance again; one diagnostic instance is reported once.
     let reportableErrors (bodyState: BodyBindingState) =
         let seen = HashSet<Diagnostic>(HashIdentity.Reference)
+
         let reported = bodyState.Errors |> Seq.filter seen.Add |> Seq.toList
+
         let roots = reported |> List.filter (bodyState.Cascades.Contains >> not)
 
         if roots.IsEmpty then reported else roots

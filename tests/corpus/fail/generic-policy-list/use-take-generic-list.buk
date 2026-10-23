@@ -1,0 +1,38 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM165 @ 24:58
+// BORROW-CLOSEOUT-002 C6 C (census false-rejection/generic-use-policy-discharged-list-SEM164): a generic Take
+// List[T] whose payload is in MustDrop scope is now read as MustDrop when `use` registers it (no longer SEM164,
+// decision CLOSEOUT-C6-LIST1), and it is refused exactly as `use` of a bare open `T` is (twin
+// use-take-generic-bare-value): its cleanup depends on the instantiation, so it has no exact @cleanup to
+// register (SEM165). Registering an instantiation-dependent cleanup is a NEW mechanism (carried); the admitted
+// dispositions are the transfers (return-take-generic-list).
+module Main;
+import Std.Kernel.{Discharge};
+
+struct State { Value: i32; }
+@must_drop struct Resource
+{
+    State: Shared[State];
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap] { self.State.Release(); return; }
+}
+enum ResourcePolicy { Active }
+conform ResourcePolicy to Discharge[Resource]
+{
+    func Discharge(take value: Resource) [noalloc, no_panic, no_trap] { value.Close(); return; }
+}
+func Eat[T](take a: List[T]): i32 requires T: MustDrop { use x = take a; return 42; }
+
+func Run(using policy: ResourcePolicy, in storage: Allocator): i32 fails AllocError
+{
+    use a = try List[Resource].Create(1, discharge: policy);
+    try a.Reserve(1);
+    use state = try Shared[State].Create(State { Value: 40 }, in: storage);
+    a.AddReserved(Resource { State: state.Retain() });
+    return Eat[Resource](take a);
+}
+export func Main(in storage: Allocator): i32
+{
+    let policy = ResourcePolicy.Active;
+    return await Run(policy: policy) catch { _ => 0, };
+}

@@ -1,0 +1,67 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM095 @ 42:22
+// BORROW-CLOSEOUT-002 C6 D (census probe fi12-cleanup-lend-nest-sv, false-rejection/free-function-generic-cleanup-lend-SEM095):
+// a correct rejection, not a false one. Under the function's own `requires T: Lend, T: MustDrop` the inner
+// `Cell[T]` now admits its cleanup (the D fix), but the outer `Cell[Cell[T]]`'s cleanup needs `Cell[T]: Lend`,
+// which no conformance gives; the concrete `Cell[Cell[Resource]]` is SEM095 the same way.
+module Main;
+import Std.Kernel.{Discharge};
+struct State { Value: i32; }
+@must_drop struct Resource
+{
+    State: Shared[State];
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap]
+    {
+        self.State.Release();
+        return;
+    }
+}
+enum ResourcePolicy { Active }
+conform ResourcePolicy to Discharge[Resource]
+{
+    func Discharge(take value: Resource) [noalloc, no_panic, no_trap]
+    {
+        value.Close();
+        return;
+    }
+}
+interface Lend { func Into(self, change out: List[Resource]) [backed_by(out, self)]; func Done(take self) [noalloc, no_panic, no_trap]; }
+conform Resource to Lend { func Into(self, change out: List[Resource]) [backed_by(out, self)] { out.AddReserved(Resource { State: self.State.Retain() }); } func Done(take self) [noalloc, no_panic, no_trap] { self.Close(); } }
+@must_drop struct Cell[T]
+{
+    V: T;
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap] requires T: Lend + MustDrop { return match self { Cell { V: v } => v.Done(), }; }
+    func Build(self, using policy: ResourcePolicy, in storage: Allocator): List[Resource] fails AllocError requires T: Lend, T: MustDrop
+    {
+        use out = try List[Resource].Create(1);
+        self.V.Into(change out);
+        return take out;
+    }
+}
+func Build[T](value: Cell[Cell[T]], using policy: ResourcePolicy, in storage: Allocator): List[Resource] fails AllocError requires T: Lend, T: MustDrop
+{
+    use out = try List[Resource].Create(1);
+    value.V.V.Into(change out);
+    return take out;
+}
+func Make(using policy: ResourcePolicy, in storage: Allocator): List[Resource] fails AllocError
+{
+    scratch 256 as temp
+    {
+        use state = try Shared[State].Create(State { Value: 40 }, in: storage);
+        use c = Cell[Resource] { V: Resource { State: state.Retain() } };
+        use cc = Cell[Cell[Resource]] { V: take c };
+        return try Build[Resource](cc, policy: policy);
+    }
+}
+func Run(using policy: ResourcePolicy, in storage: Allocator): i32 fails AllocError
+{
+    use items = try Make(policy: policy);
+    return match items.AsSpan().GetChecked(0) { .None => 0, .Some(e) => e.State.Get().Value + 2, };
+}
+export func Main(in storage: Allocator): i32
+{
+    let policy = ResourcePolicy.Active;
+    return Run(policy: policy) catch { _ => 0, };
+}
