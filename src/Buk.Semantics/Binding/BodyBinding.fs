@@ -1735,6 +1735,13 @@ module internal BodyBinding =
             // exit edge, a suspension included (BP-R257g, BP-R257h).
             let incomingRequiresDisposition typeId = payloadRequiresDischarge typeId
 
+            // BORROW-CLOSEOUT-002 C6 C (BP-R261a/b): source that moves or registers a value states
+            // that transfer by the value's own reading, never the policy-discharged one. A generic
+            // `List[T]` whose payload is in MustDrop scope needs the visible `take` and admits
+            // `use` exactly as its concrete MustDrop twin does; the BF-G3 ruling-A permission
+            // (isMustDrop) covers only the compiler's own reclaim of a body-local root.
+            let transferIsMustDrop typeId = payloadRequiresDischarge typeId
+
             // An old value may be overwritten in place when nothing reachable through its
             // owned storage needs a disposition or is a reference count, erased owner or
             // callable. One walk judges each reachable type once (GraphComponents.allReachable),
@@ -2190,6 +2197,18 @@ module internal BodyBinding =
                 movedChangeParameters ()
                 |> Seq.map (fun parameter -> changeExitDiagnostic range parameter exit)
 
+            // Whether `use` can register a value of this type: a Take callable, or a type with
+            // one exact @cleanup (the SEM170 advice names `use` only then).
+            let registrable typeId =
+                tryDefinition typeId
+                |> Option.exists (fun definition ->
+                    match definition.Kind with
+                    | CallableType contract -> contract.Invocation = Take
+                    | _ -> false)
+                || (match resolveCleanup None typeId with
+                    | Ok(Some _) -> true
+                    | _ -> false)
+
             let exitEdgeDiagnostics edge range =
                 // A NoSuspend value may not be held across a suspension at all, registered or
                 // not: MIR reports it there (SEM349), which is that site's one report.
@@ -2206,7 +2225,15 @@ module internal BodyBinding =
                             | PatternBinding.CancellationEdge -> cancellationObliged isMustDrop local.Type
 
                         if obliged then
-                            Some(PatternBinding.exitEdgeDiagnostic edge bodyTree range name local.Origin)
+                            Some(
+                                PatternBinding.exitEdgeDiagnostic
+                                    edge
+                                    (registrable local.Type)
+                                    bodyTree
+                                    range
+                                    name
+                                    local.Origin
+                            )
                         else
                             None)
 
@@ -2225,6 +2252,7 @@ module internal BodyBinding =
                         |> Seq.map (fun parameter ->
                             PatternBinding.exitEdgeDiagnostic
                                 edge
+                                (registrable parameter.Type)
                                 bodyTree
                                 range
                                 parameter.Name
@@ -2266,7 +2294,13 @@ module internal BodyBinding =
                             candidates.Add(
                                 local.Id,
                                 report,
-                                PatternBinding.exitEdgeDiagnostic edge bodyTree range name local.Origin
+                                PatternBinding.exitEdgeDiagnostic
+                                    edge
+                                    (registrable local.Type)
+                                    bodyTree
+                                    range
+                                    name
+                                    local.Origin
                             )
 
             // A suspension point is a cancellation exit (decision EI-CANCEL-MUSTDROP): the
@@ -11439,6 +11473,9 @@ module internal BodyBinding =
                 boundOperand
                 syntax
                 : Result<BoundExpression, Diagnostic> =
+                // Visible transfer reads the value's own MustDrop classification (C6 C).
+                let isMustDrop = transferIsMustDrop
+
                 // An assignment statement stores into an existing place. TokenReach follows
                 // these stores (as it follows a `let` or `var` of the projection), so only
                 // they keep a write-token projection of a borrowed holder on the authority path.
@@ -12016,7 +12053,7 @@ module internal BodyBinding =
                         None
                     | _, Error problem -> reject problem
                     | Some _, Ok value when
-                        not (isMustDrop value.Type)
+                        not (transferIsMustDrop value.Type)
                         && (tryDefinition value.Type
                             |> Option.exists (fun definition ->
                                 match definition.Kind with

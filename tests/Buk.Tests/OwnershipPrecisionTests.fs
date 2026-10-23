@@ -1,14 +1,17 @@
 // What this file is:
-// Native tests for partial moves of an imported struct (PARTIAL-MOVE-RECLAIM-001, BB2;
-// BORROW-CLOSEOUT-002 C6 A), from source and from the library's published interface.
+// Tests of BORROW-CLOSEOUT-002 member C6 (ownership precision) that a corpus header cannot state.
 // What it does:
-// Builds a library that exports a plain struct with two storage fields and a consumer that
+// (A) Builds a library that exports a plain struct with two storage fields and a consumer that
 // moves one field out of an imported value in both spellings (`o.F is P` and `let x = o.F;`)
-// while reading the other, then builds the same consumer source-free against the `.bki`.
+// while reading the other, from source and source-free against the `.bki`
+// (PARTIAL-MOVE-RECLAIM-001, BB2). (C) Checks SEM170's advice text: it offers `use` only for a
+// type `use` can register.
 // Why and how:
 // The split is binder-only: the remaining fields' locals and their reclaim come from the
 // imported type's fields, which the `.bki` carries. Each build runs natively and exits 42; a
-// missed reclaim fails through the allocator's leak trap and a second one traps.
+// missed reclaim fails through the allocator's leak trap and a second one traps. A generic
+// `List[T]` whose payload is in MustDrop scope has no exact @cleanup (SEM165), so the advice
+// for it asks for a transfer (rev-final-s2 r2 N3).
 namespace Buk.Tests
 
 open System
@@ -21,7 +24,7 @@ open Buk.Semantics
 open Xunit
 
 [<Trait("Slice", "native")>]
-type PartialMoveNativeTests() =
+type OwnershipPrecisionTests() =
     let library =
         """module ProbeLib;
 export struct Node { Data: List[u8]; Next: Option[Box[Node]]; }
@@ -58,7 +61,7 @@ export func Main(in storage: Allocator): i32
     return ByPattern(NodeOf(1)) + ByLet(NodeOf(2)) + 8;
 }"""
 
-    [<Fact; Trait("Category", "Native"); Trait("Category", "Projection"); Trait("Category", "PartialMove")>]
+    [<Fact; Trait("Category", "Native"); Trait("Category", "Projection"); Trait("Category", "OwnershipPrecision")>]
     member _.``an imported struct splits from source and source free``() =
         let root = Helpers.tempKernelSourcePackage consumer
         let dependency = Path.Combine(root, "probe-lib")
@@ -105,3 +108,26 @@ export func Main(in storage: Allocator): i32
                 (Path.Combine(output, "source-free"))
 
         Assert.Equal(42, Helpers.run executable)
+
+    [<Fact; Trait("Category", "OwnershipPrecision")>]
+    member _.``SEM170 advice offers use only for a registrable type``() =
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let source =
+            "module Main;\n"
+            + "@must_drop struct Guard { Value: i32; @cleanup func Close(take self) [noalloc, no_panic, no_trap] { return; } }\n"
+            + "func Hold[T](take a: List[T], x: i32): List[T] requires T: MustDrop { let y = x + 1; return take a; }\n"
+            + "func Keep(take guard: Guard, x: i32): i32 { let y = x + 1; guard.Close(); return y; }\n"
+            + "export func Main(): i32 { return 42; }\n"
+
+        match Helpers.parse source |> Binding.bindModule context |> Result.bind (EntryPoint.validateExecutable builtins) with
+        | Error diagnostics ->
+            let advice owner =
+                diagnostics
+                |> List.find (fun diagnostic -> diagnostic.Id = "SEM170" && diagnostic.Message.Contains $"'{owner}'")
+
+            Assert.DoesNotContain("use retained", (advice "a").Message)
+            Assert.Contains("no exact @cleanup", (advice "a").Message)
+            Assert.Contains("use retained = take guard;", (advice "guard").Message)
+        | Ok _ -> failwith "live MustDrop owners survived a panicking addition"

@@ -1,0 +1,35 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM170
+// BORROW-CLOSEOUT-002 C6 C (BP-R261a/b): a generic List[T] whose payload is in MustDrop scope is the same owned
+// MustDrop value as its concrete twin wherever source moves or registers it. a generic Take List[T] neither transferred
+// nor registered stays SEM170 (BP-R257g), as its concrete twin.
+module Main;
+import Std.Kernel.{Discharge};
+
+struct State { Value: i32; }
+@must_drop struct Resource
+{
+    State: Shared[State];
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap] { self.State.Release(); return; }
+}
+enum ResourcePolicy { Active }
+conform ResourcePolicy to Discharge[Resource]
+{
+    func Discharge(take value: Resource) [noalloc, no_panic, no_trap] { value.Close(); return; }
+}
+func Drop[T](take a: List[T]): i32 requires T: MustDrop { return 42; }
+
+func Run(using policy: ResourcePolicy, in storage: Allocator): i32 fails AllocError
+{
+    use a = try List[Resource].Create(1, discharge: policy);
+    try a.Reserve(1);
+    use state = try Shared[State].Create(State { Value: 40 }, in: storage);
+    a.AddReserved(Resource { State: state.Retain() });
+    return Drop[Resource](take a);
+}
+export func Main(in storage: Allocator): i32
+{
+    let policy = ResourcePolicy.Active;
+    return await Run(policy: policy) catch { _ => 0, };
+}

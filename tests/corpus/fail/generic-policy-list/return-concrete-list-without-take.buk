@@ -1,0 +1,36 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM120 @ 20:60
+// expect-error: SEM170 @ 20:11
+// BORROW-CLOSEOUT-002 C6 C (BP-R261b): the concrete twin of return-generic-list-without-take, where `return a;`
+// of a List[Resource] needs the visible `take` too.
+module Main;
+import Std.Kernel.{Discharge};
+
+struct State { Value: i32; }
+@must_drop struct Resource
+{
+    State: Shared[State];
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap] { self.State.Release(); return; }
+}
+enum ResourcePolicy { Active }
+conform ResourcePolicy to Discharge[Resource]
+{
+    func Discharge(take value: Resource) [noalloc, no_panic, no_trap] { value.Close(); return; }
+}
+func Pass(take a: List[Resource]): List[Resource] { return a; }
+
+func Run(using policy: ResourcePolicy, in storage: Allocator): i32 fails AllocError
+{
+    use a = try List[Resource].Create(1, discharge: policy);
+    try a.Reserve(1);
+    use state = try Shared[State].Create(State { Value: 40 }, in: storage);
+    a.AddReserved(Resource { State: state.Retain() });
+    use b = Pass(take a);
+    return 42;
+}
+export func Main(in storage: Allocator): i32
+{
+    let policy = ResourcePolicy.Active;
+    return await Run(policy: policy) catch { _ => 0, };
+}

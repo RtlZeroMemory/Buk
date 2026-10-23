@@ -1,9 +1,11 @@
-// corpus: fail
+// corpus: run
 // deps: Std.Kernel, Std.Memory
-// expect-error: SEM124 @ 24:13
-// CALLABLE-ENV-DROP-001: Moving the callable out of `Holder { W: Work, Items: List[i32] }` to invoke it is a partial
-// move, which the binder rejects as for any non-Copy field (BF-G4A): the field cannot be
-// invoked while its storage sibling stays owned (the located rejection Step 4 pins).
+// expect-exit: 42
+// Was fail/callable-env-drop/invoke-field-sibling (SEM124: CALLABLE-ENV-DROP-001 Step 4 pinned the partial move of
+// a callable field beside a storage sibling as a located rejection). Since PARTIAL-MOVE-RECLAIM-001
+// (BORROW-CLOSEOUT-002 C6 A, decision CLOSEOUT-C6-SPLIT1) `let w = h.W;` splits `h`: the callable is invoked
+// (its environment consumed once) and `h.Items` is reclaimed once as its own local; 42 natively and in an
+// oracle build.
 module Main;
 type Work = func take(): i32;
 func Sum(take xs: List[i32]): i32 { return i32.Truncate(xs.AsSpan().Count()); }
