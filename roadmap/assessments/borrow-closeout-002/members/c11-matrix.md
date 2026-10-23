@@ -7,7 +7,7 @@ Member C11 (CLOSEOUT-NEXT3): four pre-existing, fail-closed internal errors. Wri
 | --- | --- | --- | --- | --- |
 | `internal-error/closure-env-associated-constraint-HIR023` | closed: located rejection (SEM351) for the probe; valid twins run 42 | `DeclarationCompletion.allocateClosureEnvironment`: the environment template is closed under the enclosing constraints and carries them, substituted | `tests/corpus/fail/closeout-c11/closure-env-associated-lend-store.buk`, `tests/corpus/run/closeout-c11/closure-env-associated-item-capture.buk`, `tests/corpus/run/closeout-c11/closure-env-constraint-chain.buk` | see HIR023 below |
 | `internal-error/binder-parallel-replay-duplicate-type` | closed: probe runs 42 at every job count | `LayerScope.append`/`Within` (LayerTable.fs): a `Within` consequence belongs to the entry it is a consequence of, even while an enclosing entry is being created | `tests/corpus/run/closeout-c11/binder-parallel-replay-span-open-item.buk`, `tests/corpus/run/closeout-c11/binder-parallel-nested-shape-adoption.buk`, BinderNodeTests scenario `nestedadopt` | see CMP001 below |
-| `internal-error/opaque-mutview-take-store-MIR056` | open | | | |
+| `internal-error/opaque-mutview-take-store-MIR056` | internal error closed: all 11 probe paths reach a verdict (4 valid run 42; 5 unsafe twins located SEM329/SEM351); 2 valid probes are now a located SEM351 (precision residual, see below) | `MirFacts.lendsHeldWriteToken`: a write token read in place out of an opaque holder lends, as out of a struct | `tests/corpus/run/closeout-c11/opaque-mutview-{f2-opaque-direct,f5-generic-opaque-direct,f6-inline-opaque,f7-inline-generic-opaque}-valid.buk`, `tests/corpus/fail/closeout-c11/opaque-mutview-{f2-opaque-direct,f5-generic-opaque-direct,f6-inline-opaque,f7-inline-generic-opaque,interface-scratch,take-store-scratch-box}.buk` | see MIR056 below |
 | `internal-error/gi02-match-move-out-of-look-MIR032` | open | | | |
 | `wrong-code/concrete-list-intoiter-next-return-reclaim` (CO-R18, added by CO-INT) | closed: runs 42 | `MirTransforms.addReclaims`: an exit whose returned or failed value reads in place a local the exit reclaims evaluates the value into a fresh local before the reclaims | `tests/corpus/run/closeout-c11/list-intoiter-next-return-{concrete,generic,some-wrap,struct-literal,tuple}.buk`, `list-intoiter-next-twice-return.buk`, `tests/corpus/fail/closeout-c11/list-intoiter-return-span-of-local.buk` | see wrong-code below |
 | `internal-error/smalllist-intoiter-direct-return-MIR062` (CO-R25) | open | | | |
@@ -85,3 +85,31 @@ Member C11 (CLOSEOUT-NEXT3): four pre-existing, fail-closed internal errors. Wri
   (`.buk/test-results/73d37b7b1d774785a3a8ac7b33264aaf/k3nig_NULLPTRXDE_2026-10-23_13_01_53_net10.0.trx`):
   the one failure, `WorkerEmissionTests` sixteen concurrent LLVM programs at jobs 8 (LLVM object
   bytes, untouched by this change), passed 7/7 when rerun alone; recorded as load-sensitive.
+
+## MIR056 (OPAQUE-VIEW-TAKE-STORE-001)
+
+- Cause: `s.Value.B = take t` with `take s: Slot` (`opaque Slot: MutView[Pair]`) lowers to a carrier
+  local initialized with `MirField(s, Value)`, then a store through it. The storage-transfer
+  placement check accepts that initializer only when the projected write token is lent
+  (`MirFacts.lendsHeldWriteToken`), whose holder rule named struct, view struct and tuple holders
+  but not an opaque, so the identical MIR passed for `struct Slot { Value: MutView[Pair]; }` and
+  failed with MIR056 for the opaque.
+- Invariant: a write token read in place out of a held aggregate is a reborrow, whatever the
+  holder's kind; an opaque's representation field is a named field like a struct's. The same
+  predicate feeds the borrow solver's reborrow loans (BorrowIssue), so the opaque now gets the
+  struct's loan facts.
+- After (Production and `BUK_VERIFY=shadow-assert`; the four valid runs also in an oracle build):
+  the four `revfix1-*-sv` probes run 42; their four unsafe twins are SEM329 at the scratch end;
+  `tw-r1-...-interface-scratch` and a scratch-Box twin are SEM351 at the store.
+- Residual (precision, not soundness): the stub's main valid probe
+  (`mir056-opaque-mutview-take-store-valid.buk`) and `tw-r1-...-interface-valid.buk` are now a located
+  SEM351 at the store ("through write token 's.Value', which Take input 's' holds; the caller cannot
+  retain into that token's referent", BorrowForwarding ThroughWriteToken, OD2b). The same program
+  with a struct holder runs 42 and its scratch twin is rejected at the caller (SEM329), so the
+  struct holder's retention is published while the opaque's is not. Verdict: REPAIR of the boundary
+  retention naming for an opaque representation path (BorrowForwarding/BorrowExports, lane C borrow
+  precision); no wrong code, fail-closed. Not pinned as a fail case.
+- Corpus and PerfParity under shadow-assert: 6353/6354
+  (`.buk/test-results/1ed42f851bbb4657a1d6a203891778ac/k3nig_NULLPTRXDE_2026-10-23_14_02_00_net10.0.trx`); the
+  one failure is again `WorkerEmissionTests` sixteen concurrent LLVM programs at jobs 8 under load (also
+  failed in the CMP001 wide run, passes alone; LLVM object emission, not touched by C11).
