@@ -346,9 +346,24 @@ module internal BorrowCalls =
                     Path = [] } ]
             ))
 
-    let private ownerBackingCall typeDefinitions ownerType arguments =
+    // C1 (soundness F1): an initialized collection's elements are the initializer's results,
+    // so the owner is also backed by everything the initializer callable (its last
+    // argument) carries: its captures are an upper bound of what each result may live in.
+    // The StorageDestination alone backs only the buffer, never what was put in it.
+    let private ownerBackingCall typeDefinitions ownerType initialized (arguments: MirValue list) =
         storageOwnerBacking typeDefinitions ownerType arguments
         |> Option.map (fun backing ->
+            let backing =
+                match backing with
+                | BackedBy(target, sources) when initialized && not arguments.IsEmpty ->
+                    BackedBy(
+                        target,
+                        sources
+                        @ [ { Root = ParameterRoot(arguments.Length - 1)
+                              Path = [] } ]
+                    )
+                | backing -> backing
+
             let relations =
                 RelationDescriptor.create [ backing ]
                 |> Result.defaultWith (fun _ -> invalidOp "invalid initialized owner backing")
@@ -397,10 +412,10 @@ module internal BorrowCalls =
         | Some(MirBoxCreate(_, ownerType, arguments, _, _, None))
         | Some(MirSystemBoxAllocate(_, ownerType, arguments, _, _, None)) ->
             ownerCreation context.Calls.Definitions ownerType arguments,
-            ownerBackingCall context.Calls.Definitions ownerType arguments
+            ownerBackingCall context.Calls.Definitions ownerType false arguments
         | Some(MirBoxCreate(_, ownerType, arguments, _, _, Some _))
         | Some(MirSystemBoxAllocate(_, ownerType, arguments, _, _, Some _)) ->
-            None, ownerBackingCall context.Calls.Definitions ownerType arguments
+            None, ownerBackingCall context.Calls.Definitions ownerType true arguments
         | Some terminator ->
             match BorrowForms.terminatorCall terminator with
             | ValueCall.DirectCall(target, arguments) -> callable context.Calls target arguments, None
@@ -430,6 +445,13 @@ module internal BorrowCalls =
 
     let internal terminatorCall (context: BorrowBoundaryFacts) terminator =
         terminatorCallReadings context terminator |> fst
+
+    // The compiler-owned storage contract of an owner creation (constructor storage plus,
+    // for an initialized collection, its initializer: ownerBackingCall). An initialized
+    // creation has no call reading (its callback is invoked per element), so the backing
+    // recovery reads its result through this contract (C1 soundness F1).
+    let internal terminatorOwnerBacking (context: BorrowBoundaryFacts) terminator =
+        terminatorCallReadings context terminator |> snd
 
     let internal initializerStorageBacking (context: BorrowOriginFacts) (value: MirValue) =
         match BorrowForms.call value with

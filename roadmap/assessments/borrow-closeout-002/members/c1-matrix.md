@@ -21,6 +21,25 @@ cases.
 Evidence to fill: focused selection (shadow-assert, once) TRX path and counts; borrow-matrix sample
 once before READY; oracle builds per accepted probe; `check`.
 
+## Soundness items (CO-R12, CO-R16; rejection-only, before any precision change)
+
+Class map on base 3cf422e1c (runs `.buk/c1/runs/m0..m4`, every borrow-matrix run is an oracle build; native by
+`.buk/c1/tools/nb.ps1`): the wrong-code rows give native 42 and oracle -572662266 (0xDDDDDDDD + 41: the
+moved-out temp Box payload read after the scratch release; no VIOLATION line, detection by exit divergence).
+Wrong code on base: OwnedArray initializer x {Replace-out, C moved out, iterate}; IntoIter/Next items of List
+or OwnedArray from every construction route (AddReserved, user generic Make[T], FromList, initializer).
+Rejected on base: Replace-out / C moved out / C read after the region for AddReserved, generic Make and FromList;
+frame-local views returned from a helper (SEM351); Std Collect copy-out (SEM351).
+
+| Census key | Commit | Fail pins (located) | Storage twins | Executed result | State |
+| --- | --- | --- | --- | --- | --- |
+| `soundness/owned-array-initializer-element-backing` (F1) | F1 | `fail/borrow-closeout/c1-owned-array-initializer-temp-element-escape` (Replace-out), `fail/borrow-closeout/c1-f1-owned-array-initializer-temp-move` (C moved out); both SEM329 @ 10:5 | `run/borrow-closeout/c1-owned-array-initializer-storage-element-valid`, `run/borrow-closeout/c1-f1-owned-array-initializer-storage-move-valid` | pins SEM329 native and oracle builds; twins 42 native, 42 oracle; focused `DisplayName~c1-owned-array|DisplayName~c1-f1-` 5/6 under shadow-assert (the sixth is the F2 iterate pin) | implemented |
+| `soundness/element-move-out-drops-allocation-backing` (F2) | F2 | `fail/borrow-closeout/c1-f1-owned-array-initializer-temp-iter` + per-route pins (open) | `run/borrow-closeout/c1-f1-owned-array-initializer-storage-iter-valid` + per-route twins (open) | open | open |
+
+F1 mechanism: `BorrowCalls.ownerBackingCall` states an initialized collection backed by its StorageDestination
+and its initializer callable (the elements are the initializer's results); `BorrowRecovery.resultCall` reads an
+initialized creation, which has no call reading, through that contract (`BorrowCalls.terminatorOwnerBacking`).
+
 ## Finding outside the rows (BLOCKED, accepted wrong code on base 3cf422e1c)
 
 | Key | Case | Result on base | Owner proposal |
