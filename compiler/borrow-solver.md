@@ -1043,6 +1043,15 @@ by the states, and none of them can see a Provisional contract.
   depend on its type arguments; otherwise the template's relations (inferred,
   or pinned and checked against inference, over the same paths) are the
   contract, and a path they only back (a copied raw pointer) holds no borrow.
+  The EL1 completion of a template that returns a product literal of its
+  result type on every return is narrowed per top-level part
+  (TEMPLATE-PART1): `MirTemplateResultFlow.partFlows` runs a conservative,
+  flow-insensitive value-flow pass over the template body (unmodeled
+  operations join one pool that every lent local reads), and
+  `applicationRelations` drops each part atom's parameter source outside that
+  part's flow, bounded by `BodylessReading.partBound` (no whole-result
+  widening). `BorrowExports.verifyResultContract` checks each materialized
+  application against the narrowed contract (MIR062).
 - **Capsules.** An executable capsule's template reaches the consumer as HIR
   (`ImportedGenericHir`), is admitted and lowered, and its published contract
   is Explicit there. P3 and P5 infer on the consumer's lowering and P6 requires
