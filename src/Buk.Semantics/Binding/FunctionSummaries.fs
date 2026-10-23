@@ -1808,6 +1808,12 @@ module internal FunctionSummaries =
         | BoundLocalDeclaration(_, _, value, _)
         | BoundAssignment(_, value, _)
         | BoundExpressionStatement(value, _) -> kept value
+        // A store into a place reached through a parameter (`out.L = take owner`): the owner
+        // survives the caller's failure edges in the caller's storage, as a parameter-reached
+        // insertion does (BORROW-CLOSEOUT-002 C6 B1, ChangeParam).
+        | BoundFieldAssignment(target, value, _) when reachesParameter walk target && not (moved walk target) ->
+            ownerExpression walk ReturnedSite value
+            kept target
         | BoundFieldAssignment(target, value, _) ->
             kept value
             kept target
@@ -1852,6 +1858,26 @@ module internal FunctionSummaries =
             match target with
             | StaticCleanupTarget cleanup -> dispose walk (Discharged cleanup)
             | CallableEnvironmentCleanupTarget typeId -> dispose walk (EnvironmentDischarged typeId)
+        // `use h = Holder { F: take owner, ... }`: the registered aggregate holds the owner as a
+        // direct field, so its cleanup discharges it on every later edge (BORROW-CLOSEOUT-002 C6 B1,
+        // UseCleanup), as `use` of the bare owner does.
+        | _ when
+            (match target with
+             | StaticCleanupTarget _ -> true
+             | CallableEnvironmentCleanupTarget _ -> false)
+            && (match value.Kind with
+                | BoundProduct(_, fields) -> fields |> List.exists (snd >> moved walk)
+                | _ -> false)
+            ->
+            match target, value.Kind with
+            | StaticCleanupTarget cleanup, BoundProduct(_, fields) ->
+                dispose walk (Discharged cleanup)
+
+                fields
+                |> List.map snd
+                |> List.filter (moved walk >> not)
+                |> List.iter (ownerExpression walk StoredSite)
+            | _ -> ()
         // `use x = Keep(take owner)` or `use x = T.Create(take owner)` (BB1 priority shape, BP-R87):
         // an infallible callee that may hand the owner back either consumed it or returns it inside
         // the value `use` registers, whose cleanup then discharges it on every later edge. Beside a

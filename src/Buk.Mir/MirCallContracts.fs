@@ -757,47 +757,60 @@ module internal MirCallContracts =
                     && List.exists carriesOwner values
                     && not (retainedLocally values)
 
-                match BorrowForms.call value with
-                | ValueCall.DirectCall(target, values) when handsBackOwner target values -> registered
-                // A callee that may panic is a terminator whose success value the `use` registers
-                // (MirLowering: MirInvokePanic, then MirInvokeSuccess); the binder reads the same call
-                // (member review F2).
-                | ValueCall.InvokedCall predecessor ->
-                    match Map.tryFind predecessor terminatorsByBlock with
-                    | Some(Some(MirInvokePanic(target, values, _, _)))
-                    | Some(Some(MirInvokeNoPanic(target, values, _))) ->
-                        if handsBackOwner target values then registered else None
-                    | Some(Some(MirReturn _))
-                    | Some(Some(MirFail _))
-                    | Some(Some(MirInvoke _))
-                    | Some(Some(MirInvokeFailurePanic _))
-                    | Some(Some(MirCallableInvoke _))
-                    | Some(Some(MirInterfaceInvokeNoPanic _))
-                    | Some(Some(MirInterfaceInvoke _))
-                    | Some(Some(MirInterfaceInvokePanic _))
-                    | Some(Some(MirInterfaceInvokeFailurePanic _))
-                    | Some(Some(MirBoxCreate _))
-                    | Some(Some(MirSystemBoxAllocate _))
-                    | Some(Some(MirListReserve _))
-                    | Some(Some(MirSystemListReserve _))
-                    | Some(Some(MirSmallListAdd _))
-                    | Some(Some(MirSmallListSet _))
-                    | Some(Some(MirCheckedBinary _))
-                    | Some(Some(MirCheckedBinaryFailure _))
-                    | Some(Some(MirCheckedRefCount _))
-                    | Some(Some(MirTryResult _))
-                    | Some(Some(MirPanic))
-                    | Some(Some(MirTrap))
-                    | Some(Some(MirGoto _))
-                    | Some(Some(MirBranch _))
-                    | Some(Some(MirUnreachable))
-                    | Some None
-                    | None -> None
-                | ValueCall.DirectCall _
-                | ValueCall.InterfaceCall _
-                | ValueCall.CallableCall _
-                | ValueCall.ScopeCall _
-                | ValueCall.NotACall -> None
+                // `use h = Holder { F: take owner, ... }` (BORROW-CLOSEOUT-002 C6 B1, UseCleanup): the
+                // registered aggregate holds the owner as a direct field, as FunctionSummaries.ownerUse
+                // reads it.
+                let directField (value: MirValue) =
+                    match value.Kind with
+                    | MirTransfer(true, _, { Kind = MirLoadLocal local })
+                    | MirPass(_, Take, true, _, { Kind = MirLoadLocal local }) -> local = parameterLocal
+                    | _ -> false
+
+                match value.Kind with
+                | MirProduct(_, fields) when fields |> List.exists (snd >> directField) -> registered
+                | _ ->
+
+                    match BorrowForms.call value with
+                    | ValueCall.DirectCall(target, values) when handsBackOwner target values -> registered
+                    // A callee that may panic is a terminator whose success value the `use` registers
+                    // (MirLowering: MirInvokePanic, then MirInvokeSuccess); the binder reads the same call
+                    // (member review F2).
+                    | ValueCall.InvokedCall predecessor ->
+                        match Map.tryFind predecessor terminatorsByBlock with
+                        | Some(Some(MirInvokePanic(target, values, _, _)))
+                        | Some(Some(MirInvokeNoPanic(target, values, _))) ->
+                            if handsBackOwner target values then registered else None
+                        | Some(Some(MirReturn _))
+                        | Some(Some(MirFail _))
+                        | Some(Some(MirInvoke _))
+                        | Some(Some(MirInvokeFailurePanic _))
+                        | Some(Some(MirCallableInvoke _))
+                        | Some(Some(MirInterfaceInvokeNoPanic _))
+                        | Some(Some(MirInterfaceInvoke _))
+                        | Some(Some(MirInterfaceInvokePanic _))
+                        | Some(Some(MirInterfaceInvokeFailurePanic _))
+                        | Some(Some(MirBoxCreate _))
+                        | Some(Some(MirSystemBoxAllocate _))
+                        | Some(Some(MirListReserve _))
+                        | Some(Some(MirSystemListReserve _))
+                        | Some(Some(MirSmallListAdd _))
+                        | Some(Some(MirSmallListSet _))
+                        | Some(Some(MirCheckedBinary _))
+                        | Some(Some(MirCheckedBinaryFailure _))
+                        | Some(Some(MirCheckedRefCount _))
+                        | Some(Some(MirTryResult _))
+                        | Some(Some(MirPanic))
+                        | Some(Some(MirTrap))
+                        | Some(Some(MirGoto _))
+                        | Some(Some(MirBranch _))
+                        | Some(Some(MirUnreachable))
+                        | Some None
+                        | None -> None
+                    | ValueCall.DirectCall _
+                    | ValueCall.InterfaceCall _
+                    | ValueCall.CallableCall _
+                    | ValueCall.ScopeCall _
+                    | ValueCall.NotACall -> None
 
             let instruction failurePayloadLocal endsHere =
                 function

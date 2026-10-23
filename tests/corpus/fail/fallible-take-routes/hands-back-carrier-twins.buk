@@ -1,12 +1,14 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM174 @ 21:28
-// expect-error: SEM174 @ 22:26
-// expect-error: SEM174 @ 23:25
+// expect-error: SEM174 @ 23:28
+// expect-error: SEM174 @ 24:26
+// expect-error: SEM174 @ 25:25
+// expect-error: SEM174 @ 27:25
 // BORROW-CLOSEOUT-002 C6 B1 unsafe twins of run/fallible-take-routes/hands-back-carrier: a hands-back carrier is the
 // owner's disposition only at the site its value reaches directly. Stored in a local across a failure edge
 // (StoredCarrier), built beside a caller-local `change` argument the callee may keep the owner in (KeptCarrier,
-// in a payload; KeptNested, inside a consuming call), each path stays
+// in a payload; KeptNested, inside a consuming call), or stored into a caller-local field (LocalStore,
+// the twin of ChangeParam in run/fallible-take-routes/aggregate-use-and-parameter-store), each path stays
 // incomplete (SEM174).
 module Main;
 enum A { X }
@@ -22,3 +24,4 @@ func StoredCarrier(v: i32, take l: List[i32]): i32 fails A { let h = Wrap(take l
 func KeptCarrier(v: i32, take l: List[i32], in storage: Allocator): i32 fails Rejected { var p = Plain { L: Make() }; fail Rejected { H: KeepIn(change p, take l) }; }
 func KeptNested(v: i32, take l: List[i32], in storage: Allocator): i32 fails A { var p = Plain { L: Make() }; EatH(KeepIn(change p, take l)); return try FA(v); }
 export func Main(in storage: Allocator): i32 { return 42; }
+func LocalStore(v: i32, take l: List[i32], in storage: Allocator): i32 fails A { var o = Holder { L: Make() }; o.L = take l; return try FA(v); }
