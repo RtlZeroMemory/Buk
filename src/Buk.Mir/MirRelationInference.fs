@@ -1228,9 +1228,71 @@ module internal MirRelationInference =
             |> List.distinct
             |> List.sort
 
+        // C2 (SwapSlot instance, BP-R263b): a body may spill a Replace exchange into a local
+        // that is stored once and read once, by the value being read (an instance's
+        // `let old = slot.Replace(take next); return old`). That load is the exchange itself:
+        // its reading is the Replace reading, as its template's is (BP-R175), never the store
+        // recovery's upper bound, which names the replacing value too. A local stored or read
+        // more than once keeps the recovery reading.
+        let spilledExchange =
+            let stores = Dictionary<LocalId, ResizeArray<MirValue>>()
+            let loads = Dictionary<LocalId, int>()
+
+            let rec count (value: MirValue) =
+                match value.Kind with
+                | MirLoadLocal local ->
+                    loads[local] <-
+                        match loads.TryGetValue local with
+                        | true, count -> count + 1
+                        | false, _ -> 1
+                | _ -> ()
+
+                MirValue.children value |> List.iter count
+
+            for block in function'.Blocks do
+                for instruction in block.Instructions do
+                    match instruction with
+                    | MirInitializeLocal(local, value)
+                    | MirStoreLocal(local, value) ->
+                        match stores.TryGetValue local with
+                        | true, values -> values.Add value
+                        | false, _ -> stores[local] <- ResizeArray [ value ]
+                    // A field store or snapshot changes or copies the local in place.
+                    | MirStoreField(local, _, value)
+                    | MirSnapshotLocal(local, value) ->
+                        match stores.TryGetValue local with
+                        | true, values -> values.Add value
+                        | false, _ -> stores[local] <- ResizeArray [ value; value ]
+                    | _ -> ()
+
+                (block.Instructions |> List.collect MirInstruction.values)
+                @ (block.Terminator |> Option.map MirTerminator.values |> Option.defaultValue [])
+                |> List.iter count
+
+            let rec exchange visiting (value: MirValue) =
+                match value.Kind with
+                | MirTransfer(_, _, nested)
+                | MirPass(_, _, _, _, nested) -> exchange visiting nested
+                | MirLoadLocal local when not (Set.contains local visiting) ->
+                    match stores.TryGetValue local, loads.TryGetValue local with
+                    | (true, values), (true, 1) when values.Count = 1 -> exchange (Set.add local visiting) values[0]
+                    | _ -> None
+                | _ when (replaceExchangeToken value).IsSome -> Some value
+                | _ -> None
+
+            fun (value: MirValue) ->
+                match value.Kind with
+                | MirLoadLocal _ ->
+                    exchange Set.empty value
+                    |> Option.filter (fun exchanged -> exchanged.Type = value.Type)
+                | _ -> None
+
+        let exchanged (value: MirValue) =
+            spilledExchange value |> Option.defaultValue value
+
         let replacedBacking (value: MirValue) =
             if typeParameter value.Type || viewFreeOwner value.Type then
-                replaceExchangeToken value
+                replaceExchangeToken (exchanged value)
             else
                 None
 
@@ -2649,7 +2711,7 @@ module internal MirRelationInference =
             | _ when mayCarryRelation Set.empty value.Type && (priorPayloadToken value).IsSome ->
                 Some [ target, ((priorPayloadToken value).Value, PriorPayloadOrigin) ]
             | _ when (replacedBacking value).IsSome ->
-                let replacing = replacingParameter value
+                let replacing = replacingParameter (exchanged value)
 
                 // A type-parameter result is read as every instance may read it: an
                 // allocation-backed owner's backing, and a relation-carrying payload's

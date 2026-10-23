@@ -5099,13 +5099,13 @@ safe = {{ path = "../safe" }}
         Assert.Equal(0, childProcess.ExitCode)
 
     [<Fact; Trait("Category", "MemorySafety"); Trait("Category", "Native"); Trait("Category", "Projection")>]
-    member _.``generic Replace frees one old owner in-package and is SEM358 across packages``() =
-        // BP-R263b: the cross-package cell (the consumer instantiates the imported template Write.Model.SwapSlot[T]) is
-        // carried under BORROW-CLOSEOUT-002 C2 (BP-R235 NEW; census row
-        // false-rejection/source-free-undescribed-template-own-backing): an imported template whose result is an
-        // open-typed slot payload publishes no contract, so the instantiation is SEM358 at the call. The in-package
-        // cell (the same SwapSlot[T] declared in the consumer) still returns one old owner for cleanup, from source
-        // and source-free.
+    member _.``generic Replace frees one old owner in-package and across packages``() =
+        // BP-R263b, BORROW-CLOSEOUT-002 C2 (census row false-rejection/source-free-undescribed-template-own-backing):
+        // the consumer instantiates the imported template Write.Model.SwapSlot[T], whose published contract states
+        // the old owner's backing by the slot (BP-R175). The instance spills the Replace exchange into locals; its
+        // reading is the Replace reading (MirRelationInference.spilledExchange), so it matches the published contract
+        // and runs, as the in-package cell (the same SwapSlot[T] declared in the consumer) does from source and
+        // source-free. Before C2 the cross-package cell was SEM358 at the call.
         let program =
             """module Main;
 import Write.Model.{FreeCount, SwapSlot};
@@ -5209,15 +5209,10 @@ path = "vendor/{objectName}"
         let mainSource = Path.Combine(app, "src", "main.buk")
         let crossPackage = File.ReadAllText mainSource
 
-        match Service.build manifest (Path.Combine(app, "out-cross")) with
-        | Error(PackageDiagnostics(_, diagnostics)) ->
-            let diagnostic = Assert.Single diagnostics
-            Assert.Equal("SEM358", diagnostic.Id)
-            Assert.Contains("'Write.Model.SwapSlot'", diagnostic.Message)
-            Assert.True(diagnostic.Range.IsSome)
-            let range = diagnostic.Range.Value
-            Assert.Equal("SwapSlot[OwnedArray[u8]](slot, take next)", crossPackage.Substring(range.Start, range.Length))
-        | other -> failwithf "the cross-package SwapSlot instantiation is not the carried C2 SEM358: %A" other
+        let crossArtifact =
+            Service.build manifest (Path.Combine(app, "out-cross")) |> Helpers.get
+
+        Assert.Equal(42, Helpers.run crossArtifact.ExecutablePath)
 
         File.WriteAllText(
             mainSource,
