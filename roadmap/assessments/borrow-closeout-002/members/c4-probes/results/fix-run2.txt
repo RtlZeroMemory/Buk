@@ -36,18 +36,18 @@ u16-overwrite-from-r-derived [n] REJECT SEM202 :: 16:5: SEM202 [borrow] 'a' is c
 u16-overwrite-from-r-derived [o] REJECT SEM202 :: 16:5: SEM202 [borrow] 'a' is changed here while 'r', which borrows from it, is still live | note 10:5 'a' is borrowed here
 u17-closure-body-own-reborrow [n] REJECT SEM202 :: 12:57: SEM202 [borrow] 'm' is changed here while 'r', which borrows from it, is still live | note 12:37 'm' is borrowed here
 u17-closure-body-own-reborrow [o] REJECT SEM202 :: 12:57: SEM202 [borrow] 'm' is changed here while 'r', which borrows from it, is still live | note 12:37 'm' is borrowed here
-u19-store-reads-m-write-through [n] REJECT SEM207 :: 6:57: SEM207 [binding] borrowed value ownership cannot be transferred 
-u19-store-reads-m-write-through [o] REJECT SEM207 :: 6:57: SEM207 [binding] borrowed value ownership cannot be transferred 
-u20-moved-then-overwritten-r-live-write-a [n] REJECT SEM207 :: 6:57: SEM207 [binding] borrowed value ownership cannot be transferred 
-u20-moved-then-overwritten-r-live-write-a [o] REJECT SEM207 :: 6:57: SEM207 [binding] borrowed value ownership cannot be transferred 
-u21-cond-moved-overwrite-write-a [n] REJECT SEM207 :: 6:57: SEM207 [binding] borrowed value ownership cannot be transferred 
-u21-cond-moved-overwrite-write-a [o] REJECT SEM207 :: 6:57: SEM207 [binding] borrowed value ownership cannot be transferred 
-u22-overwrite-in-defer-r-live-write-a [n] REJECT SEM207 :: 6:57: SEM207 [binding] borrowed value ownership cannot be transferred 
-u22-overwrite-in-defer-r-live-write-a [o] REJECT SEM207 :: 6:57: SEM207 [binding] borrowed value ownership cannot be transferred 
-u23-loop-write-through-m-then-overwrite [n] REJECT SEM207 :: 6:57: SEM207 [binding] borrowed value ownership cannot be transferred 
-u23-loop-write-through-m-then-overwrite [o] REJECT SEM207 :: 6:57: SEM207 [binding] borrowed value ownership cannot be transferred 
-u24-change-callee-overwrites-then-write-through [n] REJECT SEM207 :: 6:57: SEM207 [binding] borrowed value ownership cannot be transferred 
-u24-change-callee-overwrites-then-write-through [o] REJECT SEM207 :: 6:57: SEM207 [binding] borrowed value ownership cannot be transferred 
+u19-store-reads-m-write-through [n] REJECT SEM207 :: 6:57: SEM207 [binding] borrowed value ownership cannot be transferred
+u19-store-reads-m-write-through [o] REJECT SEM207 :: 6:57: SEM207 [binding] borrowed value ownership cannot be transferred
+u20-moved-then-overwritten-r-live-write-a [n] REJECT SEM207 :: 6:57: SEM207 [binding] borrowed value ownership cannot be transferred
+u20-moved-then-overwritten-r-live-write-a [o] REJECT SEM207 :: 6:57: SEM207 [binding] borrowed value ownership cannot be transferred
+u21-cond-moved-overwrite-write-a [n] REJECT SEM207 :: 6:57: SEM207 [binding] borrowed value ownership cannot be transferred
+u21-cond-moved-overwrite-write-a [o] REJECT SEM207 :: 6:57: SEM207 [binding] borrowed value ownership cannot be transferred
+u22-overwrite-in-defer-r-live-write-a [n] REJECT SEM207 :: 6:57: SEM207 [binding] borrowed value ownership cannot be transferred
+u22-overwrite-in-defer-r-live-write-a [o] REJECT SEM207 :: 6:57: SEM207 [binding] borrowed value ownership cannot be transferred
+u23-loop-write-through-m-then-overwrite [n] REJECT SEM207 :: 6:57: SEM207 [binding] borrowed value ownership cannot be transferred
+u23-loop-write-through-m-then-overwrite [o] REJECT SEM207 :: 6:57: SEM207 [binding] borrowed value ownership cannot be transferred
+u24-change-callee-overwrites-then-write-through [n] REJECT SEM207 :: 6:57: SEM207 [binding] borrowed value ownership cannot be transferred
+u24-change-callee-overwrites-then-write-through [o] REJECT SEM207 :: 6:57: SEM207 [binding] borrowed value ownership cannot be transferred
 v01-shared-reborrow-overwrite-write [n] ACCEPT run=42
 v01-shared-reborrow-overwrite-write [o] ACCEPT run=42
 v02-exclusive-reborrow-overwrite-write [n] ACCEPT run=42

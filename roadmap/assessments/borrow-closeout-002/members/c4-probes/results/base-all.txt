@@ -45,14 +45,14 @@ f03-failure-payload-take [n] ACCEPT run=42
 f09-carried-loan-consumed-by-nested-call [n] ACCEPT run=42
 f18-take-range-slice-temporary [n] ACCEPT run=42
 fx03-generic-box-mustdrop [n] REJECT SEM095 :: 15:12: SEM095 [binding] type argument 'Handle' for 'T' of 'Wrap' carries a cleanup obligation; the parameter needs 'requires T: MustDrop' | note 8:1 the generic permission is declared here
-fx06-scope-child-body-view-body-write [n] REJECT SEM211 :: 9:1: SEM211 [import] import path does not name a module of this package or a declared dependency 
+fx06-scope-child-body-view-body-write [n] REJECT SEM211 :: 9:1: SEM211 [import] import path does not name a module of this package or a declared dependency
 i13-field-of-elem-asspan [n] ACCEPT run=42
-i18-llvm-ownedarray-stringview-nostd [n] REJECT SEM416 :: 8:102: SEM416 [binding] call to failing function 'Create' requires try, catch or attempt 
-md02-mustdrop-temp-field [n] REJECT SEM166 :: 7:34: SEM166 [binding] MustDrop temporary must be bound with use or transferred before it is observed 
-ra02b-generic-shared-on-writable [n] REJECT SEM019 :: 8:114: SEM019 [binding] argument 1 to 'UseShared' has the wrong type: expected 'func(change Buffer): (T, u8) [relation result = .SharedFrom(parameter0)]', found 'func(change Buffer): (T, u8) [relation result = .ExclusiveFrom(parameter0)]' 
+i18-llvm-ownedarray-stringview-nostd [n] REJECT SEM416 :: 8:102: SEM416 [binding] call to failing function 'Create' requires try, catch or attempt
+md02-mustdrop-temp-field [n] REJECT SEM166 :: 7:34: SEM166 [binding] MustDrop temporary must be bound with use or transferred before it is observed
+ra02b-generic-shared-on-writable [n] REJECT SEM019 :: 8:114: SEM019 [binding] argument 1 to 'UseShared' has the wrong type: expected 'func(change Buffer): (T, u8) [relation result = .SharedFrom(parameter0)]', found 'func(change Buffer): (T, u8) [relation result = .ExclusiveFrom(parameter0)]'
 rr11-scratch-escape-take-capture [n] REJECT SEM351 :: 26:9: SEM351 [borrow] a value in 'Make' keeps the allocation backing of scratch region 'ScratchBytes' and leaves the region | note 21:5 'ScratchBytes' is declared here
-rr12-look-closure-taken-into-child [n] REJECT SEM211 :: 8:1: SEM211 [import] import path does not name a module of this package or a declared dependency 
-rr15b-generic-iterator-pull [n] REJECT SEM416 :: 28:18: SEM416 [binding] call to failing interface function 'Next' requires try, catch or attempt 
+rr12-look-closure-taken-into-child [n] REJECT SEM211 :: 8:1: SEM211 [import] import path does not name a module of this package or a declared dependency
+rr15b-generic-iterator-pull [n] REJECT SEM416 :: 28:18: SEM416 [binding] call to failing interface function 'Next' requires try, catch or attempt
 rr15d-generic-iterator-first-item [n] ACCEPT run=42
 rr19a-view-field-store-local-var [n] ACCEPT run=42
 rr19b-view-field-store-fresh [n] ACCEPT run=42
@@ -61,7 +61,7 @@ rr23-token-var-reassigned-old-reborrow [n] REJECT SEM202 :: 16:5: SEM202 [borrow
 rr26-affine-var-pair-change [n] ACCEPT run=42
 rr28-defer-constant-index [n] ACCEPT run=42
 rr29-template-look-before-change [n] REJECT SEM125 :: 9:35: SEM125 [borrow] conflicting call authority in 'Update': the arguments of this call use 'state' at the same time, and one of them changes, moves or exclusively borrows it | note 9:16 'state' is declared here
-rr30b-take-then-look-sem117 [n] REJECT sem117,SEM117 :: 13:27: SEM117 [binding] binding 'arr' was retired 
+rr30b-take-then-look-sem117 [n] REJECT sem117,SEM117 :: 13:27: SEM117 [binding] binding 'arr' was retired
 rr31-view-item-token-field-alias [n] ACCEPT run=4
 rr45-generic-callable-result-nested-argument [n] ACCEPT run=42
 vt03-mutview-field-of-view-match [n] ACCEPT run=42
@@ -71,10 +71,10 @@ vw02-span-index-write-look [n] ACCEPT run=42
 vw03-let-token-write [n] ACCEPT run=42
 vw04-span-read-index [n] ACCEPT run=42
 vw05-slot-get [n] ACCEPT run=42
-w05-thread-scope-take-capture-callable [n] REJECT SEM211 :: 6:1: SEM211 [import] import path does not name a module of this package or a declared dependency 
+w05-thread-scope-take-capture-callable [n] REJECT SEM211 :: 6:1: SEM211 [import] import path does not name a module of this package or a declared dependency
 rr01a-field-store-take-param-partial-move-orig [n] ACCEPT run=42
-rr01b-field-store-var-holder-owned-orig [n] REJECT SEM117 :: 14:38: SEM117 [binding] binding 'h' was retired 
-rr01c-field-store-look-param-list-orig [n] REJECT SEM207 :: 10:37: SEM207 [binding] borrowed value ownership cannot be transferred 
+rr01b-field-store-var-holder-owned-orig [n] REJECT SEM117 :: 14:38: SEM117 [binding] binding 'h' was retired
+rr01c-field-store-look-param-list-orig [n] REJECT SEM207 :: 10:37: SEM207 [binding] borrowed value ownership cannot be transferred
 rr01d-field-store-block-local-holder-orig [n] ACCEPT run=42
 rr01e-element-store-downgraded-token-orig [n] REJECT SEM202 :: 7:96: SEM202 [borrow] this use needs write authority, but 'F' reaches the write token only through shared access: a Look parameter | note 7:1 'F' is declared here
 rr01f-field-store-downgraded-mutview-orig [n] REJECT SEM202 :: 7:197: SEM202 [borrow] this use needs write authority, but 'F' reaches the write token only through shared access: a Look parameter | note 7:1 'F' is declared here
@@ -98,24 +98,24 @@ rr06b-kept-look-argument-token-write-orig [n] REJECT SEM202 :: 12:5: SEM202 [bor
 rr07a-change-argument-alias-write-before-entry-orig [n] REJECT SEM202 :: 11:5: SEM202 [borrow] 'a' is changed here while 'm', which borrows from it, is still live | note 11:5 'a' is borrowed here
 rr07b-lent-look-alias-write-before-entry-orig [n] REJECT SEM202 :: 16:5: SEM202 [borrow] 'a' is changed here while 'm', which borrows from it, is still live | note 16:5 'a' is borrowed here
 rr08-inline-splitatmut-argument-orig [n] REJECT SEM125 :: 21:5: SEM125 [borrow] conflicting call authority in 'Main': the arguments of this call use 's' at the same time, and one of them changes, moves or exclusively borrows it | note 20:5 's' is declared here
-rr09a-helper-spawn-dead-frame-orig [n] REJECT SEM211 :: 6:1: SEM211 [import] import path does not name a module of this package or a declared dependency 
-rr09b-helper-spawn-race-orig [n] REJECT SEM211 :: 7:1: SEM211 [import] import path does not name a module of this package or a declared dependency 
+rr09a-helper-spawn-dead-frame-orig [n] REJECT SEM211 :: 6:1: SEM211 [import] import path does not name a module of this package or a declared dependency
+rr09b-helper-spawn-race-orig [n] REJECT SEM211 :: 7:1: SEM211 [import] import path does not name a module of this package or a declared dependency
 rr10-returned-copy-closure-parameter-orig [n] REJECT SEM351 :: 7:36: SEM351 [borrow] a closure in 'Mk' escapes into storage, a result or a failure that outlives the function, but its captured environment lives in the function's frame | note 7:1 'Mk' is declared here
 rr11-scratch-escape-take-capture-orig [n] REJECT SEM351 :: 24:9: SEM351 [borrow] a value in 'Make' keeps the allocation backing of scratch region 'ScratchBytes' and leaves the region | note 19:5 'ScratchBytes' is declared here
-rr12-look-closure-taken-into-child-orig [n] REJECT SEM211 :: 6:1: SEM211 [import] import path does not name a module of this package or a declared dependency 
+rr12-look-closure-taken-into-child-orig [n] REJECT SEM211 :: 6:1: SEM211 [import] import path does not name a module of this package or a declared dependency
 rr13a-budget-exhaustion-rotation-6-orig [n] ACCEPT run=42
 rr13b-budget-within-rotation-5-orig [n] ACCEPT run=42
 rr13c-budget-rotation-6-extra-parameters-orig [n] ACCEPT run=42
 rr13d-budget-exhaustion-change-parameter-orig [n] ACCEPT run=42
 rr14-generic-get-change-parameter-orig [n] ACCEPT run=42
 rr15a-generic-swap-application-contract-orig [n] ACCEPT run=43
-rr15b-generic-iterator-pull-orig [n] REJECT SEM416 :: 26:18: SEM416 [binding] call to failing interface function 'Next' requires try, catch or attempt 
-rr15c-generic-operation-submit-orig [n] REJECT SEM211 :: 6:1: SEM211 [import] import path does not name a module of this package or a declared dependency 
+rr15b-generic-iterator-pull-orig [n] REJECT SEM416 :: 26:18: SEM416 [binding] call to failing interface function 'Next' requires try, catch or attempt
+rr15c-generic-operation-submit-orig [n] REJECT SEM211 :: 6:1: SEM211 [import] import path does not name a module of this package or a declared dependency
 rr15d-generic-iterator-first-item-orig [n] ACCEPT run=42
 rr16-interface-slot-list-parameter-orig [n] ACCEPT run=42
 rr17-return-method-view-of-use-owner-orig [n] REJECT SEM351 :: 16:5: SEM351 [borrow] a borrowed value in 'Peek' escapes through this return, which outlives 'h' | note 15:5 'h' is declared here
-rr18a-hir004-element-assign-mutview-orig [n] REJECT hir004,SEM019 :: 12:14: SEM019 [binding] stored value has the wrong type: expected 'MutView[u8]', found 'i32' 
-rr18b-hir004-element-field-store-orig [n] REJECT hir004,SEM206 :: 10:43: SEM206 [binding] non-Copy field observation through a View cannot transfer ownership 
+rr18a-hir004-element-assign-mutview-orig [n] REJECT hir004,SEM019 :: 12:14: SEM019 [binding] stored value has the wrong type: expected 'MutView[u8]', found 'i32'
+rr18b-hir004-element-field-store-orig [n] REJECT hir004,SEM206 :: 10:43: SEM206 [binding] non-Copy field observation through a View cannot transfer ownership
 rr19a-view-field-store-local-var-orig [n] ACCEPT run=42
 rr19b-view-field-store-fresh-orig [n] ACCEPT run=42
 rr20-take-self-slot-backed-by-orig [n] ACCEPT run=42
@@ -123,13 +123,13 @@ rr21-token-reach-flow-insensitive-orig [n] ACCEPT run=7
 rr22-mutview-parameter-change-pass-field-orig [n] ACCEPT run=7
 rr23-token-var-reassigned-old-reborrow-orig [n] REJECT SEM202 :: 14:5: SEM202 [borrow] 'm' is changed here while 'r', which borrows from it, is still live | note 13:5 'm' is borrowed here
 rr24-copy-read-through-use-owner-orig [n] ACCEPT run=42
-rr25-sem039-helper-spawn-orig [n] REJECT sem039,SEM211 :: 6:1: SEM211 [import] import path does not name a module of this package or a declared dependency 
+rr25-sem039-helper-spawn-orig [n] REJECT sem039,SEM211 :: 6:1: SEM211 [import] import path does not name a module of this package or a declared dependency
 rr26-affine-var-pair-change-orig [n] ACCEPT run=42
 rr27-copy-field-take-parameter-orig [n] ACCEPT run=42
 rr28-defer-constant-index-orig [n] ACCEPT run=42
 rr29-template-look-before-change-orig [n] REJECT SEM125 :: 9:35: SEM125 [borrow] conflicting call authority in 'Update': the arguments of this call use 'state' at the same time, and one of them changes, moves or exclusively borrows it | note 9:16 'state' is declared here
-rr30a-discarded-list-wording-orig [n] REJECT SEM149 :: 17:5: SEM149 [binding] result of type 'List[u8]' owns storage, which an expression statement cannot drop: discard it with `_ =`, bind it with an owning `let`, or pass it on with `take` 
-rr30b-take-then-look-sem117-orig [n] REJECT sem117,SEM117 :: 11:27: SEM117 [binding] binding 'arr' was retired 
+rr30a-discarded-list-wording-orig [n] REJECT SEM149 :: 17:5: SEM149 [binding] result of type 'List[u8]' owns storage, which an expression statement cannot drop: discard it with `_ =`, bind it with an owning `let`, or pass it on with `take`
+rr30b-take-then-look-sem117-orig [n] REJECT sem117,SEM117 :: 11:27: SEM117 [binding] binding 'arr' was retired
 rr31-view-item-token-field-alias-orig [n] ACCEPT run=4
 rr43a-default-body-returns-view-orig [n] ACCEPT run=42
 rr43b-default-body-parameter-view-orig [n] ACCEPT run=42

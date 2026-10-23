@@ -456,9 +456,8 @@ module internal BorrowAccesses =
         let structured = state.StructuredReservations |> Seq.map _.Loan |> Set.ofSeq
 
         let rec readsLocal local (value: MirValue) =
-            match value.Kind with
-            | MirLoadLocal loaded when loaded = local -> true
-            | _ -> MirValue.children value |> List.exists (readsLocal local)
+            value.Kind = MirLoadLocal local
+            || MirValue.children value |> List.exists (readsLocal local)
 
         // The stores of each token local whose stored value does not read the local.
         let freshStores =
