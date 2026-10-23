@@ -294,6 +294,43 @@ MERGES = {
                     'registration (a per-instance cleanup slot checked by HIR/MIR cleanup verification and projected in '
                     'capsules). Admitted meanwhile: visible transfers (return take a, a store, a Take call). Std-rewrite '
                     'impact: STD-REWRITE-OWNERS-001 designs generic resource scoping on transfer, not generic `use`.')}}},
+    'rev-c6-1': {
+        'add': {
+            'soundness/partial-move-stale-split-after-reassignment': {
+                'refs': [],
+                'row': lambda refs: c6_defect_row(
+                    'soundness/partial-move-stale-split-after-reassignment', 'soundness',
+                    'rev-c6-1 r1 F1 (P1), accepted wrong code on the integration after the C6 merge f931e0828: a '
+                    'reassigned split `var` owner still sends `o.<field>` to the old hidden local (probe a01 '
+                    '`var o = NodeOf(1, 2); let next = o.Next; o = NodeOf(5, 6); ... Count(o.Data)` exits 2, expected '
+                    '42, native and oracle; a03b reads a moved owner\'s old field, expected SEM117). Base 3cf422e1c '
+                    'rejected it (SEM124). Reviewer probes F:/Buk-worktrees/rev-c6-1/.buk/rev/probes*/a01*, a02*, a03*.',
+                    'BodyBinding split state (splitTarget): a field goes to its hidden local only while the owner local '
+                    'is retired, or the split entry is cleared when the whole owner is restored by assignment. C6-3 '
+                    'fixes it (CO-R42); its pins (failing before the fix) become this row\'s caseRefs.')},
+            'soundness/hands-back-carrier-false-discharged': {
+                'refs': [],
+                'row': lambda refs: c6_defect_row(
+                    'soundness/hands-back-carrier-false-discharged', 'soundness',
+                    'rev-c6-1 r1 F3 (P1, with F4 P2): carriers widen the hands-back `use` rule to a false Discharged '
+                    'fact: `use h = Keep(change p, Wrap(take l));` where Keep stores the owner into p is accepted (42 '
+                    'native and oracle; base SEM174) and publishes parameter[2]=Discharged(Close) although Close never '
+                    'sees l (probe F:/Buk-worktrees/rev-c6-1/.buk/rev/probes7/b11-carrier-divert-into-change-param.buk). '
+                    'The pinned run/fallible-take-routes/bb1-u7, bb1-u8 publish the same false fact (already accepted '
+                    'on base). F4: MIR flow does not see a non-MustDrop carrier live at a failure edge.',
+                    'A hands-back call beside any write-capable argument, parameter-reached included, is no Discharged '
+                    'disposition until a callee summary (TakeConsumption) proves non-retention; MIR flow checks carrier '
+                    'locals at failure edges. C6-3 fixes it (CO-R42).')},
+            'diagnostic/partial-move-split-bypasses-representation-privacy': {
+                'refs': [],
+                'row': lambda refs: c6_defect_row(
+                    'diagnostic/partial-move-split-bypasses-representation-privacy', 'diagnostic-stage',
+                    'rev-c6-1 r1 F2 (P1, a language-rule violation, not a memory-safety defect): the `let` split binds '
+                    'BoundField directly and skips the representation check, so `let a = o.A;` then `Eat(take o.B)` of '
+                    'a module-private struct from another module is accepted (42), where base and the `is` spelling '
+                    'report SEM369 (reviewer probes a12b-a12e).',
+                    'splittable requires the type representation to be visible in the current module (the SEM369 '
+                    'predicate). C6-3 fixes it (CO-R42) with a two-module fail pin.')}}},
 }
 
 
@@ -345,6 +382,19 @@ def mir062_row(refs):
          'reason': 'SmallRemoveC: a SmallList Remove returned from a concrete helper (C1 pin i02r).'},
         {'id': 'fixed-array-for-take-c', 'caseRefs': [refs[3]], 'status': 'covered',
          'reason': 'FixedC: a fixed-array consuming for returning the element (C1 pin i03r).'}]
+    return row
+
+
+def c6_defect_row(row_id, kind, history, reason):
+    """A defect a review found in a merged member (CO-R42): open, owned by the fixing writer, no landing before it merges."""
+    row = soundness_row(row_id, [], 'roadmap/assessments/borrow-closeout-002/gates/reviews/rev-c6-1-r1.md', history,
+                        'The merged split and carrier rules must not accept a program the base rejected for a reason '
+                        'that still holds.', reason, 'BORROW-CLOSEOUT-002 C6 member review rev-c6-1 r1 (CO-R42)',
+                        owner='BORROW-CLOSEOUT-002 C6-3')
+    row['censusKind'] = kind
+    row['applicability']['candidateKind'] = kind
+    row['contractArgument'] = None
+    row['openGaps'] = ['repair-owner-C6-3']
     return row
 
 
@@ -449,6 +499,16 @@ def main():
         if entry['note'] not in row['mechanism']['reason']:
             row['mechanism']['reason'] = row['mechanism']['reason'] + ' ' + entry['note']
             report.append('reason ' + row_id)
+
+    # An observation of a case whose bytes a member changed is stale (ledger "observation input"): it becomes history.
+    for row in census['rows']:
+        stale = [obs for obs in row.get('observations') or []
+                 if obs['caseId'] in cases and obs.get('inputSha256')
+                 and obs['inputSha256'] != cases[obs['caseId']]['inputSha256']]
+        if stale:
+            row['observations'] = [obs for obs in row['observations'] if obs not in stale]
+            row.setdefault('historicalObservations', []).extend(stale)
+            report.append('stale observations -> history ' + row['id'])
 
     for row_id, entry in plan.get('add', {}).items():
         if row_id in rows:
