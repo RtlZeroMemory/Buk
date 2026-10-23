@@ -23,7 +23,7 @@ Commits: `317206d51` (Initializers), `108739455` (WC-15 first form), `c13c3483e`
 | rev-fix-1 r1 F4: fixpoint cost not measured | carried to the performance lane (one line in the READY/FIXED report) | - |
 | valid neighbours (no stale write) | run 42 | 44 run pins `tests/corpus/run/borrow-closeout-fix1/*.buk` |
 | library callee, source-path and published-artifact | fixed | `tests/borrow-matrix/places/sf-view-field-store-helper-{write,valid}`, `sf-change-field-rearrange-{write,valid}` |
-| corpus moves of valid verdicts | none on the final form | corpus 5962/5962 (TRX below); the whole-root draft moved 3 valid cases, none explainable as WC-15, so the rule was narrowed (design note) |
+| corpus moves of valid verdicts | none on the final form | corpus 5962/5962 on `c13c3483e` and 5969/5969 on `6568c7cfa` (TRX below); the whole-root draft moved 3 valid cases, none explainable as WC-15, so the rule was narrowed (design note) |
 | BP-R233 rerun: FIELD-STORE-LOAN-001 negatives and the reviewer's probes | unchanged except the defects | 196-case probe run, `.buk/fix1/everything-wc5.txt` (ignored), classification `.buk/fix1/check.py`; the reviewer's invalid probes (SEM206/SEM207/SEM105/SEM299/SEM354/SYN035) fail identically on base |
 
 ## Census (for CO-INT)
@@ -54,3 +54,10 @@ All on `c13c3483e` unless named; text summaries under [fix-1-evidence/](fix-1-ev
 | Native, fix `ad736c80d`, 146 cases (43 fail pins, 44 run pins, 3 moved corpus cases, 56-case w3 matrix) | 146/146 as expected (`.buk/fix1/final-native.txt`, ignored); confirms the gate-fix refactor is behaviour-identical |
 | Native, base, 43 fail pins | 36 exit 7, 2 exit 42 (the reallocating pair), 7 rejected (`native-base-fail-pins.txt`) |
 | Native, fix, 196 probes (reviewer probes3/4/5 and earlier, own routes, w3 matrix) | `native-fix-probes.txt`; only mismatches are the reviewer's invalid probes, identical on base |
+| Review r1 reruns on `6568c7cfa` (Release build of it, `BUK_VERIFY=shadow-assert`, oracle `poison-quarantine-v1`) | |
+| Corpus, `test -Filter Category=Corpus`, shadow-assert | 5969/5969 passed (5962 + the 7 r1 pins), `.buk/test-results/6811b7a3f3674007a78196cd71faf328/k3nig_NULLPTRXDE_2026-10-23_18_31_23_net10.0.trx` |
+| BP-R233 rerun of the reviewer's s1 set (119 cases: 33 batch, 51 earlier probes, 35 recheck probes), oracle, source-path, compared with the reviewer's `b31e69a43` snapshot | 2 changed, both the r1 defects (`n1a` accepted exit 7 -> SEM202; `n2e-token-nested` internal MIR061 -> SEM202); 0 oracle violations (`r1-s1-rerun-vs-b31e69a43.txt`) |
+| Pins, oracle, source-path: 48 fail pins, 46 run pins, 4 library cases, 3 draft-moved corpus cases (101) | 50 rejected, all SEM202; 51 accepted exit 42; 0 oracle violations (`r1-oracle-fix-pins-source-path.txt`) |
+| Pins, oracle, published-artifact: 4 library cases | the 2 writes SEM202@14:5, the 2 valid cases exit 42 (`r1-oracle-fix-pins-published-artifact.txt`) |
+| Native, the reviewer's rc/rc2/rc3 probes (38) | as expected; `n2b`, `n2c` (SEM351 in the callee) and `n5d` (SEM105) are identical on base (`.buk/fix1/r1-native.txt`, `.buk/fix1/r1x.txt`, ignored) |
+| `pwsh ./tools/buk.ps1 check` on `6568c7cfa` plus these records | passed (truth, format, build reuse, architecture 34/34, lock-check, scalars, diff-check); no helper extraction needed |
