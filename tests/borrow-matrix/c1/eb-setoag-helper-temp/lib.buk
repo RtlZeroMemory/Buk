@@ -1,4 +1,0 @@
-module Lib;
-import Std.Kernel.{Rejected};
-import Std.Memory.{BoundsError};
-export func SetOAG[T](change a: OwnedArray[T], take e: T): T { return a.Set(0, take e) catch { _ => trap, }; }

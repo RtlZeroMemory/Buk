@@ -73,10 +73,6 @@ sample of it (part 2, [below](#the-s3-sample)). In the test suite:
   OwnedArray initializer returns a step of its Change list publishes its result backed by that list and its
   storage, so a caller's temp element kept past the region is SEM329 (`sf-oainit-g`); the storage twin runs 42
   (`-valid`). Run them in both library modes.
-  The `c1/eb-*` pairs pin EB(C) at the boundary (phase 2, CO-R68): a generic `SwapS[T]` that stores the element it
-  replaces out of a write-token span into a Change list (`eb-sfb-swaps-*`), and an `OwnedArray` `Set` through a
-  concrete or generic helper (`eb-setoa*`). Storage elements in a temp container run 42 (`-valid`); temp elements
-  kept past the region are SEM329 at the caller. Run them in both library modes.
 - `holes.json`: the audit's holes H-01 to H-26 with their severity, owning spec
   and story slice, so a run can report by hole and by slice.
 
