@@ -474,9 +474,10 @@ module internal BorrowExports =
 
     // TV-11: a stated contract that states no result fact leaves the result to the
     // caller default, which follows the result into the whole value of every argument
-    // that can carry backing. That covers a returned backing only when its source is a
-    // parameter whose value holds no view: a token's referent (a MutView passed to a
-    // generic Replace, BP-R158) is not followed, so such a backing is still compared.
+    // that is a caller-default source (MirRelationCatalog.callerDefaultSource, CO-R78). That
+    // covers a returned backing whose source is such a parameter, a view or token included:
+    // the caller's backing recovery follows a token (a MutView passed to a generic Replace,
+    // BP-R158) to what its referent holds, as it follows any view argument.
     let private callerDefaultBacks (recovery: BorrowRecoveryFacts) (function': MirFunction) (source: BoundaryPlace) =
         not (statesResultFact function'.Relations)
         && BoundarySignature.item function'.HasReceiver source function'.Parameters
@@ -505,7 +506,9 @@ module internal BorrowExports =
     // An application with no stated contract whose body still holds open types (a generic
     // application inside a template, `GatherX[I]` in `Outer[I]`) defers the same way: its
     // inference defers only on open types, and each concrete application of its enclosing
-    // template is checked (C2, BORROW-CLOSEOUT-002).
+    // template is checked (C2, BORROW-CLOSEOUT-002). An imported template's open application
+    // inherits its template's contract as stated (source-free); when that contract states no
+    // result fact (its template defers), it defers the same way (soundness #12's generic route).
     let private resultDeferred (context: ExportContext) (inferred: Result<MirRelationInference.ExitInference, _>) =
         let recovery = context.Recovery
         let function' = recovery.Function
@@ -518,7 +521,9 @@ module internal BorrowExports =
                     context.Origins.Boundary.Calls.Definitions
                     context.Origins.Boundary.FixedArrays
 
-            context.ContractState = None
+            (context.ContractState = None
+             || context.ContractState = Some Explicit
+                && not (statesResultFact function'.Relations))
             && (openType function'.ResultType
                 || function'.Parameters |> List.exists (fun parameter -> openType parameter.Type))
 

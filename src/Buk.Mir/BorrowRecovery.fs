@@ -1937,6 +1937,16 @@ module internal BorrowRecovery =
     // that can carry backing, an invoked callable's captures included (a claim retained
     // from a scratch-backed Change input, moved into `fail`). The backing recovery follows
     // a caught or propagated failure into each of them; the borrow recovery does not.
+    /// The arguments the caller default (G10B) follows: MirRelationCatalog.callerDefaultSource
+    /// over this body's catalog sets (one predicate, CO-R78).
+    let internal callerDefaultFollows (context: BorrowRecoveryFacts) typeId =
+        MirRelationCatalog.callerDefaultSourceOf
+            context.Builtins
+            context.BorrowTypes
+            context.AllocationBackedTypes
+            context.CallableTypes
+            typeId
+
     let private failureBacking (recovery: BorrowValueRecovery) (value: MirValue) =
         match BorrowForms.invokeFailure value with
         | Some predecessor when
@@ -1949,7 +1959,7 @@ module internal BorrowRecovery =
             match terminatorCall recovery.Facts.Boundary terminator with
             | Some(_, _, _, _, arguments) ->
                 arguments @ invokedCallable recovery predecessor
-                |> List.filter (fun argument -> carriesBacking recovery argument.Type)
+                |> List.filter (fun argument -> callerDefaultFollows recovery.Facts argument.Type)
                 |> List.map (fun argument -> [], argument, [])
             | None -> []
         | Some _
@@ -1981,17 +1991,6 @@ module internal BorrowRecovery =
             | CrossingRequirement _
             // FR1: a failure fact describes the failure payload, never the result.
             | FailureRelation _ -> false)
-
-    /// The arguments the caller default (G10B) follows for a call's undescribed
-    /// allocation-backed result: every one that can carry a loan (a view or what can hold one,
-    /// an allocation-backed owner), a callable (its closure's captures can carry allocation
-    /// backing), and the allocator the call allocates in (BP-R236b). The one reading of
-    /// undescribedBacking and of the export check's BorrowExports.callerDefaultBacks
-    /// (BORROW-CLOSEOUT-002 C2).
-    let internal callerDefaultFollows (context: BorrowRecoveryFacts) typeId =
-        canCarryLoan context Set.empty typeId
-        || context.CallableTypes.Contains typeId
-        || typeId = context.Builtins.Allocator
 
     let private undescribedBacking (recovery: BorrowValueRecovery) (value: MirValue) =
         let facts = recovery.Facts

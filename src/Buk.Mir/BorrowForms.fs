@@ -4,7 +4,8 @@
 // Classifies a value as a call (direct, interface, callable, structured callback scope, or the
 // success result of an invoke terminator) or no call, a terminator as the call it makes, and an
 // argument with its passing form or a value without one, and a value by the parts it is built
-// from (a wrapped operand, a product's fields, a closure's captures).
+// from (a wrapped operand, a product's fields, a closure's captures), and a value by the local
+// it loads, if any (loadedLocal).
 // Why and how:
 // BA3: every IR form has an explicit treatment at the classifier that owns its fact, and producers
 // reuse the classification instead of repeating a match with a catch-all. Each classifier names

@@ -1213,6 +1213,13 @@ module internal MirRelationInference =
         // independent because its aggregate type states no facts of its own.
         let openSource typeId = openSourceTemplate && holdsOpen typeId
 
+        // The caller default's sources (G10B, G10B2; MirRelationCatalog.callerDefaultSource, the
+        // one predicate of inference, recovery and the export check, CO-R78). An open-typed
+        // value stands for what an application substitutes there (BP-R236f).
+        let callerDefaultSource typeId =
+            MirRelationCatalog.callerDefaultSource catalog builtins typeId
+            || openSource typeId
+
         // A callable carries its closure's capture dependencies (RR-10), so a value
         // that can hold one carries relations like a view.
         let mayCarryRelation _ typeId =
@@ -1400,8 +1407,8 @@ module internal MirRelationInference =
         // StorageDestination backing. Keep both in their own parameter spaces.
         // C33 (round-1 F3): a contract states no fact of a call's failure payload, so an
         // allocation-backed payload reads as backed by every argument of its call that can
-        // carry a relation or allocation backing, as the borrow recovery's caller reading
-        // does (BorrowRecovery.failureBacking).
+        // be a caller-default source, as the borrow recovery's caller reading does
+        // (BorrowRecovery.failureBacking).
         let failurePayloadCall (value: MirValue) =
             match BorrowForms.invokeFailure value with
             | Some predecessor when catalog.AllocationBackedTypes.Contains value.Type ->
@@ -1412,9 +1419,7 @@ module internal MirRelationInference =
                     let sources =
                         arguments
                         |> List.indexed
-                        |> List.filter (fun (_, argument) ->
-                            mayCarryRelation Set.empty argument.Type
-                            || catalog.AllocationBackedTypes.Contains argument.Type)
+                        |> List.filter (fun (_, argument) -> callerDefaultSource argument.Type)
                         |> List.map (fun (index, _) ->
                             { Root = BoundarySignature.indexRoot signature.HasReceiver index
                               Path = [] })
@@ -1434,7 +1439,7 @@ module internal MirRelationInference =
         // exit, read as independent by undescribedIndependent) leaves each result to the
         // caller default (G10B), as the in-body recovery reads it
         // (BorrowRecovery.undescribedBacking): backed by every callback argument (its
-        // captures) that can carry a relation or allocation backing, or is an allocator.
+        // captures) that is a caller-default source.
         let initializerCallbackDefault (value: MirValue) =
             resolveOwnerBacking value
             |> Option.bind (fun (_, _, _, (arguments: MirValue list), _) ->
@@ -1464,10 +1469,7 @@ module internal MirRelationInference =
                         let sources =
                             callbackArguments
                             |> List.indexed
-                            |> List.filter (fun (_, argument) ->
-                                mayCarryRelation Set.empty argument.Type
-                                || catalog.AllocationBackedTypes.Contains argument.Type
-                                || argument.Type = builtins.Allocator)
+                            |> List.filter (fun (_, argument) -> callerDefaultSource argument.Type)
                             |> List.map (fun (index, _) ->
                                 { Root = BoundarySignature.indexRoot signature.HasReceiver index
                                   Path = [] })
@@ -1480,14 +1482,43 @@ module internal MirRelationInference =
                         else
                             None))
 
+        // Whether a call value invokes a callable value, directly or as an invoke's success:
+        // its callee is then argument zero of its call (BorrowCalls.callableValue).
+        let invokesCallable (value: MirValue) =
+            let callable =
+                function
+                | ValueCall.CallableCall _ -> true
+                | ValueCall.DirectCall _
+                | ValueCall.InterfaceCall _
+                | ValueCall.ScopeCall _
+                | ValueCall.InvokedCall _
+                | ValueCall.NotACall -> false
+
+            match BorrowForms.call value with
+            | ValueCall.InvokedCall predecessor ->
+                Map.tryFind predecessor blocks
+                |> Option.bind _.Terminator
+                |> Option.exists (BorrowForms.terminatorCall >> callable)
+            | ValueCall.CallableCall _ -> true
+            | ValueCall.DirectCall _
+            | ValueCall.InterfaceCall _
+            | ValueCall.ScopeCall _
+            | ValueCall.NotACall -> false
+
         // BORROW-CLOSEOUT-002 C2 (CO-R33, N-2): a call whose contract names no result source
         // for an allocation-backed result that holds no view (a template application whose
         // result depends on its type arguments, a body that states none) leaves that result to
         // the caller default (G10B), as the in-body recovery reads it
-        // (BorrowRecovery.undescribedBacking): backed by every argument that can carry a
-        // relation or allocation backing, or is an allocator. Read as independent, an exit
+        // (BorrowRecovery.undescribedBacking): backed by every argument that is a caller-default
+        // source, a callable included (its captures, G10B). Read as independent, an exit
         // beside a described one (`Mix` returning a storage box or `Head[Box[i32]](change it)`)
         // published only the described exit's backing, which its callers read as exact.
+        //
+        // An invoked callable (soundness #12, CO-R72, CO-R78) is argument zero of its own call
+        // (the environment as first parameter, BorrowCalls.callableValue), so its environment
+        // (captures) is a source as every callable argument is (G10B2). A callable type whose
+        // contract states a result source (C5's stated callable facts) is described:
+        // `undescribed` is false and those stated facts govern.
         let undescribedCallDefault (value: MirValue) =
             resolveCall value
             |> Option.bind
@@ -1506,15 +1537,7 @@ module internal MirRelationInference =
                     let sources =
                         arguments
                         |> List.indexed
-                        // A callable-only argument's environment is no source of what the
-                        // call returns in inference (only a closure literal carries its
-                        // captures, BA11), so the default names it no more than a described
-                        // call does.
-                        |> List.filter (fun (_, argument) ->
-                            not (callableOnly argument.Type)
-                            && (mayCarryRelation Set.empty argument.Type
-                                || catalog.AllocationBackedTypes.Contains argument.Type
-                                || argument.Type = builtins.Allocator))
+                        |> List.filter (fun (_, argument) -> callerDefaultSource argument.Type)
                         |> List.map (fun (index, _) ->
                             { Root = BoundarySignature.indexRoot signature.HasReceiver index
                               Path = [] })
@@ -1565,14 +1588,24 @@ module internal MirRelationInference =
         let noteUnnamedOpenOrigin (value: MirValue) =
             match openCall value |> Option.filter (fun call -> holdsOpen call.Type) with
             | Some call ->
+                // An invoked callable whose contract names no result source (its conservative
+                // reading states an owned result, which only a stated callable fact could make
+                // exact) names no origin either (soundness #12, CO-R72).
+                let names (signature, relations) =
+                    let origins = InferredBorrowOrigin.resultOrigins signature relations
+
+                    if invokesCallable call then
+                        origins |> List.exists (fun (_, origin) -> Option.isSome origin)
+                    else
+                        not origins.IsEmpty
+
                 let unnamed =
                     match relationCall call with
                     | None -> true
                     | Some(signature, _, relations, _, _, additional) ->
-                        InferredBorrowOrigin.resultOrigins signature relations |> List.isEmpty
+                        not (names (signature, relations))
                         && additional
-                           |> List.forall (fun (signature, _, relations, _, _) ->
-                               InferredBorrowOrigin.resultOrigins signature relations |> List.isEmpty)
+                           |> List.forall (fun (signature, _, relations, _, _) -> not (names (signature, relations)))
 
                 if unnamed then
                     unnamedOpenOrigin.Value <- true
@@ -3553,11 +3586,52 @@ module internal MirRelationInference =
             // view into `change self`): an open-typed value it reaches lives in that input's
             // storage, which the caller holds, and the input's own relations (retention) state
             // what backs it. Such a result owns no open-typed value (Once.GetOrInit's View[T]).
+            //
+            // Every open-typed part of the exit lies under a borrowed target: an open part beside
+            // them is the result's own value (Entry[V]'s Value from an invoked callable beside a
+            // borrowed Label, soundness #12), which no input's storage holds (BP-R236).
+            let rec openPartOutside (borrowed: string list list) typeId (path: string list) =
+                checkWork ()
+
+                let prefix (shorter: string list) (longer: string list) =
+                    shorter.Length <= longer.Length && List.take shorter.Length longer = shorter
+
+                if
+                    borrowed |> List.exists (fun target -> prefix target path)
+                    || not (holdsOpen typeId)
+                then
+                    false
+                elif not (borrowed |> List.exists (prefix path)) then
+                    true
+                else
+                    let parts =
+                        match Map.tryFind typeId typeDefinitions with
+                        | Some definition ->
+                            (definition.Fields |> List.map (fun field -> field.Type, path @ [ field.Name ]))
+                            @ (definition.Cases
+                               |> List.collect (fun case ->
+                                   match case.Fields with
+                                   | [ field ] -> [ field.Type, path @ [ case.Name ] ]
+                                   | fields ->
+                                       fields |> List.map (fun field -> field.Type, path @ [ case.Name; field.Name ])))
+                        | None -> []
+
+                    // A part the type definitions do not decompose stays outside (fail-closed).
+                    parts.IsEmpty
+                    || parts
+                       |> List.exists (fun (part, partPath) -> openPartOutside borrowed part partPath)
+
             let borrowsOnlyInputPlaces =
                 resolved
                 |> List.forall (
                     Option.exists (fun facts ->
                         not (List.isEmpty facts)
+                        && not (
+                            openPartOutside
+                                (facts |> List.map (fun ((target: BoundaryPlace), _) -> target.Path))
+                                exitType
+                                []
+                        )
                         && facts
                            |> List.forall (fun (_, (source: BoundaryPlace, origin)) ->
                                source.Root <> ResultRoot
