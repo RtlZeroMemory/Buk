@@ -3,17 +3,8 @@
 **Accepted, 13 October 2026 (BORROW-FINAL-PLAN-001). The owner ratified
 decisions FN1–FN7 the same day, after the consolidated Claude, GPT Astra and
 Codex reviews of the proposal (§9). This plan is delivery step #2 in the
-[roadmap](roadmap.md). It started when PERF-PARALLEL-001 landed, and the Std
+[roadmap](roadmap.md). It starts when PERF-PARALLEL-001 lands, and the Std
 rewrite builds on its result.**
-
-**Landed.** Sprints 1-5 are on `origin/main`: BORROW-CORE-001 at `6560eba58`,
-Sprints 3-5 at `819d2461c` via [PR #85](https://github.com/RtlZeroMemory/Buk/pull/85)
-([BORROW-FINAL-INTEGRATION-001](slices/BORROW-FINAL-INTEGRATION-001.md)). The
-[dated record](assessments/borrow-qualify-001/README.md) holds the exit gates
-(all open; no qualification claimed), their executed results and the named
-limits. Next:
-[BORROW-CLOSEOUT-002](slices/BORROW-CLOSEOUT-002.md), then the Std rewrite
-(decision CLOSEOUT-NEXT2).
 
 The owner's order is: compiler performance first, then a stabilised borrow
 checker, then the Std rewrite on top of it. This plan is the middle step.
@@ -36,7 +27,7 @@ sprint's spec owns its tasks, acceptance and test plan:
 | 5 | [BORROW-QUALIFY-001](slices/BORROW-QUALIFY-001.md) | Source-free parity oracle, forgery breadth, trusted-base inventory and the dated qualification |
 
 ```text
-PERF-PARALLEL-001 ── 1 ── 2 ── 3 ── 4 ── 5 ── BORROW-CLOSEOUT-002 ── Std rewrite
+PERF-PARALLEL-001 ── 1 ── 2 ── 3 ── 4 ── 5 ── Std rewrite
 ```
 
 **How the sprints run.**

@@ -20,8 +20,11 @@ which replaces today's `lib/` Std.
 
 - `CONTEXT.md`: the borrow paragraph and the lane C and S rows.
 - `roadmap/roadmap.md`: Delivery order, lane C and S rows, cross-lane prerequisites.
-- `roadmap/borrow-final-plan.md` status; the Sprint 3-5, integration, close-out and
-  STD-REWRITE-OWNERS-001 spec headers; `roadmap/slices/README.md`.
+- The WITNESS, QUALIFY, integration, close-out and STD-REWRITE-OWNERS-001 spec headers;
+  `roadmap/slices/README.md`. `roadmap/borrow-final-plan.md` and
+  `roadmap/slices/BORROW-PRECISION-001.md` stay byte-identical: the census pins their
+  hashes and line numbers as sources (`sourceFiles`), so their landed status lives in the
+  roadmap, `CONTEXT.md` and the integration spec.
 - `roadmap/assessments/borrow-qualify-001/README.md` gates 5 and 6: which code the parity
   run and the soak measured, and the one later code change (FINAL-FIX-10).
 - `roadmap/stdlib-rewrite-plan.md` (start condition, §4 E0/E0b) and
@@ -41,3 +44,5 @@ record, compiler code and tests.
 - The three lane tables name BORROW-CLOSEOUT-002 as lane C's next slice and the Std
   rewrite's start after it.
 - No new capability or qualification claim.
+- `test -Filter Category=BorrowBaselineLedger` passes on the candidate tree in both
+  verification modes (the census pins `language/` and `roadmap/` sources).
