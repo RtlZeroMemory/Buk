@@ -1109,7 +1109,7 @@
     },
     {
       "path": "tests/Buk.Tests/ModeParityTests.fs",
-      "sha256": "dd867e6dbd36d8a091a0f219637b18b6fec0c737dd6a8805c4fbbf8f28198da5"
+      "sha256": "17d3c9a218394ae492f05ff17173766183a77f20664a2f3f38ed5cab16c0d84d"
     },
     {
       "path": "tests/Buk.Tests/ProjectionExecutionTests.fs",
