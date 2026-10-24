@@ -179,6 +179,7 @@
     <Compile Include="PathologyParityTests.fs" />
     <Compile Include="FactPlanTests.fs" />
     <Compile Include="AwaitFactTests.fs" />
+    <Compile Include="ResultContractVerifierTests.fs" />
     <Compile Include="ApplicationLocalsTests.fs" />
     <Compile Include="MirLocalNumberingTests.fs" />
     <Compile Include="HirIdentityCatalogTests.fs" />

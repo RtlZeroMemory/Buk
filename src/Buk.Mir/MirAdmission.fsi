@@ -127,6 +127,10 @@ module internal MirAdmission =
     val tryAdmitSemanticGenericUnchecked:
         (UncheckedMir -> UncheckedMir) -> MirBody<SemanticGenericState> -> Result<unit, string>
 
+    /// The C12 verifier's MIR090 findings over a SemanticGeneric body the caller transforms
+    /// (CO-R144): each is one published result contract that does not cover a body origin.
+    val resultOriginsProblems: (UncheckedMir -> UncheckedMir) -> MirBody<SemanticGenericState> -> string list
+
     val tryAdmitInstantiatedUnchecked:
         (UncheckedMir -> UncheckedMir) -> MirBody<InstantiatedState> -> Result<unit, string>
 

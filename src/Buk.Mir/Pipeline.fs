@@ -21,6 +21,7 @@ module Pipeline =
     let contracts = MirAdmission.contracts
     let verifiedContracts = MirAdmission.verifiedContracts
     let checkedContracts = MirAdmission.checkedContracts
+    let resultOriginsProblems = MirAdmission.resultOriginsProblems
     // The policy-less transitions are Paranoid conveniences for tests and tools; every src/ caller
     // uses the explicit-policy `...WithWork` forms (ruling R26, enforced by an architecture test).
     let instantiate = MirAdmission.instantiate

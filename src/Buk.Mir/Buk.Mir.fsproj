@@ -25,6 +25,7 @@
     <Compile Include="BorrowPlaces.fs" />
     <Compile Include="MirStoreRecovery.fs" />
     <Compile Include="MirRelationCatalog.fs" />
+    <Compile Include="MirResultOrigins.fs" />
     <Compile Include="MirMaterialization.fs" />
     <Compile Include="MirTypeKeys.fs" />
     <Compile Include="BorrowModel.fs" />

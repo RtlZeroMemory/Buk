@@ -70,6 +70,8 @@
     { "pattern": "^tests/Buk\\.Tests/PrimitiveParityTests\\.fs$", "filters": ["Slice=mir"] },
     { "pattern": "^tests/Buk\\.Tests/ParityRender\\.fs$", "filters": ["Category=PerfParity", "Category=ImportFacts", "Category=WireClosure", "Category=MIR"] },
     { "pattern": "^tests/Buk\\.Tests/AwaitFactTests\\.fs$", "filters": ["Category=AwaitFacts", "Category=PerfParity"] },
+    { "pattern": "^tests/Buk\\.Tests/ResultContractVerifierTests\\.fs$", "filters": ["Category=ResultContractVerifier"] },
+    { "pattern": "^src/Buk\\.Mir/MirResultOrigins\\.fs$", "filters": ["Category=ResultContractVerifier", "Category=MIR"] },
     { "pattern": "^tests/Buk\\.Tests/ApplicationLocalsTests\\.fs$", "filters": ["Category=ApplicationFacts", "Category=PerfParity"] },
     { "pattern": "^tests/Buk\\.Tests/MirLocalNumberingTests\\.fs$", "filters": ["Category=MirIdentity"] },
     { "pattern": "^tests/Buk\\.Tests/HirIdentityCatalogTests\\.fs$", "filters": ["Category=HirIdentityCatalog", "Category=MirIdentity"] },

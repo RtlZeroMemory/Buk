@@ -178,6 +178,16 @@ module internal MirAdmission =
         |> Result.map (fun () -> verified)
         |> Result.mapError InvariantViolation
 
+    // The independent result-contract verifier (C12, rulings CO-R141/CO-R144): every published
+    // result, failure and retention contract covers the parameter-storage origins its body can
+    // produce, recomputed by MirResultOrigins, which shares no origin computation with the
+    // inference P6 re-derives (MIR090). A check Production skips until CO-R144's Production
+    // conditions are met.
+    let private verifyResultOrigins verifyWork builtins (authority: EventEffectAuthority) (verified: UncheckedMir) =
+        MirResultOrigins.verifyWithWork verifyWork builtins authority.ContractStates verified
+        |> Result.map (fun () -> verified)
+        |> Result.mapError InvariantViolation
+
     // A check Production skips (decision VC1, ruling R70): the Instantiated verifier, the
     // Specialized verifier outside the resolved-Suspending functions, the Primitive or
     // CodegenReady verifier, or P6 re-derivation.
@@ -326,6 +336,7 @@ module internal MirAdmission =
         |> Result.bind (fun verified ->
             if phase = SemanticGeneric then
                 verifyRederivation verifyWork builtins authority verified
+                |> Result.bind (verifyResultOrigins verifyWork builtins authority)
             else
                 Ok verified)
 
@@ -507,6 +518,14 @@ module internal MirAdmission =
                     (fun () -> verifyRederivation work.CheckVerify builtins authority body)
                     body)
             |> Result.bind (fun (_, derivationRejections) ->
+                skippedCheck
+                    policy
+                    "SemanticGeneric-result-contracts"
+                    (fun () -> verifyResultOrigins work.CheckVerify builtins authority body)
+                    body
+                |> Result.map (fun (_, resultContractRejections) ->
+                    derivationRejections @ resultContractRejections))
+            |> Result.bind (fun derivationRejections ->
 
                 MirWork.segment recorder (ProgramWork "instantiate") (fun () ->
                     MirTransforms.instantiateWithWork work.Check (Some work) builtins body)
@@ -922,6 +941,12 @@ module internal MirAdmission =
         (MirBody(builtins, authority, body, _, _): MirBody<SemanticGenericState>)
         =
         tryAdmitForged SemanticGeneric forge builtins authority body
+
+    // The C12 verifier's findings over a possibly forged SemanticGeneric body, one MIR090 text
+    // per finding: the test-facing probe of verifyResultOrigins (CO-R144). The forge is an
+    // explicit argument, so no production route can seed a contract defect.
+    let resultOriginsProblems forge (MirBody(builtins, authority, body, _, _): MirBody<SemanticGenericState>) =
+        MirResultOrigins.problems ignore builtins authority.ContractStates (forge body)
 
     let tryAdmitInstantiatedUnchecked forge (MirBody(builtins, authority, body, _, _): MirBody<InstantiatedState>) =
         tryAdmitForged Instantiated forge builtins authority body
