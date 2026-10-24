@@ -9,12 +9,12 @@ of its gaps (E, D, C, B, A), unless the script's override table names it with a 
 
 | Group | Meaning | Rows | Gate 1 | Gate 2 | Gate 3 |
 | --- | --- | --- | --- | --- | --- |
-| A | pin an existing case and execute | 77 | 30 | 17 | 30 |
+| A | pin an existing case and execute | 78 | 31 | 17 | 30 |
 | B | write a twin, variant or headed case, then execute | 22 | 6 | 8 | 8 |
 | C | needs a reviewed argument | 22 | 3 | 12 | 7 |
-| D | owned by a member (C1-C11) | 10 | 3 | 2 | 5 |
+| D | owned by a member (C1-C11) | 11 | 3 | 3 | 5 |
 | E | unreachable or obsolete, with an argument | 8 | 5 | 3 | 0 |
-| all | | 139 | 47 | 42 | 50 |
+| all | | 141 | 48 | 43 | 50 |
 
 ## Group A: pin an existing case and execute
 
@@ -42,6 +42,7 @@ of its gaps (E, D, C, B, A), unless the script's override table names it with a 
 | `fallible-join/a/p-struct` | 1 | programme-owned | 0 (0) | `current-execution` (A): execute the existing references on the integrated tree (re-triage executor) | join-a-p-struct.buk: rejected SEM174 |
 | `fallible-join/a/p-tuple` | 1 | programme-owned | 0 (0) | `current-execution` (A): execute the existing references on the integrated tree (re-triage executor) | join-a-p-tuple.buk: rejected SEM174 |
 | `member-observation/SOLVER/raw/C06-coincident` | 1 | programme-owned | 0 (0) | `current-execution-in-ledger` (A): test-method references: execute in the pre-check full suite and record the TRX observation | - |
+| `soundness/borrow-capable-owner-storage-view-escapes-through-return` | 1 | programme-owned | 0 (0) | `integration-executed-observation` (A): execute the existing references on the integrated tree (re-triage executor) | - |
 | `soundness/change-call-field-rearrangement-carrier` | 1 | programme-owned | 0 (0) | `integration-executed-observation` (A): execute the existing references on the integrated tree (re-triage executor) | - |
 | `soundness/element-move-out-drops-allocation-backing` | 1 | programme-owned | 0 (0) | **C1**; `integration-executed-observation` (A): execute the existing references on the integrated tree (re-triage executor) | - |
 | `soundness/era1-n9-list-token-for-take` | 1 | programme-owned | 0 (0) | `current-execution` (A): execute the existing references on the integrated tree (re-triage executor) | - |
@@ -160,6 +161,7 @@ of its gaps (E, D, C, B, A), unless the script's override table names it with a 
 | `soundness/take-helper-moved-out-element-loses-element-backing` | 1 | programme-owned | 0 (0) | **C1**; `repair-owner-BORROW-CLOSEOUT-002-C1` (D): closed by the owning member's merge and its executed anchors | - |
 | `wrong-code/concrete-list-intoiter-next-return-reclaim` | 1 | programme-owned | 7 (0) | **C11**; `integration-executed-observation` (A): execute the existing references on the integrated tree (re-triage executor); `structural:twin-review` (C): adjudication needs every pinned twin reviewed | - |
 | `backlog/IE-40` | 2 | residual | 1 (0) | **C5**; `carried-BORROW-CLOSEOUT-002` (D): closed by the owning member's merge and its executed anchors; `unsafe-twin` (C): review the 1 pinned unsafe twin(s) (reviewer batch), then mark them reviewed; `retriage-6b12fb819-executed-not-judged-fixed` (B): executed but not judgeable: give the reference a verdict header (or the located diagnostic it now reports, with a reviewed reason) and re-execute | ie40-scope-fail-span-read-after.buk: rejected SEM351 |
+| `internal-error/element-copied-out-of-local-array-return-MIR062` | 2 | programme-owned | 0 (0) | **C11**; `repair-owner-BORROW-CLOSEOUT-002-C11` (D): closed by the owning member's merge and its executed anchors | - |
 | `internal-error/nested-token-store-codegenready-divergence` | 2 | programme-owned | 0 (0) | **C78**; `repair-owner-BORROW-CLOSEOUT-002-C78` (D): closed by the owning member's merge and its executed anchors | - |
 | `false-rejection/let-bound-change-call-result-return` | 3 | programme-owned | 0 (0) | **C11**; `repair-owner-BORROW-CLOSEOUT-002-C11` (D): closed by the owning member's merge and its executed anchors; `structural:safety-argument` (C): adjudication needs a safety argument | - |
 | `false-rejection/slot-box-option-open-item-sem351` | 3 | programme-owned | 0 (0) | **sprint spec C2 names slot-box-option-open-item-sem351 (boxopt-storage) (C2)**; `owning-repair` (C): state which landed repair closes it (argument) or route it to a member | - |

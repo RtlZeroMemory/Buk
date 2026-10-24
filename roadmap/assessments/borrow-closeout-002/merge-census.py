@@ -37,6 +37,44 @@ def fix1_cases(kind, prefixes):
 
 
 MERGES = {
+    # FIX-1 FIXED-SOUNDNESS for main defect #14 (CO-R92, CO-R117, merge of d3de10ae8): members/fix-1-matrix.md.
+    'fix1-r3': {
+        'add': {
+            'soundness/borrow-capable-owner-storage-view-escapes-through-return': {
+                'refs': ['tests/corpus/fail/borrow-closeout-fix1/return-owner-%s.buk' % name for name in (
+                    'storage-view-direct', 'storage-view-fail-payload', 'storage-view-generic', 'storage-view-list-owner',
+                    'storage-view-struct-owner', 'storage-view-take-parameter', 'storage-view-through-call',
+                    'element-through-call-limit')]
+                        + ['tests/corpus/run/borrow-closeout-fix1/return-parameter-%s-valid.buk' % name for name in (
+                            'list-view-through-call', 'owner-view-direct', 'owner-view-through-call')],
+                'row': lambda refs: soundness_row(
+                    'soundness/borrow-capable-owner-storage-view-escapes-through-return', refs,
+                    'roadmap/assessments/borrow-closeout-002/members/fix-1-matrix.md',
+                    'Main soundness defect #14 (rev-c5-1 r2 F2/F4, CO-R92): the return and failure exits treated a '
+                    'borrow-capable owner as a view, so a returned view of its own storage escaped (`return '
+                    'arr.AsSpan()` of a frame-local `[Span[i32]; 2]`, a struct holding one, a List; View2/ViewL routes): '
+                    'accepted on main, native exit 0xC0000005; r22 diverged Production vs shadow-assert.',
+                    'A view of an owner\'s own storage returned or failed out of a function is backed by that owner; a '
+                    'frame-local owner, a Take parameter or a temporary cannot back the result.',
+                    'Fixed rejection-only by BORROW-CLOSEOUT-002 FIX-1 (merge of d3de10ae8): BorrowExports.scanLocalBacking '
+                    '(ownerStorageBacking) with the shared predicate BorrowCalls.lendsFromBorrowLeaf (one definition when '
+                    'C5 merges, CO-R102). The eight return-owner-* fail pins are SEM351 (r11, r17, r18, r19, r22 of the '
+                    'rev-c5-1 r-set, the CENV2 limit and the Take-parameter case formerly MIR062); the three '
+                    'return-parameter-*-valid twins run 42. No Production vs shadow-assert difference over the r-set '
+                    '(fix-1-evidence/r3-c5-rset-native.txt).',
+                    'BORROW-CLOSEOUT-002 FIX-1 (CO-R92, CO-R117, merge of d3de10ae8)', owner='BORROW-CLOSEOUT-002 FIX-1')},
+            'internal-error/element-copied-out-of-local-array-return-MIR062': {
+                'refs': [],
+                'row': lambda refs: member_open_row(
+                    'internal-error/element-copied-out-of-local-array-return-MIR062', 'internal-error',
+                    'roadmap/assessments/borrow-closeout-002/members/fix-1-matrix.md',
+                    'Found by FIX-1 (CO-R92): a span element copied out of a frame-local array and returned (`let arr = '
+                    '[s; 2]; return arr[0];`) reports MIR062 "relation contract ... was not produced" on main and on the '
+                    'integration, both modes: an over-rejection with an internal-style diagnostic (probe '
+                    '.buk/c5rev/own/v4b-element-copied-out-minimal.buk of the FIX-1 worktree; C11 commits a pin).',
+                    'The copied-out element carries the array\'s element backing and the function\'s relation contract is '
+                    'produced for it (or a located user diagnostic names the escape).',
+                    'BORROW-CLOSEOUT-002 FIX-1 (CO-R117)', 'BORROW-CLOSEOUT-002 C11')}}},
     # C78 FIXED-SOUNDNESS for main defect #9 (CO-R99, CO-R111, merge of 062eb653c): members/c78-matrix.md row S1.
     'c78': {
         'add': {

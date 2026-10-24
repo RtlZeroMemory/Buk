@@ -47246,6 +47246,270 @@
       "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~nested-token-store-two-level\"",
       "route": "source",
       "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-closeout-fix1/return-owner-element-through-call-limit.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-closeout-fix1/return-owner-element-through-call-limit.buk",
+      "variant": "retained",
+      "inputSha256": "0998c4bb1604a69bd405e965cf73b2cfd19c8edd29a95e4663bcc18532585c99",
+      "sourceSha256": "ff4631cfde247c2678715f8188c078b9017ae3072749fd000e00b358f895b28d",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~return-owner-element-through-call-limit\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-closeout-fix1/return-owner-storage-view-direct.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-closeout-fix1/return-owner-storage-view-direct.buk",
+      "variant": "retained",
+      "inputSha256": "d6c0c180ffe683f9b8063394f697b9a51bfa1e85581e89216360a8fa83274d82",
+      "sourceSha256": "46d90bfc60b300b832bbec7fc7c91b27c34a2f00f2f822bb8f7595cd042d8f43",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~return-owner-storage-view-direct\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-closeout-fix1/return-owner-storage-view-fail-payload.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-closeout-fix1/return-owner-storage-view-fail-payload.buk",
+      "variant": "retained",
+      "inputSha256": "66c4377189a169039262f0cf8ad983e135c8bdf272d7abaf289437bcb53a8136",
+      "sourceSha256": "e47d86d33715dbd64d545febb073dedf1b8357da03ef273947d6b376f37c7107",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~return-owner-storage-view-fail-payload\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-closeout-fix1/return-owner-storage-view-generic.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-closeout-fix1/return-owner-storage-view-generic.buk",
+      "variant": "retained",
+      "inputSha256": "ae1fd9354988af0f1bfdd68c661d606c33ca1cdc202fe1cbfa4156da000332b6",
+      "sourceSha256": "c8035610788bbda96be5e5fadf5ada581b5eb2e344faf91bb7544ee80934c567",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~return-owner-storage-view-generic\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-closeout-fix1/return-owner-storage-view-list-owner.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-closeout-fix1/return-owner-storage-view-list-owner.buk",
+      "variant": "retained",
+      "inputSha256": "5f1634f0d976f9d0764dc40cb3557afc9cd5a4be1b3fd6e8931f63f79b44f8fa",
+      "sourceSha256": "64a102d586eaaf8d4f3116795a32bc244a616be69acc6413606384c17b5fb6b3",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~return-owner-storage-view-list-owner\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-closeout-fix1/return-owner-storage-view-struct-owner.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-closeout-fix1/return-owner-storage-view-struct-owner.buk",
+      "variant": "retained",
+      "inputSha256": "d948090371fa45e06a63759e5f35a21c7edea98dff17d93dce3ce6c81a1ebdec",
+      "sourceSha256": "b3886775f5fdf0d624707ae107dd669534d0fe32fd2607eef82afb717208bff6",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~return-owner-storage-view-struct-owner\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-closeout-fix1/return-owner-storage-view-take-parameter.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-closeout-fix1/return-owner-storage-view-take-parameter.buk",
+      "variant": "retained",
+      "inputSha256": "e8176fd828118097eda94ade3d5ffb67fedf79a6d0278c393f6307bf79e50939",
+      "sourceSha256": "80f82d13ef00f231c0ed64b60a3b467e31daccfb3bf3dce1dc93305cfe5b55de",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~return-owner-storage-view-take-parameter\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-closeout-fix1/return-owner-storage-view-through-call.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-closeout-fix1/return-owner-storage-view-through-call.buk",
+      "variant": "retained",
+      "inputSha256": "1c58b6fc9742b31647bb0c7139ee2a3563c109e9866b5303d58015a7ba08895c",
+      "sourceSha256": "354b50352fe95cedd1cc0807171523ad8e994ab6995af3a9b7e479aebf5eb7f0",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~return-owner-storage-view-through-call\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-closeout-fix1/return-parameter-list-view-through-call-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-closeout-fix1/return-parameter-list-view-through-call-valid.buk",
+      "variant": "retained",
+      "inputSha256": "08d6b527027db9cffd67ca13d47c26e228c05df323b0277ada0636d8be5b878c",
+      "sourceSha256": "80eaa67561893ecb55ec7143bb0a8ff66836082af79f6fb017c2903cf9c60a8e",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~return-parameter-list-view-through-call-valid\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-closeout-fix1/return-parameter-owner-view-direct-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-closeout-fix1/return-parameter-owner-view-direct-valid.buk",
+      "variant": "retained",
+      "inputSha256": "569cea3f1eafa386c6546fac17e6a5cea8d9a344555a0ac235ece4854fbe73df",
+      "sourceSha256": "747ca2f60f4bc3d3e0d527ef54bc2f5e69decd3fb4c5641c4e869f15f629f83a",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~return-parameter-owner-view-direct-valid\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-closeout-fix1/return-parameter-owner-view-through-call-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-closeout-fix1/return-parameter-owner-view-through-call-valid.buk",
+      "variant": "retained",
+      "inputSha256": "f5bc0e1cea50f29462952c2604d97d438c7c28b690f0ff235508a2c76e3c95da",
+      "sourceSha256": "cdde74ad0ee503ea9a05bc69cd4d883d584483b484dc2319d6f579f9620373c2",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~return-parameter-owner-view-through-call-valid\"",
+      "route": "source",
+      "execution": null
     }
   ],
   "rows": [
@@ -119230,6 +119494,120 @@
         "reviewEvidence": null
       },
       "historicalObservations": []
+    },
+    {
+      "id": "soundness/borrow-capable-owner-storage-view-escapes-through-return",
+      "sourceKey": "soundness/borrow-capable-owner-storage-view-escapes-through-return",
+      "sourceRecord": {
+        "sourceKey": "soundness/borrow-capable-owner-storage-view-escapes-through-return",
+        "sourcePath": "roadmap/assessments/borrow-closeout-002/members/fix-1-matrix.md",
+        "historicalDescription": "Main soundness defect #14 (rev-c5-1 r2 F2/F4, CO-R92): the return and failure exits treated a borrow-capable owner as a view, so a returned view of its own storage escaped (`return arr.AsSpan()` of a frame-local `[Span[i32]; 2]`, a struct holding one, a List; View2/ViewL routes): accepted on main, native exit 0xC0000005; r22 diverged Production vs shadow-assert.",
+        "historicalTree": null,
+        "historicalDiagnosticIds": []
+      },
+      "censusKind": "soundness",
+      "rowKind": "production",
+      "caseRefs": [
+        "tests/corpus/fail/borrow-closeout-fix1/return-owner-storage-view-direct.buk",
+        "tests/corpus/fail/borrow-closeout-fix1/return-owner-storage-view-fail-payload.buk",
+        "tests/corpus/fail/borrow-closeout-fix1/return-owner-storage-view-generic.buk",
+        "tests/corpus/fail/borrow-closeout-fix1/return-owner-storage-view-list-owner.buk",
+        "tests/corpus/fail/borrow-closeout-fix1/return-owner-storage-view-struct-owner.buk",
+        "tests/corpus/fail/borrow-closeout-fix1/return-owner-storage-view-take-parameter.buk",
+        "tests/corpus/fail/borrow-closeout-fix1/return-owner-storage-view-through-call.buk",
+        "tests/corpus/fail/borrow-closeout-fix1/return-owner-element-through-call-limit.buk",
+        "tests/corpus/run/borrow-closeout-fix1/return-parameter-list-view-through-call-valid.buk",
+        "tests/corpus/run/borrow-closeout-fix1/return-parameter-owner-view-direct-valid.buk",
+        "tests/corpus/run/borrow-closeout-fix1/return-parameter-owner-view-through-call-valid.buk"
+      ],
+      "historicalPins": [],
+      "contractArgument": {
+        "path": "language/borrowing.md",
+        "section": "Boundary relations",
+        "text": "A view of an owner's own storage returned or failed out of a function is backed by that owner; a frame-local owner, a Take parameter or a temporary cannot back the result."
+      },
+      "unsafeTwinRefs": [],
+      "partition": "programme-owned",
+      "owner": "BORROW-CLOSEOUT-002 FIX-1",
+      "mechanism": {
+        "verdict": "REPAIR",
+        "reason": "Fixed rejection-only by BORROW-CLOSEOUT-002 FIX-1 (merge of d3de10ae8): BorrowExports.scanLocalBacking (ownerStorageBacking) with the shared predicate BorrowCalls.lendsFromBorrowLeaf (one definition when C5 merges, CO-R102). The eight return-owner-* fail pins are SEM351 (r11, r17, r18, r19, r22 of the rev-c5-1 r-set, the CENV2 limit and the Take-parameter case formerly MIR062); the three return-parameter-*-valid twins run 42. No Production vs shadow-assert difference over the r-set (fix-1-evidence/r3-c5-rset-native.txt).",
+        "trigger": "BORROW-CLOSEOUT-002 FIX-1 (CO-R92, CO-R117, merge of d3de10ae8)",
+        "stdImpact": "none"
+      },
+      "status": "open",
+      "openGaps": [
+        "integration-executed-observation"
+      ],
+      "observations": [],
+      "shrinkage": null,
+      "sourceInspection": {
+        "tree": null,
+        "kind": "source-inspection",
+        "actualExecution": null,
+        "baseCommit": "3cf422e1c",
+        "sourceChanges": true,
+        "baseTree": "44546c1957bfb5ddbbff06d8ad28e2ac44a0c4a6"
+      },
+      "applicability": {
+        "state": "pending",
+        "candidateKind": "soundness",
+        "censusRefs": [
+          "soundness/borrow-capable-owner-storage-view-escapes-through-return"
+        ],
+        "reason": "Member record row (BORROW-CLOSEOUT-002), open until the integration observes it.",
+        "reviewEvidence": null
+      },
+      "historicalObservations": []
+    },
+    {
+      "id": "internal-error/element-copied-out-of-local-array-return-MIR062",
+      "sourceKey": "internal-error/element-copied-out-of-local-array-return-MIR062",
+      "sourceRecord": {
+        "sourceKey": "internal-error/element-copied-out-of-local-array-return-MIR062",
+        "sourcePath": "roadmap/assessments/borrow-closeout-002/members/fix-1-matrix.md",
+        "historicalDescription": "Found by FIX-1 (CO-R92): a span element copied out of a frame-local array and returned (`let arr = [s; 2]; return arr[0];`) reports MIR062 \"relation contract ... was not produced\" on main and on the integration, both modes: an over-rejection with an internal-style diagnostic (probe .buk/c5rev/own/v4b-element-copied-out-minimal.buk of the FIX-1 worktree; C11 commits a pin).",
+        "historicalTree": null,
+        "historicalDiagnosticIds": []
+      },
+      "censusKind": "internal-error",
+      "rowKind": "production",
+      "caseRefs": [],
+      "historicalPins": [],
+      "contractArgument": null,
+      "unsafeTwinRefs": [],
+      "partition": "programme-owned",
+      "owner": "BORROW-CLOSEOUT-002 C11",
+      "mechanism": {
+        "verdict": "REPAIR",
+        "reason": "The copied-out element carries the array's element backing and the function's relation contract is produced for it (or a located user diagnostic names the escape).",
+        "trigger": "BORROW-CLOSEOUT-002 FIX-1 (CO-R117)",
+        "stdImpact": "none"
+      },
+      "status": "open",
+      "openGaps": [
+        "repair-owner-BORROW-CLOSEOUT-002-C11"
+      ],
+      "observations": [],
+      "shrinkage": null,
+      "sourceInspection": {
+        "tree": null,
+        "kind": "source-inspection",
+        "actualExecution": null,
+        "baseCommit": "3cf422e1c",
+        "sourceChanges": true,
+        "baseTree": "44546c1957bfb5ddbbff06d8ad28e2ac44a0c4a6"
+      },
+      "applicability": {
+        "state": "pending",
+        "candidateKind": "internal-error",
+        "censusRefs": [
+          "internal-error/element-copied-out-of-local-array-return-MIR062"
+        ],
+        "reason": "Member record row (BORROW-CLOSEOUT-002), open until the integration observes it.",
+        "reviewEvidence": null
+      },
+      "historicalObservations": []
     }
   ],
   "evidenceAnchors": [
@@ -120064,10 +120442,10 @@
   "baselineCommit": "687f1f3037a2a1b83632aedea38258c6294467be",
   "provisionalAccounting": {
     "meaning": "Post-performance census counters, recomputed by the ledger test on every run (the block keeps its schema name). Counts are source rows, canonical cases and open links; they are not executed diagnoses. Every row stays open unless adjudicated, and open links may later converge through reviewed canonical reconciliation.",
-    "sourceRows": 699,
-    "canonicalCases": 1834,
-    "applicableOpenSourceRows": 417,
-    "linkedOpenObligationIds": 417,
+    "sourceRows": 701,
+    "canonicalCases": 1845,
+    "applicableOpenSourceRows": 419,
+    "linkedOpenObligationIds": 419,
     "nonCensusSourceRows": 164,
     "candidateSourceRowsByKind": {
       "control": 32,
@@ -120075,12 +120453,12 @@
       "experiment": 2,
       "false-rejection": 154,
       "historical": 164,
-      "internal-error": 98,
-      "soundness": 78,
+      "internal-error": 99,
+      "soundness": 79,
       "unclassified": 110
     },
     "partitionCounts": {
-      "programme-owned": 223,
+      "programme-owned": 225,
       "residual": 55,
       "shrinkage": 0,
       "unassigned": 421

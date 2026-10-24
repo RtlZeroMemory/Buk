@@ -3,8 +3,8 @@
   "scope": "open applicable soundness and internal-error rows; open programme-owned false-rejection rows",
   "counts": {
     "A": {
-      "total": 77,
-      "gate1": 30,
+      "total": 78,
+      "gate1": 31,
       "gate2": 17,
       "gate3": 30
     },
@@ -21,9 +21,9 @@
       "gate3": 7
     },
     "D": {
-      "total": 10,
+      "total": 11,
       "gate1": 3,
-      "gate2": 2,
+      "gate2": 3,
       "gate3": 5
     },
     "E": {
@@ -583,6 +583,29 @@
           "gap": "current-execution-in-ledger",
           "group": "A",
           "action": "test-method references: execute in the pre-check full suite and record the TRX observation"
+        }
+      ],
+      "observed": {}
+    },
+    {
+      "id": "soundness/borrow-capable-owner-storage-view-escapes-through-return",
+      "gate": 1,
+      "kind": "soundness",
+      "partition": "programme-owned",
+      "owner": "BORROW-CLOSEOUT-002 FIX-1",
+      "verdict": "REPAIR",
+      "group": "A",
+      "member": null,
+      "override": null,
+      "caseRefs": 11,
+      "twins": 0,
+      "reviewedTwins": 0,
+      "hasSafetyArgument": true,
+      "gaps": [
+        {
+          "gap": "integration-executed-observation",
+          "group": "A",
+          "action": "execute the existing references on the integrated tree (re-triage executor)"
         }
       ],
       "observed": {}
@@ -3433,6 +3456,29 @@
       "observed": {
         "tests/borrow-matrix/g1c/ie40-scope-fail-span-read-after.buk": "rejected SEM351"
       }
+    },
+    {
+      "id": "internal-error/element-copied-out-of-local-array-return-MIR062",
+      "gate": 2,
+      "kind": "internal-error",
+      "partition": "programme-owned",
+      "owner": "BORROW-CLOSEOUT-002 C11",
+      "verdict": "REPAIR",
+      "group": "D",
+      "member": "C11",
+      "override": null,
+      "caseRefs": 0,
+      "twins": 0,
+      "reviewedTwins": 0,
+      "hasSafetyArgument": false,
+      "gaps": [
+        {
+          "gap": "repair-owner-BORROW-CLOSEOUT-002-C11",
+          "group": "D",
+          "action": "closed by the owning member's merge and its executed anchors"
+        }
+      ],
+      "observed": {}
     },
     {
       "id": "internal-error/nested-token-store-codegenready-divergence",
