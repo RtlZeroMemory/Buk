@@ -73,6 +73,25 @@ def c2_row(row_id, refs, history, contract, reason, kind='soundness', diag=None)
     return row
 
 
+def corpus_dir_cases(directory, exclude=()):
+    return ['tests/corpus/%s/%s' % (directory, name)
+            for name in sorted(os.listdir('tests/corpus/' + directory))
+            if name.endswith('.buk') and name not in exclude]
+
+
+C4_LIMIT_PINS = ['tests/corpus/fail/closeout-c4/token-overwrite-copy-after-overwrite-limit.buk',
+                 'tests/corpus/fail/closeout-c4/token-overwrite-iterate-after-overwrite-limit.buk',
+                 'tests/corpus/fail/closeout-c4/token-overwrite-derive-by-helper-after-overwrite-limit.buk']
+
+
+def c4_residual_row(row_id, refs, history, reason):
+    row = residual_row(row_id, refs, history, reason)
+    row['sourceRecord']['sourcePath'] = 'roadmap/assessments/borrow-closeout-002/members/c4-matrix.md'
+    row['mechanism']['trigger'] = 'BORROW-CLOSEOUT-002 C4 (merge of fc473f3eb), carried NEW (CO-R77, CO-R137)'
+    row['owner'] = 'BORROW phase 2 (carried NEW from BORROW-CLOSEOUT-002 C4)'
+    return row
+
+
 def c4b_row(row_id, refs, history, contract, reason, kind='soundness'):
     row = soundness_row(row_id, refs, 'roadmap/assessments/borrow-closeout-002/members/c4b-matrix.md', history,
                         contract, reason, 'BORROW-CLOSEOUT-002 C4b (CO-R134, merge of fae683520)',
@@ -93,6 +112,52 @@ def c2_residual_row(row_id, refs, history, reason):
 
 
 MERGES = {
+    # C4 (CO-R140, merge of fc473f3eb; rev-c4-2 r3 CLEAR): members/c4-matrix.md. Includes the collect-into-list
+    # owner reconciliation the coordinator assigned to CO-INT with this merge.
+    'c4': {
+        'update': {
+            'plan-disposition/Precision queue: overwritten-carrier/reassignment survivors (rr23/PP-04)': {
+                'refs': (corpus_dir_cases('run/closeout-c4')
+                         + corpus_dir_cases('fail/closeout-c4', exclude=[p.rsplit('/', 1)[1] for p in C4_LIMIT_PINS])
+                         + ['tests/borrow-matrix/closeout-c4/' + name for name in (
+                             's02-lib-view-helper-overwrite-write-a', 's02v-lib-view-helper-overwrite-valid',
+                             's04-lib-change-helper-overwrite-write-a', 's04v-lib-change-helper-overwrite-valid',
+                             's05-lib-look-front-overwrite-write-a', 's05v-lib-look-front-overwrite-valid')]),
+                'close': ['carried-BORROW-CLOSEOUT-002'],
+                'note': ('Closed by BORROW-CLOSEOUT-002 C4 (BA16b, merge of fc473f3eb): BorrowAccesses.'
+                         'tokenOverwriteKills (with copiedAfter, CO-R114 fail closed) and overwrittenTokenUses; '
+                         'MirFacts.viewHoldingTypes. rr23 and the valid neighbours run 42 natively and in oracle '
+                         'builds; every unsafe twin still rejects; closeout-c4 corpus 60/60 under shadow-assert '
+                         'and the six source-free pairs in both library modes (C4 matrix). The copy/derivation '
+                         'limit is the separate NEW row precision/token-overwrite-derivation-after-overwrite.')},
+            'qualification-historical/roadmap/assessments/borrow-re-review-2026-09-probes/rr23-token-var-reassigned-old-reborrow.buk': {
+                'refs': [],
+                'close': ['historical-applicability', 'current-applicability'],
+                'verdict': 'NEW',
+                'note': ('Closed by BORROW-CLOSEOUT-002 C4 (BA16b, merge of fc473f3eb): the original oracle '
+                         '(accept 42) now holds for the probe and its reconciled successor natively and in an '
+                         'oracle build; CO-INT re-pinned the reconciled case to accept 42 with this merge '
+                         '(CO-R6). The mechanism was NEW (BA16b) and is implemented.')},
+            'precision/collect-into-list-template-iterator-backing': {
+                'refs': [], 'close': [], 'owner': 'BORROW-CLOSEOUT-002 C2',
+                'note': ('Owner reconciled by CO-INT with the C4 merge (coordinator instruction): C2 closed this '
+                         'row by executed no-reproduction evidence (CO-R63, CO-R78 F3) while its census owner '
+                         'named C1, which never worked the row. The owner now names the member whose evidence '
+                         'closed it; the only remaining gap is the executed observation, owed by the re-triage '
+                         'executor, not by either member.')}},
+        'add': {
+            'precision/token-overwrite-derivation-after-overwrite': {
+                'refs': C4_LIMIT_PINS,
+                'row': lambda refs: c4_residual_row(
+                    'precision/token-overwrite-derivation-after-overwrite', refs,
+                    'BORROW-CLOSEOUT-002 C4 (rev-c4-1 F1, rev-c4-2 R2-2): a copy of a reborrow made after the '
+                    'overwrite, and derivations of it (an iteration, a helper Front(r)), block the BA16b '
+                    'retirement, so valid programs reject SEM202 at the overwrite; each unsafe twin rejects '
+                    '(fail closed, the base verdict).',
+                    'NEW (CO-R77, CO-R137): copied and derived loans must record their derivation (BorrowIssue '
+                    'copied descriptors) so the retirement can tell a copy that re-resolves the overwritten '
+                    'local from one that still names the old referent; stub '
+                    'roadmap/slices/BORROW-TOKEN-DERIVATION-001.md.')}}},
     # C2 (CO-R132, merge of b7135d8af; rev-c2-2 r2: no P1, P2 R2-F1 open on the C2 branch): members/c2-matrix.md.
     'c2': {
         'rename_cases': {

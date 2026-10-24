@@ -3204,8 +3204,8 @@
       "kind": "file",
       "path": "roadmap/assessments/borrow-qualification-001/reconciled/rr23-token-var-reassigned-old-reborrow.buk",
       "variant": "reconciled",
-      "inputSha256": "d09d3c7b12e803545c6e552197e7df0b91041ffcc4446485ed49948fc7d95eef",
-      "sourceSha256": "cb773bbadc855c77d6f63fa44e37225b4f523f1d5f0f410042ae06cc6e50f640",
+      "inputSha256": "0252ecf76d2a92e9ea0e95f2c35f215e85b8710f2efab46188e92e9e1fc387a8",
+      "sourceSha256": "c8bf6c77972ebf4c1adec657f212f89b3de086ebc0be6d582009ff31d1c44757",
       "header": {
         "stage": null,
         "deps": [
@@ -3213,10 +3213,8 @@
         ],
         "verdict": {
           "kind": "verdict",
-          "reject": [
-            "SEM202"
-          ],
-          "accept": null,
+          "reject": null,
+          "accept": 42,
           "reason": null
         },
         "holes": [],
@@ -50409,6 +50407,1644 @@
       "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~r5-replace-spare-used-before\"",
       "route": "source",
       "execution": null
+    },
+    {
+      "id": "tests/borrow-matrix/closeout-c4/s02-lib-view-helper-overwrite-write-a",
+      "kind": "source-path",
+      "path": "tests/borrow-matrix/closeout-c4/s02-lib-view-helper-overwrite-write-a",
+      "variant": "retained",
+      "inputSha256": "59e474b2b86453ff5521e0ed6c4dbd8cb76056a18d0999cfc409f8cc986ff26e",
+      "sourceSha256": "6bf301c361bb5f55f2bcb597e606b4a3a6140c660c91b1369b0e58ea90bb9128",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": {
+          "kind": "verdict",
+          "reject": [
+            "SEM202"
+          ],
+          "accept": null,
+          "reason": null
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path tests/borrow-matrix/closeout-c4/s02-lib-view-helper-overwrite-write-a -Output .buk/census/replay",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/borrow-matrix/closeout-c4/s02v-lib-view-helper-overwrite-valid",
+      "kind": "source-path",
+      "path": "tests/borrow-matrix/closeout-c4/s02v-lib-view-helper-overwrite-valid",
+      "variant": "retained",
+      "inputSha256": "21c57ba13ff9d375ed50cd1b85d4fb103a6f6ec2d4e4fb8abe7083d2f5c9a30e",
+      "sourceSha256": "01c16890c59d0eb6d6d2d380ae3453cf0df62ddf57a81369ab1037d843cb0891",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": {
+          "kind": "verdict",
+          "reject": null,
+          "accept": 42,
+          "reason": null
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path tests/borrow-matrix/closeout-c4/s02v-lib-view-helper-overwrite-valid -Output .buk/census/replay",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/borrow-matrix/closeout-c4/s04-lib-change-helper-overwrite-write-a",
+      "kind": "source-path",
+      "path": "tests/borrow-matrix/closeout-c4/s04-lib-change-helper-overwrite-write-a",
+      "variant": "retained",
+      "inputSha256": "40a9bc0b129b5f3b21cbd5722e953f9f87011cf9fbef432913d17bd5094d2078",
+      "sourceSha256": "b9400a105429b6707f0a49561aca3d52e8a4f3323923fef46096eddb6aa372b6",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": {
+          "kind": "verdict",
+          "reject": [
+            "SEM202"
+          ],
+          "accept": null,
+          "reason": null
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path tests/borrow-matrix/closeout-c4/s04-lib-change-helper-overwrite-write-a -Output .buk/census/replay",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/borrow-matrix/closeout-c4/s04v-lib-change-helper-overwrite-valid",
+      "kind": "source-path",
+      "path": "tests/borrow-matrix/closeout-c4/s04v-lib-change-helper-overwrite-valid",
+      "variant": "retained",
+      "inputSha256": "2f197123babd3a666803fee9519e3ea32d2eafed6eec2b7969967867a227d4e3",
+      "sourceSha256": "a89c09b24614dfd92a47f4423fc7f0a29a3247e484b0131c209715a9b592520d",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": {
+          "kind": "verdict",
+          "reject": null,
+          "accept": 42,
+          "reason": null
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path tests/borrow-matrix/closeout-c4/s04v-lib-change-helper-overwrite-valid -Output .buk/census/replay",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/borrow-matrix/closeout-c4/s05-lib-look-front-overwrite-write-a",
+      "kind": "source-path",
+      "path": "tests/borrow-matrix/closeout-c4/s05-lib-look-front-overwrite-write-a",
+      "variant": "retained",
+      "inputSha256": "f09356d45757d78d6626ccb4917e4c3011960bd09b95e50abe77439410a9dbc8",
+      "sourceSha256": "af2689a3a6f96db6000906ae38529abdb100658769952731619adcf51623ef7f",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": {
+          "kind": "verdict",
+          "reject": [
+            "SEM202"
+          ],
+          "accept": null,
+          "reason": null
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path tests/borrow-matrix/closeout-c4/s05-lib-look-front-overwrite-write-a -Output .buk/census/replay",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/borrow-matrix/closeout-c4/s05v-lib-look-front-overwrite-valid",
+      "kind": "source-path",
+      "path": "tests/borrow-matrix/closeout-c4/s05v-lib-look-front-overwrite-valid",
+      "variant": "retained",
+      "inputSha256": "2c527bd8a0c921726a94b4ade53f2497101c5d3a1eca0b85ba8c6d560d520900",
+      "sourceSha256": "874a7ea49e827d1dfc3030565d0c5476984d26a8d0c3f6e74cb3abf2c6b3dba8",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": {
+          "kind": "verdict",
+          "reject": null,
+          "accept": 42,
+          "reason": null
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path tests/borrow-matrix/closeout-c4/s05v-lib-look-front-overwrite-valid -Output .buk/census/replay",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/closeout-c4/token-overwrite-alias-write-while-reborrow-lives.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/closeout-c4/token-overwrite-alias-write-while-reborrow-lives.buk",
+      "variant": "retained",
+      "inputSha256": "768946643972807bfe92827b6ebdae267718b977f3f09582e27d93e7eb2a101d",
+      "sourceSha256": "acf1f2bd672eedbaa4e5d531cc93cb83ef1db10cb19a369481669d13510328e9",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~token-overwrite-alias-write-while-reborrow-lives\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/closeout-c4/token-overwrite-branch-new-token-of-source.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/closeout-c4/token-overwrite-branch-new-token-of-source.buk",
+      "variant": "retained",
+      "inputSha256": "03ae0d2e00cd94312678ce07b9ea44ad0034bfac2094c2bbe417f212e792956c",
+      "sourceSha256": "50485a71a2d9cebff137397c1823e339b015025d68c3906d8be8d455fb2f4529",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~token-overwrite-branch-new-token-of-source\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/closeout-c4/token-overwrite-change-callee-overwrite.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/closeout-c4/token-overwrite-change-callee-overwrite.buk",
+      "variant": "retained",
+      "inputSha256": "7229f345e0caacced82059cbfef8307dd25fe37a8fe4936338f991e5df2a9f18",
+      "sourceSha256": "052ba6520f12bbec894976acacf3bf7e16ae72445efec4065b93a659e6a9b069",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~token-overwrite-change-callee-overwrite\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/closeout-c4/token-overwrite-change-capture-of-local.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/closeout-c4/token-overwrite-change-capture-of-local.buk",
+      "variant": "retained",
+      "inputSha256": "d3ac6221e68b308e059fa7f6801b23a32a50422cc638f18d2988cd8c6f11f52e",
+      "sourceSha256": "b9abbea736ca6706bad2a6a0a93dfc967a1caaea282f524d3273a90bac7775c5",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~token-overwrite-change-capture-of-local\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/closeout-c4/token-overwrite-change-parameter-not-retired.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/closeout-c4/token-overwrite-change-parameter-not-retired.buk",
+      "variant": "retained",
+      "inputSha256": "5606e94b15df8089c46d05f660cf0e4bada0257cd03cabef49d9da7675254c1a",
+      "sourceSha256": "b05935341abedd06add64494783d8e83d10aa8466cee72361006b1b181ce5aef",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~token-overwrite-change-parameter-not-retired\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/closeout-c4/token-overwrite-change-repoint-write-source.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/closeout-c4/token-overwrite-change-repoint-write-source.buk",
+      "variant": "retained",
+      "inputSha256": "908540f859c1b82aac106a81fac01c21582909673d77135f232f06cea5c68f58",
+      "sourceSha256": "484c5fb03a77ed87d98c01459f56eecf4300d0c494a833bc0b0b5da783645cf8",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~token-overwrite-change-repoint-write-source\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/closeout-c4/token-overwrite-change-result-write-source.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/closeout-c4/token-overwrite-change-result-write-source.buk",
+      "variant": "retained",
+      "inputSha256": "09bac7186094696db44014adc3128382a88f8fc7c601839baf6a3f003d1332e8",
+      "sourceSha256": "83499704b729d57a8c19c0c2f6c9dca1e8c789340a3a782096a552725a8b063a",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~token-overwrite-change-result-write-source\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/closeout-c4/token-overwrite-conditional-write-through.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/closeout-c4/token-overwrite-conditional-write-through.buk",
+      "variant": "retained",
+      "inputSha256": "caf29918009caec56c6729308f8d29e50cbc5c1ce7f43da340fddfda53313d25",
+      "sourceSha256": "87232da0bb8c43904e061dfeeec2c4375c504fdfe94fb61fc518af68570311b8",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~token-overwrite-conditional-write-through\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/closeout-c4/token-overwrite-copied-reborrow-write-source.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/closeout-c4/token-overwrite-copied-reborrow-write-source.buk",
+      "variant": "retained",
+      "inputSha256": "d6e1fcf57fcb33e51e01219dca0d11e8a00da4e52b58bfee58a386249a689be3",
+      "sourceSha256": "c56b0fb337d283bc66390f71e012835dbd03fd0fb144bb8e5b22d3f40567b94c",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~token-overwrite-copied-reborrow-write-source\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/closeout-c4/token-overwrite-copy-after-overwrite-limit.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/closeout-c4/token-overwrite-copy-after-overwrite-limit.buk",
+      "variant": "retained",
+      "inputSha256": "592e82ad26958f2cf1ffac594a099477b2df9af504b8a5e0b900ec0826bbff8d",
+      "sourceSha256": "e7d1cd0bbe959a25f480f1cc821a8cfdae8b61363092f80b8296b2f4fd10715b",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Memory"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~token-overwrite-copy-after-overwrite-limit\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/closeout-c4/token-overwrite-copy-by-call-after-overwrite.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/closeout-c4/token-overwrite-copy-by-call-after-overwrite.buk",
+      "variant": "retained",
+      "inputSha256": "8bd305d25297ab135d89fa120411f75e24fbf03fa9be8aecf4ee703c5117fcce",
+      "sourceSha256": "1bbbe9fd1ed18a3e2fc2f4d3ea2644ca9d28ab4af192756e0b6c8dedc1e7b9c1",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~token-overwrite-copy-by-call-after-overwrite\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/closeout-c4/token-overwrite-copy-by-call-list-moved.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/closeout-c4/token-overwrite-copy-by-call-list-moved.buk",
+      "variant": "retained",
+      "inputSha256": "3a8358774af449f9ff706502734e33a16efca3bc419a71de62587ecbb83d1ad3",
+      "sourceSha256": "437937b65bc6ba9246f7ce56a0c2c7f32fb7ffa32ba86ddb6198e079f3c30789",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Memory"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~token-overwrite-copy-by-call-list-moved\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/closeout-c4/token-overwrite-copy-frame-array-escape.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/closeout-c4/token-overwrite-copy-frame-array-escape.buk",
+      "variant": "retained",
+      "inputSha256": "f6c453d32b696c02a7ab5897e2423f85f8d63ed15e192c4bd135db4a26bb5bd0",
+      "sourceSha256": "a2dfc0b6cfefb3298780a2ff3986111b61f4f1e28185897c3ed7d1caaa438ad1",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Memory"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~token-overwrite-copy-frame-array-escape\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/closeout-c4/token-overwrite-copy-into-field-after-overwrite.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/closeout-c4/token-overwrite-copy-into-field-after-overwrite.buk",
+      "variant": "retained",
+      "inputSha256": "37a3c2a49ca2ace2e1b6ef701f68a549af5bffeccebc880fba462f2336269cfe",
+      "sourceSha256": "30815bd16cf88a98a9f536e41c1667234792fead94a4439e80669f0c120578ce",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~token-overwrite-copy-into-field-after-overwrite\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/closeout-c4/token-overwrite-copy-into-field-list-moved.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/closeout-c4/token-overwrite-copy-into-field-list-moved.buk",
+      "variant": "retained",
+      "inputSha256": "8e67052c2d44279764e5f61d357305fac0f99697140405613785ad7691adc174",
+      "sourceSha256": "343f9321863bc70c917c0356944d46de2e7cf5f6413ff5e1de8812a218d3202a",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Memory"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~token-overwrite-copy-into-field-list-moved\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/closeout-c4/token-overwrite-copy-into-var-after-overwrite.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/closeout-c4/token-overwrite-copy-into-var-after-overwrite.buk",
+      "variant": "retained",
+      "inputSha256": "ac585d455917a01364aa8ba0445e4fa5412f1a26e596a0bca0f2a3b76628d1c6",
+      "sourceSha256": "60210e81eaedd2861f63e57794194a8e5a3bf2210af129d9904f3db9c473093f",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~token-overwrite-copy-into-var-after-overwrite\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/closeout-c4/token-overwrite-copy-into-var-list-moved.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/closeout-c4/token-overwrite-copy-into-var-list-moved.buk",
+      "variant": "retained",
+      "inputSha256": "3c5cf2e56d7e067adb9e2265e45945b36239f9c468fb26582384ae939cf7c8d0",
+      "sourceSha256": "e862afb1d9ec20303e575112cadbb8e5d89575fca2235938f20d4ab8bde4a5ae",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Memory"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~token-overwrite-copy-into-var-list-moved\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/closeout-c4/token-overwrite-copy-into-var-list-reserve.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/closeout-c4/token-overwrite-copy-into-var-list-reserve.buk",
+      "variant": "retained",
+      "inputSha256": "26fdfd549479b2f6bb20e208470afa242240f8cf9250ca3499b40965aa44e3d4",
+      "sourceSha256": "c3f532d4350c518a2ca22ee05af3e56a58352eef6a23ae235f8408734cc233a5",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Memory"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~token-overwrite-copy-into-var-list-reserve\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/closeout-c4/token-overwrite-derive-by-helper-after-overwrite-limit.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/closeout-c4/token-overwrite-derive-by-helper-after-overwrite-limit.buk",
+      "variant": "retained",
+      "inputSha256": "fba7300bf296ed9f1aeb42269c2fa3ea10fcaaa2c45b87c8d6732b12d443de5f",
+      "sourceSha256": "8314beb4d85600e025e6cb2d725c8dbcf5c0831f2ceb3026af297099eaf3ed9b",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~token-overwrite-derive-by-helper-after-overwrite-l\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/closeout-c4/token-overwrite-derived-view-write-source.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/closeout-c4/token-overwrite-derived-view-write-source.buk",
+      "variant": "retained",
+      "inputSha256": "fd67160ba511d1f175d93f1bd07bb96ea465ee7d0bc403327fdd97856c5ff84d",
+      "sourceSha256": "6393c83534f360a35b035f6e81701e135d07c7a25dd1306501ec8efeaef59021",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Memory"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~token-overwrite-derived-view-write-source\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/closeout-c4/token-overwrite-derived-view-write-through-before.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/closeout-c4/token-overwrite-derived-view-write-through-before.buk",
+      "variant": "retained",
+      "inputSha256": "9c9447909e38f40d4645f6b62df73d310f6bb05c5b24e0955df4402f222ae398",
+      "sourceSha256": "928c3792132b82bb2e26cef713c91049e6db7a0d80cdfb28fb6abe6872b87d0b",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Memory"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~token-overwrite-derived-view-write-through-before\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/closeout-c4/token-overwrite-exclusive-copy-write-source.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/closeout-c4/token-overwrite-exclusive-copy-write-source.buk",
+      "variant": "retained",
+      "inputSha256": "7c972bfb907dbb83a00a1ea5bc4229d077b4c3179dc582933412b512f670c3fe",
+      "sourceSha256": "cd1345b8a03518cfce5629c1bc3da534729381e78e0f45ab2b83c6c9165fe019",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Memory"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~token-overwrite-exclusive-copy-write-source\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/closeout-c4/token-overwrite-exclusive-reborrow-read-source.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/closeout-c4/token-overwrite-exclusive-reborrow-read-source.buk",
+      "variant": "retained",
+      "inputSha256": "1642f52f0c0f5dca44735d99ed16a882df775e8f28d068d56f020e74e0572004",
+      "sourceSha256": "7c5f5c4cdb7bc9232f6c9d3093c08642459391841de522dea288f670403e5639",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~token-overwrite-exclusive-reborrow-read-source\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/closeout-c4/token-overwrite-in-defer-limit.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/closeout-c4/token-overwrite-in-defer-limit.buk",
+      "variant": "retained",
+      "inputSha256": "5616b2b76b898b25bd5d5510e3f50095007afb85478ab0f376ea522bb0d10cdd",
+      "sourceSha256": "dc5f4dfd3896662dca77e208bef318730b144293dbfa591d95614b6d14aadf9c",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~token-overwrite-in-defer-limit\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/closeout-c4/token-overwrite-in-defer-reborrow-live-limit.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/closeout-c4/token-overwrite-in-defer-reborrow-live-limit.buk",
+      "variant": "retained",
+      "inputSha256": "667c208927fd6713e145857958f40a0aad168271518177b1e9936e728eb309f3",
+      "sourceSha256": "266b57470435d944044986adfea523dfa5842e3d8f3895b380e225d032f23215",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~token-overwrite-in-defer-reborrow-live-limit\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/closeout-c4/token-overwrite-iterate-after-overwrite-limit.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/closeout-c4/token-overwrite-iterate-after-overwrite-limit.buk",
+      "variant": "retained",
+      "inputSha256": "c50ae5ab3286eceaad880211499ab6bc2165a17e435c9987283c7fc92c5823fa",
+      "sourceSha256": "d3855d9c5c0fe56cef6ce289527f1a0695ec89e429ac162c95d64f7416ec0c81",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~token-overwrite-iterate-after-overwrite-limit\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/closeout-c4/token-overwrite-list-source-consumed.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/closeout-c4/token-overwrite-list-source-consumed.buk",
+      "variant": "retained",
+      "inputSha256": "a9dc088c3238207598399b8667b3eb6bad7860ddc19dcbea6a65d9d4a44affbc",
+      "sourceSha256": "e000a1243cddcbcfa22e2f82e9d6c3bb8dd918d72c65f7cfc8482327cf3ee186",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Memory"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~token-overwrite-list-source-consumed\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/closeout-c4/token-overwrite-list-source-scope-end.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/closeout-c4/token-overwrite-list-source-scope-end.buk",
+      "variant": "retained",
+      "inputSha256": "3bd66a1287f330a6891d7352edb1dbc5fed1236255f4350ef02337ce22a0badb",
+      "sourceSha256": "680169cc516a3b7cf4eb7167ca058cd9e22622a010aa6f17f118a6482403fb16",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Memory"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~token-overwrite-list-source-scope-end\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/closeout-c4/token-overwrite-look-capture-of-local.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/closeout-c4/token-overwrite-look-capture-of-local.buk",
+      "variant": "retained",
+      "inputSha256": "a5c8c12afb3964baf140a48fca25c6bc0167f2c3099cb45c13ddbb1fb8f96a32",
+      "sourceSha256": "55633c67e825221e5243e1bf299553cdf6f5f01075c7a35d7de2ee6077b88dfe",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~token-overwrite-look-capture-of-local\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/closeout-c4/token-overwrite-look-helper-reborrow-write-source.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/closeout-c4/token-overwrite-look-helper-reborrow-write-source.buk",
+      "variant": "retained",
+      "inputSha256": "8b8ebb9e0261ddf4890a35a94b38ab847bbd84c945f35c9a3989ea7fdc85bf28",
+      "sourceSha256": "0bae157e98df76c0702e833fea82d8a80b7ec8ea5018cdbcd985db587061182a",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~token-overwrite-look-helper-reborrow-write-source\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/closeout-c4/token-overwrite-loop-previous-reborrow.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/closeout-c4/token-overwrite-loop-previous-reborrow.buk",
+      "variant": "retained",
+      "inputSha256": "0049e8504e8ab08f509d34dcd97ea01343f16f61fa48ccd4ee09686816e41e3b",
+      "sourceSha256": "262f1420d5c0b1f0bfdedaa5212ad16c140e12c938cb311e58d49ea009d44150",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~token-overwrite-loop-previous-reborrow\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/closeout-c4/token-overwrite-loop-write-through-first-turn.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/closeout-c4/token-overwrite-loop-write-through-first-turn.buk",
+      "variant": "retained",
+      "inputSha256": "00980126576057873e6c0cc06d93004f0cbc7167809c6830e582ac6fcbdc5c28",
+      "sourceSha256": "670bebf91ca71d1f40f0cd11e155e2f3ba11352fcdaf08c45eba5be879a6811d",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~token-overwrite-loop-write-through-first-turn\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/closeout-c4/token-overwrite-new-token-of-source.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/closeout-c4/token-overwrite-new-token-of-source.buk",
+      "variant": "retained",
+      "inputSha256": "de1eaf6f961383d7d30cbfe55049589edd4a8e9432b133b98bfcf1d11a840e8e",
+      "sourceSha256": "d817947bf2f8bab7b4f0c8c547b380897d2b91d9ce6e0824ee02a376aca62b13",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~token-overwrite-new-token-of-source\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/closeout-c4/token-overwrite-reborrow-held-by-closure-limit.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/closeout-c4/token-overwrite-reborrow-held-by-closure-limit.buk",
+      "variant": "retained",
+      "inputSha256": "060ae318dcdae4ddec055f1bdd8e2d08e7bfe2c7bfedee8abc691b7584448a8e",
+      "sourceSha256": "7c8d9971b0c88f5eb73c105c5e166052b65904f95f8f70a30a20ada477a692a6",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~token-overwrite-reborrow-held-by-closure-limit\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/closeout-c4/token-overwrite-return-old-reborrow-boundary-limit.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/closeout-c4/token-overwrite-return-old-reborrow-boundary-limit.buk",
+      "variant": "retained",
+      "inputSha256": "9c41e4dc3425b2e5f582d16fa03ad06a279ef194fa784a09f06e390339700f7f",
+      "sourceSha256": "8fed431f3e8220dfa43d654b67bffd730a01aa3e756834945ff7bd30ccb3e4be",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~token-overwrite-return-old-reborrow-boundary-limit\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/closeout-c4/token-overwrite-return-old-reborrow-boundary.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/closeout-c4/token-overwrite-return-old-reborrow-boundary.buk",
+      "variant": "retained",
+      "inputSha256": "1b79539138f8c41fdf4e9bced1c9f23bedec16d7583c36e1a8e9b9010bc3fc46",
+      "sourceSha256": "cfb6962a24561d69f4681639a033f34e43130aafc58518b060acde00fb81b80f",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~token-overwrite-return-old-reborrow-boundary\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/closeout-c4/token-overwrite-scratch-source-escape.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/closeout-c4/token-overwrite-scratch-source-escape.buk",
+      "variant": "retained",
+      "inputSha256": "a4dc53bca04d5b509300fe8afc62ba7852e27ddd9e43511aa21fc903b5c97c48",
+      "sourceSha256": "dc2bfb8f74e10cf0b8bc5ce51f5c43024e957e7e16f8cb1770805a1e9351234a",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Memory"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~token-overwrite-scratch-source-escape\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/closeout-c4/token-overwrite-shared-reborrow-read-source.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/closeout-c4/token-overwrite-shared-reborrow-read-source.buk",
+      "variant": "retained",
+      "inputSha256": "6a0643f1aed9542b77bfca298dd12899f5e7aab5ff326a19d61bcd44d67c854d",
+      "sourceSha256": "73cc1b9a3a7b63666b445a9321c00d3314dcc1769b67fcc3c4065603d9a44ea7",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~token-overwrite-shared-reborrow-read-source\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/closeout-c4/token-overwrite-store-change-out-boundary-limit.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/closeout-c4/token-overwrite-store-change-out-boundary-limit.buk",
+      "variant": "retained",
+      "inputSha256": "9c5866c0551f84ca2412052911c30e5ffb9e0f4fac5b71ea2a7da31c88784637",
+      "sourceSha256": "39db221ecce14fb1bfa1cebef9b3cf049bc67cffd8015af82a37ba66d566a869",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~token-overwrite-store-change-out-boundary-limit\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/closeout-c4/token-overwrite-store-change-out-boundary.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/closeout-c4/token-overwrite-store-change-out-boundary.buk",
+      "variant": "retained",
+      "inputSha256": "ea99f62f19f08c7d309228aecdd7068b059e64f73a694c5f4c98e78be9864d9f",
+      "sourceSha256": "02637c934d9b3ee256b0b7e673bf7a9c5866711587ca1ed47e2d914144238e4b",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~token-overwrite-store-change-out-boundary\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/closeout-c4/token-overwrite-store-reads-local.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/closeout-c4/token-overwrite-store-reads-local.buk",
+      "variant": "retained",
+      "inputSha256": "1938b43a8d79deae8a9cb048bb50fbb145a8b245493211908697fa1690fb89c9",
+      "sourceSha256": "69d534db28702cd9f085c26718155011838642c5683e14bcea8df2c3e470946f",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~token-overwrite-store-reads-local\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/closeout-c4/token-overwrite-store-reborrows-local.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/closeout-c4/token-overwrite-store-reborrows-local.buk",
+      "variant": "retained",
+      "inputSha256": "6f801613b5e7896df96f1bd96824f52b02973fa00e9219aff770198864cc16c6",
+      "sourceSha256": "a88238b0511a0a254c77464c5ffe6dc9722f7fda02cb81818da64635490a3341",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~token-overwrite-store-reborrows-local\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/closeout-c4/token-overwrite-two-reborrows-write-source.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/closeout-c4/token-overwrite-two-reborrows-write-source.buk",
+      "variant": "retained",
+      "inputSha256": "1fb64435aa5b85d83abc3da1ff2bc8cb7eea1d6749b2b09ceab8f7aede138e3c",
+      "sourceSha256": "1aa97fb3eb24398d4b6e7980c1c895945117db0ab7c80b5c20fb2509a5b832d4",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Memory"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~token-overwrite-two-reborrows-write-source\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/closeout-c4/token-overwrite-write-source-while-reborrow-lives.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/closeout-c4/token-overwrite-write-source-while-reborrow-lives.buk",
+      "variant": "retained",
+      "inputSha256": "a1936aa8a6dab8f2e2cbdcfcca231f865822d501576f2c78a245d6c4ec64b868",
+      "sourceSha256": "73ea9ed1a4559c04ffddacffa2a2eaa534c921789b287693e9364dca17969613",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~token-overwrite-write-source-while-reborrow-lives\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/closeout-c4/token-overwrite-write-through-before-overwrite.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/closeout-c4/token-overwrite-write-through-before-overwrite.buk",
+      "variant": "retained",
+      "inputSha256": "7bb3c07f056bb011ff9eeeea6f5f66bf67a95f2b9efb5076f360e05fe56e4ca1",
+      "sourceSha256": "b0fba857795c5e31d883d5ef179e4cf2bcce057ee82b92255ea52b5d2a9d308c",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~token-overwrite-write-through-before-overwrite\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/closeout-c4/token-overwrite-affine-prefix-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/closeout-c4/token-overwrite-affine-prefix-valid.buk",
+      "variant": "retained",
+      "inputSha256": "3197ff184959c90cd304918583e7a3009fb182aeaba98c19aff88cc1f6d5157a",
+      "sourceSha256": "66665207a41897c99df9c23f30fd5f9e2d55519778a19a4b4e461fa99d18ed36",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Memory"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~token-overwrite-affine-prefix-valid\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/closeout-c4/token-overwrite-after-change-repoint-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/closeout-c4/token-overwrite-after-change-repoint-valid.buk",
+      "variant": "retained",
+      "inputSha256": "a32976de0fe8a533ef7f35c0b672cd2c1c037363482d094a0cbd6eb7031faf6a",
+      "sourceSha256": "a5c5658e509f4a50a3c1310db817687e4c3e82e5b079d86a88e5dd32f91cfe0e",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~token-overwrite-after-change-repoint-valid\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/closeout-c4/token-overwrite-after-move-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/closeout-c4/token-overwrite-after-move-valid.buk",
+      "variant": "retained",
+      "inputSha256": "3dc866eaed696aadb5b514ff8355a959bffce10cec4c6c3cb24619d7bd38f2b9",
+      "sourceSha256": "0fb00d395ec0b98c766b0bdf1a726a521e62fc8c97f5b4d6945d403ef3b1e107",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~token-overwrite-after-move-valid\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/closeout-c4/token-overwrite-both-branches-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/closeout-c4/token-overwrite-both-branches-valid.buk",
+      "variant": "retained",
+      "inputSha256": "fcd68540f8ff99c2d0b0447cac32731c839b85ba10cc49a4515aa2d8e77f45ce",
+      "sourceSha256": "d8122575dac18a9822d79e984ad60f7deca38bff23fe15ac7ac81c3ac046749c",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~token-overwrite-both-branches-valid\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/closeout-c4/token-overwrite-change-result-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/closeout-c4/token-overwrite-change-result-valid.buk",
+      "variant": "retained",
+      "inputSha256": "c5c95ee6031fa6d2bfb488f8d327cbaa05972cff76362d69e1031bd9162525cf",
+      "sourceSha256": "ff7f7285cde1a52b16cdcee47823bb6faf05c63356b350057ffa515da05bc66e",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~token-overwrite-change-result-valid\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/closeout-c4/token-overwrite-derived-view-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/closeout-c4/token-overwrite-derived-view-valid.buk",
+      "variant": "retained",
+      "inputSha256": "ec82c22473834d0c867f8852d47edcb53f67109da676ddfeb54bd95a67cfbbf6",
+      "sourceSha256": "1e5b63cac7a5efe51bd77b770e3dfc188936d52569f45ec04b7bc39a0bf72664",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Memory"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~token-overwrite-derived-view-valid\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/closeout-c4/token-overwrite-list-source-retained-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/closeout-c4/token-overwrite-list-source-retained-valid.buk",
+      "variant": "retained",
+      "inputSha256": "3d94cb89b27ecfe6862f7d200a030bde10c5ec12363b36c25986105ee16bbd77",
+      "sourceSha256": "984f2cfa2ecb0e55664c8321bf1f39ede30e28ff7cd3f48ea57ff9ec1d5c413f",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Memory"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~token-overwrite-list-source-retained-valid\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/closeout-c4/token-overwrite-list-source-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/closeout-c4/token-overwrite-list-source-valid.buk",
+      "variant": "retained",
+      "inputSha256": "ec17a1903dd60c9584a17e86b2b216b48c28b2b899f75c3a16a12be1df857c06",
+      "sourceSha256": "34c76595023535085c04352c978171dde91e2ced554893c828ebf1a92087f521",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Memory"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~token-overwrite-list-source-valid\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/closeout-c4/token-overwrite-look-helper-reborrow-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/closeout-c4/token-overwrite-look-helper-reborrow-valid.buk",
+      "variant": "retained",
+      "inputSha256": "567ff2fab3d967024196d525957bc15a168f9d24c22acc863544bce28ac04dd4",
+      "sourceSha256": "f9dd2cb96c77aed2cf1f3b4aca16ec8add93b461c08855694afbc8b5c9385841",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~token-overwrite-look-helper-reborrow-valid\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/closeout-c4/token-overwrite-loop-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/closeout-c4/token-overwrite-loop-valid.buk",
+      "variant": "retained",
+      "inputSha256": "7cfafd08c67836bd696694618005ae5096e0a1adc0be03450a03347f7e31df1c",
+      "sourceSha256": "045f60bc3c6033752c529554a90e343b739eab0ae0dd203584938b55a2e1f947",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~token-overwrite-loop-valid\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/closeout-c4/token-overwrite-nested-token-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/closeout-c4/token-overwrite-nested-token-valid.buk",
+      "variant": "retained",
+      "inputSha256": "efb444c7a94faac88cdad996ab21e249a18cd907270b1623c764c89f59e091d5",
+      "sourceSha256": "6d418b72e8665d0f04d2ddef71f0f97ce5edb5f94970eff8865160f5eff4f5ac",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~token-overwrite-nested-token-valid\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/closeout-c4/token-overwrite-reborrow-new-value-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/closeout-c4/token-overwrite-reborrow-new-value-valid.buk",
+      "variant": "retained",
+      "inputSha256": "ad1b9d03385b203621cfc7dd80e773445c0a5601f788b52912da86e2f46ac62d",
+      "sourceSha256": "c8a79ec241d3faf87c64285abe33b72b417dba5a787ac747da8b40fe841a3008",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~token-overwrite-reborrow-new-value-valid\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/closeout-c4/token-overwrite-shared-reborrow-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/closeout-c4/token-overwrite-shared-reborrow-valid.buk",
+      "variant": "retained",
+      "inputSha256": "959e8263688e4d9139595db55a889be2157d55c51e6bb78cff086cd62fd477e6",
+      "sourceSha256": "7bb9b2772211dd7549e9cd0375bf5800f7095f6b275da9d790436f1ab5991daf",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~token-overwrite-shared-reborrow-valid\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/closeout-c4/token-overwrite-two-reborrows-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/closeout-c4/token-overwrite-two-reborrows-valid.buk",
+      "variant": "retained",
+      "inputSha256": "70708bb65367d396c0fbe6583e9b5f0bbc1402a790d10f2f9dcd0ecd4dd96fab",
+      "sourceSha256": "3efe31479b90fbd89108d746bb603817c4d4fda954d810a60df9dc3f4831ad07",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Memory"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~token-overwrite-two-reborrows-valid\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/closeout-c4/token-overwrite-write-source-after-reborrow-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/closeout-c4/token-overwrite-write-source-after-reborrow-valid.buk",
+      "variant": "retained",
+      "inputSha256": "875ff2dbe5a9fc69612a044cf6eea794db3215d2b9e1e26d26ee39dd529400df",
+      "sourceSha256": "d765c55d2495d7aa3339b598ec6a2fd94c4f84a245f307f0912e95875f9942f9",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~token-overwrite-write-source-after-reborrow-valid\"",
+      "route": "source",
+      "execution": null
     }
   ],
   "rows": [
@@ -79062,7 +80698,70 @@
       "censusKind": "historical",
       "rowKind": "documentary",
       "caseRefs": [
-        "roadmap/assessments/borrow-re-review-2026-09-probes/rr23-token-var-reassigned-old-reborrow.buk"
+        "roadmap/assessments/borrow-re-review-2026-09-probes/rr23-token-var-reassigned-old-reborrow.buk",
+        "tests/corpus/run/closeout-c4/token-overwrite-affine-prefix-valid.buk",
+        "tests/corpus/run/closeout-c4/token-overwrite-after-change-repoint-valid.buk",
+        "tests/corpus/run/closeout-c4/token-overwrite-after-move-valid.buk",
+        "tests/corpus/run/closeout-c4/token-overwrite-both-branches-valid.buk",
+        "tests/corpus/run/closeout-c4/token-overwrite-change-result-valid.buk",
+        "tests/corpus/run/closeout-c4/token-overwrite-derived-view-valid.buk",
+        "tests/corpus/run/closeout-c4/token-overwrite-list-source-retained-valid.buk",
+        "tests/corpus/run/closeout-c4/token-overwrite-list-source-valid.buk",
+        "tests/corpus/run/closeout-c4/token-overwrite-look-helper-reborrow-valid.buk",
+        "tests/corpus/run/closeout-c4/token-overwrite-loop-valid.buk",
+        "tests/corpus/run/closeout-c4/token-overwrite-nested-token-valid.buk",
+        "tests/corpus/run/closeout-c4/token-overwrite-reborrow-new-value-valid.buk",
+        "tests/corpus/run/closeout-c4/token-overwrite-shared-reborrow-valid.buk",
+        "tests/corpus/run/closeout-c4/token-overwrite-two-reborrows-valid.buk",
+        "tests/corpus/run/closeout-c4/token-overwrite-write-source-after-reborrow-valid.buk",
+        "tests/corpus/fail/closeout-c4/token-overwrite-alias-write-while-reborrow-lives.buk",
+        "tests/corpus/fail/closeout-c4/token-overwrite-branch-new-token-of-source.buk",
+        "tests/corpus/fail/closeout-c4/token-overwrite-change-callee-overwrite.buk",
+        "tests/corpus/fail/closeout-c4/token-overwrite-change-capture-of-local.buk",
+        "tests/corpus/fail/closeout-c4/token-overwrite-change-parameter-not-retired.buk",
+        "tests/corpus/fail/closeout-c4/token-overwrite-change-repoint-write-source.buk",
+        "tests/corpus/fail/closeout-c4/token-overwrite-change-result-write-source.buk",
+        "tests/corpus/fail/closeout-c4/token-overwrite-conditional-write-through.buk",
+        "tests/corpus/fail/closeout-c4/token-overwrite-copied-reborrow-write-source.buk",
+        "tests/corpus/fail/closeout-c4/token-overwrite-copy-by-call-after-overwrite.buk",
+        "tests/corpus/fail/closeout-c4/token-overwrite-copy-by-call-list-moved.buk",
+        "tests/corpus/fail/closeout-c4/token-overwrite-copy-frame-array-escape.buk",
+        "tests/corpus/fail/closeout-c4/token-overwrite-copy-into-field-after-overwrite.buk",
+        "tests/corpus/fail/closeout-c4/token-overwrite-copy-into-field-list-moved.buk",
+        "tests/corpus/fail/closeout-c4/token-overwrite-copy-into-var-after-overwrite.buk",
+        "tests/corpus/fail/closeout-c4/token-overwrite-copy-into-var-list-moved.buk",
+        "tests/corpus/fail/closeout-c4/token-overwrite-copy-into-var-list-reserve.buk",
+        "tests/corpus/fail/closeout-c4/token-overwrite-derived-view-write-source.buk",
+        "tests/corpus/fail/closeout-c4/token-overwrite-derived-view-write-through-before.buk",
+        "tests/corpus/fail/closeout-c4/token-overwrite-exclusive-copy-write-source.buk",
+        "tests/corpus/fail/closeout-c4/token-overwrite-exclusive-reborrow-read-source.buk",
+        "tests/corpus/fail/closeout-c4/token-overwrite-in-defer-limit.buk",
+        "tests/corpus/fail/closeout-c4/token-overwrite-in-defer-reborrow-live-limit.buk",
+        "tests/corpus/fail/closeout-c4/token-overwrite-list-source-consumed.buk",
+        "tests/corpus/fail/closeout-c4/token-overwrite-list-source-scope-end.buk",
+        "tests/corpus/fail/closeout-c4/token-overwrite-look-capture-of-local.buk",
+        "tests/corpus/fail/closeout-c4/token-overwrite-look-helper-reborrow-write-source.buk",
+        "tests/corpus/fail/closeout-c4/token-overwrite-loop-previous-reborrow.buk",
+        "tests/corpus/fail/closeout-c4/token-overwrite-loop-write-through-first-turn.buk",
+        "tests/corpus/fail/closeout-c4/token-overwrite-new-token-of-source.buk",
+        "tests/corpus/fail/closeout-c4/token-overwrite-reborrow-held-by-closure-limit.buk",
+        "tests/corpus/fail/closeout-c4/token-overwrite-return-old-reborrow-boundary-limit.buk",
+        "tests/corpus/fail/closeout-c4/token-overwrite-return-old-reborrow-boundary.buk",
+        "tests/corpus/fail/closeout-c4/token-overwrite-scratch-source-escape.buk",
+        "tests/corpus/fail/closeout-c4/token-overwrite-shared-reborrow-read-source.buk",
+        "tests/corpus/fail/closeout-c4/token-overwrite-store-change-out-boundary-limit.buk",
+        "tests/corpus/fail/closeout-c4/token-overwrite-store-change-out-boundary.buk",
+        "tests/corpus/fail/closeout-c4/token-overwrite-store-reads-local.buk",
+        "tests/corpus/fail/closeout-c4/token-overwrite-store-reborrows-local.buk",
+        "tests/corpus/fail/closeout-c4/token-overwrite-two-reborrows-write-source.buk",
+        "tests/corpus/fail/closeout-c4/token-overwrite-write-source-while-reborrow-lives.buk",
+        "tests/corpus/fail/closeout-c4/token-overwrite-write-through-before-overwrite.buk",
+        "tests/borrow-matrix/closeout-c4/s02-lib-view-helper-overwrite-write-a",
+        "tests/borrow-matrix/closeout-c4/s02v-lib-view-helper-overwrite-valid",
+        "tests/borrow-matrix/closeout-c4/s04-lib-change-helper-overwrite-write-a",
+        "tests/borrow-matrix/closeout-c4/s04v-lib-change-helper-overwrite-valid",
+        "tests/borrow-matrix/closeout-c4/s05-lib-look-front-overwrite-write-a",
+        "tests/borrow-matrix/closeout-c4/s05v-lib-look-front-overwrite-valid"
       ],
       "historicalPins": [],
       "contractArgument": null,
@@ -79078,13 +80777,13 @@
       "owner": "BORROW-CLOSEOUT-002 C4 (BORROW-TOKEN-OVERWRITE-001)",
       "mechanism": {
         "verdict": "NEW",
-        "reason": "BA16b (BP-R167), BP-R221: overwriting a whole write-token local transfers its view restrictions to the carriers of its loans; a dependency transfer at the overwrite is a new solver fact. Today SEM202. Carried to BORROW-CLOSEOUT-002 C4 (BORROW-TOKEN-OVERWRITE-001) (owner instruction BP-R242). Record: roadmap/assessments/borrow-final-integration-001/integration-record.md. Earlier reason: rr23 (reconciled/rr23-token-var-reassigned-old-reborrow.buk) is SEM202 on base and branch: BA16 keeps the conservative token-move rule; precision needs a ratified change with full dependency transfer. Flipped pins: none. Record: roadmap/assessments/borrow-precision-001/members/residuals.md. Earlier reason: Historical provenance is not a newly diagnosed case; re-derive applicable contract and owner before census adjudication.",
+        "reason": "BA16b (BP-R167), BP-R221: overwriting a whole write-token local transfers its view restrictions to the carriers of its loans; a dependency transfer at the overwrite is a new solver fact. Today SEM202. Carried to BORROW-CLOSEOUT-002 C4 (BORROW-TOKEN-OVERWRITE-001) (owner instruction BP-R242). Record: roadmap/assessments/borrow-final-integration-001/integration-record.md. Earlier reason: rr23 (reconciled/rr23-token-var-reassigned-old-reborrow.buk) is SEM202 on base and branch: BA16 keeps the conservative token-move rule; precision needs a ratified change with full dependency transfer. Flipped pins: none. Record: roadmap/assessments/borrow-precision-001/members/residuals.md. Earlier reason: Historical provenance is not a newly diagnosed case; re-derive applicable contract and owner before census adjudication. Closed by BORROW-CLOSEOUT-002 C4 (BA16b, merge of fc473f3eb): BorrowAccesses.tokenOverwriteKills (with copiedAfter, CO-R114 fail closed) and overwrittenTokenUses; MirFacts.viewHoldingTypes. rr23 and the valid neighbours run 42 natively and in oracle builds; every unsafe twin still rejects; closeout-c4 corpus 60/60 under shadow-assert and the six source-free pairs in both library modes (C4 matrix). The copy/derivation limit is the separate NEW row precision/token-overwrite-derivation-after-overwrite.",
         "trigger": "BORROW-FINAL-INTEGRATION-001 final-review surface 3 F6 (BP-R221, BP-R242)",
         "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "carried-BORROW-CLOSEOUT-002"
+        "integration-executed-observation"
       ],
       "observations": [],
       "shrinkage": null,
@@ -89371,16 +91070,15 @@
       "partition": "unassigned",
       "owner": "BORROW-BASELINE-001 T1.1 / INT historical reconciliation",
       "mechanism": {
-        "verdict": "unresolved",
-        "reason": "Historical provenance is not a newly diagnosed case; re-derive applicable contract and owner before census adjudication.",
+        "verdict": "NEW",
+        "reason": "Historical provenance is not a newly diagnosed case; re-derive applicable contract and owner before census adjudication. Closed by BORROW-CLOSEOUT-002 C4 (BA16b, merge of fc473f3eb): the original oracle (accept 42) now holds for the probe and its reconciled successor natively and in an oracle build; CO-INT re-pinned the reconciled case to accept 42 with this merge (CO-R6). The mechanism was NEW (BA16b) and is implemented.",
         "trigger": "post-performance re-anchor and evidence adjudication",
         "stdImpact": "not yet adjudicated"
       },
       "status": "open",
       "openGaps": [
-        "historical-applicability",
-        "current-applicability",
-        "retriage-6b12fb819-executed-not-judged-fixed"
+        "retriage-6b12fb819-executed-not-judged-fixed",
+        "integration-executed-observation"
       ],
       "observations": [
         {
@@ -89404,7 +91102,27 @@
           "exitCode": null,
           "evidencePath": "roadmap/assessments/borrow-final-integration-001/evidence/retriage-6b12fb819/snapshot.json",
           "classificationArgument": "judged false-rejection against the case header (matrix)"
-        },
+        }
+      ],
+      "shrinkage": null,
+      "sourceInspection": {
+        "tree": null,
+        "kind": "source-inspection",
+        "actualExecution": null,
+        "baseCommit": "f542889c50698bcf42873b74bb2dd5ba39918eeb",
+        "sourceChanges": true,
+        "baseTree": "c01502c169d941a9742deec307f39015dfa36c8f"
+      },
+      "applicability": {
+        "state": "pending",
+        "candidateKind": "unclassified",
+        "censusRefs": [
+          "qualification-historical/roadmap/assessments/borrow-re-review-2026-09-probes/rr23-token-var-reassigned-old-reborrow.buk"
+        ],
+        "reason": "Original and successor are distinct retained inputs. Historical reconciliation does not settle current safety/applicability; keep the source candidate open.",
+        "reviewEvidence": null
+      },
+      "historicalObservations": [
         {
           "phase": "post-performance",
           "anchorId": "final-int-retriage-6b12fb819",
@@ -89427,26 +91145,7 @@
           "evidencePath": "roadmap/assessments/borrow-final-integration-001/evidence/retriage-6b12fb819/snapshot.json",
           "classificationArgument": "judged ok against the case header (matrix)"
         }
-      ],
-      "shrinkage": null,
-      "sourceInspection": {
-        "tree": null,
-        "kind": "source-inspection",
-        "actualExecution": null,
-        "baseCommit": "f542889c50698bcf42873b74bb2dd5ba39918eeb",
-        "sourceChanges": true,
-        "baseTree": "c01502c169d941a9742deec307f39015dfa36c8f"
-      },
-      "applicability": {
-        "state": "pending",
-        "candidateKind": "unclassified",
-        "censusRefs": [
-          "qualification-historical/roadmap/assessments/borrow-re-review-2026-09-probes/rr23-token-var-reassigned-old-reborrow.buk"
-        ],
-        "reason": "Original and successor are distinct retained inputs. Historical reconciliation does not settle current safety/applicability; keep the source candidate open.",
-        "reviewEvidence": null
-      },
-      "historicalObservations": []
+      ]
     },
     {
       "id": "qualification-historical/roadmap/assessments/borrow-re-review-2026-09-probes/rr26-affine-var-pair-change.buk",
@@ -119212,16 +120911,16 @@
       "unsafeTwinRefs": [
         {
           "caseId": "tests/corpus/fail/memory-safety/bp-r245-collect-view-items-write.buk",
-          "mechanism": "BORROW-CLOSEOUT-002 C1 (BORROW-ELEMENT-BACKING-001, element backing EB(C))",
+          "mechanism": "BORROW-CLOSEOUT-002 C2",
           "distinction": "a write while collected view items live stays rejected",
           "reviewed": false
         }
       ],
       "partition": "residual",
-      "owner": "BORROW-CLOSEOUT-002 C1 (BORROW-ELEMENT-BACKING-001, element backing EB(C))",
+      "owner": "BORROW-CLOSEOUT-002 C2",
       "mechanism": {
         "verdict": "NEW",
-        "reason": "NEW (BP-R268): since the CLOSEOUT-B merge c989e1308 (BP-R196 open-element template backing, CRS1 backing-only call retentions) the generic Std.Kernel CollectIntoList[I, D] template publishes BackedBy(result, iterator, storage) where it published BackedBy(result, storage): an open I.Item may carry the iterator's backing, so the template reading is coarser (sound); a concrete application narrows it again (CRS1). Keeping the template exact needs per-element backing (EB(C)). SharedWeakTests is re-pinned to the coarser contract. Record: roadmap/assessments/borrow-final-integration-001/integration-record.md. BORROW-CLOSEOUT-002 C1-3 (merge of af07b7157): NEW record kept, coarse but sound (C1 matrix row 16). Closed by BORROW-CLOSEOUT-002 C2 with no reproduction (CO-R63, CO-R78 F3; merge of b7135d8af): rev-c2-1 col3 (user CollectIntoList over a frame-local view iterator) and col4 (Std Collect) run 42 natively and in the oracle build on base and candidate; the scratch route is unreachable (Collect suspends, SEM330).",
+        "reason": "NEW (BP-R268): since the CLOSEOUT-B merge c989e1308 (BP-R196 open-element template backing, CRS1 backing-only call retentions) the generic Std.Kernel CollectIntoList[I, D] template publishes BackedBy(result, iterator, storage) where it published BackedBy(result, storage): an open I.Item may carry the iterator's backing, so the template reading is coarser (sound); a concrete application narrows it again (CRS1). Keeping the template exact needs per-element backing (EB(C)). SharedWeakTests is re-pinned to the coarser contract. Record: roadmap/assessments/borrow-final-integration-001/integration-record.md. BORROW-CLOSEOUT-002 C1-3 (merge of af07b7157): NEW record kept, coarse but sound (C1 matrix row 16). Closed by BORROW-CLOSEOUT-002 C2 with no reproduction (CO-R63, CO-R78 F3; merge of b7135d8af): rev-c2-1 col3 (user CollectIntoList over a frame-local view iterator) and col4 (Std Collect) run 42 natively and in the oracle build on base and candidate; the scratch route is unreachable (Collect suspends, SEM330). Owner reconciled by CO-INT with the C4 merge (coordinator instruction): C2 closed this row by executed no-reproduction evidence (CO-R63, CO-R78 F3) while its census owner named C1, which never worked the row. The owner now names the member whose evidence closed it; the only remaining gap is the executed observation, owed by the re-triage executor, not by either member.",
         "trigger": "BORROW-FINAL-INTEGRATION-001 fix round (BP-R268, bisect c989e1308)",
         "stdImpact": "none"
       },
@@ -123647,6 +125346,59 @@
         "reviewEvidence": null
       },
       "historicalObservations": []
+    },
+    {
+      "id": "precision/token-overwrite-derivation-after-overwrite",
+      "sourceKey": "precision/token-overwrite-derivation-after-overwrite",
+      "sourceRecord": {
+        "sourceKey": "precision/token-overwrite-derivation-after-overwrite",
+        "sourcePath": "roadmap/assessments/borrow-closeout-002/members/c4-matrix.md",
+        "historicalDescription": "BORROW-CLOSEOUT-002 C4 (rev-c4-1 F1, rev-c4-2 R2-2): a copy of a reborrow made after the overwrite, and derivations of it (an iteration, a helper Front(r)), block the BA16b retirement, so valid programs reject SEM202 at the overwrite; each unsafe twin rejects (fail closed, the base verdict).",
+        "historicalTree": null,
+        "historicalDiagnosticIds": []
+      },
+      "censusKind": "false-rejection",
+      "rowKind": "production",
+      "caseRefs": [
+        "tests/corpus/fail/closeout-c4/token-overwrite-copy-after-overwrite-limit.buk",
+        "tests/corpus/fail/closeout-c4/token-overwrite-iterate-after-overwrite-limit.buk",
+        "tests/corpus/fail/closeout-c4/token-overwrite-derive-by-helper-after-overwrite-limit.buk"
+      ],
+      "historicalPins": [],
+      "contractArgument": null,
+      "unsafeTwinRefs": [],
+      "partition": "residual",
+      "owner": "BORROW phase 2 (carried NEW from BORROW-CLOSEOUT-002 C4)",
+      "mechanism": {
+        "verdict": "NEW",
+        "reason": "NEW (CO-R77, CO-R137): copied and derived loans must record their derivation (BorrowIssue copied descriptors) so the retirement can tell a copy that re-resolves the overwritten local from one that still names the old referent; stub roadmap/slices/BORROW-TOKEN-DERIVATION-001.md.",
+        "trigger": "BORROW-CLOSEOUT-002 C4 (merge of fc473f3eb), carried NEW (CO-R77, CO-R137)",
+        "stdImpact": "none"
+      },
+      "status": "open",
+      "openGaps": [
+        "carried-phase-2"
+      ],
+      "observations": [],
+      "shrinkage": null,
+      "sourceInspection": {
+        "tree": null,
+        "kind": "source-inspection",
+        "actualExecution": null,
+        "baseCommit": "3cf422e1c",
+        "sourceChanges": true,
+        "baseTree": "44546c1957bfb5ddbbff06d8ad28e2ac44a0c4a6"
+      },
+      "applicability": {
+        "state": "pending",
+        "candidateKind": "false-rejection",
+        "censusRefs": [
+          "precision/token-overwrite-derivation-after-overwrite"
+        ],
+        "reason": "Member record row (BORROW-CLOSEOUT-002), open until the integration observes it.",
+        "reviewEvidence": null
+      },
+      "historicalObservations": []
     }
   ],
   "evidenceAnchors": [
@@ -124525,16 +126277,16 @@
   "baselineCommit": "687f1f3037a2a1b83632aedea38258c6294467be",
   "provisionalAccounting": {
     "meaning": "Post-performance census counters, recomputed by the ledger test on every run (the block keeps its schema name). Counts are source rows, canonical cases and open links; they are not executed diagnoses. Every row stays open unless adjudicated, and open links may later converge through reviewed canonical reconciliation.",
-    "sourceRows": 718,
-    "canonicalCases": 1961,
-    "applicableOpenSourceRows": 436,
-    "linkedOpenObligationIds": 436,
+    "sourceRows": 719,
+    "canonicalCases": 2027,
+    "applicableOpenSourceRows": 437,
+    "linkedOpenObligationIds": 437,
     "nonCensusSourceRows": 164,
     "candidateSourceRowsByKind": {
       "control": 32,
       "diagnostic-stage": 61,
       "experiment": 2,
-      "false-rejection": 163,
+      "false-rejection": 164,
       "historical": 164,
       "internal-error": 100,
       "soundness": 86,
@@ -124542,7 +126294,7 @@
     },
     "partitionCounts": {
       "programme-owned": 236,
-      "residual": 61,
+      "residual": 62,
       "shrinkage": 0,
       "unassigned": 421
     }

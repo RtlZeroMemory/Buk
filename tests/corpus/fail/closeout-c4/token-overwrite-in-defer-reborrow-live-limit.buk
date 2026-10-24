@@ -1,6 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202 @ 16:5
+// expect-error: SEM202 @ 18:9
 // BA16b limit: a defer that overwrites m captures it; the capture conflicts with the live reborrow.
 module Main;
 func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
