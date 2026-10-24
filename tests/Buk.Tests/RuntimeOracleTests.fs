@@ -1896,8 +1896,8 @@ type RuntimeOracleTests() =
                 | Ok _ -> Assert.Fail("the production compiler lost H08 CALL-ACCESS rejection")
 
     // BORROW-CLOSEOUT-002 C10b, the stack-lifetime oracle (LlvmStorage.poisonDeadFrames): an oracle
-    // build overwrites every surviving stack slot of a dying frame with 0xDB (a volatile memset
-    // before each `ret`, and before each lifetime end of an inlined callee; the markers and so
+    // build overwrites every surviving stack slot whose address escapes its in-place uses with
+    // 0xDB (a volatile memset before each `ret`, and at each lifetime end of an inlined callee; the markers and so
     // stack colouring stay); a Production build has none of it. The BP-R248 copy-local span (a
     // Look pass of a Copy indexed element lent a copy in the callee frame) is the witness:
     // production rejects nothing and runs 42 in both modes; the `stack-copy-local` control image
