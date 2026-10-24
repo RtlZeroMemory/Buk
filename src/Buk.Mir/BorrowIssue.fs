@@ -1001,12 +1001,21 @@ module internal BorrowIssue =
             | false, true -> [ RetainedDependencies.AllocationBacking ]
             | false, false -> []
 
-    // The write tokens an input holds at plain product paths (struct, view struct and tuple
-    // fields), each as the value passed there: a literal's field operand, or the field of a
-    // named input; a token whose referent can hold a token is left out. Its callee stores
-    // through such a token of a Take input as through a top-level one
-    // (BorrowForwarding.retainedHeldToken, census residual/token-inside-aggregate-callee-store),
-    // so each is a writeTokenRetentions target, and a source token whose referent backing the
+    // The write tokens an input holds at caller-named paths, each as the value passed
+    // there: plain product paths (struct, view struct and tuple fields: a literal's
+    // field operand, or the field of a named input), and below a MutView whose
+    // referent type is known the tokens its referent's product fields hold,
+    // recursively (BORROW-CLOSEOUT-002 phase 3, CO-R158) — the same steps the
+    // callee's retainedChain admits (BorrowForwarding) and nestedLanding resolves
+    // here, so both sides name one token by one walk. A synthesized field read
+    // through a token is the nested token's value; heldTokenPlace keeps its steps.
+    // A token is itself listed only when its referent holds no token: a store
+    // through it alone is the plain held-token case (census
+    // residual/token-inside-aggregate-callee-store). An open or erased referent,
+    // a span's elements and a type the path already passed (a recursive type's
+    // deeper tokens collapse onto the shallower place, writeTokenPaths) name no
+    // token below them (fail closed). Each listed token is a
+    // writeTokenRetentions target, and a source token whose referent backing the
     // callee may move.
     let private plainHeldTokens (origins: BorrowOriginFacts) (unknownHolders: Lazy<Set<TypeId>>) (input: MirValue) =
         let definitions = origins.Boundary.Calls.Definitions
@@ -1018,39 +1027,59 @@ module internal BorrowIssue =
             | ValueParts.Captures _
             | ValueParts.NoParts -> value
 
-        let rec walk (value: MirValue) =
+        let fieldValues (value: MirValue) (definition: MirTypeDefinition) =
+            let fields =
+                match BorrowForms.parts value with
+                | ValueParts.Product fields -> fields
+                | ValueParts.Wrapped _
+                | ValueParts.Captures _
+                | ValueParts.NoParts -> []
+
+            definition.Fields
+            |> List.map (fun field ->
+                fields
+                |> List.tryFind (fst >> (=) field.FieldId)
+                |> Option.map snd
+                |> Option.defaultValue
+                    { Kind = MirField(value, field.FieldId)
+                      Type = field.Type })
+
+        let rec walk (visited: Set<TypeId>) (value: MirValue) =
             let value = operand value
 
-            match Map.tryFind value.Type definitions with
-            | Some { Kind = MirMutView payload }
-            | Some { Kind = MirMutableSpan payload } ->
-                if holdsWriteToken origins payload || unknownHolders.Value.Contains payload then
-                    []
-                else
-                    [ value ]
-            | Some({ Kind = MirStruct | MirViewStruct | MirTuple _ } as definition) when
-                holdsWriteToken origins value.Type
-                ->
-                let fields =
-                    match BorrowForms.parts value with
-                    | ValueParts.Product fields -> fields
-                    | ValueParts.Wrapped _
-                    | ValueParts.Captures _
-                    | ValueParts.NoParts -> []
+            if visited.Contains value.Type then
+                []
+            else
+                let visited = visited.Add value.Type
 
-                definition.Fields
-                |> List.collect (fun field ->
-                    walk (
-                        fields
-                        |> List.tryFind (fst >> (=) field.FieldId)
-                        |> Option.map snd
-                        |> Option.defaultValue
-                            { Kind = MirField(value, field.FieldId)
-                              Type = field.Type }
-                    ))
-            | _ -> []
+                match Map.tryFind value.Type definitions with
+                | Some { Kind = MirMutView payload } ->
+                    if unknownHolders.Value.Contains payload then
+                        []
+                    elif holdsWriteToken origins payload then
+                        match Map.tryFind payload definitions with
+                        | Some({ Kind = MirStruct | MirViewStruct | MirTuple _ } as payloadDefinition) ->
+                            payloadDefinition.Fields
+                            |> List.collect (fun field ->
+                                walk
+                                    visited
+                                    { Kind = MirField(value, field.FieldId)
+                                      Type = field.Type })
+                        | _ -> []
+                    else
+                        [ value ]
+                | Some { Kind = MirMutableSpan payload } ->
+                    if holdsWriteToken origins payload || unknownHolders.Value.Contains payload then
+                        []
+                    else
+                        [ value ]
+                | Some({ Kind = MirStruct | MirViewStruct | MirTuple _ } as definition) when
+                    holdsWriteToken origins value.Type
+                    ->
+                    fieldValues value definition |> List.collect (walk visited)
+                | _ -> []
 
-        walk input
+        walk Set.empty input
 
     // A write token's referent is caller storage no contract can name (OD2b). A call may
     // store any of its other arguments through a write-token argument, and a closure invoked
@@ -1107,8 +1136,15 @@ module internal BorrowIssue =
         let capacity = tokenCapacity recovery definitions unknownHolders allocatorHolders
         let keeps = keptDependencies origins recovery capacity
 
+        // The tokens an input holds at caller-named paths: a Take aggregate's, as
+        // before, and a token input's nested tokens below its own referent (the
+        // input itself is already a target). A Change aggregate's held tokens are
+        // reached through its backed_by pairs instead (contractRetained, CO-R158);
+        // a Look aggregate's callee admits no retained chain (BorrowForwarding).
         let heldTokens index (input: MirValue) =
-            if takeInput index && (capacity input).IsNone then
+            if (capacity input).IsSome then
+                plainHeldTokens origins unknownHolders input |> List.filter ((<>) input)
+            elif takeInput index then
                 plainHeldTokens origins unknownHolders input
             else
                 []
@@ -1154,14 +1190,24 @@ module internal BorrowIssue =
                           let repoints = not (holdsWriteToken origins value.Type)
 
                           // The token's own referent places, and those of a token held in
-                          // another token's referent (nestedLanding).
+                          // another token's referent (nestedLanding). The token's held
+                          // place itself (heldTokenPlacesOf, the landing walk's own
+                          // first step) is a target too: it is the only record that
+                          // names which nested token a store through a parameter's
+                          // held token writes, for the callee-side check
+                          // (BorrowForwarding.tokenStore) and for carrier forwarding
+                          // through the view walk.
                           let landed =
                               match landing repoints with
                               | NestedLanding.Lands places -> places
                               | NestedLanding.NotNested
                               | NestedLanding.Unresolved _ -> []
 
-                          for alias in viewedAliasesWith repoints origins targetPlace @ landed |> List.distinct do
+                          for alias in
+                              viewedAliasesWith repoints origins targetPlace
+                              @ landed
+                              @ heldTokenPlacesOf origins token
+                              |> List.distinct do
                               yield
                                   { Point = point
                                     IssuePoint = issuePoint
@@ -1248,10 +1294,15 @@ module internal BorrowIssue =
     // exclusive view local (`SetU(change slot, b.AsSpan())` with `slot` a MutView) writes
     // the referent every alias of that view shares, as a payload write does: each alias
     // carries the retained value, and so does each place a token held in another token's
-    // referent lands at (landedPlaces).
+    // referent lands at (landedPlaces). A store through a token held in a Change
+    // target is published only as the whole-Change pair `backed_by(p, x)` (BA8;
+    // CO-R158: no path-qualified fact), so the pair is also read onto every token
+    // referent reachable in the target argument (plainHeldTokens), resolved by the
+    // same landing walk: more retention, never less.
     let private contractRetained
         (origins: BorrowOriginFacts)
         (recovery: BorrowRecoveryFacts)
+        (unknownHolders: Lazy<Set<TypeId>>)
         argumentPlace
         point
         issuePoint
@@ -1295,13 +1346,30 @@ module internal BorrowIssue =
                     |> Option.map (landedPlaces origins recovery repoints point)
                     |> Option.defaultValue []
 
+                let heldReferents =
+                    argument
+                    |> Option.map (fun argument ->
+                        plainHeldTokens origins unknownHolders argument
+                        |> List.collect (fun token ->
+                            (argumentPlace token
+                             |> Option.map (viewedAliasesWith repoints origins)
+                             |> Option.defaultValue [])
+                            @ landedPlaces origins recovery repoints point token))
+                    |> Option.defaultValue []
+
                 let aliases =
                     if referentHolds || not landed.IsEmpty then
                         viewedAliasesWith repoints origins targetPlace
                     else
                         [ targetPlace ]
 
-                aliases @ landed
+                // The target argument's own held place, when it is a token held in
+                // another token's referent: the record that names that token to
+                // the callee-side check, as in writeTokenRetentions.
+                let heldPlaces =
+                    argument |> Option.map (heldTokenPlacesOf origins) |> Option.defaultValue []
+
+                aliases @ landed @ heldReferents @ heldPlaces
                 |> List.distinct
                 |> List.map (fun alias ->
                     { Point = point
@@ -1353,7 +1421,14 @@ module internal BorrowIssue =
 
         let retained point issuePoint (signature: BoundarySignature, pairs, summary, arguments: MirValue list) =
             tokenRetained (Some(signature, summary)) point issuePoint arguments
-            @ contractRetained origins recovery argumentPlace point issuePoint (signature, pairs, arguments)
+            @ contractRetained
+                origins
+                recovery
+                (typeHolders recovery.TypeParameters)
+                argumentPlace
+                point
+                issuePoint
+                (signature, pairs, arguments)
 
         let payloadRetained point issuePoint roots =
             [ for receiver, incoming in roots |> List.collect MirOperation.payloadWrites do
@@ -1363,7 +1438,13 @@ module internal BorrowIssue =
                           |> Option.map (viewedAliases origins)
                           |> Option.defaultValue []
 
-                      for alias in coarse @ landedPlaces origins recovery true point receiver |> List.distinct do
+                      // The receiver's held place names the nested token written,
+                      // as in writeTokenRetentions.
+                      for alias in
+                          coarse
+                          @ landedPlaces origins recovery true point receiver
+                          @ heldTokenPlacesOf origins receiver
+                          |> List.distinct do
                           yield
                               { Point = point
                                 IssuePoint = issuePoint
@@ -1382,17 +1463,16 @@ module internal BorrowIssue =
                       ->
                       // A view Set is lowered through a receiver local (`mv.B.Set(x)`); a
                       // token held in another token's referent lands at that referent too.
-                      let landed =
-                          landedPlaces
-                              origins
-                              recovery
-                              true
-                              pointId
-                              { Kind = MirLoadLocal local
-                                Type = incoming.Type }
+                      let receiverValue =
+                          { Kind = MirLoadLocal local
+                            Type = Map.tryFind local origins.Views.LocalTypes |> Option.defaultValue incoming.Type }
+
+                      let landed = landedPlaces origins recovery true pointId receiverValue
 
                       for alias in
-                          viewedAliases origins { Root = local; Projections = [] } @ landed
+                          viewedAliases origins { Root = local; Projections = [] }
+                          @ landed
+                          @ heldTokenPlacesOf origins receiverValue
                           |> List.distinct do
                           yield
                               { Point = pointId

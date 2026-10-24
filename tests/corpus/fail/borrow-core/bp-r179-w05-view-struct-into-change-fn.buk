@@ -1,7 +1,7 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM351 @ 7:133
-// BP-R230 residual record: the core-soundness reviewer's unsafe probe w05 (s1 sets) stays rejected, located, on the BP-R211 tree.
+// expect-error: SEM329 @ 11:5
+// BP-R230 residual record: the core-soundness reviewer's unsafe probe w05 (s1 sets) stays rejected, located, on the BP-R211 tree. Since nested-token retention (decision NESTED-TOKEN-RETENTION1) the callee admits the element-token store and the caller retains through backed_by(keep, p) onto the span's referent: 'keep' then borrows 'temp' past its exit (SEM329). Before that decision the callee failed closed instead (SEM351 at the store).
 module Main;
 view struct P { S: MutableSpan[Box[i32]]; }
 func Move(change p: P, change into: List[Box[i32]], take e: Box[i32]) { match p.S.GetMutChecked(0) { .Some(x) => { into.AddReserved(x.Replace(take e)); }, .None => trap, }; }

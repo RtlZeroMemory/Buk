@@ -651,12 +651,11 @@ func Work(take owner: Cell, change holder: Holder, value: Span[u8]) { return; }
     // reaches names the token's path, the holder's real mode and no `backed_by` advice, since no
     // contract can name a token's referent (OD2b).
     [<Theory;
-      // A token inside another token's referent stays fail-closed (BP-R92); a token a Take argument
-      // holds at a plain field path is retained into by the caller since CLOSEOUT-C.
-      InlineData("tests/corpus/fail/memory-safety/scratch-claim-container-token-aggregate-nested-token.buk",
-                 "'Mv' stores a value that keeps the allocation backing of Take input 'g' through a write token inside the referent of write token 'g.A', which Take input 'g' holds; the caller cannot retain into that token's referent");
-      InlineData("tests/corpus/fail/memory-safety/scratch-claim-container-token-nested-token-referent.buk",
-                 "'Mv' stores a value that keeps the allocation backing of Look input 'a' through a write token inside the referent of write token 'a', Look input 'a'; the caller cannot retain into that token's referent");
+      // A token a Take argument holds at a plain field path is retained into by the caller since
+      // CLOSEOUT-C, and a token inside another token's referent since nested-token retention
+      // (decision NESTED-TOKEN-RETENTION1): the BP-R92 fail-closed z1/z2 programs now reject at
+      // the caller (SEM329) and their sound twins run, so their rows left this theory. A chain
+      // step that stays fail-closed keeps the wording below.
       // R3-1 (rev-c33-anchors round 3): a top-level token's referent is one the caller retains
       // into; the cause is the token held inside the source input (BP-R91, n5), here a Change
       // input (a Take input's held tokens are retained since CLOSEOUT-C).
@@ -674,6 +673,33 @@ func Work(take owner: Cell, change holder: Holder, value: Span[u8]) { return; }
         )
 
         Assert.DoesNotContain(value.Notes, fun text -> text.Contains("backed_by", StringComparison.Ordinal))
+
+    // Nested-token retention (decision NESTED-TOKEN-RETENTION1, CO-R158 item 4): one
+    // landing walk names the innermost token's referent on both sides of a call. For
+    // every admitted chain (the outer-allocated programs, pinned fail-closed before
+    // the decision), the scratch-backed twin accepts exactly when the caller retains
+    // into the place the callee resolved: it rejects at the caller's scratch exit
+    // naming that outer referent ('arr'). A second walk resolving any other place
+    // would accept the twin (retention into in-region storage) or reject the sound
+    // program.
+    [<Theory;
+      InlineData("tests/corpus/fail/memory-safety/scratch-claim-container-token-aggregate-nested-token-outer.buk",
+                 "tests/corpus/fail/memory-safety/scratch-claim-container-token-aggregate-nested-token.buk");
+      InlineData("tests/corpus/fail/memory-safety/scratch-claim-container-token-nested-token-referent-outer.buk",
+                 "tests/corpus/fail/memory-safety/scratch-claim-container-token-nested-token-referent.buk");
+      InlineData("tests/corpus/fail/memory-safety/scratch-claim-container-token-nested-token-other-input-outer.buk",
+                 "tests/corpus/fail/memory-safety/scratch-claim-container-token-nested-token-other-input.buk")>]
+    member _.``nested-token retention resolves one referent on both sides of the call``
+        (soundPath: string, twinPath: string)
+        =
+        match build (read soundPath) with
+        | Ok _ -> ()
+        | Error failure -> failwithf "expected the admitted nested-token store to build, got %A" failure
+
+        let value = rejected (read twinPath) |> diagnostic "SEM329"
+
+        Assert.Contains("'arr'", value.Message, StringComparison.Ordinal)
+        Assert.Contains("borrows from it", value.Message, StringComparison.Ordinal)
 
     // C33 round 3 (BP-R75): a scratch backing retained through a write token into the
     // referent that leaves names the token and the storing call in related notes.

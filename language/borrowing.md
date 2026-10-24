@@ -391,6 +391,19 @@ lives, and a conflicting write or move in that time is SEM202.
 - **Raw pointers** carry their loans only through fields, fixed arrays and
   owned arrays. Collections, owners and claims do not carry a raw pointer's
   loan: its provenance is the unsafe code's obligation.
+- **Stores through held write tokens.** A callee may store through a write
+  token reachable from an input by caller-named steps — product fields of a
+  Take or Change input, a write token's referent fields, a span element under
+  a Change or token root — when every step's referent type is known (no type
+  parameter or erased interface in it) and the body never rebinds the chain
+  (no store at or above it, no Change pass or capture of its holder). The
+  caller then retains the stored value's dependencies into the innermost
+  token's referent, at that referent's own place, as it does for a top-level
+  token; one landing walk names that place on both sides of the call. A store
+  through a token held in a Change input is published as the whole-input
+  retention `backed_by(p, x)` and read onto every token referent reachable in
+  `p`. A Look holder never qualifies, and an open, erased or rebound step
+  keeps the store an escape (SEM351) (decision NESTED-TOKEN-RETENTION1).
 
 ## Access summaries and view-like callable contracts
 

@@ -1,13 +1,14 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM351 @ 18:62
+// expect-error: SEM329 @ 22:5
 // Soundness integration (BP-R92), z1: the taken aggregate Agg holds a token A whose referent VW
 // holds tokens B (the outer array) and D (a holder whose Box lives in scratch region 'temp'); Mv
 // replaces the holder out of g.A.D and stores it through g.A.B. origin/main 62e65c837 and the
-// soundness bundle before this fix accept it (native exit 42, poison-quarantine oracle exit
-// 0xDDDDDDDE (poison read: use-after-free)). The callee fails closed on a store through a write
-// token held inside an aggregate parameter (or of a value read through one): only the token's own
-// referent is admitted. The sound outer-allocated twin is
+// soundness bundle before the BP-R92 fix accept it (native exit 42, poison-quarantine oracle exit
+// 0xDDDDDDDE (poison read: use-after-free)). Since nested-token retention (decision
+// NESTED-TOKEN-RETENTION1) the callee admits the chain and the caller retains the holder into
+// B's referent 'arr', which outlives 'temp': the caller's scratch exit rejects (SEM329). Before
+// that decision the callee failed closed instead (SEM351 at the store). The sound outer twin is
 // scratch-claim-container-token-aggregate-nested-token-outer (census
 // residual/token-inside-aggregate-callee-store).
 module Main;
