@@ -409,6 +409,7 @@ module internal MirSummaryScheduler =
         (classifier: BorrowClassifier)
         (function': MirFunction)
         bound
+        (narrow: BoundaryRelation list -> BoundaryRelation list)
         (forwarded: BodylessSource -> BodylessSource list)
         (parameterTypes: TypeId list)
         resultType
@@ -444,7 +445,10 @@ module internal MirSummaryScheduler =
                 parameterTypes
             |> Option.map (withFieldPaths >> List.collect forwarded >> List.distinct)
 
-        match BorrowClassifier.conservativeReading classifier sources stated resultType with
+        match
+            BorrowClassifier.conservativeReading classifier sources stated resultType
+            |> narrow
+        with
         | [] -> Ok None
         | added ->
             match bound (sources |> Option.defaultValue []) added with
@@ -461,6 +465,7 @@ module internal MirSummaryScheduler =
             program.Classifier
             function'
             bound
+            id
             List.singleton
             (function'.Parameters |> List.map _.Type)
             function'.ResultType
@@ -1002,6 +1007,25 @@ module internal MirSummaryScheduler =
 
             let stated = keptAsBacking holdsBorrow mayBack stated
 
+            // PLACES S2 (BP-R222): the EL1 completion of a part of a product result keeps
+            // only the parameters whose values the template's body can carry into that part
+            // (MirTemplateResultFlow); a result the body does not return as a product
+            // literal keeps the whole reading.
+            let parts = lazy (MirTemplateResultFlow.partFlows typeDefinitions function')
+
+            let narrowParts atoms =
+                match atoms, parts.Force() with
+                | [], _
+                | _, None -> atoms
+                | _, Some parts -> MirTemplateResultFlow.narrow parts atoms
+
+            // A split reading keeps its parts' own sources: widening it to the whole result
+            // would join them again, so partBound widens within each part instead.
+            let partBound sources added =
+                match parts.Force() with
+                | Some _ -> BodylessReading.partBound sources added
+                | None -> BodylessReading.bodyBound sources added
+
             let templateRelations =
                 RelationDescriptor.create stated
                 |> Result.defaultValue (RelationDescriptor.withoutFailure function'.Relations)
@@ -1024,8 +1048,8 @@ module internal MirSummaryScheduler =
                 then
                     Ok templateRelations
                 else
-                    let reading bound =
-                        completedReading classifier function' bound forwarded parameterTypes substitutedResult stated
+                    let reading bound narrow =
+                        completedReading classifier function' bound narrow forwarded parameterTypes substitutedResult stated
 
                     // C2 (BORROW-CLOSEOUT-002): where the body bound refuses the reading (a
                     // shared result borrow of an exclusive-capable and a shared source would
@@ -1037,8 +1061,18 @@ module internal MirSummaryScheduler =
                     // relations were no reading of the result at all (MIR062 at the body check).
                     // C11's E2 precise fix is the same fallback stated as a per-source bound
                     // (applicationBound); the CO-R145 merge keeps this whole-reading form.
-                    match reading (resultBound function') with
-                    | Error _ -> reading (fun _ added -> Some added)
+                    // The primary reading is C3's: partBound with the per-part narrowing
+                    // (PLACES S2); the fallback stays the whole plain reading (bound and
+                    // narrowing both plain), as signatureCeiling reads a bodyless boundary.
+                    match
+                        reading
+                            (if hasReturnExit function' then
+                                 partBound
+                             else
+                                 resultBound function')
+                            narrowParts
+                    with
+                    | Error _ -> reading (fun _ added -> Some added) id
                     | read -> read
                     |> Result.map (Option.defaultValue templateRelations)
 
@@ -1056,6 +1090,7 @@ module internal MirSummaryScheduler =
                     classifier
                     function'
                     BodylessReading.bodyBound
+                    id
                     forwarded
                     parameterTypes
                     (substituted failureType)

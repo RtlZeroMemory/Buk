@@ -1,0 +1,34 @@
+// BORROW-CLOSEOUT-002 C3 (rev-c3-2 F1): a template returning a nested product part ((A, B), C) with a field-bearing A compiles and runs.
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+module Main;
+struct Holder { S: Span[u8]; }
+struct Pair[T] { L: T; R: T; }
+struct Two[A, B] { A: A; B: B; }
+func Give2[A, B](take a: A, take b: B): (B, A) { return (take b, take a); }
+func First[T](take p: Pair[T]): T { return match p { Pair { L: l, R: r } => l, }; }
+func SwapC(take a: Holder, take b: Span[u8]): (Span[u8], Holder) { return (take b, take a); }
+func GiveO[A, B](take a: A, take b: B): Option[Two[B, A]] { return .Some(Two[B, A] { A: take b, B: take a }); }
+func CallPart[A, B](take a: A, take b: B, f: func(take A, take B): A): (A, i32) { return (f(take a, take b), 0); }
+func CallForward[A, B](take a: A, take b: B, f: func(take A, take B): (B, A)): (B, A) { return f(take a, take b); }
+func Id[T](take v: T): T { return take v; }
+func ViaId[A, B](take a: A, take b: B): (B, A) { let x = Id(take b); return (take x, take a); }
+func Cross[T](take a: T, take b: T): (T, i32) { return (First(Pair[T] { L: take a, R: take b }), 0); }
+func StoreThen[T](take a: T, take b: T): (T, i32) { var s: [T; 1] = [take b]; var m = s.AsMutableSpan(); let w = match m.GetMutChecked(0) { .Some(x) => x, .None => trap, }; let old = w.Replace(take a); let back = w.Replace(take old); return (take back, 0); }
+func Outer[A, B](take a: A, take b: B): (B, A) { return Give2(take a, take b); }
+func ViaLocal[A, B](take a: A, take b: B): (B, A) { let r = (take b, take a); return r; }
+func Arr3[T, B](take x: T, take z: T, take y: B): ([T; 1], T, B) { return ([take z], take x, take y); }
+func Arr3L[T, B](take x: T, take z: T, take y: B): ([T; 1], T, B) { let s: [T; 1] = [take z]; return (take s, take x, take y); }
+func Arr2L[T](take x: T, take z: T): ([T; 1], T) { let s: [T; 1] = [take z]; return (take s, take x); }
+func Nest[A, B, C](take a: A, take b: B, take c: C): ((A, B), C) { return ((take a, take b), take c); }
+struct Box1[T] { V: T; func Map[U](take self, take u: U): Two[U, T] { return Two[U, T] { A: take u, B: self.V }; } }
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Clob(): i32 { let q: [u8; 64] = [7; 64]; return i32.From(q[3]); }
+export func Main(in storage: Allocator): i32
+{
+    let zz: [u8; 1] = [42; 1];
+    let a: [u8; 4] = [1; 4];
+    let t = Nest(take Holder { S: zz.AsSpan() }, take a.AsSpan(), 7);
+    return i32.From(Head(t.0.0.S));
+}

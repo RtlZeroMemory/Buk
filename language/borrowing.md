@@ -171,9 +171,15 @@ backed by every argument that can back it, the `in` destination included
 its transform) is deferred only when one of its facts runs through an
 open-typed value. An application drops a template relation only on a result
 path whose substituted type cannot hold a borrow at all (decision
-TEMPLATE-DROP1). Deferring publishes less, so callers reject more, never less;
-a precompiled consumer of a deferred template is rejected until a mixed
-contract form exists.
+TEMPLATE-DROP1). A template whose result states no fact is completed at each
+application by the EL1 reading; when every return of its body returns a product
+literal of its result type (a tuple or struct literal, directly or through one
+local defined once), each top-level part's reading keeps only the inputs whose
+values the body can carry into that part (decision TEMPLATE-PART1). The body is
+read conservatively: a call, a write through a place, a cleanup or an await
+joins every value it touches, and a sum result is never split. Deferring
+publishes less, so callers reject more, never less; a precompiled consumer of
+a deferred template is rejected until a mixed contract form exists.
 
 `Disjoint` means the two named public places cannot overlap under the published
 contract. It exists so independently returned exclusive views remain usable
