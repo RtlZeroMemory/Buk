@@ -39,6 +39,15 @@ that cannot receive storage: not `change` non-Copy and no write authority, the T
 authority; a missing summary). A capsule's summary is re-derived by MirTakeRetention (where type facts exist; C10b's
 relation-only CapsuleFactArm list runs before them) and reported as BKI253 (CO-R119). Named limit: a well-formed summary
 of a source-free non-capsule function is trusted, like BackedBy facts.
+**Verification verdicts (WIP follow-ups).** A failure payload is not a hand-back: an imported fallible callee
+that returns the owner only in its payload (Std `StringMap.Add`) made the binder (type fallback) and HIR (summary)
+disagree (HIR049 on the retained-parameter twins). The producers set HandsBack only for the result and taint a
+call's value through a payload its failure type can hold (`FailureHolds`); the walk reads payload flow through the
+callee's disposition dependency. The binder's retention map carries the imported summaries, as its mirrors always
+did, and MIR's derivation does not taint a view replace's result through its stored operand (29 false MIR057 on
+token-replace corpus shapes). CO-R76 rides the same three derivations: a disposition is published only when a
+failure edge follows it on its path (binder/HIR pending sets confirmed at edges; MIR keeps blocks that can reach a
+`MirFail`); a body with no failure edge publishes where the owner ends.
 **Re-admitted, with true facts (native, oracle).** bb1-u2, bb1-u3, hand-back-param-change, handed-back-owner (RetainedIn
 = []): carrier, `Discharged(Close)`. bb1-u7, bb1-u8, hand-back-param-change-store (`Keep` stores the owner in `stash`,
 returns a fresh Holder: HandsBack = false, RetainedIn = [0], parameter-reached): `Committed(Keep)`, replacing the base's

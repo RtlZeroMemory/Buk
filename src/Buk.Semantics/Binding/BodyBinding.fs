@@ -2469,6 +2469,30 @@ module internal BodyBinding =
                 else
                     splitPlace syntax
 
+            // Only a representation visible here is split: a module-private type of another
+            // module keeps its fields behind SEM369 (C6 review F2), reported by the ordinary path.
+            // An imported type's representation is visible here only when the type (or its
+            // template) is imported by name in this module: a non-exported type reached through
+            // an exported function has no name here, so it never splits (CO-R87).
+            let importedVisible (place: ExpressionSyntax) typeId (definition: SemanticTypeDefinition) =
+                let range = expressionRange place
+
+                let template =
+                    match
+                        (DeclarationIndex.applicationsById declarationState.SourceApplications).TryGetValue typeId
+                    with
+                    | true, application ->
+                        match application.Template with
+                        | DeclaredTemplate header ->
+                            tryDefinition header
+                            |> Option.map (fun headerDefinition -> headerDefinition.Name, header)
+                        | _ -> None
+                    | _ -> None
+
+                (definition.Name, typeId) :: Option.toList template
+                |> List.exists (fun (name, candidate) ->
+                    ModuleScope.importsType declarationState.Scope range name candidate)
+
             // PARTIAL-MOVE-RECLAIM-001 (BB2): a move of the non-Copy field path `o.F` (`o.B.C`)
             // out of an available owned local or Take parameter `o` splits `o` when every
             // aggregate on the path is a plain struct or tuple (no cleanup routine, no MustDrop
@@ -2477,30 +2501,6 @@ module internal BodyBinding =
             // before. Returns the owner and, per aggregate on the path, its definition and the
             // field that moves on.
             let splitPlan (place: ExpressionSyntax) =
-                // Only a representation visible here is split: a module-private type of another
-                // module keeps its fields behind SEM369 (C6 review F2), reported by the ordinary path.
-                // An imported type's representation is visible here only when the type (or its
-                // template) is imported by name in this module: a non-exported type reached through
-                // an exported function has no name here, so it never splits (CO-R87).
-                let importedVisible typeId (definition: SemanticTypeDefinition) =
-                    let range = expressionRange place
-
-                    let template =
-                        match
-                            (DeclarationIndex.applicationsById declarationState.SourceApplications).TryGetValue typeId
-                        with
-                        | true, application ->
-                            match application.Template with
-                            | DeclaredTemplate header ->
-                                tryDefinition header
-                                |> Option.map (fun headerDefinition -> headerDefinition.Name, header)
-                            | _ -> None
-                        | _ -> None
-
-                    (definition.Name, typeId) :: Option.toList template
-                    |> List.exists (fun (name, candidate) ->
-                        ModuleScope.importsType declarationState.Scope range name candidate)
-
                 let splittable typeId =
                     let hasCleanup, _ = DeclarationContracts.tryCleanup completedCleanupHeaders typeId
 
@@ -2518,7 +2518,7 @@ module internal BodyBinding =
                                 .IsSome
                             || (definition.Exported
                                 && not definition.ModuleOwned
-                                && importedVisible typeId definition))
+                                && importedVisible place typeId definition))
                         && (bodyPrivateRepresentation typeId (expressionRange place)).IsNone
                         && not hasCleanup
                         && not definition.MustDropRoot

@@ -1088,12 +1088,39 @@ module internal MirCallContracts =
             // Only a disposition in a block that can reach a failure exit is published (CO-R76):
             // the backward may-reach set of the `MirFail` blocks over the propagation targets. A
             // function with no failure exit publishes where the owner ends.
+            let failExit terminator =
+                match terminator with
+                | MirFail _ -> true
+                | MirReturn _
+                | MirInvoke _
+                | MirInvokeNoPanic _
+                | MirInvokePanic _
+                | MirInvokeFailurePanic _
+                | MirCallableInvoke _
+                | MirInterfaceInvokeNoPanic _
+                | MirInterfaceInvoke _
+                | MirInterfaceInvokePanic _
+                | MirInterfaceInvokeFailurePanic _
+                | MirBoxCreate _
+                | MirSystemBoxAllocate _
+                | MirListReserve _
+                | MirSystemListReserve _
+                | MirSmallListAdd _
+                | MirSmallListSet _
+                | MirCheckedBinary _
+                | MirCheckedBinaryFailure _
+                | MirCheckedRefCount _
+                | MirTryResult _
+                | MirPanic
+                | MirTrap
+                | MirGoto _
+                | MirBranch _
+                | MirUnreachable -> false
+
             let exits =
                 function'.Blocks
-                |> List.choose (fun block ->
-                    match block.Terminator with
-                    | Some(MirFail _) -> Some block.Id
-                    | _ -> None)
+                |> List.filter (fun block -> block.Terminator |> Option.exists failExit)
+                |> List.map _.Id
                 |> Set.ofList
 
             let reaching =
