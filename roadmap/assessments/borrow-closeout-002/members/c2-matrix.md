@@ -50,3 +50,8 @@ All focused runs under `BUK_VERIFY=shadow-assert`. Matrix cases run natively and
   modes, 56/56 ok (`.buk/c2/mx-fix1-*`); N-2 sets uM1-uM3 SEM329, vM1-vM3 42 native and oracle; rev-c2-1 n2c c1-c7, e1,
   e3 rejected (c5, c7 were wrong code), v1/v3/v5 42 native and oracle, cover s6/s7 SEM351, s6v 42 (`.buk/c2/rev/nb/fix1`);
   Std explain-borrow 0 moves / 20 packages vs base (`.buk/c2/std-fix1`).
+- FIX1 borrow-matrix sample: `Category=BorrowMatrixSample` was aborted three times by the 20-minute blame inactivity
+  limit under machine load (all four shards still running, no case outcome). In its place, the full
+  `tests/borrow-matrix` store (3319 cases, source-path, process per case, oracle) was run: ok 3261, unsupported 56,
+  known-failure 2, no internal error, wrong code, timeout or tool error, 22.4 min with 6 workers (`.buk/c2/mx-all`).
+  The sample rerun is owed at CO-INT or S3.
