@@ -2781,13 +2781,7 @@ module internal MirRelationInference =
                 )
             | _ when at.IsSome && payloadObservation value ->
                 pointRead (readEntry true) factsAt at.Value target value |> deriveOrigins value
-            // A value that can carry no relation has no store facts to recover: it reads
-            // through factsCore as any other place does (empty recovery proves nothing).
-            | Some source when
-                at.IsSome
-                && mayCarryRelation Set.empty value.Type
-                && BorrowPlaces.isStoredPlace value
-                ->
+            | Some source when at.IsSome && BorrowPlaces.isStoredPlace value ->
                 // Store recovery follows whole and field stores and invoked closures; what
                 // retention calls, mutators and deferred captures wrote stays an upper bound.
                 // The recovery of a view-free owner follows a view it reaches into that view's
@@ -2810,7 +2804,15 @@ module internal MirRelationInference =
                     | Some None
                     | None -> current
 
-                openStoredParts target value current
+                // A stored place whose type can carry no relation has no store facts
+                // the recovery can fail on: where the recovery cannot read it, the
+                // place reads through factsCore as any other place does (CO-R146).
+                // A successful recovery stands: it is the upper bound of what was
+                // stored, which a precise producer reading would undercut.
+                match openStoredParts target value current with
+                | Some _ as recovered -> recovered
+                | None when not (mayCarryRelation Set.empty value.Type) -> factsCore at target value
+                | None -> None
             | Some _ when at.IsSome -> factsCore at target value
             | Some source when Set.contains source.Root unresolvedFactLocals -> None
             | Some source ->
@@ -3142,12 +3144,13 @@ module internal MirRelationInference =
             | _ when at.IsSome && payloadObservation value ->
                 pointRead (readEntry false) sourceFactsAt at.Value target value
                 |> deriveOrigins value
-            | Some _ when
-                at.IsSome
-                && mayCarryRelation Set.empty value.Type
-                && BorrowPlaces.isStoredPlace value
-                ->
-                pointRead (readEntry false) sourceFactsAt at.Value target value
+            | Some _ when at.IsSome && BorrowPlaces.isStoredPlace value ->
+                // As in factsAt: a failed store recovery of a place that can carry
+                // no relation falls back to the core reading (CO-R146).
+                match pointRead (readEntry false) sourceFactsAt at.Value target value with
+                | Some _ as recovered -> recovered
+                | None when not (mayCarryRelation Set.empty value.Type) -> sourceFactsCore at target value
+                | None -> None
             | Some _ when at.IsSome -> sourceFactsCore at target value
             | Some source when Set.contains source.Root unresolvedSourceLocals -> None
             | Some source ->

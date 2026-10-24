@@ -496,6 +496,43 @@ Member C11 (CLOSEOUT-NEXT3): four pre-existing, fail-closed internal errors. Wri
   C11-7 record, zero internal errors; new pins as probes native + oracle (tags p2/p2o, modes agree);
   focused selection under shadow-assert: see below, filled from the final run.
 
+## Fix round C11-9 (CO-R151 dispositions)
+
+- CO-R151(b) `c1-f4-owned-array-init-captures-temp-returns-storage-box-valid` (valid, must run 42):
+  false SEM329, never re-pin. Two sufficient causes, each proven by single-hunk revert at the
+  commit that introduced it (probes `.buk/c11-9`, tags b70allrev/b70localback/b70undescback/
+  wipUndescR146rev/narrow1): (i) at b70a48bd1, `BorrowRecovery.undescribedBacking`
+  (BorrowRecovery.fs:2101, E3 caller-default reader) following Allocator-typed arguments beside
+  described contracts puts a backing loan on `keep` from the scratch `temp` allocator (`keep`
+  borrows the storage of `temp`, `BackingLoan` in the borrow explain); the temp-unused twin
+  (`.buk/c11-9/b2-temp-unused-valid.buk`, initializer returns a constant storage Box) is also
+  SEM329, so no data flow from `temp` is needed; the named-function twin (scratch inside the
+  callee) runs 42. This reader is C2-6's CO-R143 single-rule unification: not edited here,
+  QUESTION to the coordinator. (ii) At the WIP head the CO-R146 stored-place gate in
+  `MirRelationInference.factsAt`/`sourceFactsAt` (non-relation-carrying stored places bypassing
+  store recovery for `factsCore`) is independently sufficient; narrowed here to a fallback used
+  only when store recovery cannot read the place, which is the CO-R146 ICE shape (without any
+  fallback `replace-exchange-part-{return,noarray-return}` are MIR062 inference-failed). With
+  the narrowing, the Replace-exchange pins and twins keep their verdicts native and oracle
+  (tags narrow1/narrow1o: 4 run pins 42, escape SEM351, grow SEM202, scratch SEM329), and (b)
+  remains red from cause (i) alone, as at b70.
+- CO-R151(a) `chain-view-type-drop-escape`: not re-pinned. SEM358 @ Pair's return is from a
+  wrong fact (REPAIR), not the correct first error: the valid twin
+  `.buk/c11-9/a2-pair-span-param-valid.buk` (Pair[Span[u8]] over a parameter span, used while
+  its backing lives) is rejected with the same SEM358, and Pair[i32] and the no-Box
+  Two[Span] shapes run 42. Exact mismatch (full text in
+  `.buk/c11-3/pk/at-f1bee-a2-pair-span-param-valid/build.log`, where the same body is MIR062
+  before E2): inferred `BackedBy(result.Tail.Some, [second, storage])` against the completed
+  contract's `SharedBorrow(result.Tail.Some, [second])` + `BackedBy(result.Tail.Some, [storage])`;
+  the view field copied directly (`Head`) carries borrow only in both readings, so the extra
+  backing source enters through the Box.Create transfer reading. At b70 with every C11-7 hunk
+  reverted the verdict is unchanged (tag b70allrev), so this row predates E3/element-copy/
+  CO-R124 and is not one of the caller-default readers; it is the export inference's reading of
+  a transferred payload's backing at the container place against the scheduler's contract.
+  REPAIR (this member's inference area), left open for the coordinator's ruling beside (b):
+  C2's unified caller-default rule may also settle which side of this comparison states the
+  backing of a listed borrow source.
+
 ## Carried
 
 - HIR check (C11-1 ruling): "a closure environment template's constraints name only its own
