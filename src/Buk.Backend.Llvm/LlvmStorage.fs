@@ -930,13 +930,14 @@ module internal LlvmStorage =
     /// slot reads poison and its program's exit diverges, as a dangling heap view does. A frame
     /// dies at each `ret` of its function (every function exit the backend emits, success and
     /// failure returns alike, is a `ret`; traps and process exits end the process) and, for a
-    /// callee inlined by the pipeline, at each `llvm.lifetime.end` of its slots. The lifetime
-    /// markers are then removed, so the code generator gives every slot its own frame location
-    /// and no later slot reuses (and overwrites) a poisoned one. The stores are volatile, so no
+    /// callee inlined by the pipeline, at each `llvm.lifetime.end` of its slots. The markers stay,
+    /// so the oracle frame keeps the Production frame's size and stack colouring (removing them
+    /// overflows deep recursions that Production runs, CO-R104). The stores are volatile, so no
     /// later code-generation pass removes them as dead. Production builds never run this pass.
-    /// Limits: a view of a block-scoped local read later in the same (not inlined) function is
-    /// not poisoned (no scope-end marker exists before inlining), and reads are detected only by
-    /// value divergence.
+    /// Limits: a stack slot the code generator reuses after a lifetime end may overwrite its
+    /// poison, and a dangling read is then detected only if the reused value diverges; a view of
+    /// a block-scoped local read later in the same (not inlined) function is not poisoned (no
+    /// scope-end marker exists before inlining); reads are detected only by value divergence.
     let poisonDeadFrames (llvmModule: LLVMModuleRef) =
         let context = llvmModule.Context
         let pointerType = LLVMTypeRef.CreatePointer(context.Int8Type, 0u)
@@ -985,9 +986,9 @@ module internal LlvmStorage =
 
                 Some(targetData.ABISizeOfType allocated * count.ConstIntZExt)
 
-        let lifetimeMarker (instruction: LLVMValueRef) =
+        let lifetimeEnd (instruction: LLVMValueRef) =
             if instruction.IsACallInst.Handle = IntPtr.Zero then
-                None
+                false
             else
                 let callee: LLVMValueRef =
                     LLVMValueRef.op_Implicit (LLVM.GetCalledValue(LLVMValueRef.op_Implicit instruction))
@@ -998,12 +999,7 @@ module internal LlvmStorage =
                     else
                         callee.Name
 
-                if name.StartsWith("llvm.lifetime.end", StringComparison.Ordinal) then
-                    Some true
-                elif name.StartsWith("llvm.lifetime.start", StringComparison.Ordinal) then
-                    Some false
-                else
-                    None
+                name.StartsWith("llvm.lifetime.end", StringComparison.Ordinal)
 
         try
             let mutable function' = llvmModule.FirstFunction
@@ -1037,24 +1033,17 @@ module internal LlvmStorage =
                         if instruction.IsAReturnInst.Handle <> IntPtr.Zero then
                             for slot, bytes in slots do
                                 fill instruction slot bytes
-                        else
-                            match lifetimeMarker instruction with
-                            | Some true ->
-                                let size = instruction.GetOperand 0u
-                                let address = instruction.GetOperand 1u
+                        elif lifetimeEnd instruction then
+                            let size = instruction.GetOperand 0u
+                            let address = instruction.GetOperand 1u
 
-                                let bytes =
-                                    match size.ConstIntSExt with
-                                    | known when known >= 0L -> Some(uint64 known)
-                                    | _ when address.IsAAllocaInst.Handle <> IntPtr.Zero -> slotBytes address
-                                    | _ -> None
+                            let bytes =
+                                match size.ConstIntSExt with
+                                | known when known >= 0L -> Some(uint64 known)
+                                | _ when address.IsAAllocaInst.Handle <> IntPtr.Zero -> slotBytes address
+                                | _ -> None
 
-                                bytes |> Option.iter (fill instruction address)
-                            | _ -> ()
-
-                    for instruction in instructions do
-                        if (lifetimeMarker instruction).IsSome then
-                            instruction.InstructionEraseFromParent()
+                            bytes |> Option.iter (fill instruction address)
 
                 function' <- function'.NextFunction
         finally

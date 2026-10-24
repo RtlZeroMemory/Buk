@@ -1897,11 +1897,11 @@ type RuntimeOracleTests() =
 
     // BORROW-CLOSEOUT-002 C10b, the stack-lifetime oracle (LlvmStorage.poisonDeadFrames): an oracle
     // build overwrites every surviving stack slot of a dying frame with 0xDB (a volatile memset
-    // before each `ret`, and at each lifetime end of an inlined callee, whose markers are then
-    // removed); a Production build has none of it. The BP-R248 copy-local span (a Look pass of a
-    // Copy indexed element lent a copy in the callee frame) is the witness: production rejects
-    // nothing and runs 42 in both modes; the `stack-copy-local` control image (the BP-R248 binder
-    // repair reverted, tests/fuzz/controls) accepts the dangling span again, and its oracle build
+    // before each `ret`, and before each lifetime end of an inlined callee; the markers and so
+    // stack colouring stay); a Production build has none of it. The BP-R248 copy-local span (a
+    // Look pass of a Copy indexed element lent a copy in the callee frame) is the witness:
+    // production rejects nothing and runs 42 in both modes; the `stack-copy-local` control image
+    // (the BP-R248 repair and its root cause reverted, tests/fuzz/controls) accepts the dangling span again, and its oracle build
     // diverges from 42 while the ordinary build, with no call between the return and the read,
     // still reads the dead frame intact (42): only the oracle exposes it.
     [<Fact>]
@@ -1927,7 +1927,6 @@ type RuntimeOracleTests() =
         let ordinaryText = ordinary.LlvmText.Value |> Helpers.get
         Assert.Contains("@llvm.memset.p0.i64(ptr", oracleText)
         Assert.Contains(poisonFill, oracleText)
-        Assert.DoesNotContain("@llvm.lifetime.", oracleText)
         Assert.DoesNotContain(poisonFill, ordinaryText)
 
         let ordinaryExit, _ = run ordinary
