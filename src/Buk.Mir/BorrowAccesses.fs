@@ -374,6 +374,173 @@ module internal BorrowAccesses =
         && not (state.CaptureLoans.Contains issue.Loan)
         && Seq.contains issue.Place carriers
 
+    let private valueCallArguments call =
+        match call with
+        | ValueCall.DirectCall(_, arguments)
+        | ValueCall.InterfaceCall(_, _, _, arguments, _)
+        | ValueCall.ScopeCall(_, arguments) -> arguments
+        | ValueCall.CallableCall(callable, arguments) -> callable :: arguments
+        | ValueCall.InvokedCall _
+        | ValueCall.NotACall -> []
+
+    // Whether a value reads the local, an invoked call's result through its invoke
+    // terminator's operands (rev-c4-1 P3-2: `m = Same(m)` lowered to an invoke).
+    let rec private valueReadsLocal blocks local (value: MirValue) =
+        value.Kind = MirLoadLocal local
+        || MirValue.children value |> List.exists (valueReadsLocal blocks local)
+        || match BorrowForms.call value with
+           | ValueCall.InvokedCall predecessor ->
+               Map.tryFind predecessor blocks
+               |> Option.bind _.Terminator
+               |> Option.map (BorrowForms.terminatorCall >> valueCallArguments)
+               |> Option.defaultValue []
+               |> List.exists (valueReadsLocal blocks local)
+           | ValueCall.DirectCall _
+           | ValueCall.InterfaceCall _
+           | ValueCall.CallableCall _
+           | ValueCall.ScopeCall _
+           | ValueCall.NotACall -> false
+
+    // BA16b (BP-R167, BP-R184, BP-R221): a whole store to a write-token local `m` retires
+    // the loans of `m` that only describe its old referent. Such a loan (`let r =
+    // m.AsSpan()`) is carried by values that cannot hold a view of a value of `m`'s type, so none of
+    // its carriers reaches `m`'s own storage; what it protects is `m`'s old referent, and the
+    // loans `m` held for that referent keep the restriction for as long as the loan's
+    // carriers and the views derived from them live (useCarriers follows them from the
+    // loan's issue, whatever `m` holds later). The store and every later access to `m`'s
+    // new value therefore no longer conflict with it. Fail closed: a parameter or capture
+    // (its old value is the caller's), a store whose value reads `m` (its new value may
+    // alias the old referent), a carrier rooted at `m` or able to hold a view of `m`'s type
+    // (a view of `m` itself), and guard, capture, raw-pointer, partition, allocation and structured
+    // loans keep today's conflict.
+    let private tokenOverwriteKills (accessPass: AccessPass) =
+        let state = accessPass.State
+
+        let typeDefinitions = accessPass.Origins.Boundary.Calls.Definitions
+        let fixedArrays = accessPass.Origins.Boundary.FixedArrays
+
+        let parameters =
+            accessPass.Recovery.Function.Parameters |> List.map _.LocalId |> Set.ofList
+
+        let structured = state.StructuredReservations |> Seq.map _.Loan |> Set.ofSeq
+
+        let readsLocal = valueReadsLocal accessPass.Origins.Blocks
+
+        // The stores of each token local whose stored value does not read the local.
+        let freshStores =
+            lazy
+                (accessPass.Entries
+                 |> List.choose (fun (pointId, _, instruction, _) ->
+                     instruction
+                     |> Option.bind MirInstruction.wholeDefinition
+                     |> Option.bind (fun (local, value) ->
+                         if readsLocal local value then
+                             None
+                         else
+                             Some(local, pointId)))
+                 |> List.groupBy fst
+                 |> Map.ofList
+                 |> Map.map (fun _ -> List.map snd >> Set.ofList))
+
+        let tokenLocal local =
+            not (parameters.Contains local)
+            && Map.tryFind local state.LocalTypes
+               |> Option.exists (MirParameterPassing.writeToken typeDefinitions)
+
+        let excluded loan =
+            state.CarrierGuardIds.Contains loan
+            || state.HeldTokenLoans.Contains loan
+            || state.CaptureLoans.Contains loan
+            || state.LiteralCaptureLoans.Contains loan
+            || state.RawPointerLoans.Contains loan
+            || state.SourceGuards.Contains loan
+            || state.AllocationBackingLoans.Contains loan
+            || state.StructuredSharedLoans.Contains loan
+            || structured.Contains loan
+
+        let typeParameter = accessPass.Recovery.TypeParameters.Contains
+        let viewHolders = Dictionary<TypeId, Set<TypeId>>()
+
+        // Whether a carrier of this type may hold a view of the token local's own storage.
+        let mayView tokenType typeId =
+            typeParameter typeId
+            || (match viewHolders.TryGetValue tokenType with
+                | true, holders -> holders
+                | _ ->
+                    let holders =
+                        MirFacts.viewHoldingTypes ignore typeDefinitions fixedArrays typeParameter tokenType
+
+                    viewHolders[tokenType] <- holders
+                    holders)
+                .Contains
+                typeId
+
+        let throughToken (issue: LoanIssue) (carriers: ResizeArray<Place>) =
+            let local = issue.Place.Root
+            let tokenType = state.LocalTypes[local]
+
+            carriers.Count > 0
+            && carriers
+               |> Seq.forall (fun carrier ->
+                   carrier.Root <> local
+                   && Map.tryFind carrier.Root state.LocalTypes
+                      |> Option.bind (fun typeId -> typeAtPlace typeDefinitions fixedArrays typeId carrier.Projections)
+                      |> Option.exists (mayView tokenType >> not))
+
+        // The values each point evaluates, and the roots of the places of the loans issued at
+        // each point (a loan is issued where its instruction has completed: at the
+        // instruction's successors).
+        let valuesAt =
+            lazy
+                (accessPass.Entries
+                 |> List.map (fun (pointId, _, _, roots) -> pointId, roots)
+                 |> Map.ofList)
+
+        let issuedAt =
+            lazy
+                (state.Issues
+                 |> Seq.map (fun (issue, _) -> issue.Point, issue.Place.Root)
+                 |> Seq.groupBy fst
+                 |> Seq.map (fun (point, roots) -> point, roots |> Seq.map snd |> Set.ofSeq)
+                 |> Map.ofSeq)
+
+        let reachable = reachableIn accessPass "token overwrite copy points"
+
+        // A copy or derivation of the old reborrow made after the overwrite (`r3 = r`, `h.S =
+        // r`, `Id(r)`, `r.Prefix(2)`, iterating `r`) re-issues its loans by resolving the place
+        // `m` it borrows, which now names `m`'s new referent: it would not keep the old referent
+        // restricted (rev-c4-1 F1, CO-R137). So a loan is not retired at a store from which a
+        // point reading one of its carriers (or of the views derived from it) issues a loan of
+        // any other place. Fail closed: derivation the loan facts do not record keeps the conflict.
+        let copiedAfter (issue: LoanIssue) (carriers: ResizeArray<Place>) store =
+            let roots =
+                useCarriers accessPass issue carriers |> List.map (snd >> _.Root) |> Set.ofList
+
+            reachable accessPass.SuccessorsByPoint (fun _ -> false) store
+            |> Set.exists (fun point ->
+                let values = Map.tryFind point valuesAt.Value |> Option.defaultValue []
+
+                roots |> Set.exists (fun local -> values |> List.exists (readsLocal local))
+                && DenseMap.tryFind point accessPass.SuccessorsByPoint
+                   |> Option.defaultValue []
+                   |> List.exists (fun issuedPoint ->
+                       Map.tryFind issuedPoint issuedAt.Value
+                       |> Option.defaultValue Set.empty
+                       |> Set.exists (roots.Contains >> not)))
+
+        [ for issue, carriers in state.Issues do
+              if
+                  (issue.Kind = SharedLoan
+                   || issue.Kind = ExclusiveLoan
+                   || issue.Kind = BackingLoan)
+                  && tokenLocal issue.Place.Root
+                  && not (excluded issue.Loan)
+                  && throughToken issue carriers
+              then
+                  for store in Map.tryFind issue.Place.Root freshStores.Value |> Option.defaultValue Set.empty do
+                      if not (copiedAfter issue carriers store) then
+                          yield issue.Loan, store ]
+
     // Overwriting a whole carrier ends the loans that it alone holds for its
     // old value. Store recovery issued again, for the copy's own carrier,
     // every loan that a copy of that value still needs; a loan that also
@@ -501,7 +668,11 @@ module internal BorrowAccesses =
     let private usesBeforeKill (moved: Set<LocalId>) (rootPlaces: Place list) =
         rootPlaces |> List.filter (fun place -> not (moved.Contains place.Root))
 
-    let private loanUses (accessPass: AccessPass) (lifetimeKills: Map<LoanId, Set<PointId>>) =
+    let private loanUses
+        (accessPass: AccessPass)
+        (selected: LoanId -> bool)
+        (lifetimeKills: Map<LoanId, Set<PointId>>)
+        =
         let issues = accessPass.State.Issues
         let carrierGuardIds = accessPass.State.CarrierGuardIds
         let successorsByPoint = accessPass.SuccessorsByPoint
@@ -518,7 +689,7 @@ module internal BorrowAccesses =
                 pointId, instruction, lazy (roots |> List.collect valuePlaces))
 
         let uses =
-            [ for issue, carriers in issues do
+            [ for issue, carriers in issues |> Seq.filter (fst >> _.Loan >> selected) do
                   let movedCarrierEndsGuard = selfGuard accessPass.State issue carriers
                   let carriers = useCarriers issue carriers
                   // A derived loan may reuse a mutable local that held an older
@@ -574,6 +745,52 @@ module internal BorrowAccesses =
                           | None -> () ]
 
         uses
+
+    // A loan a token overwrite retires (tokenOverwriteKills) stays live up to that
+    // overwrite when one of its carriers is used after it: the old referent is still read
+    // there, so a write through `m` before the overwrite still conflicts. The overwrite is
+    // then the loan's use at its own kill point (read before the kill, so the store itself
+    // does not conflict), witnessed by the carrier of the later use. Only an overwrite the
+    // loan reaches from its issue is such a use.
+    let private overwrittenTokenUses
+        (accessPass: AccessPass)
+        (otherKills: Map<LoanId, Set<PointId>>)
+        (lifetimeKills: Map<LoanId, Set<PointId>>)
+        (tokenKills: (LoanId * PointId) list)
+        =
+        if tokenKills.IsEmpty then
+            []
+        else
+            let retired = tokenKills |> List.map fst |> Set.ofList
+            let reachable = reachableIn accessPass "token overwrite use recovery"
+            let successors = accessPass.SuccessorsByPoint
+
+            let issuedAt =
+                accessPass.State.Issues
+                |> Seq.filter (fst >> _.Loan >> retired.Contains)
+                |> Seq.map (fun (issue, _) -> issue.Loan, issue.Point)
+                |> Map.ofSeq
+
+            let laterUses =
+                loanUses accessPass retired.Contains otherKills
+                |> List.groupBy (fun (loan, _, _, _) -> loan)
+                |> Map.ofList
+
+            let killsIn (kills: Map<LoanId, Set<PointId>>) loan =
+                Map.tryFind loan kills |> Option.defaultValue Set.empty
+
+            [ for loan, store in tokenKills do
+                  let uses = Map.tryFind loan laterUses |> Option.defaultValue []
+
+                  if
+                      not uses.IsEmpty
+                      && (reachable successors (killsIn lifetimeKills loan).Contains issuedAt[loan]).Contains store
+                  then
+                      let afterStore = reachable successors (killsIn otherKills loan).Contains store
+
+                      match uses |> List.tryFind (fun (_, point, _, _) -> afterStore.Contains point) with
+                      | Some(_, _, _, carrier) -> yield loan, store, true, carrier
+                      | None -> () ]
 
     // Ending the storage of every carrier ends that loan's lifetime. The same
     // lowering-owned event handles ordinary exits and cyclic redeclaration:
@@ -2604,14 +2821,24 @@ module internal BorrowAccesses =
         addIndexedReservations accessPass (indexedConsumers accessPass)
         addStoreKills accessPass |> ignore
         addScopeKills accessPass
+        let tokenKills = tokenOverwriteKills accessPass
 
-        let lifetimeKills =
-            state.LoanKills
+        let killsBy (kills: (LoanId * PointId) seq) =
+            kills
             |> Seq.groupBy fst
             |> Seq.map (fun (loan, kills) -> loan, kills |> Seq.map snd |> Set.ofSeq)
             |> Map.ofSeq
 
-        let pointLoanUses = loanUses accessPass lifetimeKills
+        // The kills without the token overwrites': the uses a retired loan would have past
+        // its overwrite (overwrittenTokenUses).
+        let otherKills = killsBy state.LoanKills
+        state.LoanKills.AddRange tokenKills
+        let lifetimeKills = killsBy state.LoanKills
+
+        let pointLoanUses =
+            loanUses accessPass (fun _ -> true) lifetimeKills
+            @ overwrittenTokenUses accessPass otherKills lifetimeKills tokenKills
+
         let structuredWork = addStructuredChildReservations accessPass
         let argumentWindows = addArgumentWindows accessPass
 

@@ -1,0 +1,19 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 16:5
+// BA16b own kind: an exclusive reborrow keeps a exclusively restricted after the overwrite; reading a conflicts.
+module Main;
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func ReadM(s: MutableSpan[u8]): u8 { return match s.AsSpan().GetChecked(0) { .None => 9, .Some(v) => v, }; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var c: [u8; 4] = [2; 4];
+    var m = a.AsMutableSpan();
+    let (r, rest) = m.SplitAtMut(2);
+    m = c.AsMutableSpan();
+    r[0] = 7;
+    let v = a[0];
+    r[1] = 1;
+    return i32.From(v);
+}

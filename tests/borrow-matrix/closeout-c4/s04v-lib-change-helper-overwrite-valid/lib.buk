@@ -1,0 +1,5 @@
+// deps: Std.Kernel
+module Lib;
+export func View(s: MutableSpan[u8]): Span[u8] { return s.AsSpan(); }
+export func Head(change s: MutableSpan[u8]): MutableSpan[u8] { let (l, rr) = s.SplitAtMut(2); return l; }
+export func Front(s: MutableSpan[u8]): MutableSpan[u8] { let (l, rr) = s.SplitAtMut(2); return l; }

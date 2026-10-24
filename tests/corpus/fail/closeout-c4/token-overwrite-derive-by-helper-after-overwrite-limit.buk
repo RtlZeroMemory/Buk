@@ -1,0 +1,18 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 14:5
+// KNOWN FALSE REJECTION (BA16b precision limit, CO-R137): a view derived from the old reborrow through a helper after the overwrite keeps the conflict until derived values record their derivation (BORROW-TOKEN-DERIVATION-001).
+module Main;
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Front(s: Span[u8]): Span[u8] { return s.Prefix(2); }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var c: [u8; 4] = [2; 4];
+    var m = a.AsMutableSpan();
+    let r = m.AsSpan();
+    m = c.AsMutableSpan();
+    m[0] = 3;
+    let r3 = Front(r);
+    return i32.From(ReadS(r3));
+}
