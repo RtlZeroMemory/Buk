@@ -9,12 +9,12 @@ of its gaps (E, D, C, B, A), unless the script's override table names it with a 
 
 | Group | Meaning | Rows | Gate 1 | Gate 2 | Gate 3 |
 | --- | --- | --- | --- | --- | --- |
-| A | pin an existing case and execute | 85 | 37 | 18 | 30 |
+| A | pin an existing case and execute | 86 | 38 | 18 | 30 |
 | B | write a twin, variant or headed case, then execute | 22 | 6 | 8 | 8 |
 | C | needs a reviewed argument | 22 | 3 | 12 | 7 |
-| D | owned by a member (C1-C11) | 13 | 3 | 3 | 7 |
+| D | owned by a member (C1-C11) | 14 | 3 | 3 | 8 |
 | E | unreachable or obsolete, with an argument | 8 | 5 | 3 | 0 |
-| all | | 150 | 54 | 44 | 52 |
+| all | | 152 | 55 | 44 | 53 |
 
 ## Group A: pin an existing case and execute
 
@@ -53,6 +53,7 @@ of its gaps (E, D, C, B, A), unless the script's override table names it with a 
 | `soundness/look-owner-storage-view-escape-through-call` | 1 | programme-owned | 0 (0) | **C5**; `integration-executed-observation` (A): execute the existing references on the integrated tree (re-triage executor) | - |
 | `soundness/nested-token-store-lands-at-outer-referent` | 1 | programme-owned | 0 (0) | **C78**; `integration-executed-observation` (A): execute the existing references on the integrated tree (re-triage executor) | - |
 | `soundness/owned-array-initializer-element-backing` | 1 | programme-owned | 0 (0) | **C1**; `integration-executed-observation` (A): execute the existing references on the integrated tree (re-triage executor) | - |
+| `soundness/param-mutator-store-element-copied-retention` | 1 | programme-owned | 0 (0) | **C4b**; `integration-executed-observation` (A): execute the existing references on the integrated tree (re-triage executor) | - |
 | `soundness/partial-move-loop-restored-split-stale-routing` | 1 | programme-owned | 0 (0) | **C6**; `integration-executed-observation` (A): execute the existing references on the integrated tree (re-triage executor) | - |
 | `soundness/take-helper-moved-out-element-loses-element-backing` | 1 | programme-owned | 0 (0) | **C1**; `integration-executed-observation` (A): execute the existing references on the integrated tree (re-triage executor) | - |
 | `soundness/template-application-exit-beside-described-exit` | 1 | programme-owned | 0 (0) | **C2**; `integration-executed-observation` (A): execute the existing references on the integrated tree (re-triage executor) | - |
@@ -144,7 +145,7 @@ of its gaps (E, D, C, B, A), unless the script's override table names it with a 
 | `internal-error/generic-struct-list-var-mustdrop-MIR025` | 2 | programme-owned | 1 (0) | `unsafe-twin` (C): review the 1 pinned unsafe twin(s) (reviewer batch), then mark them reviewed | generic-struct-list-var-mustdrop-valid.buk: accepted exit 42 |
 | `internal-error/nested-list-create-without-discharge-MIR037` | 2 | programme-owned | 1 (0) | `unsafe-twin` (C): review the 1 pinned unsafe twin(s) (reviewer batch), then mark them reviewed | nested-list-create-unbounded-payload-valid.buk: accepted exit 42 |
 | `internal-error/never-returning-result-contract-MIR062` | 2 | programme-owned | 3 (0) | `unsafe-twin` (C): review the 3 pinned unsafe twin(s) (reviewer batch), then mark them reviewed | never-returns-owned-failure-try-valid.buk: accepted exit 42; never-returns-borrowed-arguments-valid.buk: accepted exit 42; never-returns-view-failure-try-valid.buk: accepted exit 42; never-returns-trap-only-valid.buk: accepted exit 42; never-returns-stated-result-valid.buk: accepted exit 42; sf-never-returns-valid: accepted exit 42; never-returns-change-only-result-valid.buk: accepted exit 42; never-returns-change-only-generic-result-valid.buk: accepted exit 42 |
-| `internal-error/replace-return-explicit-contract-MIR062` | 2 | programme-owned | 3 (0) | `unsafe-twin` (C): review the 3 pinned unsafe twin(s) (reviewer batch), then mark them reviewed | replace-return-explicit-contract-mir062.buk: accepted exit 42; replace-span-payload-explicit-contract.buk: rejected SEM351; r5-replace-return-explicit-contract.buk: accepted exit 42; r5-replace-spare-used-before.buk: rejected SEM358 |
+| `internal-error/replace-return-explicit-contract-MIR062` | 2 | programme-owned | 3 (0) | `unsafe-twin` (C): review the 3 pinned unsafe twin(s) (reviewer batch), then mark them reviewed | replace-return-explicit-contract-mir062.buk: accepted exit 42; r5-replace-return-explicit-contract.buk: accepted exit 42 |
 | `internal-error/struct-tuple-generic-list-MIR018` | 2 | programme-owned | 1 (0) | `unsafe-twin` (C): review the 1 pinned unsafe twin(s) (reviewer batch), then mark them reviewed | generic-struct-tuple-list-field.buk: accepted exit 42; generic-struct-tuple-list-field-concrete-use.buk: accepted exit 42 |
 | `internal/closure-look-token-capture-HIR079` | 2 | programme-owned | 1 (0) | `unsafe-twin` (C): review the 1 pinned unsafe twin(s) (reviewer batch), then mark them reviewed | closure-look-token-replace.buk: accepted exit 42 |
 | `internal/imported-generic-pattern-lent-view-CMP001` | 2 | programme-owned | 2 (0) | `unsafe-twin` (C): review the 2 pinned unsafe twin(s) (reviewer batch), then mark them reviewed | tv19b-sf-imported-generic-change-receiver-unused-binding: accepted exit 42; tv19b-sf-imported-generic-change-receiver-binding-used-some: accepted exit 42; tv19b-sf-imported-generic-binding-write-while-bound: accepted exit 42 |
@@ -171,12 +172,13 @@ of its gaps (E, D, C, B, A), unless the script's override table names it with a 
 | `internal-error/element-copied-out-of-local-array-return-MIR062` | 2 | programme-owned | 0 (0) | **C11**; `repair-owner-BORROW-CLOSEOUT-002-C11` (D): closed by the owning member's merge and its executed anchors | - |
 | `internal-error/nested-token-store-codegenready-divergence` | 2 | programme-owned | 0 (0) | **C78**; `repair-owner-BORROW-CLOSEOUT-002-C78` (D): closed by the owning member's merge and its executed anchors | - |
 | `false-rejection/let-bound-change-call-result-return` | 3 | programme-owned | 0 (0) | **C11**; `repair-owner-BORROW-CLOSEOUT-002-C11` (D): closed by the owning member's merge and its executed anchors; `structural:safety-argument` (C): adjudication needs a safety argument | - |
+| `false-rejection/parameter-element-write-read-not-joined` | 3 | programme-owned | 0 (0) | **C4b**; `integration-executed-observation` (A): execute the existing references on the integrated tree (re-triage executor); `structural:safety-argument` (C): adjudication needs a safety argument | - |
 | `false-rejection/slot-box-option-open-item-sem351` | 3 | programme-owned | 1 (0) | **sprint spec C2 names slot-box-option-open-item-sem351 (boxopt-storage) (C2)**; `integration-executed-observation` (A): execute the existing references on the integrated tree (re-triage executor); `structural:twin-review` (C): adjudication needs every pinned twin reviewed | - |
 | `false-rejection/source-free-generic-opaque-replace-SEM358` | 3 | programme-owned | 0 (0) | **C11**; `repair-owner-BORROW-CLOSEOUT-002-C11` (D): closed by the owning member's merge and its executed anchors; `structural:safety-argument` (C): adjudication needs a safety argument | - |
 | `false-rejection/std-map-view-transform-SEM358` | 3 | programme-owned | 0 (0) | **C2**; `integration-executed-observation` (A): execute the existing references on the integrated tree (re-triage executor); `structural:safety-argument` (C): adjudication needs a safety argument | - |
-| `false-rejection/template-fixed-array-T-retention-not-inferred` | 3 | programme-owned | 4 (0) | **C4b**; `integration-executed-observation` (A): execute the existing references on the integrated tree (re-triage executor); `structural:twin-review` (C): adjudication needs every pinned twin reviewed; `structural:safety-argument` (C): adjudication needs a safety argument | - |
+| `false-rejection/template-fixed-array-T-retention-not-inferred` | 3 | programme-owned | 4 (0) | **C1**; `integration-executed-observation` (A): execute the existing references on the integrated tree (re-triage executor); `structural:twin-review` (C): adjudication needs every pinned twin reviewed; `structural:safety-argument` (C): adjudication needs a safety argument | - |
 | `false-rejection/undescribed-conformance-change-source-result-SEM356` | 3 | programme-owned | 0 (0) | **C2**; `repair-owner-BORROW-CLOSEOUT-002-C2` (D): closed by the owning member's merge and its executed anchors; `structural:safety-argument` (C): adjudication needs a safety argument | - |
-| `precision/replace-result-upper-bound-includes-replacing-value` | 3 | programme-owned | 0 (0) | **still rejects (SEM351): a Replace result read as the container backing is the EB(C) row of C1 (C1)**; `owning-mechanism-adjudication` (C): state which landed repair closes it (argument) or route it to a member; `unsafe-twin` (B): write the unsafe twin(s) as corpus cases, execute them, then have them reviewed; `retriage-6b12fb819-still-reproduces` (D): the defect still reproduces: needs its owning repair | view-replace-result-returned-scratch-escape.buk: rejected SEM351 |
+| `precision/replace-result-upper-bound-includes-replacing-value` | 3 | programme-owned | 3 (0) | **still rejects (SEM351): a Replace result read as the container backing is the EB(C) row of C1 (C1)**; `owning-mechanism-adjudication` (C): state which landed repair closes it (argument) or route it to a member; `integration-executed-observation` (A): execute the existing references on the integrated tree (re-triage executor); `structural:twin-review` (C): adjudication needs every pinned twin reviewed | view-replace-result-returned-scratch-escape.buk: rejected SEM351 |
 
 ## Group E: unreachable or obsolete, with an argument
 

@@ -3,8 +3,8 @@
   "scope": "open applicable soundness and internal-error rows; open programme-owned false-rejection rows",
   "counts": {
     "A": {
-      "total": 85,
-      "gate1": 37,
+      "total": 86,
+      "gate1": 38,
       "gate2": 18,
       "gate3": 30
     },
@@ -21,10 +21,10 @@
       "gate3": 7
     },
     "D": {
-      "total": 13,
+      "total": 14,
       "gate1": 3,
       "gate2": 3,
-      "gate3": 7
+      "gate3": 8
     },
     "E": {
       "total": 8,
@@ -828,6 +828,29 @@
       "member": "C1",
       "override": null,
       "caseRefs": 4,
+      "twins": 0,
+      "reviewedTwins": 0,
+      "hasSafetyArgument": true,
+      "gaps": [
+        {
+          "gap": "integration-executed-observation",
+          "group": "A",
+          "action": "execute the existing references on the integrated tree (re-triage executor)"
+        }
+      ],
+      "observed": {}
+    },
+    {
+      "id": "soundness/param-mutator-store-element-copied-retention",
+      "gate": 1,
+      "kind": "soundness",
+      "partition": "programme-owned",
+      "owner": "BORROW-CLOSEOUT-002 C4b",
+      "verdict": "REPAIR",
+      "group": "A",
+      "member": "C4b",
+      "override": null,
+      "caseRefs": 8,
       "twins": 0,
       "reviewedTwins": 0,
       "hasSafetyArgument": true,
@@ -3109,9 +3132,7 @@
       ],
       "observed": {
         "roadmap/assessments/borrow-core-001/probes/replace-return-explicit-contract-mir062.buk": "accepted exit 42",
-        "tests/corpus/fail/borrow-closeout/replace-span-payload-explicit-contract.buk": "rejected SEM351",
-        "tests/corpus/run/borrow-precision/r5-replace-return-explicit-contract.buk": "accepted exit 42",
-        "tests/corpus/fail/borrow-precision/r5-replace-spare-used-before.buk": "rejected SEM358"
+        "tests/corpus/run/borrow-precision/r5-replace-return-explicit-contract.buk": "accepted exit 42"
       }
     },
     {
@@ -3693,6 +3714,34 @@
       "observed": {}
     },
     {
+      "id": "false-rejection/parameter-element-write-read-not-joined",
+      "gate": 3,
+      "kind": "false-rejection",
+      "partition": "programme-owned",
+      "owner": "BORROW-CLOSEOUT-002 C4b",
+      "verdict": "REPAIR",
+      "group": "D",
+      "member": "C4b",
+      "override": null,
+      "caseRefs": 7,
+      "twins": 0,
+      "reviewedTwins": 0,
+      "hasSafetyArgument": false,
+      "gaps": [
+        {
+          "gap": "integration-executed-observation",
+          "group": "A",
+          "action": "execute the existing references on the integrated tree (re-triage executor)"
+        },
+        {
+          "gap": "structural:safety-argument",
+          "group": "C",
+          "action": "adjudication needs a safety argument"
+        }
+      ],
+      "observed": {}
+    },
+    {
       "id": "false-rejection/slot-box-option-open-item-sem351",
       "gate": 3,
       "kind": "false-rejection",
@@ -3781,10 +3830,10 @@
       "gate": 3,
       "kind": "false-rejection",
       "partition": "programme-owned",
-      "owner": "BORROW-CLOSEOUT-002 C4b",
+      "owner": "BORROW-CLOSEOUT-002 C1",
       "verdict": "REPAIR",
       "group": "D",
-      "member": "C4b",
+      "member": "C1",
       "override": null,
       "caseRefs": 5,
       "twins": 4,
@@ -3847,8 +3896,8 @@
       "group": "D",
       "member": "C1",
       "override": "still rejects (SEM351): a Replace result read as the container backing is the EB(C) row of C1",
-      "caseRefs": 1,
-      "twins": 0,
+      "caseRefs": 2,
+      "twins": 3,
       "reviewedTwins": 0,
       "hasSafetyArgument": true,
       "gaps": [
@@ -3858,14 +3907,14 @@
           "action": "state which landed repair closes it (argument) or route it to a member"
         },
         {
-          "gap": "unsafe-twin",
-          "group": "B",
-          "action": "write the unsafe twin(s) as corpus cases, execute them, then have them reviewed"
+          "gap": "integration-executed-observation",
+          "group": "A",
+          "action": "execute the existing references on the integrated tree (re-triage executor)"
         },
         {
-          "gap": "retriage-6b12fb819-still-reproduces",
-          "group": "D",
-          "action": "the defect still reproduces: needs its owning repair"
+          "gap": "structural:twin-review",
+          "group": "C",
+          "action": "adjudication needs every pinned twin reviewed"
         }
       ],
       "observed": {

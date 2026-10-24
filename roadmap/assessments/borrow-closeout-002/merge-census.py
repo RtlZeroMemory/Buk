@@ -73,6 +73,17 @@ def c2_row(row_id, refs, history, contract, reason, kind='soundness', diag=None)
     return row
 
 
+def c4b_row(row_id, refs, history, contract, reason, kind='soundness'):
+    row = soundness_row(row_id, refs, 'roadmap/assessments/borrow-closeout-002/members/c4b-matrix.md', history,
+                        contract, reason, 'BORROW-CLOSEOUT-002 C4b (CO-R134, merge of fae683520)',
+                        owner='BORROW-CLOSEOUT-002 C4b')
+    if kind != 'soundness':
+        row['censusKind'] = kind
+        row['applicability']['candidateKind'] = kind
+        row['contractArgument'] = None
+    return row
+
+
 def c2_residual_row(row_id, refs, history, reason):
     row = residual_row(row_id, refs, history, reason)
     row['sourceRecord']['sourcePath'] = 'roadmap/assessments/borrow-closeout-002/members/c2-matrix.md'
@@ -271,6 +282,94 @@ MERGES = {
                     'backing on conformance members); rejection-only, no wrong code.',
                     'C2 fixes R2-F1 on its branch; it merges again in a later wave (CO-R132).',
                     'BORROW-CLOSEOUT-002 C2 member review rev-c2-2 r2 (CO-R132)', 'BORROW-CLOSEOUT-002 C2')}}},
+    # C4b (CO-R134, merge of fae683520; rev-c4b-2 r1 CLEAR, 5 P3 for a later round): members/c4b-matrix.md.
+    'c4b': {
+        'update': {
+            'soundness/fr04-element-read-after-in-body-write': {
+                'refs': [], 'close': [],
+                'note': ('Re-pinned by BORROW-CLOSEOUT-002 C4b (merge of fae683520): the stored value now reaches '
+                         'the contract (the element-write join, item 1), so the five carried-loan pins\' rejection '
+                         'moves to the caller (SEM202, or SEM202+SEM329 for the scratch pin); kept rejected.')},
+            'internal-error/replace-return-explicit-contract-MIR062': {
+                'retarget': {'tests/corpus/fail/borrow-precision/r5-replace-spare-used-before.buk':
+                             'tests/corpus/run/borrow-precision/r5-replace-spare-used-before.buk'},
+                'refs': [], 'close': [],
+                'note': ('BORROW-CLOSEOUT-002 C4b (merge of fae683520): r5-replace-spare-used-before is admitted '
+                         '(42; was SEM358 at 59:5) by the Replace own-write exemption (item 2) and moves to run/; '
+                         'the BP-R231 stored-before twins stay SEM358.')},
+            'precision/replace-result-upper-bound-includes-replacing-value': {
+                'refs': ['tests/corpus/run/borrow-precision/r5-replace-spare-used-before.buk'],
+                'twins': [('tests/corpus/fail/borrow-closeout/replace-span-payload-stored-before.buk',
+                           'BORROW-CLOSEOUT-002 C4b: the spare stored before the Replace stays SEM358 (BP-R231); '
+                           'the no-store-before form r5 runs 42'),
+                          ('tests/corpus/fail/borrow-closeout/replace-span-payload-token-write-before.buk',
+                           'BORROW-CLOSEOUT-002 C4b: a token write of the spare before the Replace stays SEM358'),
+                          ('tests/corpus/fail/borrow-closeout/replace-span-payload-explicit-contract.buk',
+                           'BORROW-CLOSEOUT-002 C4b: the explicit-contract form stays SEM358')],
+                'close': ['retriage-6b12fb819-still-reproduces', 'unsafe-twin'],
+                'note': ('Partly repaired by BORROW-CLOSEOUT-002 C4b (merge of fae683520, item 2): the Replace '
+                         'own-write exemption (recoverValue Replace arm and recoverCallSources prior-payload '
+                         'calls, dropped on a flow cycle) admits r5 (42); BP-R231 twins kept rejected. Open '
+                         '(owning-mechanism-adjudication, rev-c4b-2 P3-1): an inferred Replace-result contract '
+                         'still names the spare (MirRelationInference inputs); the precision reaches stated '
+                         'contracts and in-body reads only.')},
+            'residual/budget-ceiling-mixed-change-look-drops-contract': {
+                'refs': [], 'close': ['carried-BORROW-CLOSEOUT-002'],
+                'note': ('Closed by BORROW-CLOSEOUT-002 C4b (merge of fae683520, item 3): MirSummaryScheduler.ceiling '
+                         'is one rule (no-return bodies and exhaustion) keeping the plain reading plus the '
+                         'conservative retention as Explicit, never Unavailable (CRS1); pinned by '
+                         'ContractScheduleTests "an exhausted mixed Change and Look signature keeps the plain '
+                         'ceiling". No unsafe twin: no budget knob reaches a native or corpus build.')},
+            'precision/fail-exit-moved-take-input-landing-order': {
+                'refs': [], 'close': ['carried-BORROW-CLOSEOUT-002', 'unsafe-twin'],
+                'note': ('Closed by BORROW-CLOSEOUT-002 C4b (merge of fae683520, item 4): DerivedWrites keyed '
+                         '(local, fallback) in recoverDerivedWrites/joinDerivedWrites, one derived-write join per '
+                         'entry; the two pins run 42 before and after and no order-dependent reproduction was '
+                         'found (each key met once).')},
+            'false-rejection/template-fixed-array-T-retention-not-inferred': {
+                'refs': [], 'close': [], 'owner': 'BORROW-CLOSEOUT-002 C1',
+                'note': ('BORROW-CLOSEOUT-002 C4b (merge of fae683520): not C4b (role-card item 5); the row is '
+                         'C1\'s REPAIR set and is re-owned to C1 here. Its pins already landed with C1 (the flipped '
+                         'gates s7/s2v twins and c1-f1a/c1-f6); only the executed observation is owed.')}},
+        'add': {
+            'soundness/param-mutator-store-element-copied-retention': {
+                'refs': ['tests/corpus/fail/borrow-closeout/c4b-param-mutator-store-param.buk',
+                         'tests/corpus/fail/borrow-closeout/c4b-param-mutator-store-scratch.buk',
+                         'tests/corpus/fail/borrow-closeout/c4b-param-mutator-store-generic.buk',
+                         'tests/corpus/run/borrow-closeout/c4b-param-mutator-store-valid.buk',
+                         'tests/corpus/run/borrow-closeout/c4b-param-mutator-store-read-first-valid.buk',
+                         'tests/corpus/run/borrow-closeout/c4b-param-mutator-store-generic-valid.buk',
+                         'tests/borrow-matrix/c4b/sf-mutator-store',
+                         'tests/borrow-matrix/c4b/sf-mutator-store-valid'],
+                'row': lambda refs: c4b_row(
+                    'soundness/param-mutator-store-element-copied-retention', refs,
+                    'Main soundness defect #13 (CO-R85): a parameter filled through a mutator call, then '
+                    'element-copied, lost the stored value\'s retention; main accepted all three unsafe forms '
+                    '(param native+oracle exit 1, scratch 221, generic CopyG[T] 1; source-free published-artifact 1).',
+                    'A parameter\'s value carries every value the body stores into it on any path (token write, '
+                    'Change pass, or a retaining call on the parameter itself); recovery and inference read the '
+                    'same stored set.',
+                    'Fixed by BORROW-CLOSEOUT-002 C4b (CO-R86, merge of fae683520): BorrowRecovery.derivedWriteSites '
+                    'gains RetainedValue sites from BorrowCalls.retainingCalls (the one scanner), read by '
+                    'parameterElementWrites/recoverPayloadRead; MirRelationInference.flowInsensitiveRetentionInputs '
+                    'carries derived[param]. Fail pins SEM202 (SEM202+SEM329 scratch) at the caller; valid twins '
+                    '42; source-free pair in both library modes (oracle builds, C4b matrix).')},
+            'false-rejection/parameter-element-write-read-not-joined': {
+                'refs': ['tests/corpus/run/borrow-closeout/c4b-param-element-write-then-read-valid.buk',
+                         'tests/corpus/run/borrow-closeout/c4b-param-element-read-before-write-valid.buk',
+                         'tests/corpus/run/borrow-closeout/c4b-param-element-loop-back-edge-valid.buk',
+                         'tests/corpus/fail/borrow-closeout/c4b-param-element-closure-write.buk',
+                         'tests/corpus/fail/borrow-closeout/c4b-param-element-closure-write-read-first.buk',
+                         'tests/corpus/fail/borrow-closeout/c4b-param-element-loop-back-edge-write.buk',
+                         'tests/corpus/fail/borrow-closeout/c4b-param-element-frame-local-stored.buk'],
+                'row': lambda refs: c4b_row(
+                    'false-rejection/parameter-element-write-read-not-joined', refs,
+                    'BP-R252 precision (rev-residuals r7 P3-1; n6c-valid): an element read of a parameter storage '
+                    'after an in-body element write was SEM351 in Copy',
+                    'An element read joins what the body stored into the parameter storage on the reaching paths.',
+                    'Fixed by BORROW-CLOSEOUT-002 C4b (merge of fae683520, item 1): the element-write join for '
+                    'parameter storages (parameterElementWrites/recoverPayloadRead); n6c-valid runs 42 native and '
+                    'oracle; closure and back-edge writes stay rejected (q6/q8 pins).', kind='false-rejection')}}},
     # C1-4 FIXED-SOUNDNESS for rev-c1-3 F2 and 0b29533cc's CO-R69 round (CO-R122, merge of f928aa9ce): members/c1-matrix.md.
     'c1-4': {
         'update': {
@@ -1367,6 +1466,9 @@ def main():
         if entry.get('verdict') and row['mechanism']['verdict'] != entry['verdict']:
             row['mechanism']['verdict'] = entry['verdict']
             report.append('verdict ' + row_id + ' ' + entry['verdict'])
+        if entry.get('owner') and row['owner'] != entry['owner']:
+            row['owner'] = entry['owner']
+            report.append('owner ' + row_id + ' ' + entry['owner'])
         closed = [gap for gap in entry['close'] if gap in row['openGaps']]
         if closed:
             row['openGaps'] = [gap for gap in row['openGaps'] if gap not in closed]

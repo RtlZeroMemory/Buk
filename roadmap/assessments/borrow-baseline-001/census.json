@@ -28760,30 +28760,6 @@
       "execution": null
     },
     {
-      "id": "tests/corpus/fail/borrow-precision/r5-replace-spare-used-before.buk",
-      "kind": "file",
-      "path": "tests/corpus/fail/borrow-precision/r5-replace-spare-used-before.buk",
-      "variant": "retained",
-      "inputSha256": "defeb9b84b035a71887aac57048ee6a95ad76cd508863ee76ca55710e9e2cbe1",
-      "sourceSha256": "105df596ae56f4b3db61a19defc9f2aaa608b9119bfc1122da1571d089084e8e",
-      "header": {
-        "stage": null,
-        "deps": [
-          "Std.Kernel"
-        ],
-        "verdict": null,
-        "holes": [],
-        "knownFailure": null,
-        "matrix": null,
-        "twinOf": null,
-        "rewrite": null,
-        "problems": []
-      },
-      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~r5-replace-spare-used-before\"",
-      "route": "source",
-      "execution": null
-    },
-    {
       "id": "tests/corpus/run/borrow-precision/dq13-transfer-into-field-valid.buk",
       "kind": "file",
       "path": "tests/corpus/run/borrow-precision/dq13-transfer-into-field-valid.buk",
@@ -31328,8 +31304,8 @@
       "kind": "file",
       "path": "tests/corpus/fail/borrow-closeout/replace-span-payload-explicit-contract.buk",
       "variant": "retained",
-      "inputSha256": "ec47f32241b2a50149a017ff375415c214ce611d0a435dffe027ce66e98eb372",
-      "sourceSha256": "0a9d1fdd14c7c900b928d3ca23a9875667d88121f056128d59f988157a396e96",
+      "inputSha256": "fc8aac31e645cf021d13e7d9f22da47b34206d5ab3254097a12e52330e842b38",
+      "sourceSha256": "801ab911ed533e78e071ac841f1cce822748bcecaab62555aff467a3660dc344",
       "header": {
         "stage": null,
         "deps": [
@@ -31378,8 +31354,8 @@
       "kind": "file",
       "path": "tests/corpus/fail/borrow-closeout/replace-span-payload-stored-before.buk",
       "variant": "retained",
-      "inputSha256": "878241bdf85f3f6c7333690fd95b5dcf9ea02f95100563c0eeed35221623d879",
-      "sourceSha256": "42201640d12ac442ea331dfb61349639ff96ad7b0fc5e01d07dd8a56816559a9",
+      "inputSha256": "35237bc03ac7c20f51055c6e04f3582f689877b6cc8748a7c08124169f855e3c",
+      "sourceSha256": "bcb4cf793e50f526aeaa2815d68019db33cd23c1fc024bdc231a44ecdd9d2cb7",
       "header": {
         "stage": null,
         "deps": [
@@ -31403,8 +31379,8 @@
       "kind": "file",
       "path": "tests/corpus/fail/borrow-closeout/replace-span-payload-token-write-before.buk",
       "variant": "retained",
-      "inputSha256": "3050f8c8cab5cae6ab305545412f991e4afb5d686c5b214f53264e83793c598a",
-      "sourceSha256": "8b7534c8584f1038e04686962bd55cdcb06f1fbeb828ff2231d7474034078d50",
+      "inputSha256": "7e316c09c98390346f2cfb3572badb6bc2b31596e142267f8bedd8b4e655eeac",
+      "sourceSha256": "ce4a2a9412945beed2af3724d5c385e8b3e390e7b99192892a23f49e06c1e118",
       "header": {
         "stage": null,
         "deps": [
@@ -32326,8 +32302,8 @@
       "kind": "file",
       "path": "tests/corpus/fail/memory-safety/carried-loan-look-list-element-stored-index-store-before-iter.buk",
       "variant": "retained",
-      "inputSha256": "3cace3c2d21aaa8b4f5f7964acac2002b9bdb14e26809e073a917dc71b20c0ef",
-      "sourceSha256": "8ba9a19e16c42446e0181d8fa8370d7a880bfa0e433aa5e52f04e3ce22f1742a",
+      "inputSha256": "8f058e1da39b368b54fd90166eb506d77881021b0bb2e7f088c7d879274667bc",
+      "sourceSha256": "d96c2d5794008adf5d55d07a9cd660a60eae23570da0b64bad1a3164631b13eb",
       "header": {
         "stage": null,
         "deps": [
@@ -32350,8 +32326,8 @@
       "kind": "file",
       "path": "tests/corpus/fail/memory-safety/carried-loan-look-list-element-stored-set-before-iter-scratch.buk",
       "variant": "retained",
-      "inputSha256": "a1a2891e32dc7ce0892487a44192385bc625906ecdff7a0a30307555117e0932",
-      "sourceSha256": "dd39c67dd03c6d54222fa95243b30bb7568a09ae66458c3de92e60eabf33fdd4",
+      "inputSha256": "a6df265ee7f7b1170cacef88f4b956c7ea6ece082df8c751bff834532348cd6f",
+      "sourceSha256": "06a5eb8441b84479267490b6489ddd39a4221c352429d01d75bef03c7a6c80b7",
       "header": {
         "stage": null,
         "deps": [
@@ -32375,8 +32351,8 @@
       "kind": "file",
       "path": "tests/corpus/fail/memory-safety/carried-loan-look-list-element-stored-set-before-iter.buk",
       "variant": "retained",
-      "inputSha256": "ad100c113d28461ed47156f645a07ec7c95dbeedca3a35bfaeb942f4719279f9",
-      "sourceSha256": "78acf82e619e58d5535fd77732379d9e7fd050959b767c2ac25f72573a89f4a5",
+      "inputSha256": "60ec66f264a2fa2839a97aa3e8c43f5fe06e67a1fd85330a88d59bb98ca88618",
+      "sourceSha256": "498ddcbc46c734132afd1bdd539f376cc8ca698474c15f5d9821c6b75885c79e",
       "header": {
         "stage": null,
         "deps": [
@@ -32807,8 +32783,8 @@
       "kind": "file",
       "path": "tests/corpus/fail/memory-safety/carried-loan-look-list-element-stored-set-before-getchecked.buk",
       "variant": "retained",
-      "inputSha256": "d101edf55780b9fb3339cf9ad7d9a665ca7331260b49e11857cf476548aa6266",
-      "sourceSha256": "53fb1fb1c747ac1a2047cdf056a79edd243fdb188a8ba37eb26f89914598b6c3",
+      "inputSha256": "24dc3a94a2168134e3b909d0f38dc8ec0155295ac8b393e4265d896487819327",
+      "sourceSha256": "2cd0bfe3e8824b3354ef024544c4679c53670b5ff21768243a06d06669f58f73",
       "header": {
         "stage": null,
         "deps": [
@@ -32831,8 +32807,8 @@
       "kind": "file",
       "path": "tests/corpus/fail/memory-safety/carried-loan-look-list-element-stored-set-before-mutable-span-iter.buk",
       "variant": "retained",
-      "inputSha256": "a35212f2e1f269e147c38cc59b89f2afecaffe3be90d74bd969876b1558d8b50",
-      "sourceSha256": "42aed697d5648b03eec43310970a43a8e0af4503ceeef6a642d54c34a33dfe5c",
+      "inputSha256": "aab5536fdf8f00725a21f57ab64781fb3b4f8cd3a05aceab2016025d69b29000",
+      "sourceSha256": "f444a9f0bd1c5a6ab59268effa5e3e33406ad7b508112d1e988ca7ab72dca4d2",
       "header": {
         "stage": null,
         "deps": [
@@ -50035,6 +50011,403 @@
       "header": null,
       "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~FfiTests.generic Replace frees one old owner\"",
       "route": "native",
+      "execution": null
+    },
+    {
+      "id": "tests/borrow-matrix/c4b/sf-mutator-store",
+      "kind": "source-path",
+      "path": "tests/borrow-matrix/c4b/sf-mutator-store",
+      "variant": "retained",
+      "inputSha256": "2e3dc1876c331007c1d10a7150e121957484696dce57dd10bca43db11186a2a4",
+      "sourceSha256": "6395fc09e0a1db74359c7d0c2b94b1fbf59dc1ed6dd20734dd67dd56389f9de1",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": {
+          "kind": "verdict",
+          "reject": [
+            "SEM202"
+          ],
+          "accept": null,
+          "reason": null
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path tests/borrow-matrix/c4b/sf-mutator-store -Output .buk/census/replay",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/borrow-matrix/c4b/sf-mutator-store-valid",
+      "kind": "source-path",
+      "path": "tests/borrow-matrix/c4b/sf-mutator-store-valid",
+      "variant": "retained",
+      "inputSha256": "dd761e6760d850d73b51c40a5397d7ab97c00a28eb3c0e08dbf512324edb2785",
+      "sourceSha256": "690a252860642f01dfa0aa813de5f22fa1756bd77ccc8654f711046bb5a0c810",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": {
+          "kind": "verdict",
+          "reject": null,
+          "accept": 42,
+          "reason": null
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path tests/borrow-matrix/c4b/sf-mutator-store-valid -Output .buk/census/replay",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-closeout/c4b-param-element-closure-write-read-first.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-closeout/c4b-param-element-closure-write-read-first.buk",
+      "variant": "retained",
+      "inputSha256": "39fb8864a06096a933a3cac2cf0d9b723aa8305b8f8effda4d060327eb23e958",
+      "sourceSha256": "6e85bd7d5a28bf4125c2e6c55b10e31814edb535450a3e761276f242739b9028",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~c4b-param-element-closure-write-read-first\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-closeout/c4b-param-element-closure-write.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-closeout/c4b-param-element-closure-write.buk",
+      "variant": "retained",
+      "inputSha256": "b18dc8b8e937aeaa3127471f4b803e579883afc1db9bd93b2de43765a4fa1b4b",
+      "sourceSha256": "69fc41d2eac5eb3c790e59378ac2b87b0bd4ea0648655f59f1e626fc5f1ba86b",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~c4b-param-element-closure-write\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-closeout/c4b-param-element-frame-local-stored.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-closeout/c4b-param-element-frame-local-stored.buk",
+      "variant": "retained",
+      "inputSha256": "7996ef35316f835bce8585d5e4d97c8270734022894ba877af10b838f1055d91",
+      "sourceSha256": "5ce28023cd07ca07f93ecb998b1ddf7c2d8d37f6b66fd4642e0440e373873fe3",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~c4b-param-element-frame-local-stored\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-closeout/c4b-param-element-loop-back-edge-write.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-closeout/c4b-param-element-loop-back-edge-write.buk",
+      "variant": "retained",
+      "inputSha256": "39f290957ed3ac2fd6ab28e765190f1b2737df9763b51c4d94146d3c26544369",
+      "sourceSha256": "1d5c30ab094c578fca4af2258ca8b2abda9a15d15d9d07188af36028f612d209",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~c4b-param-element-loop-back-edge-write\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-closeout/c4b-param-mutator-store-generic.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-closeout/c4b-param-mutator-store-generic.buk",
+      "variant": "retained",
+      "inputSha256": "014fe16812ab605a4c4d1e059c2b1f0c5fe27ba253514635caa2f53b826d8594",
+      "sourceSha256": "32adc96535ab28650da6f06cb6f708ab654956dff57f884a6fdf205594c14c68",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~c4b-param-mutator-store-generic\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-closeout/c4b-param-mutator-store-param.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-closeout/c4b-param-mutator-store-param.buk",
+      "variant": "retained",
+      "inputSha256": "acec3c8ed132b93cfe07429146e68af5466e27849c0ed8c56f0b4dc04bcd107d",
+      "sourceSha256": "5a53e8e1c93ff65a0fd2a87587fe745f268d8fb9fd0d739f4276bdd8a55b948f",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~c4b-param-mutator-store-param\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-closeout/c4b-param-mutator-store-scratch.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-closeout/c4b-param-mutator-store-scratch.buk",
+      "variant": "retained",
+      "inputSha256": "d206bb91b14f1a33a10e771a33a6c8dfefc6d863f9b758d7a9d551ff532903ab",
+      "sourceSha256": "ea5e80c301bb15af2631ea88023697525cf104d2a09e7692cd229c1160f0e628",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Memory"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~c4b-param-mutator-store-scratch\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-closeout/c4b-param-element-loop-back-edge-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-closeout/c4b-param-element-loop-back-edge-valid.buk",
+      "variant": "retained",
+      "inputSha256": "8626485245b4c66467375d7babf1e9a48a633ddb281ab8216e0d579e28906908",
+      "sourceSha256": "a9ab9f30abd5ddafbe9a0c31104c393b96c9b71323e036e37101ab1cd85b0e8d",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~c4b-param-element-loop-back-edge-valid\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-closeout/c4b-param-element-read-before-write-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-closeout/c4b-param-element-read-before-write-valid.buk",
+      "variant": "retained",
+      "inputSha256": "966d48a76d674f186247149c43028f687fbedb19fac0f87897f2112ffaeaf4a5",
+      "sourceSha256": "e76bfb3d7bb6a59ee692747b781afb447168e06cfaf6f968e4585e627e2b65eb",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~c4b-param-element-read-before-write-valid\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-closeout/c4b-param-element-write-then-read-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-closeout/c4b-param-element-write-then-read-valid.buk",
+      "variant": "retained",
+      "inputSha256": "faa6dff6fcfbbdb61cb2ca8fefcb0461d4d8b3d002105ee2d9ae04e30d3510a4",
+      "sourceSha256": "f12cab4668e06dc749adcbfb9c350ab798d859034e39c3650083e020cc9b5644",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~c4b-param-element-write-then-read-valid\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-closeout/c4b-param-mutator-store-generic-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-closeout/c4b-param-mutator-store-generic-valid.buk",
+      "variant": "retained",
+      "inputSha256": "546b10b65c37cca884860cf31bbf7bfa0803525d3adaa1759a1ae3b6520104ca",
+      "sourceSha256": "375b69d5ad424bb8f957b04f6057f38996d05d20d5966158cedb93fa38433c2a",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~c4b-param-mutator-store-generic-valid\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-closeout/c4b-param-mutator-store-read-first-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-closeout/c4b-param-mutator-store-read-first-valid.buk",
+      "variant": "retained",
+      "inputSha256": "7f125ffa03c1fa4427f992af2b028c5fc03d337043c5c80d181ce0dff6a5c3a6",
+      "sourceSha256": "1077bba4a6628ec2deb646b7e87e5edf2dd1cb406d683a318706609a85c1817c",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~c4b-param-mutator-store-read-first-valid\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-closeout/c4b-param-mutator-store-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-closeout/c4b-param-mutator-store-valid.buk",
+      "variant": "retained",
+      "inputSha256": "d31544beb9cd1b8ced07d1fb41985350d158215d96ce8abcf2129770715308e2",
+      "sourceSha256": "615fe4c4baf8038dd140c1c821e06f2069679af4998aff247be45e0f7130620b",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~c4b-param-mutator-store-valid\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-precision/r5-replace-spare-used-before.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-precision/r5-replace-spare-used-before.buk",
+      "variant": "retained",
+      "inputSha256": "52d939547aaba64f5b3db631985509da7edefd03b58192c0e500b813fbeba22f",
+      "sourceSha256": "7b75e8e00518fe5c54de31542f575b9e7f9b7b362c150705c7c2b364512bea39",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~r5-replace-spare-used-before\"",
+      "route": "source",
       "execution": null
     }
   ],
@@ -110176,7 +110549,7 @@
         "roadmap/assessments/borrow-core-001/probes/replace-return-explicit-contract-mir062.buk",
         "tests/corpus/fail/borrow-closeout/replace-span-payload-explicit-contract.buk",
         "tests/corpus/run/borrow-precision/r5-replace-return-explicit-contract.buk",
-        "tests/corpus/fail/borrow-precision/r5-replace-spare-used-before.buk"
+        "tests/corpus/run/borrow-precision/r5-replace-spare-used-before.buk"
       ],
       "historicalPins": [],
       "contractArgument": null,
@@ -110204,7 +110577,7 @@
       "owner": "BORROW-PRECISION-001 REPAIRS (BORROW-PRECISION-REPAIRS-001)",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "Executed by CLOSEOUT-B: Span-payload variant (rev-repairs-r4 P2): a Replace result of a Span payload returned under a stated contract was internal MIR062 (inference failed) on FINAL-INT. MirRelationInference.pointRead reads an element selection as its container entry (selectedEntry) and the read input itself (RootOrigin) as its entry, an upper bound; the explicit-contract program is the located SEM358, and spare reaching `from` before the Replace (AddReserved, a Put call, a token write) is the located SEM358 (BP-R231). With no store before the Replace the moved-out value is the entry element of `from`: r5-replace-spare-used-before runs 42 natively and in an oracle build (re-pinned as a run case on FINAL-INT). Evidence: roadmap/assessments/borrow-closeout-001/closeout-b-evidence.md. Earlier reason: internal: MIR062 invalid inferred relation summary (inference failed). BorrowExports.verifyResultContract compares a stated contract of an allocation-backed result (T2.12b, BP-R111); MirRelationInference resolves no facts for a returned `.Some(slot.Replace(take spare))`, so the comparison has no inference. Fails closed. Integration branch (REPAIRS R5, kept by the BP-R231 merge): R5 (BP-R153, REPAIR inside today's contract; MirRelationInference.replacingParameter, BP-R175): after the CORE-INT/FINAL-INT merge the probe gave SEM358, not MIR062: the inferred relation named spare beside from as a source of the Replace result, because BP-R175 dropped a Take parameter from that upper bound only when the Replace was its single use, and spare is also closed in the None arm. The rule now asks whether any other use of the parameter can reach the Replace's block (CFG reachability, reflexive); a use on a disjoint arm cannot have put it into the referent. The probe runs 42 natively and in an oracle build in both modes; the twin that reads spare on the path to the Replace stays SEM358 (fails closed). Record: roadmap/assessments/borrow-precision-001/members/repairs.md. Earlier reason: internal: MIR062 invalid inferred relation summary (inference failed). BorrowExports.verifyResultContract compares a stated contract of an allocation-backed result (T2.12b, BP-R111); MirRelationInference resolves no facts for a returned `.Some(slot.Replace(take spare))`, so the comparison has no inference. Fails closed. BP-R231: r5-replace-spare-used-before is accepted and runs 42 (tests/corpus/run/borrow-precision/r5-replace-spare-used-before.buk). BP-R255: BP-R231 precision lost under BP-R252's flow-insensitive guard; the precise exemption of a Replace's own write from the read of its moved-out value is BORROW-CLOSEOUT-002 C4b. r5-replace-spare-used-before is SEM358 again (tests/corpus/fail/borrow-precision/r5-replace-spare-used-before.buk).",
+        "reason": "Executed by CLOSEOUT-B: Span-payload variant (rev-repairs-r4 P2): a Replace result of a Span payload returned under a stated contract was internal MIR062 (inference failed) on FINAL-INT. MirRelationInference.pointRead reads an element selection as its container entry (selectedEntry) and the read input itself (RootOrigin) as its entry, an upper bound; the explicit-contract program is the located SEM358, and spare reaching `from` before the Replace (AddReserved, a Put call, a token write) is the located SEM358 (BP-R231). With no store before the Replace the moved-out value is the entry element of `from`: r5-replace-spare-used-before runs 42 natively and in an oracle build (re-pinned as a run case on FINAL-INT). Evidence: roadmap/assessments/borrow-closeout-001/closeout-b-evidence.md. Earlier reason: internal: MIR062 invalid inferred relation summary (inference failed). BorrowExports.verifyResultContract compares a stated contract of an allocation-backed result (T2.12b, BP-R111); MirRelationInference resolves no facts for a returned `.Some(slot.Replace(take spare))`, so the comparison has no inference. Fails closed. Integration branch (REPAIRS R5, kept by the BP-R231 merge): R5 (BP-R153, REPAIR inside today's contract; MirRelationInference.replacingParameter, BP-R175): after the CORE-INT/FINAL-INT merge the probe gave SEM358, not MIR062: the inferred relation named spare beside from as a source of the Replace result, because BP-R175 dropped a Take parameter from that upper bound only when the Replace was its single use, and spare is also closed in the None arm. The rule now asks whether any other use of the parameter can reach the Replace's block (CFG reachability, reflexive); a use on a disjoint arm cannot have put it into the referent. The probe runs 42 natively and in an oracle build in both modes; the twin that reads spare on the path to the Replace stays SEM358 (fails closed). Record: roadmap/assessments/borrow-precision-001/members/repairs.md. Earlier reason: internal: MIR062 invalid inferred relation summary (inference failed). BorrowExports.verifyResultContract compares a stated contract of an allocation-backed result (T2.12b, BP-R111); MirRelationInference resolves no facts for a returned `.Some(slot.Replace(take spare))`, so the comparison has no inference. Fails closed. BP-R231: r5-replace-spare-used-before is accepted and runs 42 (tests/corpus/run/borrow-precision/r5-replace-spare-used-before.buk). BP-R255: BP-R231 precision lost under BP-R252's flow-insensitive guard; the precise exemption of a Replace's own write from the read of its moved-out value is BORROW-CLOSEOUT-002 C4b. r5-replace-spare-used-before is SEM358 again (tests/corpus/fail/borrow-precision/r5-replace-spare-used-before.buk). BORROW-CLOSEOUT-002 C4b (merge of fae683520): r5-replace-spare-used-before is admitted (42; was SEM358 at 59:5) by the Replace own-write exemption (item 2) and moves to run/; the BP-R231 stored-before twins stay SEM358.",
         "trigger": "BORROW-CLOSEOUT-001 CLOSEOUT-B",
         "stdImpact": "none"
       },
@@ -110236,28 +110609,6 @@
         {
           "phase": "post-performance",
           "anchorId": "final-int-retriage-6b12fb819",
-          "caseId": "tests/corpus/fail/borrow-closeout/replace-span-payload-explicit-contract.buk",
-          "inputSha256": "db58e246c1315bdb0e4768d0dc85a9d12da205b59831ef81c1b51519d22fb6c5",
-          "sourceCommit": "6b12fb819c185fe9ca746ab513437940123488a2",
-          "tree": "1211bc9d180cf190bb7fb99ca62ceba44fa1b1c5",
-          "compilerSha256": "330658b28a06ce151f3da2a532d60b70697eb2f3ddb05ff8429c53093363c17c",
-          "assemblySha256": "9a9803e8dc8a1099546b7e5bfe53df04cbd9fa969300002eefed590b9dcfec2a",
-          "driverSha256": "985241acee9834bb02714d41166368a6157310af1ac6bb8f95b5aa83d47eff98",
-          "verificationPolicy": "shadow-assert",
-          "route": "source",
-          "command": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path <every non-test-method census case path> -Output .buk/retriage/snap (BUK_VERIFY=shadow-assert, BUK_RUNTIME_ORACLE=poison-quarantine-v1)",
-          "outcome": "rejected",
-          "diagnosticIds": [
-            "SEM351"
-          ],
-          "stage": null,
-          "exitCode": null,
-          "evidencePath": "roadmap/assessments/borrow-final-integration-001/evidence/retriage-6b12fb819/snapshot.json",
-          "classificationArgument": "judged ok against the case header (corpus:fail)"
-        },
-        {
-          "phase": "post-performance",
-          "anchorId": "final-int-retriage-6b12fb819",
           "caseId": "tests/corpus/run/borrow-precision/r5-replace-return-explicit-contract.buk",
           "inputSha256": "0a7c8fe2077213c29f37a0d9806566feb4e08e0803a92281292d104c93bf23de",
           "sourceCommit": "6b12fb819c185fe9ca746ab513437940123488a2",
@@ -110274,7 +110625,27 @@
           "exitCode": 42,
           "evidencePath": "roadmap/assessments/borrow-final-integration-001/evidence/retriage-6b12fb819/snapshot.json",
           "classificationArgument": "judged ok against the case header (corpus:run)"
-        },
+        }
+      ],
+      "shrinkage": null,
+      "sourceInspection": {
+        "tree": null,
+        "kind": "source-inspection",
+        "actualExecution": null,
+        "baseCommit": "ffe430cce",
+        "sourceChanges": true,
+        "baseTree": "a320b5da2407798f4da5297887837e041e3af476"
+      },
+      "applicability": {
+        "state": "pending",
+        "candidateKind": "internal-error",
+        "censusRefs": [
+          "internal-error/replace-return-explicit-contract-MIR062"
+        ],
+        "reason": "Member record row (BP-R152), carried open to REPAIRS.",
+        "reviewEvidence": null
+      },
+      "historicalObservations": [
         {
           "phase": "post-performance",
           "anchorId": "final-int-retriage-6b12fb819",
@@ -110296,27 +110667,30 @@
           "exitCode": null,
           "evidencePath": "roadmap/assessments/borrow-final-integration-001/evidence/retriage-6b12fb819/snapshot.json",
           "classificationArgument": "judged ok against the case header (corpus:fail)"
+        },
+        {
+          "phase": "post-performance",
+          "anchorId": "final-int-retriage-6b12fb819",
+          "caseId": "tests/corpus/fail/borrow-closeout/replace-span-payload-explicit-contract.buk",
+          "inputSha256": "db58e246c1315bdb0e4768d0dc85a9d12da205b59831ef81c1b51519d22fb6c5",
+          "sourceCommit": "6b12fb819c185fe9ca746ab513437940123488a2",
+          "tree": "1211bc9d180cf190bb7fb99ca62ceba44fa1b1c5",
+          "compilerSha256": "330658b28a06ce151f3da2a532d60b70697eb2f3ddb05ff8429c53093363c17c",
+          "assemblySha256": "9a9803e8dc8a1099546b7e5bfe53df04cbd9fa969300002eefed590b9dcfec2a",
+          "driverSha256": "985241acee9834bb02714d41166368a6157310af1ac6bb8f95b5aa83d47eff98",
+          "verificationPolicy": "shadow-assert",
+          "route": "source",
+          "command": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path <every non-test-method census case path> -Output .buk/retriage/snap (BUK_VERIFY=shadow-assert, BUK_RUNTIME_ORACLE=poison-quarantine-v1)",
+          "outcome": "rejected",
+          "diagnosticIds": [
+            "SEM351"
+          ],
+          "stage": null,
+          "exitCode": null,
+          "evidencePath": "roadmap/assessments/borrow-final-integration-001/evidence/retriage-6b12fb819/snapshot.json",
+          "classificationArgument": "judged ok against the case header (corpus:fail)"
         }
-      ],
-      "shrinkage": null,
-      "sourceInspection": {
-        "tree": null,
-        "kind": "source-inspection",
-        "actualExecution": null,
-        "baseCommit": "ffe430cce",
-        "sourceChanges": true,
-        "baseTree": "a320b5da2407798f4da5297887837e041e3af476"
-      },
-      "applicability": {
-        "state": "pending",
-        "candidateKind": "internal-error",
-        "censusRefs": [
-          "internal-error/replace-return-explicit-contract-MIR062"
-        ],
-        "reason": "Member record row (BP-R152), carried open to REPAIRS.",
-        "reviewEvidence": null
-      },
-      "historicalObservations": []
+      ]
     },
     {
       "id": "residual/generic-replace-template-empty-contract",
@@ -112724,7 +113098,8 @@
       "censusKind": "false-rejection",
       "rowKind": "production",
       "caseRefs": [
-        "tests/corpus/fail/borrow-core/view-replace-result-returned-scratch-escape.buk"
+        "tests/corpus/fail/borrow-core/view-replace-result-returned-scratch-escape.buk",
+        "tests/corpus/run/borrow-precision/r5-replace-spare-used-before.buk"
       ],
       "historicalPins": [],
       "contractArgument": {
@@ -112732,20 +113107,38 @@
         "section": "Boundary relations",
         "text": "A MutView.Replace result is the owner moved out of the token's referent; the replacing value goes into the referent, not into the result (FN2, BP-R185)."
       },
-      "unsafeTwinRefs": [],
+      "unsafeTwinRefs": [
+        {
+          "caseId": "tests/corpus/fail/borrow-closeout/replace-span-payload-stored-before.buk",
+          "mechanism": "BORROW-PRECISION-001 RELATIONS",
+          "distinction": "BORROW-CLOSEOUT-002 C4b: the spare stored before the Replace stays SEM358 (BP-R231); the no-store-before form r5 runs 42",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-closeout/replace-span-payload-token-write-before.buk",
+          "mechanism": "BORROW-PRECISION-001 RELATIONS",
+          "distinction": "BORROW-CLOSEOUT-002 C4b: a token write of the spare before the Replace stays SEM358",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-closeout/replace-span-payload-explicit-contract.buk",
+          "mechanism": "BORROW-PRECISION-001 RELATIONS",
+          "distinction": "BORROW-CLOSEOUT-002 C4b: the explicit-contract form stays SEM358",
+          "reviewed": false
+        }
+      ],
       "partition": "programme-owned",
       "owner": "BORROW-PRECISION-001 RELATIONS",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "MirRelationInference reads a no-view Replace result as backed by the token's sources at the Replace, an upper bound that includes the replacing value, so an exact two-atom contract backed_by(result, from) fails the stated-contract comparison (SEM358). Fail-closed. Repair: RELATIONS element-backing facts (BP-R185) back a Replace result by the container's element backing only. The returned-scratch-escape pin states the upper bound to keep testing the caller-side T2.12c rejection.",
+        "reason": "MirRelationInference reads a no-view Replace result as backed by the token's sources at the Replace, an upper bound that includes the replacing value, so an exact two-atom contract backed_by(result, from) fails the stated-contract comparison (SEM358). Fail-closed. Repair: RELATIONS element-backing facts (BP-R185) back a Replace result by the container's element backing only. The returned-scratch-escape pin states the upper bound to keep testing the caller-side T2.12c rejection. Partly repaired by BORROW-CLOSEOUT-002 C4b (merge of fae683520, item 2): the Replace own-write exemption (recoverValue Replace arm and recoverCallSources prior-payload calls, dropped on a flow cycle) admits r5 (42); BP-R231 twins kept rejected. Open (owning-mechanism-adjudication, rev-c4b-2 P3-1): an inferred Replace-result contract still names the spare (MirRelationInference inputs); the precision reaches stated contracts and in-body reads only.",
         "trigger": "BORROW-PRECISION-001 RELATIONS (BP-R185)",
         "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
         "owning-mechanism-adjudication",
-        "unsafe-twin",
-        "retriage-6b12fb819-still-reproduces"
+        "integration-executed-observation"
       ],
       "observations": [
         {
@@ -115997,13 +116390,32 @@
       "owner": "BORROW-PRECISION-001 RESIDUALS (Sprint 4), decision CRS1",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "REPAIR (BP-R252): an element read of a parameter's storage keeps the parameter's carried (entry) dependencies only when the body writes nothing into that storage's elements (no write through a token derived from it: index store, token Set/Replace/Swap, GetMutChecked token, MutView or MutableSpan passed to a call; no Change pass of it; read flow-insensitively, so loop back edges count); otherwise the read is unresolved and fails closed (BorrowRecovery.parameterElementsWritten in recoverPayloadRead, over BP-R211's derivedWriteSites). All five pins are SEM351 in Copy, located as on base 97be3c294 (13:40, 14:29, 14:29, 14:65, 14:40); the FR-04 valid twins stay 42. Flipped pins: none. Record: roadmap/assessments/borrow-precision-001/members/residuals.md. Earlier reason: Accepted wrong code introduced inside the programme by FR-04. Final re-triage evidence (FINAL-INT-12): contract-repair-review-pending: cleared by rev-residuals r6/r7 (.buk/orchestration/borrow-programme/sprint4-precision/reviews/rev-residuals-r6-fr04.md, rev-residuals-r7-bpr252.md, clear). Re-triage executor (FINAL-INT-12, final commit 6b12fb819, anchor final-int-retriage-6b12fb819): 5 anchored observation(s), defect no longer reproduces.",
+        "reason": "REPAIR (BP-R252): an element read of a parameter's storage keeps the parameter's carried (entry) dependencies only when the body writes nothing into that storage's elements (no write through a token derived from it: index store, token Set/Replace/Swap, GetMutChecked token, MutView or MutableSpan passed to a call; no Change pass of it; read flow-insensitively, so loop back edges count); otherwise the read is unresolved and fails closed (BorrowRecovery.parameterElementsWritten in recoverPayloadRead, over BP-R211's derivedWriteSites). All five pins are SEM351 in Copy, located as on base 97be3c294 (13:40, 14:29, 14:29, 14:65, 14:40); the FR-04 valid twins stay 42. Flipped pins: none. Record: roadmap/assessments/borrow-precision-001/members/residuals.md. Earlier reason: Accepted wrong code introduced inside the programme by FR-04. Final re-triage evidence (FINAL-INT-12): contract-repair-review-pending: cleared by rev-residuals r6/r7 (.buk/orchestration/borrow-programme/sprint4-precision/reviews/rev-residuals-r6-fr04.md, rev-residuals-r7-bpr252.md, clear). Re-triage executor (FINAL-INT-12, final commit 6b12fb819, anchor final-int-retriage-6b12fb819): 5 anchored observation(s), defect no longer reproduces. Re-pinned by BORROW-CLOSEOUT-002 C4b (merge of fae683520): the stored value now reaches the contract (the element-write join, item 1), so the five carried-loan pins' rejection moves to the caller (SEM202, or SEM202+SEM329 for the scratch pin); kept rejected.",
         "trigger": "BORROW-PRECISION-001 RESIDUALS (Sprint 4), decision CRS1",
         "stdImpact": "none"
       },
       "status": "adjudicated",
       "openGaps": [],
-      "observations": [
+      "observations": [],
+      "shrinkage": null,
+      "sourceInspection": {
+        "tree": null,
+        "kind": "source-inspection",
+        "actualExecution": null,
+        "baseCommit": "ffe430cceeb7188512402b296bc410874be19c31",
+        "sourceChanges": true,
+        "baseTree": "a320b5da2407798f4da5297887837e041e3af476"
+      },
+      "applicability": {
+        "state": "pending",
+        "candidateKind": "soundness",
+        "censusRefs": [
+          "soundness/fr04-element-read-after-in-body-write"
+        ],
+        "reason": "Coordinator soundness order (2026-10-21); owned by BORROW-PRECISION-001 RESIDUALS.",
+        "reviewEvidence": null
+      },
+      "historicalObservations": [
         {
           "phase": "post-performance",
           "anchorId": "final-int-retriage-6b12fb819",
@@ -116114,26 +116526,7 @@
           "evidencePath": "roadmap/assessments/borrow-final-integration-001/evidence/retriage-6b12fb819/snapshot.json",
           "classificationArgument": "judged ok against the case header (corpus:fail)"
         }
-      ],
-      "shrinkage": null,
-      "sourceInspection": {
-        "tree": null,
-        "kind": "source-inspection",
-        "actualExecution": null,
-        "baseCommit": "ffe430cceeb7188512402b296bc410874be19c31",
-        "sourceChanges": true,
-        "baseTree": "a320b5da2407798f4da5297887837e041e3af476"
-      },
-      "applicability": {
-        "state": "pending",
-        "candidateKind": "soundness",
-        "censusRefs": [
-          "soundness/fr04-element-read-after-in-body-write"
-        ],
-        "reason": "Coordinator soundness order (2026-10-21); owned by BORROW-PRECISION-001 RESIDUALS.",
-        "reviewEvidence": null
-      },
-      "historicalObservations": []
+      ]
     },
     {
       "id": "soundness/look-indexed-element-copy-dangling-stack",
@@ -117263,8 +117656,8 @@
         {
           "phase": "post-performance",
           "anchorId": "final-int-retriage-6b12fb819",
-          "caseId": "tests/corpus/fail/borrow-closeout/replace-span-payload-explicit-contract.buk",
-          "inputSha256": "db58e246c1315bdb0e4768d0dc85a9d12da205b59831ef81c1b51519d22fb6c5",
+          "caseId": "tests/corpus/fail/borrow-closeout/replace-span-payload-put-before.buk",
+          "inputSha256": "6a2422f3423d153686381848e682bfee2b8ea5e4b408d50a014db5cf70d37c1c",
           "sourceCommit": "6b12fb819c185fe9ca746ab513437940123488a2",
           "tree": "1211bc9d180cf190bb7fb99ca62ceba44fa1b1c5",
           "compilerSha256": "330658b28a06ce151f3da2a532d60b70697eb2f3ddb05ff8429c53093363c17c",
@@ -117281,12 +117674,32 @@
           "exitCode": null,
           "evidencePath": "roadmap/assessments/borrow-final-integration-001/evidence/retriage-6b12fb819/snapshot.json",
           "classificationArgument": "judged ok against the case header (corpus:fail)"
-        },
+        }
+      ],
+      "shrinkage": null,
+      "sourceInspection": {
+        "tree": null,
+        "kind": "source-inspection",
+        "actualExecution": null,
+        "baseCommit": "90b12ae0daedca3c3e1ae3296c6d3f2d67a9d55a",
+        "sourceChanges": true,
+        "baseTree": "6c238b2b82c0059421da0c9e1d9a5cfe07d860d9"
+      },
+      "applicability": {
+        "state": "pending",
+        "candidateKind": "diagnostic-stage",
+        "censusRefs": [
+          "diagnostic/bp-r255-replace-span-payload-escape-wording"
+        ],
+        "reason": "Carried residual added by the BORROW-FINAL-INTEGRATION-001 fix round.",
+        "reviewEvidence": null
+      },
+      "historicalObservations": [
         {
           "phase": "post-performance",
           "anchorId": "final-int-retriage-6b12fb819",
-          "caseId": "tests/corpus/fail/borrow-closeout/replace-span-payload-put-before.buk",
-          "inputSha256": "6a2422f3423d153686381848e682bfee2b8ea5e4b408d50a014db5cf70d37c1c",
+          "caseId": "tests/corpus/fail/borrow-closeout/replace-span-payload-explicit-contract.buk",
+          "inputSha256": "db58e246c1315bdb0e4768d0dc85a9d12da205b59831ef81c1b51519d22fb6c5",
           "sourceCommit": "6b12fb819c185fe9ca746ab513437940123488a2",
           "tree": "1211bc9d180cf190bb7fb99ca62ceba44fa1b1c5",
           "compilerSha256": "330658b28a06ce151f3da2a532d60b70697eb2f3ddb05ff8429c53093363c17c",
@@ -117348,26 +117761,7 @@
           "evidencePath": "roadmap/assessments/borrow-final-integration-001/evidence/retriage-6b12fb819/snapshot.json",
           "classificationArgument": "judged ok against the case header (corpus:fail)"
         }
-      ],
-      "shrinkage": null,
-      "sourceInspection": {
-        "tree": null,
-        "kind": "source-inspection",
-        "actualExecution": null,
-        "baseCommit": "90b12ae0daedca3c3e1ae3296c6d3f2d67a9d55a",
-        "sourceChanges": true,
-        "baseTree": "6c238b2b82c0059421da0c9e1d9a5cfe07d860d9"
-      },
-      "applicability": {
-        "state": "pending",
-        "candidateKind": "diagnostic-stage",
-        "censusRefs": [
-          "diagnostic/bp-r255-replace-span-payload-escape-wording"
-        ],
-        "reason": "Carried residual added by the BORROW-FINAL-INTEGRATION-001 fix round.",
-        "reviewEvidence": null
-      },
-      "historicalObservations": []
+      ]
     },
     {
       "id": "residual/bki253-extension-non-result-facts",
@@ -118657,13 +119051,13 @@
       "owner": "BORROW-CLOSEOUT-002 C4b (one plain reading for every ceiling)",
       "mechanism": {
         "verdict": "NEW",
-        "reason": "NEW (BP-R264 follow-up): the budget-exhaustion ceiling still drops the whole contract for a mixed Change+Look signature and holds no retention, so an exhausted retaining body is always rejected at its store (fail-closed). The repair is one rule, always the plain reading, as FINAL-FIX-3 now does for no-return bodies. Evidence: roadmap/assessments/borrow-final-integration-001/evidence/m70/budget-probe.log (FINAL-FIX-3 probe, budget 8: Save versus Plain readings). Record: roadmap/assessments/borrow-final-integration-001/integration-record.md. BP-R264a (FINAL-FIX-7) applies the one rule to bodies without a return exit only; it does not cover this row: a budget-exhausted body may return, and its ceiling is checked against its returns like a stated contract, so it keeps bodyBound's exclusive promotion; the row stays carried. No committed program reproduces it: the evidence is the temporary ContractScheduleTests method \"FF3TEMP budget ceiling mixed\" of FINAL-FIX-3 (log roadmap/assessments/borrow-final-integration-001/evidence/m70/budget-probe.log). It is fail-closed (an exhausted retaining body is rejected at its store), so no unsafe twin exists; C4b adds a committed probe with the one-plain-reading repair.",
+        "reason": "NEW (BP-R264 follow-up): the budget-exhaustion ceiling still drops the whole contract for a mixed Change+Look signature and holds no retention, so an exhausted retaining body is always rejected at its store (fail-closed). The repair is one rule, always the plain reading, as FINAL-FIX-3 now does for no-return bodies. Evidence: roadmap/assessments/borrow-final-integration-001/evidence/m70/budget-probe.log (FINAL-FIX-3 probe, budget 8: Save versus Plain readings). Record: roadmap/assessments/borrow-final-integration-001/integration-record.md. BP-R264a (FINAL-FIX-7) applies the one rule to bodies without a return exit only; it does not cover this row: a budget-exhausted body may return, and its ceiling is checked against its returns like a stated contract, so it keeps bodyBound's exclusive promotion; the row stays carried. No committed program reproduces it: the evidence is the temporary ContractScheduleTests method \"FF3TEMP budget ceiling mixed\" of FINAL-FIX-3 (log roadmap/assessments/borrow-final-integration-001/evidence/m70/budget-probe.log). It is fail-closed (an exhausted retaining body is rejected at its store), so no unsafe twin exists; C4b adds a committed probe with the one-plain-reading repair. Closed by BORROW-CLOSEOUT-002 C4b (merge of fae683520, item 3): MirSummaryScheduler.ceiling is one rule (no-return bodies and exhaustion) keeping the plain reading plus the conservative retention as Explicit, never Unavailable (CRS1); pinned by ContractScheduleTests \"an exhausted mixed Change and Look signature keeps the plain ceiling\". No unsafe twin: no budget knob reaches a native or corpus build.",
         "trigger": "BORROW-FINAL-INTEGRATION-001 fix round (MERGE 70, coordinator order)",
         "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "carried-BORROW-CLOSEOUT-002"
+        "integration-executed-observation"
       ],
       "observations": [],
       "shrinkage": null,
@@ -118834,15 +119228,14 @@
       "owner": "BORROW-CLOSEOUT-002 C4b (one derived-write landing per entry)",
       "mechanism": {
         "verdict": "NEW",
-        "reason": "NEW (MERGE 72, FINAL-FIX BP-R262c): the fail-exit inference landing of a moved Take input is order-dependent: when several derived-write joins replay one entry at the empty prefix, `key` at StringMap[Span[u8]].Add lands at the root [] or at Value.Key depending on the join order. FINAL-FIX's intermediate input filter (065636748) surfaced it as SEM358 on these two valid cases; the final BP-R262c rule does not reach it (both pass), but the landing itself is not canonical. Repair: one landing per entry, independent of join order. Record: roadmap/assessments/borrow-final-integration-001/integration-record.md.",
+        "reason": "NEW (MERGE 72, FINAL-FIX BP-R262c): the fail-exit inference landing of a moved Take input is order-dependent: when several derived-write joins replay one entry at the empty prefix, `key` at StringMap[Span[u8]].Add lands at the root [] or at Value.Key depending on the join order. FINAL-FIX's intermediate input filter (065636748) surfaced it as SEM358 on these two valid cases; the final BP-R262c rule does not reach it (both pass), but the landing itself is not canonical. Repair: one landing per entry, independent of join order. Record: roadmap/assessments/borrow-final-integration-001/integration-record.md. Closed by BORROW-CLOSEOUT-002 C4b (merge of fae683520, item 4): DerivedWrites keyed (local, fallback) in recoverDerivedWrites/joinDerivedWrites, one derived-write join per entry; the two pins run 42 before and after and no order-dependent reproduction was found (each key met once).",
         "trigger": "BORROW-FINAL-INTEGRATION-001 fix round (MERGE 72, FINAL-FIX)",
         "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "carried-BORROW-CLOSEOUT-002",
         "safety-argument",
-        "unsafe-twin"
+        "integration-executed-observation"
       ],
       "observations": [
         {
@@ -120569,10 +120962,10 @@
         }
       ],
       "partition": "programme-owned",
-      "owner": "BORROW-CLOSEOUT-002 C4b",
+      "owner": "BORROW-CLOSEOUT-002 C1",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "NEW pending C4b: retention inference treats a fixed array of an open element as holding what its element holds; the two pins (valid programs rejected SEM351 today) flip to run cases with the C4b fix. Repaired by BORROW-CLOSEOUT-002 C1-3 (merge of af07b7157, rev-gates-2 F6): MirFacts.typesHoldingWith (and typesHoldingAny) treat a fixed array directly over a type-parameter root as a retention holder; PourFixedG publishes BackedBy(p1, [p0]); v20, s7, s2v run 42 (C1 matrix, REPAIRs). Wave 6 (CO-R91): the gate pins s7 and s2v flipped to run cases (42 native and oracle on 7b8e683bc), admitted by the C1-3 REPAIR.",
+        "reason": "NEW pending C4b: retention inference treats a fixed array of an open element as holding what its element holds; the two pins (valid programs rejected SEM351 today) flip to run cases with the C4b fix. Repaired by BORROW-CLOSEOUT-002 C1-3 (merge of af07b7157, rev-gates-2 F6): MirFacts.typesHoldingWith (and typesHoldingAny) treat a fixed array directly over a type-parameter root as a retention holder; PourFixedG publishes BackedBy(p1, [p0]); v20, s7, s2v run 42 (C1 matrix, REPAIRs). Wave 6 (CO-R91): the gate pins s7 and s2v flipped to run cases (42 native and oracle on 7b8e683bc), admitted by the C1-3 REPAIR. BORROW-CLOSEOUT-002 C4b (merge of fae683520): not C4b (role-card item 5); the row is C1's REPAIR set and is re-owned to C1 here. Its pins already landed with C1 (the flipped gates s7/s2v twins and c1-f1a/c1-f6); only the executed observation is owed.",
         "trigger": "BORROW-CLOSEOUT-002 gate batch 2 review (rev-gates-2 r1 F6)",
         "stdImpact": "none"
       },
@@ -123023,6 +123416,125 @@
         "reviewEvidence": null
       },
       "historicalObservations": []
+    },
+    {
+      "id": "soundness/param-mutator-store-element-copied-retention",
+      "sourceKey": "soundness/param-mutator-store-element-copied-retention",
+      "sourceRecord": {
+        "sourceKey": "soundness/param-mutator-store-element-copied-retention",
+        "sourcePath": "roadmap/assessments/borrow-closeout-002/members/c4b-matrix.md",
+        "historicalDescription": "Main soundness defect #13 (CO-R85): a parameter filled through a mutator call, then element-copied, lost the stored value's retention; main accepted all three unsafe forms (param native+oracle exit 1, scratch 221, generic CopyG[T] 1; source-free published-artifact 1).",
+        "historicalTree": null,
+        "historicalDiagnosticIds": []
+      },
+      "censusKind": "soundness",
+      "rowKind": "production",
+      "caseRefs": [
+        "tests/corpus/fail/borrow-closeout/c4b-param-mutator-store-param.buk",
+        "tests/corpus/fail/borrow-closeout/c4b-param-mutator-store-scratch.buk",
+        "tests/corpus/fail/borrow-closeout/c4b-param-mutator-store-generic.buk",
+        "tests/corpus/run/borrow-closeout/c4b-param-mutator-store-valid.buk",
+        "tests/corpus/run/borrow-closeout/c4b-param-mutator-store-read-first-valid.buk",
+        "tests/corpus/run/borrow-closeout/c4b-param-mutator-store-generic-valid.buk",
+        "tests/borrow-matrix/c4b/sf-mutator-store",
+        "tests/borrow-matrix/c4b/sf-mutator-store-valid"
+      ],
+      "historicalPins": [],
+      "contractArgument": {
+        "path": "language/borrowing.md",
+        "section": "Boundary relations",
+        "text": "A parameter's value carries every value the body stores into it on any path (token write, Change pass, or a retaining call on the parameter itself); recovery and inference read the same stored set."
+      },
+      "unsafeTwinRefs": [],
+      "partition": "programme-owned",
+      "owner": "BORROW-CLOSEOUT-002 C4b",
+      "mechanism": {
+        "verdict": "REPAIR",
+        "reason": "Fixed by BORROW-CLOSEOUT-002 C4b (CO-R86, merge of fae683520): BorrowRecovery.derivedWriteSites gains RetainedValue sites from BorrowCalls.retainingCalls (the one scanner), read by parameterElementWrites/recoverPayloadRead; MirRelationInference.flowInsensitiveRetentionInputs carries derived[param]. Fail pins SEM202 (SEM202+SEM329 scratch) at the caller; valid twins 42; source-free pair in both library modes (oracle builds, C4b matrix).",
+        "trigger": "BORROW-CLOSEOUT-002 C4b (CO-R134, merge of fae683520)",
+        "stdImpact": "none"
+      },
+      "status": "open",
+      "openGaps": [
+        "integration-executed-observation"
+      ],
+      "observations": [],
+      "shrinkage": null,
+      "sourceInspection": {
+        "tree": null,
+        "kind": "source-inspection",
+        "actualExecution": null,
+        "baseCommit": "3cf422e1c",
+        "sourceChanges": true,
+        "baseTree": "44546c1957bfb5ddbbff06d8ad28e2ac44a0c4a6"
+      },
+      "applicability": {
+        "state": "pending",
+        "candidateKind": "soundness",
+        "censusRefs": [
+          "soundness/param-mutator-store-element-copied-retention"
+        ],
+        "reason": "Member record row (BORROW-CLOSEOUT-002), open until the integration observes it.",
+        "reviewEvidence": null
+      },
+      "historicalObservations": []
+    },
+    {
+      "id": "false-rejection/parameter-element-write-read-not-joined",
+      "sourceKey": "false-rejection/parameter-element-write-read-not-joined",
+      "sourceRecord": {
+        "sourceKey": "false-rejection/parameter-element-write-read-not-joined",
+        "sourcePath": "roadmap/assessments/borrow-closeout-002/members/c4b-matrix.md",
+        "historicalDescription": "BP-R252 precision (rev-residuals r7 P3-1; n6c-valid): an element read of a parameter storage after an in-body element write was SEM351 in Copy",
+        "historicalTree": null,
+        "historicalDiagnosticIds": []
+      },
+      "censusKind": "false-rejection",
+      "rowKind": "production",
+      "caseRefs": [
+        "tests/corpus/run/borrow-closeout/c4b-param-element-write-then-read-valid.buk",
+        "tests/corpus/run/borrow-closeout/c4b-param-element-read-before-write-valid.buk",
+        "tests/corpus/run/borrow-closeout/c4b-param-element-loop-back-edge-valid.buk",
+        "tests/corpus/fail/borrow-closeout/c4b-param-element-closure-write.buk",
+        "tests/corpus/fail/borrow-closeout/c4b-param-element-closure-write-read-first.buk",
+        "tests/corpus/fail/borrow-closeout/c4b-param-element-loop-back-edge-write.buk",
+        "tests/corpus/fail/borrow-closeout/c4b-param-element-frame-local-stored.buk"
+      ],
+      "historicalPins": [],
+      "contractArgument": null,
+      "unsafeTwinRefs": [],
+      "partition": "programme-owned",
+      "owner": "BORROW-CLOSEOUT-002 C4b",
+      "mechanism": {
+        "verdict": "REPAIR",
+        "reason": "Fixed by BORROW-CLOSEOUT-002 C4b (merge of fae683520, item 1): the element-write join for parameter storages (parameterElementWrites/recoverPayloadRead); n6c-valid runs 42 native and oracle; closure and back-edge writes stay rejected (q6/q8 pins).",
+        "trigger": "BORROW-CLOSEOUT-002 C4b (CO-R134, merge of fae683520)",
+        "stdImpact": "none"
+      },
+      "status": "open",
+      "openGaps": [
+        "integration-executed-observation"
+      ],
+      "observations": [],
+      "shrinkage": null,
+      "sourceInspection": {
+        "tree": null,
+        "kind": "source-inspection",
+        "actualExecution": null,
+        "baseCommit": "3cf422e1c",
+        "sourceChanges": true,
+        "baseTree": "44546c1957bfb5ddbbff06d8ad28e2ac44a0c4a6"
+      },
+      "applicability": {
+        "state": "pending",
+        "candidateKind": "false-rejection",
+        "censusRefs": [
+          "false-rejection/parameter-element-write-read-not-joined"
+        ],
+        "reason": "Member record row (BORROW-CLOSEOUT-002), open until the integration observes it.",
+        "reviewEvidence": null
+      },
+      "historicalObservations": []
     }
   ],
   "evidenceAnchors": [
@@ -123857,23 +124369,23 @@
   "baselineCommit": "687f1f3037a2a1b83632aedea38258c6294467be",
   "provisionalAccounting": {
     "meaning": "Post-performance census counters, recomputed by the ledger test on every run (the block keeps its schema name). Counts are source rows, canonical cases and open links; they are not executed diagnoses. Every row stays open unless adjudicated, and open links may later converge through reviewed canonical reconciliation.",
-    "sourceRows": 716,
-    "canonicalCases": 1946,
-    "applicableOpenSourceRows": 434,
-    "linkedOpenObligationIds": 434,
+    "sourceRows": 718,
+    "canonicalCases": 1961,
+    "applicableOpenSourceRows": 436,
+    "linkedOpenObligationIds": 436,
     "nonCensusSourceRows": 164,
     "candidateSourceRowsByKind": {
       "control": 32,
       "diagnostic-stage": 61,
       "experiment": 2,
-      "false-rejection": 162,
+      "false-rejection": 163,
       "historical": 164,
       "internal-error": 100,
-      "soundness": 85,
+      "soundness": 86,
       "unclassified": 110
     },
     "partitionCounts": {
-      "programme-owned": 234,
+      "programme-owned": 236,
       "residual": 61,
       "shrinkage": 0,
       "unassigned": 421
