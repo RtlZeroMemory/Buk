@@ -1,0 +1,29 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM351 @ 21:90
+// rev-fix-1-3 r1 F2 (defect #15, CO-R133): a field of an outer view struct is passed as the argument and its inline-array view is forwarded from a frame local.
+// Probe note: p03-field-arg-forward.buk
+module Main;
+func Clobber(): i32
+{
+    var junk: [i32; 64] = [7; 64];
+    var k: usize = 0;
+    while k < 64 { junk[k] = 7; k = k + 1; }
+    return junk[3];
+}
+func Get(s: Span[i32]): i32 { return match s.GetChecked(0) { .None => 8, .Some(v) => v, }; }
+view struct VA { S: Span[i32]; A: [i32; 4]; }
+func Arr(v: VA): Span[i32] { return v.A.AsSpan(); }
+func FieldS(v: VA): Span[i32] { return v.S; }
+view struct Outer { In: VA; N: i32; }
+
+func Arr2(o: Outer): Span[i32] { return Arr(o.In); }
+func Make(s: Span[i32]): Span[i32] { let o = Outer { In: VA { S: s, A: [5; 4] }, N: 1 }; return Arr2(o); }
+
+export func Main(): i32
+{
+    var a: [i32; 4] = [42; 4];
+    let r = Make(a.AsSpan());
+    let c = Clobber();
+    return Get(r) + c - 7 + 37;
+}

@@ -125,6 +125,71 @@ def c11_closed_row(row_id, kind, refs, history, reason, diag=None):
 
 
 MERGES = {
+    # FIX-1 round 4 (CO-R126 + defect #15, CO-R133/CO-R150, merge of c27482912; rev-fix-1-3 r1 CLEAR):
+    # members/fix-1-matrix.md Census. The five rev-fix-1-3 P3 pins (p01, p02, p03, p23, p24) were added by
+    # CO-INT at this merge (SEM351, native and poison-quarantine oracle builds on 98fcaeb24).
+    'fix1-r4': {
+        'add': {
+            'soundness/view-struct-inline-storage-view-escapes-through-helper-return': {
+                'refs': ['tests/corpus/fail/borrow-closeout-fix1/return-owner-storage-view-viewstruct-%s.buk' % name
+                         for name in ('through-call', 'span-array', 'direct', 'fail', 'method', 'two-calls',
+                                      'generic', 'take-parameter', 'nested')]
+                        + ['tests/corpus/run/borrow-closeout-fix1/return-viewstruct-%s-valid.buk' % name
+                           for name in ('span-field-through-call', 'parameter-inline-array', 'nested-span-field')]
+                        + ['tests/borrow-matrix/places/sf-return-viewstruct-%s' % name
+                           for name in ('storage-escape', 'span-valid')]
+                        + ['tests/corpus/fail/borrow-closeout-fix1/store-storage-view-into-caller-list.buk'],
+                'row': lambda refs: soundness_row(
+                    'soundness/view-struct-inline-storage-view-escapes-through-helper-return', refs,
+                    'roadmap/assessments/borrow-closeout-002/members/fix-1-matrix.md',
+                    'rev-fix-1-2 r3 F1 (CO-R126): a view of a view struct\'s inline storage (Arr(v) of a frame-local '
+                    'view struct\'s inline [i32; 4]) returned through a helper or method escaped; accepted on '
+                    'd3de10ae8 (native and oracle garbage). The #14 return arm (fix1-r3) tested the owner type, not '
+                    'the type at the lending source\'s path, so a view-struct parameter\'s inline array read as a '
+                    'descriptor.',
+                    'A view of a view struct\'s inline storage returned or failed out of a function is backed by that '
+                    'view struct; a frame-local one, a Take parameter or a temporary cannot back the result. Only '
+                    'descriptor fields are excluded from the owner-storage test.',
+                    'Fixed rejection-only by BORROW-CLOSEOUT-002 FIX-1 (merge of c27482912): '
+                    'BorrowExports.ownerStorageBacking applies the owner-storage test to `typeAtPlace argumentType '
+                    'sourcePath`, return and fail exits. The nine return-owner-storage-view-viewstruct-* fail pins '
+                    'are SEM351; the three return-viewstruct-*-valid twins run 42; the sf-return-viewstruct-* library '
+                    'pair is SEM351/42 in both library modes. The store witness (store-storage-view-into-caller-list, '
+                    'd09) is rejected by the integrated C5 store arm (defect #8), accepted 44 before it.',
+                    'BORROW-CLOSEOUT-002 FIX-1 (CO-R126, merge of c27482912)', owner='BORROW-CLOSEOUT-002 FIX-1')},
+            'soundness/forwarded-call-result-drops-parameter-storage-origin': {
+                'refs': ['tests/corpus/fail/borrow-closeout-fix1/return-forwarded-storage-%s.buk' % name
+                         for name in ('nested-field-two-calls', 'array-index-field', 'generic-two-calls',
+                                      'change-parameter', 'take-parameter', 'fail-two-calls', 'three-calls',
+                                      'plain-two-calls', 'cond-one-call', 'cond-two-calls', 'field-arg-forward',
+                                      'mutable-two-calls', 'join-arg')]
+                        + ['tests/corpus/run/borrow-closeout-fix1/return-forwarded-%s-valid.buk' % name
+                           for name in ('take-descriptor', 'change-descriptor', 'parameter-storage',
+                                        'span-two-calls', 'plain-span-two-calls')]
+                        + ['tests/borrow-matrix/places/sf-return-forwarded-%s' % name
+                           for name in ('storage-escape', 'span-valid')]
+                        + ['tests/corpus/fail/borrow-closeout-fix1/store-forwarded-storage-into-caller-list.buk'],
+                'row': lambda refs: soundness_row(
+                    'soundness/forwarded-call-result-drops-parameter-storage-origin', refs,
+                    'roadmap/assessments/borrow-closeout-002/members/fix-1-matrix.md',
+                    'Main soundness defect #15 (CO-R133; pre-existing on origin/main 3cf422e1c, m5/o7 exit 44 native '
+                    'and oracle there): exit inference dropped a parameter-storage origin reached through a '
+                    'projection when a returned call result was forwarded (`Arr2(v) { return Arr(v); }` stated '
+                    'Owned), so a view of a parameter\'s inline storage escaped its caller\'s frame local.',
+                    'A returned call result forwarded from a parameter keeps the parameter-storage origin at the '
+                    'lending source\'s path; the stated result relation names it.',
+                    'Fixed at the producer by BORROW-CLOSEOUT-002 FIX-1 (merge of c27482912; guard a229ff094, '
+                    'producer 1ced94342): MirRelationInference.callBoundaryOrigins + entryStorageOrigins (when the '
+                    'recovery read projects to nothing at a lending source\'s path, the origin is the argument\'s '
+                    'entry place extended by that path; Take entries excluded, BA1). The thirteen '
+                    'return-forwarded-storage-* fail pins are SEM351 (the last five are the rev-fix-1-3 r1 P3 pins '
+                    'p01/p02/p03/p23/p24: conditional one/two-call, field-argument, ExclusiveBorrow mutable and '
+                    'match-join forms, SEM351 native and oracle on the merged head); the five '
+                    'return-forwarded-*-valid twins run 42 (the parameter-storage twin miscompiled exit 7 on main); '
+                    'the sf-return-forwarded-* library pair is SEM351/42 in both library modes. The store witness '
+                    '(store-forwarded-storage-into-caller-list, d08) is rejected by the integrated C5 store arm '
+                    '(defect #8), accepted 44 before it (fix-1-evidence/r4-co-r133-defect15.txt).',
+                    'BORROW-CLOSEOUT-002 FIX-1 (CO-R133, merge of c27482912)', owner='BORROW-CLOSEOUT-002 FIX-1')}}},
     # CO-INT finding at the C11 merge (CO-R145): a C2 regression the C11 focused run exposed (bisect in the
     # co-int-witness scratch worktree, .buk/gates/c11-bisect-*.log).
     'c11-merge-find': {

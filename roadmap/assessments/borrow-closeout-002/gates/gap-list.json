@@ -3,8 +3,8 @@
   "scope": "open applicable soundness and internal-error rows; open programme-owned false-rejection rows",
   "counts": {
     "A": {
-      "total": 88,
-      "gate1": 38,
+      "total": 90,
+      "gate1": 40,
       "gate2": 20,
       "gate3": 30
     },
@@ -749,6 +749,29 @@
       "observed": {}
     },
     {
+      "id": "soundness/forwarded-call-result-drops-parameter-storage-origin",
+      "gate": 1,
+      "kind": "soundness",
+      "partition": "programme-owned",
+      "owner": "BORROW-CLOSEOUT-002 FIX-1",
+      "verdict": "REPAIR",
+      "group": "A",
+      "member": null,
+      "override": null,
+      "caseRefs": 21,
+      "twins": 0,
+      "reviewedTwins": 0,
+      "hasSafetyArgument": true,
+      "gaps": [
+        {
+          "gap": "integration-executed-observation",
+          "group": "A",
+          "action": "execute the existing references on the integrated tree (re-triage executor)"
+        }
+      ],
+      "observed": {}
+    },
+    {
       "id": "soundness/hands-back-carrier-false-discharged",
       "gate": 1,
       "kind": "soundness",
@@ -946,6 +969,29 @@
       "twins": 0,
       "reviewedTwins": 0,
       "hasSafetyArgument": false,
+      "gaps": [
+        {
+          "gap": "integration-executed-observation",
+          "group": "A",
+          "action": "execute the existing references on the integrated tree (re-triage executor)"
+        }
+      ],
+      "observed": {}
+    },
+    {
+      "id": "soundness/view-struct-inline-storage-view-escapes-through-helper-return",
+      "gate": 1,
+      "kind": "soundness",
+      "partition": "programme-owned",
+      "owner": "BORROW-CLOSEOUT-002 FIX-1",
+      "verdict": "REPAIR",
+      "group": "A",
+      "member": null,
+      "override": null,
+      "caseRefs": 15,
+      "twins": 0,
+      "reviewedTwins": 0,
+      "hasSafetyArgument": true,
       "gaps": [
         {
           "gap": "integration-executed-observation",

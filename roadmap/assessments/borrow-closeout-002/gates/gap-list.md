@@ -9,12 +9,12 @@ of its gaps (E, D, C, B, A), unless the script's override table names it with a 
 
 | Group | Meaning | Rows | Gate 1 | Gate 2 | Gate 3 |
 | --- | --- | --- | --- | --- | --- |
-| A | pin an existing case and execute | 88 | 38 | 20 | 30 |
+| A | pin an existing case and execute | 90 | 40 | 20 | 30 |
 | B | write a twin, variant or headed case, then execute | 22 | 6 | 8 | 8 |
 | C | needs a reviewed argument | 22 | 3 | 12 | 7 |
 | D | owned by a member (C1-C11) | 16 | 3 | 3 | 10 |
 | E | unreachable or obsolete, with an argument | 8 | 5 | 3 | 0 |
-| all | | 156 | 55 | 46 | 55 |
+| all | | 158 | 57 | 46 | 55 |
 
 ## Group A: pin an existing case and execute
 
@@ -49,6 +49,7 @@ of its gaps (E, D, C, B, A), unless the script's override table names it with a 
 | `soundness/described-exit-beside-callable-result-unbacked` | 1 | programme-owned | 0 (0) | **C2**; `integration-executed-observation` (A): execute the existing references on the integrated tree (re-triage executor) | - |
 | `soundness/element-move-out-drops-allocation-backing` | 1 | programme-owned | 0 (0) | **C1**; `integration-executed-observation` (A): execute the existing references on the integrated tree (re-triage executor) | - |
 | `soundness/era1-n9-list-token-for-take` | 1 | programme-owned | 0 (0) | `current-execution` (A): execute the existing references on the integrated tree (re-triage executor) | - |
+| `soundness/forwarded-call-result-drops-parameter-storage-origin` | 1 | programme-owned | 0 (0) | `integration-executed-observation` (A): execute the existing references on the integrated tree (re-triage executor) | - |
 | `soundness/hands-back-carrier-false-discharged` | 1 | programme-owned | 0 (0) | **C6-3**; `integration-executed-observation` (A): execute the existing references on the integrated tree (re-triage executor) | - |
 | `soundness/look-owner-storage-view-escape-through-call` | 1 | programme-owned | 0 (0) | **C5**; `integration-executed-observation` (A): execute the existing references on the integrated tree (re-triage executor) | - |
 | `soundness/nested-token-store-lands-at-outer-referent` | 1 | programme-owned | 0 (0) | **C78**; `integration-executed-observation` (A): execute the existing references on the integrated tree (re-triage executor) | - |
@@ -58,6 +59,7 @@ of its gaps (E, D, C, B, A), unless the script's override table names it with a 
 | `soundness/take-helper-moved-out-element-loses-element-backing` | 1 | programme-owned | 0 (0) | **C1**; `integration-executed-observation` (A): execute the existing references on the integrated tree (re-triage executor) | - |
 | `soundness/template-application-exit-beside-described-exit` | 1 | programme-owned | 0 (0) | **C2**; `integration-executed-observation` (A): execute the existing references on the integrated tree (re-triage executor) | - |
 | `soundness/view-struct-field-store-call-result-loan` | 1 | programme-owned | 0 (0) | `integration-executed-observation` (A): execute the existing references on the integrated tree (re-triage executor) | - |
+| `soundness/view-struct-inline-storage-view-escapes-through-helper-return` | 1 | programme-owned | 0 (0) | `integration-executed-observation` (A): execute the existing references on the integrated tree (re-triage executor) | - |
 | `backlog/IE-20` | 2 | unassigned | 0 (0) | `current-execution` (A): execute the existing references on the integrated tree (re-triage executor) | ras2-generic-forward-shared-on-writable.buk: rejected SEM019; ras2-generic-closure-shared-on-writable.buk: rejected SEM359; g2a-bl-ra02b-generic-shared-on-writable.buk: rejected SEM019; generic-callable-exclusive-as-shared.buk: rejected SEM019; generic-callable-exclusive-to-exclusive.buk: accepted exit 42; generic-callable-shared-to-shared.buk: accepted exit 42 |
 | `backlog/IE-24` | 2 | unassigned | 0 (0) | `current-execution` (A): execute the existing references on the integrated tree (re-triage executor) | - |
 | `backlog/IE-36` | 2 | unassigned | 0 (0) | `current-execution-in-ledger` (A): test-method references: execute in the pre-check full suite and record the TRX observation | - |
