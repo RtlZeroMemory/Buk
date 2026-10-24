@@ -74,8 +74,9 @@ its old value took of the local (decision BA16b): such a view keeps its old
 referent restricted for as long as it lives, and the local's new value is free
 of it. The view must be held by values that cannot hold a view of the token
 itself (not by a closure, a type parameter, an opaque or erased value), and it
-must not be copied after the assignment (a copy made later keeps the
-assignment rejected). A write through the local before the assignment still
+must not be copied or derived from after the assignment: no new view of it (a
+prefix, a helper's result) and no iteration over it; a copy or derivation made
+later keeps the assignment rejected. A write through the local before the assignment still
 conflicts with the view, and so does every borrow of the local's own storage (a
 closure or `defer` capture, a parameter's caller). The view still cannot leave
 the function: returning it or storing it into a Change parameter is rejected as

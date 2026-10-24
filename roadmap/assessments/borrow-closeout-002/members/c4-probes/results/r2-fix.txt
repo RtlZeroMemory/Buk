@@ -124,18 +124,18 @@ x06-option-carrier-write-a [n] REJECT SEM202 :: 12:5: SEM202 [borrow] 'm' is cha
 x06-option-carrier-write-a [o] REJECT SEM202 :: 12:5: SEM202 [borrow] 'm' is changed here while 'o', which borrows from it, is still live | note 11:5 'm' is borrowed here
 x07-closure-holds-r-write-a [n] REJECT SEM202 :: 13:5: SEM202 [borrow] 'm' is changed here while 'f', which borrows from it, is still live | note 11:5 'm' is borrowed here
 x07-closure-holds-r-write-a [o] REJECT SEM202 :: 13:5: SEM202 [borrow] 'm' is changed here while 'f', which borrows from it, is still live | note 11:5 'm' is borrowed here
-x08-list-backing-add-while-r-lives [n] REJECT SEM206 :: 15:5: SEM206 [binding] List.Add requires Rejected[T,AllocError] 
-x08-list-backing-add-while-r-lives [o] REJECT SEM206 :: 15:5: SEM206 [binding] List.Add requires Rejected[T,AllocError] 
+x08-list-backing-add-while-r-lives [n] REJECT SEM206 :: 15:5: SEM206 [binding] List.Add requires Rejected[T,AllocError]
+x08-list-backing-add-while-r-lives [o] REJECT SEM206 :: 15:5: SEM206 [binding] List.Add requires Rejected[T,AllocError]
 x09-inner-block-array-dies-r-lives [n] REJECT SEM202 :: 11:5: SEM202 [borrow] 'a' goes out of scope here while 'r', which borrows from it, is still live | note 13:9 'a' is borrowed here
 x09-inner-block-array-dies-r-lives [o] REJECT SEM202 :: 11:5: SEM202 [borrow] 'a' goes out of scope here while 'r', which borrows from it, is still live | note 13:9 'a' is borrowed here
 x10-store-calls-look-same-write-through [n] REJECT SEM202 :: 12:5: SEM202 [borrow] 'm' is changed here while 'r', which borrows from it, is still live | note 11:5 'm' is borrowed here
 x10-store-calls-look-same-write-through [o] REJECT SEM202 :: 12:5: SEM202 [borrow] 'm' is changed here while 'r', which borrows from it, is still live | note 11:5 'm' is borrowed here
-x11-store-calls-panicking-same-write-through [n] REJECT SEM105 :: 6:55: SEM105 [binding] type has no constrained interface method 'Length' 
-x11-store-calls-panicking-same-write-through [o] REJECT SEM105 :: 6:55: SEM105 [binding] type has no constrained interface method 'Length' 
-x12-store-calls-fallible-same-write-through [n] REJECT SEM105 :: 7:63: SEM105 [binding] type has no constrained interface method 'Length' 
-x12-store-calls-fallible-same-write-through [o] REJECT SEM105 :: 7:63: SEM105 [binding] type has no constrained interface method 'Length' 
-x13-store-change-panicking-same [n] REJECT SEM105 :: 6:63: SEM105 [binding] type has no constrained interface method 'Length' 
-x13-store-change-panicking-same [o] REJECT SEM105 :: 6:63: SEM105 [binding] type has no constrained interface method 'Length' 
+x11-store-calls-panicking-same-write-through [n] REJECT SEM105 :: 6:55: SEM105 [binding] type has no constrained interface method 'Length'
+x11-store-calls-panicking-same-write-through [o] REJECT SEM105 :: 6:55: SEM105 [binding] type has no constrained interface method 'Length'
+x12-store-calls-fallible-same-write-through [n] REJECT SEM105 :: 7:63: SEM105 [binding] type has no constrained interface method 'Length'
+x12-store-calls-fallible-same-write-through [o] REJECT SEM105 :: 7:63: SEM105 [binding] type has no constrained interface method 'Length'
+x13-store-change-panicking-same [n] REJECT SEM105 :: 6:63: SEM105 [binding] type has no constrained interface method 'Length'
+x13-store-change-panicking-same [o] REJECT SEM105 :: 6:63: SEM105 [binding] type has no constrained interface method 'Length'
 x14-take-param-token-return-r-caller-writes [n] REJECT SEM351 :: 12:5: SEM351 [borrow] 'r' in 'F' escapes through this return, which outlives 'm' | note 8:5 'm' is declared here
 x14-take-param-token-return-r-caller-writes [o] REJECT SEM351 :: 12:5: SEM351 [borrow] 'r' in 'F' escapes through this return, which outlives 'm' | note 8:5 'm' is declared here
 x14v-take-param-token-return-r-valid [n] REJECT SEM351 :: 12:5: SEM351 [borrow] 'r' in 'F' escapes through this return, which outlives 'm' | note 8:5 'm' is declared here
@@ -168,20 +168,20 @@ x25-exclusive-r-read-a-while-r-lives [n] REJECT SEM202 :: 14:5: SEM202 [borrow] 
 x25-exclusive-r-read-a-while-r-lives [o] REJECT SEM202 :: 14:5: SEM202 [borrow] 'a' is read here while 'r', which borrows from it, is still live | note 10:5 'a' is borrowed here
 x36-token-from-change-call-write-source [n] REJECT SEM202 :: 15:5: SEM202 [borrow] 'sa' is changed here while 'r', which borrows from it, is still live | note 12:5 'sa' is borrowed here
 x36-token-from-change-call-write-source [o] REJECT SEM202 :: 15:5: SEM202 [borrow] 'sa' is changed here while 'r', which borrows from it, is still live | note 12:5 'sa' is borrowed here
-x37-uninit-token-branches-write-a [n] REJECT SYN019,SYN021,SYN013 :: 12:27: SYN019 [syntax] expected expression 
-x37-uninit-token-branches-write-a [o] REJECT SYN019,SYN021,SYN013 :: 12:27: SYN019 [syntax] expected expression 
+x37-uninit-token-branches-write-a [n] REJECT SYN019,SYN021,SYN013 :: 12:27: SYN019 [syntax] expected expression
+x37-uninit-token-branches-write-a [o] REJECT SYN019,SYN021,SYN013 :: 12:27: SYN019 [syntax] expected expression
 x38-cond-reborrow-write-a [n] REJECT SEM202 :: 16:5: SEM202 [borrow] 'a' is changed here while 'r', which borrows from it, is still live | note 12:5 'a' is borrowed here
 x38-cond-reborrow-write-a [o] REJECT SEM202 :: 16:5: SEM202 [borrow] 'a' is changed here while 'r', which borrows from it, is still live | note 12:5 'a' is borrowed here
 x39-r-stored-into-struct-field-write-a [n] REJECT SEM202 :: 16:5: SEM202 [borrow] 'a' is changed here while 'h.S', which borrows from it, is still live | note 12:5 'a' is borrowed here
 x39-r-stored-into-struct-field-write-a [o] REJECT SEM202 :: 16:5: SEM202 [borrow] 'a' is changed here while 'h.S', which borrows from it, is still live | note 12:5 'a' is borrowed here
 x40-r-copied-into-var-write-a [n] REJECT SEM202 :: 16:5: SEM202 [borrow] 'a' is changed here while 'r2', which borrows from it, is still live | note 11:5 'a' is borrowed here
 x40-r-copied-into-var-write-a [o] REJECT SEM202 :: 16:5: SEM202 [borrow] 'a' is changed here while 'r2', which borrows from it, is still live | note 11:5 'a' is borrowed here
-y01-mutview-helper-reborrow-write-source [n] REJECT SEM207 :: 7:51: SEM207 [binding] borrowed value ownership cannot be transferred 
-y01-mutview-helper-reborrow-write-source [o] REJECT SEM207 :: 7:51: SEM207 [binding] borrowed value ownership cannot be transferred 
-y01v-mutview-helper-reborrow-valid [n] REJECT SEM207 :: 7:51: SEM207 [binding] borrowed value ownership cannot be transferred 
-y01v-mutview-helper-reborrow-valid [o] REJECT SEM207 :: 7:51: SEM207 [binding] borrowed value ownership cannot be transferred 
-y02-mutview-reborrow-write-through-m-before [n] REJECT SEM207 :: 7:51: SEM207 [binding] borrowed value ownership cannot be transferred 
-y02-mutview-reborrow-write-through-m-before [o] REJECT SEM207 :: 7:51: SEM207 [binding] borrowed value ownership cannot be transferred 
+y01-mutview-helper-reborrow-write-source [n] REJECT SEM207 :: 7:51: SEM207 [binding] borrowed value ownership cannot be transferred
+y01-mutview-helper-reborrow-write-source [o] REJECT SEM207 :: 7:51: SEM207 [binding] borrowed value ownership cannot be transferred
+y01v-mutview-helper-reborrow-valid [n] REJECT SEM207 :: 7:51: SEM207 [binding] borrowed value ownership cannot be transferred
+y01v-mutview-helper-reborrow-valid [o] REJECT SEM207 :: 7:51: SEM207 [binding] borrowed value ownership cannot be transferred
+y02-mutview-reborrow-write-through-m-before [n] REJECT SEM207 :: 7:51: SEM207 [binding] borrowed value ownership cannot be transferred
+y02-mutview-reborrow-write-through-m-before [o] REJECT SEM207 :: 7:51: SEM207 [binding] borrowed value ownership cannot be transferred
 y03-loop-use-top-write-through-m-then-overwrite [n] REJECT SEM202 :: 15:36: SEM202 [borrow] 'm' is changed here while 'r', which borrows from it, is still live | note 12:5 'm' is borrowed here
 y03-loop-use-top-write-through-m-then-overwrite [o] REJECT SEM202 :: 15:36: SEM202 [borrow] 'm' is changed here while 'r', which borrows from it, is still live | note 12:5 'm' is borrowed here
 y04-nested-token-mutview-of-span-write-holder [n] REJECT SEM202 :: 18:5: SEM202 [borrow] 'inner' is changed here while 'r', which borrows from it, is still live | note 15:5 'inner' is borrowed here
@@ -200,8 +200,8 @@ y08-list-backing-dropped-scope-r-escapes-block [n] REJECT SEM202 :: 12:5: SEM202
 y08-list-backing-dropped-scope-r-escapes-block [o] REJECT SEM202 :: 12:5: SEM202 [borrow] 'xs' is moved here while 'r', which borrows from it, is still live | note 15:9 'xs' is borrowed here
 y09-overwrite-then-move-old-referent-owner [n] REJECT SEM202 :: 16:5: SEM202 [borrow] 'xs' is moved here while 'r', which borrows from it, is still live | note 13:5 'xs' is borrowed here
 y09-overwrite-then-move-old-referent-owner [o] REJECT SEM202 :: 16:5: SEM202 [borrow] 'xs' is moved here while 'r', which borrows from it, is still live | note 13:5 'xs' is borrowed here
-y10-overwrite-in-closure-call-then-write-a [n] REJECT SEM122 :: 14:5: SEM122 [binding] change requires mutable binding 'f' 
-y10-overwrite-in-closure-call-then-write-a [o] REJECT SEM122 :: 14:5: SEM122 [binding] change requires mutable binding 'f' 
+y10-overwrite-in-closure-call-then-write-a [n] REJECT SEM122 :: 14:5: SEM122 [binding] change requires mutable binding 'f'
+y10-overwrite-in-closure-call-then-write-a [o] REJECT SEM122 :: 14:5: SEM122 [binding] change requires mutable binding 'f'
 y11-store-change-param-token-exit [n] REJECT SEM351 :: 10:5: SEM351 [borrow] 'm' in 'Repoint' escapes into 'out', which outlives 'arr' | note 7:36 'arr' is declared here
 y11-store-change-param-token-exit [o] REJECT SEM351 :: 10:5: SEM351 [borrow] 'm' in 'Repoint' escapes into 'out', which outlives 'arr' | note 7:36 'arr' is declared here
 y11v-store-change-param-token-exit-valid [n] REJECT SEM351 :: 10:5: SEM351 [borrow] 'm' in 'Repoint' escapes into 'out', which outlives 'arr' | note 7:36 'arr' is declared here
@@ -232,8 +232,8 @@ z11-let-temp-same-then-store-write-through [n] REJECT SEM202 :: 12:13: SEM202 [b
 z11-let-temp-same-then-store-write-through [o] REJECT SEM202 :: 12:13: SEM202 [borrow] 'm' is changed here while 'r', which borrows from it, is still live | note 11:5 'm' is borrowed here
 z12-let-temp-panicking-same-then-store-write-through [n] REJECT SEM202 :: 12:13: SEM202 [borrow] 'm' is changed here while 'r', which borrows from it, is still live | note 11:5 'm' is borrowed here
 z12-let-temp-panicking-same-then-store-write-through [o] REJECT SEM202 :: 12:13: SEM202 [borrow] 'm' is changed here while 'r', which borrows from it, is still live | note 11:5 'm' is borrowed here
-z13-exclusive-r-let-temp-same-then-store [n] REJECT SEM064 :: 15:21: SEM064 [binding] match arms must have the same result type: expected 'i32', found 'View[u8]' 
-z13-exclusive-r-let-temp-same-then-store [o] REJECT SEM064 :: 15:21: SEM064 [binding] match arms must have the same result type: expected 'i32', found 'View[u8]' 
+z13-exclusive-r-let-temp-same-then-store [n] REJECT SEM064 :: 15:21: SEM064 [binding] match arms must have the same result type: expected 'i32', found 'View[u8]'
+z13-exclusive-r-let-temp-same-then-store [o] REJECT SEM064 :: 15:21: SEM064 [binding] match arms must have the same result type: expected 'i32', found 'View[u8]'
 x08b-list-backing-reserve-while-r-lives [n] REJECT SEM202 :: 15:5: SEM202 [borrow] 'xs' is changed here while 'r', which borrows from it, is still live | note 11:5 'xs' is borrowed here
 x08b-list-backing-reserve-while-r-lives [o] REJECT SEM202 :: 15:5: SEM202 [borrow] 'xs' is changed here while 'r', which borrows from it, is still live | note 11:5 'xs' is borrowed here
 x11-store-calls-panicking-same-write-through-b [n] REJECT SEM202 :: 12:5: SEM202 [borrow] 'm' is changed here while 'r', which borrows from it, is still live | note 11:5 'm' is borrowed here

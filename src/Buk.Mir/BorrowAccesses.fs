@@ -506,12 +506,12 @@ module internal BorrowAccesses =
 
         let reachable = reachableIn accessPass "token overwrite copy points"
 
-        // A copy of the old reborrow made after the overwrite (`r3 = r`, `h.S = r`, `Id(r)`)
-        // re-issues its loans by resolving the place `m` it borrows, which now names `m`'s new
-        // referent: the copy would not keep the old referent restricted (rev-c4-1 F1). So a loan
-        // is not retired at a store from which a point reading one of its carriers (or of the
-        // views derived from it) issues a loan of any other place. Fail closed: a copy whose
-        // derivation the loan facts do not record keeps today's conflict.
+        // A copy or derivation of the old reborrow made after the overwrite (`r3 = r`, `h.S =
+        // r`, `Id(r)`, `r.Prefix(2)`, iterating `r`) re-issues its loans by resolving the place
+        // `m` it borrows, which now names `m`'s new referent: it would not keep the old referent
+        // restricted (rev-c4-1 F1, CO-R137). So a loan is not retired at a store from which a
+        // point reading one of its carriers (or of the views derived from it) issues a loan of
+        // any other place. Fail closed: derivation the loan facts do not record keeps the conflict.
         let copiedAfter (issue: LoanIssue) (carriers: ResizeArray<Place>) store =
             let roots =
                 useCarriers accessPass issue carriers |> List.map (snd >> _.Root) |> Set.ofList

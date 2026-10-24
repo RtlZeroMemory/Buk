@@ -12,7 +12,7 @@ conflicted with `L`, although after the overwrite `m` names `b` and `r` still re
 ## Invariant
 After a whole store to a body-declared write-token local `m` whose stored value does not read `m`, a loan of a
 place rooted at `m` whose carriers cannot reach `m`'s own storage only describes `m`'s old referent: it is
-retired at the store when no copy of it is made after the store, and the old referent stays restricted through
+retired at the store when no copy or derivation of it is made after the store, and the old referent stays restricted through
 `m`'s old loans for as long as the loan's carriers (and the views derived from them before the store) live.
 
 ## Rule (`BorrowAccesses.tokenOverwriteKills`, `overwrittenTokenUses`)
@@ -22,9 +22,11 @@ retired at the store when no copy of it is made after the store, and the old ref
    from them, use-carriers of every loan `m` held for its referent, from `L`'s issue on, whatever `m` holds later.
    Those loans keep their own kind: a shared reborrow of an exclusive token keeps the exclusive restriction of
    `a` (reading `a` while `r` lives stays SEM202; a shared downgrade is outside BA16b, CO-R83).
-3. No copy after the store (rev-c4-1 F1): a copy of `r` made after the store (`let r2 = r`, `r3 = r`, `h.S = r`, `Id(r)`)
-   re-issues `r`'s loans by resolving the place `m`, which then names the new referent, so the copy would not keep
-   the old referent restricted. `L` is therefore not retired at a store from which a point that reads one of the
+3. No copy or derivation after the store (rev-c4-1 F1, CO-R137): a copy of `r` made after the store (`let r2 = r`,
+   `r3 = r`, `h.S = r`, `Id(r)`) re-issues `r`'s loans by resolving the place `m`, which then names the new
+   referent, so the copy would not keep the old referent restricted. A derivation after the store (`r.Prefix(2)`,
+   a helper's `Front(r)`, iterating `r`) carries the old referent's loan exactly as a copy does, so it blocks the
+   retirement the same way. `L` is therefore not retired at a store from which a point that reads one of the
    use-carriers of `L` issues a loan of any other place; such a program keeps today's conflict at the store.
 4. Keep `L` up to the overwrite: when a carrier use of `L` follows the store, the store is `L`'s use at its own
    kill point (read before the kill), so a write through `m` before the overwrite still conflicts.
@@ -47,8 +49,9 @@ the store, `L` is unchanged (rule 4).
 ## Not covered (unchanged, fail closed)
 Partial writes of `m`, writes through `m`, let-moves of `m` (BA9(6), d5-p16), `m` captured by a closure or a
 `defer`, the reborrow held by a closure or another callable, generic templates whose carrier type mentions a
-type parameter, a copy of the reborrow made after the store (precision limit: copies would need to record
-their derivation), and the exit boundary: returning the old reborrow or storing a token into a Change
+type parameter, a copy or derivation of the reborrow made after the store — a new view of it or an iteration
+over it (precision limit: copies and derived values would need to record their derivation;
+BORROW-TOKEN-DERIVATION-001) — and the exit boundary: returning the old reborrow or storing a token into a Change
 out-parameter stays SEM351.
 
 ## Evidence

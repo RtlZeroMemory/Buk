@@ -9,14 +9,15 @@ Rows are applied to the census by CO-INT.
 
 | Row | Verdict | Fix (owner) | Committed cases | Executed result |
 | --- | --- | --- | --- | --- |
-| `plan-disposition/Precision queue: overwritten-carrier/reassignment survivors (rr23/PP-04)` | closed: implemented (NEW, BA16b; CO-R114 fail-closed copy rule) | `BorrowAccesses.tokenOverwriteKills` (with `copiedAfter`) and `overwrittenTokenUses` (called from `generateAccesses` before `lifetimeKills`); `MirFacts.viewHoldingTypes`; decision row BA16b; `language/borrowing.md`; rationale `designs/ba16-token-overwrite.md` | `tests/corpus/run/closeout-c4/*.buk` (15), `tests/corpus/fail/closeout-c4/*.buk` (43), `tests/borrow-matrix/closeout-c4/*` (6 source-free pairs) | rr23 neighbour SEM202 -> runs 42 natively and in an oracle build; rev-c4-1 F1's seven copy-after-overwrite programs reject again; see Evidence |
+| `plan-disposition/Precision queue: overwritten-carrier/reassignment survivors (rr23/PP-04)` | closed: implemented (NEW, BA16b; CO-R114 fail-closed copy rule) | `BorrowAccesses.tokenOverwriteKills` (with `copiedAfter`) and `overwrittenTokenUses` (called from `generateAccesses` before `lifetimeKills`); `MirFacts.viewHoldingTypes`; decision row BA16b; `language/borrowing.md`; rationale `designs/ba16-token-overwrite.md` | `tests/corpus/run/closeout-c4/*.buk` (15), `tests/corpus/fail/closeout-c4/*.buk` (45), `tests/borrow-matrix/closeout-c4/*` (6 source-free pairs) | rr23 neighbour SEM202 -> runs 42 natively and in an oracle build; rev-c4-1 F1's seven copy-after-overwrite programs reject again; see Evidence |
 | `qualification-historical/roadmap/assessments/borrow-re-review-2026-09-probes/rr23-token-var-reassigned-old-reborrow.buk` | closed: the original oracle (accept 42) now holds | as above | `tests/corpus/run/closeout-c4/token-overwrite-shared-reborrow-valid.buk` (the same program) | original probe and its reconciled successor: SEM202 -> 42 (native and oracle) |
 | reconciled pin `roadmap/assessments/borrow-qualification-001/reconciled/rr23-token-var-reassigned-old-reborrow.buk` (`expect-verdict: reject SEM202`) | census-pinned file, not edited (CO-R6): CO-INT re-pins it to `accept 42` | none here | none | executes accept 42 on this branch |
+| `precision/token-overwrite-derivation-after-overwrite` (discovered by rev-c4-1 F1 / rev-c4-2 R2-2) | recorded: NEW mechanism, not fixed here (CO-R77, CO-R137); for CO-INT's census | future: copied/derived loans record their derivation (`BorrowIssue` copied descriptors); stub `roadmap/slices/BORROW-TOKEN-DERIVATION-001.md` | `tests/corpus/fail/closeout-c4/token-overwrite-copy-after-overwrite-limit.buk`, `token-overwrite-iterate-after-overwrite-limit.buk` (x19v), `token-overwrite-derive-by-helper-after-overwrite-limit.buk` (`Front(r)`), all KNOWN FALSE REJECTION | valid programs reject SEM202 at the overwrite today (fail closed, same verdict as the base); unsafe F1 twins reject |
 
 Stub `roadmap/slices/BORROW-TOKEN-OVERWRITE-001.md`: satisfied by this branch (CO-INT retires it at the freeze with the
 census closure). Evidence: rr23 neighbour and the valid twins SEM202 -> 42 native and oracle (`c4-probes/results/compare-r2.txt`,
 `r2-base.txt`/`r2-fix.txt`); every unsafe twin rejected, including rev-c4-1 F1's copy-after-overwrite set; `closeout-c4`
-corpus 58/58 under shadow-assert; full corpus shadow run below (the s2v failures are not C4, see Evidence).
+corpus 60/60 under shadow-assert; full corpus shadow run below (the s2v failures are not C4, see Evidence).
 
 Precision note (CO-R83, not a row): a shared reborrow of an exclusive token keeps the exclusive restriction
 of the referent while it lives (`v05`: reading `a` while `r` lives stays SEM202, exactly as without any
@@ -100,7 +101,10 @@ value reads `m` through the invoke).
 - F1 set: q01, q02, q03, q04, z02, z04, z06 REJECT SEM202 at the overwrite in both modes (were oracle 221 /
   native+oracle 7 on the r1 candidate); q06 (a valid copy) stays rejected as the named precision limit
   (corpus `token-overwrite-copy-after-overwrite-limit`, KNOWN FALSE REJECTION); z09v runs 42/42. Copies made
-  BEFORE the store still retire and restrict (x39, x40 reject at the write of `a`).
+  BEFORE the store still retire and restrict (x39, x40 reject at the write of `a`). Derivations after the
+  store block the retirement the same way (rev-c4-2 R2-2, CO-R137): x19v (iterate `r`) and a helper
+  `Front(r)` reject at the overwrite; both are pinned as named limits and recorded as the NEW row
+  `precision/token-overwrite-derivation-after-overwrite` (stub BORROW-TOKEN-DERIVATION-001).
 - Oracle parity: all 27 accepted probes run the same exit natively and in an oracle build (42); 0 mismatches
   over the 142 native/oracle verdict pairs.
 - Source-free pairs (`tests/borrow-matrix/closeout-c4`, Look `View` / Change `Head` / Look `Front`, valid +
@@ -120,3 +124,12 @@ value reads `m` through the invoke).
   `.buk/test-results/9b04686735bb4cf1a49fa94cb9e8d476/k3nig_NULLPTRXDE_2026-10-24_10_36_51_net10.0.trx`); the 2
   failures are `fail/borrow-closeout-gates/gates-template-fixed-array-t-retention-s2v.buk` in two shards, the
   stale known-false-rejection pin the integration base also accepts (CO-INT's, not C4).
+- rev-c4-2 r2 fix round: R2-1 trailing whitespace stripped from `results/r2-base.txt` / `r2-fix.txt` (30
+  lines, content otherwise unchanged; `git diff --check 854a229e9` clean; `check` PASS at the committed
+  tree). R2-2 (CO-R137): the named limit widened to copies and derivations in `language/borrowing.md`,
+  decision BA16b, the design note and the `copiedAfter` comment; two named-limit pins added
+  (`token-overwrite-iterate-after-overwrite-limit` = x19v, SEM202 @12:5;
+  `token-overwrite-derive-by-helper-after-overwrite-limit` = `Front(r)`, SEM202 @14:5; single diagnostic
+  each, verified before pinning); NEW row + stub BORROW-TOKEN-DERIVATION-001 recorded (CO-R77).
+  Corpus `DisplayName~closeout-c4` under shadow-assert with the pins: 60/60 (TRX counters total=60
+  passed=60, `.buk/test-results/dac3417444104b8bb5ff1101fec4864a/k3nig_NULLPTRXDE_2026-10-24_12_24_06_net10.0.trx`).
