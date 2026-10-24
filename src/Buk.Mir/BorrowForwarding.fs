@@ -1863,6 +1863,11 @@ module internal BorrowForwarding =
                            && carriers
                               |> Seq.exists (fun carrier -> carries carrier source || carries source carrier)))
 
+        if System.Environment.GetEnvironmentVariable "C1DBG" = "1" then
+            eprintfn "C1DBG unretained fn=%A target=%A pt=%A writable=%b value=%A" function'.FunctionId target pointId writable value.Kind
+            for ((nested: MirValue), prefix, selection, origin) in storedValues do
+                eprintfn "C1DBG   stored nested=%A prefix=%A sel=%A origin=%A" nested.Kind prefix selection origin
+            eprintfn "C1DBG   incoming=%b direct=%b carried=%b" storesIncomingBorrow storesDirectBorrow storesCarriedLoan
         (writable && storesIncomingBorrow)
         || storesDirectBorrow
         || storesCarriedLoan
@@ -1873,6 +1878,8 @@ module internal BorrowForwarding =
             && storesRetainedValue check visited target throughToken destination pointId (storedPlaces false))
         || (writable
             && storesBorrowedResult check visited target throughToken destination pointId value)
+        || (writable
+            && storesDerivedBorrowedResults check visited target throughToken destination pointId value)
         || (writable
             && storesFilledElements check visited target throughToken destination storedValues)
         || (writable
@@ -1982,25 +1989,74 @@ module internal BorrowForwarding =
 
                     match instruction |> Option.bind MirInstruction.wholeDefinition with
                     | Some(definedLocal, value) when definedLocal = local ->
-                        match BorrowForms.call value with
-                        | ValueCall.InvokedCall predecessor ->
-                            Map.tryFind predecessor graph.BlocksById
-                            |> Option.bind (fun block ->
-                                MirFacts.initializationDescriptor
-                                    context.Origins.Boundary.Calls.Definitions
-                                    block.Terminator)
-                            |> Option.exists (fun (_, _, _, descriptor) ->
-                                unretained check visited target throughToken destination defined descriptor)
-                        | ValueCall.DirectCall _
-                        | ValueCall.ScopeCall _
-                        | ValueCall.InterfaceCall _
-                        | ValueCall.CallableCall _
-                        | ValueCall.NotACall -> false
+                        // The defining value itself (a helper-returned collection: its call's
+                        // borrowed sources, storesBorrowedResult) holds what filled the elements.
+                        unretained check visited target throughToken destination defined value
+                        || match BorrowForms.call value with
+                           | ValueCall.InvokedCall predecessor ->
+                               Map.tryFind predecessor graph.BlocksById
+                               |> Option.bind (fun block ->
+                                   MirFacts.initializationDescriptor
+                                       context.Origins.Boundary.Calls.Definitions
+                                       block.Terminator)
+                               |> Option.exists (fun (_, _, _, descriptor) ->
+                                   unretained check visited target throughToken destination defined descriptor)
+                           | ValueCall.DirectCall _
+                           | ValueCall.ScopeCall _
+                           | ValueCall.InterfaceCall _
+                           | ValueCall.CallableCall _
+                           | ValueCall.NotACall -> false
                     | Some _
                     | None -> false
 
                 retained || initialized ()
             | (RootOrigin | EntryOrigin | DefinedAt _), _ -> false)
+
+    // STORE-ESCAPE1 through every borrowing call a stored value derives from (C1 rev-c1-3 F1):
+    // the stored value's recovery, with each borrowing call result reported as an origin (as the
+    // loan issue reads a store, BorrowIssue.storedBorrowValues), reaches the calls behind a
+    // fixed-array literal or repeat component, an index store, a struct-held array or a local's
+    // definition; each such result keeps what its call borrows exactly as a directly stored one
+    // does (storesBorrowedResult), read where the call produced it. The borrow recovery follows a
+    // borrowing call into nothing (its loans live on the carrier the call result was stored in),
+    // so a value that reached the call through a local's definition, past that carrier, carried
+    // no check (accepted wrong code: a frame view through `[Text(bytes.AsSpan())]` into a Change slot).
+    and private storesDerivedBorrowedResults
+        (check: RetentionCheck)
+        visited
+        target
+        throughToken
+        destination
+        pointId
+        (value: MirValue)
+        =
+        let context = check.Context
+        let recovery = context.Recovery
+        let graph = graphFor recovery.Boundary recovery.Graphs recovery.Function
+
+        let borrowingCall nested =
+            resolvedCall context.Origins nested |> Option.exists borrowsResult
+
+        recoverBorrowValues
+            recovery
+            borrowingCall
+            (Set.singleton recovery.Function.FunctionId)
+            graph
+            (Some pointId)
+            (Some pointId)
+            value
+        |> fun entries ->
+            if System.Environment.GetEnvironmentVariable "C1DBG" = "1" then
+                for ((n: MirValue), pr, sl, o) in entries do
+                    eprintfn "C1DBG   derived nested=%A sel=%A origin=%A borrowing=%b" n.Kind sl o (borrowingCall n)
+            entries
+        |> List.exists (fun (nested: MirValue, _, _, _) ->
+            not (LanguagePrimitives.PhysicalEquality nested value)
+            && borrowingCall nested
+            && (let readAt =
+                    valueProducerPoint graph (Some pointId) nested |> Option.defaultValue pointId
+
+                storesBorrowedResult check visited target throughToken destination readAt nested))
 
     // A borrowing call's result stored here keeps what the call borrows (G2c3), as the
     // same result held in a local and stored from there does (storesCarriedLoan): a view
