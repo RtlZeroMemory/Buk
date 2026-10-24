@@ -524,10 +524,7 @@ module internal BorrowExports =
             inferred
             |> List.choose (function
                 | BackedBy(target, sources) ->
-                    match
-                        sources
-                        |> List.filter (callerDefaultBacks recovery function' >> not)
-                    with
+                    match sources |> List.filter (callerDefaultBacks recovery function' >> not) with
                     | [] -> None
                     | kept -> Some(BackedBy(target, kept))
                 | relation -> Some relation)

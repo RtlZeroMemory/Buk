@@ -1,0 +1,25 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 23:5
+// Known false rejection (row precision/inferred-replace-result-names-spare, NEW; stub
+// BORROW-REPLACE-RESULT-INFERENCE-001): Pick's inferred contract still names the spare a
+// Replace moved in, so writing the spare's backing while the moved-out span is live is
+// rejected although the result is the entry element. The base rejected inside Pick.
+module Main;
+import Std.Kernel.{Iterator};
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Pick(change src: List[Span[u8]], take spare: Span[u8]): Option[Span[u8]]
+{
+    var ws = src.AsMutableSpan();
+    return match ws.GetMutChecked(0) { .Some(e) => .Some(e.Replace(take spare)), .None => .None, };
+}
+export func Main(in storage: Allocator): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var b: [u8; 4] = [42; 4];
+    var m = List[Span[u8]].Create(4) catch { _ => trap, };
+    m.AddReserved(a.AsSpan());
+    let r = Pick(change m, take b.AsSpan());
+    b[0] = 1;
+    return match r { .None => 9, .Some(s) => i32.From(Head(s)), };
+}

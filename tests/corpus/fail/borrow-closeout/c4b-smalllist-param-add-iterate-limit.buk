@@ -1,0 +1,27 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM351 @ 14:29
+// Known false rejection (row precision/smalllist-param-element-read-after-add, NEW): a
+// SmallList parameter's inline storage does not take the element-write join, so copying
+// its elements after an Add stays SEM351 although the caller reads the copies before
+// writing the stored span's backing. Identical on the base; the List form resolves.
+module Main;
+import Std.Kernel.{Iterator, CapacityError, Rejected};
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Copy(change l: List[Span[u8]], change src: SmallList[Span[u8], 4], other: Span[u8])
+{
+    src.Add(other) catch { _ => trap, };
+    for x in src.AsSpan() { l.AddReserved(x); }
+}
+export func Main(in storage: Allocator): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var b: [u8; 4] = [42; 4];
+    var m = SmallList[Span[u8], 4].Create();
+    m.Add(a.AsSpan()) catch { _ => trap, };
+    var l = List[Span[u8]].Create(4) catch { _ => trap, };
+    Copy(change l, change m, b.AsSpan());
+    let r = match l.AsSpan().GetChecked(1) { .None => 9, .Some(s) => i32.From(Head(s)), };
+    b[0] = 1;
+    return r;
+}
