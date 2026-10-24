@@ -282,6 +282,12 @@ module internal SignatureBinding =
         // not write tokens as its sources.
         let retention relation =
             match relation with
+            // Interim (C5, ruling CO-R41): a retention into a callable's environment is not
+            // carried onto the Change captures it lands in until the creation-site carrier
+            // exists, so the caller would lose the retained loans. Refused, fail closed.
+            | BackedBy({ Root = EnvironmentRoot }, _) ->
+                Error
+                    "'backed_by(self, ...)' on a callable type is not admitted yet: a retention into the callable's environment is not carried onto its captures (C5 item (b))"
             | BackedBy(target, _) when target.Root <> ResultRoot ->
                 let modes = (receiverMode |> Option.toList) @ (parameters |> List.map _.Mode)
 

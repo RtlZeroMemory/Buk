@@ -1,0 +1,42 @@
+{
+  "command": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path tests/borrow-matrix -Output .buk/snap/base-3cf422e1c (BUK_VERIFY=shadow-assert, BUK_RUNTIME_ORACLE=poison-quarantine-v1, machine.ps1 -Class heavy, in-process engine)",
+  "commit": "c4e019280 (compiler and tests/borrow-matrix as origin/main 3cf422e1c)",
+  "files": [
+    {
+      "path": ".buk/snap/base-3cf422e1c/snapshot.json",
+      "size": 4319492,
+      "sha256": "ae2800f90df90e8544394327450404a3bfeab9bdc048ba95b9e4fac53391f717",
+      "committed": true
+    },
+    {
+      "path": ".buk/snap/base-3cf422e1c/execution-identity.json",
+      "size": 1949,
+      "sha256": "a7fb5d9d563d1b83c63cc05677f2a8ff210d939fe2674e0c7899254f51f6abd5",
+      "committed": true
+    },
+    {
+      "path": ".buk/snap/base-3cf422e1c/engine.json",
+      "size": 141,
+      "sha256": "90ff45f9bd0460e83e77f3353ceefa9369a7fafdf92c3605bdf65251fd88546c",
+      "committed": true
+    },
+    {
+      "path": ".buk/snap/base-3cf422e1c/engine.log",
+      "size": 628,
+      "sha256": "adecf8a2661c7ebdf37dd7d21c05a76fe7add514bc6f4956eb54de5a621bd292",
+      "committed": true
+    },
+    {
+      "path": ".buk/snap/base-3cf422e1c/inputs.json",
+      "size": 696146,
+      "sha256": "a3c3083f91d1088a4afe1ade548a35b4de62c92f5189ce7774f47621ea87d107",
+      "committed": false
+    },
+    {
+      "path": ".buk/snap/base-3cf422e1c/plan.json",
+      "size": 2459460,
+      "sha256": "8047b49f73844a1749cce2815a4abecb365468e8e114a19e329da30cb950fc1d",
+      "committed": false
+    }
+  ]
+}

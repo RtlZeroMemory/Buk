@@ -313,7 +313,8 @@ module Projection =
     /// lend with the stated authority, a transfer or retention from the wrong mode, or a
     /// prior payload (FN2) of anything but one whole Change or Look write token. `descriptors` reads
     /// a relation companion; a directly held write token (MutView, MutableSpan) lends
-    /// exclusive referent authority by Look. The importer refuses such a bundle (BKI223).
+    /// exclusive referent authority by Look. A callable type stating a retention into its
+    /// environment is refused too (C5 interim, CO-R41). The importer refuses such a bundle (BKI223).
     let relationSignatureMismatch
         (descriptors: ContentHash -> RelationDescriptor option)
         (typeApplications: TypeApplicationContract list)
@@ -372,6 +373,17 @@ module Projection =
                 interface'.Methods
                 |> List.exists (fun method' ->
                     mismatch method'.HasReceiver method'.Parameters method'.FailureType method'.Relations)
+            // Interim (C5, ruling CO-R41): a callable type stating a retention into its
+            // environment, which no caller carries onto the captures yet.
+            | TypeDeclaration { Kind = CallableTypeContract shape } ->
+                shape.Relations
+                |> List.exists (fun hash ->
+                    descriptors hash
+                    |> Option.map RelationDescriptor.relations
+                    |> Option.defaultValue []
+                    |> List.exists (function
+                        | BackedBy({ Root = EnvironmentRoot }, _) -> true
+                        | _ -> false))
             | _ -> false)
 
     /// The first function declaration whose published `Disjoint` names a place that is not one of

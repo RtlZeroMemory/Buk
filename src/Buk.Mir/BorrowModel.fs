@@ -425,6 +425,9 @@ module internal BorrowModel =
         { Boundary: BorrowBoundaryFacts
           Blocks: Map<BlockId, MirBlock>
           Initializers: Map<LocalId, MirValue>
+          // The locals declared immutable (`let`, MirFunctionCfg.Declarations): a definition
+          // is their only write (CO-R36, BorrowCalls.closureEnvironmentCaptures).
+          ImmutableLocals: Set<LocalId>
           Affine: AffineScope
           Snapshots: Map<LocalId, MirValue>
           SnapshotPoints: Map<LocalId, PointId>
@@ -540,11 +543,32 @@ module internal BorrowModel =
     // there (OD2b), only the allocation backing its referent place carries (its container's
     // and its contents'), when its referent type can hold backing; the callee may move or
     // claim the contents into the target (rulings BP-R75, BP-R79, BP-R82).
+    // A callable retained where it cannot be held keeps what its known creation's captures
+    // hold: each captured place under its capture's authority and what it carries, never
+    // the frame environment (C5, CENV1; BorrowCalls.closureEnvironmentCaptures). A
+    // by-reference input of a closure invocation keeps its own storage in a captured
+    // token's referent, under the capture's authority (C5, defect #11).
     and [<RequireQualifiedAccess>] RetainedDependencies =
         | Everything
         | ViewLoans
         | AllocationBacking
         | ReferentBacking
+        | EnvironmentCaptures
+        | InputStorage of PassingMode
+
+    [<RequireQualifiedAccess>]
+    module RetainedDependencies =
+        /// Whether a retention keeps its value as a whole stored value, which the store checks
+        /// follow: not a token's referent backing, a callable's resolved captures or an
+        /// input's storage, each checked by its own rule.
+        let keepsValue =
+            function
+            | RetainedDependencies.ReferentBacking
+            | RetainedDependencies.EnvironmentCaptures
+            | RetainedDependencies.InputStorage _ -> false
+            | RetainedDependencies.Everything
+            | RetainedDependencies.ViewLoans
+            | RetainedDependencies.AllocationBacking -> true
 
     type BorrowAccessFacts =
         { AffineFacts: (PointId * AffineFact) list

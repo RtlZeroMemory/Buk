@@ -1,4 +1,6 @@
-// expect-verdict: reject SEM207
+// expect-verdict: accept 42
+// PARTIAL-MOVE-RECLAIM-001 (BORROW-CLOSEOUT-002 C6 A, decision CLOSEOUT-C6-SPLIT1): the moved field splits its plain owner and
+// the remaining field is reclaimed on its own; was reject SEM207. Corpus mirror runs 42 natively and under the oracle.
 // BA10 with BF-G4A: a second non-Copy field would be left without an owner; the holder is not a complete owner. Valid neighbour: a7.
 module Main;
 @move_only struct Token { Value: i32; }

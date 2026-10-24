@@ -345,7 +345,7 @@ module internal StorageBinding =
         (local: LocalBinding)
         =
         if not local.Available then
-            Error(diagnostic "SEM117" tree token.Range $"binding '{token.Text}' was retired")
+            Error(BodyState.retiredUse state tree token)
         elif state.DeferredLocals.Contains local.Id then
             Error(diagnostic "SEM155" tree token.Range $"binding '{token.Text}' is required by an active defer")
         else

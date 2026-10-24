@@ -1,0 +1,196 @@
+o1-return-holder-local	wc5-native	rejected :: 11:5: SEM351 [borrow] 'v' in 'Make' escapes through this return, which outlives 'local'
+o2-return-helper-local	wc5-native	rejected :: 12:5: SEM351 [borrow] 'v' in 'Make' escapes through this return, which outlives 'local'
+o3-valid-helper	wc5-native	accepted exit=42
+o4-old-source-write	wc5-native	accepted exit=42
+o5-other-field	wc5-native	rejected :: 13:5: SEM202 [borrow] 'a' is changed here while 's', which borrows from it, is still live
+w1-nested-field	wc5-native	rejected :: 16:5: SEM202 [borrow] 'a' is changed here while 's', which borrows from it, is still live
+w2-change-helper	wc5-native	rejected :: 16:5: SEM202 [borrow] 'a' is changed here while 's', which borrows from it, is still live
+w2b-change-method	wc5-native	rejected :: 19:5: SEM202 [borrow] 'a' is changed here while 's', which borrows from it, is still live
+w3-swap-fields	wc5-native	rejected :: 16:5: SEM202 [borrow] 'a' is changed here while 's', which borrows from it, is still live
+w4-option-change-match	wc5-native	rejected :: 8:70: SEM202 [binding] field assignment requires a mutable root
+r1-box-helper-copy	wc5-native	rejected :: 16:5: SEM202 [borrow] 'a' is changed here while 's', which borrows from it, is still live
+r1-box-list-realloc	wc5-native	rejected :: 15:5: SEM206 [binding] List.Add requires Rejected[T,AllocError] | 16:5: SEM206 [binding] List.Add requires Rejected[T,AllocError]
+r1-box-scoped-source	wc5-native	rejected :: 12:5: SEM202 [borrow] 'a' goes out of scope here while 'v.A', which borrows from it, is still live
+r1-holder-boxed-returned	wc5-native	rejected :: 14:5: SEM351 [borrow] 'out' in 'Make' escapes through this return, which outlives 'a'
+r10-after-loop	wc5-native	rejected :: 24:5: SEM202 [borrow] 'list' is changed here while 'h.S', which borrows from it, is still live
+r10-conditional-refresh	wc5-native	rejected :: 20:9: SEM202 [borrow] 'list' is changed here while 'h.S', which borrows from it, is still live
+r10-kept-copy	wc5-native	rejected :: 21:9: SEM202 [borrow] 'list' is changed here while 'keep', which borrows from it, is still live
+r2-product-read-source	wc5-native	rejected :: 7:212: SEM202 [borrow] 'a' is read here while 'h.Span', which borrows from it, is still live
+r2-product-scoped-source	wc5-native	rejected :: 12:5: SEM202 [borrow] 'a' goes out of scope here while 'o.In.Span', which borrows from it, is still live | 12:5: SEM202 [borrow] 'h.Span' goes out of scope here while 'o.In.Span', which borrows from it, is still live
+r3-token-read-source	wc5-native	rejected :: 7:200: SEM202 [borrow] 'a' is changed here while 'o.In.Span', which borrows from it, is still live
+r3-token-returned	wc5-native	rejected :: 10:40: SEM207 [binding] borrowed value ownership cannot be transferred
+r4-change-helper-store	wc5-native	rejected :: 15:5: SEM202 [borrow] 'a' is changed here while 'h', which borrows from it, is still live
+r4-iterate-write	wc5-native	rejected :: 13:5: SEM105 [binding] type has no constrained interface method 'Iter'
+r4-scoped-source	wc5-native	rejected :: 13:5: SEM202 [borrow] 'a' goes out of scope here while 'h.Last', which borrows from it, is still live
+r4-take-transfer-returned	wc5-native	rejected :: 14:5: SEM351 [borrow] 'k' in 'Make' escapes through this return, which outlives 'a'
+r5-generic-holder	wc5-native	rejected :: 13:5: SEM202 [borrow] 'a' is changed here while 'g', which borrows from it, is still live
+r5-local-closure	wc5-native	rejected :: 13:13: SEM299 [binding] closure requires an expected callable type
+r5-temporary-source	wc5-native	rejected :: 12:11: SEM354 [binding] a borrowed span outlives its computed array; bind the array to a local first
+r7-put-param	wc5-native	rejected :: 13:5: SEM202 [borrow] 'a' is changed here while 'holder', which borrows from it, is still live
+r7-right-still-a	wc5-native	rejected :: 14:5: SEM202 [borrow] 'a' is changed here while 'holder.Right', which borrows from it, is still live
+r7-shift-returned	wc5-native	rejected :: 14:5: SEM351 [borrow] 'holder' in 'Make' escapes through this return, which outlives 'a'
+iso-a-field-helper	wc5-native	rejected :: 15:5: SEM202 [borrow] 'a' is changed here while 's', which borrows from it, is still live
+iso-b-init-helper	wc5-native	rejected :: 13:5: SEM202 [borrow] 'a' is changed here while 's', which borrows from it, is still live
+iso-c-box-field-local	wc5-native	rejected :: 16:5: SEM202 [borrow] 'a' is changed here while 's', which borrows from it, is still live
+iso-d-struct-helper	wc5-native	rejected :: 15:5: SEM202 [borrow] 'a' is changed here while 's', which borrows from it, is still live
+iso-e-field-id	wc5-native	rejected :: 16:5: SEM202 [borrow] 'a' is changed here while 's', which borrows from it, is still live
+iso-f-whole-helper	wc5-native	rejected :: 15:5: SEM202 [borrow] 'a' is changed here while 's', which borrows from it, is still live
+iso-g-holder-write-read	wc5-native	rejected :: 14:5: SEM202 [borrow] 'a' is changed here while 'v.A', which borrows from it, is still live
+r1-box-list-realloc	wc5-native	rejected :: 16:5: SEM202 [borrow] 'list' is changed here while 'v.A', which borrows from it, is still live
+r3-token-returned	wc5-native	rejected :: 12:5: SEM351 [borrow] 'o' in 'Make' escapes through this return, which outlives 'a'
+r4-iterate-write	wc5-native	build-failed exit=1 :: .buk\fix1\out-wc5-native\r4-iterate-write\pkg\src\main.buk:12:9: SYN035 [syntax] expected pattern
+r5-local-closure	wc5-native	rejected :: 14:5: SEM202 [borrow] 'a' is changed here while 'f', which borrows from it, is still live
+iso-h-struct2-helper	wc5-native	rejected :: 15:5: SEM202 [borrow] 'a' is changed here while 's', which borrows from it, is still live
+iso-i-view1-helper	wc5-native	rejected :: 15:5: SEM202 [borrow] 'a' is changed here while 's', which borrows from it, is still live
+iso-j-carrier-helper	wc5-native	rejected :: 14:5: SEM202 [borrow] 'a' is changed here while 's', which borrows from it, is still live
+iso-j2-carrier-shift-helper	wc5-native	rejected :: 17:5: SEM202 [borrow] 'a' is changed here while 's', which borrows from it, is still live
+iso-k-view-list-uaf	wc5-native	rejected :: 18:20: SEM202 [borrow] 'list' is changed here while 's', which borrows from it, is still live
+iso-m-view-whole-copy	wc5-native	rejected :: 14:5: SEM202 [borrow] 'a' is changed here while 'g.A', which borrows from it, is still live
+iso-n-view-helper-returned	wc5-native	rejected :: 13:5: SEM351 [borrow] 'v' in 'Make' escapes through this return, which outlives 'a'
+r4-iterate-write	wc5-native	rejected :: 14:36: SEM205 [binding] numeric conversion requires one exact From or TryFrom conformance
+p-a-generic-helper	wc5-native	rejected :: 15:5: SEM202 [borrow] 'a' is changed here while 's', which borrows from it, is still live
+p-b-struct-method	wc5-native	rejected :: 18:5: SEM202 [borrow] 'a' is changed here while 's', which borrows from it, is still live
+p-b2-view-method	wc5-native	rejected :: 18:5: SEM202 [borrow] 'a' is changed here while 's', which borrows from it, is still live
+p-c-struct-identity	wc5-native	rejected :: 15:5: SEM202 [borrow] 'a' is changed here while 'g.Last', which borrows from it, is still live
+p-c2-view-identity	wc5-native	rejected :: 15:5: SEM202 [borrow] 'a' is changed here while 'g.A', which borrows from it, is still live
+p-d-row10-passh	wc5-native	rejected :: 18:9: SEM202 [borrow] 'list' is changed here while 'v.S', which borrows from it, is still live
+p-e-row1-box-uaf	wc5-native	rejected :: 19:20: SEM202 [borrow] 'list' is changed here while 's', which borrows from it, is still live
+p-f-view-param-holder	wc5-native	rejected :: 15:5: SEM202 [borrow] 'a' is changed here while 'g.A', which borrows from it, is still live
+cfr-closure-copy-valid	wc5-native	accepted exit=42
+cfr-closure-copy-write	wc5-native	rejected :: 19:5: SEM202 [borrow] 'a' is changed here while 's', which borrows from it, is still live
+cfr-closure-direct-valid	wc5-native	accepted exit=42
+cfr-closure-direct-write	wc5-native	rejected :: 18:5: SEM202 [borrow] 'a' is changed here while 's', which borrows from it, is still live
+cfr-closure-helper-valid	wc5-native	accepted exit=42
+cfr-closure-helper-write	wc5-native	rejected :: 18:5: SEM202 [borrow] 'a' is changed here while 's', which borrows from it, is still live
+cfr-closure-identity-valid	wc5-native	accepted exit=42
+cfr-closure-identity-write	wc5-native	rejected :: 19:5: SEM202 [borrow] 'a' is changed here while 's', which borrows from it, is still live
+cfr-generic-copy-valid	wc5-native	accepted exit=42
+cfr-generic-copy-write	wc5-native	rejected :: 18:5: SEM202 [borrow] 'a' is changed here while 's', which borrows from it, is still live
+cfr-generic-direct-valid	wc5-native	accepted exit=42
+cfr-generic-direct-write	wc5-native	rejected :: 17:5: SEM202 [borrow] 'a' is changed here while 's', which borrows from it, is still live
+cfr-generic-helper-valid	wc5-native	accepted exit=42
+cfr-generic-helper-write	wc5-native	rejected :: 17:5: SEM202 [borrow] 'a' is changed here while 's', which borrows from it, is still live
+cfr-generic-identity-valid	wc5-native	accepted exit=42
+cfr-generic-identity-write	wc5-native	rejected :: 18:5: SEM202 [borrow] 'a' is changed here while 's', which borrows from it, is still live
+cfr-method-copy-valid	wc5-native	accepted exit=42
+cfr-method-copy-write	wc5-native	rejected :: 22:5: SEM202 [borrow] 'a' is changed here while 's', which borrows from it, is still live
+cfr-method-direct-valid	wc5-native	accepted exit=42
+cfr-method-direct-write	wc5-native	rejected :: 21:5: SEM202 [borrow] 'a' is changed here while 's', which borrows from it, is still live
+cfr-method-helper-valid	wc5-native	accepted exit=42
+cfr-method-helper-write	wc5-native	rejected :: 21:5: SEM202 [borrow] 'a' is changed here while 's', which borrows from it, is still live
+cfr-method-identity-valid	wc5-native	accepted exit=42
+cfr-method-identity-write	wc5-native	rejected :: 22:5: SEM202 [borrow] 'a' is changed here while 's', which borrows from it, is still live
+cfr-nested-copy-valid	wc5-native	accepted exit=42
+cfr-nested-copy-write	wc5-native	rejected :: 19:5: SEM202 [borrow] 'a' is changed here while 's', which borrows from it, is still live
+cfr-nested-direct-valid	wc5-native	accepted exit=42
+cfr-nested-direct-write	wc5-native	rejected :: 18:5: SEM202 [borrow] 'a' is changed here while 's', which borrows from it, is still live
+cfr-nested-helper-valid	wc5-native	accepted exit=42
+cfr-nested-helper-write	wc5-native	rejected :: 18:5: SEM202 [borrow] 'a' is changed here while 's', which borrows from it, is still live
+cfr-nested-identity-valid	wc5-native	accepted exit=42
+cfr-nested-identity-write	wc5-native	rejected :: 19:5: SEM202 [borrow] 'a' is changed here while 's', which borrows from it, is still live
+cfr-param-copy-valid	wc5-native	accepted exit=42
+cfr-param-copy-write	wc5-native	rejected :: 18:5: SEM202 [borrow] 'a' is changed here while 's', which borrows from it, is still live
+cfr-param-direct-valid	wc5-native	accepted exit=42
+cfr-param-direct-write	wc5-native	rejected :: 17:5: SEM202 [borrow] 'a' is changed here while 's', which borrows from it, is still live
+cfr-param-helper-valid	wc5-native	accepted exit=42
+cfr-param-helper-write	wc5-native	rejected :: 17:5: SEM202 [borrow] 'a' is changed here while 's', which borrows from it, is still live
+cfr-param-identity-valid	wc5-native	accepted exit=42
+cfr-param-identity-write	wc5-native	rejected :: 18:5: SEM202 [borrow] 'a' is changed here while 's', which borrows from it, is still live
+cfr-token-copy-valid	wc5-native	accepted exit=42
+cfr-token-copy-write	wc5-native	rejected :: 19:5: SEM202 [borrow] 'a' is changed here while 's', which borrows from it, is still live
+cfr-token-direct-valid	wc5-native	accepted exit=42
+cfr-token-direct-write	wc5-native	rejected :: 18:5: SEM202 [borrow] 'a' is changed here while 's', which borrows from it, is still live
+cfr-token-helper-valid	wc5-native	accepted exit=42
+cfr-token-helper-write	wc5-native	rejected :: 18:5: SEM202 [borrow] 'a' is changed here while 's', which borrows from it, is still live
+cfr-token-identity-valid	wc5-native	accepted exit=42
+cfr-token-identity-write	wc5-native	rejected :: 19:5: SEM202 [borrow] 'a' is changed here while 's', which borrows from it, is still live
+change-field-rearrange-closure-copy	wc5-native	rejected :: 21:5: SEM202 [borrow] 'a' is changed here while 's', which borrows from it, is still live
+change-field-rearrange-closure-direct	wc5-native	rejected :: 20:5: SEM202 [borrow] 'a' is changed here while 's', which borrows from it, is still live
+change-field-rearrange-closure-helper	wc5-native	rejected :: 20:5: SEM202 [borrow] 'a' is changed here while 's', which borrows from it, is still live
+change-field-rearrange-closure-identity	wc5-native	rejected :: 21:5: SEM202 [borrow] 'a' is changed here while 's', which borrows from it, is still live
+change-field-rearrange-field-store-direct	wc5-native	rejected :: 18:5: SEM202 [borrow] 'a' is changed here while 's', which borrows from it, is still live
+change-field-rearrange-generic-copy	wc5-native	rejected :: 20:5: SEM202 [borrow] 'a' is changed here while 's', which borrows from it, is still live
+change-field-rearrange-generic-direct	wc5-native	rejected :: 19:5: SEM202 [borrow] 'a' is changed here while 's', which borrows from it, is still live
+change-field-rearrange-generic-helper	wc5-native	rejected :: 19:5: SEM202 [borrow] 'a' is changed here while 's', which borrows from it, is still live
+change-field-rearrange-generic-identity	wc5-native	rejected :: 20:5: SEM202 [borrow] 'a' is changed here while 's', which borrows from it, is still live
+change-field-rearrange-method-copy	wc5-native	rejected :: 24:5: SEM202 [borrow] 'a' is changed here while 's', which borrows from it, is still live
+change-field-rearrange-method-direct	wc5-native	rejected :: 23:5: SEM202 [borrow] 'a' is changed here while 's', which borrows from it, is still live
+change-field-rearrange-method-helper	wc5-native	rejected :: 23:5: SEM202 [borrow] 'a' is changed here while 's', which borrows from it, is still live
+change-field-rearrange-method-identity	wc5-native	rejected :: 24:5: SEM202 [borrow] 'a' is changed here while 's', which borrows from it, is still live
+change-field-rearrange-nested-copy	wc5-native	rejected :: 21:5: SEM202 [borrow] 'a' is changed here while 's', which borrows from it, is still live
+change-field-rearrange-nested-direct	wc5-native	rejected :: 20:5: SEM202 [borrow] 'a' is changed here while 's', which borrows from it, is still live
+change-field-rearrange-nested-helper	wc5-native	rejected :: 20:5: SEM202 [borrow] 'a' is changed here while 's', which borrows from it, is still live
+change-field-rearrange-nested-identity	wc5-native	rejected :: 21:5: SEM202 [borrow] 'a' is changed here while 's', which borrows from it, is still live
+change-field-rearrange-param-copy	wc5-native	rejected :: 20:5: SEM202 [borrow] 'a' is changed here while 's', which borrows from it, is still live
+change-field-rearrange-param-direct	wc5-native	rejected :: 19:5: SEM202 [borrow] 'a' is changed here while 's', which borrows from it, is still live
+change-field-rearrange-param-helper	wc5-native	rejected :: 19:5: SEM202 [borrow] 'a' is changed here while 's', which borrows from it, is still live
+change-field-rearrange-param-identity	wc5-native	rejected :: 20:5: SEM202 [borrow] 'a' is changed here while 's', which borrows from it, is still live
+change-field-rearrange-plain-struct-direct	wc5-native	rejected :: 18:5: SEM202 [borrow] 'a' is changed here while 's', which borrows from it, is still live
+change-field-rearrange-retained-helper	wc5-native	rejected :: 20:5: SEM202 [borrow] 'a' is changed here while 's', which borrows from it, is still live
+change-field-rearrange-token-copy	wc5-native	rejected :: 21:5: SEM202 [borrow] 'a' is changed here while 's', which borrows from it, is still live
+change-field-rearrange-token-direct	wc5-native	rejected :: 20:5: SEM202 [borrow] 'a' is changed here while 's', which borrows from it, is still live
+change-field-rearrange-token-helper	wc5-native	rejected :: 20:5: SEM202 [borrow] 'a' is changed here while 's', which borrows from it, is still live
+change-field-rearrange-token-identity	wc5-native	rejected :: 21:5: SEM202 [borrow] 'a' is changed here while 's', which borrows from it, is still live
+view-change-helper-store-look-helper	wc5-native	rejected :: 18:5: SEM202 [borrow] 'a' is changed here while 's', which borrows from it, is still live
+view-change-method-store-self-method	wc5-native	rejected :: 21:5: SEM202 [borrow] 'a' is changed here while 's', which borrows from it, is still live
+view-field-store-box-helper-copy	wc5-native	rejected :: 18:5: SEM202 [borrow] 'a' is changed here while 's', which borrows from it, is still live
+view-field-store-box-list-realloc	wc5-native	rejected :: 21:20: SEM202 [borrow] 'list' is changed here while 's', which borrows from it, is still live
+view-field-store-carrier-helper	wc5-native	rejected :: 16:5: SEM202 [borrow] 'a' is changed here while 's', which borrows from it, is still live
+view-field-store-identity	wc5-native	rejected :: 17:5: SEM202 [borrow] 'a' is changed here while 'g.A', which borrows from it, is still live
+view-field-store-list-realloc	wc5-native	rejected :: 20:20: SEM202 [borrow] 'list' is changed here while 's', which borrows from it, is still live
+view-field-store-look-helper-two-fields	wc5-native	rejected :: 17:5: SEM202 [borrow] 'a' is changed here while 's', which borrows from it, is still live
+view-field-store-look-helper	wc5-native	rejected :: 17:5: SEM202 [borrow] 'a' is changed here while 's', which borrows from it, is still live
+view-field-store-nested-field	wc5-native	rejected :: 18:5: SEM202 [borrow] 'a' is changed here while 's', which borrows from it, is still live
+view-field-store-rewrap	wc5-native	rejected :: 17:5: SEM202 [borrow] 'a' is changed here while 'g.A', which borrows from it, is still live
+view-field-store-self-method	wc5-native	rejected :: 20:5: SEM202 [borrow] 'a' is changed here while 's', which borrows from it, is still live
+change-field-rearrange-closure-copy-valid	wc5-native	accepted exit=42
+change-field-rearrange-closure-direct-valid	wc5-native	accepted exit=42
+change-field-rearrange-closure-helper-valid	wc5-native	accepted exit=42
+change-field-rearrange-closure-identity-valid	wc5-native	accepted exit=42
+change-field-rearrange-field-store-direct-valid	wc5-native	accepted exit=42
+change-field-rearrange-generic-copy-valid	wc5-native	accepted exit=42
+change-field-rearrange-generic-direct-valid	wc5-native	accepted exit=42
+change-field-rearrange-generic-helper-valid	wc5-native	accepted exit=42
+change-field-rearrange-generic-identity-valid	wc5-native	accepted exit=42
+change-field-rearrange-method-copy-valid	wc5-native	accepted exit=42
+change-field-rearrange-method-direct-valid	wc5-native	accepted exit=42
+change-field-rearrange-method-helper-valid	wc5-native	accepted exit=42
+change-field-rearrange-method-identity-valid	wc5-native	accepted exit=42
+change-field-rearrange-nested-copy-valid	wc5-native	accepted exit=42
+change-field-rearrange-nested-direct-valid	wc5-native	accepted exit=42
+change-field-rearrange-nested-helper-valid	wc5-native	accepted exit=42
+change-field-rearrange-nested-identity-valid	wc5-native	accepted exit=42
+change-field-rearrange-param-copy-valid	wc5-native	accepted exit=42
+change-field-rearrange-param-direct-valid	wc5-native	accepted exit=42
+change-field-rearrange-param-helper-valid	wc5-native	accepted exit=42
+change-field-rearrange-param-identity-valid	wc5-native	accepted exit=42
+change-field-rearrange-plain-struct-direct-valid	wc5-native	accepted exit=42
+change-field-rearrange-retained-helper-valid	wc5-native	accepted exit=42
+change-field-rearrange-token-copy-valid	wc5-native	accepted exit=42
+change-field-rearrange-token-direct-valid	wc5-native	accepted exit=42
+change-field-rearrange-token-helper-valid	wc5-native	accepted exit=42
+change-field-rearrange-token-identity-valid	wc5-native	accepted exit=42
+view-change-helper-store-look-helper-valid	wc5-native	accepted exit=42
+view-change-method-store-self-method-valid	wc5-native	accepted exit=42
+view-field-store-box-helper-copy-valid	wc5-native	accepted exit=42
+view-field-store-box-list-realloc-valid	wc5-native	accepted exit=42
+view-field-store-carrier-helper-valid	wc5-native	accepted exit=42
+view-field-store-identity-valid	wc5-native	accepted exit=42
+view-field-store-list-realloc-valid	wc5-native	accepted exit=42
+view-field-store-look-helper-two-fields-valid	wc5-native	accepted exit=42
+view-field-store-look-helper-valid	wc5-native	accepted exit=42
+view-field-store-nested-field-valid	wc5-native	accepted exit=42
+view-field-store-old-source-write	wc5-native	accepted exit=42
+view-field-store-rewrap-valid	wc5-native	accepted exit=42
+view-field-store-self-method-valid	wc5-native	accepted exit=42
+g2c-capture-view-store-field-valid	wc5-native	accepted exit=42
+small1-arm-change-mutspan-field-call-argument	wc5-native	accepted exit=42
+small1-arm-owned-mutspan-field-call-argument	wc5-native	accepted exit=42
+cfr-passed-copy-valid	wc5-native	accepted exit=42
+cfr-passed-copy-write	wc5-native	rejected :: 19:5: SEM202 [borrow] 'a' is changed here while 's', which borrows from it, is still live
+cfr-passed-direct-valid	wc5-native	accepted exit=42
+cfr-passed-direct-write	wc5-native	rejected :: 18:5: SEM202 [borrow] 'a' is changed here while 's', which borrows from it, is still live
+cfr-passed-helper-valid	wc5-native	accepted exit=42
+cfr-passed-helper-write	wc5-native	rejected :: 18:5: SEM202 [borrow] 'a' is changed here while 's', which borrows from it, is still live
+cfr-passed-identity-valid	wc5-native	accepted exit=42
+cfr-passed-identity-write	wc5-native	rejected :: 19:5: SEM202 [borrow] 'a' is changed here while 's', which borrows from it, is still live

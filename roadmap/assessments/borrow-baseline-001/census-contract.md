@@ -45,6 +45,21 @@ and source hash. `historicalPins` preserve unavailable private paths separately
 from reconstructed successor cases. Neither a pin nor a source assertion is
 executed evidence.
 
+A case's `inputSha256` (owner: `tools/borrow-matrix.ps1`, `New-MatrixCase`) hashes
+the case's own files and the Std packages it uses (BORROW-CLOSEOUT-002 C10, ruling
+CO-R14): the closure of its `deps` header over each `lib/<name>/buk.toml`
+`[dependencies]`, projected as `libraryPackages`. It fails closed to the whole
+`lib/` tree (`libraryPackages: null`) for a package case with any dependency, an
+unknown or unreadable package, a dependency without a path or outside `lib/`, or a
+package with a target-specific source list. The compiler loads no package a manifest
+does not name; the prelude is the compiler's (BorrowBaselineLedgerTests pins both).
+So a Std edit invalidates exactly the pins, observations and replay records of the
+cases whose closure it touches; there is no whole-library identity check. Inputs are
+hashed in their committed form: the projection refuses a working copy that differs
+from what git stores. A Markdown `sourceFiles` pin is content-anchored (ruling
+CO-R10, `roadmap/assessments/borrow-closeout-002/census-anchor-repin.py`); any other
+source is pinned by its bytes.
+
 Consumers (ORACLE/SOLVER/INT) supply a row's `observations[]` entry:
 
 ```json

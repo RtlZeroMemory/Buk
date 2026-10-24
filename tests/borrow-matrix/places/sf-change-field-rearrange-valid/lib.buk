@@ -1,0 +1,4 @@
+module Lib;
+export view struct H { Left: Span[u8]; Right: Span[u8]; }
+export func Shift(change h: H) { h.Left = h.Right; }
+export func GetLeft(h: H): Span[u8] { return h.Left; }

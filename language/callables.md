@@ -452,6 +452,41 @@ shared from every source, `change` sources included (EL1a). Refinement checks
 include backing, invalidation, retention and exclusive authority, not only
 input-name subsets.
 
+A result that is backed by the environment resolves, where the closure was
+created, to what the environment holds (decision CENV1). That is the union of
+its captures' backing. A borrowed (Look or Change) capture contributes its
+place, and a view of that place's own storage borrows the storage itself, so
+it cannot outlive the captured owner. A by-value span or view contributes what
+it views. Any other by-value capture (a copied scalar, array or aggregate)
+keeps the callable value as the backing, so such a result cannot outlive the
+callable. So the result of `let f: func(): Span[i32] = || Id(s); l.AddReserved(f())`
+is backed by what `s` views when the call is made in the body that created
+the closure. The creating literal is known only for the literal itself and
+for an immutable (`let`) local whose single initializer reaches it.
+
+These are named limits, each fail-closed: the result keeps the callable value
+as its backing. That covers a `var` callable, a callable read from a field, a
+callable passed by `change`, and a callable captured by another closure. It
+also covers a result returned from the creating function. When a callable is
+passed to a helper that retains its result (`backed_by(l, f)`, stated or
+inferred), the caller keeps what invoking it returns: the captures of its known
+creation, each under its capture mode. A callable whose creation is not known
+keeps its own loans, its frame environment included.
+
+A stored call result keeps what its result relations lend (decision CENV2). A
+relation whose source path reaches a span or view inside an owner (`FieldOf(v)`
+returning `v.S`) lends that leaf's referent, not the owner's storage. A
+relation that names the owner itself lends its storage. Contracts name no
+element path, so a result read from an element (`FirstOf(x)` returning `x[0]`
+of an array of spans) is read as a view of the array's storage and cannot be
+stored where the array dies first (named fail-closed limit).
+
+A closure body that stores through a captured write token, or through a token a
+captured aggregate holds, stores at each invocation as if inlined: the token's
+referent keeps each by-reference capture's storage. A view of an owner captured
+by value (`copy c`) points into the closure's environment, so storing it through
+a captured token is refused. A copied span or view stores what it views.
+
 A caller applies a stated result contract exactly: an exclusive borrow stays
 exclusive, and every backing source, including the environment and each nested
 result path, stays a dependency of the result.

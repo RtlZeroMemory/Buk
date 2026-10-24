@@ -1,0 +1,38 @@
+pins    cases=126 accepted=58 rejected=68 oracle=0 internal=0 prod-vs-shadow-moves=0
+pins-pa cases=4 accepted=2 rejected=2 oracle=0 internal=0 prod-vs-shadow-moves=0
+own2    cases=19 accepted=6 rejected=13 oracle=0 internal=0 prod-vs-shadow-moves=0
+s1      cases=119 accepted=15 rejected=104 oracle=0 internal=0 prod-vs-shadow-moves=0
+   vs reviewer s1: 119 cases, 0 moved
+s2-pa   cases=5 accepted=1 rejected=4 oracle=0 internal=0 prod-vs-shadow-moves=0
+   vs reviewer s2: 5 cases, 0 moved
+s3      cases=3 accepted=0 rejected=3 oracle=0 internal=0 prod-vs-shadow-moves=0
+   vs reviewer s3: 3 cases, 0 moved
+s4      cases=2 accepted=1 rejected=1 oracle=0 internal=0 prod-vs-shadow-moves=0
+   vs reviewer s4: 2 cases, 0 moved
+sr2     cases=61 accepted=4 rejected=57 oracle=0 internal=0 prod-vs-shadow-moves=0
+   vs reviewer sr2: 61 cases, 3 moved
+   MOVED .buk/rev/r2/q08-defer-shift.buk ('internal', None, '') => ('rejected', None, 'SEM202@18:5')
+   MOVED .buk/rev/r2/q09-defer-store.buk ('internal', None, '') => ('rejected', None, 'SEM202@18:5')
+   MOVED .buk/rev/r2/q22-toplevel-token-set.buk ('internal', None, '') => ('rejected', None, 'SEM202@15:5')
+sr5     cases=38 accepted=9 rejected=29 oracle=0 internal=0 prod-vs-shadow-moves=0
+   vs reviewer sr5: 38 cases, 12 moved
+   MOVED .buk/rev/r4/q22v-toplevel-token-set-valid.buk ('internal', None, '') => ('accepted', 42, '')
+   MOVED .buk/rev/r5/p01-cross-computed-overwrite.buk ('internal', None, '') => ('rejected', None, 'SEM202@22:5')
+   MOVED .buk/rev/r5/p01v-cross-computed-overwrite-valid.buk ('internal', None, '') => ('accepted', 42, '')
+   MOVED .buk/rev/r5/p02-swap-elements.buk ('internal', None, '') => ('rejected', None, 'SEM202@19:5')
+   MOVED .buk/rev/r5/p02v-swap-elements-valid.buk ('internal', None, '') => ('accepted', 42, '')
+   MOVED .buk/rev/r5/p03-subslice-shift.buk ('internal', None, '') => ('rejected', None, 'SEM202@21:5')
+   MOVED .buk/rev/r5/p03v-subslice-shift-valid.buk ('internal', None, '') => ('accepted', 42, '')
+   MOVED .buk/rev/r5/p04-disjoint-tokens-cross.buk ('internal', None, '') => ('rejected', None, 'SEM202@21:5')
+   MOVED .buk/rev/r5/p06-cross-then-swap-overwrite.buk ('internal', None, '') => ('rejected', None, 'SEM202@21:5')
+   MOVED .buk/rev/r5/q16-arr-capture-computed-index-store.buk ('internal', None, '') => ('rejected', None, 'SEM202@19:5')
+   MOVED .buk/rev/r5/q17-arr-capture-cross-element.buk ('internal', None, '') => ('rejected', None, 'SEM202@19:5')
+   MOVED .buk/rev/r5/t08-copy-change-store-back.buk ('accepted', 7, '') => ('rejected', None, 'SEM202@23:5')
+sr5-pa  cases=3 accepted=1 rejected=2 oracle=0 internal=0 prod-vs-shadow-moves=0
+   vs reviewer sr5pa: 3 cases, 0 moved
+sr6     cases=4 accepted=0 rejected=4 oracle=0 internal=0 prod-vs-shadow-moves=0
+   vs reviewer sr6: 4 cases, 3 moved
+   MOVED .buk/rev/r6/t08b-copy-change-field-store-back.buk ('accepted', 7, '') => ('rejected', None, 'SEM202@23:5')
+   MOVED .buk/rev/r6/t08d-copy-nested-literal-store-back.buk ('accepted', 7, '') => ('rejected', None, 'SEM202@23:5')
+   MOVED .buk/rev/r6/t08e-copy-change-deferred-store-back.buk ('internal', None, '') => ('rejected', None, 'SEM202@23:5')
+sr7     cases=7 accepted=4 rejected=3 oracle=0 internal=0 prod-vs-shadow-moves=0

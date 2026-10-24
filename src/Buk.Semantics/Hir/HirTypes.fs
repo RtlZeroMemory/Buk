@@ -1788,18 +1788,29 @@ module internal HirTypes =
         | _ -> false
 
 
-    // A tuple binding (`let (a, b) = pair;`) declares one binding per field of its
-    // hidden tuple local and then retires that local without dropping it. The
-    // retirement is admitted only directly after declarations that project every
-    // field of that local exactly once; MIR's aggregate retirement authenticates the
-    // same shape. `preceding` lists the earlier statements of the list, latest first.
-    let tupleBindingRetirement
+    // A tuple binding (`let (a, b) = pair;`) or a partial move's split of a plain struct
+    // (`let x = o.F;`, PARTIAL-MOVE-RECLAIM-001) declares one binding per field of its hidden
+    // aggregate local and then retires that local without dropping it. The retirement is
+    // admitted only directly after declarations that project every field of that local
+    // exactly once, and only for a tuple or a struct with no cleanup routine and no MustDrop
+    // root (its drop is exactly its fields' drops); MIR's aggregate retirement authenticates
+    // the same shape. `preceding` lists the earlier statements of the list, latest first.
+    let aggregateBindingRetirement
+        (exactCleanupOwners: Set<TypeId>)
         (typeDefinitions: Map<TypeId, HirTypeDefinition>)
         (preceding: HirStatement list)
         (value: HirExpression)
         =
+        let fieldwise (definition: HirTypeDefinition) =
+            match definition.Kind with
+            | HirTuple _ -> true
+            | HirStruct ->
+                not definition.MustDropRoot
+                && not (exactCleanupOwners.Contains definition.TypeId)
+            | _ -> false
+
         match value.Kind, Map.tryFind value.Type typeDefinitions with
-        | HirTransfer(true, None, { Kind = HirLocal tuple }), Some({ Kind = HirTuple _ } as definition) ->
+        | HirTransfer(true, None, { Kind = HirLocal tuple }), Some definition when fieldwise definition ->
             let fieldIds = definition.Fields |> List.map _.FieldId
 
             let projected =
@@ -2167,7 +2178,9 @@ module internal HirTypes =
             | HirLocalDeclaration(_, false, ({ Kind = HirTransfer(true, _, { Kind = HirLocal _ }) } as value), _) ->
                 validTransferExpression cleanupOwner true value
             | HirLocalDeclaration(_, _, value, _) -> validTransferExpression cleanupOwner false value
-            | HirExpressionStatement(value, _) when tupleBindingRetirement typeDefinitions preceding value ->
+            | HirExpressionStatement(value, _) when
+                aggregateBindingRetirement exactCleanupOwners typeDefinitions preceding value
+                ->
                 validTransferExpression cleanupOwner true value
             | HirExpressionStatement(value, _) -> validTransferExpression cleanupOwner false value
             | HirAssignment(_, value, _) -> validTransferExpression cleanupOwner true value

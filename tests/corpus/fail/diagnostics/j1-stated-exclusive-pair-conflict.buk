@@ -1,0 +1,8 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM201 @ 7:1
+// BORROW-CLOSEOUT-002 C9 (census row diagnostic/j-renderer-pins-removed, J-1): two exclusive borrows of one result path from different sources stay a descriptor conflict after FN3 stage 2; CorpusDiagnosticTextTests pins the RelationDescriptorError text.
+module Main;
+struct Impl { Arr: [u8; 2]; }
+func Pick(change s: Impl, change t: Impl): MutableSpan[u8] [borrows(result, s), borrows(result, t)] { return s.Arr.AsMutableSpan(); }
+export func Main(): i32 { var i = Impl { Arr: [42; 2] }; var j = Impl { Arr: [1; 2] }; let m = Pick(change i, change j); return i32.From(m[0]); }

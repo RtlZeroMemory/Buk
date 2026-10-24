@@ -1,0 +1,18 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM329
+module Main;
+import Lib.{OaInitG};
+export func Main(in storage: Allocator): i32
+{
+    var keep = List[OwnedArray[Box[i32]]].Create(1, in: storage) catch { _ => trap, };
+    scratch 256 as temp
+    {
+        var src = List[Box[i32]].Create(1, in: storage) catch { _ => trap, };
+        src.AddReserved(Box[i32].Create(1, in: temp) catch { _ => trap, });
+        var xs = OaInitG[Box[i32]](change src) catch { _ => trap, };
+        keep.AddReserved(take xs);
+    }
+    let k = keep.AsSpan();
+    let s = k[0].AsSpan();
+    return s[0].Get() + 41;
+}

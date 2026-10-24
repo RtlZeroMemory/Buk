@@ -468,9 +468,16 @@ module internal MirSourceDiagnostics =
 
             // A borrow that carries the place's own name (a capture of it, a structured
             // child's reservation) is named by the call that took it (DIAG-003 item 16).
+            // The call that started the reserving child names it (DIAG-003 item 16; BP-R268: the
+            // FN4 loan facts keep the reservation's issue point, the start call).
+            let startCall = callNameIn tokens origins.IssuedOrigin
+
             let message =
                 if reservation then
-                    $"{sourceText} {happens} here while a structured child's reservation of it is still live"
+                    match startCall with
+                    | Some call ->
+                        $"{sourceText} {happens} here while the structured child started by the call to '{call}' still reserves it"
+                    | None -> $"{sourceText} {happens} here while a structured child's reservation of it is still live"
                 else
                     match selfNamed, callNameIn tokens origins.IssuedOrigin with
                     | true, Some call ->
@@ -562,7 +569,11 @@ module internal MirSourceDiagnostics =
               Message = message
               Related =
                 related (
-                    [ origins.IssuedOrigin, $"{sourceText} is borrowed here"
+                    [ origins.IssuedOrigin,
+                      (match reservation, startCall with
+                       | true, Some call ->
+                           $"the call to '{call}' starts a structured child that reserves {sourceText} here"
+                       | _ -> $"{sourceText} is borrowed here")
                       origins.ActivatedOrigin, $"the structured child's change of {sourceText} becomes active here"
                       origins.WitnessUseOrigin, $"{itemText} is used later here"
                       origins.SourceOrigin, $"{sourceText} is declared here"
@@ -735,7 +746,16 @@ module internal MirSourceDiagnostics =
                     (functionNameIn tokens sourced.EnclosingFunctionOrigin
                      |> Option.orElse sourced.TemplateName)
 
-            let backing = quoted "what it borrows from" (nameIn tokens sourced.SourceOrigin)
+            // A heap-owned local's backing resolves to its allocator, which is not what the
+            // escaping value outlives: the escape then names no source (DIAG-003 item 10).
+            let allocatorSource =
+                match sourced.Violation.Rule with
+                | BorrowedResultEscape _ -> allocatorDeclaration tokens sourced.SourceOrigin
+                | _ -> false
+
+            let sourceOrigin = if allocatorSource then None else sourced.SourceOrigin
+
+            let backing = quoted "what it borrows from" (nameIn tokens sourceOrigin)
             // A write token's referent is the caller's storage: the token names it.
             let targetInput =
                 match sourced.Violation.Rule with
@@ -769,19 +789,36 @@ module internal MirSourceDiagnostics =
                     let value = quoted "a borrowed value" (nameIn tokens sourced.ValueOrigin)
                     let destination = quoted "storage" (nameIn tokens sourced.TargetOrigin)
 
-                    let into, advice =
-                        match escape.Destination with
-                        | EscapesIntoPlace _ ->
-                            $"into {destination}",
-                            "store an owned value instead: a Change input keeps only what an input already holds (retention), never a new borrow of that input"
-                        | EscapesByReturn -> "through this return", "return an owned value instead of the borrowed one"
-                        | EscapesByFailure ->
-                            "through this failure", "fail with an owned value instead of the borrowed one"
-                        | EscapesUnnamed ->
-                            "into storage, a result or a failure",
-                            "return or store an owned value instead of the borrowed one"
+                    match escape.Destination with
+                    // BP-R232 (a11): nothing escapes; the reborrow loses the backing it needs.
+                    // BP-R255: the value is read out of a view whose source bukc did not trace.
+                    | ReturnFromUntracedView ->
+                        let view = quoted "a view" (nameIn tokens sourced.SourceOrigin)
 
-                    "SEM351", $"{value} in {functionName} escapes {into}, which outlives {backing}", advice
+                        "SEM351",
+                        $"{value} in {functionName} is returned here, but it is read out of {view}, and bukc cannot trace it to an input the function's result relation lists",
+                        "list every input whose values may reach this return in the result relation (`backed_by(result, <source>)`), or return an owned value"
+                    | BackingNotKept ->
+                        let place = quoted "the place it borrows from" (nameIn tokens sourced.SourceOrigin)
+
+                        "SEM351",
+                        $"a value borrowed through {value} in {functionName} is used here, but it needs the allocation backing of {place}, which bukc cannot track through {value}",
+                        $"read the value through {place} directly, or move it out of {place} before borrowing it"
+                    | _ ->
+                        let into, advice =
+                            match escape.Destination with
+                            | EscapesIntoPlace _ ->
+                                $"into {destination}",
+                                "store an owned value instead: a Change input keeps only what an input already holds (retention), never a new borrow of that input"
+                            | EscapesByReturn ->
+                                "through this return", "return an owned value instead of the borrowed one"
+                            | EscapesByFailure ->
+                                "through this failure", "fail with an owned value instead of the borrowed one"
+                            | _ ->
+                                "into storage, a result or a failure",
+                                "return or store an owned value instead of the borrowed one"
+
+                        "SEM351", $"{value} in {functionName} escapes {into}, which outlives {backing}", advice
                 | AllocationBackingEscape(IntoChangeInput(_, sourceMode)) ->
                     let mode =
                         match sourceMode with
@@ -889,8 +926,8 @@ module internal MirSourceDiagnostics =
                     $"state the invalidation with `invalidated_by(...)` on {functionName}, or leave its contract to inference"
                 | ArgumentBorrowConflict advice ->
                     "SEM125",
-                    $"conflicting call authority in {functionName}: the arguments of this call use {lentArgument} at the same time, and one of them changes, moves or exclusively borrows it",
-                    "pass disjoint places or end the conflicting borrow before this call"
+                    CallAuthorityText.conflict (Some functionName) lentArgument,
+                    CallAuthorityText.advice
                     + (if advice.HoistTransient then
                            "; compute the transient access in an earlier statement so it ends before this call"
                        else
@@ -924,11 +961,16 @@ module internal MirSourceDiagnostics =
                     "SEM358",
                     $"this return in {functionName} depends on the allocation backing of a listed source, which the function's stated result relation does not state",
                     "add `backed_by(result, <source>)` beside `borrows`, or state `.SharedFrom(<source>)` or `.ExclusiveFrom(<source>)`, which include it"
-                | FailOutsideStatedRelation false ->
+                // No failure fact is stated: the payload must be owned (BP-R245 F4, rev-final-s2 r2 N2).
+                | FailOutsideStatedRelation(_, true) ->
+                    "SEM358",
+                    $"this fail in {functionName} fails with a borrowed value, but {functionName} states no failure relation, so its failure payload must be owned",
+                    "fail with an owned value, or state the borrow on the function: `borrows(failure, <source>), backed_by(failure, <source>)`"
+                | FailOutsideStatedRelation(false, false) ->
                     "SEM358",
                     $"this fail in {functionName} borrows from a source outside the function's stated failure relation",
                     "fail with a value from a listed source, or list this one: `borrows(failure, <source>), backed_by(failure, <source>)`"
-                | FailOutsideStatedRelation true ->
+                | FailOutsideStatedRelation(true, false) ->
                     "SEM358",
                     $"this fail in {functionName} depends on the allocation backing of a listed source, which the function's stated failure relation does not state",
                     "add `backed_by(failure, <source>)` beside `borrows(failure, <source>)`"
@@ -983,7 +1025,7 @@ module internal MirSourceDiagnostics =
               Message = message
               Related =
                 related
-                    [ sourced.SourceOrigin, $"{backing} is declared here"
+                    [ sourceOrigin, $"{backing} is declared here"
                       sourced.TargetOrigin, $"{targetInput} is declared here"
                       sourced.ValueOrigin, $"{escapingValue} is declared here"
                       sourced.RetentionOrigin,

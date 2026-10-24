@@ -1431,10 +1431,17 @@ type CompilerCliTests() =
             Helpers.tempSourcePackage
                 "module Main; export trusted func Boundary(value: i32): i32 { return value; } export func Main(): i32 { return Boundary(42); }"
 
+        // A bare `trusted` declaration is the suspend-execution primitive, so once granted its
+        // un-awaited call is an error no grant fixes: D3-6 (BORROW-CLOSEOUT-002 C9) keeps that
+        // SEM230 beside PRJ032 instead of hiding it behind the grant command.
         match Service.emitHir (Path.Combine(trusted, "buk.toml")) with
-        | Error(Helpers.Diagnosed [ diagnostic ]) ->
-            Assert.Equal("PRJ032", diagnostic.Id)
+        | Error(Helpers.Diagnosed diagnostics) ->
+            let diagnostic =
+                diagnostics |> List.find (fun diagnostic -> diagnostic.Id = "PRJ032")
+
             Assert.Contains("test needs trusted primitives authority", diagnostic.Notes)
+
+            Assert.Equal<string list>([ "PRJ032"; "SEM230" ], diagnostics |> List.map _.Id |> List.sort)
         | result -> failwithf "expected PRJ032 for an ungranted trusted declaration, got %A" result
 
         // Declaring a builtin protocol name requests canonical meaning but binds as an
@@ -1481,6 +1488,54 @@ type CompilerCliTests() =
                 Assert.Contains("test needs trusted primitives authority", grant.Notes)
             | other -> failwithf "expected PRJ032 beside the syntax diagnostics, got %A" other
         | result -> failwithf "expected syntax diagnostics plus PRJ032, got %A" result
+
+    // BORROW-CLOSEOUT-002 C9 D3-6 (CO-R73 shape 2): a binder error that no grant fixes is kept
+    // beside PRJ032. The package is bound once more with its requested authority, for the
+    // explanation only; what that binding reports again stays located in place. Before, PRJ032
+    // replaced it and the user saw only the grant command. The same package without the
+    // genuine error keeps the lone PRJ032 (the pins above), and no grant is written.
+    [<Fact; Trait("Category", "NativeSpine")>]
+    member _.``an ungranted package keeps a genuine binding error beside the grant command``() =
+        let text =
+            "module Main; export trusted func Boundary(value: i32): i32 { return value; } export func Main(): i32 { return Boundary(Missing); }"
+
+        let package = Helpers.tempSourcePackage text
+
+        match Service.emitHir (Path.Combine(package, "buk.toml")) with
+        | Error(Helpers.Diagnosed diagnostics) ->
+            let grant, rest =
+                diagnostics |> List.partition (fun diagnostic -> diagnostic.Id = "PRJ032")
+
+            Assert.Contains("test needs trusted primitives authority", (List.exactlyOne grant).Notes)
+
+            let genuine =
+                rest
+                |> List.find (fun diagnostic -> diagnostic.Range.IsSome && diagnostic.Message.Contains("Missing"))
+
+            Assert.Equal(DiagnosticCategory.Semantic, genuine.Category)
+            Assert.Equal(text.IndexOf("Missing", StringComparison.Ordinal), genuine.Range.Value.Start)
+        | result -> failwithf "expected the genuine binding error beside PRJ032, got %A" result
+
+        // The explanation's counterfactual binding never writes a grant.
+        Assert.False(Directory.Exists(Path.Combine(package, ".buk")))
+
+        // A Std-shaped canonical owner (a dependency library) with a genuine error keeps it too.
+        let root, manifest = kernelApplication kernelMain
+
+        let kernelSource =
+            Path.Combine(Path.GetDirectoryName(Path.GetDirectoryName manifest), "Std.Kernel", "src", "kernel.buk")
+
+        File.AppendAllText(kernelSource, "\nfunc C9Broken(): i32 { return C9Missing; }\n")
+
+        match Service.build manifest (Path.Combine(root, "out")) with
+        | Error(PackageDiagnostics(_, diagnostics)) ->
+            Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "PRJ032")
+
+            Assert.Contains(
+                diagnostics,
+                fun diagnostic -> diagnostic.Range.IsSome && diagnostic.Message.Contains("C9Missing")
+            )
+        | result -> failwithf "expected the kernel's genuine error beside PRJ032, got %A" result
 
     // D1 of the 2026-09-24 review: a Flag whose spelling the parser tables miss would be
     // dropped silently. The arity tables derive from Flag; the command table spells flags,

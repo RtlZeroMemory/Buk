@@ -1,0 +1,20 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 18:5
+// FIX-1 (rev-gates-1 F1): a view stored into a field of a local view-struct holder keeps its loan when the holder is read through a call; accepted on base.
+// Probe note: FIX-1 route: the holder passed by change to a local helper that stores the view, then a Look helper copies it, source written.
+module Main;
+view struct V { A: Span[u8]; N: i32; }
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func SetA(change v: V, s: Span[u8]) { v.A = s; }
+func GetA(v: V): Span[u8] { return v.A; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let c: [u8; 4] = [1; 4];
+    var v = V { A: c.AsSpan(), N: 1 };
+    SetA(change v, a.AsSpan());
+    let s = GetA(v);
+    a[0] = 7;
+    return i32.From(Head(s));
+}

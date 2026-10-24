@@ -1,0 +1,34 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// FR1 S3, closed by PARTIAL-MOVE-RECLAIM-001 (BB2; BORROW-CLOSEOUT-002 C6): `node.Next is .Some(take b)` moves
+// a field out of a taken node whose `Data` owns a List. The node splits: `Data` stays with it as its own owned
+// local and is reclaimed once (leak trap 103, second reclaim traps); `head` is not usable whole afterwards
+// (fail/partial-move/*). The whole-owner pattern stays the other spelling
+// (run/recursive-storage/destructure-node-take-next.buk).
+module Main;
+struct Node { Data: List[u8]; Next: Option[Box[Node]]; }
+func Mk(n: i32, in storage: Allocator): Option[Box[Node]]
+{
+    if n == 0 { return .None; }
+    let d = List[u8].Create(4) catch { _ => panic, };
+    let next = Mk(n - 1);
+    let node = Node { Data: take d, Next: take next };
+    return .Some(Box[Node].Create(take node) catch { _ => panic, });
+}
+func Tail(take head: Node): i32
+{
+    if head.Next is .Some(take b)
+    {
+        let inner = b.IntoInner();
+        return i32.Truncate(inner.Data.AsSpan().Count() + head.Data.AsSpan().Count()) + 42;
+    }
+    return 0;
+}
+export func Main(in storage: Allocator): i32
+{
+    let d = List[u8].Create(4) catch { _ => panic, };
+    let next = Mk(2);
+    let head = Node { Data: take d, Next: take next };
+    return Tail(take head);
+}

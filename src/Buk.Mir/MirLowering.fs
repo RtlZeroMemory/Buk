@@ -346,6 +346,10 @@ module internal MirLowering =
         // instructions before its first source point are located at that statement (below).
         let mutable loweringStatement: TextRange option = None
         let blockStatements = Dictionary<BlockId, TextRange>()
+        // Each `defer` statement's range, by its cleanup: a scope exit that runs a deferred
+        // body is located at that `defer`, not at the last statement before the exit
+        // (BORROW-CLOSEOUT-002 C9, census row diagnostic/defer-reset-primary-span).
+        let deferOrigins = Dictionary<CleanupId, TextRange>()
 
         // A builtin application lowered without a definition, by its template's identity;
         // its first type argument is its payload (the SmallList capacity is not a member).
@@ -4690,6 +4694,16 @@ module internal MirLowering =
                         armLocals.AddRange guardLocals
 
                         if valueStart.Terminator.IsNone then
+                            // An arm's value expression is located at itself, not at the
+                            // statement that holds the match or catch: an inline call in it has
+                            // no point of its own (BORROW-CLOSEOUT-002 C9, census row
+                            // diagnostic/g4b2b3-fail-change-param-aggregate-unlocated). A block
+                            // value keeps its statements' points.
+                            match arm.Value.Kind with
+                            | HirBlockValue _ -> ()
+                            | _ when Buk.SourceSyntax.SyntheticOrigin.isSynthetic arm.Value.Origin -> ()
+                            | _ -> addSourcePoint arm.Value.Origin valueStart
+
                             let valueEnd, value =
                                 collecting None (fun () -> lowerExpression valueStart arm.Value)
 
@@ -4801,6 +4815,18 @@ module internal MirLowering =
                     match current, remaining with
                     | Some block, [] ->
                         let outer = active |> List.filter entered.Contains |> List.length
+
+                        // The scope's end runs its deferred bodies there, the latest first: that
+                        // run is located at the `defer` it starts with (an exit statement such as
+                        // a `return` or `break` keeps its own point).
+                        match List.tryHead active with
+                        | Some cleanup when List.length active > outer ->
+                            match deferOrigins.TryGetValue cleanup with
+                            | true, origin when not (Buk.SourceSyntax.SyntheticOrigin.isSynthetic origin) ->
+                                addSourcePoint origin block
+                            | _ -> ()
+                        | _ -> ()
+
                         ending <- Some(Some block, runDefers block outer active)
                     | None, _ -> ending <- Some(None, active)
                     | Some block, statement :: rest ->
@@ -5184,7 +5210,8 @@ module internal MirLowering =
                     block.Terminator <- Some(MirGoto target)
                     None, active
                 | None -> None, active
-            | HirDefer(cleanupId, target, captures, _) ->
+            | HirDefer(cleanupId, target, captures, origin) ->
+                deferOrigins[cleanupId] <- origin
                 block.Instructions.Add(MirRegisterCleanup(cleanupId, MirDeferredThunk(target, captures)))
                 Some block, cleanupId :: active
             | HirUse(cleanupId, local, target, expression, origin) ->

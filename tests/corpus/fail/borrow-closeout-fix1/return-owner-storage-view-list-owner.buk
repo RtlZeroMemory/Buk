@@ -1,0 +1,25 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM351 @ 18:149
+// rev-c5-1 r22 (CO-R92): ViewL(inner) of a frame-local List[Span[i32]]; main: Production accepts (oracle 0xC0000005), shadow-assert diverged.
+// Probe note: r22-return-heap-owner.buk
+module Main;
+func Clobber(): i32
+{
+    var junk: [i32; 64] = [7; 64];
+    var k: usize = 0;
+    while k < 64 { junk[k] = 7; k = k + 1; }
+    return junk[3];
+}
+func Id(s: Span[i32]): Span[i32] { return s; }
+func Get(s: Span[i32]): i32 { return match s.GetChecked(0) { .None => 8, .Some(v) => v, }; }
+func GetS(s: Span[Span[i32]]): i32 { return match s.GetChecked(0) { .None => 8, .Some(v) => Get(v), }; }
+func ViewL(x: List[Span[i32]]): Span[Span[i32]] { return x.AsSpan(); }
+func Make(s: Span[i32], in storage: Allocator): Span[Span[i32]] { var inner = List[Span[i32]].Create(2) catch { _ => trap, }; inner.AddReserved(s); return ViewL(inner); }
+export func Main(in storage: Allocator): i32
+{
+    var a: [i32; 4] = [42; 4];
+    let r = Make(a.AsSpan(), in: storage);
+    let c = Clobber();
+    return GetS(r) + c - 7;
+}

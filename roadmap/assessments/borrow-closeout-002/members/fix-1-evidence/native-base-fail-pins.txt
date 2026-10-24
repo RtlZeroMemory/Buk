@@ -1,0 +1,43 @@
+change-field-rearrange-closure-copy	base-pins	rejected :: 21:5: SEM202 [borrow] 'a' is changed here while 's', which borrows from it, is still live
+change-field-rearrange-closure-direct	base-pins	rejected :: 20:5: SEM202 [borrow] 'a' is changed here while 's', which borrows from it, is still live
+change-field-rearrange-closure-helper	base-pins	accepted exit=7
+change-field-rearrange-closure-identity	base-pins	accepted exit=7
+change-field-rearrange-field-store-direct	base-pins	accepted exit=7
+change-field-rearrange-generic-copy	base-pins	accepted exit=7
+change-field-rearrange-generic-direct	base-pins	accepted exit=7
+change-field-rearrange-generic-helper	base-pins	accepted exit=7
+change-field-rearrange-generic-identity	base-pins	rejected :: 20:5: SEM202 [borrow] 'a' is changed here while 's', which borrows from it, is still live
+change-field-rearrange-method-copy	base-pins	accepted exit=7
+change-field-rearrange-method-direct	base-pins	accepted exit=7
+change-field-rearrange-method-helper	base-pins	accepted exit=7
+change-field-rearrange-method-identity	base-pins	accepted exit=7
+change-field-rearrange-nested-copy	base-pins	accepted exit=7
+change-field-rearrange-nested-direct	base-pins	accepted exit=7
+change-field-rearrange-nested-helper	base-pins	accepted exit=7
+change-field-rearrange-nested-identity	base-pins	accepted exit=7
+change-field-rearrange-param-copy	base-pins	accepted exit=7
+change-field-rearrange-param-direct	base-pins	accepted exit=7
+change-field-rearrange-param-helper	base-pins	accepted exit=7
+change-field-rearrange-param-identity	base-pins	accepted exit=7
+change-field-rearrange-passed-copy	base-pins	rejected :: 21:5: SEM202 [borrow] 'a' is changed here while 's', which borrows from it, is still live
+change-field-rearrange-passed-direct	base-pins	rejected :: 20:5: SEM202 [borrow] 'a' is changed here while 's', which borrows from it, is still live
+change-field-rearrange-passed-helper	base-pins	accepted exit=7
+change-field-rearrange-passed-identity	base-pins	accepted exit=7
+change-field-rearrange-plain-struct-direct	base-pins	accepted exit=7
+change-field-rearrange-retained-helper	base-pins	accepted exit=7
+change-field-rearrange-token-copy	base-pins	accepted exit=7
+change-field-rearrange-token-direct	base-pins	accepted exit=7
+change-field-rearrange-token-helper	base-pins	rejected :: 20:5: SEM202 [borrow] 'a' is changed here while 's', which borrows from it, is still live
+change-field-rearrange-token-identity	base-pins	rejected :: 21:5: SEM202 [borrow] 'a' is changed here while 's', which borrows from it, is still live
+view-change-helper-store-look-helper	base-pins	accepted exit=7
+view-change-method-store-self-method	base-pins	accepted exit=7
+view-field-store-box-helper-copy	base-pins	accepted exit=7
+view-field-store-box-list-realloc	base-pins	accepted exit=42
+view-field-store-carrier-helper	base-pins	accepted exit=7
+view-field-store-identity	base-pins	accepted exit=7
+view-field-store-list-realloc	base-pins	accepted exit=42
+view-field-store-look-helper-two-fields	base-pins	accepted exit=7
+view-field-store-look-helper	base-pins	accepted exit=7
+view-field-store-nested-field	base-pins	accepted exit=7
+view-field-store-rewrap	base-pins	accepted exit=7
+view-field-store-self-method	base-pins	accepted exit=7

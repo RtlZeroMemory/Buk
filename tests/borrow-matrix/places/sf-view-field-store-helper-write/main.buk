@@ -1,0 +1,16 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM202
+// FIX-1 (rev-gates-1 F1): a field store into a local view-struct holder, a library Look helper copies the field.
+module Main;
+import Lib.{V, GetA};
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let c: [u8; 4] = [1; 4];
+    var v = V { A: c.AsSpan(), N: 1 };
+    v.A = a.AsSpan();
+    let s = GetA(v);
+    a[0] = 7;
+    return i32.From(Head(s));
+}

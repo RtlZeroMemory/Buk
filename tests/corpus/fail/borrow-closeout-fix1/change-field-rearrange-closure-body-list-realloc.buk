@@ -1,0 +1,23 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 21:20
+// rev-fix-1 F1: the same route moves a List view, then the List reallocates; base oracle exit 221 (read of freed memory).
+// Probe note: rev-gates-1 recheck (use after free): a directly invoked closure literal shifts a List view from Right into Left through Shift; the List reallocates; Left is read.
+module Main;
+import Std.Kernel.{Rejected};
+view struct H { Left: Span[u8]; Right: Span[u8]; }
+func Shift(change h: H) { h.Left = h.Right; }
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+export func Main(in storage: Allocator): i32
+{
+    var list = List[u8].Create(1) catch { _ => trap, };
+    list.AddReserved(42);
+    let c: [u8; 4] = [1; 4];
+    var h = H { Left: c.AsSpan(), Right: list.AsSpan() };
+    var f: scoped func change() = [change h] || { Shift(change h); };
+    f();
+    h.Right = c.AsSpan();
+    var i = 0;
+    while i < 64 { list.Add(7) catch { _ => trap, }; i = i + 1; }
+    return i32.From(Head(h.Left));
+}
