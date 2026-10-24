@@ -3,8 +3,8 @@
   "scope": "open applicable soundness and internal-error rows; open programme-owned false-rejection rows",
   "counts": {
     "A": {
-      "total": 76,
-      "gate1": 29,
+      "total": 77,
+      "gate1": 30,
       "gate2": 17,
       "gate3": 30
     },
@@ -21,9 +21,9 @@
       "gate3": 7
     },
     "D": {
-      "total": 9,
+      "total": 10,
       "gate1": 3,
-      "gate2": 1,
+      "gate2": 2,
       "gate3": 5
     },
     "E": {
@@ -670,6 +670,29 @@
       "twins": 0,
       "reviewedTwins": 0,
       "hasSafetyArgument": false,
+      "gaps": [
+        {
+          "gap": "integration-executed-observation",
+          "group": "A",
+          "action": "execute the existing references on the integrated tree (re-triage executor)"
+        }
+      ],
+      "observed": {}
+    },
+    {
+      "id": "soundness/nested-token-store-lands-at-outer-referent",
+      "gate": 1,
+      "kind": "soundness",
+      "partition": "programme-owned",
+      "owner": "BORROW-CLOSEOUT-002 C78",
+      "verdict": "REPAIR",
+      "group": "A",
+      "member": "C78",
+      "override": null,
+      "caseRefs": 10,
+      "twins": 0,
+      "reviewedTwins": 0,
+      "hasSafetyArgument": true,
       "gaps": [
         {
           "gap": "integration-executed-observation",
@@ -3410,6 +3433,29 @@
       "observed": {
         "tests/borrow-matrix/g1c/ie40-scope-fail-span-read-after.buk": "rejected SEM351"
       }
+    },
+    {
+      "id": "internal-error/nested-token-store-codegenready-divergence",
+      "gate": 2,
+      "kind": "internal-error",
+      "partition": "programme-owned",
+      "owner": "BORROW-CLOSEOUT-002 C78",
+      "verdict": "REPAIR",
+      "group": "D",
+      "member": "C78",
+      "override": null,
+      "caseRefs": 0,
+      "twins": 0,
+      "reviewedTwins": 0,
+      "hasSafetyArgument": false,
+      "gaps": [
+        {
+          "gap": "repair-owner-BORROW-CLOSEOUT-002-C78",
+          "group": "D",
+          "action": "closed by the owning member's merge and its executed anchors"
+        }
+      ],
+      "observed": {}
     },
     {
       "id": "false-rejection/let-bound-change-call-result-return",

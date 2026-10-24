@@ -47006,6 +47006,246 @@
       "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~g4b2b3-fail-change-param-aggregate\"",
       "route": "source",
       "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/memory-safety/nested-token-store-body-plain.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/memory-safety/nested-token-store-body-plain.buk",
+      "variant": "retained",
+      "inputSha256": "e813c1358417dcc3b83e5034f628c39812746b48bb8e4b5e2cbfa051c7e48510",
+      "sourceSha256": "fa2ca69d9e1844183f34fd597010194e8f6d5b130fac508e87d56e9be6153e4f",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~nested-token-store-body-plain\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/memory-safety/nested-token-store-direct-box.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/memory-safety/nested-token-store-direct-box.buk",
+      "variant": "retained",
+      "inputSha256": "64b856d2c73302f2a0173cd1d9b201cde114ba61d25ea5d2f0ef68f403bb5276",
+      "sourceSha256": "d826c3e6c01e2575da81acedb8511866bbb15229423155652acd273ffb5bdb4a",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~nested-token-store-direct-box\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/memory-safety/nested-token-store-frame-view.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/memory-safety/nested-token-store-frame-view.buk",
+      "variant": "retained",
+      "inputSha256": "2f56146cebb5b126516f90cb8ca8f0af4887e855c9229dbcdc283d915f49f8a3",
+      "sourceSha256": "bea1e693055f8cd77ae0afacba2b126907b851416378ede014cd31c63052b532",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~nested-token-store-frame-view\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/memory-safety/nested-token-store-generic.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/memory-safety/nested-token-store-generic.buk",
+      "variant": "retained",
+      "inputSha256": "967e86eeacb8970b4cba7b90363bc00021c3b14273c3637176a46457d5ab76d8",
+      "sourceSha256": "38d04d33f74af3f369cfcfd7262c75f09c397bf0228bc80796ce0662593b950f",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~nested-token-store-generic\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/memory-safety/nested-token-store-helper.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/memory-safety/nested-token-store-helper.buk",
+      "variant": "retained",
+      "inputSha256": "adfb2fdfc5282ee02f85e15893bd8a091d59d906df44da2fe0e873bc91012ee2",
+      "sourceSha256": "5a6bb814eff96184941f24a61208064af75d56f3bc0896deb1d52285c0313e93",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~nested-token-store-helper\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/memory-safety/nested-token-store-let-copy-helper.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/memory-safety/nested-token-store-let-copy-helper.buk",
+      "variant": "retained",
+      "inputSha256": "08327f3486f78ee4c9ad56585869b14e6a4ee0642b2e87cda9ffca82d9ca987a",
+      "sourceSha256": "adcd7f7dc8d9b0764dcd61c9fbfbc522c39fb08ccd283417b135537fcc0487e7",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~nested-token-store-let-copy-helper\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/memory-safety/nested-token-store-let-copy-set.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/memory-safety/nested-token-store-let-copy-set.buk",
+      "variant": "retained",
+      "inputSha256": "e576359422c9cb5adab9e7050188e52251895df2a8815e51fc7cc4a2460dc82d",
+      "sourceSha256": "01cd76139cc95d19173243a4f07e02df42582b03fb607294b802cbe3bd1538b6",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~nested-token-store-let-copy-set\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/memory-safety/nested-token-store-replace.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/memory-safety/nested-token-store-replace.buk",
+      "variant": "retained",
+      "inputSha256": "92bcbf4e22c3550b1318c4968bd4d66491500a67960b8f3ec5a70c23fae5ae65",
+      "sourceSha256": "65d07ad711de69bc68c7752e01efb48f0669aedcc4ce49bb0b8352a3207a2ecf",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~nested-token-store-replace\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/memory-safety/nested-token-store-set.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/memory-safety/nested-token-store-set.buk",
+      "variant": "retained",
+      "inputSha256": "0799ebe0d46b9aa87beb07bcae290322ccb2308df0a00363f34449f59387f418",
+      "sourceSha256": "fb1d62ff554be777bce82b6fe85ba8b98c84e6313b9b12b23d033dd076a54881",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~nested-token-store-set\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/memory-safety/nested-token-store-two-level.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/memory-safety/nested-token-store-two-level.buk",
+      "variant": "retained",
+      "inputSha256": "ecb7221d3055197c92449e8c3171735d0626c30c40f639d4eb0b440429c8fb79",
+      "sourceSha256": "8710469162e9e4624dbfed8dec5a3859108b38a0256c6e76dfa1d80ce1d0d81f",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~nested-token-store-two-level\"",
+      "route": "source",
+      "execution": null
     }
   ],
   "rows": [
@@ -118877,6 +119117,119 @@
         "reviewEvidence": null
       },
       "historicalObservations": []
+    },
+    {
+      "id": "soundness/nested-token-store-lands-at-outer-referent",
+      "sourceKey": "soundness/nested-token-store-lands-at-outer-referent",
+      "sourceRecord": {
+        "sourceKey": "soundness/nested-token-store-lands-at-outer-referent",
+        "sourcePath": "roadmap/assessments/borrow-closeout-002/members/c78-matrix.md",
+        "historicalDescription": "Main soundness defect #9 (C78 S1): accepted wrong code on base 3cf422e1c and main: a store through `mv.B` (a write token held in the referent of a local token) landed only at `mv`'s referent, so the stored loan outlived its source (oracle build exit 0xDDDDDDDE; frame-view form native exit 7).",
+        "historicalTree": null,
+        "historicalDiagnosticIds": []
+      },
+      "censusKind": "soundness",
+      "rowKind": "production",
+      "caseRefs": [
+        "tests/corpus/fail/memory-safety/nested-token-store-set.buk",
+        "tests/corpus/fail/memory-safety/nested-token-store-replace.buk",
+        "tests/corpus/fail/memory-safety/nested-token-store-helper.buk",
+        "tests/corpus/fail/memory-safety/nested-token-store-direct-box.buk",
+        "tests/corpus/fail/memory-safety/nested-token-store-generic.buk",
+        "tests/corpus/fail/memory-safety/nested-token-store-two-level.buk",
+        "tests/corpus/fail/memory-safety/nested-token-store-let-copy-set.buk",
+        "tests/corpus/fail/memory-safety/nested-token-store-let-copy-helper.buk",
+        "tests/corpus/fail/memory-safety/nested-token-store-body-plain.buk",
+        "tests/corpus/fail/memory-safety/nested-token-store-frame-view.buk"
+      ],
+      "historicalPins": [],
+      "contractArgument": {
+        "path": "language/borrowing.md",
+        "section": "Boundary relations",
+        "text": "A store through a write token reached by a path lands at that token's referent, following every token step to its referent; a step whose referent the body cannot resolve rejects the store (fail closed)."
+      },
+      "unsafeTwinRefs": [],
+      "partition": "programme-owned",
+      "owner": "BORROW-CLOSEOUT-002 C78",
+      "mechanism": {
+        "verdict": "REPAIR",
+        "reason": "Fixed rejection-only by BORROW-CLOSEOUT-002 C78 (c4f8f3d06, merge of 062eb653c): BorrowIssue.heldTokenPlace (the view-step hook of BorrowPlaces.placeWith), viewedStepsOf referentSteps and nestedLanding. The ten fail pins are SEM329 (nine) and SEM202 (frame-view), each accepted on 83af5feab and main 3cf422e1c. The valid twins are staged (CO-R99) and land as run pins after the CodegenReady divergence fix (row internal-error/nested-token-store-codegenready-divergence); an unresolved landing still reports MIR061 (C78 follow-up, CO-R111).",
+        "trigger": "BORROW-CLOSEOUT-002 C78 (CO-R99, CO-R111, merge of 062eb653c)",
+        "stdImpact": "none"
+      },
+      "status": "open",
+      "openGaps": [
+        "integration-executed-observation"
+      ],
+      "observations": [],
+      "shrinkage": null,
+      "sourceInspection": {
+        "tree": null,
+        "kind": "source-inspection",
+        "actualExecution": null,
+        "baseCommit": "3cf422e1c",
+        "sourceChanges": true,
+        "baseTree": "44546c1957bfb5ddbbff06d8ad28e2ac44a0c4a6"
+      },
+      "applicability": {
+        "state": "pending",
+        "candidateKind": "soundness",
+        "censusRefs": [
+          "soundness/nested-token-store-lands-at-outer-referent"
+        ],
+        "reason": "Member record row (BORROW-CLOSEOUT-002), open until the integration observes it.",
+        "reviewEvidence": null
+      },
+      "historicalObservations": []
+    },
+    {
+      "id": "internal-error/nested-token-store-codegenready-divergence",
+      "sourceKey": "internal-error/nested-token-store-codegenready-divergence",
+      "sourceRecord": {
+        "sourceKey": "internal-error/nested-token-store-codegenready-divergence",
+        "sourcePath": "roadmap/assessments/borrow-closeout-002/members/c78-matrix.md",
+        "historicalDescription": "Pre-existing on main (C78, CO-R99): a valid store through a token held in a local token's referent (`mv.B.Set(..)`) is accepted at SemanticGeneric and rejected at CodegenReady (SEM202 at the span's GetMutChecked), a VC1 later-only rejection: CompilerInvariantFailure under shadow-assert; Production runs 42 native + oracle.",
+        "historicalTree": null,
+        "historicalDiagnosticIds": []
+      },
+      "censusKind": "internal-error",
+      "rowKind": "production",
+      "caseRefs": [],
+      "historicalPins": [],
+      "contractArgument": null,
+      "unsafeTwinRefs": [],
+      "partition": "programme-owned",
+      "owner": "BORROW-CLOSEOUT-002 C78",
+      "mechanism": {
+        "verdict": "REPAIR",
+        "reason": "Both verification stages give one verdict for a store through a held write token. C78's next item (never carried, CO-R99); the staged valid twins land as run pins with it.",
+        "trigger": "BORROW-CLOSEOUT-002 C78 (CO-R99)",
+        "stdImpact": "none"
+      },
+      "status": "open",
+      "openGaps": [
+        "repair-owner-BORROW-CLOSEOUT-002-C78"
+      ],
+      "observations": [],
+      "shrinkage": null,
+      "sourceInspection": {
+        "tree": null,
+        "kind": "source-inspection",
+        "actualExecution": null,
+        "baseCommit": "3cf422e1c",
+        "sourceChanges": true,
+        "baseTree": "44546c1957bfb5ddbbff06d8ad28e2ac44a0c4a6"
+      },
+      "applicability": {
+        "state": "pending",
+        "candidateKind": "internal-error",
+        "censusRefs": [
+          "internal-error/nested-token-store-codegenready-divergence"
+        ],
+        "reason": "Member record row (BORROW-CLOSEOUT-002), open until the integration observes it.",
+        "reviewEvidence": null
+      },
+      "historicalObservations": []
     }
   ],
   "evidenceAnchors": [
@@ -119711,10 +120064,10 @@
   "baselineCommit": "687f1f3037a2a1b83632aedea38258c6294467be",
   "provisionalAccounting": {
     "meaning": "Post-performance census counters, recomputed by the ledger test on every run (the block keeps its schema name). Counts are source rows, canonical cases and open links; they are not executed diagnoses. Every row stays open unless adjudicated, and open links may later converge through reviewed canonical reconciliation.",
-    "sourceRows": 697,
-    "canonicalCases": 1824,
-    "applicableOpenSourceRows": 415,
-    "linkedOpenObligationIds": 415,
+    "sourceRows": 699,
+    "canonicalCases": 1834,
+    "applicableOpenSourceRows": 417,
+    "linkedOpenObligationIds": 417,
     "nonCensusSourceRows": 164,
     "candidateSourceRowsByKind": {
       "control": 32,
@@ -119722,12 +120075,12 @@
       "experiment": 2,
       "false-rejection": 154,
       "historical": 164,
-      "internal-error": 97,
-      "soundness": 77,
+      "internal-error": 98,
+      "soundness": 78,
       "unclassified": 110
     },
     "partitionCounts": {
-      "programme-owned": 221,
+      "programme-owned": 223,
       "residual": 55,
       "shrinkage": 0,
       "unassigned": 421

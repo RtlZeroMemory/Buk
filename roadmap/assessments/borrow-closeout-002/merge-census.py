@@ -37,6 +37,41 @@ def fix1_cases(kind, prefixes):
 
 
 MERGES = {
+    # C78 FIXED-SOUNDNESS for main defect #9 (CO-R99, CO-R111, merge of 062eb653c): members/c78-matrix.md row S1.
+    'c78': {
+        'add': {
+            'soundness/nested-token-store-lands-at-outer-referent': {
+                'refs': ['tests/corpus/fail/memory-safety/nested-token-store-%s.buk' % name for name in (
+                    'set', 'replace', 'helper', 'direct-box', 'generic', 'two-level', 'let-copy-set', 'let-copy-helper',
+                    'body-plain', 'frame-view')],
+                'row': lambda refs: soundness_row(
+                    'soundness/nested-token-store-lands-at-outer-referent', refs,
+                    'roadmap/assessments/borrow-closeout-002/members/c78-matrix.md',
+                    'Main soundness defect #9 (C78 S1): accepted wrong code on base 3cf422e1c and main: a store through '
+                    '`mv.B` (a write token held in the referent of a local token) landed only at `mv`\'s referent, so '
+                    'the stored loan outlived its source (oracle build exit 0xDDDDDDDE; frame-view form native exit 7).',
+                    'A store through a write token reached by a path lands at that token\'s referent, following every '
+                    'token step to its referent; a step whose referent the body cannot resolve rejects the store (fail '
+                    'closed).',
+                    'Fixed rejection-only by BORROW-CLOSEOUT-002 C78 (c4f8f3d06, merge of 062eb653c): '
+                    'BorrowIssue.heldTokenPlace (the view-step hook of BorrowPlaces.placeWith), viewedStepsOf '
+                    'referentSteps and nestedLanding. The ten fail pins are SEM329 (nine) and SEM202 (frame-view), each '
+                    'accepted on 83af5feab and main 3cf422e1c. The valid twins are staged (CO-R99) and land as run pins '
+                    'after the CodegenReady divergence fix (row internal-error/nested-token-store-codegenready-'
+                    'divergence); an unresolved landing still reports MIR061 (C78 follow-up, CO-R111).',
+                    'BORROW-CLOSEOUT-002 C78 (CO-R99, CO-R111, merge of 062eb653c)', owner='BORROW-CLOSEOUT-002 C78')},
+            'internal-error/nested-token-store-codegenready-divergence': {
+                'refs': [],
+                'row': lambda refs: member_open_row(
+                    'internal-error/nested-token-store-codegenready-divergence', 'internal-error',
+                    'roadmap/assessments/borrow-closeout-002/members/c78-matrix.md',
+                    'Pre-existing on main (C78, CO-R99): a valid store through a token held in a local token\'s '
+                    'referent (`mv.B.Set(..)`) is accepted at SemanticGeneric and rejected at CodegenReady (SEM202 at '
+                    'the span\'s GetMutChecked), a VC1 later-only rejection: CompilerInvariantFailure under '
+                    'shadow-assert; Production runs 42 native + oracle.',
+                    'Both verification stages give one verdict for a store through a held write token. C78\'s next item '
+                    '(never carried, CO-R99); the staged valid twins land as run pins with it.',
+                    'BORROW-CLOSEOUT-002 C78 (CO-R99)', 'BORROW-CLOSEOUT-002 C78')}}},
     # C9 (diagnostics only, CO-R107, merge of 8e12c54bb): every row's pins and moves are in members/c9-matrix.md.
     'c9': {
         'update': {
