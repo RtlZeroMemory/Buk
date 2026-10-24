@@ -1,0 +1,4 @@
+module Lib;
+opaque Hidden { Value: i32; }
+export func ReadA[T](marker: T): i32 { let h = Hidden { Value: 40 }; return h.Value; }
+export func ReadB[T](marker: T): i32 { var h = Hidden { Value: 1 }; h.Value = h.Value + 1; return h.Value; }

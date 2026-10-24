@@ -1,0 +1,18 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// census false-rejection (C11, CO-R59a, review rev-c11-3 c04b) - the result of an inferred-contract NextOf
+// is read as the list's backing, so the list may be read and grown while it lives. Base: SEM202.
+module Main;
+func NextOf(change it: List[Box[i32]]): Option[Box[i32]] { return it.Next(); }
+func Sum(xs: List[Box[i32]]): i32 { var t = 0; for b in xs.AsSpan() { t = t + b.Get(); } return t; }
+export func Main(in storage: Allocator): i32
+{
+    var xs = List[Box[i32]].Create(3, in: storage) catch { _ => trap, };
+    xs.AddReserved(Box[i32].Create(40, in: storage) catch { _ => trap, });
+    xs.AddReserved(Box[i32].Create(2, in: storage) catch { _ => trap, });
+    let r = NextOf(change xs);
+    let n = Sum(xs);
+    match r { .Some(b) => { xs.AddReserved(take b); }, .None => trap, };
+    return Sum(xs) + (n - n);
+}

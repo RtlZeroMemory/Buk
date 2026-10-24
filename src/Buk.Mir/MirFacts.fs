@@ -1225,6 +1225,12 @@ module internal MirFacts =
         ownershipRepresentation definition.Kind definition.InlineOpaque
         |> OwnershipObligations.cleanupShape definition.MustDropRoot (storedMembers definition)
 
+    /// The owned-disposition shape of a MIR definition: MustDrop or a storage owner's
+    /// StorageReclaim (HirTypeDefinition.ownedDispositionShape).
+    let ownedDispositionShape (definition: MirTypeDefinition) =
+        ownershipRepresentation definition.Kind definition.InlineOpaque
+        |> OwnershipObligations.ownedDispositionShape definition.MustDropRoot (storedMembers definition)
+
     // MustDrop over the boundary catalog; a type without a shape (a type parameter) has
     // no obligation here: its obligation is checked at instantiation, as in the binder.
     let requiresCleanup (builtins: BuiltinTypes) (facts: MirBoundaryTypeFacts) typeId =

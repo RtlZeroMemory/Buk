@@ -98,6 +98,10 @@ module internal BorrowExports =
         { Catalog: RelationInferenceCatalog
           ContractState: ContractState option
           Template: bool
+          // A template's application (P3c): its contract is its template's completed at its
+          // substitution, so a return outside it is the source program's (SEM358 at the
+          // template's return), never an invariant failure.
+          Application: bool
           // A body reached only as a closure (MirFacts.closureCaptureParameters): every caller
           // reads its callable type's contract through the caller default (BP-R105), never as
           // exact, so the BP-R111 comparison of a stated allocation-backed result skips it.
@@ -478,10 +482,21 @@ module internal BorrowExports =
     // covers a returned backing whose source is such a parameter, a view or token included:
     // the caller's backing recovery follows a token (a MutView passed to a generic Replace,
     // BP-R158) to what its referent holds, as it follows any view argument.
+    // An allocator parameter is the caller's region by construction, EL1 never names it
+    // a backing source, and a stated access fact says nothing about where the result
+    // lives, so backing by it is the caller default beside stated access facts too
+    // (a generic Box result whose payload borrow its application states, E3): callers
+    // follow that same argument (BorrowRecovery.undescribedBacking). Exact comparison
+    // of a stated contract (SEM358) is verifyResultContract's, through
+    // callerDefaultCovers, which keeps the no-result-fact gate. (CO-R145 merge: C2's one
+    // source predicate under that gate, C11's allocator beside it; C2-5 unifies them
+    // into one rule under CO-R143.)
     let private callerDefaultBacks (recovery: BorrowRecoveryFacts) (function': MirFunction) (source: BoundaryPlace) =
-        not (statesResultFact function'.Relations)
-        && BoundarySignature.item function'.HasReceiver source function'.Parameters
-           |> Option.exists (fun parameter -> callerDefaultFollows recovery parameter.Type)
+        BoundarySignature.item function'.HasReceiver source function'.Parameters
+        |> Option.exists (fun parameter ->
+            parameter.Type = recovery.Builtins.Allocator
+            || not (statesResultFact function'.Relations)
+               && callerDefaultFollows recovery parameter.Type)
 
     let private callerDefaultCovers (recovery: BorrowRecoveryFacts) (function': MirFunction) (inferred: Lazy<_>) =
         not (statesResultFact function'.Relations)
@@ -498,6 +513,24 @@ module internal BorrowExports =
                         sources |> List.forall (callerDefaultBacks recovery function')
                     | _ -> false)
             | None -> false)
+
+    // The inferred facts compared with a produced contract: backing sources the caller
+    // default covers (callerDefaultBacks) do not count against it, since EL1 completion
+    // never names them. A stated (Explicit) contract is compared as it stands (BP-R111).
+    let private comparedInferred recovery (function': MirFunction) contractState inferred =
+        if contractState = Some Explicit then
+            inferred
+        else
+            inferred
+            |> List.choose (function
+                | BackedBy(target, sources) ->
+                    match
+                        sources
+                        |> List.filter (callerDefaultBacks recovery function' >> not)
+                    with
+                    | [] -> None
+                    | kept -> Some(BackedBy(target, kept))
+                | relation -> Some relation)
 
     // BP-R236b: a template exit inference defers to its applications (P3c), whose bodies are
     // checked against the contracts their applications complete; the template's own body is
@@ -625,7 +658,12 @@ module internal BorrowExports =
                 RelationDescriptor.relations function'.Relations
                 |> List.filter (RelationDescriptor.isRetention >> not)
 
-            let authenticated = statedCovers typeDefinitions function' declared
+            let authenticated inferred =
+                statedCovers
+                    typeDefinitions
+                    function'
+                    declared
+                    (comparedInferred recovery function' contractState inferred)
 
             let statedWitness () =
                 statedWitness context authenticated declared
@@ -680,8 +718,11 @@ module internal BorrowExports =
                 RecoveryProblem.set recoveryProblem
                 <| Some "MIR061 forwarded relation cannot weaken its source loan"
             | Some inferred when not (authenticated inferred) ->
+                // An application's contract is its template's completed at its substitution
+                // (P3c): a return outside it is located at the template's return, as a stated
+                // template's would be (fail closed; C11 E2).
                 match
-                    (if contractState = Some Explicit then
+                    (if contractState = Some Explicit || context.Application then
                          statedWitness ()
                      else
                          None)
@@ -918,7 +959,8 @@ module internal BorrowExports =
         // An allocation-backed result whose contract states no result fact (an application of a
         // template that defers it, BP-R236b; a stated contract that states none, TV-11) is read
         // by its callers through the caller default (G10B, T2.12b): backed by every argument
-        // that can carry backing. A backing from a parameter that default covers is therefore
+        // that can carry backing; backing by its allocator is that default beside stated
+        // access facts too (E3). A backing from a parameter that default covers is therefore
         // no escape (callerDefaultBacks, the owner callerDefaultCovers reads).
         || issue.Kind = BackingLoan
            && context.Recovery.AllocationBackedTypes.Contains function'.ResultType
@@ -1590,6 +1632,7 @@ module internal BorrowExports =
         (catalog: RelationInferenceCatalog)
         (contractState: ContractState option)
         (template: bool)
+        (application: bool)
         (closureOnly: bool)
         (origins: BorrowOriginFacts)
         (recovery: BorrowRecoveryFacts)
@@ -1604,6 +1647,7 @@ module internal BorrowExports =
             { Catalog = catalog
               ContractState = contractState
               Template = template
+              Application = application
               ClosureOnly = closureOnly
               Origins = origins
               Recovery = recovery

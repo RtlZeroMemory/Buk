@@ -1,5 +1,5 @@
 // deps: Std.Kernel
-// expect-verdict: reject SEM329|SEM351|SEM202
+// expect-verdict: reject SEM329
 // BKI201 (C11): the library's exported generic `Put` constructs its PRIVATE `opaque G[T]: MutView[T]`;
 // the public index lacks G, so before the fix the library failed with BKI201 (invalid callable
 // contract of Put) in both library modes. The capsule check authenticates G's rows; the consumer's

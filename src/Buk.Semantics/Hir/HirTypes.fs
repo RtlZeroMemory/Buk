@@ -1879,8 +1879,10 @@ module internal HirTypes =
             // Borrowing an owned temporary retains its owner in the current scope;
             // the descriptor passed onward does not transfer that ownership.
             | HirUnary(HirBorrowPlace, _) -> false
-            | HirTransfer _
-            | HirPass(_, Take, true, _, _) -> true
+            | HirTransfer _ -> true
+            // The binder's rule (BoundFlow.transferRequirements): a retiring take strands
+            // its value at a later exit only when that value has an owned disposition.
+            | HirPass(_, Take, true, _, passed) -> requiresOwnedDisposition true passed.Type
             | HirPass(_, Take, false, _, passed) when isMustDrop passed.Type -> true
             | HirCall _
             | HirCallableCall _

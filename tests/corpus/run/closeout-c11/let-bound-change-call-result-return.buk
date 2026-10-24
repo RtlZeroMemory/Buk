@@ -1,0 +1,28 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// census false-rejection/let-bound-change-call-result-return (C11, CO-R51, CO-R59a) - `let r = NextOf(change
+// it); return r;` where NextOf's contract, read from List's generic Next, states ExclusiveBorrow(result.Some,
+// it) for an owned Box payload. A value whose concrete type holds no view cannot point into any place, so the
+// caller now keeps only the argument's backing (BP-R202, CRS1). Before, SEM351 at the return in every mode;
+// the direct form ran 42.
+module Main;
+func NextOf(change it: List[Box[i32]]): Option[Box[i32]] { return it.Next(); }
+func FirstBox(take l: List[Box[i32]]): Option[Box[i32]]
+{
+    var it = l.IntoIter();
+    let r = NextOf(change it);
+    return r;
+}
+export func Main(in storage: Allocator): i32
+{
+    var keep = List[Box[i32]].Create(1, in: storage) catch { _ => trap, };
+    scratch 256 as temp
+    {
+        var xs = List[Box[i32]].Create(1, in: storage) catch { _ => trap, };
+        xs.AddReserved(Box[i32].Create(1, in: storage) catch { _ => trap, });
+        match FirstBox(take xs) { .Some(b) => keep.AddReserved(take b), .None => trap, };
+    }
+    let s = keep.AsSpan();
+    return s[0].Get() + 41;
+}

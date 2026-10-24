@@ -1,0 +1,2 @@
+module Lib;
+export func NextOf(change it: List[Box[i32]]): Option[Box[i32]] { return it.Next(); }

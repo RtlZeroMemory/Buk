@@ -1,0 +1,2 @@
+module Lib;
+export func Put[T](take v: MutView[T], take x: T): T { return v.Replace(take x); }

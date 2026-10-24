@@ -2151,13 +2151,20 @@ module internal BorrowRecovery =
             match resultCall recovery.Facts.Boundary recovery.Graph value with
             // A required contract (a callable type's or a slot's) never states its
             // implementations' allocation backing, described result or not (BP-R105).
-            | Some(_, resultType, relations, _, arguments) when
-                facts.AllocationBackedTypes.Contains resultType
-                && (not (statesResultFact relations)
-                    || readsContract (fun block -> Map.tryFind block recovery.Graph.BlocksById) value)
-                ->
+            // The allocator the call allocates in (`in storage`) is followed beside
+            // stated access facts too: EL1 never names it a backing source, so a
+            // contract (a template application's completed one included) that states
+            // the result's borrows still leaves where it lives to this default, as
+            // the callee's own check reads it (BorrowExports.callerDefaultBacks).
+            | Some(_, resultType, relations, _, arguments) when facts.AllocationBackedTypes.Contains resultType ->
+                let undescribed =
+                    not (statesResultFact relations)
+                    || readsContract (fun block -> Map.tryFind block recovery.Graph.BlocksById) value
+
                 arguments @ callee
-                |> List.filter (fun argument -> callerDefaultFollows facts argument.Type)
+                |> List.filter (fun argument ->
+                    argument.Type = facts.Builtins.Allocator
+                    || undescribed && callerDefaultFollows facts argument.Type)
                 |> List.map (fun argument -> [], argument, [])
             | Some _
             | None -> []
@@ -2357,9 +2364,35 @@ module internal BorrowRecovery =
             graph.FunctionBody.Parameters
             |> List.exists (fun parameter -> parameter.LocalId = local)
 
+        // A token held inside a holder (a callable's captures, an aggregate field) can
+        // write only storage the holder could already name: a parameter's storage (the
+        // caller's, which a token captured before the call may view), or storage this
+        // body itself hands out by Change or addresses with a write token. A fresh
+        // body local that is never handed out has no token into it outside the direct
+        // token steps below, so a holder beside it joins nothing there (CO-R124: a
+        // let-bound call result beside a callable argument gained the Change input as
+        // a whole-result origin from this join).
+        let localExposed =
+            isParameterOf graph local
+            || graph.FunctionBody.Blocks
+               |> List.exists (fun block ->
+                   (block.Instructions |> List.collect MirInstruction.values)
+                   @ MirTerminator.blockValues block.Terminator
+                   |> List.collect values
+                   |> List.exists (fun value ->
+                       match place typeDefinitions [] value with
+                       | Some stored when stored.Root = local ->
+                           MirParameterPassing.writeToken typeDefinitions value.Type
+                           || (match BorrowForms.passing value with
+                               | ValuePassing.PassedArgument(_, Change, _, _, _) -> true
+                               | ValuePassing.PassedArgument _
+                               | ValuePassing.NoPassingForm -> false)
+                       | Some _
+                       | None -> false))
+
         let reaches point (token: MirValue) =
             if not (MirParameterPassing.writeToken typeDefinitions token.Type) then
-                true
+                localExposed
             else
                 match elementStorage recovery Set.empty (Some point) token with
                 | Some storages ->

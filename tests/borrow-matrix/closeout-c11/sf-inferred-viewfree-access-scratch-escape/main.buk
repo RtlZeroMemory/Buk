@@ -1,0 +1,21 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM351
+// Scratch twin of sf-inferred-viewfree-access-accept (C11, review rev-c11-3 sf02): the result read as the
+// argument's backing keeps the scratch backing of the Box it holds, so returning it out of the region stays
+// rejected in both library modes.
+module Main;
+import Lib.{NextOf};
+func Bad(in storage: Allocator): Option[Box[i32]]
+{
+    var it = List[Box[i32]].Create(1, in: storage) catch { _ => trap, };
+    scratch 256 as temp
+    {
+        it.AddReserved(Box[i32].Create(42, in: temp) catch { _ => trap, });
+        let r = NextOf(change it);
+        return r;
+    }
+}
+export func Main(in storage: Allocator): i32
+{
+    match Bad(in: storage) { .Some(b) => { return b.Get(); }, .None => { return 0; }, };
+}

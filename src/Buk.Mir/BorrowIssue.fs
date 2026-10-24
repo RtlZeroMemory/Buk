@@ -3176,6 +3176,72 @@ module internal BorrowIssue =
             | BackingParameter leaf -> issueAs (isAllocator leaf) leaf carrier
             | BackingLocal leaf -> retainSourceBacking context leaf carrier
 
+    // BP-R202, CRS1: a value whose concrete type holds no view cannot point into any place, so
+    // its only dependency on a call's argument is that argument's backing. An access atom of a
+    // call's result contract (one generic over its payload, `List[T].Next` read at
+    // `T = Box[i32]`) whose target holds no view is issued as that backing, and not at all beside
+    // a BackedBy atom that already states it (None). Not a template's open type (BP-R195: it may
+    // hold a view once substituted), nor a type that may hold a write token or a callable
+    // (writeTokenHolderTypes fails closed), nor a contract with a Disjoint, whose exclusive loans
+    // it pairs; those keep the atom's own kind. Only an inferred contract is read so (CO-R96): a
+    // stated `borrows` is exact for direct callers (a published ceiling reserves the freedom to
+    // add a view later, borrowing.md), and so is every contract whose state is unknown (callable,
+    // interface and initializer readings). The same holds for failure-payload atoms (FR1 reads
+    // them result-shaped through the same call).
+    let private accessIssueKind (context: LoanIssueContext) inferred targetType relations kind target source =
+        // BP-R227: open at any depth (`Wrap[T]`, `Option[L.Out]`), not only at the top.
+        let openTemplateType =
+            MirFacts.holdsOpenTemplateType
+                context.Recovery.TypeParameters
+                context.Recovery.Boundary.TypeApplications
+                context.Origins.Boundary.Calls.Definitions
+                context.Recovery.Boundary.FixedArrays
+
+        let concreteNoView =
+            holdsNoView context targetType target
+            && targetTypeAt context targetType target
+               |> Option.exists (fun typeId ->
+                   not (openTemplateType typeId)
+                   && not (context.Recovery.WriteTokenHolderTypes.Contains typeId))
+            && not (
+                relations
+                |> List.exists (function
+                    | Disjoint _ -> true
+                    | _ -> false)
+            )
+
+        let backedBy =
+            relations
+            |> List.exists (function
+                | BackedBy(backed, sources) -> backed = target && List.contains source sources
+                | _ -> false)
+
+        if not inferred || not concreteNoView then Some kind
+        elif backedBy then None
+        else Some BackingLoan
+
+    // Whether the call that produced `recovered` (a direct call, or the invoke a result or a
+    // failure payload comes from) has an inferred result contract (BorrowCallFacts.RelationsStated).
+    let private inferredCallContract (context: LoanIssueContext) (recovered: MirValue) =
+        let origins = context.Origins
+
+        let invokeTarget predecessor =
+            Map.tryFind predecessor origins.Blocks
+            |> Option.bind _.Terminator
+            |> Option.bind (fun terminator ->
+                match BorrowForms.terminatorCall terminator with
+                | ValueCall.DirectCall(target, _) -> Some target
+                | _ -> None)
+
+        let target =
+            match BorrowForms.call recovered, BorrowForms.invokeFailure recovered with
+            | ValueCall.DirectCall(target, _), _ -> Some target
+            | ValueCall.InvokedCall predecessor, _
+            | ValueCall.NotACall, Some predecessor -> invokeTarget predecessor
+            | _ -> None
+
+        target |> Option.exists (origins.Boundary.Calls.RelationsStated >> not)
+
     let private issueCallResultLoans
         (context: LoanIssueContext)
         pointId
@@ -3302,12 +3368,18 @@ module internal BorrowIssue =
             let boundaryRelations =
                 RelationDescriptor.lending signature relations |> RelationDescriptor.relations
 
+            let inferred = inferredCallContract context recovered
+
+            let addAccess kind target source =
+                accessIssueKind context inferred targetType boundaryRelations kind target source
+                |> Option.iter (fun kind -> add kind target source)
+
             for relation in boundaryRelations do
                 match relation with
                 | SharedBorrow(({ Root = ResultRoot } as target), sources) ->
-                    sources |> List.iter (add SharedLoan target)
+                    sources |> List.iter (addAccess SharedLoan target)
                 | ExclusiveBorrow(({ Root = ResultRoot } as target), sources) ->
-                    sources |> List.iter (add ExclusiveLoan target)
+                    sources |> List.iter (addAccess ExclusiveLoan target)
                 | BackedBy(({ Root = ResultRoot } as target), sources) -> sources |> List.iter (add BackingLoan target)
                 | InvalidatedBy(({ Root = ResultRoot } as target), NextChange source) ->
                     add InvalidationLoan target source

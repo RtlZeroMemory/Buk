@@ -1,0 +1,15 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 13:5
+// Unsafe twin of run/closeout-c11/fixed-array-element-copy-return (C11, CO-R117) - the copied-out span
+// keeps its source borrowed through the helper's contract, so writing the source array while it lives
+// stays SEM202, as for a directly taken span.
+module Main;
+func Make(s: Span[i32]): Span[i32] { let arr: [Span[i32]; 2] = [s; 2]; return arr[0]; }
+export func Main(): i32
+{
+    var a: [i32; 4] = [42; 4];
+    let r = Make(a.AsSpan());
+    a[0] = 7;
+    return r[0];
+}

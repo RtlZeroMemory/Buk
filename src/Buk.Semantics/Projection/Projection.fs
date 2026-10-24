@@ -199,6 +199,10 @@ module Projection =
                     trapFunctions
                     hir
                     normalized
+                    (contracts.Functions
+                     |> Map.filter (fun _ contract -> contract.RelationState = Explicit)
+                     |> Map.keys
+                     |> Set.ofSeq)
                     targets
                     tooling
                     native

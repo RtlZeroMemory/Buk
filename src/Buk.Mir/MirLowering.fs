@@ -6848,7 +6848,8 @@ module internal MirLowering =
                         |> Option.map (fun access ->
                             { Construction = access.Construction
                               Fields = access.Fields
-                              Operations = access.Operations }) })
+                              Operations = access.Operations })
+                      StatedRelations = imported.StatedRelations })
               Interfaces =
                 hir.Interfaces
                 |> List.map (fun interface' ->

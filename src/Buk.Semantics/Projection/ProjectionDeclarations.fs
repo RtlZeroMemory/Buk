@@ -916,6 +916,7 @@ module internal ProjectionDeclarations =
         (trapFunctions: Set<FunctionId>)
         (relationSummaries: Dictionary<ContentHash, RelationSummary>)
         (genericCapsules: Map<FunctionId, GenericCapsule>)
+        (statedRelations: Set<FunctionId>)
         =
         let lockOrder = source.LockOrder
         let typeKeys = source.TypeKeys
@@ -1029,7 +1030,8 @@ module internal ProjectionDeclarations =
                                           LockOrder =
                                             Map.tryFind function'.FunctionId lockOrder
                                             |> Option.defaultValue LockOrderSummary.empty
-                                          TakeFailureDispositions = takeFailureDispositions }
+                                          TakeFailureDispositions = takeFailureDispositions
+                                          StatedRelations = statedRelations.Contains function'.FunctionId }
                                   Relations =
                                     if RelationDescriptor.relations function'.Relations |> List.isEmpty then
                                         []
@@ -1305,7 +1307,9 @@ module internal ProjectionDeclarations =
                               Accesses = function'.AccessSummary |> AccessSummary.accesses
                               OpaqueAccess = None
                               LockOrder = function'.LockOrder
-                              TakeFailureDispositions = [] }
+                              TakeFailureDispositions = []
+                              // A foreign function's contract is its declaration's.
+                              StatedRelations = true }
                       Relations = []
                       GenericCapsule = None
                       CodeSymbol = Some function'.LinkName })))

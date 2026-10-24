@@ -263,7 +263,8 @@ type DenseAnalysisTests() =
               CallableRelations = fun _ -> Unchecked.defaultof<_>
               SlotRelations = fun _ _ _ _ relations -> relations
               AllocationBacked = (fun _ -> false)
-              CarriesBacking = (fun _ -> false) }
+              CarriesBacking = (fun _ -> false)
+              RelationsStated = (fun _ -> true) }
 
         let survivors blocks =
             let function' = { template with Blocks = blocks }

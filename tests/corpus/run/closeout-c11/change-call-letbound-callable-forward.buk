@@ -1,0 +1,19 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// C11 CO-R124 REPAIR (rev-c11-3 h03 family): a let-bound Change call with a callable argument
+// forwards the callee's result - the result local carries only the contract's shared borrow of
+// the list, not a whole-result exclusive origin a token-holder's derived-write join invented for
+// a fresh local the callable cannot write. Base and integration: SEM351 at the forwarding return.
+module Main;
+import Std.Kernel.{Rejected};
+struct Wrap { V: Span[i32]; N: i32; }
+func Wrapper(change l: List[i32], f: func(Span[i32]): Span[i32]): Wrap { return Wrap { V: f(l.AsSpan()), N: 1 }; }
+func Mid(change l: List[i32], f: func(Span[i32]): Span[i32]): Wrap { let w = Wrapper(change l, f); return w; }
+export func Main(in storage: Allocator): i32
+{
+    var l = List[i32].Create(1, in: storage) catch { _ => trap, };
+    l.AddReserved(41);
+    let w = Mid(change l, |s| s);
+    return w.V[0] + w.N;
+}

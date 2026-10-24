@@ -1,0 +1,19 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// census wrong-code/concrete-list-intoiter-next-return-reclaim (review rev-c11-2 P3-7): `return NextOf(change it)`
+// over a local List created in `storage`. On base the exit reclaimed `it` before it read the returned
+// value (native exit 103, a silent wrong value; oracle 0xC0000005; shadow-assert MIR032). Now 42 in
+// Production, paranoid, shadow-assert and an oracle build.
+module Main;
+func NextOf(change it: List[Box[i32]]): Option[Box[i32]] { return it.Next(); }
+func Make(in storage: Allocator): Option[Box[i32]]
+{
+    var it = List[Box[i32]].Create(1, in: storage) catch { _ => trap, };
+    it.AddReserved(Box[i32].Create(42, in: storage) catch { _ => trap, });
+    return NextOf(change it);
+}
+export func Main(in storage: Allocator): i32
+{
+    match Make(in: storage) { .Some(b) => { return b.Get(); }, .None => { return 0; }, };
+}

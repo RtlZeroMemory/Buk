@@ -1,0 +1,25 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM329
+// Unsafe twin of sf-generic-replace-take-token-valid (C11, CO-R59): the same library generic `Put[T](take v:
+// MutView[T], take x: T): T` returning `v.Replace(take x)`, with the list and its old element allocated in the
+// scratch region. The template states backed_by(result, v), so the old element moved out through the taken
+// token keeps the scratch backing, and storing it in a list that outlives the region stays rejected.
+module Main;
+import Lib.{Put};
+struct Pair { A: i32; B: Box[i32]; }
+export func Main(in storage: Allocator): i32
+{
+    var kept = List[Pair].Create(1, in: storage) catch { _ => trap, };
+    scratch 256 as temp
+    {
+        var xs = List[Pair].Create(1, in: temp) catch { _ => trap, };
+        xs.AddReserved(Pair { A: 0, B: Box[i32].Create(41, in: temp) catch { _ => trap, } });
+        let n = Pair { A: 0, B: Box[i32].Create(1, in: storage) catch { _ => trap, } };
+        var hx = xs.AsMutableSpan();
+        let a = match hx.GetMutChecked(0) { .Some(x) => x, .None => trap, };
+        let old = Put(take a, take n);
+        kept.AddReserved(take old);
+    }
+    let s = kept.AsSpan();
+    return s[0].B.Get() + 1;
+}

@@ -1,0 +1,25 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// false-rejection/source-free-generic-opaque-replace-SEM358 (C11, CO-R59): the library generic takes its
+// write token (`take v: MutView[T]`) and returns `v.Replace(take x)`. Before the fix the template's Replace
+// reading named an exclusive borrow of the Take token, which no signature can state, so the template stated
+// no result fact and the consumer's application was SEM358 at the Put call in both library modes. The
+// template now states backed_by(result, v): the old payload is backed by what backs the token's referent.
+module Main;
+import Lib.{Put};
+struct Pair { A: i32; B: Box[i32]; }
+export func Main(in storage: Allocator): i32
+{
+    var xs = List[Pair].Create(1, in: storage) catch { _ => trap, };
+    xs.AddReserved(Pair { A: 0, B: Box[i32].Create(1, in: storage) catch { _ => trap, } });
+    scratch 256 as temp
+    {
+        let n = Pair { A: 0, B: Box[i32].Create(41, in: storage) catch { _ => trap, } };
+        var hx = xs.AsMutableSpan();
+        let a = match hx.GetMutChecked(0) { .Some(x) => x, .None => trap, };
+        let old = Put(take a, take n);
+        if old.B.Get() != 1 { return 9; }
+    }
+    let s = xs.AsSpan();
+    return s[0].B.Get() + 1;
+}

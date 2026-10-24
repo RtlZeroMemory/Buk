@@ -1,0 +1,30 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// census false-rejection/take-token-replace-result-owning-transfer-SEM173 (C11, CO-R110): a token bound by a
+// match arm and taken into SwapG beside an argument that can exit (`outer.Retain()`) is no owning transfer:
+// a write token carries no owned disposition, so the binder's SEM173 order rule no longer counts it. Base SEM173.
+module Main;
+import Lib.{State, Resource, ResourcePolicy, SwapG};
+func Run(using policy: ResourcePolicy, in storage: Allocator): List[Resource] fails AllocError
+{
+    use outer = try Shared[State].Create(State { Value: 2 }, in: storage);
+    use kept = try List[Resource].Create(0, discharge: policy);
+    try kept.Reserve(1);
+    scratch 256 as temp
+    {
+        use state = try Shared[State].Create(State { Value: 40 }, in: storage);
+        use items = try List[Resource].Create(0, discharge: policy);
+        try items.Reserve(1);
+        items.AddReserved(Resource { State: state.Retain() });
+        let span = items.AsMutableSpan();
+        let slot = match span.GetMutChecked(0) { .Some(x) => x, .None => trap, };
+        kept.AddReserved(SwapG[Resource](take slot, Resource { State: outer.Retain() }));
+    }
+    return take kept;
+}
+export func Main(in storage: Allocator): i32
+{
+    let policy = ResourcePolicy.Active;
+    use kept = Run(policy: policy) catch { _ => trap, };
+    return 42;
+}

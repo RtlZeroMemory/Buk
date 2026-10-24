@@ -245,6 +245,14 @@ input retained for its allocation backing) are relation-format changes and moved
 `relation-2` to `relation-3`. A `.bki` of an earlier cohort is refused at admission
 and rebuilt from source.
 
+The borrow close-out (BORROW-CLOSEOUT-002) takes one cohort step, `projection-22`.
+A function contract carries `StatedRelations`, whether its source states the
+result relations (contract state Explicit). A direct caller reads a stated
+contract exactly; it may read an inferred access atom whose concrete target holds
+no view as that source's backing (CO-R59a, CO-R96). A generic capsule's definitions
+carry no such bit, because each instantiation re-derives their relations. A
+function row without the field is a malformed declaration (BKI113).
+
 Constructor holes/aliases, associated constructors, Iterator Item/Error/
 ItemRelation/Next, callable kind/capture ceilings and erased-environment cleanup
 contract, error merges, using-parameter markers/labels/types/constraints/

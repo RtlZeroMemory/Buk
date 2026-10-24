@@ -2944,11 +2944,26 @@ module internal MirRelationInference =
                     else
                         [ BackingOrigin ]
 
+                // A taken token (`take v: MutView[T]`) moves in while its referent stays the
+                // caller's: the payload moved out is backed by what backs that referent, which
+                // the caller reads through the token argument (a Take source is its transfer).
+                // An exclusive borrow of a Take parameter is no stateable fact (the signature
+                // refuses it), so reading one would leave the template's result undescribed and
+                // every application SEM358 (BP-R158, C11 SEM358).
+                let tokenOrigins tokenOrigin =
+                    if tokenOrigin = AccessOrigin Take then
+                        [ BackingOrigin ]
+                    else
+                        origins
+
+                // The token's sources back the whole payload moved out: every one is a fact of
+                // this read's own target, whatever path within the token (an opaque holder's
+                // `w.Value`) it was stated on.
                 factsAt at target (replacedBacking value).Value
                 |> Option.map (
                     List.filter (fun (_, (source, _)) -> Some source <> replacing)
-                    >> List.collect (fun (target, (source, _)) ->
-                        origins |> List.map (fun origin -> target, (source, origin)))
+                    >> List.collect (fun (_, (source, tokenOrigin)) ->
+                        tokenOrigins tokenOrigin |> List.map (fun origin -> target, (source, origin)))
                     >> List.distinct
                     >> List.sort
                 )
@@ -3175,6 +3190,13 @@ module internal MirRelationInference =
                 |> Option.bind (fun name ->
                     factsAt at { Root = ResultRoot; Path = [] } nested
                     |> Option.map (projectFacts target [ name ]))
+            // An element copied out of a fixed array carries the copied element's facts:
+            // an array is one borrowed path (publicPath), so the copy adds no path and no
+            // loan of the array's own storage, as a field copy adds only its field path.
+            // The recovery follows the same step (BorrowRecovery's FixedArrayIndex push).
+            | MirBinary(nested, MirFixedArrayIndex, _) ->
+                factsAt at { Root = ResultRoot; Path = [] } nested
+                |> Option.map (projectFacts target [])
             | MirCasePayload(nested, caseId, field, _) ->
                 Map.tryFind caseId cases
                 |> Option.bind (fun case ->
@@ -3389,6 +3411,10 @@ module internal MirRelationInference =
                 |> Option.bind (fun name ->
                     sourceFactsAt at { Root = ResultRoot; Path = [] } nested
                     |> Option.map (projectFacts target [ name ]))
+            // An element copied out of a fixed array, as in factsComposite.
+            | MirBinary(nested, MirFixedArrayIndex, _) ->
+                sourceFactsAt at { Root = ResultRoot; Path = [] } nested
+                |> Option.map (projectFacts target [])
             | MirCasePayload(nested, caseId, field, _) ->
                 Map.tryFind caseId cases
                 |> Option.bind (fun case ->

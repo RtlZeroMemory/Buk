@@ -164,6 +164,10 @@ type internal BoundaryLoanProgram =
       // The SemanticGeneric templates: one may leave its result undescribed for its
       // applications to complete (P3c).
       Templates: Set<FunctionId>
+      // The applications of templates (P3c): each one's contract is its template's,
+      // completed at its substitution, so a body outside it is located at the template's
+      // return (BorrowExports.verifyResultContract).
+      Applications: Set<FunctionId>
       // The templates' type parameters, whose borrow shape substitution decides, and the
       // Copy bounds they state: argument authority reads both (BORROW-OWNERS-002).
       TypeParameters: Set<TypeId>
@@ -223,7 +227,11 @@ module internal BorrowModel =
           // CallableTypes). The backing a call through a contract reads
           // (BorrowCalls.contractBacking).
           AllocationBacked: TypeId -> bool
-          CarriesBacking: TypeId -> bool }
+          CarriesBacking: TypeId -> bool
+          // Whether a callee's result relations are source-stated (contract state Explicit; an
+          // import's projected bit, CO-R96), or unknown: a caller reads such a contract exactly.
+          // Only an inferred one may be read through its concrete types (BorrowIssue.accessIssueKind).
+          RelationsStated: FunctionId -> bool }
 
     // Boundary resolution consumes concrete tables; imported fallback rules stay here.
     type BorrowBoundaryFacts =
@@ -597,6 +605,7 @@ module internal BorrowModel =
         (patternLocals: Set<FunctionId * LocalId>)
         (applications: MirApplicationLocals list)
         (templates: Set<FunctionId>)
+        (importedTemplates: Set<FunctionId>)
         (typeParameters: Set<TypeId>)
         (copyBound: CopyBounds<TypeId>)
         (aggregateProjectionStores: Map<FunctionId, Set<BlockId * int>>)
@@ -630,7 +639,10 @@ module internal BorrowModel =
         // application outside it is the source program's violation (SEM358 at the template's
         // return), as the template's own would be; a default body that returns through a
         // slot an associated relation fixes is checked only in its applications
-        // (FORWARDED-LENDING-DEFAULT-ICE-001).
+        // (FORWARDED-LENDING-DEFAULT-ICE-001). An imported capsule's template is Explicit only as
+        // the body its published contract must cover; that contract is its library's inference
+        // (CO-R96: a capsule's relations are re-derived at instantiation), so its applications
+        // are produced contracts, read as the same-package applications are (C11 E1).
         let contractStates =
             applications
             |> List.fold
@@ -638,7 +650,10 @@ module internal BorrowModel =
                     match
                         Map.tryFind application.FunctionId states, Map.tryFind application.TemplateFunctionId states
                     with
-                    | None, Some template when template.RelationState = Explicit ->
+                    | None, Some template when
+                        template.RelationState = Explicit
+                        && not (importedTemplates.Contains application.TemplateFunctionId)
+                        ->
                         Map.add application.FunctionId template states
                     | _ -> states)
                 contractStates
@@ -698,6 +713,7 @@ module internal BorrowModel =
           DeclaredLocals = declaredLocals
           PatternLocals = perFunction patternLocals
           Templates = templates
+          Applications = applications |> List.map _.FunctionId |> Set.ofList
           TypeParameters = typeParameters
           CopyBound = copyBound
           Copy = copy

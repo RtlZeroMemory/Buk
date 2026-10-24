@@ -3092,8 +3092,8 @@ module internal MirTransforms =
 
                 MirReclaimPlan.spillExit spill block value (reclaimsAt block.Id MirReclaimPlan.ReclaimSite.AtEnd) exit
 
-            // Blocks is evaluated before ExitSpills (record fields evaluate in source order), so
-            // ExitSpills lists every spill the blocks created.
+            // The record takes its blocks first; the second update reads ExitSpills only after
+            // the blocks created every spill (no reliance on field evaluation order).
             { function' with
                 Blocks =
                     function'.Blocks
@@ -3173,8 +3173,10 @@ module internal MirTransforms =
                         | _ ->
                             [ { block with
                                   Instructions =
-                                      block.Instructions @ reclaimsAt block.Id MirReclaimPlan.ReclaimSite.AtEnd } ])
-                ExitSpills = List.rev exitSpills }
+                                      block.Instructions @ reclaimsAt block.Id MirReclaimPlan.ReclaimSite.AtEnd } ]) }
+            |> fun reclaimed ->
+                { reclaimed with
+                    ExitSpills = List.rev exitSpills }
 
         let boolValue value =
             { Kind = MirBooleanConstant value

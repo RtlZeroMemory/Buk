@@ -1609,7 +1609,10 @@ type ImportedFunction =
       Relations: RelationDescriptor
       LockOrder: LockOrderSummary
       AccessSummary: AccessSummary
-      OpaqueAccess: OpaqueAccess option }
+      OpaqueAccess: OpaqueAccess option
+      // Whether the source states the result relations (the projected FunctionContract bit, CO-R96):
+      // a stated contract is read exactly (BorrowIssue.accessIssueKind).
+      StatedRelations: bool }
 
 and OpaqueAccess =
     { Construction: Set<TypeId>

@@ -230,7 +230,10 @@ module internal MirSummaryScheduler =
                   CarriesBacking =
                     fun typeId ->
                         catalog.AllocationBackedTypes.Contains typeId
-                        || catalog.CallableTypes.Contains typeId }
+                        || catalog.CallableTypes.Contains typeId
+                  // The scheduler issues no call-result loans; a local callee's state is still
+                  // being produced here, so it reads as stated (exact).
+                  RelationsStated = fun target -> Map.tryFind target imports |> Option.forall _.StatedRelations }
               StructureFor = structureFor
               Constructors = constructors
               TypeApplications = typeApplications
@@ -1003,6 +1006,16 @@ module internal MirSummaryScheduler =
                 RelationDescriptor.create stated
                 |> Result.defaultValue (RelationDescriptor.withoutFailure function'.Relations)
 
+            // The application's result reading is bounded by its body (resultBound). Where the
+            // body bound would split one shared borrow of a read-only path into the
+            // mixed-authority pair (an exclusive-capable and a shared source, such as a Change
+            // list and a Look callable whose result reads it, C11 E2), the application keeps
+            // the plain EL1 reading of its substituted signature, as a body without a return
+            // exit does (NORETURN-CEIL1): it is what callers apply to that signature's bodyless
+            // boundary, a shared loan of every source, and the application's body is checked
+            // against it (BorrowExports.verifyResultContract, SEM358 at the template's return).
+            // The template's own relations, which describe no result path, are never the
+            // fallback: they hid the body's borrows from its callers.
             // The result and input facts; the failure facts are completed below.
             let result =
                 if
@@ -1022,6 +1035,8 @@ module internal MirSummaryScheduler =
                     // every bodyless boundary of that signature gets, which its body is then
                     // checked against like any application contract. Its template's empty
                     // relations were no reading of the result at all (MIR062 at the body check).
+                    // C11's E2 precise fix is the same fallback stated as a per-source bound
+                    // (applicationBound); the CO-R145 merge keeps this whole-reading form.
                     match reading (resultBound function') with
                     | Error _ -> reading (fun _ added -> Some added)
                     | read -> read
