@@ -1,0 +1,26 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM299 @ 21:65
+// C5 soundness interim (CO-R41): the stated retention written inline in the local's annotation; the refused annotation leaves the closure without an expected type (SEM299).
+module Main;
+func Clobber(): i32
+{
+    var junk: [i32; 64] = [7; 64];
+    var k: usize = 0;
+    while k < 64 { junk[k] = 7; k = k + 1; }
+    return junk[3];
+}
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Ignore(s: Span[u8]) { }
+func First(s: Span[u8]): i32 { return i32.From(Head(s)); }
+
+export func Main(in storage: Allocator): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var l = List[Span[u8]].Create(1) catch { _ => trap, };
+    var f: func change(take s: Span[u8]) [backed_by(self, s)] = |take s| l.AddReserved(take s);
+    f(a.AsSpan());
+    a[0] = 7;
+    let c = Clobber();
+    return match l.AsSpan().GetChecked(0) { .None => 9, .Some(s) => First(s) + c - 7, };
+}

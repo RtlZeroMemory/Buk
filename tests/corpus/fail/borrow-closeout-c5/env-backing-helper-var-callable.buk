@@ -1,0 +1,25 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM351 @ 16:91
+// C5 (a) twin (CO-R36): a var callable has no known creation; it keeps its frame environment.
+module Main;
+func Clobber(): i32
+{
+    var junk: [i32; 64] = [7; 64];
+    var k: usize = 0;
+    while k < 64 { junk[k] = 7; k = k + 1; }
+    return junk[3];
+}
+func Id(s: Span[i32]): Span[i32] { return s; }
+func Get(s: Span[i32]): i32 { return match s.GetChecked(0) { .None => 8, .Some(v) => v, }; }
+func Put(change l: List[Span[i32]], f: func(): Span[i32]) { l.AddReserved(f()); }
+func Fill(change l: List[Span[i32]], s: Span[i32]) { var f: func(): Span[i32] = || Id(s); Put(change l, f); }
+export func Main(in storage: Allocator): i32
+{
+    var a: [i32; 4] = [42; 4];
+    var l = List[Span[i32]].Create(1) catch { _ => trap, };
+    Fill(change l, a.AsSpan());
+
+    let c = Clobber();
+    return match l.AsSpan().GetChecked(0) { .None => 9, .Some(s) => Get(s) + c - 7, };
+}

@@ -1,0 +1,2 @@
+module Lib;
+export func SwapSlot[T](slot: MutView[T], take next: T): T { return slot.Replace(take next); }

@@ -1578,6 +1578,7 @@ type BorrowRelationTests() =
             { Boundary = boundary
               Blocks = Map.empty
               Initializers = Map.empty
+              ImmutableLocals = Set.empty
               Affine = affine (Set.singleton target)
               Snapshots = Map.empty
               SnapshotPoints = Map.empty
@@ -1672,6 +1673,7 @@ type BorrowRelationTests() =
             { Boundary = boundary
               Blocks = Map.empty
               Initializers = Map.empty
+              ImmutableLocals = Set.empty
               Affine = affine
               Snapshots = Map.empty
               SnapshotPoints = Map.empty
@@ -4860,6 +4862,70 @@ type BorrowRelationTests() =
         Assert.Equal<LoanId list>([ loan 1; loan 2 ], conflictLoans)
         Assert.Contains(located.Rules, fun rule -> rule.Rule = UnwitnessedBorrowConflict && rule.Location.IsNone)
 
+    // BP-R144 (BORROW-CLOSEOUT-002 C9, census row diagnostic/bp-r144-per-arm-forged-input-pins):
+    // each suspension demand at a point outside the function's point map (only a forged input has
+    // one) is reported by its own arm: an unsatisfied context demand is the unproven crossing of
+    // its fact naming the place's root, a no-suspend or retained-backing demand an unwitnessed
+    // conflict, and a closure-environment or erased-dispatch demand is invalid solver input.
+    [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "MIR")>]
+    member _.``an unlocated suspension demand is reported by its own arm``() =
+        let bound =
+            Helpers.bind "module Main; export func Main(): i32 { let a = 41; return a + 1; }"
+            |> Helpers.get
+
+        let builtins = Helpers.builtins bound.Module.Context
+        let hir = Hir.lower bound |> Hir.verify builtins |> Helpers.get
+
+        let body =
+            (MirLowering.lower builtins hir
+             |> MirSummaryScheduler.produceWithWork ignore builtins)
+                .Body
+
+        let function' = body.Functions |> List.head
+        let order = MirDiagnosticOrder.pointOrder body function'
+        let entry = function'.Blocks.Head.Id
+        let pointIds = Dictionary<BlockId * int, PointId>()
+        pointIds[(entry, 0)] <- point 0
+        let root = place 3 []
+
+        let solve requirement =
+            { input [ 0; 99 ] [ 0, 99 ] [] [] [] [] [] with
+                SuspensionDemands =
+                    [ { Point = point 99
+                        Place = root
+                        Requirement = requirement } ] }
+            |> BorrowSolve.solveBoundaryLoans
+                ignore
+                order
+                function'
+                pointIds
+                (ResizeArray())
+                (ResizeArray())
+                Set.empty
+                (lazy (Dictionary<LoanId * PointId, Place>() :> IReadOnlyDictionary<_, _>))
+
+        let rules requirement =
+            let problem, facts = solve requirement
+            Assert.True(problem.IsSome)
+            Assert.Empty facts.Suspensions
+            facts.Rules |> List.map (fun rule -> rule.Rule, rule.Location, rule.SourceLocal)
+
+        Assert.Equal<(MirSourceRule * (BlockId * int) option * LocalId option) list>(
+            [ UnprovenCrossingRequirement SendRequired, None, Some root.Root ],
+            rules (ContextRequirement SendRequired)
+        )
+
+        for requirement in [ NoSuspendRequirement; RetainedSharedBackingRequirement ] do
+            Assert.Equal<(MirSourceRule * (BlockId * int) option * LocalId option) list>(
+                [ UnwitnessedBorrowConflict, None, None ],
+                rules requirement
+            )
+
+        // The async frame planner owns these two; the solver refuses them as input, so they
+        // never reach a rule.
+        for requirement in [ ClosureEnvironmentRequirement; ErasedSelectableDispatchRequirement ] do
+            Assert.Empty(rules requirement)
+
     [<Fact; Trait("Category", "BorrowCore")>]
     member _.``C09 raw maximal point loan product pins work and shape without a time gate``() =
         let pointCount = 32768
@@ -5789,6 +5855,7 @@ export func Main(): i32 {{
             { Boundary = boundary
               Blocks = allocationBlocks
               Initializers = Map.empty
+              ImmutableLocals = Set.empty
               Affine = affine
               Snapshots = Map.empty
               SnapshotPoints = Map.empty

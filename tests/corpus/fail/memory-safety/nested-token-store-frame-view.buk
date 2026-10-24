@@ -1,0 +1,28 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 16:5
+// BORROW-CLOSEOUT-002 C78 (CO-R66), census soundness/nested-token-store-lands-at-outer-referent: a store
+// through a write token held in another token's referent (frame-view) lands at that token's referent, which
+// outlives the stored value. Before the fix the program was accepted and read the dead block-local array
+// (native exit 7, not 42). Valid twin: run/memory-safety/nested-token-store-frame-view-valid.
+module Main;
+view struct HV { S: Span[i32]; }
+view struct VW { B: MutView[HV]; D: MutView[HV]; }
+export func Main(): i32
+{
+    let g: [i32; 1] = [42];
+    var arr: [HV; 1] = [HV { S: g.AsSpan() }];
+    var other: [HV; 1] = [HV { S: g.AsSpan() }];
+    {
+        let loc: [i32; 1] = [7];
+        var m = arr.AsMutableSpan();
+        var n = other.AsMutableSpan();
+        let w = match m.GetMutChecked(0) { .Some(x) => x, .None => trap, };
+        let w2 = match n.GetMutChecked(0) { .Some(x) => x, .None => trap, };
+        var vws: [VW; 1] = [VW { B: w, D: w2 }];
+        var vs = vws.AsMutableSpan();
+        let mv = match vs.GetMutChecked(0) { .Some(x) => x, .None => trap, };
+        mv.B.Set(HV { S: loc.AsSpan() });
+    }
+    return match arr[0].S.GetChecked(0) { .Some(x) => x, .None => 9, };
+}

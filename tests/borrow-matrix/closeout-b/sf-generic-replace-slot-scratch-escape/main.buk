@@ -1,0 +1,28 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM351
+// BORROW-CLOSEOUT-002 C2, unsafe twin of sf-generic-replace-slot-valid: the slot's referent lives in a scratch
+// region, so the old owner SwapSlot returns keeps that region's backing and cannot leave it.
+module Main;
+import Lib.{SwapSlot};
+func Make(count: usize, in storage: Allocator): OwnedArray[u8] fails AllocError {
+    var values = try List[u8].Create(count);
+    while values.Count() < count { values.AddReserved(7); }
+    return OwnedArray[u8].FromList(take values);
+}
+func Escape(in storage: Allocator): OwnedArray[u8] fails AllocError {
+    scratch 256 as temp
+    {
+        let first = try Make(2, in: temp);
+        var items: [OwnedArray[u8]; 1] = [take first];
+        let slot = match items.GetMutChecked(0) { .Some(value) => value, .None => panic, };
+        let next = try Make(3);
+        let old = SwapSlot[OwnedArray[u8]](slot, take next);
+        return take old;
+    }
+}
+func Run(in storage: Allocator): i32 fails AllocError {
+    let old = try Escape();
+    if old.Count() == 2 { return 42; }
+    return 0;
+}
+export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }

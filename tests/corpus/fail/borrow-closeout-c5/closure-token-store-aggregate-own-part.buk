@@ -1,0 +1,22 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM351 @ 12:36
+// C5 defect #11 (CO-R92 probe of a token aggregate's own part): a closure stores a view of the captured aggregate's own array part through the token it holds; the body refuses it (fail closed).
+module Main;
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Clobber(seed: u8): u8 { var junk: [u8; 256] = [seed; 256]; junk[3] = seed + 1; return junk[3] - junk[60]; }
+struct W { S: MutableSpan[Span[u8]]; C: [u8; 4]; }
+func Put(change src: List[Span[u8]])
+{
+    var w = W { S: src.AsMutableSpan(), C: [7; 4] };
+    var f: (func change ()) = || { w.S[0] = w.C.AsSpan(); }; f();
+}
+export func Main(in storage: Allocator): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var m = List[Span[u8]].Create(4) catch { _ => trap, };
+    m.AddReserved(a.AsSpan());
+    Put(change m);
+    let k = Clobber(3);
+    return match m.AsSpan().GetChecked(0) { .None => 9, .Some(s) => i32.From(Head(s)) + i32.From(k) - 1, };
+}

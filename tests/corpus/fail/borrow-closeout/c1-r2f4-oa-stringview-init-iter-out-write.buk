@@ -1,0 +1,24 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM329 @ 15:5
+// expect-error: SEM202 @ 20:5
+// rev-c1-2 F4 ecd3c9474 boundary pin: an initialized OwnedArray of views iterated out, `bytes` written while the element lives.
+module Main;
+func Text(bytes: Span[u8]): StringView
+{
+    unsafe "the fixture supplies initialized ASCII bytes" { return StringView.FromTrustedUtf8(bytes); }
+}
+export func Main(in storage: Allocator): i32
+{
+    var bytes: [u8; 2] = [40, 2];
+    var keep = List[StringView].Create(1, in: storage) catch { _ => trap, };
+    scratch 128 as temp
+    {
+        var values = OwnedArray[StringView].Create(1, |index| Text(bytes.AsSpan()), in: temp) catch { _ => trap, };
+        for v in take values { keep.AddReserved(v); }
+    }
+    bytes[1] = 3;
+    let seen = match keep.AsSpan().GetChecked(0) { .None => "", .Some(value) => value, };
+    let b: u8 = match seen.AsBytes().GetChecked(1) { .None => 0, .Some(value) => value, };
+    return i32.From(b) + 40;
+}

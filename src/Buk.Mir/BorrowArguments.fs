@@ -244,48 +244,6 @@ module internal BorrowArguments =
                 memo[key] <- (found, reports () > before)
                 found
 
-    // The local a value loads, for every value form (no default arm): a walk rooted at a
-    // load has the same facts for every load of one local.
-    let private loadedLocal (value: MirValue) =
-        match value.Kind with
-        | MirLoadLocal local -> Some local
-        | MirConstantParameter _
-        | MirScalarConstantRecipe _
-        | MirInt32Constant _
-        | MirFloatConstant _
-        | MirInt64Constant _
-        | MirUnsignedConstant _
-        | MirStringConstant _
-        | MirBooleanConstant _
-        | MirUnitConstant
-        | MirFunctionAddress _
-        | MirInterfaceMethodAddress _
-        | MirTransfer _
-        | MirPass _
-        | MirCall _
-        | MirCallableCall _
-        | MirClosedThunk _
-        | MirInterfaceCall _
-        | MirOpaquePack _
-        | MirErasedPack _
-        | MirUnary _
-        | MirBinary _
-        | MirAtomicOperation _
-        | MirIntegerNamed _
-        | MirFloatOperation _
-        | MirStructuredCallbackScope _
-        | MirProduct _
-        | MirFixedArrayValue _
-        | MirFixedArrayRepeat _
-        | MirField _
-        | MirSumCase _
-        | MirCaseTest _
-        | MirCasePayload _
-        | MirInvokeSuccess _
-        | MirInvokeFailure _
-        | MirAwait _
-        | MirScratchAllocator _ -> None
-
     // A walk rooted at a load of `local` visits the same nodes, other than loads of that
     // local, in the same pre-order whichever load roots it: a load yields no fact and its one
     // child is the local's shared temporary value. So its facts are memoized by the local.
@@ -297,7 +255,7 @@ module internal BorrowArguments =
             context.Transients
             (fun () -> context.CyclicReports)
             (fun () -> reportCyclicTemporary context)
-            (loadedLocal passed)
+            (BorrowForms.loadedLocal passed)
             (fun () -> preorderOnce (transientChildren context) (transientPass context) passed)
 
     let private transientFacts (context: ArgumentFactContext) index (passed: MirValue) =

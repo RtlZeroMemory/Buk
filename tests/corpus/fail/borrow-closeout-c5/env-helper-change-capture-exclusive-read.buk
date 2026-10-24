@@ -1,0 +1,25 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 22:5
+// C5 fix F3 (rev-c5-1): a Change capture's exclusive result retained through a take helper keeps exclusive authority; reading the owner while the list lives is SEM202.
+module Main;
+func Clobber(): i32
+{
+    var junk: [i32; 64] = [7; 64];
+    var k: usize = 0;
+    while k < 64 { junk[k] = 7; k = k + 1; }
+    return junk[3];
+}
+func Id(s: Span[i32]): Span[i32] { return s; }
+func Get(s: Span[i32]): i32 { return match s.GetChecked(0) { .None => 8, .Some(v) => v, }; }
+func GetS(s: Span[Span[i32]]): i32 { return match s.GetChecked(0) { .None => 8, .Some(v) => Get(v), }; }
+func Put(change l: List[MutableSpan[i32]], take f: func change(): MutableSpan[i32]) { l.AddReserved(f()); }
+export func Main(in storage: Allocator): i32
+{
+    var a: [i32; 4] = [42; 4];
+    var l = List[MutableSpan[i32]].Create(1) catch { _ => trap, };
+    Put(change l, || a.AsMutableSpan());
+    let x = a[0];
+    let n = l.Count();
+    return x + i32.Truncate(n) - 1;
+}
