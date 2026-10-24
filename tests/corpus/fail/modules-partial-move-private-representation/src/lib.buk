@@ -1,0 +1,3 @@
+module Lib;
+struct Hidden { A: List[u8]; B: List[u8]; }
+export func Make(in storage: Allocator): Hidden { let a = List[u8].Create(4) catch { _ => panic, }; let b = List[u8].Create(4) catch { _ => panic, }; return Hidden { A: take a, B: take b }; }

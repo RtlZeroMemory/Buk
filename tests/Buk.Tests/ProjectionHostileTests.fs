@@ -882,6 +882,204 @@ type ProjectionHostileTests() =
             | Error failure when (sprintf "%A" failure).Contains("BKI223", StringComparison.Ordinal) -> ()
             | result -> failwithf "forged Change-source retention (%s) reached a consumer: %A" name result
 
+    // C5 (CO-R41 interim; review rev-c5-1 F5/F6): a retention into a callable's environment
+    // (`backed_by(self, s)`) is not carried onto the captures yet, so the importer refuses that
+    // atom on a callable type of every invocation mode (BKI223), on a public declaration and on a
+    // capsule's private declaration alike; the unforged bundle is admitted.
+    [<Fact; Trait("Category", "Projection")>]
+    member _.``an imported callable type stating retention into its environment is refused``() =
+        let context = SemanticContext.create ()
+
+        let bound =
+            "module Model.Core; export type Keep = func change(take s: Span[u8]); export type Look = func(take s: Span[u8]); export type Eat = func take(take s: Span[u8]); type Hold = func change(take s: Span[u16]); func Feed(change h: Hold): i32 { let b: [u16; 1] = [1; 1]; h(b.AsSpan()); return 42; } export func Make[T](value: T): i32 { var n: i32 = 0; var h: Hold = |take s| { n = 1; }; return Feed(change h); }"
+            |> Helpers.parse
+            |> Binding.bindPackageModule "model" None None (Helpers.canonicalStdAuthority "model") context
+            |> ProjectionFixture.get
+
+        let project targets tooling =
+            Service.projectPackageInterface
+                ProjectionFixture.package
+                ProjectionFixture.cohort
+                (SemanticContext.builtins context)
+                bound
+                targets
+                tooling
+                None
+            |> ProjectionFixture.get
+
+        // The public ABI types here: a Span[u8] application (a pointer and a length) and
+        // the callable types (a code pointer, an environment and its drop).
+        let preliminary = project [] None
+
+        let layouts =
+            Projection.publicAbiTypeKeys preliminary.Declarations preliminary.TypeApplications preliminary.FixedArrays
+            |> Seq.map (fun key ->
+                key,
+                (if (StableKey.value key).Contains("/type/callable/", StringComparison.Ordinal) then
+                     { Size = 24; Alignment = 8 }
+                 else
+                     { Size = 16; Alignment = 8 }))
+            |> Seq.toList
+
+        let projected =
+            project
+                [ Projection.targetOverlay
+                      (Buk.Project.Target.admittedHost () |> ProjectionFixture.get).Triple
+                      64
+                      layouts ]
+                (Some ProjectionFixture.tooling)
+
+        let summary =
+            RelationDescriptor.create
+                [ BackedBy({ Root = EnvironmentRoot; Path = [] }, [ { Root = ParameterRoot 0; Path = [] } ]) ]
+            |> Helpers.get
+            |> Projection.relationSummary
+
+        // A forged copy of a callable declaration stating the retention, under the structural
+        // key and name its shape implies (BKI201 would refuse any other).
+        let withRetention (declaration: DeclarationContract) =
+            match declaration.Shape with
+            | TypeDeclaration({ Kind = CallableTypeContract shape } as contract) ->
+                let forged =
+                    { shape with
+                        Relations = [ summary.Hash ] }
+
+                let identity =
+                    ProjectionIndexVerify.callableTypeIdentity
+                        (CallableShapeContract.identityFlags forged)
+                        forged.Invocation
+                        forged.ParameterModes
+                        (forged.ParameterKeys
+                         @ [ forged.ResultKey ]
+                         @ (forged.FailureKey |> Option.toList))
+                        (ProjectionIndexVerify.callableExecutionIdentity forged.Execution)
+                        forged.Effects
+                        (forged.Relations |> List.map ContentHash.value)
+                        forged.Accesses
+
+                [ { declaration with
+                      DeclarationKey = ProjectionFixture.key $"buk.structural/type/callable/{identity}"
+                      Name = $"Callable_{identity}"
+                      Shape =
+                          TypeDeclaration
+                              { contract with
+                                  Kind = CallableTypeContract forged } } ]
+            | _ -> []
+
+        // Every public ABI type's layout, the forged declarations' included.
+        let retarget (input: ProjectionInput) =
+            { input with
+                Targets =
+                    [ Projection.targetOverlay
+                          (Buk.Project.Target.admittedHost () |> ProjectionFixture.get).Triple
+                          64
+                          (Projection.publicAbiTypeKeys input.Declarations input.TypeApplications input.FixedArrays
+                           |> Seq.map (fun key ->
+                               key,
+                               (if (StableKey.value key).Contains("/type/callable/", StringComparison.Ordinal) then
+                                    { Size = 24; Alignment = 8 }
+                                else
+                                    { Size = 16; Alignment = 8 }))
+                           |> Seq.toList) ] }
+
+        let callable (declaration: DeclarationContract) =
+            match declaration.Shape with
+            | TypeDeclaration { Kind = CallableTypeContract _ } -> true
+            | _ -> false
+
+        let consume (forge: ProjectionInput -> ProjectionInput) =
+            let forged =
+                forge
+                    { projected with
+                        Relations = summary :: (projected.Relations |> List.filter (_.Hash >> (<>) summary.Hash)) }
+                |> retarget
+
+            let path =
+                Path.Combine(Path.GetTempPath(), $"buk-c5-environment-retention-{Guid.NewGuid():N}.bki")
+
+            try
+                Projection.emit ProjectionFixture.trust path forged
+                |> Result.bind (fun _ ->
+                    Service.loadSourceFreeDependency
+                        ProjectionFixture.verifier
+                        ProjectionFixture.package
+                        ProjectionFixture.cohort
+                        path)
+                |> Result.mapError (sprintf "%A")
+                |> Result.bind (fun dependency ->
+                    Service.compileSourceFreeConsumer
+                        (Buk.Project.Target.admittedHost () |> ProjectionFixture.get)
+                        (SourceFileId.create 31)
+                        (Encoding.UTF8.GetBytes
+                            "module Main; import Model.Core.{Keep, Look, Eat, Make}; export func Main(): i32 { return Make(1); }")
+                        dependency
+                    |> Result.map ignore
+                    |> Result.mapError (sprintf "%A"))
+            finally
+                if File.Exists path then
+                    File.Delete path
+
+        match consume id with
+        | Ok() -> ()
+        | Error failure -> failwithf "the unforged bundle was refused: %A" failure
+
+        Assert.True(
+            projected.Generics
+            |> List.exists (fun capsule -> capsule.PrivateDeclarations |> List.exists callable),
+            sprintf
+                "the capsule of Make carries the private callable type Hold: %A"
+                (projected.Generics
+                 |> List.collect (fun capsule ->
+                     capsule.PrivateDeclarations |> List.map (fun declaration -> declaration.Name)))
+        )
+
+        // The importer's relation/signature check (BKI223), run by SourceFreeDependencies over
+        // the bundle's declarations and over each selected capsule's private declarations
+        // (F6), refuses each forged declaration. The forged copy carries the structural key
+        // its shape implies; an end-to-end forged bundle needs every reference to the key
+        // rewritten as well, so the check is exercised on the decoded contracts here.
+        let descriptors hash =
+            if hash = summary.Hash then
+                Some summary.Descriptor
+            else
+                projected.Relations
+                |> List.tryFind (fun relation -> relation.Hash = hash)
+                |> Option.map _.Descriptor
+
+        let refused name (declarations: DeclarationContract list) =
+            Assert.False(declarations.IsEmpty, $"no {name} to forge")
+
+            Assert.False(
+                Projection.relationSignatureMismatch descriptors projected.TypeApplications declarations,
+                $"the unforged {name} is refused"
+            )
+
+            Assert.True(
+                Projection.relationSignatureMismatch
+                    descriptors
+                    projected.TypeApplications
+                    (declarations |> List.collect withRetention),
+                $"a forged environment retention on {name} is admitted"
+            )
+
+        // The aliases name structural callable declarations; forge the one of each mode.
+        let invocation (declaration: DeclarationContract) =
+            match declaration.Shape with
+            | TypeDeclaration { Kind = CallableTypeContract shape } -> Some shape.Invocation
+            | _ -> None
+
+        for mode in [ Change; Look; Take ] do
+            refused
+                $"public {mode} callable type"
+                (projected.Declarations
+                 |> List.filter (fun declaration -> invocation declaration = Some mode))
+
+        refused
+            "the capsule's private callable type"
+            (projected.Generics
+             |> List.collect _.PrivateDeclarations
+             |> List.filter (invocation >> Option.isSome))
+
     [<Fact; Trait("Category", "Projection")>]
     member _.``borrowed sealed case pattern does not claim payload Take``() =
         let context = SemanticContext.create ()
@@ -1915,6 +2113,152 @@ type ProjectionHostileTests() =
             "receiver-mode-forgery"
             { access with
                 Operations = [ hiddenOwner, hiddenField, OpaqueView, AccessLook ] }
+
+    // BORROW-CLOSEOUT-002 C11 (BKI201): an exported generic may construct and read an opaque type
+    // its package keeps private. The owner is absent from the public index, so the index check leaves
+    // it to the capsule check, which binds every row to the capsule body. The honest capsule loads;
+    // a forged private-owner row, on the declaration alone or on declaration and capsule together,
+    // is rejected.
+    [<Fact; Trait("Category", "Projection")>]
+    member _.``generic capsule admits a private opaque owner and rejects forged private owner rows``() =
+        let context = SemanticContext.create ()
+
+        let source =
+            "module Aggregate.Api; opaque Hidden { Value: i32; Other: i32; } export func Read[T](marker: T): i32 { let h = Hidden { Value: 42, Other: 0 }; return h.Value; }"
+
+        let bound =
+            source
+            |> Helpers.parse
+            |> Binding.bindPackageModule "model" None None (Helpers.canonicalStdAuthority "model") context
+            |> ProjectionFixture.get
+
+        let input =
+            Service.projectPackageInterface
+                ProjectionFixture.package
+                ProjectionFixture.cohort
+                (SemanticContext.builtins context)
+                bound
+                []
+                None
+                None
+            |> ProjectionFixture.get
+
+        let read =
+            input.Declarations |> List.find (fun declaration -> declaration.Name = "Read")
+
+        let access =
+            match read.Shape with
+            | FunctionDeclaration function' ->
+                function'.OpaqueAccess
+                |> Option.defaultWith (fun () -> failwith "expected opaque access contract")
+            | _ -> failwith "expected Read function declaration"
+
+        let hiddenOwner = access.Construction |> List.exactlyOne
+        Assert.DoesNotContain(input.Declarations, fun declaration -> declaration.DeclarationKey = hiddenOwner)
+
+        let genericHash =
+            read.GenericCapsule
+            |> Option.defaultWith (fun () -> failwith "expected Read generic capsule")
+
+        let generic =
+            input.Generics |> List.find (fun capsule -> capsule.Hash = genericHash)
+
+        let load name (bundle: ProjectionInput) hash =
+            let path =
+                Path.Combine(Path.GetTempPath(), $"buk-opaque-private-owner-{name}-{Guid.NewGuid():N}.bki")
+
+            try
+                Projection.emit ProjectionFixture.trust path bundle
+                |> Result.bind (fun _ ->
+                    Projection.openBundle path
+                    |> Result.bind (
+                        Projection.authenticate
+                            ProjectionFixture.verifier
+                            ProjectionFixture.package
+                            ProjectionFixture.cohort
+                    )
+                    |> Result.bind Projection.verify
+                    |> Result.bind (Projection.loadGeneric hash ProjectionFixture.cohort)
+                    |> Result.map ignore)
+            finally
+                if File.Exists path then
+                    File.Delete path
+
+        match load "honest" input genericHash with
+        | Ok() -> ()
+        | other -> failwithf "expected the private opaque owner capsule to load, got %A" other
+
+        let withAccess forgeCapsule (forgedAccess: OpaqueAccessContract) =
+            let forgedGeneric =
+                if forgeCapsule then
+                    { generic with
+                        Definitions =
+                            generic.Definitions
+                            |> List.map (fun definition ->
+                                if definition.DefinitionKey = read.DeclarationKey then
+                                    { definition with
+                                        OpaqueAccess = Some forgedAccess }
+                                else
+                                    definition) }
+                    |> Projection.rehashGenericCapsule
+                else
+                    generic
+
+            { input with
+                Declarations =
+                    input.Declarations
+                    |> List.map (fun declaration ->
+                        if declaration.DeclarationKey <> read.DeclarationKey then
+                            declaration
+                        else
+                            match declaration.Shape with
+                            | FunctionDeclaration function' ->
+                                { declaration with
+                                    GenericCapsule = Some forgedGeneric.Hash
+                                    Shape =
+                                        FunctionDeclaration
+                                            { function' with
+                                                OpaqueAccess = Some forgedAccess } }
+                            | _ -> declaration)
+                Generics =
+                    input.Generics
+                    |> List.map (fun capsule ->
+                        if capsule.Hash = generic.Hash then
+                            forgedGeneric
+                        else
+                            capsule) },
+            forgedGeneric.Hash
+
+        let hiddenField = ProjectionFixture.key $"{StableKey.value hiddenOwner}/field/Value"
+        let otherField = ProjectionFixture.key $"{StableKey.value hiddenOwner}/field/Other"
+
+        for name, forgedAccess in
+            [ "unknown-field",
+              { access with
+                  Fields = [ hiddenOwner, ProjectionFixture.key $"{StableKey.value hiddenOwner}/field/Unknown" ] }
+              "unread-field",
+              { access with
+                  Fields = [ hiddenOwner, otherField ] }
+              "missing-construction",
+              { access with
+                  Construction = [ ProjectionFixture.key "model/Aggregate.Api/type/Missing" ] }
+              "forged-change",
+              { access with
+                  Operations = [ hiddenOwner, hiddenField, OpaqueDirect, AccessChange ] }
+              "forged-take",
+              { access with
+                  Operations = [ hiddenOwner, hiddenField, OpaqueDirect, AccessTake ] } ] do
+            for forgeCapsule in [ false; true ] do
+                let bundle, hash = withAccess forgeCapsule forgedAccess
+
+                match load name bundle hash with
+                | Error(VerificationFailed _) -> ()
+                | other ->
+                    failwithf
+                        "expected forged private opaque owner row %s (capsule forged: %b) to be rejected, got %A"
+                        name
+                        forgeCapsule
+                        other
 
     [<Fact; Trait("Category", "Projection")>]
     member _.``generic opaque AccessTake mappings reject malformed operation owner and field``() =

@@ -30,7 +30,7 @@ module internal BorrowParity =
 
     /// The spec's ceiling of the sampled form (BORROW-QUALIFY-001 T5.1), checked against the plan.
     [<Literal>]
-    let SampleCeiling = 200
+    let SampleCeiling = 240
 
     let private repositoryPath (parts: string list) =
         Path.Combine(BorrowMatrixTools.root :: parts |> Array.ofList)

@@ -1,0 +1,22 @@
+// corpus: run
+// deps: Std.Kernel
+// C5 defect #11 twin (CO-R92): a span captured by copy is a borrow leaf; storing it through a captured token keeps what it views; runs 42 (native and oracle).
+module Main;
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Clobber(seed: u8): u8 { var junk: [u8; 256] = [seed; 256]; junk[3] = seed + 1; return junk[3] - junk[60]; }
+struct W { S: MutableSpan[Span[u8]]; }
+export func Main(in storage: Allocator): i32
+{
+    let b: [u8; 4] = [42; 4];
+    var a: [u8; 4] = [5; 4];
+    var m = List[Span[u8]].Create(4) catch { _ => trap, };
+    m.AddReserved(a.AsSpan());
+    {
+        let s = b.AsSpan();
+        var ws = m.AsMutableSpan();
+        var f: (func change ()) = [ws, copy s] || { ws[0] = s; };
+        f();
+    }
+    let k = Clobber(3);
+    return match m.AsSpan().GetChecked(0) { .None => 9, .Some(s) => i32.From(Head(s)) + i32.From(k) - 1, };
+}

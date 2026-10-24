@@ -1,0 +1,27 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM351 @ 16:100
+// rev-c1-3 F2: the SmallList form of the Take-helper element move-out escape (SEM351; was 47).
+module Main;
+import Std.Kernel.{CapacityError, Rejected};
+import Std.Memory.{BoundsError};
+func Text(bytes: Span[u8]): StringView
+{
+    unsafe "the fixture supplies initialized ASCII bytes" { return StringView.FromTrustedUtf8(bytes); }
+}
+func FirstSL(take sl: SmallList[StringView, 2]): StringView { for v in take sl { return v; } return ""; }
+func Fill(change slot: Option[StringView], seed: u8, in storage: Allocator)
+{
+    var bytes: [u8; 2] = [40, seed];
+    var sl = SmallList[StringView, 2].Create(); sl.Add(Text(bytes.AsSpan())) catch { _ => trap, }; slot = Option[StringView].Some(FirstSL(take sl));
+}
+export func Main(in storage: Allocator): i32
+{
+    var slot1: Option[StringView] = .None;
+    var slot2: Option[StringView] = .None;
+    Fill(change slot1, 2, in: storage);
+    Fill(change slot2, 7, in: storage);
+    let seen = match slot1 { .None => "", .Some(v) => v, };
+    let b: u8 = match seen.AsBytes().GetChecked(1) { .None => 0, .Some(value) => value, };
+    return i32.From(b) + 40;
+}

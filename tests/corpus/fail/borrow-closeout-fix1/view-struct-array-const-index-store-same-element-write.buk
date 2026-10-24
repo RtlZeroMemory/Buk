@@ -1,0 +1,18 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 16:5
+// FIX-1-2 (CO-R52) unsafe twin: the stored element keeps its own Right loan.
+// Probe note: FIX-1-2: the stored element's own Right still borrows a
+module Main;
+view struct H { Left: Span[u8]; Right: Span[u8]; }
+func Cross(change hs: [H; 2]) { hs[1].Left = hs[0].Right; hs[0].Left = hs[1].Right; }
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let c: [u8; 4] = [1; 4];
+    var hs: [H; 2] = [H { Left: c.AsSpan(), Right: a.AsSpan() }, H { Left: c.AsSpan(), Right: a.AsSpan() }];
+    hs[0].Left = c.AsSpan();
+    a[0] = 7;
+    return i32.From(Head(hs[0].Right));
+}

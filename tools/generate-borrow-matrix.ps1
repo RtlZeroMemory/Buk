@@ -398,6 +398,18 @@ $Families = [ordered]@{
     genericbody = 'X: generic body'
     isguard = 'X: is-guarded branch'
     afterawait = 'X: after await'
+    # FUZZ L1-L3 program shapes (BORROW-CLOSEOUT-002 C10; the qualification's named gaps and the
+    # CO-R16 two-allocator element-provenance class): W picks the allocators (write: an element in
+    # temp that the program keeps past its scratch region, unsafe; read: the container in temp and
+    # the element in storage; other: both in storage), U the route (after: the element exchanged OUT
+    # of the container through a token's Replace, the FN2 prior payload; before: an element
+    # exchanged IN to a container that outlives the region), X the exchange's context.
+    elemprov = 'L1/CO-R16: element provenance across two allocators through Replace'
+    # CRS1 (L3): a view returned from a Change parameter, so its backing is the caller's source.
+    changesource = 'L3: a view backed by a Change-source parameter'
+    # FR1/Reclaimed (L2): a view of a Take owner that a fallible callee consumes (W write: the call
+    # fails and reclaims the owner; read: it returns; other: an unrelated owner is taken).
+    reclaimtake = 'L2: a view across a fallible Take call that may reclaim its owner'
 }
 $FamilyAccesses = @('write', 'read', 'other')
 $FamilyUses = @('after', 'before')
@@ -449,6 +461,42 @@ function New-FamilyProgram([string] $Family, [string] $W, [string] $U, [string] 
         }
     }
     $header = @("// deps: $deps", '// expect-verdict: unmodeled accept 42', "// matrix: F=$Family W=$W U=$U X=$X", "// Family ($($Families[$Family])) outside the verdict model.")
+    switch ($Family) {
+        'elemprov' {
+            # Every value read is 1, so an accepted program exits 42 unless it reads a dead region.
+            $element = if ($W -ceq 'write') { 'temp' } else { 'storage' }
+            $container = if ($W -ceq 'read') { 'temp' } else { 'storage' }
+            if ($U -ceq 'after') {
+                $exchange = @(Get-FamilyContext $X 'keep.AddReserved(take a.Replace(take e));')
+                $region = @("var xs = List[Box[i32]].Create(1, in: $container) catch { _ => trap, };", "xs.AddReserved(Box[i32].Create(1, in: $element) catch { _ => trap, });", 'let e = Box[i32].Create(1, in: storage) catch { _ => trap, };', 'var h = xs.AsMutableSpan();', 'let a = match h.GetMutChecked(0) { .Some(x) => x, .None => trap, };') + $exchange
+                $outer = @('var keep = List[Box[i32]].Create(1, in: storage) catch { _ => trap, };')
+            }
+            else {
+                $exchange = @(Get-FamilyContext $X 'let _ = a.Replace(take e);')
+                $region = @("let e = Box[i32].Create(1, in: $element) catch { _ => trap, };", 'var h = keep.AsMutableSpan();', 'let a = match h.GetMutChecked(0) { .Some(x) => x, .None => trap, };') + $exchange
+                $outer = @('var keep = List[Box[i32]].Create(1, in: storage) catch { _ => trap, };', 'keep.AddReserved(Box[i32].Create(1, in: storage) catch { _ => trap, });')
+            }
+            $body = @('export func Main(in storage: Allocator): i32', '{', '    let flag = true;') + @($outer | ForEach-Object { "    $_" }) + @('    scratch 256 as temp', '    {') + @($region | ForEach-Object { "        $_" }) + @('    }', '    let s = keep.AsSpan();', '    return s[0].Get() + 41;', '}')
+            return [pscustomobject]@{ skip = $null; lib = $null; main = ((@($header) + @('module Main;') + $body) -join "`n") + "`n" }
+        }
+        'changesource' {
+            $access = Get-FamilyAccess $W 'a'
+            $context = @(Get-FamilyContext $X $access)
+            $use = @('let item: u8 = FirstX(v);')
+            $inner = @('var a: [P; 4] = [P { X: 42 }; 4];', 'var c: [P; 4] = [P { X: 5 }; 4];', 'let flag = true;', 'var extra: i32 = 0;', 'let v = Front(change a);') + $(if ($U -ceq 'after') { $context + $use } else { $use + $context }) + @('return i32.From(item) + extra;')
+            $body = @('func Front(change a: [P; 4]): Span[P] { return a.AsSpan(); }', 'export func Main(): i32', '{') + @($inner | ForEach-Object { "    $_" }) + @('}')
+            return [pscustomobject]@{ skip = $null; lib = $null; main = ((@($header) + @('module Main;', $FamilySupport) + $body) -join "`n") + "`n" }
+        }
+        'reclaimtake' {
+            $value = if ($W -ceq 'write') { 1 } else { 0 }
+            $owner = if ($W -ceq 'other') { 'other' } else { 'list' }
+            $call = @(Get-FamilyContext $X "extra = extra + (Save($value, take $owner) catch { _ => 0, });")
+            $use = @('let item: u8 = FirstX(v);')
+            $inner = @('let flag = true;', 'var extra: i32 = 0;', 'var list = List[P].Create(2, in: storage) catch { _ => trap, };', 'list.AddReserved(P { X: 42 });', 'var other = List[P].Create(2, in: storage) catch { _ => trap, };', 'other.AddReserved(P { X: 5 });', 'let v = list.AsSpan();') + $(if ($U -ceq 'after') { $call + $use } else { $use + $call }) + @('return i32.From(item) + extra;')
+            $body = @('enum A { X }', 'func FA(v: i32): i32 fails A { if v == 1 { fail A.X; } return v; }', 'func Save(v: i32, take l: List[P]): i32 fails A { _ = l; return try FA(v); }', 'export func Main(in storage: Allocator): i32', '{') + @($inner | ForEach-Object { "    $_" }) + @('}')
+            return [pscustomobject]@{ skip = $null; lib = $null; main = ((@($header) + @('module Main;', $FamilySupport) + $body) -join "`n") + "`n" }
+        }
+    }
     $lines = @('var a: [P; 4] = [P { X: 42 }; 4];', 'var c: [P; 4] = [P { X: 5 }; 4];', 'let flag = true;', 'var extra: i32 = 0;')
     $context = @(Get-FamilyContext $X $access)
     switch ($Family) {

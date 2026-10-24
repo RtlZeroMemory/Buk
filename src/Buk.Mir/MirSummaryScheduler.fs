@@ -317,6 +317,7 @@ module internal MirSummaryScheduler =
         { Boundary = boundary
           Blocks = blocks
           Initializers = Map.empty
+          ImmutableLocals = Set.empty
           Affine =
             { Initializers = Map.empty
               Ineligible = Set.empty

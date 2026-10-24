@@ -79,6 +79,73 @@ module internal BorrowDiagnostics =
 
         (associated @ boundaries) |> List.distinct
 
+    // An application that records no instantiation origin (an interface default body that
+    // MirMaterialization.internConcreteConformanceMethods applies for a consumer's concrete
+    // receiver) is located at the first source-bearing call that reaches it in an executable
+    // body: a direct call of the application, or an interface call whose receiver is the
+    // application's Self and whose slot a default binding fulfils with its template. A site
+    // that does not reach it is never named (the diagnostic then stays unlocated).
+    let private invokingSite (body: UncheckedMir) (application: MirFunctionApplication) =
+        let defaultSlots =
+            body.Conformances
+            |> List.collect _.MethodBindings
+            |> List.filter (fun binding ->
+                binding.Kind = DefaultFulfillment
+                // Materialization rebinds an applied default to its application.
+                && (binding.Target = application.FunctionId
+                    || binding.Target = application.TemplateFunctionId))
+            |> List.map _.Slot
+            |> Set.ofList
+
+        let interfaceReaches receiver slot =
+            defaultSlots.Contains slot && List.tryHead application.Arguments = Some receiver
+
+        // Calls are read by their form (BorrowForms), so every call shape is named here.
+        let callReaches call =
+            match call with
+            | ValueCall.DirectCall(target, _) -> target = application.FunctionId
+            | ValueCall.InterfaceCall(receiver, _, slot, _, _) -> interfaceReaches receiver slot
+            | ValueCall.CallableCall _
+            | ValueCall.ScopeCall _
+            | ValueCall.InvokedCall _
+            | ValueCall.NotACall -> false
+
+        let rec valueReaches (value: MirValue) =
+            callReaches (BorrowForms.call value)
+            || MirValue.children value |> List.exists valueReaches
+
+        let terminatorReaches terminator =
+            terminator |> Option.exists (BorrowForms.terminatorCall >> callReaches)
+
+        let pointAt (function': MirFunction) (block: MirBlock) index =
+            body.SourcePoints
+            |> List.filter (fun point ->
+                point.FunctionId = function'.FunctionId
+                && point.BlockId = block.Id
+                && point.Index <= index)
+            |> List.sortByDescending _.Index
+            |> List.tryHead
+            |> Option.map _.Origin
+            |> Option.filter (SyntheticOrigin.isSynthetic >> not)
+
+        body.Functions
+        |> List.tryPick (fun function' ->
+            function'.Blocks
+            |> List.tryPick (fun block ->
+                let instruction =
+                    block.Instructions
+                    |> List.tryFindIndex (fun instruction ->
+                        MirInstruction.values instruction |> List.exists valueReaches)
+
+                match instruction with
+                | Some index -> pointAt function' block index
+                | None when
+                    terminatorReaches block.Terminator
+                    || MirTerminator.blockValues block.Terminator |> List.exists valueReaches
+                    ->
+                    pointAt function' block block.Instructions.Length
+                | None -> None))
+
     let sourceOrigins (body: UncheckedMir) functionId =
         let sourceFunction, templates, instantiation =
             body.FunctionApplications
@@ -86,7 +153,20 @@ module internal BorrowDiagnostics =
             |> Option.map (fun application ->
                 application.TemplateFunctionId,
                 Some(MirApplicationLocals.templates application.LocalIds),
-                application.InstantiationOrigin)
+                application.InstantiationOrigin
+                |> Option.orElseWith (fun () ->
+                    // Only a body without source of its own (a published capsule) needs the
+                    // consumer call; a source body is located in its own text.
+                    let templateHasSource =
+                        body.FunctionOrigins
+                        |> List.exists (fun entry ->
+                            entry.FunctionId = application.TemplateFunctionId
+                            && not (SyntheticOrigin.isSynthetic entry.Origin))
+
+                    if templateHasSource then
+                        None
+                    else
+                        invokingSite body application))
             |> Option.defaultValue (functionId, None, None)
 
         // A generic instance's local through its template's (fails closed when unmapped); any

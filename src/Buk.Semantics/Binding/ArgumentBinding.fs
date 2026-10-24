@@ -136,8 +136,7 @@ module internal ArgumentBinding =
         match state.Locals.TryGetValue token.Text with
         | true, local when local.Available && (local.Mutable || allowImmutableReferent) ->
             Ok(ArgumentPass(Change, false))
-        | true, local when not local.Available ->
-            Error(diagnostic "SEM117" tree token.Range $"binding '{token.Text}' was retired")
+        | true, local when not local.Available -> Error(BodyState.retiredUse state tree token)
         | true, _ -> Error(diagnostic "SEM122" tree token.Range $"change requires mutable binding '{token.Text}'")
         | _ when BodyState.isPoisoned state token.Text -> Error(BodyState.poisonedUse state tree token.Range token.Text)
         | _ -> Error(diagnostic "SEM015" tree token.Range $"unknown value '{token.Text}'")
@@ -216,8 +215,7 @@ module internal ArgumentBinding =
             | MemberExpression _ -> Ok ArgumentCopyField
             | NameExpression token ->
                 match state.Locals.TryGetValue token.Text with
-                | true, local when not local.Available ->
-                    Error(diagnostic "SEM117" tree token.Range $"binding '{token.Text}' was retired")
+                | true, local when not local.Available -> Error(BodyState.retiredUse state tree token)
                 | true, local -> Ok(ArgumentCopyName(token, local.Type))
                 | _ -> Ok(ArgumentPass(Take, false))
             | _ -> Ok(ArgumentPass(Take, false))
@@ -276,7 +274,7 @@ module internal ArgumentBinding =
             if state.DeferredLocals.Contains local.Id then
                 Error(diagnostic "SEM155" tree token.Range $"binding '{token.Text}' is required by an active defer")
             elif not local.Available then
-                Error(diagnostic "SEM117" tree token.Range $"binding '{token.Text}' was retired")
+                Error(BodyState.retiredUse state tree token)
             else
                 BodyState.transferAuthority tree state token.Range local
                 |> Result.map (fun () -> Take, true)
@@ -303,6 +301,8 @@ module internal ArgumentBinding =
 
     // Preserve explicit Take's post-success transition, including a Copy local.
     // The pass captures its cleanup ID before this disarms the caller's use.
+    // The retirement is recorded at its argument while the call's later arguments bind: a
+    // later use of the binding is that call's conflicting authority (SEM125).
     let retireExplicit (state: BodyBindingState) expectedMode syntax value =
         match expectedMode, passing syntax with
         | Take, (Some Take, operand) ->
@@ -318,6 +318,7 @@ module internal ArgumentBinding =
                 local.Available <- false
                 local.Retirements <- local.Retirements + 1
                 state.ArmedUses <- Map.remove local.Id state.ArmedUses
+                state.ArgumentRetirements <- Map.add local.Id (expressionRange syntax) state.ArgumentRetirements
             | _ -> ()
         | _ -> ()
 

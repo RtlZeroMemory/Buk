@@ -1,0 +1,18 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM329 @ 9:5
+// rev-c1-2 F2 unsafe twin: the temp inner List itself (its temp buffer) is kept past the region; the element selection never drops a whole retained value's buffer.
+module Main;
+export func Main(in storage: Allocator): i32
+{
+    var keep = List[List[Box[i32]]].Create(2, in: storage) catch { _ => trap, };
+    scratch 256 as temp
+    {
+        var inner = List[Box[i32]].Create(1, in: temp) catch { _ => trap, };
+        inner.AddReserved(Box[i32].Create(1, in: storage) catch { _ => trap, });
+        keep.AddReserved(take inner);
+    }
+    let s = keep.AsSpan();
+    let t = s[0].AsSpan();
+    return t[0].Get() + 41;
+}

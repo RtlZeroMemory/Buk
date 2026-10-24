@@ -1,0 +1,19 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM329 @ 11:5
+// C1 soundness F2 pin (accepted wrong code on base 3cf422e1c: native 42, oracle 0xDDDDDDDD+41): a user generic Make[T] stores a temp Box into a storage List; IntoIter/Next moves it out;
+// the moved-out element keeps the element backing of its container.
+module Main;
+func Make[T](take v: T, in s: Allocator): List[T] { var l = List[T].Create(1, in: s) catch { _ => trap, }; l.AddReserved(take v); return l; }
+export func Main(in storage: Allocator): i32
+{
+    var keep = List[Box[i32]].Create(1, in: storage) catch { _ => trap, };
+    scratch 256 as temp
+    {
+        var xs = Make[Box[i32]](Box[i32].Create(1, in: temp) catch { _ => trap, }, in: storage);
+        var it2 = xs.IntoIter();
+        match it2.Next() { .Some(b) => keep.AddReserved(take b), .None => trap, };
+    }
+    let s = keep.AsSpan();
+    return s[0].Get() + 41;
+}

@@ -1,0 +1,65 @@
+fallible-probes/join-a-p-assign.buk | expect reject SEM174 | compile 1 SEM174
+fallible-probes/join-a-p-let.buk | expect reject SEM174 | compile 1 SEM149,SEM174
+fallible-probes/join-a-p-letty.buk | expect reject SEM174 | compile 1 SEM174
+fallible-probes/join-a-p-match.buk | expect reject SEM174 | compile 1 SEM174
+fallible-probes/join-a-p-nested.buk | expect reject SEM174 | compile 1 SEM174
+fallible-probes/join-a-p-struct.buk | expect reject SEM174 | compile 1 SEM174
+fallible-probes/join-a-p-tuple.buk | expect reject SEM174 | compile 1 SEM174
+fallible-probes/join-a-p-var.buk | expect reject SEM174 | compile 1 SEM174
+fallible-probes/join-b-tk2.buk | expect reject SEM174 | compile 1 SEM174
+fallible-probes/join-b-tk3.buk | expect reject SEM174 | compile 1 SEM174
+fallible-probes/join-b-tk5.buk | expect reject SEM174 | compile 1 SEM174
+fallible-probes/join-b-tk6.buk | expect reject SEM174 | compile 1 SEM174
+fallible-probes/join-b-tk7.buk | expect reject SEM174 | compile 1 SEM174
+fallible-probes/join-b-tk8.buk | expect reject SEM174 | compile 1 SEM174
+fallible-probes/join-c-r4.buk | expect accept 42 | compile 0  | native 42 | oracle-build 0 run 42
+fallible-probes/join-d-r6.buk | expect unsupported historical Join reconstruction awaiting baseline adjudication | compile 0  | native 42 | oracle-build 0 run 42
+probes/bb1-u1-receiver-change-keep.buk | expect reject SEM174 | compile 1 SEM174
+probes/bb1-u2-change-param-keep.buk | expect reject SEM174 | compile 0  | native 42 | oracle-build 0 run 42
+probes/bb1-u3-change-receiver-param-keep.buk | expect reject SEM174 | compile 0  | native 42 | oracle-build 0 run 42
+probes/bb1-u4-generic-keep.buk | expect accept 42 | compile 0  | native 42 | oracle-build 0 run 42
+probes/bb1-u5-change-closure-capture-keep.buk | expect reject SEM174 | compile 1 SEM174
+probes/bb1-u6-write-token-keep.buk | expect reject SEM174 or accept 42 | compile 1 SEM174
+probes/bb1-u7-change-param-divert.buk | expect reject SEM174 or accept 42 | compile 0  | native 42 | oracle-build 0 run 42
+probes/bb1-u8-receiver-param-divert.buk | expect reject SEM174 or accept 42 | compile 0  | native 42 | oracle-build 0 run 42
+probes/g10b2-p0-trap-replacement.buk | expect accept 42 | compile 1 SEM351
+probes/g10b2-p0b-identity-replacement.buk | expect reject SEM351 or accept 42 | compile 0  | native 42 | oracle-build 0 run 42
+probes/g10b2-u1-explicit-panic-between.buk | expect reject SEM351 | compile 1 SEM351
+probes/g10b2-u2-overflow-between.buk | expect reject SEM351 | compile 1 SEM351
+probes/g10b2-u3-addreserved-between.buk | expect reject SEM351 | compile 1 SEM351
+probes/g10b2-u4-generic-panic-between.buk | expect reject SEM351 | compile 1 SEM351
+probes/g10b2-u5-index-between.buk | expect reject SEM351 | compile 1 SEM351
+probes/g10b2-u6-typed-failure-between.buk | expect reject SEM351 | compile 1 SEM351
+probes/g10b2-u7-early-return-between.buk | expect reject SEM351 | compile 1 SEM351
+probes/g10b2-u8-panic-fires-between.buk | expect reject SEM351 | compile 1 SEM351
+probes/nr-u1-helper-retention-kept-write.buk | expect reject SEM202 | compile 1 SEM202
+probes/nr-u2-failure-payload-callee-local.buk | expect reject SEM351 | compile 1 SEM351
+probes/nr-u3-scratch-store-into-change.buk | expect reject SEM351 | compile 1 SEM351
+probes/nr-u4-change-holder-kept-result-write.buk | expect reject SEM202 | compile 1 SEM202
+probes/r3-p4-chain-then-change-valid.buk | expect accept 42 | compile 0  | native 42 | oracle-build 0 run 42
+probes/r3-u1-view-temp-arg-across-change.buk | expect reject SEM202 | compile 1 SEM202
+probes/r3-u2-change-before-chain-read.buk | expect reject SEM202 | compile 1 SEM202
+probes/r3-u3-generic-pick-across-change.buk | expect reject SEM202 | compile 1 SEM202
+probes/r3-u5-chain-view-stored-in-local-holder-past-scope.buk | expect reject SEM351 | compile 1 SEM351
+probes/r4-u1-list-of-frame-views-through-wrap.buk | expect reject SEM351 | compile 1 SEM351
+probes/r4-u2-generic-p-scratch-list.buk | expect reject SEM351 | compile 1 SEM351
+probes/r4-u3-wrap-into-closure-scratch.buk | expect reject SEM202|SEM351|SEM356|SEM358|SEM329|SEM174 | compile 1 SEM351
+probes/r4-u4-fail-payload-scratch.buk | expect reject SEM202|SEM351|SEM356|SEM358|SEM329|SEM174 | compile 1 SEM351
+probes/rr15-p6-second-pull-while-item.buk | expect reject SEM202 or accept 42 | compile 1 SEM202
+probes/rr15-u1-stableshared-growing-next.buk | expect reject SEM202|SEM351|SEM356|SEM358|SEM329|SEM174 | compile 1 SEM202
+probes/rr15-u2-stableshared-own-array-overwrite.buk | expect reject SEM202 | compile 1 SEM202
+probes/rr15-u3-item-returned-past-source.buk | expect reject SEM351 | compile 1 SEM351
+probes/rr15-u4-inferred-owned-grow-firstitem.buk | expect reject SEM202 | compile 1 SEM202
+probes/rr15-u5-inferred-second-pull-own-array.buk | expect reject SEM202 | compile 1 SEM202
+probes/sf-bb1-change-keep | expect reject SEM174 | compile 1 SEM174
+probes/sf-r4-scratch-list | expect reject SEM351 | compile 1 SEM351
+probes/sf-v11-generic-box-scratch | expect reject SEM351 | compile 1 SEM351
+probes/sh-u1-get-view-past-receiver.buk | expect reject SEM351 | compile 1 SEM351
+probes/sh-u2-downgrade-from-scratch.buk | expect reject SEM351 | compile 1 SEM351
+probes/sh-u3-direct-retain-from-scratch.buk | expect reject SEM351 | compile 1 SEM351
+probes/sh-u4-retain-into-closure-from-scratch.buk | expect reject SEM202|SEM351|SEM356|SEM358|SEM329|SEM174 | compile 1 SEM351
+probes/v11-p5-generic-box-outer-valid.buk | expect accept 42 | compile 0  | native 42 | oracle-build 0 run 42
+probes/v11-u1-helper-make-returned-from-scratch.buk | expect reject SEM351 | compile 1 SEM351
+probes/v11-u2-next-item-returned-from-scratch.buk | expect reject SEM351 | compile 1 SEM351
+probes/v11-u3-shared-payload-temp-list.buk | expect reject SEM202|SEM351|SEM356|SEM358|SEM329|SEM174 | compile 1 SEM351
+probes/v11-u4-generic-box-from-scratch.buk | expect reject SEM351 | compile 1 SEM351

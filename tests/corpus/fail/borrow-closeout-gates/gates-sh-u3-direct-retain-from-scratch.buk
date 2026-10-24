@@ -1,0 +1,20 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM351 @ 13:9
+// BORROW-CLOSEOUT-002 T5.6 gate case, pinned from F:/Buk-worktrees/rev-gates-3/.buk/rev/probes/sh-u3-direct-retain-from-scratch.buk (reviewer rev-gates-3 r1 P3-5).
+// shared-retain neighbour: a direct Retain of a scratch Shared returned out of the region (SEM351).
+module Main;
+struct State { Value: i32; }
+func First(in storage: Allocator): Shared[State] fails AllocError
+{
+    scratch 256 as temp
+    {
+        use state = try Shared[State].Create(State { Value: 40 }, in: temp);
+        return state.Retain();
+    }
+}
+export func Main(in storage: Allocator): i32
+{
+    use item = First() catch { _ => trap, };
+    return item.Get().Value + 2;
+}

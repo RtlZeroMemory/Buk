@@ -72,13 +72,14 @@ type ThreadBoundaryTests() =
         // The scope body itself spawns: a helper receiving the scope and `change value` is
         // SEM351 since G1b (fail-closed; tests/corpus/fail/memory-safety/g1b-rr09b-*). The child's
         // Change reservation of the capture is a witnessed conflict (BORROW-WITNESS-001 T3.1,
-        // BP-R98). DIAG-003 item 16 names the captured `value`.
+        // BP-R98). DIAG-003 item 16 names the captured `value` and the call that started the child
+        // (restored by BORROW-CLOSEOUT-002 C9).
         | Error(Helpers.Diagnosed [ diagnostic ]) ->
             Assert.Equal("SEM202", diagnostic.Id)
             Assert.True(diagnostic.Range.IsSome)
 
             Assert.Equal(
-                "'value' is changed here while a structured child's reservation of it is still live",
+                "'value' is changed here while the structured child started by the call to 'Spawn' still reserves it",
                 diagnostic.Message
             )
         | result -> failwithf "expected live scoped mutation rejection, got %A" result
@@ -98,7 +99,7 @@ type ThreadBoundaryTests() =
             Assert.True(diagnostic.Range.IsSome)
 
             Assert.Equal(
-                "'value' is changed here while a structured child's reservation of it is still live",
+                "'value' is changed here while the structured child started by the call to 'Spawn' still reserves it",
                 diagnostic.Message
             )
         | result -> failwithf "expected overlapping scoped siblings rejection, got %A" result

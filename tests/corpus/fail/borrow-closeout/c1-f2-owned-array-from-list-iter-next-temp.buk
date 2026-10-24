@@ -1,0 +1,20 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM329 @ 10:5
+// C1 soundness F2 pin (accepted wrong code on base 3cf422e1c: native 42, oracle 0xDDDDDDDD+41): OwnedArray.FromList of a storage List holding a temp Box; IntoIter/Next moves it out;
+// the moved-out element keeps the element backing of its container.
+module Main;
+export func Main(in storage: Allocator): i32
+{
+    var keep = List[Box[i32]].Create(1, in: storage) catch { _ => trap, };
+    scratch 256 as temp
+    {
+        var src = List[Box[i32]].Create(1, in: storage) catch { _ => trap, };
+        src.AddReserved(Box[i32].Create(1, in: temp) catch { _ => trap, });
+        var xs = OwnedArray[Box[i32]].FromList(take src);
+        var it2 = xs.IntoIter();
+        match it2.Next() { .Some(b) => keep.AddReserved(take b), .None => trap, };
+    }
+    let s = keep.AsSpan();
+    return s[0].Get() + 41;
+}

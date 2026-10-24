@@ -1,0 +1,21 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM329 @ 13:5
+// C1 soundness N-1 pin (accepted wrong code on base 3cf422e1c and c7ca06273: native 42, oracle 0xDDDDDDDD+41): an OwnedArray whose initializer allocates temp Boxes (temp collection);
+// `let old = xs.Set(0, storageBox)` returns the replaced temp Box, kept past the region (MirOperation.terminatorElements).
+module Main;
+import Std.Kernel.{CapacityError, Rejected};
+import Std.Memory.{BoundsError};
+func Put(change sl: SmallList[Box[i32], 2], take p: Box[i32]) fails Rejected[Box[i32], CapacityError] { try sl.Add(take p); }
+export func Main(in storage: Allocator): i32
+{
+    var keep = List[Box[i32]].Create(2, in: storage) catch { _ => trap, };
+    scratch 256 as temp
+    {
+        var xs = OwnedArray[Box[i32]].Create(1, |i| Box[i32].Create(1, in: temp) catch { _ => trap, }, in: temp) catch { _ => trap, };
+        let old = xs.Set(0, Box[i32].Create(1, in: storage) catch { _ => trap, }) catch { _ => trap, };
+        keep.AddReserved(take old);
+    }
+    let s = keep.AsSpan();
+    return s[0].Get() + 41;
+}

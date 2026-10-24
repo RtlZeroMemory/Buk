@@ -1,6 +1,6 @@
 // deps: Std.Kernel
 // corpus: fail
-// expect-error: SEM202 @ 14:97
+// expect-error: SEM202 @ 14:122
 // Mirror of tests/borrow-matrix/g4b2b3/fail-change-param-aggregate.buk.
 // Decision FR1 (BP-R209 P2-1): F's fail exit is authenticated and publishes its failure fact, so the caller's catch
 // binding `e` holds the token: writing through it is SEM202 (an immutable local reaches the token only shared).

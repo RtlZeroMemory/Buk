@@ -1,0 +1,26 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Thread
+// expect-error: SEM351 @ 17:15
+// BORROW-CLOSEOUT-002 T5.6 gate case (CO-R20), reconstructed from roadmap/assessments/borrow-backlog-2026-09-probes/w05-thread-scope-take-capture-callable.buk.
+// WC-03: a Scope child retains a body-local closure environment (inner) taken into the spawned work; the environment dies with the Scope body. Located SEM351 at the spawn (the qualification reading of reconciled/w05). Valid neighbour: gates-wc03-w05-direct-capture-valid.
+module Main;
+import Std.Thread.{Scope};
+import Std.Thread.{ThreadScopeOutcome};
+func Set(change value: i32) { value = 41; }
+func Consume(take outcome: ThreadScopeOutcome[i32]) { use events = outcome.IntoEvents(); return; }
+func Discard[T,E](must_drop func take work(): T fails E) { use rejected = take work; return; }
+func Run(in storage: Allocator): i32 fails AllocError
+{
+    var value = 0;
+    Consume(take try Scope[i32](1, |scope| {
+        let inner: scoped func take() = || Set(change value);
+        match scope.Spawn([take inner] || inner()) {
+            .Started => {},
+            .NotStarted(failure) => Discard(take failure.Work),
+            .Capacity(failure) => Discard(take failure.Work),
+        };
+        value = 5;
+    }, in: storage));
+    return value + 1;
+}
+export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }

@@ -1,0 +1,42 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// PARTIAL-MOVE-RECLAIM-001 (BB2; C6 A): where `o.F is P` does not match, `o` stays whole: a branch that splits and
+// returns leaves the fall-through path with the whole owner, which moves on whole or is split again later.
+module Main;
+struct Node { Data: List[u8]; Next: Option[Box[Node]]; }
+func Mk(n: i32, in storage: Allocator): Option[Box[Node]]
+{
+    if n == 0 { return .None; }
+    var d = List[u8].Create(4) catch { _ => panic, };
+    d.AddReserved(1);
+    d.AddReserved(2);
+    let next = Mk(n - 1);
+    let node = Node { Data: take d, Next: take next };
+    return .Some(Box[Node].Create(take node) catch { _ => panic, });
+}
+func One(in storage: Allocator): List[u8] { var d = List[u8].Create(4) catch { _ => panic, }; d.AddReserved(7); return d; }
+func Count(d: List[u8]): i32 { return i32.Truncate(d.AsSpan().Count()); }
+func NodeOf(n: i32, in storage: Allocator): Node { let d = One(); let m = Mk(n); return Node { Data: take d, Next: take m }; }
+func Whole(take n: Node): i32 { return Count(n.Data) + 10; }
+func Either(take head: Node): i32
+{
+    if head.Next is .Some(take b)
+    {
+        return Count(head.Data) + 1;
+    }
+    return Whole(take head);
+}
+func Again(take head: Node): i32
+{
+    if head.Next is .Some(take b)
+    {
+        return Count(head.Data) + 1;
+    }
+    let next = head.Next;
+    return Count(head.Data) + match next { .Some(b) => 0, .None => 20, };
+}
+export func Main(in storage: Allocator): i32
+{
+    return Either(NodeOf(1)) + Either(NodeOf(0)) + Again(NodeOf(0)) + 8;
+}

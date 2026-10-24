@@ -1,0 +1,19 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// rev-c1-2 F1 storage twin: a span of the caller's array through a List element.
+module Main;
+func Fill(change slot: Option[Span[u8]], t: Span[u8], in storage: Allocator)
+{
+    var vs = List[Span[u8]].Create(1) catch { _ => trap, };
+    vs.AddReserved(t);
+    for v in take vs { slot = Option[Span[u8]].Some(v); }
+}
+func At1(s: Span[u8]): u8 { return match s.GetChecked(1) { .None => 9, .Some(v) => v, }; }
+export func Main(in storage: Allocator): i32
+{
+    let a: [u8; 2] = [40, 2];
+    var slot1: Option[Span[u8]] = .None;
+    Fill(change slot1, a.AsSpan(), in: storage);
+    return match slot1 { .None => 0, .Some(s) => i32.From(At1(s)) + 40, };
+}

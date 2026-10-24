@@ -1,0 +1,14 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// BORROW-CLOSEOUT-002 integration pin (CO-R25), from F:/Buk-worktrees/borrow-closeout-002-c1-001/.buk/c1/mir062/i01-small-intoiter-return.buk: a SmallList IntoIter with a direct `return it.Next();` (internal error MIR062 before C1 F2; needs C11's exit-reclaim fix to run). Runs 42 natively and in an oracle build.
+module Main;
+import Std.Kernel.{CapacityError, Rejected};
+func Put(change sl: SmallList[Box[i32], 2], take p: Box[i32]) fails Rejected[Box[i32], CapacityError] { try sl.Add(take p); }
+export func FirstSmall(take s: SmallList[Box[i32], 2]): Option[Box[i32]] { var it = s.IntoIter(); return it.Next(); }
+export func Main(in storage: Allocator): i32
+{
+    var xs = SmallList[Box[i32], 2].Create();
+    Put(change xs, Box[i32].Create(1, in: storage) catch { _ => trap, }) catch { _ => trap, };
+    match FirstSmall(take xs) { .Some(b) => { return b.Get() + 41; }, .None => trap, };
+}

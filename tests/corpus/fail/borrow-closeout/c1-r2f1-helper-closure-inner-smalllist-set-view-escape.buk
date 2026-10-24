@@ -1,0 +1,24 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM351 @ 14:169
+// rev-c1-2 F1 (accepted wrong code on base 3cf422e1c: accepted): helper closure with a SmallList Set-out.
+module Main;
+func Text(bytes: Span[u8]): StringView
+{
+    unsafe "the fixture supplies initialized ASCII bytes" { return StringView.FromTrustedUtf8(bytes); }
+}
+func Clobber(seed: u8): u8 { var junk: [u8; 256] = [seed; 256]; junk[3] = seed + 1; return junk[3] - junk[60]; }
+func Fill(change slot: Option[StringView], in storage: Allocator)
+{
+    var bytes: [u8; 2] = [40, 2];
+    let outer = OwnedArray[i32].Create(1, |i| { var vs = List[StringView].Create(1) catch { _ => trap, }; vs.AddReserved(Text(bytes.AsSpan())); var it = vs.IntoIter(); slot = it.Next(); return 0; }) catch { _ => trap, };
+}
+export func Main(in storage: Allocator): i32
+{
+    var slot: Option[StringView] = .None;
+    Fill(change slot, in: storage);
+    let c = Clobber(9);
+    let seen = match slot { .None => "", .Some(v) => v, };
+    let b: u8 = match seen.AsBytes().GetChecked(1) { .None => 0, .Some(value) => value, };
+    return i32.From(b) + 40 + i32.From(c) - 1;
+}

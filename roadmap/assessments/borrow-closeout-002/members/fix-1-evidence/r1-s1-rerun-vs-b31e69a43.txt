@@ -1,0 +1,3 @@
+.buk/rev/rc/n1a-direct-closure-calls-shift.buk ('accepted', 7, '') => ('rejected', None, 'SEM202')
+.buk/rev/rc/n2e-token-nested.buk ('internal', None, '') => ('rejected', None, 'SEM202')
+cases 119 changed 2 oracle-violations 0

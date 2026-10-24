@@ -151,13 +151,19 @@ and [<AllowNullLiteral>] LayerScope() =
     let createdHere = HashSet<IdentityClaim>()
     let mutable unreplayable: string option = None
 
-    // The event list a touch or write belongs to: the entry being created, else the
-    // entry a `Within` consequence attaches to, else the body frame itself.
+    // The creation depth at which the current `Within` attribution began.
+    let mutable attributingDepth = 0
+
+    // The event list a touch or write belongs to: the innermost of an entry being created and
+    // the entry a `Within` consequence attaches to, else the body frame itself. A consequence
+    // that runs while an enclosing entry is still being created belongs to the entry it is a
+    // consequence of, not the enclosing one: a replay that skips that entry (the target holds
+    // it) must skip its consequences with it.
     let append event =
-        if creating.Count > 0 then
-            creating.Peek().Events.Add event
-        elif not (isNull attributing) then
+        if not (isNull attributing) && creating.Count = attributingDepth then
             attributing.Events.Add event
+        elif creating.Count > 0 then
+            creating.Peek().Events.Add event
         else
             body.Add event
 
@@ -261,16 +267,19 @@ and [<AllowNullLiteral>] LayerScope() =
             attached <- attached + 1
 
             let previous = attributing
+            let previousDepth = attributingDepth
 
-            attributing <-
-                match entries.TryGetValue primary with
-                | true, entry -> entry
-                | _ -> previous
+            match entries.TryGetValue primary with
+            | true, entry ->
+                attributing <- entry
+                attributingDepth <- creating.Count
+            | _ -> ()
 
             try
                 action ()
             finally
                 attributing <- previous
+                attributingDepth <- previousDepth
                 attached <- attached - 1
         else
             action ()

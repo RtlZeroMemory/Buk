@@ -1,0 +1,20 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// C1 REPAIR (valid, 42 on base 3cf422e1c, rejected after the F1/F2 soundness fixes until EB(C) change A / F6): a temp OwnedArray of storage Boxes, Replace-out (SEM329 on base too).
+module Main;
+export func Main(in storage: Allocator): i32
+{
+    var keep = List[Box[i32]].Create(2, in: storage) catch { _ => trap, };
+    scratch 256 as temp
+    {
+        var xs = OwnedArray[Box[i32]].Create(1, |i| Box[i32].Create(1, in: storage) catch { _ => trap, }, in: temp) catch { _ => trap, };
+        let e = Box[i32].Create(1, in: storage) catch { _ => trap, };
+        var h = xs.AsMutableSpan();
+        let t = match h.GetMutChecked(0) { .Some(x) => x, .None => trap, };
+        let o = t.Replace(take e);
+        keep.AddReserved(take o);
+    }
+    let s = keep.AsSpan();
+    return s[0].Get() + 41;
+}

@@ -346,9 +346,45 @@ module internal BorrowCalls =
                     Path = [] } ]
             ))
 
-    let private ownerBackingCall typeDefinitions ownerType arguments =
+    // C1 (soundness F1): an initialized collection's elements are the initializer's results,
+    // so the owner is also backed by what each result of the initializer callback (the
+    // argument that calls the plan's initializer, F-5) may live in: the callback's result
+    // reading (its contract, or the caller default for a result it does not describe, G10B).
+    // The StorageDestination alone backs only the buffer, never what was put in it. An
+    // initializer no argument calls names every argument (fail closed).
+    let private ownerBackingCall
+        typeDefinitions
+        ownerType
+        (initializer: MirInitializationPlan option)
+        (arguments: MirValue list)
+        =
         storageOwnerBacking typeDefinitions ownerType arguments
         |> Option.map (fun backing ->
+            let backing =
+                match backing, initializer with
+                | BackedBy(target, sources), Some plan ->
+                    let callback =
+                        arguments
+                        |> List.tryFindIndex (fun argument ->
+                            match BorrowForms.call argument with
+                            | ValueCall.DirectCall(callee, _) -> callee = plan.Initializer
+                            | ValueCall.ScopeCall _
+                            | ValueCall.InterfaceCall _
+                            | ValueCall.CallableCall _
+                            | ValueCall.InvokedCall _
+                            | ValueCall.NotACall -> false)
+
+                    let initializerSources =
+                        match callback with
+                        | Some index -> [ index ]
+                        | None -> List.init arguments.Length id
+                        |> List.map (fun index ->
+                            { Root = ParameterRoot index
+                              Path = [] })
+
+                    BackedBy(target, sources @ initializerSources |> List.distinct)
+                | backing, _ -> backing
+
             let relations =
                 RelationDescriptor.create [ backing ]
                 |> Result.defaultWith (fun _ -> invalidOp "invalid initialized owner backing")
@@ -397,10 +433,10 @@ module internal BorrowCalls =
         | Some(MirBoxCreate(_, ownerType, arguments, _, _, None))
         | Some(MirSystemBoxAllocate(_, ownerType, arguments, _, _, None)) ->
             ownerCreation context.Calls.Definitions ownerType arguments,
-            ownerBackingCall context.Calls.Definitions ownerType arguments
-        | Some(MirBoxCreate(_, ownerType, arguments, _, _, Some _))
-        | Some(MirSystemBoxAllocate(_, ownerType, arguments, _, _, Some _)) ->
-            None, ownerBackingCall context.Calls.Definitions ownerType arguments
+            ownerBackingCall context.Calls.Definitions ownerType None arguments
+        | Some(MirBoxCreate(_, ownerType, arguments, _, _, (Some _ as plan)))
+        | Some(MirSystemBoxAllocate(_, ownerType, arguments, _, _, (Some _ as plan))) ->
+            None, ownerBackingCall context.Calls.Definitions ownerType plan arguments
         | Some terminator ->
             match BorrowForms.terminatorCall terminator with
             | ValueCall.DirectCall(target, arguments) -> callable context.Calls target arguments, None
@@ -430,6 +466,57 @@ module internal BorrowCalls =
 
     let internal terminatorCall (context: BorrowBoundaryFacts) terminator =
         terminatorCallReadings context terminator |> fst
+
+    // C1 (EB(C), change A): the StorageDestination argument of a compiler-owned collection
+    // creation (List, OwnedArray). That allocator backs the collection's buffer only: no
+    // collection operation exposes it or stores a value allocated from it into an element,
+    // so it is no source of what an element holds (its element backing).
+    let internal collectionStorageDestination (context: BorrowBoundaryFacts) terminator =
+        let destination ownerType (arguments: MirValue list) =
+            match Map.tryFind ownerType context.Calls.Definitions |> Option.map _.Kind with
+            | Some(MirList _)
+            | Some(MirOwnedArray _) ->
+                storageOwnerParameterRoles context.Calls.Definitions ownerType
+                |> Option.filter (fun roles -> roles.Length = arguments.Length)
+                |> Option.bind (List.tryFindIndex ((=) StorageDestination))
+                |> Option.map (fun index -> List.item index arguments)
+            | _ -> None
+
+        match terminator with
+        | Some(MirBoxCreate(_, ownerType, arguments, _, _, _))
+        | Some(MirSystemBoxAllocate(_, ownerType, arguments, _, _, _)) -> destination ownerType arguments
+        | Some(MirReturn _)
+        | Some(MirFail _)
+        | Some(MirInvoke _)
+        | Some(MirInvokeNoPanic _)
+        | Some(MirInvokePanic _)
+        | Some(MirInvokeFailurePanic _)
+        | Some(MirCallableInvoke _)
+        | Some(MirInterfaceInvokeNoPanic _)
+        | Some(MirInterfaceInvoke _)
+        | Some(MirInterfaceInvokePanic _)
+        | Some(MirInterfaceInvokeFailurePanic _)
+        | Some(MirListReserve _)
+        | Some(MirSystemListReserve _)
+        | Some(MirSmallListAdd _)
+        | Some(MirSmallListSet _)
+        | Some(MirCheckedBinary _)
+        | Some(MirCheckedBinaryFailure _)
+        | Some(MirCheckedRefCount _)
+        | Some(MirTryResult _)
+        | Some(MirPanic)
+        | Some(MirTrap)
+        | Some(MirGoto _)
+        | Some(MirBranch _)
+        | Some(MirUnreachable)
+        | None -> None
+
+    // The compiler-owned storage contract of an owner creation (constructor storage plus,
+    // for an initialized collection, its initializer: ownerBackingCall). An initialized
+    // creation has no call reading (its callback is invoked per element), so the backing
+    // recovery reads its result through this contract (C1 soundness F1).
+    let internal terminatorOwnerBacking (context: BorrowBoundaryFacts) terminator =
+        terminatorCallReadings context terminator |> snd
 
     let internal initializerStorageBacking (context: BorrowOriginFacts) (value: MirValue) =
         match BorrowForms.call value with
@@ -473,6 +560,37 @@ module internal BorrowCalls =
             | ValueCall.InvokedCall _
             | ValueCall.NotACall -> None
 
+
+    // A borrow leaf (a span or view) holds no storage of its own: a by-reference access to it
+    // reborrows its referent. Any other type is an owner, and a by-reference access to it (a
+    // compiler-known view, or a borrowing call's source) borrows the owner's own storage, not
+    // only what the owner holds (C5 FIX F2/F4, CO-R92). A borrow leaf held by value in an
+    // environment points only into its referent, never into the environment's own storage
+    // (C5 (a), CO-R9). The one owner of the test; the exits (return, failure, store) apply it
+    // at the source path (lendsFromBorrowLeaf).
+    let internal borrowLeaf (typeDefinitions: Map<TypeId, MirTypeDefinition>) typeId =
+        match Map.tryFind typeId typeDefinitions |> Option.map _.Kind with
+        | Some(MirSpan _ | MirMutableSpan _ | MirView _ | MirMutView _) -> true
+        | _ -> false
+
+    /// Whether a borrowing call's source lends from a borrow leaf rather than accessing an
+    /// owner's storage: the argument type at the relation's source path, or a type on that
+    /// path, is a span or view, so what the result borrows there is the leaf's referent, never
+    /// the argument's own storage (`FieldOf(v)` returning `v.S`, rev-c5-1 F3). A path that
+    /// names no place does not (an owner: fail closed). The one test of an access through a
+    /// lending path, shared by FIX-1's return and failure exits and C5's store arm (CO-R102).
+    let internal lendsFromBorrowLeaf
+        (typeDefinitions: Map<TypeId, MirTypeDefinition>)
+        argumentType
+        (sourcePath: string list)
+        =
+        match appendProjections typeDefinitions argumentType sourcePath [] with
+        | Some projections ->
+            [ 0 .. projections.Length ]
+            |> List.exists (fun length ->
+                typeAtPlace typeDefinitions Map.empty argumentType (List.take length projections)
+                |> Option.exists (borrowLeaf typeDefinitions))
+        | None -> false
 
     let internal compilerKnownLoan (typeDefinitions: Map<TypeId, MirTypeDefinition>) (loanValue: MirValue) =
         let fromClassification operand classification =
@@ -686,10 +804,10 @@ module internal BorrowCalls =
             boundaryArgument signature arguments source
             |> Option.map (fun argument -> target, source, argument))
 
-    /// The arguments a call's result borrows, each with the result path it lends: the
-    /// sources of its lending result relations (a view argument's referent, an owner
-    /// argument's storage). A store of the result, or of a part of it the path overlaps,
-    /// keeps what each one names (G2c3, G2c4, BP-R265).
+    /// The arguments a call's result borrows, each with the result path it lends and the
+    /// argument's source path: the sources of its lending result relations (a view
+    /// argument's referent, an owner argument's storage). A store of the result, or of a
+    /// part of it the path overlaps, keeps what each one names (G2c3, G2c4, BP-R265).
     let internal resultBorrowTargets ((signature: BoundarySignature), _, relations, _, arguments: MirValue list) =
         RelationDescriptor.lending signature relations
         |> RelationDescriptor.relations
@@ -698,16 +816,17 @@ module internal BorrowCalls =
             | ExclusiveBorrow(({ Root = ResultRoot } as target), sources) ->
                 sources |> List.map (fun source -> target, source)
             | _ -> [])
-        |> List.choose (fun (target, source) ->
+        |> List.choose (fun (target, source: BoundaryPlace) ->
             boundaryArgument signature arguments source
-            |> Option.map (fun argument -> target, argument))
+            |> Option.map (fun argument -> target, source.Path, argument))
 
     /// The arguments a call's result borrows (resultBorrowTargets, whatever path each lends).
     let internal resultBorrowSources call =
-        resultBorrowTargets call |> List.map snd
+        resultBorrowTargets call |> List.map (fun (_, _, argument) -> argument)
 
-    /// The arguments a projection of a call's result borrows (BP-R265): those whose lent
-    /// result path the projection's field selection overlaps (`selection`, read from the
+    /// The arguments a projection of a call's result borrows (BP-R265), each with the
+    /// source path it lends from: those whose lent result path the projection's field
+    /// selection overlaps (`selection`, read from the
     /// result root by MirFacts.projectionChain). A lent path that names no place of the
     /// result type keeps its source (fail closed). The store-retention check
     /// (BorrowForwarding.storesBorrowedResult) and a closure's stored origins
@@ -719,10 +838,10 @@ module internal BorrowCalls =
         call
         =
         resultBorrowTargets call
-        |> List.filter (fun (lent: BoundaryPlace, _) ->
+        |> List.filter (fun (lent: BoundaryPlace, _, _) ->
             appendProjections typeDefinitions resultType lent.Path []
             |> Option.forall (fun path -> selectCarrierPath selection path |> Option.isSome))
-        |> List.map snd
+        |> List.map (fun (_, sourcePath, argument) -> sourcePath, argument)
 
     // BA2: only borrowed captures can stand for a temporary environment's storage.
     // A Take/copy capture owns its slot there; returning a view of that slot cannot
@@ -738,15 +857,67 @@ module internal BorrowCalls =
 
             Option.map2 (@) recovered values)
 
-    let private borrowedCapturePlaces typeDefinitions captures =
-        borrowedCaptureValues captures
-        |> Option.bind (
-            List.fold
-                (fun recovered value ->
-                    Option.map2 (fun sources source -> source :: sources) recovered (place typeDefinitions [] value))
-                (Some [])
-        )
-        |> Option.map List.distinct
+    // The closure literal a callable value was created by: the literal itself, or an
+    // immutable (`let`) local whose initializer chain reaches one. An immutable local's
+    // definition is its only write, so no later assignment, `change` pass, field write or
+    // write through a token of it can replace the value it stored (CO-R36).
+    let rec private closureCreation
+        (typeDefinitions: Map<TypeId, MirTypeDefinition>)
+        (immutableLocals: Set<LocalId>)
+        (initializers: Map<LocalId, MirValue>)
+        visiting
+        (value: MirValue)
+        =
+        match BorrowForms.parts value with
+        | ValueParts.Captures captures -> Some captures
+        | ValueParts.Wrapped nested -> closureCreation typeDefinitions immutableLocals initializers visiting nested
+        | ValueParts.Product _ -> None
+        | ValueParts.NoParts ->
+            match place typeDefinitions [] value with
+            | Some loaded when
+                loaded.Projections.IsEmpty
+                && value.Kind = MirLoadLocal loaded.Root
+                && not (Set.contains loaded.Root visiting)
+                && immutableLocals.Contains loaded.Root
+                ->
+                Map.tryFind loaded.Root initializers
+                |> Option.bind (
+                    closureCreation typeDefinitions immutableLocals initializers (Set.add loaded.Root visiting)
+                )
+            | Some _
+            | None -> None
+
+    /// C5 (a), CO-R9: the captured values whose backing is a closure environment's
+    /// backing, each with whether it is captured by reference (Look/Change: its place)
+    /// or held by value (a borrow leaf: what it holds). A callable value's environment
+    /// is backed by the union of what its captures hold; None when the environment holds
+    /// a by-value capture with owned storage a view could point into (only the
+    /// environment backs that), or when the value's creating literal is not known here.
+    let internal closureEnvironmentCaptures
+        (typeDefinitions: Map<TypeId, MirTypeDefinition>)
+        (immutableLocals: Set<LocalId>)
+        (initializers: Map<LocalId, MirValue>)
+        (callable: MirValue)
+        =
+        match Map.tryFind callable.Type typeDefinitions with
+        | Some { Kind = MirCallable _ } ->
+            closureCreation typeDefinitions immutableLocals initializers Set.empty callable
+            |> Option.bind (fun captures ->
+                (Some [], captures)
+                ||> List.fold (fun recovered capture ->
+                    let captured =
+                        match BorrowForms.passing capture with
+                        | ValuePassing.PassedArgument(mode = (Look | Change); value = captured) ->
+                            Some(true, captured)
+                        | ValuePassing.PassedArgument(mode = Take; value = captured) when
+                            borrowLeaf typeDefinitions captured.Type
+                            ->
+                            Some(false, captured)
+                        | ValuePassing.PassedArgument(mode = Take)
+                        | ValuePassing.NoPassingForm -> None
+
+                    Option.map2 (fun values value -> values @ [ value ]) recovered captured))
+        | _ -> None
 
     let private computedResultOrigins (context: BorrowOriginFacts) (value: MirValue) (path: string list) =
         let call =
@@ -859,6 +1030,22 @@ module internal BorrowCalls =
                             Option.map2 (@) recovered places)
                         |> Option.map List.distinct)
 
+        // A closure environment's backing (closureEnvironmentCaptures): a borrowed capture
+        // names its place, a by-value borrow leaf its own backing.
+        let environmentBacking (callable: MirValue) =
+            closureEnvironmentCaptures typeDefinitions context.ImmutableLocals immutableInitializers callable
+            |> Option.bind (fun captures ->
+                (Some [], captures)
+                ||> List.fold (fun recovered (byReference, captured) ->
+                    let places =
+                        if byReference then
+                            place [] captured |> Option.map List.singleton
+                        else
+                            valueBoundaryAt context visiting captured []
+
+                    Option.map2 (@) recovered places))
+            |> Option.map List.distinct
+
         let direct () =
             match place [] passed |> Option.bind (appendPath passed.Type path) with
             | Some place -> Some [ place ]
@@ -904,10 +1091,16 @@ module internal BorrowCalls =
                 | MirBinary(operand, (MirSpanPrefix | MirSpanSuffix | MirSpanSlice | MirMutableSpanSlice), _), _ ->
                     valueBoundaryAt context visiting operand path
                 | MirTransfer(_, _, nested), _ -> valueBoundaryAt context visiting nested path
-                | MirClosedThunk(_, captures, _, _, _), [] -> borrowedCapturePlaces typeDefinitions captures
+                | MirClosedThunk _, [] -> environmentBacking passed
                 | _ -> callBoundary ()
 
         match passed.Kind, path with
+        // A callable local created by a closure literal in this body lends what its
+        // captures hold (C5 (a)): an environment of borrowed captures and by-value views
+        // names their backing, so `let f = || Id(s); l.AddReserved(f())` borrows `s`'s
+        // referent, not `f`. An environment holding owned storage keeps naming `f`.
+        | MirLoadLocal local, [] when not (Set.contains local visiting) ->
+            environmentBacking passed |> Option.orElseWith direct
         | MirLoadLocal local, _ :: _ when not (Set.contains local visiting) ->
             match Map.tryFind passed.Type typeDefinitions, Map.tryFind local immutableInitializers with
             | Some { Kind = MirViewStruct }, Some initializer ->
@@ -1243,13 +1436,22 @@ module internal BorrowCalls =
 
             signature, pairs, summary, arguments
 
-        match instruction with
-        | Some _ ->
+        // A callback that receives an operand's elements retains them as it retains its
+        // trailing Take parameter (MirOperation.callbackArguments, C1 F-1b).
+        let callbacks = roots |> List.collect MirOperation.elementCallbacks
+
+        let directCalls =
             [ for value in roots |> List.collect values do
                   match directCall boundary value with
                   | Some(signature, _, relations, summary, arguments) ->
-                      yield retained (unverifiedValue value) (signature, relations, summary, arguments)
+                      yield
+                          retained
+                              (unverifiedValue value)
+                              (signature, relations, summary, MirOperation.callbackArguments callbacks value arguments)
                   | None -> () ]
+
+        match instruction with
+        | Some _ -> directCalls
         | None ->
             let unverifiedCall =
                 match terminator with
@@ -1271,11 +1473,7 @@ module internal BorrowCalls =
              )
              |> Option.map (retained unverifiedCall)
              |> Option.toList)
-            @ [ for value in roots |> List.collect values do
-                    match directCall boundary value with
-                    | Some(signature, _, relations, summary, arguments) ->
-                        yield retained (unverifiedValue value) (signature, relations, summary, arguments)
-                    | None -> () ]
+            @ directCalls
 
     /// The place a retention's Change argument names: its own place (`ownPlace`: the
     /// argument place, which names a field through a fixed-array element, `change hs[0].S`,
