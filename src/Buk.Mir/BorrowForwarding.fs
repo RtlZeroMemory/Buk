@@ -1879,7 +1879,11 @@ module internal BorrowForwarding =
             && storesLocalAllocation check parameterAllocationBacking target pointId)
 
     // A local that received retentions stands for the values retained into it: each is
-    // checked as stored here in turn.
+    // checked as stored here in turn. The retentions are read through the local's moves: a
+    // value derived from a Take pass of the local (`slot = .Some(First(take vs))`, a moved-out
+    // element through `backed_by(result, vs)`) holds what was retained into it before that pass
+    // consumed it (C1 rev-c1-3 F2; reading only the stores that reach the store point found
+    // none and lost the element's borrow).
     and private storesRetainedValue
         (check: RetentionCheck)
         visited
@@ -1909,7 +1913,7 @@ module internal BorrowForwarding =
                        source.Root = local
                        && MirStoreRecovery.originReaches
                            (fun at selection ->
-                               storesReachingWithEntries
+                               storesReachingWithEntriesThroughMoves
                                    context.Recovery
                                    graph
                                    [ retention.Point ]

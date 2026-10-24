@@ -73,6 +73,9 @@ sample of it (part 2, [below](#the-s3-sample)). In the test suite:
   OwnedArray initializer returns a step of its Change list publishes its result backed by that list and its
   storage, so a caller's temp element kept past the region is SEM329 (`sf-oainit-g`); the storage twin runs 42
   (`-valid`). Run them in both library modes.
+  The `c1/r3f2-*` cases pin rev-c1-3's F2 escape across a published boundary: a library `First(take vs)` that
+  moves an element out of a Take List (`r3f2-sf-u-first-take`: the frame view a caller put into `vs` and stored
+  into a Change slot is SEM351 at the caller; the Look-parameter twin runs 42). Run them in both library modes.
 - `holes.json`: the audit's holes H-01 to H-26 with their severity, owning spec
   and story slice, so a run can report by hole and by slice.
 

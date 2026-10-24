@@ -935,6 +935,14 @@ module internal BorrowRecovery =
 
         reachingVariant recovery graph false supplemental at local selection
 
+    // storesReachingWithEntries read through the local's moves (reachingVariant with moves
+    // followed): a local consumed by a Take pass before `at` (`slot = First(take vs)`) still
+    // holds, for a value derived from that pass, what reached it before the move.
+    let internal storesReachingWithEntriesThroughMoves recovery (graph: BorrowStoreGraph) entered at local selection =
+        let supplemental = entriesSupplemental graph entered local
+
+        reachingVariant recovery graph true supplemental at local selection
+
     // The same reaching question asked at several points at once (PERF-IDENTITY-001
     // T4.11(d)): one walk from every start, whose stores and mutations are the union of
     // storesReachingWithEntries' at each start. Uncached: its caller asks once per store.

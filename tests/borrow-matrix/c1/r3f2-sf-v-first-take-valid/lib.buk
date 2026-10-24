@@ -1,0 +1,3 @@
+module Lib;
+export func First(take vs: List[StringView]): StringView { for v in take vs { return v; } return ""; }
+export func MakeList(v: StringView, in storage: Allocator): List[StringView] { var vs = List[StringView].Create(1) catch { _ => trap, }; vs.AddReserved(v); return vs; }
