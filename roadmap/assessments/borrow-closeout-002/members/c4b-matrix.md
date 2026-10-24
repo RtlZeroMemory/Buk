@@ -5,7 +5,7 @@ CO-R85). Writers C4b-1 and C4b-2, branch `slice/borrow-closeout-002-c4b-001`, ba
 `f275c0b8d` (CO-R56). Rows are applied to the census by CO-INT. No public-semantics change: items 1-4 and defect #13
 are precision and soundness inside today's contract (BP-R211, BP-R252, BP-R255, BA6 decision 2, CRS1); no
 `language/` text changes, no design rationale or decision-log row is needed. Std contracts: `explain borrow --json`
-over the 20 `lib/` packages is byte-identical between the MERGE-BASE image and this head (`.buk/c4b/stddiff-c/`).
+over the 20 `lib/` packages is byte-identical between the MERGE-BASE image and the final head, after the ceiling retention too (`.buk/c4b/stddiff-d/`).
 
 | Row | Verdict | Fix (owner) | Committed cases | Executed result |
 | --- | --- | --- | --- | --- |
@@ -13,7 +13,7 @@ over the 20 `lib/` packages is byte-identical between the MERGE-BASE image and t
 | `soundness/fr04-element-read-after-in-body-write` (BP-R252 pins) | kept rejected, re-pinned: the stored value now reaches the contract, so the rejection moves to the caller (SEM202, or SEM202+SEM329 for the scratch pin) | item 1 below | `tests/corpus/fail/memory-safety/carried-loan-look-list-element-stored-{set-before-iter-scratch,index-store-before-iter,set-before-iter,set-before-getchecked,set-before-mutable-span-iter}.buk` | focused run below: all pass |
 | n6c-valid / BP-R252 precision (rev-residuals r7 P3-1) | closed: runs 42 (was SEM351 in Copy) | item 1 | `tests/corpus/run/borrow-closeout/c4b-param-element-{write-then-read,read-before-write,loop-back-edge}-valid.buk`; fail pins q6 (closure) and q8 (back edge) `tests/corpus/fail/borrow-closeout/c4b-param-element-{closure-write,closure-write-read-first,loop-back-edge-write,frame-local-stored}.buk` | repro-5: n6c-valid 42 native + oracle |
 | BP-R255 `r5-replace-spare-used-before` | closed: runs 42 (was SEM358 @59:5); BP-R231 twins kept rejected (SEM358) | item 2: `exempt` in `recoverValue` (Replace) and `recoverCallSources` (prior-payload calls), dropped on a flow cycle (`onFlowCycle`) | `tests/corpus/run/borrow-precision/r5-replace-spare-used-before.buk`; `tests/corpus/fail/borrow-closeout/replace-span-payload-{stored-before,token-write-before,explicit-contract}.buk` | repro-5: r5 42; replace-span-payload-stored-before SEM358 |
-| `residual/budget-ceiling-mixed-change-look-drops-contract` | closed: an exhausted component's member keeps the plain reading plus the conservative retention (Explicit), never Unavailable | item 3: `MirSummaryScheduler.ceiling` (one rule, no-return bodies and exhaustion) + `ceilingRetentions` | `ContractScheduleTests.an exhausted mixed Change and Look signature keeps the plain ceiling` | passes (Save: SharedBorrow(result,[P0;P1]), BackedBy(P0,[P1]), BackedBy(result,[P0;P1]), Explicit; Plain unchanged) |
+| `residual/budget-ceiling-mixed-change-look-drops-contract` | closed: an exhausted component's member keeps the plain reading plus the conservative retention (Explicit), never Unavailable | item 3: `MirSummaryScheduler.ceiling` (one rule, no-return bodies and exhaustion) + `ceilingRetentions` | `ContractScheduleTests.an exhausted mixed Change and Look signature keeps the plain ceiling` | passes (Save: SharedBorrow(result,[P0;P1]), BackedBy(P0,[P1]), BackedBy(result,[P0;P1]), Explicit; Plain unchanged). No unsafe twin: no budget knob reaches a native or corpus build (the budget is the scheduler's internal one); the Explicit ceiling is checked against the body like a stated contract (P6), and the ceiling retention excludes Change sources as `conservativeRetentions` does (CRS1), so a body storing more stays a located rejection |
 | `precision/fail-exit-moved-take-input-landing-order` | closed by construction: one derived-write join per `(local, fallback)` | item 4: `DerivedWrites` keyed `(local, fallback)` in `recoverDerivedWrites` / `joinDerivedWrites` | `tests/corpus/run/memory-safety/carried-loan-std-stringmap-add-failure-payload.buk`, `fr1-generic-failure-payload-kept-valid.buk` (existing) | both 42 before and after; no order-dependent reproduction was found (a trace showed each key met once), so no new pin |
 | `false-rejection/template-fixed-array-T-retention-not-inferred` | not C4b (role card item 5: C1's REPAIR set, CO-INT re-owns) | none | none | not executed here |
 
@@ -70,7 +70,8 @@ over the 20 `lib/` packages is byte-identical between the MERGE-BASE image and t
 - `test -Slice architecture`: 192/192 (`.buk/test-results/e09ede2c111b4dc3877d69c9295c22ad/...`).
 - After the FactProducerGate refactor of the two `exempt` reads (ac9fc8ccd, behavior-preserving), the focused
   selection again with FactProducerGate and `DisplayName~replace`: 395/396 under shadow-assert, the one failure the
-  T2.1 golden above (`.buk/test-results/442f1aa21d494754ab4c95d7d818b50d/k3nig_NULLPTRXDE_2026-10-24_04_02_13_net10.0.trx`).
+  T2.1 golden above (`.buk/test-results/442f1aa21d494754ab4c95d7d818b50d/k3nig_NULLPTRXDE_2026-10-24_04_02_13_net10.0.trx`). Its actual Kernel payload hash is still `f79754d7...`, the integration's.
+- The two known-failure marks of `bm-hand` (`g1c/ie40-scope-fail-span-{escape,read-after}`, IE-40) are existing marks; C4b does not touch `g1c/` and both still fail as marked (not stale).
 - `check`: truth, architecture, test-evidence (34/34), locks and scalars pass; `git diff --check 3cf422e1c HEAD`
   flags only blank lines at EOF in `roadmap/assessments/borrow-closeout-002/gates/batch-{1,2,3}.md`, which came in
   with the MERGE-BASE of the integration, not from C4b.
