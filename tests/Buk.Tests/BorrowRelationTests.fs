@@ -137,6 +137,7 @@ type BorrowRelationTests() =
             (Set.ofList body.SourcePatternLocals)
             body.ApplicationLocals
             (body.FunctionTemplates |> List.map _.Function.FunctionId |> Set.ofList)
+            body.ImportedFunctionTemplateIds
             (MirFacts.genericParameterTypes body)
             (MirFacts.copyBoundTypes body)
             Map.empty
@@ -536,7 +537,8 @@ type BorrowRelationTests() =
                   CallableRelations = fun _ -> RelationDescriptor.independent
                   SlotRelations = fun _ _ _ _ relations -> relations
                   AllocationBacked = (fun _ -> false)
-                  CarriesBacking = (fun _ -> false) }
+                  CarriesBacking = (fun _ -> false)
+                  RelationsStated = (fun _ -> true) }
               StructureFor = MirFacts.functionStructures ()
               Constructors = Map.empty
               TypeApplications = Map.empty
@@ -861,7 +863,8 @@ type BorrowRelationTests() =
                   CallableRelations = fun _ -> RelationDescriptor.independent
                   SlotRelations = fun _ _ _ _ relations -> relations
                   AllocationBacked = (fun _ -> false)
-                  CarriesBacking = (fun _ -> false) }
+                  CarriesBacking = (fun _ -> false)
+                  RelationsStated = (fun _ -> true) }
               StructureFor = MirFacts.functionStructures ()
               Constructors = Map.empty
               TypeApplications = Map.empty
@@ -1456,7 +1459,8 @@ type BorrowRelationTests() =
                   CallableRelations = fun _ -> RelationDescriptor.independent
                   SlotRelations = fun _ _ _ _ relations -> relations
                   AllocationBacked = (fun _ -> false)
-                  CarriesBacking = (fun _ -> false) }
+                  CarriesBacking = (fun _ -> false)
+                  RelationsStated = (fun _ -> true) }
               StructureFor = MirFacts.functionStructures ()
               Constructors = Map.empty
               TypeApplications = Map.empty
@@ -1560,7 +1564,8 @@ type BorrowRelationTests() =
                   CallableRelations = fun _ -> RelationDescriptor.independent
                   SlotRelations = fun _ _ _ _ relations -> relations
                   AllocationBacked = (fun _ -> false)
-                  CarriesBacking = (fun _ -> false) }
+                  CarriesBacking = (fun _ -> false)
+                  RelationsStated = (fun _ -> true) }
               StructureFor = MirFacts.functionStructures ()
               Constructors = Map.empty
               TypeApplications = Map.empty
@@ -1578,6 +1583,7 @@ type BorrowRelationTests() =
             { Boundary = boundary
               Blocks = Map.empty
               Initializers = Map.empty
+              ImmutableLocals = Set.empty
               Affine = affine (Set.singleton target)
               Snapshots = Map.empty
               SnapshotPoints = Map.empty
@@ -1649,7 +1655,8 @@ type BorrowRelationTests() =
               CallableRelations = fun _ -> Unchecked.defaultof<_>
               SlotRelations = fun _ _ _ _ relations -> relations
               AllocationBacked = (fun _ -> false)
-              CarriesBacking = (fun _ -> false) }
+              CarriesBacking = (fun _ -> false)
+              RelationsStated = (fun _ -> true) }
 
         let boundary: BorrowModel.BorrowBoundaryFacts =
             { Calls = calls
@@ -1672,6 +1679,7 @@ type BorrowRelationTests() =
             { Boundary = boundary
               Blocks = Map.empty
               Initializers = Map.empty
+              ImmutableLocals = Set.empty
               Affine = affine
               Snapshots = Map.empty
               SnapshotPoints = Map.empty
@@ -5297,6 +5305,7 @@ export func Main(): i32 {{
                 (Set.ofList body.SourcePatternLocals)
                 body.ApplicationLocals
                 (body.FunctionTemplates |> List.map _.Function.FunctionId |> Set.ofList)
+                body.ImportedFunctionTemplateIds
                 (MirFacts.genericParameterTypes body)
                 (MirFacts.copyBoundTypes body)
                 Map.empty
@@ -5832,7 +5841,8 @@ export func Main(): i32 {{
               CallableRelations = fun _ -> RelationDescriptor.independent
               SlotRelations = fun _ _ _ _ relations -> relations
               AllocationBacked = (fun _ -> false)
-              CarriesBacking = (fun _ -> false) }
+              CarriesBacking = (fun _ -> false)
+              RelationsStated = (fun _ -> true) }
 
         let boundary: BorrowModel.BorrowBoundaryFacts =
             { Calls = calls
@@ -5853,6 +5863,7 @@ export func Main(): i32 {{
             { Boundary = boundary
               Blocks = allocationBlocks
               Initializers = Map.empty
+              ImmutableLocals = Set.empty
               Affine = affine
               Snapshots = Map.empty
               SnapshotPoints = Map.empty

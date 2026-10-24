@@ -410,6 +410,9 @@ $Families = [ordered]@{
     # FR1/Reclaimed (L2): a view of a Take owner that a fallible callee consumes (W write: the call
     # fails and reclaims the owner; read: it returns; other: an unrelated owner is taken).
     reclaimtake = 'L2: a view across a fallible Take call that may reclaim its owner'
+    # CO-R16(b) seeds (C1's u-oa-* / v-oa-* probes): elemprov with an OwnedArray container whose
+    # initializer callback allocates the elements (W picks the callback's and the array's allocators).
+    elemprovarray = 'L1/CO-R16: element provenance through an OwnedArray initializer and Replace'
 }
 $FamilyAccesses = @('write', 'read', 'other')
 $FamilyUses = @('after', 'before')
@@ -462,19 +465,22 @@ function New-FamilyProgram([string] $Family, [string] $W, [string] $U, [string] 
     }
     $header = @("// deps: $deps", '// expect-verdict: unmodeled accept 42', "// matrix: F=$Family W=$W U=$U X=$X", "// Family ($($Families[$Family])) outside the verdict model.")
     switch ($Family) {
-        'elemprov' {
+        { $_ -in @('elemprov', 'elemprovarray') } {
             # Every value read is 1, so an accepted program exits 42 unless it reads a dead region.
             $element = if ($W -ceq 'write') { 'temp' } else { 'storage' }
             $container = if ($W -ceq 'read') { 'temp' } else { 'storage' }
+            # elemprovarray: the container is an OwnedArray whose initializer allocates each element.
+            $array = $Family -ceq 'elemprovarray'
             if ($U -ceq 'after') {
                 $exchange = @(Get-FamilyContext $X 'keep.AddReserved(take a.Replace(take e));')
-                $region = @("var xs = List[Box[i32]].Create(1, in: $container) catch { _ => trap, };", "xs.AddReserved(Box[i32].Create(1, in: $element) catch { _ => trap, });", 'let e = Box[i32].Create(1, in: storage) catch { _ => trap, };', 'var h = xs.AsMutableSpan();', 'let a = match h.GetMutChecked(0) { .Some(x) => x, .None => trap, };') + $exchange
+                $filled = if ($array) { @("var xs = OwnedArray[Box[i32]].Create(1, |i| Box[i32].Create(1, in: $element) catch { _ => trap, }, in: $container) catch { _ => trap, };") } else { @("var xs = List[Box[i32]].Create(1, in: $container) catch { _ => trap, };", "xs.AddReserved(Box[i32].Create(1, in: $element) catch { _ => trap, });") }
+                $region = $filled + @('let e = Box[i32].Create(1, in: storage) catch { _ => trap, };', 'var h = xs.AsMutableSpan();', 'let a = match h.GetMutChecked(0) { .Some(x) => x, .None => trap, };') + $exchange
                 $outer = @('var keep = List[Box[i32]].Create(1, in: storage) catch { _ => trap, };')
             }
             else {
                 $exchange = @(Get-FamilyContext $X 'let _ = a.Replace(take e);')
                 $region = @("let e = Box[i32].Create(1, in: $element) catch { _ => trap, };", 'var h = keep.AsMutableSpan();', 'let a = match h.GetMutChecked(0) { .Some(x) => x, .None => trap, };') + $exchange
-                $outer = @('var keep = List[Box[i32]].Create(1, in: storage) catch { _ => trap, };', 'keep.AddReserved(Box[i32].Create(1, in: storage) catch { _ => trap, });')
+                $outer = if ($array) { @('var keep = OwnedArray[Box[i32]].Create(1, |i| Box[i32].Create(1, in: storage) catch { _ => trap, }, in: storage) catch { _ => trap, };') } else { @('var keep = List[Box[i32]].Create(1, in: storage) catch { _ => trap, };', 'keep.AddReserved(Box[i32].Create(1, in: storage) catch { _ => trap, });') }
             }
             $body = @('export func Main(in storage: Allocator): i32', '{', '    let flag = true;') + @($outer | ForEach-Object { "    $_" }) + @('    scratch 256 as temp', '    {') + @($region | ForEach-Object { "        $_" }) + @('    }', '    let s = keep.AsSpan();', '    return s[0].Get() + 41;', '}')
             return [pscustomobject]@{ skip = $null; lib = $null; main = ((@($header) + @('module Main;') + $body) -join "`n") + "`n" }

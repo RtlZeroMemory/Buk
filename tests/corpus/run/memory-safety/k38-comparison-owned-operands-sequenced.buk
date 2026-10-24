@@ -1,8 +1,9 @@
 // corpus: run
 // deps: Std.Kernel
 // expect-exit: 42
-// Controls of fail/memory-safety/k38-comparison-owned-temporary-before-exit and
-// a29-take-callable-before-exiting-argument: operands bound first compare (equal and
+// Controls of fail/memory-safety/k38-comparison-owned-temporary-before-exit and the
+// a29 pair (run a29-take-callable..., fail a29-mustdrop-callable...): operands bound
+// first compare (equal and
 // unequal, storage owners reclaimed once), a temporary whose other operand cannot exit
 // compares in place, a Look callable takes an exiting argument, and a Take callable is
 // invoked with its argument computed first. 20 + 2 + 20.

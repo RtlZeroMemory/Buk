@@ -1,0 +1,21 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+// C1 REPAIR (valid, 42 on base 3cf422e1c, rejected after the F1/F2 soundness fixes until EB(C) change A / F6): rev-gates-2 F6: a template stores [T; 1] into a Change Frontier field, instantiated at an outer span.
+module Main;
+enum Grow { Value }
+struct Frontier[T,P] { Policy: P; Item: Option[T]; Length: usize; }
+func Push[T, P](change frontier: Frontier[[T; 1], P], take value: [T; 1]) requires T: Copy
+{
+    frontier.Item = Option[[T; 1]].Some(value);
+    frontier.Length = frontier.Length + 1;
+}
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Clobber(seed: u8): u8 { var junk: [u8; 256] = [seed; 256]; junk[3] = seed + 1; return junk[3] - junk[60]; }
+export func Main(in storage: Allocator): i32
+{
+    let a: [u8; 4] = [42; 4];
+    var f = Frontier[[Span[u8]; 1], Grow] { Policy: .Value, Item: Option[[Span[u8]; 1]].None, Length: 0 };
+    Push[Span[u8], Grow](change f, [a.AsSpan()]);
+    return match f.Item { .None => 9, .Some(s) => i32.From(Head(s[0])), };
+}

@@ -78,10 +78,17 @@ the owner itself is gone, so a whole use of it (a read, `take`, `change`, a
 borrow, a return or a second move of the same field) is SEM422. Where an `is`
 pattern does not match, nothing moved and the owner stays whole; a split on one
 path and a whole use after the join is SEM422 as well. Only a plain struct or
-tuple splits: a type with an `@cleanup` routine or a MustDrop obligation, a
-sealed type, a Look or Change place, an owner armed by `use` or required by a
-pending `defer`, and an owner declared outside the enclosing loop keep their
-whole-owner rules (SEM207, SEM155, SEM123). When every other field is Copy, the
+tuple declared in this package splits; an imported type, a type with an
+`@cleanup` routine or a MustDrop obligation, a sealed type, a Look or Change
+place, and an owner armed by `use` or required by a pending `defer` keep their
+whole-owner rules (SEM124, SEM207, SEM155). An owner declared outside a loop
+splits inside it only when the body gives it a whole value again before the
+backedge (SEM123 otherwise). A whole assignment `o = ...` ends the split: `o.F`
+names the new owner, while each remaining field's local keeps its old value
+until its scope ends, so a borrow of it taken before (a closure, a span) still
+reads the old value. A loop that gives a whole value to an owner split before
+the loop cannot read a remaining field before that assignment (SEM123): from the
+second iteration on the owner is whole. When every other field is Copy, the
 field leaves with its retired single-field owner as before.
 
 A `List[T]` whose payload is in MustDrop scope (`requires T: MustDrop`) is the
@@ -109,9 +116,11 @@ the owner's disposition. The local alone is still no disposition: a failure
 edge while it is live, including one after a branch that consumed it on one
 path only, publishes nothing (SEM174). A store of the owner into a place
 reached through a parameter keeps it in the caller's storage, as a
-parameter-reached container insertion does. Beside a caller-local `change` or
-write-authority argument the callee may keep the owner elsewhere, so none of
-these is a disposition there.
+parameter-reached container insertion does. Beside a `change` argument or
+write authority reachable from any argument (the owner's own included),
+caller-local or reached through a parameter, a callee that may hand the owner
+back may divert it there and hand back a fresh value, so none of these is a
+disposition there until a callee summary proves that it keeps nothing (decision CLOSEOUT-C6-HANDBACK1).
 
 A value of an unproven generic type `T` in Look storage (a Look parameter, a
 field reached through Look `self` or another Look place, or a local bound to

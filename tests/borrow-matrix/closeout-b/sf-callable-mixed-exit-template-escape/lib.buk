@@ -1,0 +1,8 @@
+module Lib;
+export func Head[T](change it: List[T]): T { return match it.Next() { .Some(b) => b, .None => trap, }; }
+func CallC[T](change f: func change(): T): T { return f(); }
+export func MixC(change f: func change(): Box[i32], flag: bool, in storage: Allocator): Box[i32]
+{
+    if flag { return Box[i32].Create(1, in: storage) catch { _ => trap, }; }
+    return CallC[Box[i32]](change f);
+}

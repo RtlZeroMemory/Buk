@@ -267,4 +267,3 @@ Executed evidence identity: head `f4344de2bf37b4a23768273dacbdea87fbc8fedc`; tre
 - Safety argument (for review):
 
   BP-R264/BP-R264a: for a body that never returns normally, the result contract holds vacuously, so the ceiling is the plain conservative reading of the signature (the one callers apply to a bodyless boundary). Callers keep every Look and Change loan the signature allows; the valid references never write a source while a result they could hold is live. The fourteen twins write the source while a kept result is live, store a callee local, or store into the Change origin, across methods, generics, failures, view-struct results and source-free; each stays located.
-

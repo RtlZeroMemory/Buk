@@ -1,0 +1,16 @@
+rr23-token-var-reassigned-old-reborrow: REJECT SEM202 16:5: -> ACCEPT run=42
+rr23-token-var-reassigned-old-reborrow-orig: REJECT SEM202 14:5: -> ACCEPT run=42
+u01-write-a-while-r-lives: REJECT SEM202 12:5: -> REJECT SEM202 13:5:
+u03b-change-result-write-a: REJECT SEM202 13:5: -> REJECT SEM202 14:5:
+u06-alias-write-while-r-lives: REJECT SEM202 12:5: -> REJECT SEM202 13:5:
+u14-copy-r-after-overwrite-write-a: REJECT SEM202 13:5: -> REJECT SEM202 15:5:
+u15-cond-overwrite-write-through-m: REJECT SEM202 13:25: -> REJECT SEM202 14:5:
+u25-store-reads-m-change-split: REJECT SEM202 11:5: -> REJECT SEM202 11:9:
+v01-shared-reborrow-overwrite-write: REJECT SEM202 12:5: -> ACCEPT run=42
+v02b-change-result-overwrite-write: REJECT SEM202 13:5: -> ACCEPT run=42
+v03-overwrite-in-branch: REJECT SEM202 12:25: -> ACCEPT run=42
+v04-overwrite-in-loop: REJECT SEM202 13:19: -> ACCEPT run=42
+v05-read-a-after-overwrite: REJECT SEM202 12:5: -> REJECT SEM202 14:5:
+v06-write-a-after-r-dead: REJECT SEM202 12:5: -> ACCEPT run=42
+v07-passed-by-change-then-overwrite: REJECT SEM202 17:5: -> ACCEPT run=42
+unchanged 120

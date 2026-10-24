@@ -1,0 +1,20 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// census false-rejection/let-bound-change-call-result-return (C11) - an owned Box result of a change helper
+// stays live while the helper changes the same iterator again. Before, SEM202 at the second call (the result
+// carried an exclusive loan of the iterator); direct it.Next() calls already ran 42.
+module Main;
+func NextOf(change it: List[Box[i32]]): Option[Box[i32]] { return it.Next(); }
+export func Main(in storage: Allocator): i32
+{
+    var xs = List[Box[i32]].Create(2, in: storage) catch { _ => trap, };
+    xs.AddReserved(Box[i32].Create(40, in: storage) catch { _ => trap, });
+    xs.AddReserved(Box[i32].Create(2, in: storage) catch { _ => trap, });
+    var it = xs.IntoIter();
+    let r = NextOf(change it);
+    let s = NextOf(change it);
+    let a = match r { .Some(b) => b.Get(), .None => 0, };
+    let c = match s { .Some(b) => b.Get(), .None => 0, };
+    return a + c;
+}

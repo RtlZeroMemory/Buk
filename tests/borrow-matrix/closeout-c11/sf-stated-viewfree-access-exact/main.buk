@@ -1,0 +1,29 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM351
+// Stated twin of sf-inferred-viewfree-access-accept (C11, CO-R96): the library STATES
+// `borrows(result, it), backed_by(result, it)`, projected with StatedRelations = true, so the source-free
+// caller reads the borrow exactly although the result holds no view: FirstBox's `return r` returns a borrow
+// of its local iterator (SEM351), where the inferred twin runs 42 in both library modes.
+module Main;
+import Lib.{NextOf};
+func FirstBox(take l: List[Box[i32]]): Option[Box[i32]]
+{
+    var it = l.IntoIter();
+    let r = NextOf(change it);
+    return r;
+}
+export func Main(in storage: Allocator): i32
+{
+    var xs = List[Box[i32]].Create(2, in: storage) catch { _ => trap, };
+    xs.AddReserved(Box[i32].Create(30, in: storage) catch { _ => trap, });
+    xs.AddReserved(Box[i32].Create(2, in: storage) catch { _ => trap, });
+    var it = xs.IntoIter();
+    let r = NextOf(change it);
+    let s = NextOf(change it);
+    let a = match r { .Some(b) => b.Get(), .None => 0, };
+    let c = match s { .Some(b) => b.Get(), .None => 0, };
+    var ys = List[Box[i32]].Create(1, in: storage) catch { _ => trap, };
+    ys.AddReserved(Box[i32].Create(10, in: storage) catch { _ => trap, });
+    let d = match FirstBox(take ys) { .Some(b) => b.Get(), .None => 0, };
+    return a + c + d;
+}

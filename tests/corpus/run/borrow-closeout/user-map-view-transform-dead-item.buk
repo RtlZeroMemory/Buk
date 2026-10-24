@@ -1,0 +1,68 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// BORROW-CLOSEOUT-002 C2 (rows internal-error/user-map-view-transform-MIR062, false-rejection/std-map-view-transform-SEM358):
+// a Map transform that returns its view item (`|s| s`, Item = Span[i32] borrowing the list) makes the application
+// InvokeT[Span[i32], Span[i32], E] read a shared result borrow of its Change callable and its Look item, which the body
+// bound would split into the mixed-authority pair; the application now takes the plain EL1 reading of its signature
+// (MirSummaryScheduler.applicationRelations), not its template's empty relations (MIR062 'inference failed' with a
+// user Map template, SEM358 at Std.Kernel.InvokeMapTransform with Std's Map, before the fix).
+// The item is read before the list changes. Unsafe twin: fail/borrow-closeout/user-map-view-transform-live-item-write.
+module Main;
+import Std.Kernel.{Iterator};
+@move_only struct MyMap[I, Item, CallbackError]
+    requires I: Iterator
+{
+    Source: I;
+    Transform: (func change(I.Item): Item fails CallbackError);
+}
+conform[I, Item, CallbackError]
+    MyMap[I, Item, CallbackError] to Iterator
+    requires I: Iterator, Item: MustDrop
+{
+    type Item = Item;
+    type Error = I.Error | CallbackError;
+    func Next(change self): Option[Item] fails I.Error | CallbackError
+    {
+        return try match (await I.Next(change self.Source))
+        {
+            .None => .None,
+            .Some(item) => .Some(try InvokeT(change self.Transform, item)),
+        };
+    }
+}
+func InvokeT[SourceItem, Item, Error](change transform: (func change(SourceItem): Item fails Error), item: SourceItem): Item fails Error
+    requires Item: MustDrop
+{
+    return try transform(item);
+}
+func MapOf[I, Item, CallbackError](take source: I, take transform: (func change(I.Item): Item fails CallbackError)): MyMap[I, Item, CallbackError]
+    requires I: Iterator, Item: MustDrop
+{
+    return MyMap[I, Item, CallbackError] { Source: take source, Transform: take transform };
+}
+// A container-borrowing iterator: each item is a view of the list the cursor views.
+struct Cursor
+{
+    Items: Span[i32];
+    Done: bool;
+    func Next(change self): Option[Span[i32]]
+    {
+        if self.Done { return .None; }
+        self.Done = true;
+        return .Some(self.Items);
+    }
+}
+conform Cursor to Iterator { relation ItemRelation = .StableShared; }
+func First(s: Span[i32]): i32 { return match s.GetChecked(0) { .None => 0, .Some(v) => v, }; }
+func Run(in storage: Allocator): i32 fails AllocError
+{
+    var list = try List[i32].Create(4);
+    list.AddReserved(41);
+    var mapped = MapOf(take Cursor { Items: list.AsSpan(), Done: false }, |s| s);
+    let item = match mapped.Next() { .Some(s) => s, .None => trap, };
+    let v = First(item);
+    list.AddReserved(1);
+    return v + 1;
+}
+export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }

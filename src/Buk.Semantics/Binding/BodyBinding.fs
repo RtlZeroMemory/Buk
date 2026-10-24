@@ -2437,11 +2437,17 @@ module internal BodyBinding =
                 match fieldChain syntax with
                 | Some(root, (_ :: _ as path)) ->
                     match bodyState.Locals.TryGetValue root.Text with
-                    | true, local ->
+                    | true, local when not local.Available ->
                         match bodyState.Splits.TryGetValue local.Id with
                         | true, split ->
-                            Map.tryFind (path |> List.map _.Text |> String.concat ".") split.Remaining
-                            |> Option.filter bodyState.Locals.ContainsKey
+                            let routed =
+                                Map.tryFind (path |> List.map _.Text |> String.concat ".") split.Remaining
+                                |> Option.filter bodyState.Locals.ContainsKey
+
+                            if routed.IsSome then
+                                bodyState.SplitRoutes.Add((local.Id, root.Range))
+
+                            routed
                         | _ -> None
                     | _ -> None
                 | _ -> None
@@ -2476,12 +2482,23 @@ module internal BodyBinding =
             // before. Returns the owner and, per aggregate on the path, its definition and the
             // field that moves on.
             let splitPlan (place: ExpressionSyntax) =
+                // Only a representation visible here is split: a module-private type of another
+                // module keeps its fields behind SEM369 (C6 review F2), reported by the ordinary path.
                 let splittable typeId =
                     let hasCleanup, _ = DeclarationContracts.tryCleanup completedCleanupHeaders typeId
 
                     tryDefinition typeId
                     |> Option.filter (fun definition ->
                         (definition.Kind.IsStructType || definition.Kind.IsTupleType)
+                        // A struct declared in this package only (rev-c6-2 F2): the representation
+                        // check knows only local headers, so an imported type never splits.
+                        && (definition.Kind.IsTupleType
+                            || (DeclarationIndex.localTypeHeader
+                                    declarationState.Names
+                                    declarationState.SourceApplications
+                                    typeId)
+                                .IsSome)
+                        && (bodyPrivateRepresentation typeId (expressionRange place)).IsNone
                         && not hasCleanup
                         && not definition.MustDropRoot
                         && not definition.Sealed
@@ -12586,6 +12603,10 @@ module internal BodyBinding =
                         None
                     | (true, local), Ok value ->
                         local.Available <- true
+                        // A whole new value ends the split (BORROW-CLOSEOUT-002 C6 review F1): `o.F`
+                        // reads the new owner, and the hidden locals keep the old remaining fields.
+                        if bodyState.Splits.Remove local.Id then
+                            bodyState.SplitRestores.Add local.Id
 
                         // An adopted `var` stays adopted: its new value has the same contract.
                         local.NoopEvidence <-
@@ -13259,6 +13280,7 @@ module internal BodyBinding =
 
                     Some(BoundBlock(bindScopedStatements loopDepth desugared, range))
                 | WhileStatement(condition, body, range) ->
+                    let splitMark = BodyState.markLoopSplits bodyState
                     let before = bodyState.Locals.Keys |> Seq.toList |> Set.ofList
                     let beforeCondition = availability before
                     let beforeRetirements = retirements before
@@ -13326,6 +13348,8 @@ module internal BodyBinding =
                                 else
                                     retirements before
 
+                            BodyState.checkLoopSplits bodyTree bodyState splitMark
+
                             BodyState.finishLoop
                                 bodyTree
                                 range
@@ -13348,6 +13372,7 @@ module internal BodyBinding =
                         bodyState.Errors.Add problem
                         None
                 | LoopStatement(body, range) ->
+                    let splitMark = BodyState.markLoopSplits bodyState
                     let before = bodyState.Locals.Keys |> Seq.toList |> Set.ofList
                     let initial = availability before
                     let beforeRetirements = retirements before
@@ -13366,6 +13391,8 @@ module internal BodyBinding =
                             beforeRetirements
                         else
                             retirements before
+
+                    BodyState.checkLoopSplits bodyTree bodyState splitMark
 
                     BodyState.finishLoop
                         bodyTree

@@ -1,0 +1,19 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 17:5
+// BA16b own kind (CO-R83): a shared reborrow of an exclusive token keeps the exclusive restriction; reading a while r lives conflicts.
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func ReadM(s: MutableSpan[u8]): u8 { return match s.AsSpan().GetChecked(0) { .None => 9, .Some(v) => v, }; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var b: [u8; 4] = [1; 4];
+    var m = a.AsMutableSpan();
+    let r = m.AsSpan();
+    m = b.AsMutableSpan();
+    W(m);
+    let x = a[0];
+    return i32.From(ReadS(r)) + i32.From(x) - 42;
+}

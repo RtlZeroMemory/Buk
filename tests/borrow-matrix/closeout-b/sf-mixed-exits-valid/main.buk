@@ -1,0 +1,18 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// BORROW-CLOSEOUT-002 C2 (CO-R33, N-2), source-free: the imported concrete Mix has a storage exit and a
+// Head[Box[i32]](change it) exit; its published contract names `it` as well (the caller default of the application).
+module Main;
+import Lib.{Mix};
+export func Main(in storage: Allocator): i32
+{
+    var keep = List[Box[i32]].Create(1, in: storage) catch { _ => trap, };
+    scratch 256 as temp
+    {
+        var src = List[Box[i32]].Create(1, in: storage) catch { _ => trap, };
+        src.AddReserved(Box[i32].Create(1, in: storage) catch { _ => trap, });
+        keep.AddReserved(Mix(change src, false));
+    }
+    let s = keep.AsSpan();
+    return s[0].Get() + 41;
+}

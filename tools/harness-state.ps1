@@ -2161,7 +2161,9 @@ function Test-TestEvidenceFixture {
         if ($env:BUK_COMPILER_PATH -cne $userCompiler) { throw 'test run did not select its user compiler' }
         if ($Arguments[0] -cne 'test' -or $Arguments[1] -cne (Join-Path $script:RepositoryRoot 'Buk.sln')) { throw "unexpected dotnet call: $($Arguments -join ' ')" }
         $hang = [array]::IndexOf($Arguments, '--blame-hang-timeout')
-        if ($hang -lt 0 -or $Arguments[$hang + 1] -cne $script:TestHangTimeout) { throw "test run without the hang timeout: $($Arguments -join ' ')" }
+        $filterAt = [array]::IndexOf($Arguments, '--filter')
+        $runFilter = if ($filterAt -ge 0) { $Arguments[$filterAt + 1] } else { '' }
+        if ($hang -lt 0 -or $Arguments[$hang + 1] -cne (Get-TestHangTimeout -Filter $runFilter)) { throw "test run without its hang timeout: $($Arguments -join ' ')" }
         if ($duringRun) { & $duringRun }
         $results = $Arguments[[array]::IndexOf($Arguments, '--results-directory') + 1]
         if ($runStorage -ceq 'none') { return 0 }
@@ -2186,6 +2188,9 @@ function Test-TestEvidenceFixture {
         $runStorage = $assembly
         Invoke-Tests 'Slice=fixture'
         $baseline = $script:TestEvidence[$start]
+        # A selection that may include the borrow-matrix sample runs with its 90m hang timeout
+        # (CO-R123): the stub above refuses any other value.
+        Invoke-Tests 'Category=BorrowMatrixSample'
         foreach ($mutation in @({ Remove-GeneratedDirectory $other 'buk-harness-other-*' (Split-Path -Parent $other) }, { & $makeOther; [IO.File]::WriteAllText($otherAssembly, 'changed build') })) {
             $duringRun = $mutation
             Invoke-Tests 'Slice=fixture'

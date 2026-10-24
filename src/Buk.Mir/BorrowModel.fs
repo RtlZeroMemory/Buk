@@ -164,6 +164,10 @@ type internal BoundaryLoanProgram =
       // The SemanticGeneric templates: one may leave its result undescribed for its
       // applications to complete (P3c).
       Templates: Set<FunctionId>
+      // The applications of templates (P3c): each one's contract is its template's,
+      // completed at its substitution, so a body outside it is located at the template's
+      // return (BorrowExports.verifyResultContract).
+      Applications: Set<FunctionId>
       // The templates' type parameters, whose borrow shape substitution decides, and the
       // Copy bounds they state: argument authority reads both (BORROW-OWNERS-002).
       TypeParameters: Set<TypeId>
@@ -223,7 +227,11 @@ module internal BorrowModel =
           // CallableTypes). The backing a call through a contract reads
           // (BorrowCalls.contractBacking).
           AllocationBacked: TypeId -> bool
-          CarriesBacking: TypeId -> bool }
+          CarriesBacking: TypeId -> bool
+          // Whether a callee's result relations are source-stated (contract state Explicit; an
+          // import's projected bit, CO-R96), or unknown: a caller reads such a contract exactly.
+          // Only an inferred one may be read through its concrete types (BorrowIssue.accessIssueKind).
+          RelationsStated: FunctionId -> bool }
 
     // Boundary resolution consumes concrete tables; imported fallback rules stay here.
     type BorrowBoundaryFacts =
@@ -417,6 +425,9 @@ module internal BorrowModel =
         { Boundary: BorrowBoundaryFacts
           Blocks: Map<BlockId, MirBlock>
           Initializers: Map<LocalId, MirValue>
+          // The locals declared immutable (`let`, MirFunctionCfg.Declarations): a definition
+          // is their only write (CO-R36, BorrowCalls.closureEnvironmentCaptures).
+          ImmutableLocals: Set<LocalId>
           Affine: AffineScope
           Snapshots: Map<LocalId, MirValue>
           SnapshotPoints: Map<LocalId, PointId>
@@ -532,11 +543,32 @@ module internal BorrowModel =
     // there (OD2b), only the allocation backing its referent place carries (its container's
     // and its contents'), when its referent type can hold backing; the callee may move or
     // claim the contents into the target (rulings BP-R75, BP-R79, BP-R82).
+    // A callable retained where it cannot be held keeps what its known creation's captures
+    // hold: each captured place under its capture's authority and what it carries, never
+    // the frame environment (C5, CENV1; BorrowCalls.closureEnvironmentCaptures). A
+    // by-reference input of a closure invocation keeps its own storage in a captured
+    // token's referent, under the capture's authority (C5, defect #11).
     and [<RequireQualifiedAccess>] RetainedDependencies =
         | Everything
         | ViewLoans
         | AllocationBacking
         | ReferentBacking
+        | EnvironmentCaptures
+        | InputStorage of PassingMode
+
+    [<RequireQualifiedAccess>]
+    module RetainedDependencies =
+        /// Whether a retention keeps its value as a whole stored value, which the store checks
+        /// follow: not a token's referent backing, a callable's resolved captures or an
+        /// input's storage, each checked by its own rule.
+        let keepsValue =
+            function
+            | RetainedDependencies.ReferentBacking
+            | RetainedDependencies.EnvironmentCaptures
+            | RetainedDependencies.InputStorage _ -> false
+            | RetainedDependencies.Everything
+            | RetainedDependencies.ViewLoans
+            | RetainedDependencies.AllocationBacking -> true
 
     type BorrowAccessFacts =
         { AffineFacts: (PointId * AffineFact) list
@@ -573,6 +605,7 @@ module internal BorrowModel =
         (patternLocals: Set<FunctionId * LocalId>)
         (applications: MirApplicationLocals list)
         (templates: Set<FunctionId>)
+        (importedTemplates: Set<FunctionId>)
         (typeParameters: Set<TypeId>)
         (copyBound: CopyBounds<TypeId>)
         (aggregateProjectionStores: Map<FunctionId, Set<BlockId * int>>)
@@ -606,7 +639,10 @@ module internal BorrowModel =
         // application outside it is the source program's violation (SEM358 at the template's
         // return), as the template's own would be; a default body that returns through a
         // slot an associated relation fixes is checked only in its applications
-        // (FORWARDED-LENDING-DEFAULT-ICE-001).
+        // (FORWARDED-LENDING-DEFAULT-ICE-001). An imported capsule's template is Explicit only as
+        // the body its published contract must cover; that contract is its library's inference
+        // (CO-R96: a capsule's relations are re-derived at instantiation), so its applications
+        // are produced contracts, read as the same-package applications are (C11 E1).
         let contractStates =
             applications
             |> List.fold
@@ -614,7 +650,10 @@ module internal BorrowModel =
                     match
                         Map.tryFind application.FunctionId states, Map.tryFind application.TemplateFunctionId states
                     with
-                    | None, Some template when template.RelationState = Explicit ->
+                    | None, Some template when
+                        template.RelationState = Explicit
+                        && not (importedTemplates.Contains application.TemplateFunctionId)
+                        ->
                         Map.add application.FunctionId template states
                     | _ -> states)
                 contractStates
@@ -674,6 +713,7 @@ module internal BorrowModel =
           DeclaredLocals = declaredLocals
           PatternLocals = perFunction patternLocals
           Templates = templates
+          Applications = applications |> List.map _.FunctionId |> Set.ofList
           TypeParameters = typeParameters
           CopyBound = copyBound
           Copy = copy

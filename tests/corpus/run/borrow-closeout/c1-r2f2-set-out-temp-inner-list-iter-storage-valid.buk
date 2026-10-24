@@ -1,0 +1,23 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+// rev-c1-2 F2 REPAIR: a temp inner List put into a SmallList by a helper, Set out and iterated (storage Boxes).
+module Main;
+import Std.Kernel.{CapacityError, Rejected};
+import Std.Memory.{BoundsError};
+func PutL(change sl: SmallList[List[Box[i32]], 2], take p: List[Box[i32]]) fails Rejected[List[Box[i32]], CapacityError] { try sl.Add(take p); }
+export func Main(in storage: Allocator): i32
+{
+    var keep = List[Box[i32]].Create(2, in: storage) catch { _ => trap, };
+    scratch 256 as temp
+    {
+        var inner = List[Box[i32]].Create(1, in: temp) catch { _ => trap, };
+        inner.AddReserved(Box[i32].Create(1, in: storage) catch { _ => trap, });
+        var xs = SmallList[List[Box[i32]], 2].Create();
+        PutL(change xs, take inner) catch { _ => trap, };
+        let old = xs.Set(0, List[Box[i32]].Create(1, in: temp) catch { _ => trap, }) catch { _ => trap, };
+        for b in take old { keep.AddReserved(take b); }
+    }
+    let s = keep.AsSpan();
+    return s[0].Get() + 41;
+}

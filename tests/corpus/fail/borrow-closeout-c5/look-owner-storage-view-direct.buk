@@ -1,0 +1,27 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM351 @ 19:94
+// C5 fix F4 (main soundness defect): `View2(arr)` returns a view of a Look-passed frame-local [Span[i32]; 2]; storing it into a Change parameter escapes (accepted on main: native and oracle 0xC0000005).
+module Main;
+func Clobber(): i32
+{
+    var junk: [i32; 64] = [7; 64];
+    var k: usize = 0;
+    while k < 64 { junk[k] = 7; k = k + 1; }
+    return junk[3];
+}
+func Get(s: Span[i32]): i32 { return match s.GetChecked(0) { .None => 8, .Some(v) => v, }; }
+func GetS(s: Span[Span[i32]]): i32 { return match s.GetChecked(0) { .None => 8, .Some(v) => Get(v), }; }
+func View2(x: [Span[i32]; 2]): Span[Span[i32]] { return x.AsSpan(); }
+func ViewG[T](x: [T; 2]): Span[T] { return x.AsSpan(); }
+struct H { A: [Span[i32]; 2]; }
+func ViewH(h: H): Span[Span[i32]] { return h.A.AsSpan(); }
+func Fill(change l: List[Span[Span[i32]]], s: Span[i32]) { let arr: [Span[i32]; 2] = [s; 2]; l.AddReserved(View2(arr)); }
+export func Main(in storage: Allocator): i32
+{
+    var a: [i32; 4] = [42; 4];
+    var l = List[Span[Span[i32]]].Create(1) catch { _ => trap, };
+    Fill(change l, a.AsSpan());
+    let c = Clobber();
+    return match l.AsSpan().GetChecked(0) { .None => 9, .Some(s) => GetS(s) + c - 7, };
+}

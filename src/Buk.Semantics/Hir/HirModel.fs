@@ -1042,7 +1042,10 @@ type HirImportedFunction =
       AsyncAbiDigest: string option
       Relations: RelationDescriptor
       AccessSummary: AccessSummary
-      OpaqueAccess: HirOpaqueAccess option }
+      OpaqueAccess: HirOpaqueAccess option
+      // Whether the source states the result relations (the projected FunctionContract bit, CO-R96):
+      // a stated contract is read exactly (BorrowIssue.accessIssueKind).
+      StatedRelations: bool }
 
 type HirPrimitiveAuthority =
     private | HirPrimitiveAuthority of

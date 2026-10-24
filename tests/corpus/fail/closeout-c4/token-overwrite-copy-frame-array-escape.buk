@@ -1,0 +1,27 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM202 @ 16:5
+// expect-error: SEM202 @ 20:9
+// BA16b twin (rev-c4-1): a copy of the old reborrow of a frame array outlives the array.
+module Main;
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Id(s: Span[u8]): Span[u8] { return s; }
+func EatList(take l: List[u8]) { }
+view struct H { S: Span[u8]; }
+export func Main(): i32
+{
+    var d: [u8; 4] = [3; 4];
+    var z: [u8; 4] = [9; 4];
+    var r3 = z.AsSpan();
+    {
+        var a: [u8; 4] = [42; 4];
+        var m = a.AsMutableSpan();
+        let r = m.AsSpan();
+        m = d.AsMutableSpan();
+        m[0] = 5;
+        r3 = r;
+    }
+    var junk: [u8; 64] = [221; 64];
+    junk[1] = 0;
+    return i32.From(ReadS(r3)) + i32.From(junk[1]);
+}

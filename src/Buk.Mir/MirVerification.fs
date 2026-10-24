@@ -1218,6 +1218,7 @@ module internal MirVerification =
                                     (Set.ofList body.SourcePatternLocals)
                                     body.ApplicationLocals
                                     (body.FunctionTemplates |> List.map _.Function.FunctionId |> Set.ofList)
+                                    body.ImportedFunctionTemplateIds
                                     genericParameterTypes
                                     copyBoundTypes
                                     aggregateProjectionStores

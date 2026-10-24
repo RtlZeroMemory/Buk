@@ -1108,6 +1108,11 @@ type MirFunction =
       TakeFailureDispositions: (int * TakeFailureDisposition list) list
       ResultType: TypeId
       FailureType: TypeId option
+      // The locals reclaim insertion introduced after the borrow solve to evaluate an exit's
+      // value before that exit's reclaims (MirReclaimPlan.spillExit); empty before Primitive.
+      // The borrow solve reads each such exit in its unspilled form (MirReclaimPlan.unspilled),
+      // the form the SemanticGeneric solve checked, so every verification mode agrees (VC1).
+      ExitSpills: LocalId list
       Blocks: MirBlock list }
 
 type MirFieldDefinition =
@@ -2057,7 +2062,10 @@ type MirImportedFunction =
       AsyncAbiDigest: string option
       Relations: RelationDescriptor
       AccessSummary: AccessSummary
-      OpaqueAccess: MirOpaqueAccess option }
+      OpaqueAccess: MirOpaqueAccess option
+      // Whether the source states the result relations (the projected FunctionContract bit, CO-R96):
+      // a stated contract is read exactly (BorrowIssue.accessIssueKind).
+      StatedRelations: bool }
 
 type MirSourcePoint =
     { FunctionId: FunctionId

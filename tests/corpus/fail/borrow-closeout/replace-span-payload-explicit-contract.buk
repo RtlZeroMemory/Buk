@@ -1,10 +1,11 @@
 // corpus: fail
 // deps: Std.Kernel, Std.Memory
-// expect-error: SEM351 @ 13:5
+// expect-error: SEM358 @ 14:5
 // CLOSEOUT-B (rev-repairs-r4 P2): a Replace result of a Span payload returned under a stated contract. The
 // replaced element is read through recovery as `from`'s entry element (a range selection); inference reads the
 // container's entry for it, so the body's reading (an exclusive borrow of `from`) is compared with the stated
 // backed_by(result, from) and the return is located. It was an internal MIR062 (inference failed) on FINAL-INT. SEM358 -> SEM351 under BP-R252 (BP-R255, diagnostic only).
+// C4b (BP-R255 exemption): SEM351 -> SEM358 (diagnostic only; still rejected: the Replace result names spare through another route).
 module Main;
 func Head(s: Span[u32]): u32 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
 func Swap(change from: List[Span[u32]], take spare: Span[u32]): Option[Span[u32]] [backed_by(from, spare), backed_by(result, from)]

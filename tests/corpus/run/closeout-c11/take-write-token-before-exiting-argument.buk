@@ -1,0 +1,18 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// census false-rejection/take-token-replace-result-owning-transfer-SEM173 (C11, CO-R110): a retiring take of a
+// write token before an argument that can exit strands nothing (a token has no owned disposition), so the
+// SEM173 order rule (binder, HIR and MIR alike) does not count it. Base: SEM173 @ 10:13.
+module Main;
+func Mk(): i32 { return 2; }
+func Put(take slot: MutView[i32], n: i32): i32 { slot.Set(40 + n); return 0; }
+export func Main(in storage: Allocator): i32
+{
+    var l = List[i32].Create(1, in: storage) catch { _ => trap, };
+    l.AddReserved(1);
+    let span = l.AsMutableSpan();
+    let slot = match span.GetMutChecked(0) { .Some(x) => x, .None => trap, };
+    let r = Put(take slot, Mk());
+    return l.AsSpan()[0] + r;
+}

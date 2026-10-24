@@ -1,9 +1,10 @@
 // corpus: fail
 // deps: Std.Kernel, Std.Memory
-// expect-error: SEM351 @ 13:5
+// expect-error: SEM358 @ 14:5
 // BP-R231 fail twin of borrow-precision/r5-replace-spare-used-before: spare is stored into `from` before the
 // Replace, so the moved-out element may be spare and the stated backed_by(result, from) omits it. Recovery
 // names the store's point (DefinedAt) and the read input itself (RootOrigin: its entry). Was MIR062. SEM358 -> SEM351 under BP-R252 (BP-R255, diagnostic only).
+// C4b (BP-R255 exemption): SEM351 -> SEM358 (diagnostic only; still rejected: the Replace result names spare through another route).
 module Main;
 func Head(s: Span[u32]): u32 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
 func Swap(change from: List[Span[u32]], take spare: Span[u32]): Option[Span[u32]] [backed_by(from, spare), backed_by(result, from)]

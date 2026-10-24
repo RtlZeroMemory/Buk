@@ -1,0 +1,16 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM202
+// FIX-1 w3 (CO-R27): a library Change callee moves Right into Left, a library Look helper copies Left.
+module Main;
+import Lib.{H, Shift, GetLeft};
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let c: [u8; 4] = [1; 4];
+    var h = H { Left: c.AsSpan(), Right: a.AsSpan() };
+    Shift(change h);
+    let s = GetLeft(h);
+    a[0] = 7;
+    return i32.From(Head(s));
+}

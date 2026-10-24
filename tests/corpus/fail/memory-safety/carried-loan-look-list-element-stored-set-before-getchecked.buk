@@ -1,8 +1,9 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM351 @ 14:65
+// expect-error: SEM202 @ 27:5
 // BP-R252 (rev-residuals-2 r6 P1-1, n6i): GetMutChecked(0).Set(other) on src's elements, then ms.GetChecked(0) stored into l; the caller then writes b.
 // No iterator: the element read through the GetChecked arm keeps the current value's dependencies (b), not src's entry ones; it fails closed in Copy (accepted, native 1, on 97be3c294 and 1a266cfee).
+// C4b (BP-R252 precise repair): Copy now states that l keeps other (b) too, so the caller's write of b is rejected (was SEM351 in Copy).
 module Main;
 import Std.Kernel.{Iterator};
 func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }

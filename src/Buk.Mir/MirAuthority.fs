@@ -994,6 +994,15 @@ module internal MirAuthority =
             | CodegenReady -> MirAsync.cleanupAuthority body.Functions = authority.CleanupAuthority
             | _ -> authority.CleanupAuthority.IsEmpty
 
+        // Exit spills exist only from reclaim insertion on (MirReclaimPlan.spillExit): a body
+        // before Primitive that records one would let the borrow solve read a local as an exit
+        // value the solve never checked.
+        let validExitSpills =
+            match body.Phase with
+            | Primitive
+            | CodegenReady -> true
+            | _ -> body.Functions |> List.forall _.ExitSpills.IsEmpty
+
         let unsafeTargetsInValue (root: MirValue) =
             let pending = Stack<MirValue>()
             let targets = ResizeArray<HirUnsafeCallTarget>()
@@ -1191,6 +1200,7 @@ module internal MirAuthority =
             && validCExports
             && validAssociatedAuthority
             && validCleanupAuthority
+            && validExitSpills
             && validUnsafeAuthority
             && validConformanceBindings
             && validAggregateAuthority

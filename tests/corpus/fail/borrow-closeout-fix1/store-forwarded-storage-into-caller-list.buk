@@ -1,0 +1,26 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM351 @ 18:86
+// FIX-1-4 witness (CO-R133): forwarded storage view (Arr2) retained into a caller list; rejected by the integrated store arm (C5 #8), accepted 44 before it.
+// Probe note: d08-store-forwarded-storage.buk
+module Main;
+func Clobber(): i32
+{
+    var junk: [i32; 64] = [7; 64];
+    var k: usize = 0;
+    while k < 64 { junk[k] = 7; k = k + 1; }
+    return junk[3];
+}
+func Get(s: Span[i32]): i32 { return match s.GetChecked(0) { .None => 8, .Some(v) => v, }; }
+view struct VA { S: Span[i32]; A: [i32; 4]; }
+func Arr(v: VA): Span[i32] { return v.A.AsSpan(); }
+func Arr2(v: VA): Span[i32] { return Arr(v); }
+func Fill(change l: List[Span[i32]], s: Span[i32]) { let v = VA { S: s, A: [5; 4] }; l.AddReserved(Arr2(v)); }
+export func Main(in storage: Allocator): i32
+{
+    var a: [i32; 4] = [42; 4];
+    var l = List[Span[i32]].Create(1) catch { _ => trap, };
+    Fill(change l, a.AsSpan());
+    let c = Clobber();
+    return match l.AsSpan().GetChecked(0) { .None => 9, .Some(s) => Get(s) + c - 7 + 37, };
+}

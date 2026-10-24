@@ -50,6 +50,7 @@
     <Compile Include="MirVerification.fs" />
     <Compile Include="MirLowering.fs" />
     <Compile Include="MirTransforms.fs" />
+    <Compile Include="MirTemplateResultFlow.fs" />
     <Compile Include="MirSummaryScheduler.fs" />
     <Compile Include="MirPhaseChain.fs" />
     <Compile Include="MirAdmission.fsi" />

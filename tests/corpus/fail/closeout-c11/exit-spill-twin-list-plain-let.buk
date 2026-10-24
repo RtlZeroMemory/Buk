@@ -1,0 +1,21 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM351 @ 15:5
+// Unsafe twin of the exit spill (CO-R38): a helper's result borrows its change input through a span,
+// and the returned let borrows a local that dies at the exit. It stays SEM351 in
+// Production, paranoid and shadow-assert, whether or not reclaim insertion spills the exit value.
+module Main;
+struct H { S: MutableSpan[i32]; }
+func View(change a: List[i32]): MutableSpan[i32] { return a.AsMutableSpan(); }
+func Bad(in storage: Allocator): MutableSpan[i32]
+{
+    var a = List[i32].Create(1, in: storage) catch { _ => trap, };
+    a.AddReserved(1);
+    let r = View(change a);
+    return r;
+}
+export func Main(in storage: Allocator): i32
+{
+    let s = Bad();
+    return s[0] + 41;
+}

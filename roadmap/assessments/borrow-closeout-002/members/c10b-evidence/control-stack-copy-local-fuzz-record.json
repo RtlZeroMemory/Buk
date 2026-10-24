@@ -1,0 +1,38 @@
+{
+  "schemaVersion": "buk.fuzz-record.v1",
+  "command": "pwsh ./tools/buk.ps1 fuzz -Control stack-copy-local -Seed 1 -Cases 1 -Seconds 600",
+  "head": "4239a441f2846db8a50df4b644cda299caa1bebd",
+  "tree": "0e6efee3b38b7a4d16c270da711673c39b9e3faa",
+  "trackedContentDigest": "512cc45dbf3f77fe664f31f04903693ba9303741297ba5b590acf40887895e91",
+  "startedUtc": "2026-10-24T09:59:12.0217049Z",
+  "budgets": {
+    "seed": 1,
+    "cases": 1,
+    "seconds": 600
+  },
+  "control": {
+    "name": "stack-copy-local",
+    "kind": "test",
+    "removes": "the BP-R248 repair: the binder's element-place Look pass (BodyBinding, PlaceBinding.lookElementPlace) and its root cause, the element-view restriction of MirFacts.isElementAddress (a Copy element copy reads through to the array again), so the copy-local span ItemsB(arr[i]) is accepted and dangles into a dead callee frame; the stack-lifetime oracle (LlvmStorage.poisonDeadFrames, BORROW-CLOSEOUT-002 C10b) must expose it",
+    "image": {
+      "patch": "tests/fuzz/controls/stack-copy-local.patch",
+      "patchSha256": "7f38ed694d04d96d9d82f5d9e5b87594f3a92f6ad9a4fff8eed61fa82b215407",
+      "sourceTree": "0e6efee3b38b7a4d16c270da711673c39b9e3faa",
+      "directory": "F:\\Buk-worktrees\\borrow-closeout-002-c10b-001\\.buk\\fuzz\\images\\stack-copy-local-80aacc8371e38183",
+      "compiler": "F:\\Buk-worktrees\\borrow-closeout-002-c10b-001\\.buk\\fuzz\\images\\stack-copy-local-80aacc8371e38183\\src\\Buk.Compiler\\bin\\Release\\net10.0\\win-x64\\bukc-host.exe",
+      "compilerSha256": "f4e92359320c6901c8529bb6a8ab50dc6b7923ab6ce4e54dedfa02b1a10b3f4d",
+      "testAssemblySha256": "6f951144f1670a80662a9ffe979a7e340e5a64536ff704bca8bd259f703ae211",
+      "outputDirectories": [
+        "F:\\Buk-worktrees\\borrow-closeout-002-c10b-001\\.buk\\fuzz\\images\\stack-copy-local-80aacc8371e38183\\src\\Buk.Compiler\\bin\\Release\\net10.0\\win-x64",
+        "F:\\Buk-worktrees\\borrow-closeout-002-c10b-001\\.buk\\fuzz\\images\\stack-copy-local-80aacc8371e38183\\tests\\Buk.Tests\\bin\\Release\\net10.0\\win-x64"
+      ],
+      "outputsSha256": "a463e8744a8f171964dbab34bbea70ff8c88106c244cb5f89126d01ef9ced488"
+    }
+  },
+  "production": {
+    "filter": "FullyQualifiedName~RuntimeOracleTests.StackLifetime oracle poisons dead frames",
+    "passed": true
+  },
+  "verdict": "detected",
+  "finishedUtc": "2026-10-24T10:04:26.3095963Z"
+}

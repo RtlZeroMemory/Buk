@@ -1,0 +1,14 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM174 @ 13:20
+// BORROW-CLOSEOUT-002 T5.6 gate case (CO-R20(a), CO-R74): the historical fallible-join/a p-struct probe, its body
+// identical to roadmap/assessments/borrow-closeout-002/gates/evidence/fallible-join-a-historical/p-struct.buk
+// (LF sha256 48ea31f2e9911067c8b7bccf558eaad1c547ed5b99b20bf83b51727f8edd8931). The owner bound into an aggregate stays live across the failure edge: no disposition. Valid neighbour: gates-join-a-p-struct-eat-valid.
+module Main;
+enum A { X }
+func FA(v: i32): i32 fails A { if v == 1 { fail A.X; } return v; }
+func Make(in storage: Allocator): List[i32] { var xs = List[i32].Create(2) catch { _ => trap, }; xs.AddReserved(1); return xs; }
+func Eat(take l: List[i32]) { return; }
+struct H { L: List[i32]; }
+func Mixed(v: i32, take l: List[i32]): i32 fails A { if v == 0 { Eat(take l); return 0; } let h = H { L: l }; return try FA(v); }
+export func Main(in storage: Allocator): i32 { let r = Mixed(5, Make()) catch { _ => 0, }; let s = Mixed(0, Make()) catch { _ => 0, }; return r + s + 37; }

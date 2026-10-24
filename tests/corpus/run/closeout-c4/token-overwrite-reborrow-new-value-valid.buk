@@ -1,0 +1,23 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// BA16b: a reborrow of the new value made after the overwrite, then a second overwrite; both reborrows keep their referents.
+module Main;
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func ReadM(s: MutableSpan[u8]): u8 { return match s.AsSpan().GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Id(s: Span[u8]): Span[u8] { return s; }
+view struct H { S: Span[u8]; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var c: [u8; 4] = [2; 4];
+    var z: [u8; 4] = [9; 4];
+    var m = a.AsMutableSpan();
+    let r = m.AsSpan();
+    m = c.AsMutableSpan();
+    m[0] = 3;
+    let r2 = m.AsSpan();
+    m = z.AsMutableSpan();
+    m[0] = 1;
+    return i32.From(ReadS(r)) + i32.From(ReadS(r2)) - 3;
+}

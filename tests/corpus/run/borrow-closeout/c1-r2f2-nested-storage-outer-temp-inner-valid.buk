@@ -1,0 +1,19 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// rev-c1-2 F2 REPAIR (42 on base): storage outer List, temp inner List of storage Boxes moved out.
+module Main;
+export func Main(in storage: Allocator): i32
+{
+    var keep = List[Box[i32]].Create(2, in: storage) catch { _ => trap, };
+    scratch 256 as temp
+    {
+        var outer = List[List[Box[i32]]].Create(1, in: storage) catch { _ => trap, };
+        var inner = List[Box[i32]].Create(1, in: temp) catch { _ => trap, };
+        inner.AddReserved(Box[i32].Create(1, in: storage) catch { _ => trap, });
+        outer.AddReserved(take inner);
+        for l in take outer { for b in take l { keep.AddReserved(take b); } }
+    }
+    let s = keep.AsSpan();
+    return s[0].Get() + 41;
+}

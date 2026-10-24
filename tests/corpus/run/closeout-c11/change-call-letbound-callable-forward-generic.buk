@@ -1,0 +1,19 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// C11 CO-R124 REPAIR, generic form of run/closeout-c11/change-call-letbound-callable-forward:
+// a let-bound Change call with a callable argument forwards through a generic Mid; the result
+// local gains no whole-result exclusive origin from a token-holder's derived-write join.
+// Base and integration: SEM358 at the forwarding return.
+module Main;
+import Std.Kernel.{Rejected};
+struct Wrap[T] { V: T; N: i32; }
+func Wrapper[T](change l: List[i32], f: func(Span[i32]): T): Wrap[T] { return Wrap[T] { V: f(l.AsSpan()), N: 1 }; }
+func Mid[T](change l: List[i32], f: func(Span[i32]): T): Wrap[T] { let w = Wrapper[T](change l, f); return w; }
+export func Main(in storage: Allocator): i32
+{
+    var l = List[i32].Create(1, in: storage) catch { _ => trap, };
+    l.AddReserved(41);
+    let w = Mid[Span[i32]](change l, |s| s);
+    return w.V[0] + w.N;
+}
