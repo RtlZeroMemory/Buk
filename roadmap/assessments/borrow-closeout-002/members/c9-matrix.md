@@ -21,7 +21,7 @@ verdict moves (accept/reject and codes identical) except the DQ-14 row, which ha
 | diagnostic/sf-default-body-application-unlocated | `BorrowDiagnostics.invokingSite` (new, diagnostics only) read by `sourceOrigins`: an application with no `InstantiationOrigin` whose template has no source (a published default body that `MirMaterialization.internConcreteConformanceMethods` applies, its default binding rebound to the application) is located at the first executable call that reaches it (a direct call, or an interface call whose receiver is its Self and whose slot a default binding fulfils with it); no reaching site leaves it unlocated | SEM358 unlocated, "this return in 'Lib.Src.Src_Again_default' borrows from a source outside the function's stated result relation", note "bukc does not yet report the exact spans for this rule" (matrix `total-verify/tv4-sf-default-stated-violated`, published-artifact) | SEM358 located at the consumer statement `let s = h.Again(b.AsSpan());`, related "this call instantiates the generic body", note "the operation is in the body of 'Lib.Src.Src_Again_default', instantiated by this call" (no "exact spans" note); verdict and code unchanged | CapsuleDispatchTests "a source-free default body application that breaks its stated relation is located at the consumer call" | implemented |
 | residual/D3-6 (PRJ032 hides genuine errors; CO-R73 shape 2) | `CompilationDriver.bound` (counterfactual `rebind`: the same tree bound once more without body reuse, diagnostics only), `DriverImportProduct.PresentBind : DriverRebind -> ...`, `FfiBindgen.explainWithCaptured` (issues the missing requested authority for that binding only, receipt `counterfactual:explanation-only`, never written) and `explainCapturedAuthority` (keeps the counterfactual's binder diagnostics beside PRJ032; an explained list is not explained twice); callers CompilerSession, PackageCompilation (leaf and dependent library), NativeBuild root | an ungranted package with a genuine binder error reports only PRJ032 (the error is folded into the cascade note or never reported) | PRJ032 plus the genuine error, located; success path unchanged (the rebind runs only on a failed binding with an uncovered request); no grant written | CompilerCliTests "an ungranted package keeps a genuine binding error beside the grant command" (trusted root + a Std.Kernel-shaped canonical dependency); moved pin (attributed): "trusted declarations require authority while builtin protocol spellings do not" now PRJ032 + SEM230 (the bare `trusted` callee is the suspend primitive, so once granted its un-awaited call is an error no grant fixes); the other PRJ032 pins unchanged | implemented |
 | diagnostic/bp-r211-retention-token-and-call-unnamed | `BorrowExports.retainedThroughToken` | SEM351 names the region and the function only | unchanged: carried. The scratch loan reaches the return through the derived-write join (`BorrowRecovery.recoverDerivedWrites`), issued at the return point; the Move call's write-token retentions carry other loans (issue points 107/142, not the scratch loan's 141) and the stored value `ispan` carries no record of the scratch loan, so no fact names the call without guessing. Verdict NEW: the join must record which call/token site contributed each joined origin (a provenance fact in BorrowRecovery's RecoveredOrigin), a fact-producer change outside diagnostics | BorrowDiagnosticTests "a scratch escape retained through a write token names the region and the function" (unchanged) | carried (NEW) |
-| diagnostic/io-1-inline-call-origins | design `designs/c9-io1-operand-origins.md` (GO, CO-R82) | - | follow-up commits on this branch after READY (CO-R97), merged in a later wave before the freeze | - | follow-up |
+| diagnostic/io-1-inline-call-origins | `MirOperandOrigins` (new: `calls`, `record`, `resolve`), `MirModel.MirOperandOrigin` + `UncheckedMir.OperandOrigins`, `MirLowering.lowerExpression` (registers call values) and the lowered body product, `BorrowDiagnostics.operandOrigin` (design `designs/c9-io1-operand-origins.md`, CO-R82 GO, CO-R108 variant) | a conflict whose change, issue or later use is an inline call is located at the whole statement (e.g. `let borrowed = Borrow(cell);`, `return r + First(v);`) | located at the deepest call holding every load of the place there (`Borrow(cell)`, `First(v)`); a load outside it keeps the statement; codes, counts and verdicts unchanged | BorrowDiagnosticTests "inline calls locate the borrow and the later use at the calls" (corpus `fail/diagnostics/io1-nested-call-origins`, new); MirVerifierTests "operand origins change no verdict input, declaration digest or backend input" (identity: stripped body admitted, declaration digest equal, only MirModel/MirLowering/MirOperandOrigins/BorrowDiagnostics name it); explain goldens re-captured (9 fixtures, location-only: issue/activation/later-use spans narrow to the call, plus the item's own "declared here" now that it differs from the issue span); 32 corpus headers re-pinned by `members/c9-io1-repin.py` (position-only, script stops on any code/count move; listed below), Production verdicts and positions agree for all 33 (probe run, CO-R82 (3)) | implemented (calls); BA13 panic-free index operations and rule-violation points (SEM351/SEM358) not covered: REPAIR, same mechanism with index forms as operand nodes |
 
 ## Spec extras
 
@@ -66,3 +66,38 @@ at code freeze (CO-R61).
 - One corpus run under shadow-assert: 6035/6040; the five failures were the three DQ-14 same-call moves and the two
   header line shifts above, re-pinned; rerun of those five cases passes. No other verdict, code or position moved.
 - IO-1 follows as later commits on this branch (CO-R97).
+
+## IO-1 corpus moves (position only, attributed to diagnostic/io-1-inline-call-origins)
+
+- `fail/borrow-closeout/box-get-noncopy-payload-move-while-viewed.buk`: SEM202 15:5 -> 15:14, IO-1
+- `fail/borrow-closeout/box-get-noncopy-payload-returned-span-move.buk`: SEM202 15:5 -> 15:13, IO-1
+- `fail/borrow-fix-g2b1/generic-caller-sharedlend-next.buk`: SEM202 24:5 -> 24:18, IO-1
+- `fail/borrow-joins/opaque-mixed-exclusive-source-twice.buk`: SEM202 17:119 -> 17:127, IO-1
+- `fail/borrow-precision/callable-result-field-projected-by-call.buk`: SEM202 18:13 -> 18:21, IO-1
+- `fail/borrow-precision/callable-result-field-stored-through-identity.buk`: SEM202 18:13 -> 18:21, IO-1
+- `fail/borrow-precision/callable-result-field-through-identity.buk`: SEM202 17:13 -> 17:21, IO-1
+- `fail/borrow-precision/callable-result-snapshot-argument-nested.buk`: SEM202 20:13 -> 20:21, IO-1
+- `fail/borrow-precision/callable-result-stored-through-identity.buk`: SEM202 20:13 -> 20:21, IO-1
+- `fail/borrow-precision/change-capture-inner-result-through-identity.buk`: SEM202 19:13 -> 19:21, IO-1
+- `fail/borrow-precision/change-capture-result-through-two.buk`: SEM202 19:13 -> 19:21, IO-1
+- `fail/borrow-precision/overwritten-param-mutable-view-read.buk`: SEM202 13:5 -> 13:16, IO-1
+- `fail/box-parameter/read-while-mutable-view-live.buk`: SEM202 11:5 -> 11:16, IO-1
+- `fail/memory-safety/argument-authority-take-inline-token-beside-view.buk`: SEM202 13:5 -> 13:13, IO-1
+- `fail/memory-safety/call-access-by-value-array.buk`: SEM202 14:5 -> 14:13, IO-1
+- `fail/memory-safety/call-access-by-value-copy-field.buk`: SEM202 14:5 -> 14:13, IO-1
+- `fail/memory-safety/call-access-by-value-last-argument.buk`: SEM202 14:5 -> 14:13, IO-1
+- `fail/memory-safety/call-access-by-value-receiver.buk`: SEM202 12:5 -> 12:13, IO-1
+- `fail/memory-safety/call-access-by-value-struct-scalar-read.buk`: SEM202 14:5 -> 14:13, IO-1
+- `fail/memory-safety/call-access-by-value-struct.buk`: SEM202 14:5 -> 14:13, IO-1
+- `fail/memory-safety/call-access-element-of-field-pass.buk`: SEM202 20:5 -> 20:13, IO-1
+- `fail/memory-safety/call-access-nested-pass-only.buk`: SEM202 17:5 -> 17:13, IO-1
+- `fail/memory-safety/g11c/carrier-final-change-pass.buk`: SEM202 36:5 -> 36:12, IO-1
+- `fail/memory-safety/inferred-parameter-invalidation-transitive.buk`: SEM202 42:5 -> 42:17, IO-1
+- `fail/memory-safety/sequenced-lend-change-exclusive-view-live-loan.buk`: SEM202 16:5 -> 16:17, IO-1
+- `fail/memory-safety/sequenced-lend-change-self-exclusive-view-live-loan.buk`: SEM202 26:5 -> 26:17, IO-1
+- `fail/memory-safety/shared-pointer-carriers-distinct-borrows.buk`: SEM202 38:5 -> 38:18, IO-1
+- `fail/memory-safety/snapshot-read-under-exclusive-loan.buk`: SEM202 13:5 -> 13:13, IO-1
+- `fail/memory-safety/split-source-span-read.buk`: SEM202 13:5 -> 13:16, IO-1
+- `fail/memory-safety/split-source-take.buk`: SEM202 24:13 -> 24:21, IO-1
+- `fail/memory-safety/take-inline-view-under-exclusive-loan.buk`: SEM202 13:5 -> 13:13, IO-1
+- `fail/relations/el1-composite-consume-conflict.buk`: SEM202 33:5 -> 33:20, IO-1

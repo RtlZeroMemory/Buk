@@ -1,6 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202 @ 17:13
+// expect-error: SEM202 @ 17:21
 // A callable result whose field lends (H { S: b... }) passed whole through IdH keeps the field relation: SEM202 (PR66 and the checkpoint accepted it, exit 7).
 module Main;
 struct B { Bytes: [u8; 4]; }

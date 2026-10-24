@@ -1,6 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202 @ 14:5
+// expect-error: SEM202 @ 14:13
 // The coordinator's ruling: a by-value Copy field argument is copied at the call,
 // a read of h.A under the live exclusive view m, with an empty-bodied callee.
 module Main;

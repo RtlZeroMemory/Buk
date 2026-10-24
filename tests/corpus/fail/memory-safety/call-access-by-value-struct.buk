@@ -1,6 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202 @ 14:5
+// expect-error: SEM202 @ 14:13
 // A non-Copy struct not lent by the callee is passed by value: the copy reads h.A
 // under the live exclusive view m.
 module Main;

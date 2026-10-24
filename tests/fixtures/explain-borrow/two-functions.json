@@ -21,12 +21,12 @@
       "unsupportedReason": "The public contract does not retain the private operation that introduced an inferred fact."
     },
     {
-      "subjectIdentity": "<snapshot>:borrow:activation:src/main.buk:373:19,borrow-issued:src/main.buk:344:28,later-use:src/main.buk:393:22,source-place:src/main.buk:314:29,borrowed-item:src/main.buk:344:28",
+      "subjectIdentity": "<snapshot>:borrow:activation:src/main.buk:373:18,borrow-issued:src/main.buk:359:12,later-use:src/main.buk:393:22,source-place:src/main.buk:314:29,borrowed-item:src/main.buk:344:28",
       "name": "conflicting borrow activation",
       "truth": [
         {
           "kind": "borrow-conflict",
-          "subject": "<snapshot>:borrow:activation:src/main.buk:373:19,borrow-issued:src/main.buk:344:28,later-use:src/main.buk:393:22,source-place:src/main.buk:314:29,borrowed-item:src/main.buk:344:28",
+          "subject": "<snapshot>:borrow:activation:src/main.buk:373:18,borrow-issued:src/main.buk:359:12,later-use:src/main.buk:393:22,source-place:src/main.buk:314:29,borrowed-item:src/main.buk:344:28",
           "properties": [
             {
               "item1": "relations",
@@ -46,15 +46,15 @@
           "file": "src/main.buk",
           "range": {
             "start": 373,
-            "length": 19
+            "length": 18
           }
         },
         {
           "role": "borrow-issued",
           "file": "src/main.buk",
           "range": {
-            "start": 344,
-            "length": 28
+            "start": 359,
+            "length": 12
           }
         },
         {
@@ -86,12 +86,12 @@
       "unsupportedReason": "No semantics-preserving repair has been proven for this conflict."
     },
     {
-      "subjectIdentity": "<snapshot>:borrow:activation:src/main.buk:496:20,borrow-issued:src/main.buk:470:25,later-use:src/main.buk:517:18,source-place:src/main.buk:439:30,borrowed-item:src/main.buk:470:25",
+      "subjectIdentity": "<snapshot>:borrow:activation:src/main.buk:496:19,borrow-issued:src/main.buk:481:13,later-use:src/main.buk:517:18,source-place:src/main.buk:439:30,borrowed-item:src/main.buk:470:25",
       "name": "conflicting borrow activation",
       "truth": [
         {
           "kind": "borrow-conflict",
-          "subject": "<snapshot>:borrow:activation:src/main.buk:496:20,borrow-issued:src/main.buk:470:25,later-use:src/main.buk:517:18,source-place:src/main.buk:439:30,borrowed-item:src/main.buk:470:25",
+          "subject": "<snapshot>:borrow:activation:src/main.buk:496:19,borrow-issued:src/main.buk:481:13,later-use:src/main.buk:517:18,source-place:src/main.buk:439:30,borrowed-item:src/main.buk:470:25",
           "properties": [
             {
               "item1": "relations",
@@ -111,15 +111,15 @@
           "file": "src/main.buk",
           "range": {
             "start": 496,
-            "length": 20
+            "length": 19
           }
         },
         {
           "role": "borrow-issued",
           "file": "src/main.buk",
           "range": {
-            "start": 470,
-            "length": 25
+            "start": 481,
+            "length": 13
           }
         },
         {
@@ -160,13 +160,13 @@
       "stage": "borrow",
       "range": {
         "start": 373,
-        "length": 19
+        "length": 18
       },
       "message": "\u0027cell\u0027 is reset here while \u0027borrowed\u0027, which borrows from it, is still live",
       "related": [
         {
-          "start": 344,
-          "length": 28,
+          "start": 359,
+          "length": 12,
           "label": "\u0027cell\u0027 is borrowed here"
         },
         {
@@ -178,6 +178,11 @@
           "start": 314,
           "length": 29,
           "label": "\u0027cell\u0027 is declared here"
+        },
+        {
+          "start": 344,
+          "length": 28,
+          "label": "\u0027borrowed\u0027 is declared here"
         }
       ],
       "notes": [
@@ -194,13 +199,13 @@
       "stage": "borrow",
       "range": {
         "start": 496,
-        "length": 20
+        "length": 19
       },
       "message": "\u0027other\u0027 is reset here while \u0027held\u0027, which borrows from it, is still live",
       "related": [
         {
-          "start": 470,
-          "length": 25,
+          "start": 481,
+          "length": 13,
           "label": "\u0027other\u0027 is borrowed here"
         },
         {
@@ -212,6 +217,11 @@
           "start": 439,
           "length": 30,
           "label": "\u0027other\u0027 is declared here"
+        },
+        {
+          "start": 470,
+          "length": 25,
+          "label": "\u0027held\u0027 is declared here"
         }
       ],
       "notes": [

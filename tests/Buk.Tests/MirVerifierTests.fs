@@ -6,6 +6,8 @@
 // Async, borrow and core verifier cases are separate collections because they do not share mutable IR. Class-level Slice traits select product filters without replacing Category traits.
 namespace Buk.Tests
 
+open System
+open System.IO
 open Buk.Base
 open Buk.Codegen
 open Buk.Mir
@@ -881,6 +883,81 @@ type MirVerifierTests() =
         match Pipeline.tryAdmitUnchecked (Pipeline.builtins ready) forged with
         | Ok _ -> failwith "admitted ownership transfer or fresh allocation into a borrowed storage alias"
         | Error problem -> Assert.Contains((if transfer then "MIR032" else "MIR056"), problem)
+
+    // BORROW-CLOSEOUT-002 C9 IO-1 (CO-R82 (2)): operand origins are presentation facts. Lowering
+    // records one per inline call; a body without them is admitted at SemanticGeneric (no verifier
+    // reads them); the declaration digest (the native emission planner's key, which `.bki` and
+    // codegen partitions follow) is the same with and without them; and outside the model,
+    // lowering, their own module and the borrow diagnostics no source names them, so no fact
+    // producer, MIR work count or backend can read them. The body's full structural fingerprint
+    // hashes them exactly as it hashes SourcePoints.
+    [<Fact; Trait("Category", "MIR")>]
+    member _.``operand origins change no verdict input, declaration digest or backend input``() =
+        let bound =
+            Helpers.bind
+                "module Main; func Keep(v: i32): i32 { return v; } func Add(a: i32, b: i32): i32 { return a + b; } export func Main(): i32 { return Add(Keep(40), Keep(2)); }"
+            |> Helpers.get
+
+        let builtins = Helpers.builtins bound.Module.Context
+
+        let generic =
+            Hir.lower bound |> Hir.verify builtins |> Helpers.get |> Pipeline.lower builtins
+
+        let mutable source: UncheckedMir option = None
+
+        Pipeline.tryAdmitSemanticGenericUnchecked
+            (fun body ->
+                source <- Some body
+                { body with OperandOrigins = [] })
+            generic
+        |> Helpers.get
+
+        let source = source.Value
+        Assert.NotEmpty(source.OperandOrigins)
+
+        Assert.Equal(
+            MirAdmission.declarationDigest { source with OperandOrigins = [] },
+            MirAdmission.declarationDigest source
+        )
+
+        let ready =
+            generic
+            |> Pipeline.instantiate
+            |> Helpers.get
+            |> Pipeline.specialize
+            |> Helpers.get
+            |> Pipeline.primitive
+            |> Helpers.get
+            |> Pipeline.codegenReady
+            |> Helpers.get
+
+        Assert.Equal(
+            MirAdmission.declarationDigest
+                { Pipeline.value ready with
+                    OperandOrigins = [] },
+            Pipeline.verifiedDeclarationFingerprint ready
+        )
+
+        let root = Helpers.repositoryRoot AppContext.BaseDirectory
+
+        let readers =
+            Directory.EnumerateFiles(Path.Combine(root, "src"), "*.fs", SearchOption.AllDirectories)
+            |> Seq.filter (fun path ->
+                not (path.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}"))
+                && not (path.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}"))
+                && (let text = File.ReadAllText path in
+                    text.Contains("MirOperandOrigin") || text.Contains("OperandOrigins")))
+            |> Seq.map (fun path -> Path.GetFileName path)
+            |> Seq.sort
+            |> Seq.toList
+
+        Assert.Equal<string list>(
+            [ "BorrowDiagnostics.fs"
+              "MirLowering.fs"
+              "MirModel.fs"
+              "MirOperandOrigins.fs" ],
+            readers
+        )
 
     [<Fact; Trait("Category", "MIR")>]
     member _.``source tables share across phases but every ordered input and current function domain remain guarded``

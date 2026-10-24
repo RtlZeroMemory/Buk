@@ -1,6 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202 @ 19:13
+// expect-error: SEM202 @ 19:21
 // K18: the same through a two-parameter forwarding call.
 module Main;
 struct B { Bytes: [u8; 4]; }

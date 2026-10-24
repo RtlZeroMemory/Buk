@@ -1,6 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202 @ 16:5
+// expect-error: SEM202 @ 16:17
 // Creating an exclusive view of a Change parameter's field is a change of that
 // field in the callee's access summary.
 module Main;

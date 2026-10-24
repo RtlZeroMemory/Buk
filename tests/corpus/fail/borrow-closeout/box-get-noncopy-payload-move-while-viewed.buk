@@ -2,7 +2,7 @@
 // of its List payload, taken through Get(), is still live.
 // corpus: fail
 // deps: Std.Kernel, Std.Memory
-// expect-error: SEM202 @ 15:5
+// expect-error: SEM202 @ 15:14
 module Main;
 func Id(take value: Box[List[Span[u8]]]): Box[List[Span[u8]]] { return value; }
 export func Main(in storage: Allocator): i32 {

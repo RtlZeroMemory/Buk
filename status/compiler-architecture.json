@@ -991,6 +991,7 @@
         "src/Buk.Mir/MirParameterPassing.fs",
         "src/Buk.Mir/MirFacts.fs",
         "src/Buk.Mir/BorrowForms.fs",
+        "src/Buk.Mir/MirOperandOrigins.fs",
         "src/Buk.Mir/Provenance.fs",
         "src/Buk.Mir/MirClosureEnvironments.fs",
         "src/Buk.Mir/MirAsync.fs",

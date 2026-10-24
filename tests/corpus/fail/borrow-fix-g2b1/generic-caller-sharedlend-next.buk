@@ -1,5 +1,5 @@
 // corpus: fail
-// expect-error: SEM202 @ 24:5
+// expect-error: SEM202 @ 24:18
 // K34 contract twin (C06): a stated preset is a ceiling the member refines. Callers observe
 // `.SharedLend` although the member returns Owned, so keeping the first item across the next
 // Next is rejected in the generic caller.

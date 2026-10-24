@@ -706,6 +706,24 @@ func Work(take owner: Cell, change holder: Holder, value: Span[u8]) { return; }
 
         Assert.StartsWith("scratch 256 as temp", span source value.Related.Head.Span)
 
+    // BORROW-CLOSEOUT-002 C9 IO-1: a loan issued by an inline call and a later use inside an inline
+    // call are located at those calls (MirOperandOrigins), not at the statements holding them; the
+    // change itself is the `Touch(change arr)` call. Before: borrowed @ the `let v` statement, used
+    // @ the `return` statement.
+    [<Fact>]
+    member _.``inline calls locate the borrow and the later use at the calls``() =
+        let source = read "tests/corpus/fail/diagnostics/io1-nested-call-origins.buk"
+        let value = rejected source |> diagnostic "SEM202"
+        Assert.StartsWith("Touch(change arr)", primary source value)
+
+        let at label =
+            value.Related
+            |> List.find (fun related -> related.Label = label)
+            |> fun related -> span source related.Span
+
+        Assert.StartsWith("Keep(arr.AsSpan())", at "'arr' is borrowed here")
+        Assert.StartsWith("First(v)", at "'v' is used later here")
+
     // A violation in a closure inside a local generic keeps the closure subject (round-1 P2).
     [<Fact>]
     member _.``a closure in a local generic keeps its subject``() =

@@ -1,6 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202 @ 14:5
+// expect-error: SEM202 @ 14:13
 // CountOf's summary reads only b.Count, but b is passed by value, so the copy reads
 // b.Bytes under the live exclusive view v.
 module Main;

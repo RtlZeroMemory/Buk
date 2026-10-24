@@ -21,12 +21,12 @@
       "unsupportedReason": "The public contract does not retain the private operation that introduced an inferred fact."
     },
     {
-      "subjectIdentity": "<snapshot>:borrow:activation:src/main.buk:428:22,borrow-issued:src/main.buk:396:31,later-use:src/main.buk:451:22,source-place:src/main.buk:351:44,borrowed-item:src/main.buk:396:31",
+      "subjectIdentity": "<snapshot>:borrow:activation:src/main.buk:428:21,borrow-issued:src/main.buk:411:15,later-use:src/main.buk:451:22,source-place:src/main.buk:351:44,borrowed-item:src/main.buk:396:31",
       "name": "conflicting borrow activation",
       "truth": [
         {
           "kind": "borrow-conflict",
-          "subject": "<snapshot>:borrow:activation:src/main.buk:428:22,borrow-issued:src/main.buk:396:31,later-use:src/main.buk:451:22,source-place:src/main.buk:351:44,borrowed-item:src/main.buk:396:31",
+          "subject": "<snapshot>:borrow:activation:src/main.buk:428:21,borrow-issued:src/main.buk:411:15,later-use:src/main.buk:451:22,source-place:src/main.buk:351:44,borrowed-item:src/main.buk:396:31",
           "properties": [
             {
               "item1": "relations",
@@ -46,15 +46,15 @@
           "file": "src/main.buk",
           "range": {
             "start": 428,
-            "length": 22
+            "length": 21
           }
         },
         {
           "role": "borrow-issued",
           "file": "src/main.buk",
           "range": {
-            "start": 396,
-            "length": 31
+            "start": 411,
+            "length": 15
           }
         },
         {
@@ -95,13 +95,13 @@
       "stage": "borrow",
       "range": {
         "start": 428,
-        "length": 22
+        "length": 21
       },
       "message": "\u0027cell\u0027 is reset here while \u0027borrowed\u0027, which borrows from it, is still live",
       "related": [
         {
-          "start": 396,
-          "length": 31,
+          "start": 411,
+          "length": 15,
           "label": "\u0027cell\u0027 is borrowed here"
         },
         {
@@ -113,6 +113,11 @@
           "start": 351,
           "length": 44,
           "label": "\u0027cell\u0027 is declared here"
+        },
+        {
+          "start": 396,
+          "length": 31,
+          "label": "\u0027borrowed\u0027 is declared here"
         }
       ],
       "notes": [
@@ -129,13 +134,13 @@
       "stage": "borrow",
       "range": {
         "start": 428,
-        "length": 22
+        "length": 21
       },
       "message": "\u0027cell\u0027 is reset here while \u0027borrowed\u0027, which borrows from it, is still live",
       "related": [
         {
-          "start": 396,
-          "length": 31,
+          "start": 411,
+          "length": 15,
           "label": "\u0027cell\u0027 is borrowed here"
         },
         {
@@ -147,6 +152,11 @@
           "start": 351,
           "length": 44,
           "label": "\u0027cell\u0027 is declared here"
+        },
+        {
+          "start": 396,
+          "length": 31,
+          "label": "\u0027borrowed\u0027 is declared here"
         },
         {
           "start": 509,

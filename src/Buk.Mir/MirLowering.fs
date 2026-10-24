@@ -168,13 +168,13 @@ module internal MirLowering =
           RuntimeHostRoles = functionRows (MirIdentityRename.runtimeHost mapping) value.RuntimeHostRoles }
 
     type private LoweredBodyProduct =
-        | FreshLoweredBody of (MirFunction * MirSourcePoint list)
+        | FreshLoweredBody of (MirFunction * (MirSourcePoint list * MirOperandOrigin list))
         | RetainedLoweredBody of
             input: ContentHash *
             locals: (LocalId * IdentityLocalDeclaration) list *
             blocks: BlockId list *
             references: HirIdentityCatalog.ObservedReferences *
-            normalized: (MirFunction * MirSourcePoint list) *
+            normalized: (MirFunction * (MirSourcePoint list * MirOperandOrigin list)) *
             fingerprint: ContentHash
 
     // Numeric locals/blocks belong to the explicit output function. The complete normalized
@@ -226,9 +226,13 @@ module internal MirLowering =
 
         if valid then Some(locals, blocks) else None
 
-    let private rewriteLowered mapping (function', points) =
+    let private rewriteLowered mapping (function', (points, operands: MirOperandOrigin list)) =
         MirIdentityRename.functionWithSharing mapping id function',
-        points |> List.map (MirIdentityRename.sourcePoint mapping id)
+        (points |> List.map (MirIdentityRename.sourcePoint mapping id),
+         operands
+         |> List.map (fun operand ->
+             { operand with
+                 Point = MirIdentityRename.sourcePoint mapping id operand.Point }))
 
     // The local at the root of a place expression (fields and fixed-array elements).
     let rec private placeRoot (expression: HirExpression) =
@@ -338,6 +342,9 @@ module internal MirLowering =
 
         let drafts = ResizeArray<BlockDraft>()
         let sourcePoints = ResizeArray<MirSourcePoint>()
+        // The source range of each value-level call this body lowers, by reference (IO-1): the
+        // innermost expression that produced the value names it (MirOperandOrigins.record).
+        let operandCalls = Dictionary<MirValue, TextRange>(HashIdentity.Reference)
         // The position of the first source point at each (block, instruction index), so
         // recording a point is a lookup rather than a scan of every earlier point (T1.10).
         // Rebuilt whenever sourcePoints is rewritten.
@@ -2332,6 +2339,12 @@ module internal MirLowering =
                     { Kind = MirLoadLocal local
                       Type = loweredValue.Type }
                 | _ -> loweredBlock, loweredValue
+
+            if
+                MirOperandOrigins.isCall (snd lowered)
+                && not (Buk.SourceSyntax.SyntheticOrigin.isSynthetic expression.Origin)
+            then
+                operandCalls.TryAdd(snd lowered, expression.Origin) |> ignore
 
             // Every draft this expression terminated, in creation order: an open draft from
             // before it, then one created while it was lowered.
@@ -5369,17 +5382,17 @@ module internal MirLowering =
             { BoundRewrite.identity with
                 Local = LocalNumbering.local numbering }
 
-        { function' with
-            Blocks =
-                drafts
-                |> Seq.map (fun draft ->
-                    ({ Id = draft.Id
-                       Instructions = List.ofSeq draft.Instructions
-                       Terminator = draft.Terminator }
-                    : MirBlock))
-                |> Seq.toList }
-        |> MirIdentityRename.function' mapping id,
-        (sourcePoints |> Seq.toList)
+        let blocks =
+            drafts
+            |> Seq.map (fun draft ->
+                ({ Id = draft.Id
+                   Instructions = List.ofSeq draft.Instructions
+                   Terminator = draft.Terminator }
+                : MirBlock))
+            |> Seq.toList
+
+        { function' with Blocks = blocks } |> MirIdentityRename.function' mapping id,
+        (sourcePoints |> Seq.toList, MirOperandOrigins.record body.FunctionId blocks operandCalls)
 
     let lowerWithWork (recorder: MirWorkRecorder) builtins (verifiedHir: VerifiedHir) =
         let hir = Hir.value verifiedHir
@@ -6173,7 +6186,7 @@ module internal MirLowering =
                                 scope locals
                                 |> Result.bind (fun scope ->
                                     HirIdentityCatalog.recommit scope rewriteLowered normalized references)
-                                |> Result.bind (fun ((function', points) as value) ->
+                                |> Result.bind (fun ((function', (points, _)) as value) ->
                                     match outputDeclarations function' points with
                                     | Some(currentLocals, currentBlocks) when
                                         currentLocals = locals && currentBlocks = blocks
@@ -6183,7 +6196,7 @@ module internal MirLowering =
                             | RetainedLoweredBody _ -> Error HirIdentityCatalog.UnsupportedOwner
 
                         let compute () =
-                            let ((function', points) as value) = fresh ()
+                            let ((function', (points, _)) as value) = fresh ()
 
                             let captured =
                                 match outputDeclarations function' points with
@@ -6401,8 +6414,12 @@ module internal MirLowering =
             |> List.collect (fun body -> body.UnsafeCalls |> List.map (fun site -> body.FunctionId, site))
 
         let rawSourcePoints =
-            (loweredTemplates |> List.collect (fun (_, (_, points)) -> points))
-            @ (loweredBodies |> List.collect (fun (_, (_, points)) -> points))
+            (loweredTemplates |> List.collect (fun (_, (_, (points, _))) -> points))
+            @ (loweredBodies |> List.collect (fun (_, (_, (points, _))) -> points))
+
+        let operandOrigins =
+            (loweredTemplates |> List.collect (fun (_, (_, (_, operands))) -> operands))
+            @ (loweredBodies |> List.collect (fun (_, (_, (_, operands))) -> operands))
 
         let unsafeEvidenceInValue (value: MirValue) =
             let pending = Stack<MirValue>()
@@ -6972,6 +6989,7 @@ module internal MirLowering =
               SourceLocals = sourceLocals
               SourcePatternLocals = sourcePatternLocals
               SourcePoints = sourcePoints
+              OperandOrigins = operandOrigins
               UnsafeEvidence = unsafeEvidence
               UnsafeCalls = unsafeCalls
               FunctionOrigins = functionOrigins

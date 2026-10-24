@@ -1,5 +1,5 @@
 // corpus: fail
-// expect-error: SEM202 @ 38:5
+// expect-error: SEM202 @ 38:18
 // expect-error: SEM202 @ 39:5
 // Two separate exclusive borrows of one owner are distinct authorities, even
 // when one struct carries both.

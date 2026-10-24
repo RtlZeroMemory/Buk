@@ -1,6 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202 @ 36:5
+// expect-error: SEM202 @ 36:12
 // G11C: a direct change pass of a as the final operand meets the taken carrier holding the exclusive subslice of a (matrix twin tests/borrow-matrix/g11c/carrier-final-change-pass.buk).
 module Main;
 import Std.Kernel.{Range};

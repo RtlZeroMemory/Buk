@@ -2065,6 +2065,12 @@ type MirSourcePoint =
       Index: int
       Origin: TextRange }
 
+/// A value-level call nested in the instruction (or the terminator's values) at `Point.Index`,
+/// by its pre-order ordinal among the call forms there (MirOperandOrigins.calls), with the call's
+/// own source range in `Point.Origin` (BORROW-CLOSEOUT-002 C9, IO-1). Presentation only: no
+/// verifier, fact producer or backend reads it.
+type MirOperandOrigin = { Point: MirSourcePoint; Call: int }
+
 type MirFunctionOrigin =
     { FunctionId: FunctionId
       Origin: TextRange }
@@ -2428,6 +2434,7 @@ type UncheckedMir =
       SourceLocals: (FunctionId * LocalId) list
       SourcePatternLocals: (FunctionId * LocalId) list
       SourcePoints: MirSourcePoint list
+      OperandOrigins: MirOperandOrigin list
       UnsafeEvidence: (FunctionId * BlockId * int * UnsafeReconstructionEvidence) list
       UnsafeCalls: (FunctionId * HirUnsafeCallSite) list
       FunctionOrigins: MirFunctionOrigin list
