@@ -1,0 +1,17 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// Valid twin of fail/borrow-closeout-fix1/view-field-store-look-helper.buk: the same program without the stale write.
+module Main;
+view struct Holder { S: Span[u8]; }
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func GetS(h: Holder): Span[u8] { return h.S; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var b: [u8; 4] = [1; 4];
+    var h = Holder { S: b.AsSpan() };
+    h.S = a.AsSpan();
+    let s = GetS(h);
+    return i32.From(Head(s));
+}

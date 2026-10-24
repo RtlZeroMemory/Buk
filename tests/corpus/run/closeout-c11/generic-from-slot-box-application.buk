@@ -1,0 +1,19 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// C11 E3 REPAIR (rev-c11-3 h07): a generic Box[T] application whose payload a From slot builds
+// from a Change list's span - backing by the allocator argument is the caller default beside the
+// completed contract's stated access fact, as a concrete body's own stated backing is read.
+// Base and integration: SEM351 at the template's return for the valid program too.
+module Main;
+import Std.Kernel.{From, Rejected};
+struct SV { S: Span[i32]; }
+conform SV to From[Span[i32]] { func From(take value: Span[i32]): SV { return SV { S: value }; } }
+func Wrapper[T](change l: List[i32], in storage: Allocator): Box[T] requires T: From[Span[i32]] { return Box[T].Create(T.From(take l.AsSpan()), in: storage) catch { _ => trap, }; }
+export func Main(in storage: Allocator): i32
+{
+    var l = List[i32].Create(1, in: storage) catch { _ => trap, };
+    l.AddReserved(41);
+    let w = Wrapper[SV](change l, in: storage);
+    return w.Get().S[0] + 1;
+}

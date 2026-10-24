@@ -230,7 +230,10 @@ module internal MirSummaryScheduler =
                   CarriesBacking =
                     fun typeId ->
                         catalog.AllocationBackedTypes.Contains typeId
-                        || catalog.CallableTypes.Contains typeId }
+                        || catalog.CallableTypes.Contains typeId
+                  // The scheduler issues no call-result loans; a local callee's state is still
+                  // being produced here, so it reads as stated (exact).
+                  RelationsStated = fun target -> Map.tryFind target imports |> Option.forall _.StatedRelations }
               StructureFor = structureFor
               Constructors = constructors
               TypeApplications = typeApplications
@@ -317,6 +320,7 @@ module internal MirSummaryScheduler =
         { Boundary = boundary
           Blocks = blocks
           Initializers = Map.empty
+          ImmutableLocals = Set.empty
           Affine =
             { Initializers = Map.empty
               Ineligible = Set.empty
@@ -463,10 +467,6 @@ module internal MirSummaryScheduler =
             []
         |> Result.map (Option.defaultValue RelationDescriptor.independent)
 
-    // The ceiling of a member whose component exhausted its budget: the conservative
-    // reading of its own signature (decision 2 of BA6), checked like a stated contract.
-    let private ceiling = signatureCeiling BodylessReading.bodyBound
-
     // The bound a body's result reading is made (NORETURN-CEIL1, one rule): for a body with a
     // return exit, the body bound (BodylessReading.bodyBound: a return reaches through an
     // exclusive-capable source exclusively); for a body without one, the plain conservative
@@ -483,11 +483,55 @@ module internal MirSummaryScheduler =
         else
             fun _ added -> Some added
 
-    // The ceiling of a body with no return exit (NORETURN-CEIL1): the plain conservative
-    // reading of its own signature (resultBound). A reading that is not canonical stays no
-    // contract (fail closed).
-    let private noReturnCeiling program (function': MirFunction) =
-        signatureCeiling (resultBound function') program function'
+    // A member's ceiling (one rule for every ceiling, NORETURN-CEIL1 and C4b): the
+    // conservative reading of its own signature (decision 2 of BA6), checked like a stated
+    // contract, made a bound by resultBound; where the body bound refuses the reading (the
+    // mixed-authority pair of a Change and a Look source, FN3 stage 2), the plain reading,
+    // which callers already apply to a bodyless boundary of that signature (EL1), so the
+    // ceiling never drops the body's contract (BP-R264 for a body without a return exit, C4b
+    // for a component that exhausts its budget). A body with no return exit takes the plain
+    // reading anyway. A reading that is not canonical stays no contract (fail closed).
+    let private ceiling program (function': MirFunction) =
+        signatureCeiling
+            (fun sources added -> resultBound function' sources added |> Option.orElse (Some added))
+            program
+            function'
+
+    // The retention ceiling of a member whose component exhausted its budget (C4b): its
+    // inferred retention read callee contracts still short of their fixed point, so it states
+    // the retention of a boundary no inference covers (BoundarySignature.conservativeRetentions:
+    // every Change input that can hold a borrow keeps every Take and Look input that can carry
+    // one, an allocator included, write tokens excluded, as inferRetentions reads sources), an
+    // upper bound the loan check verifies the body's stores against like a stated one.
+    let private ceilingRetentions (program: RelationProgram) (function': MirFunction) =
+        let parameters =
+            function'.Parameters
+            |> List.indexed
+            |> List.map (fun (index, parameter) ->
+                ({ Root = BoundarySignature.indexRoot function'.HasReceiver index
+                   Path = [] }
+                : BoundaryPlace),
+                parameter)
+            |> Map.ofList
+
+        let signature =
+            BoundarySignature.create function'.HasReceiver None (function'.Parameters |> List.map _.Mode)
+
+        let holds (place: BoundaryPlace) =
+            Map.tryFind place parameters
+            |> Option.exists (fun parameter -> program.RetentionHolders.Contains parameter.Type)
+
+        let carries (place: BoundaryPlace) =
+            Map.tryFind place parameters
+            |> Option.exists (fun parameter ->
+                (program.RetentionHolders.Contains parameter.Type
+                 || parameter.Type = program.Builtins.Allocator)
+                && not (MirParameterPassing.writeToken program.TypeDefinitions parameter.Type))
+
+        BoundarySignature.conservativeRetentions signature
+        |> List.filter (fun (target, source) -> holds target && carries source)
+        |> List.groupBy fst
+        |> List.map (fun (target, pairs) -> BackedBy(target, pairs |> List.map snd |> List.distinct |> List.sort))
 
     // One body's contract, read against the current contracts through the export check's
     // call reading: its result relations (a conformance member's adopted from its slot)
@@ -557,7 +601,7 @@ module internal MirSummaryScheduler =
                 // caller reads like any stated contract; an empty one would read as an
                 // undescribed result, which callers refuse for borrowed arguments (MIR061)
                 // and forwarding bodies cannot infer through (MIR062).
-                noReturnCeiling program function'
+                ceiling program function'
                 |> Result.toOption
                 |> Option.map RelationDescriptor.relations
             else
@@ -962,6 +1006,16 @@ module internal MirSummaryScheduler =
                 RelationDescriptor.create stated
                 |> Result.defaultValue (RelationDescriptor.withoutFailure function'.Relations)
 
+            // The application's result reading is bounded by its body (resultBound). Where the
+            // body bound would split one shared borrow of a read-only path into the
+            // mixed-authority pair (an exclusive-capable and a shared source, such as a Change
+            // list and a Look callable whose result reads it, C11 E2), the application keeps
+            // the plain EL1 reading of its substituted signature, as a body without a return
+            // exit does (NORETURN-CEIL1): it is what callers apply to that signature's bodyless
+            // boundary, a shared loan of every source, and the application's body is checked
+            // against it (BorrowExports.verifyResultContract, SEM358 at the template's return).
+            // The template's own relations, which describe no result path, are never the
+            // fallback: they hid the body's borrows from its callers.
             // The result and input facts; the failure facts are completed below.
             let result =
                 if
@@ -981,6 +1035,8 @@ module internal MirSummaryScheduler =
                     // every bodyless boundary of that signature gets, which its body is then
                     // checked against like any application contract. Its template's empty
                     // relations were no reading of the result at all (MIR062 at the body check).
+                    // C11's E2 precise fix is the same fallback stated as a per-source bound
+                    // (applicationBound); the CO-R145 merge keeps this whole-reading form.
                     match reading (resultBound function') with
                     | Error _ -> reading (fun _ added -> Some added)
                     | read -> read
@@ -2308,7 +2364,13 @@ module internal MirSummaryScheduler =
                 for id in inferred do
                     let function' = env.Current id
 
-                    match ceiling env.Program function' with
+                    match
+                        ceiling env.Program function'
+                        |> Result.bind (fun relations ->
+                            RelationDescriptor.relations relations @ ceilingRetentions env.Program function'
+                            |> RelationDescriptor.create
+                            |> Result.mapError (fun _ -> "reading is not canonical"))
+                    with
                     | Ok relations ->
                         env.SetCurrent id { function' with Relations = relations }
                         env.SetState id Explicit

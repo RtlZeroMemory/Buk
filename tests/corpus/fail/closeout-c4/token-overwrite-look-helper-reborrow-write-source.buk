@@ -1,0 +1,18 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 16:5
+// BA16b twin: a written while the Look-helper reborrow of the overwritten token lives.
+module Main;
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func ReadM(s: MutableSpan[u8]): u8 { return match s.AsSpan().GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func View(s: MutableSpan[u8]): Span[u8] { return s.AsSpan(); }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var c: [u8; 4] = [2; 4];
+    var m = a.AsMutableSpan();
+    let r = View(m);
+    m = c.AsMutableSpan();
+    a[0] = 7;
+    return i32.From(ReadS(r));
+}

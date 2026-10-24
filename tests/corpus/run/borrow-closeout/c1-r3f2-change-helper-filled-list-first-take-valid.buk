@@ -1,0 +1,29 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+// CO-R101 twin: a Change-helper-filled List of Look-parameter views runs.
+module Main;
+import Std.Kernel.{CapacityError, Rejected};
+import Std.Memory.{BoundsError};
+func Text(bytes: Span[u8]): StringView
+{
+    unsafe "the fixture supplies initialized ASCII bytes" { return StringView.FromTrustedUtf8(bytes); }
+}
+func Put(change l: List[StringView], v: StringView) { l.AddReserved(v); }
+func First(take vs: List[StringView]): StringView { for v in take vs { return v; } return ""; }
+func Fill(change slot: Option[StringView], bytes: Span[u8], in storage: Allocator)
+{
+    var vs = List[StringView].Create(1) catch { _ => trap, }; Put(change vs, Text(bytes)); slot = Option[StringView].Some(First(take vs));
+}
+export func Main(in storage: Allocator): i32
+{
+    var slot1: Option[StringView] = .None;
+    var slot2: Option[StringView] = .None;
+    var b1: [u8; 2] = [40, 2];
+    Fill(change slot1, b1.AsSpan(), in: storage);
+    var b2: [u8; 2] = [40, 7];
+    Fill(change slot2, b2.AsSpan(), in: storage);
+    let seen = match slot1 { .None => "", .Some(v) => v, };
+    let b: u8 = match seen.AsBytes().GetChecked(1) { .None => 0, .Some(value) => value, };
+    return i32.From(b) + 40;
+}

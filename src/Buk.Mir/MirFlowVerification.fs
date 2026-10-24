@@ -619,6 +619,7 @@ module internal MirFlowVerification =
                 (fun typeId ->
                     Map.tryFind typeId fixedArrays
                     |> Option.bind (fun array -> ConstantExtent.tryValue array.Length))
+                (MirCleanupVerification.ownsDisposition context.Retirement)
                 (MirCleanupVerification.rawOwnerConstituent typeDefinitions retirementCopy)
 
         let cleanupFunctionSafe = MirFacts.cleanupFunctionSafe typeFacts callFacts

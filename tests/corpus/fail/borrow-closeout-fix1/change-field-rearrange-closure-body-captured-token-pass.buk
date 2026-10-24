@@ -1,0 +1,21 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 19:5
+// FIX-1-2 F3: a direct literal passes a token it captures to ShiftV, then stores the Left of the token referent into its Change capture.
+// Probe note: FIX-1-2: a direct literal passes a captured token to ShiftV, then stores (no later holder store) what the token's referent now holds into its Change capture
+module Main;
+view struct H { Left: Span[u8]; Right: Span[u8]; }
+func ShiftV(slot: MutView[H]) { slot.Left = slot.Right; }
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let c: [u8; 4] = [1; 4];
+    var hs: [H; 1] = [H { Left: c.AsSpan(), Right: a.AsSpan() }; 1];
+    var h = H { Left: c.AsSpan(), Right: c.AsSpan() };
+    match hs.GetMutChecked(0) { .None => {}, .Some(slot) => { var f: scoped func change() = [change h, slot] || { ShiftV(slot); h.Left = slot.Left; }; f(); }, };
+
+
+    a[0] = 7;
+    return i32.From(Head(h.Left));
+}

@@ -870,6 +870,81 @@ type PlannedPointsTests() =
         Assert.Equal(site, locations[keyOf yesEdge])
         Assert.Equal(site, locations[keyOf noEdge])
 
+// The borrow solve reads an exit spill (MirReclaimPlan.spillExit) as the exit value only in
+// spillExit's exact form and only for a local the function records in ExitSpills
+// (MirReclaimPlan.unspilled, VC1): a user's `let` that is returned, a spill whose form another
+// instruction breaks and an unrecorded local are read as they stand.
+[<Trait("Slice", "mir")>]
+[<Trait("Category", "MirPlans")>]
+type ExitSpillTests() =
+    static let main () =
+        HandBodies.lowered "module Main; export func Main(): i32 { return 42; }" "Main"
+
+    static let spill = LocalId.create 90001
+
+    // Main with its return spilled into `spill` (spillExit's own form) and `recorded` as ExitSpills.
+    static let spilled recorded =
+        let function' = main ()
+        let value = HandBodies.returnedValue function'
+
+        let function' =
+            HandBodies.editBlock
+                (HandBodies.endsWith _.IsMirReturn)
+                (fun block -> MirReclaimPlan.spillExit spill block value [] MirReturn)
+                function'
+
+        { function' with ExitSpills = recorded }, value
+
+    [<Fact>]
+    member _.``a recorded spill in spillExit's form is read as its exit value``() =
+        let function', value = spilled [ spill ]
+        let read = MirReclaimPlan.unspilled function'
+        let block = read.Blocks |> List.find (HandBodies.endsWith _.IsMirReturn)
+        let original = function'.Blocks |> List.find (HandBodies.endsWith _.IsMirReturn)
+        Assert.Equal(Some(MirReturn value), block.Terminator)
+        Assert.Equal(original.Instructions.Length, block.Instructions.Length)
+        Assert.Equal(MirStorageDead spill, List.last block.Instructions)
+        Assert.Empty(read.ExitSpills)
+
+    [<Fact>]
+    member _.``an unrecorded local in spillExit's form is read as it stands``() =
+        // A user's `let` returned directly has the spill's shape but is not recorded.
+        let unrecorded, _ = spilled []
+        Assert.Equal(unrecorded, MirReclaimPlan.unspilled unrecorded)
+        let other, _ = spilled [ LocalId.create 90002 ]
+        Assert.Equal<MirBlock list>(other.Blocks, (MirReclaimPlan.unspilled other).Blocks)
+
+    [<Fact>]
+    member _.``a recorded spill whose form another instruction breaks is read as it stands``() =
+        let recorded, _ = spilled [ spill ]
+
+        // A non-reclaim instruction after the initialization.
+        let trailing =
+            HandBodies.editBlock
+                (HandBodies.endsWith _.IsMirReturn)
+                (fun block ->
+                    { block with
+                        Instructions = block.Instructions @ [ MirStorageDead(LocalId.create 90003) ] })
+                recorded
+
+        Assert.Equal<MirBlock list>(trailing.Blocks, (MirReclaimPlan.unspilled trailing).Blocks)
+
+        // A mutable declaration.
+        let mutableSpill =
+            HandBodies.editBlock
+                (HandBodies.endsWith _.IsMirReturn)
+                (fun block ->
+                    { block with
+                        Instructions =
+                            block.Instructions
+                            |> List.map (function
+                                | MirDeclareLocal(local, false, typeId) when local = spill ->
+                                    MirDeclareLocal(local, true, typeId)
+                                | instruction -> instruction) })
+                recorded
+
+        Assert.Equal<MirBlock list>(mutableSpill.Blocks, (MirReclaimPlan.unspilled mutableSpill).Blocks)
+
 [<Trait("Slice", "mir")>]
 [<Trait("Category", "MirPlans")>]
 type DeferPlanTests() =

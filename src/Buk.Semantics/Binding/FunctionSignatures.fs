@@ -564,7 +564,9 @@ module internal FunctionSignatures =
               Relations = header.Relations
               LockOrder = LockOrderSummary.empty
               AccessSummary = header.AccessSummary
-              OpaqueAccess = None }
+              OpaqueAccess = None
+              // A foreign function's relations are its declaration's.
+              StatedRelations = true }
 
         bound
 

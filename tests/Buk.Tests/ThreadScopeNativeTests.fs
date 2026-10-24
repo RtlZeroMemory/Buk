@@ -65,12 +65,12 @@ module internal ThreadScopeSplitCase =
             RuntimeSupport.expectUserRule "SEM351" "'WriteHalves'" diagnostics
         | Ok artifact when conflict = "none" -> Assert.Equal(42, Helpers.run artifact.ExecutablePath)
         | Error(Helpers.Diagnosed diagnostics) when conflict <> "none" ->
-            // Inline, the child holds the borrow its start took. DIAG-003 item 16 named that call;
-            // WITNESS over the FN4 solver (818ad7bf6) no longer has the loan origin, so the report names
-            // the structured child (BP-R268; census row diagnostic/thread-scope-spawn-loan-origin-unnamed).
+            // Inline, the child holds the reservation its start took; the report names that call
+            // (DIAG-003 item 16, restored by BORROW-CLOSEOUT-002 C9 from the FN4 reservation's issue
+            // point: census row diagnostic/thread-scope-spawn-loan-origin-unnamed).
             let holder =
                 if block then
-                    "'left' is changed here while a structured"
+                    "'left' is changed here while the structured child started by the call to 'Spawn' still reserves it"
                 else
                     "'WriteHalves'"
 

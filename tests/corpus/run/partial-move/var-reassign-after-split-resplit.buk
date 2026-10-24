@@ -1,0 +1,19 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// BORROW-CLOSEOUT-002 C6 review F1 (rev-c6-1 probe a02): a reassigned split `var` owner splits again: `let d = o.Data;` moves the new field (a direct `take o.Data` of an unsplit owner stays SEM124, as on the base).
+module Main;
+struct Node { Data: List[u8]; Next: List[u8]; }
+func L(n: i32, in storage: Allocator): List[u8] { var d = List[u8].Create(8) catch { _ => panic, }; var i = 0; while i < n { d.AddReserved(1); i = i + 1; } return d; }
+func Count(d: List[u8]): i32 { return i32.Truncate(d.AsSpan().Count()); }
+func Eat(take d: List[u8]): i32 { return Count(d); }
+func NodeOf(a: i32, b: i32, in storage: Allocator): Node { let d = L(a); let n = L(b); return Node { Data: take d, Next: take n }; }
+export func Main(in storage: Allocator): i32
+{
+    var o = NodeOf(1, 2);
+    let next = o.Next;
+    o = NodeOf(5, 6);
+    let d = o.Data;
+    let w = Eat(take d);
+    return w * 10 + Count(next) + Count(o.Next) - 16;
+}

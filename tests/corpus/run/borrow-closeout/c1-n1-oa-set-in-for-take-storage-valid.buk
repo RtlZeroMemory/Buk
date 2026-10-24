@@ -1,0 +1,21 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+// C1 soundness N-1 storage twin: every element lives in storage, so the element a Set returns may outlive the region.
+// (one more header line so the twins share the fail pins' line numbers)
+module Main;
+import Std.Kernel.{CapacityError, Rejected};
+import Std.Memory.{BoundsError};
+func Put(change sl: SmallList[Box[i32], 2], take p: Box[i32]) fails Rejected[Box[i32], CapacityError] { try sl.Add(take p); }
+export func Main(in storage: Allocator): i32
+{
+    var keep = List[Box[i32]].Create(2, in: storage) catch { _ => trap, };
+    scratch 256 as temp
+    {
+        var xs = OwnedArray[Box[i32]].Create(1, |i| Box[i32].Create(1, in: storage) catch { _ => trap, }, in: temp) catch { _ => trap, };
+        let o = xs.Set(0, Box[i32].Create(1, in: storage) catch { _ => trap, }) catch { _ => trap, };
+        for b in take xs { keep.AddReserved(take b); }
+    }
+    let s = keep.AsSpan();
+    return s[0].Get() + 41;
+}

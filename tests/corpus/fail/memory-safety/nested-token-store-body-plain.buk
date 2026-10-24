@@ -1,0 +1,37 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM329 @ 17:5
+// BORROW-CLOSEOUT-002 C78 (CO-R66), census soundness/nested-token-store-lands-at-outer-referent: a store
+// through a write token held in another token's referent (body-plain) lands at that token's referent, which
+// outlives the stored value. Before the fix (MERGE-BASE 83af5feab and main 3cf422e1c) the program was
+// accepted and its oracle build (BUK_RUNTIME_ORACLE=poison-quarantine-v1) exited 0xDDDDDDDE (-572662306:
+// the Box was freed with the scratch region and read through arr). Valid twin:
+// run/memory-safety/nested-token-store-body-plain-valid.
+module Main;
+struct Holder { O: Option[Box[i32]]; }
+view struct VW { B: MutView[Holder]; D: MutView[Holder]; }
+func Clob(in storage: Allocator): i32 { var q = List[i32].Create(64) catch { _ => trap, }; var i = 0; while i < 64 { q.AddReserved(7); i = i + 1; } return i32.Truncate(q.Count()); }
+export func Main(in storage: Allocator): i32
+{
+    var arr: [Holder; 1] = [Holder { O: .None }];
+    scratch 512 as temp
+    {
+        let b = Box[i32].Create(41, in: temp) catch { _ => trap, };
+        var ins: [Holder; 1] = [Holder { O: .Some(take b) }];
+        var tmp1: [Holder; 1] = [Holder { O: .None }];
+        var tmp2: [Holder; 1] = [Holder { O: .None }];
+        var m = arr.AsMutableSpan();
+        var n = ins.AsMutableSpan();
+        var t1 = tmp1.AsMutableSpan();
+        var t2 = tmp2.AsMutableSpan();
+        let w = match m.GetMutChecked(0) { .Some(x) => x, .None => trap, };
+        let w2 = match n.GetMutChecked(0) { .Some(x) => x, .None => trap, };
+        var vws: [VW; 1] = [VW { B: w, D: w2 }];
+        var vs = vws.AsMutableSpan();
+        let mv = match vs.GetMutChecked(0) { .Some(x) => x, .None => trap, };
+        let e = Holder { O: .None }; let hd = mv.D.Replace(take e); mv.B.Set(take hd);
+    }
+    let c = Clob();
+    let v = match arr[0].O { .None => 9, .Some(x) => x.Get() + 0, };
+    return v + 1 + c - 64;
+}

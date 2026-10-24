@@ -1,0 +1,11 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// BKI201 (C11, review rev-c11-2 F2) - two exported generics share one PRIVATE opaque Hidden (one reads,
+// one stores a field); each capsule's rows are authenticated in its own private index. Before the fix,
+// BKI201 in both library modes.
+module Main;
+import Lib.{ReadA, ReadB};
+export func Main(): i32
+{
+    return ReadA(1) + ReadB(true);
+}

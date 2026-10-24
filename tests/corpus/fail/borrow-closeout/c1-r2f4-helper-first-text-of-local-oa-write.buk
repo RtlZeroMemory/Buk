@@ -1,0 +1,22 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 19:5
+// rev-c1-2 F4 ecd3c9474 boundary pin: a helper's first view of a local OwnedArray, written while live.
+module Main;
+func Text(bytes: Span[u8]): StringView
+{
+    unsafe "the fixture supplies initialized ASCII bytes" { return StringView.FromTrustedUtf8(bytes); }
+}
+func FirstText(bytes: Span[u8], in storage: Allocator): StringView
+{
+    let values = OwnedArray[StringView].Create(1, |index| Text(bytes), in: storage) catch { _ => trap, };
+    return match values.GetChecked(0) { .None => "", .Some(value) => value, };
+}
+export func Main(in storage: Allocator): i32
+{
+    var bytes: [u8; 2] = [40, 2];
+    let seen = FirstText(bytes.AsSpan(), in: storage);
+    bytes[1] = 3;
+    let b: u8 = match seen.AsBytes().GetChecked(1) { .None => 0, .Some(value) => value, };
+    return i32.From(b) + 40;
+}

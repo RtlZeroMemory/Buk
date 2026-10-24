@@ -1,0 +1,17 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// census wrong-code/concrete-list-intoiter-next-return-reclaim (CO-R25 exit matrix, review rev-c11-1 F2):
+// Contract pin for failure exits: `fail it.Next()`. Lowering already spills a failed value, so this
+// ran 42 before the fix too; it pins that the MirFail arm of the exit spill keeps it so.
+module Main;
+func FirstBoxDirect(in storage: Allocator): i32 fails Option[Box[i32]]
+{
+    var it = List[Box[i32]].Create(1, in: storage) catch { _ => trap, };
+    it.AddReserved(Box[i32].Create(42, in: storage) catch { _ => trap, });
+    fail it.Next();
+}
+export func Main(in storage: Allocator): i32
+{
+    return FirstBoxDirect(in: storage) catch { o => match o { .Some(b) => b.Get(), .None => 1, }, };
+}

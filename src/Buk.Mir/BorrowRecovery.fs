@@ -1,7 +1,7 @@
 // What this file is:
 // BorrowRecovery owns current-context loan-origin recovery, reaching stores and stable owners.
 // What it does:
-// Consumes MirFacts' immutable point/CFG products, derives current affine and captured-environment facts, finds the stores that reach a use, expands loan sources along forwarded relations and recovers stable owner paths and carried borrow values.
+// Consumes MirFacts' immutable point/CFG products, derives current affine and captured-environment facts, finds the stores that reach a use, expands loan sources along forwarded relations and recovers stable owner paths and carried borrow values. Names the roots a point changes opaquely (opaqueChangedRootsAt) and whether a type holds a write token (holdsBoundaryWriteToken).
 // Why and how:
 // Loan issue, forwarding, exports and accesses all start from the values a local's reaching stores recover (D3 module 5). The work is bounded by the recovery problem, and caches live in the per-function fact records.
 // Each root owns fresh callee readings, affine/environment lazies and mutable recovery
@@ -695,16 +695,18 @@ module internal BorrowRecovery =
 
     // Computed once per point of the graph (BorrowStoreGraph.PointChanges): reaching
     // walks ask it for every point they visit.
-    let private storeChangedAt (context: BorrowRecoveryFacts) (graph: BorrowStoreGraph) local at =
-        let struct (unknownCaptures, changed) =
-            match graph.PointChanges.TryGetValue at with
-            | true, known -> known
-            | _ ->
-                let known = pointChanges context graph at
-                graph.PointChanges[at] <- known
-                known
+    let private pointChangesAt (context: BorrowRecoveryFacts) (graph: BorrowStoreGraph) at =
+        match graph.PointChanges.TryGetValue at with
+        | true, known -> known
+        | _ ->
+            let known = pointChanges context graph at
+            graph.PointChanges[at] <- known
+            known
 
+    let private storeChangedAt (context: BorrowRecoveryFacts) (graph: BorrowStoreGraph) local at =
+        let struct (unknownCaptures, changed) = pointChangesAt context graph at
         unknownCaptures || changed.Contains local
+
 
 
     let private invokedClosure (context: BorrowRecoveryFacts) (graph: BorrowStoreGraph) at =
@@ -749,9 +751,113 @@ module internal BorrowRecovery =
 
         callable |> Option.bind (literal 0 at)
 
+    // Whether values of a type hold a write token: the type is one, or a field, case
+    // payload or element of it holds one.
+    let internal holdsBoundaryWriteToken (boundary: BorrowBoundaryFacts) typeId =
+        let typeDefinitions = boundary.Calls.Definitions
+
+        let rec holds visited typeId =
+            MirParameterPassing.writeToken typeDefinitions typeId
+            || (not (Set.contains typeId visited)
+                && (Map.tryFind typeId typeDefinitions
+                    |> Option.map (fun definition ->
+                        (definition.Fields |> List.map _.Type)
+                        @ (definition.Cases |> List.collect (fun case -> case.Fields |> List.map _.Type)))
+                    |> Option.orElse (
+                        Map.tryFind typeId boundary.FixedArrays
+                        |> Option.map (fun array -> [ array.ElementTypeId ])
+                    )
+                    |> Option.defaultValue []
+                    |> List.exists (holds (Set.add typeId visited))))
+
+        holds Set.empty typeId
+
+    // Whether a body registers a deferred action that captures a local by `change`
+    // (BorrowAffine.deferredChangedRoots). The action writes when the cleanup runs, after the
+    // stores the body's store recovery shows, so those stores are not the body's last word.
+    let private defersChange (graph: BorrowStoreGraph) =
+        graph.Entries
+        |> DenseMap.toSeq
+        |> Seq.exists (fun (_, (instruction, _)) ->
+            instruction
+            |> Option.exists (fun instruction -> not (deferredChangedRoots instruction).IsEmpty))
+
+    /// The locals a point changes in place through an effect the body does not model store by
+    /// store: a call's Change argument or receiver, a mutator terminator, and the Change
+    /// captures of an environment passed to a call. A directly invoked closure literal's
+    /// Change captures are left out only when its body makes no opaque change at all
+    /// (bodyChangesCaptures): then callbackReplaces and callbackStoredCaptures follow its
+    /// body's stores exactly. Otherwise they are changed here, as a passed environment's are.
+    let rec private opaqueRoots (context: BorrowRecoveryFacts) (graph: BorrowStoreGraph) visiting at =
+        let _, roots = graph.Entries[at]
+        let direct = invokedClosure context graph at
+
+        let exempt environment =
+            Some environment = direct
+            && not (bodyChangesCaptures context visiting environment)
+
+        (roots |> List.collect (changedCallRootsInValue context.Boundary.Calls))
+        @ (DenseMap.tryFind at graph.Terminators
+           |> Option.map (fun terminator ->
+               changedRootsAfterTerminator context.Boundary.Calls terminator
+               @ mutatorChangedRoots terminator)
+           |> Option.defaultValue [])
+        @ (graph.Environments[at]
+           |> List.filter (exempt >> not)
+           |> List.collect (changedCapturePlaces context)
+           |> List.map _.Root)
+        |> List.distinct
+
+    // Whether a closure body may change its captures where its stores do not show it. Its
+    // stores are exact only when no point of the body changes any root opaquely (opaqueRoots,
+    // through nested closures: a body local changed opaquely may be stored back into a
+    // capture), registers no deferred action with a Change capture (deferredChangedRoots: it
+    // writes after the stores the body shows) and passes no write token to a call (the token
+    // may view a capture). A body that cannot be read, or a recursive literal chain, counts
+    // as a change.
+    and private bodyChangesCaptures (context: BorrowRecoveryFacts) visiting (target, captures: MirValue list) =
+        if Set.contains target visiting then
+            true
+        else
+            match context.Boundary.Calls.BodyAt target with
+            | Some callee when captures.Length <= callee.Parameters.Length ->
+                let calleeGraph = graphFor context.Boundary context.Graphs callee
+                let visiting = Set.add target visiting
+
+                let passesToken (value: MirValue) =
+                    let pending = Stack<MirValue>([ value ])
+                    let mutable found = false
+
+                    while pending.Count > 0 && not found do
+                        let current = pending.Pop()
+
+                        match BorrowForms.passing current with
+                        | ValuePassing.PassedArgument(value = nested) ->
+                            if holdsBoundaryWriteToken context.Boundary nested.Type then
+                                found <- true
+                        | ValuePassing.NoPassingForm -> ()
+
+                        MirValue.children current |> List.iter pending.Push
+
+                    found
+
+                defersChange calleeGraph
+                || calleeGraph.Entries
+                   |> DenseMap.toSeq
+                   |> Seq.exists (fun (point, (_, values)) ->
+                       not (opaqueRoots context calleeGraph visiting point).IsEmpty
+                       || values |> List.exists passesToken)
+            | Some _
+            | None -> true
+
+    let internal opaqueChangedRootsAt (context: BorrowRecoveryFacts) (graph: BorrowStoreGraph) at =
+        opaqueRoots context graph Set.empty at
+
     // A directly invoked literal can replace a captured descriptor. Prove the
     // selected store on every normal callee exit and apply it only after success;
-    // unknown callbacks, helpers, failure and Panic edges retain the old ceiling.
+    // unknown callbacks, helpers, failure and Panic edges retain the old ceiling, and so
+    // does a body that defers a change (defersChange: the deferred write follows the
+    // stores its exits show).
     let private callbackReplaces (context: BorrowRecoveryFacts) (graph: BorrowStoreGraph) local selection at next =
         let isParameter (graph: BorrowStoreGraph) local =
             graph.FunctionBody.Parameters
@@ -777,6 +883,7 @@ module internal BorrowRecovery =
                             | _ -> None)
 
                     not normalExits.IsEmpty
+                    && not (defersChange calleeGraph)
                     && List.zip (List.take captures.Length callee.Parameters) captures
                        |> List.exists (fun (parameter, capture) ->
                            match capture.Kind, place context.Boundary.Calls.Definitions [] capture with
@@ -934,6 +1041,14 @@ module internal BorrowRecovery =
         let supplemental = entriesSupplemental graph entered local
 
         reachingVariant recovery graph false supplemental at local selection
+
+    // storesReachingWithEntries read through the local's moves (reachingVariant with moves
+    // followed): a local consumed by a Take pass before `at` (`slot = First(take vs)`) still
+    // holds, for a value derived from that pass, what reached it before the move.
+    let internal storesReachingWithEntriesThroughMoves recovery (graph: BorrowStoreGraph) entered at local selection =
+        let supplemental = entriesSupplemental graph entered local
+
+        reachingVariant recovery graph true supplemental at local selection
 
     // The same reaching question asked at several points at once (PERF-IDENTITY-001
     // T4.11(d)): one walk from every start, whose stores and mutations are the union of
@@ -1401,6 +1516,17 @@ module internal BorrowRecovery =
         (MirValue * PlaceProjection list * PlaceProjection list) option *
         Set<PointId * LocalId * PlaceProjection list>
 
+    /// How a derived write's inputs reach the written storage (derivedWriteSites): a store
+    /// writes exactly its incoming value there; a call or closure that receives the token may
+    /// store anything it derives from its other inputs, a borrow of one of them included; a
+    /// retaining call on the storage itself (a container mutator, or a call whose contract
+    /// retains an argument into it, BorrowCalls.retainingCalls) keeps exactly its retained
+    /// argument there (soundness defect #13, CO-R85).
+    type private DerivedWriteInputs =
+        | StoredValue
+        | RetainedValue
+        | OperationInputs
+
     /// The derived-write joins of one query (recoverDerivedWrites, BP-R238), shared by every
     /// nested recovery of that query, keyed by the body, the local and the fallback a join was
     /// recovered for: each join's origins, and the pass that computed them; the joins being
@@ -1462,10 +1588,22 @@ module internal BorrowRecovery =
                   (MirValue * PlaceProjection list * PlaceProjection list) option
                >
           // The locals whose writes through derived tokens this recovery already followed
-          // (recoverDerivedWrites): once per local, so the walk is finite by construction.
-          DerivedWrites: HashSet<LocalId>
-          // Whether the body may write each parameter's elements (parameterElementsWritten).
-          ParameterElementWrites: Dictionary<LocalId, bool>
+          // (recoverDerivedWrites), each with the fallback it was followed for: once per local
+          // and fallback, so the walk is finite by construction and every fallback a local's
+          // join is met with lands its origins, whichever is met first (C4b: one landing per
+          // entry, independent of join order).
+          DerivedWrites: HashSet<LocalId * (MirValue * PlaceProjection list * PlaceProjection list) option>
+          // The writes the body makes into each parameter's elements (parameterElementWrites).
+          ParameterElementWrites: Dictionary<LocalId, (PointId * DerivedWriteInputs * MirValue list) list option>
+          // The element-write joins of parameter storages this recovery already pushed
+          // (recoverPayloadRead, C4b): once per storage root, exempt write, carrier and fallback.
+          ElementWriteJoins:
+              HashSet<
+                  LocalId *
+                  (PointId * MirValue list) option *
+                  PlaceProjection list *
+                  (MirValue * PlaceProjection list * PlaceProjection list) option
+               >
           // The query's derived-write joins, shared with every nested recovery (BP-R238), so
           // each join's body scan and walk run once per query, not once per nesting level.
           DerivedJoins: DerivedWriteJoins
@@ -1535,7 +1673,8 @@ module internal BorrowRecovery =
                         boundary.Calls.Definitions
                         resultType
                         (fields |> List.map FieldProjection)
-                        call)
+                        call
+                    |> List.map snd)
                 |> Option.filter (List.isEmpty >> not)
 
     // FR-04: whether a mutation of a local only advances it as a span iterator: every read of
@@ -2012,13 +2151,20 @@ module internal BorrowRecovery =
             match resultCall recovery.Facts.Boundary recovery.Graph value with
             // A required contract (a callable type's or a slot's) never states its
             // implementations' allocation backing, described result or not (BP-R105).
-            | Some(_, resultType, relations, _, arguments) when
-                facts.AllocationBackedTypes.Contains resultType
-                && (not (statesResultFact relations)
-                    || readsContract (fun block -> Map.tryFind block recovery.Graph.BlocksById) value)
-                ->
+            // The allocator the call allocates in (`in storage`) is followed beside
+            // stated access facts too: EL1 never names it a backing source, so a
+            // contract (a template application's completed one included) that states
+            // the result's borrows still leaves where it lives to this default, as
+            // the callee's own check reads it (BorrowExports.callerDefaultBacks).
+            | Some(_, resultType, relations, _, arguments) when facts.AllocationBackedTypes.Contains resultType ->
+                let undescribed =
+                    not (statesResultFact relations)
+                    || readsContract (fun block -> Map.tryFind block recovery.Graph.BlocksById) value
+
                 arguments @ callee
-                |> List.filter (fun argument -> callerDefaultFollows facts argument.Type)
+                |> List.filter (fun argument ->
+                    argument.Type = facts.Builtins.Allocator
+                    || undescribed && callerDefaultFollows facts argument.Type)
                 |> List.map (fun argument -> [], argument, [])
             | Some _
             | None -> []
@@ -2179,8 +2325,31 @@ module internal BorrowRecovery =
     // container, captured, returned by an unknown call, or resolved through another view
     // reaches, unless tokenMayWriteLocal excludes it where its element storage is not resolved
     // (BP-R238c). A storage named through a view (`a[0]` through `a: MutView[[T; N]]`) may be
-    // this local's, so a view root reaches. The one body scan of both recoverDerivedWrites'
-    // join (derivedWriteInputs) and parameterElementsWritten (BP-R252).
+    // this local's, so a view root reaches. Each site says how its inputs reach the storage
+    // (DerivedWriteInputs). The one body scan of both recoverDerivedWrites' join
+    // (derivedWriteInputs) and the element writes of a parameter (parameterElementWrites,
+    // BP-R252, C4b).
+    // The retaining calls at one point whose target names `local`'s own storage (a container
+    // mutator on it, `src.AddReserved(other)`, or a call whose contract retains an argument
+    // into it): each keeps its retained argument there (RetainedValue, CO-R85). The same
+    // retentions MirRelationInference reads as partial retention flows into the local, so an
+    // element read and the inferred retention inputs name the same stored values.
+    let private retainedSites (recovery: BorrowValueRecovery) local point instruction roots terminator =
+        let context = recovery.Facts
+
+        let argumentPlace =
+            retentionTargetPlace recovery.Graph.BlocksById (place context.Boundary.Calls.Definitions [])
+
+        [ for signature, pairs, _, arguments in retainingCalls context.Boundary instruction roots terminator do
+              for target, source in pairs do
+                  let item boundary =
+                      BoundarySignature.item signature.HasReceiver boundary arguments
+
+                  match item target |> Option.bind argumentPlace, item source with
+                  | Some(destination: Place), Some value when destination.Root = local ->
+                      yield point, RetainedValue, [ value ]
+                  | _ -> () ]
+
     let private derivedWriteSites (recovery: BorrowValueRecovery) local =
         let context = recovery.Facts
         let graph = recovery.Graph
@@ -2191,9 +2360,39 @@ module internal BorrowRecovery =
 
         let typeAtPlace = typeAtPlace typeDefinitions context.Boundary.FixedArrays
 
+        let isParameter =
+            graph.FunctionBody.Parameters
+            |> List.exists (fun parameter -> parameter.LocalId = local)
+
+        // A token held inside a holder (a callable's captures, an aggregate field) can
+        // write only storage the holder could already name: a parameter's storage (the
+        // caller's, which a token captured before the call may view), or storage this
+        // body itself hands out by Change or addresses with a write token. A fresh
+        // body local that is never handed out has no token into it outside the direct
+        // token steps below, so a holder beside it joins nothing there (CO-R124: a
+        // let-bound call result beside a callable argument gained the Change input as
+        // a whole-result origin from this join).
+        let localExposed =
+            isParameterOf graph local
+            || graph.FunctionBody.Blocks
+               |> List.exists (fun block ->
+                   (block.Instructions |> List.collect MirInstruction.values)
+                   @ MirTerminator.blockValues block.Terminator
+                   |> List.collect values
+                   |> List.exists (fun value ->
+                       match place typeDefinitions [] value with
+                       | Some stored when stored.Root = local ->
+                           MirParameterPassing.writeToken typeDefinitions value.Type
+                           || (match BorrowForms.passing value with
+                               | ValuePassing.PassedArgument(_, Change, _, _, _) -> true
+                               | ValuePassing.PassedArgument _
+                               | ValuePassing.NoPassingForm -> false)
+                       | Some _
+                       | None -> false))
+
         let reaches point (token: MirValue) =
             if not (MirParameterPassing.writeToken typeDefinitions token.Type) then
-                true
+                localExposed
             else
                 match elementStorage recovery Set.empty (Some point) token with
                 | Some storages ->
@@ -2212,7 +2411,7 @@ module internal BorrowRecovery =
             if tokens.IsEmpty then
                 []
             else
-                [ point, inputs |> List.filter (fun input -> not (List.contains input tokens)) ]
+                [ point, OperationInputs, inputs |> List.filter (fun input -> not (List.contains input tokens)) ]
 
         [ for block in graph.FunctionBody.Blocks do
               let entries =
@@ -2243,7 +2442,7 @@ module internal BorrowRecovery =
                               { Kind = MirLoadLocal holder
                                 Type = holderType }
                           ->
-                          yield point, [ incoming ]
+                          yield point, StoredValue, [ incoming ]
                       | _ -> ()
                   | Some(MirInstructionStore.WholeLocal _)
                   | Some(MirInstructionStore.SnapshotLocal _)
@@ -2251,7 +2450,7 @@ module internal BorrowRecovery =
 
                   for token, incoming in roots |> List.collect MirOperation.payloadWrites do
                       if reaches point token then
-                          yield point, [ incoming ]
+                          yield point, StoredValue, [ incoming ]
 
                   let callInputs call =
                       match call with
@@ -2273,18 +2472,28 @@ module internal BorrowRecovery =
 
                   match instruction, block.Terminator with
                   | None, Some terminator -> yield! callInputs (BorrowForms.terminatorCall terminator)
-                  | _ -> () ]
+                  | _ -> ()
 
-    // BP-R252: whether the body may write into the elements of a storage that is a parameter's
-    // (or a place under one). An element read of that storage keeps the parameter's carried
-    // (entry) dependencies (recoverPayloadRead) only when no such write exists anywhere in the
-    // body, read flow-insensitively, so a write on a loop back edge counts: no write through a
-    // token derived from the parameter (derivedWriteSites: an index store, a token Set, Replace
-    // or Swap, a GetMutChecked token, a MutView or MutableSpan of the storage passed to a call)
-    // and no Change pass of the parameter. Otherwise the read is not resolved (fail closed).
-    // A local's elements are recovered through its own stores, so only a parameter's entry
-    // dependencies are at stake here.
-    let private parameterElementsWritten (recovery: BorrowValueRecovery) (storage: MirValue) =
+                  // Only a parameter's element writes read them: a local's store recovery
+                  // follows its own mutations at their points (derivedWriteInputs).
+                  if isParameter then
+                      let terminator =
+                          match instruction with
+                          | None -> block.Terminator
+                          | Some _ -> None
+
+                      yield! retainedSites recovery local point instruction roots terminator ]
+
+    // BP-R252, C4b: the writes the body makes into the elements of a storage that is a
+    // parameter's (or a place under one), each with its point and the values it may store
+    // there (derivedWriteSites: an index store, a token Set, Replace or Swap, a GetMutChecked
+    // token, a MutView or MutableSpan of the storage passed to a call or captured, each with
+    // the call's or closure's other inputs, a retaining call on the storage itself with its
+    // retained argument, CO-R85). Some [] for a storage that is no parameter's or
+    // that the body never writes. None (fail closed) when the body passes the parameter by
+    // Change: the callee's stores into its elements are not named here. A local's elements are
+    // recovered through its own stores, so only a parameter's entry dependencies are at stake.
+    let private parameterElementWrites (recovery: BorrowValueRecovery) (storage: MirValue) =
         let graph = recovery.Graph
         let typeDefinitions = recovery.Facts.Boundary.Calls.Definitions
 
@@ -2306,10 +2515,39 @@ module internal BorrowRecovery =
                         |> List.collect values
                         |> List.exists (fun value -> MirValue.changePassRoot value = Some(Some root)))
 
-                let written = changePassed || not (derivedWriteSites recovery root).IsEmpty
+                let written =
+                    if changePassed then
+                        None
+                    else
+                        Some(derivedWriteSites recovery root)
+
                 recovery.ParameterElementWrites[root] <- written
                 written
-        | _ -> false
+        | _ -> Some []
+
+    // Whether a flow point reaches itself again (a loop back edge passes it).
+    let private onFlowCycle (graph: BorrowStoreGraph) point =
+        let seen = HashSet<PointId>()
+        let pending = Stack<PointId>()
+
+        let successors at =
+            DenseMap.tryFind at graph.FlowSuccessors |> Option.defaultValue []
+
+        for next in successors point do
+            pending.Push next
+
+        let mutable found = false
+
+        while not found && pending.Count > 0 do
+            let at = pending.Pop()
+
+            if at = point then
+                found <- true
+            elif seen.Add at then
+                for next in successors at do
+                    pending.Push next
+
+        found
 
     let private recoveredAt fallback at =
         match fallback, at with
@@ -2319,18 +2557,63 @@ module internal BorrowRecovery =
     // A payload observation carries the loans of its reached storage, not the
     // descriptor's address loan. Pointer reads require resolved storage; a safe view
     // of an incoming parameter keeps its existing boundary-carried dependencies.
+    // C4b (BP-R252's precise repair): an element read of a parameter's storage depends on the
+    // parameter's elements plus every value the body stores into that storage's elements on
+    // any path (parameterElementWrites, flow-insensitive, so a loop back edge counts), each
+    // recovered at its store's point onto the read's whole carrier; a storage the body may
+    // write through a Change pass, a call or a closure stays unresolved (fail closed). `exempt` is the write whose
+    // moved-out value this read is (a Replace, or a call whose result is a token's prior
+    // payload, BP-R255): that write happens after its own read, so its stored value is not
+    // the read's, unless the write lies on a flow cycle and so may precede its next read.
     let private recoverPayloadRead
         (recovery: BorrowValueRecovery)
         strict
+        (exempt: (PointId * MirValue list) option)
         (prefix, selection, at, fallback, visiting)
         operand
         =
-        match
+        let typeDefinitions = recovery.Facts.Boundary.Calls.Definitions
+
+        let exempt = exempt |> Option.filter (fst >> onFlowCycle recovery.Graph >> not)
+
+        let ownWrite (point, _, inputs: MirValue list) =
+            match exempt with
+            | Some(exemptPoint, written) ->
+                point = exemptPoint
+                && inputs |> List.forall (fun input -> List.contains input written)
+            | None -> false
+
+        // The values the body stores into a parameter storage's elements, besides `exempt`'s;
+        // None (fail closed) when a call or closure that receives a token of it remains: what
+        // it stores there is not named by its inputs (a borrow of a captured local is not).
+        let storedValues storage =
+            parameterElementWrites recovery storage
+            |> Option.bind (fun writes ->
+                let writes = writes |> List.filter (ownWrite >> not)
+
+                if writes |> List.forall (fun (_, inputs, _) -> inputs <> OperationInputs) then
+                    Some(
+                        writes
+                        |> List.collect (fun (point, _, inputs) -> inputs |> List.map (fun input -> point, input))
+                    )
+                else
+                    None)
+
+        let storages =
             elementStorage recovery Set.empty (Option.orElse recovery.ReadPoint at) operand
-            |> Option.filter (List.forall (fst >> parameterElementsWritten recovery >> not))
-        with
+            |> Option.bind (fun storages ->
+                storages
+                |> List.fold
+                    (fun state (storage, storagePoint) ->
+                        Option.map2
+                            (fun state writes -> state @ [ storage, storagePoint, writes ])
+                            state
+                            (storedValues storage))
+                    (Some []))
+
+        match storages with
         | Some storages ->
-            for storage, storagePoint in storages do
+            for storage, storagePoint, writes in storages do
                 recovery.Pending.Push(
                     storage,
                     prefix,
@@ -2339,6 +2622,18 @@ module internal BorrowRecovery =
                     fallback,
                     visiting
                 )
+
+                match place typeDefinitions [] storage with
+                | Some stored when
+                    not writes.IsEmpty
+                    && recovery.ElementWriteJoins.Add((stored.Root, exempt, prefix, fallback))
+                    ->
+                    // The stored values start without the reader's `visiting`, so what they
+                    // add does not depend on which read took the join first.
+                    for point, (input: MirValue) in writes do
+                        if carriesBacking recovery input.Type then
+                            recovery.Pending.Push(input, prefix, [], Some point, fallback, Set.empty)
+                | _ -> ()
         | None when strict ->
             RecoveryProblem.set recovery.Facts.Problem
             <| Some "MIR061 pointer payload backing is not resolved at this read"
@@ -2723,14 +3018,16 @@ module internal BorrowRecovery =
     // EB(C) (C1, change A): a selection inside a created collection's elements does not
     // reach the allocator that backs its buffer (BorrowCalls.collectionStorageDestination);
     // what reached the elements (initializer results, retentions, derived writes) still does.
-    // The allocator argument of such a creation, when `selection` selects its elements.
+    // The allocator argument of such a creation, when the backing recovery's `selection`
+    // selects its elements. Only the backing recovery: in the borrow recovery the reported
+    // creation carries its initializer's loans to every element.
     let private creationBufferAllocator (recovery: BorrowValueRecovery) (value: MirValue) selection =
         let elementSelection =
             match selection with
             | (RangeProjection _ | IndexProjection _ | AffineIndexProjection _) :: _ -> true
             | _ -> false
 
-        if not elementSelection then
+        if not elementSelection || not recovery.AllocationBackingOnly then
             None
         else
             match BorrowForms.call value with
@@ -2837,6 +3134,7 @@ module internal BorrowRecovery =
             readPoint
             root
 
+
     // `visiting` is the walk's cycle guard on entry: a nested recovery inside a walk (a
     // coarse transfer's source) inherits it, so a loop through that source stops.
     and private recoverValuesWith
@@ -2872,7 +3170,8 @@ module internal BorrowRecovery =
               Flattened = flattened
               Expanded = HashSet(HashIdentity.Structural)
               DerivedWrites = HashSet(HashIdentity.Structural)
-              ParameterElementWrites = Dictionary<LocalId, bool>()
+              ParameterElementWrites = Dictionary<LocalId, (PointId * DerivedWriteInputs * MirValue list) list option>()
+              ElementWriteJoins = HashSet(HashIdentity.Structural)
               DerivedJoins = derivedJoins
               Replayed = HashSet(HashIdentity.Structural) }
 
@@ -2889,6 +3188,7 @@ module internal BorrowRecovery =
             ElementDepth = 0
             Expanded = HashSet(HashIdentity.Structural)
             DerivedWrites = HashSet(HashIdentity.Structural)
+            ElementWriteJoins = HashSet(HashIdentity.Structural)
             Replayed = HashSet(HashIdentity.Structural) }
 
     // Takes a recovery's pending steps until none is left or the query's work bound is
@@ -3022,7 +3322,18 @@ module internal BorrowRecovery =
             // also carries that referent's allocation backing when it holds no view
             // (T2.12c, BP-R123): storing it into another Change input escapes (C33).
             let strict = value.Kind = MirUnary(MirPointerRead, operand)
-            recoverPayloadRead recovery strict (prefix, selection, at, fallback, visiting) operand
+
+            // A Replace's own write stores its incoming value after it reads the moved-out
+            // one (BP-R255).
+            // Its own pair is the last payload write of `value`; a read's nested writes never
+            // name `operand` as their receiver.
+            let exempt =
+                MirOperation.payloadWrites value
+                |> List.tryLast
+                |> Option.filter (fun (receiver, _) -> receiver = operand)
+                |> Option.map2 (fun point (_, incoming) -> point, [ incoming ]) at
+
+            recoverPayloadRead recovery strict exempt (prefix, selection, at, fallback, visiting) operand
         // A shared partition of a span (`src[0..1]`) produces no borrow of its own: it
         // keeps its operand's origin (below), also for a producers-only recovery.
         | _ when
@@ -3057,8 +3368,10 @@ module internal BorrowRecovery =
         | Some(operand, _, path), _ ->
             recoverCompilerKnownView recovery value operand path (prefix, selection, at, fallback, visiting)
         | _, MirBinary(_, MirMutableSpanSplitAt, _) -> found.Add(value, prefix, selection, recoveredAt fallback at)
-        | _ when not transfers.IsEmpty || not priorPayloads.IsEmpty ->
-            if reportsCall value then
+        // EB(C) (C1, change A): a creation is no origin of its elements (bufferOnly): they hold
+        // only what its sources (an initializer's results) and later writes put there.
+        | _ when not transfers.IsEmpty || not priorPayloads.IsEmpty || bufferOnly.IsSome ->
+            if reportsCall value && bufferOnly.IsNone then
                 found.Add(value, prefix, selection, recoveredAt fallback at)
 
             recoverCallSources recovery value transfers priorPayloads (prefix, selection, at, fallback, visiting)
@@ -3096,8 +3409,22 @@ module internal BorrowRecovery =
             else
                 at
 
+        // The call's own write into the token's referent follows its read of the prior
+        // payload (BP-R255): its other inputs are exempt from that read.
+        let writtenArguments =
+            match BorrowForms.call value with
+            | ValueCall.DirectCall(_, arguments)
+            | ValueCall.InterfaceCall(_, _, _, arguments, _) -> Some arguments
+            | ValueCall.ScopeCall _
+            | ValueCall.CallableCall _
+            | ValueCall.InvokedCall _
+            | ValueCall.NotACall -> None
+
+        let exempt =
+            Option.map2 (fun point arguments -> point, arguments) producedAt writtenArguments
+
         for operand in priorPayloads do
-            recoverPayloadRead recovery false (prefix, selection, producedAt, fallback, visiting) operand
+            recoverPayloadRead recovery false exempt (prefix, selection, producedAt, fallback, visiting) operand
 
     // The arguments a transferring call's result carries (BA1), each followed at the result
     // part's carrier: through the same path when the source part has the result part's
@@ -3241,7 +3568,7 @@ module internal BorrowRecovery =
         let storesReaching = storesReaching context
         let typeAtPlace = typeAtPlace typeDefinitions context.Boundary.FixedArrays
 
-        let storedViewPaths = storedViewPaths (carriesBacking recovery) typeDefinitions
+        let storedViewPaths = storedViewPaths (carriesBacking recovery) typeDefinitions None
 
         let pending = recovery.Pending
         let found = recovery.Found
@@ -3489,9 +3816,34 @@ module internal BorrowRecovery =
 
                         let wholeValue = destinationType = Some value.Type
 
+                        // A value added as one element of the destination (`outer.AddReserved(take
+                        // inner)`) is that element: the selection past the element projection
+                        // selects inside it (rev-c1-2 F2), so a nested collection keeps EB(C)'s
+                        // element reading instead of its whole value.
+                        let elementValue =
+                            match storeSelection, destinationType with
+                            | (RangeProjection _ | IndexProjection _ | AffineIndexProjection _ | AffineRangeProjection _) :: _,
+                              Some container ->
+                                let element =
+                                    match Map.tryFind container context.Boundary.FixedArrays with
+                                    | Some array -> Some array.ElementTypeId
+                                    | None ->
+                                        match
+                                            Map.tryFind container context.Boundary.Calls.Definitions
+                                            |> Option.map _.Kind
+                                        with
+                                        | Some(MirList element | MirOwnedArray element | MirSmallList(element, _, _)) ->
+                                            Some element
+                                        | _ -> None
+
+                                element = Some value.Type
+                            | _ -> false
+
                         let storeSelection =
                             if target.Path.IsEmpty && source.Path.IsEmpty && wholeValue then
                                 storeSelection
+                            elif target.Path.IsEmpty && source.Path.IsEmpty && elementValue then
+                                List.tail storeSelection
                             else
                                 []
 
@@ -3539,7 +3891,7 @@ module internal BorrowRecovery =
     and private recoverDerivedWrites (recovery: BorrowValueRecovery) local fallback =
         let graph = recovery.Graph
 
-        if not (viewLocal recovery local) && recovery.DerivedWrites.Add local then
+        if not (viewLocal recovery local) && recovery.DerivedWrites.Add((local, fallback)) then
             let joins = recovery.DerivedJoins
             let key = graph.FunctionBody.FunctionId, local, fallback
 
@@ -3611,7 +3963,7 @@ module internal BorrowRecovery =
     // every later requester of the query receives the same origins.
     and private joinDerivedWrites (requester: BorrowValueRecovery) local fallback =
         let recovery = nestedRecovery requester
-        recovery.DerivedWrites.Add local |> ignore
+        recovery.DerivedWrites.Add((local, fallback)) |> ignore
 
         for point, (value: MirValue) in derivedWriteInputs recovery local do
             if carriesBacking recovery value.Type then
@@ -3636,8 +3988,11 @@ module internal BorrowRecovery =
                  |> List.sumBy (fun block -> block.Instructions.Length + 1))
 
             let inputs =
+                // A retaining call on the local itself is a mutation of it, which its store
+                // recovery already follows at its point (flow-sensitively).
                 derivedWriteSites recovery local
-                |> List.collect (fun (point, incoming) -> incoming |> List.map (fun value -> point, value))
+                |> List.filter (fun (_, kind, _) -> kind <> RetainedValue)
+                |> List.collect (fun (point, _, incoming) -> incoming |> List.map (fun value -> point, value))
 
             recovery.DerivedJoins.Inputs[key] <- inputs
             inputs

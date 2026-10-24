@@ -1,0 +1,18 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM351 @ 13:5
+// Unsafe twin of the view-free call-result rule (C11, CO-R59a) - a borrowed element view (View of a Box) of a
+// local List returned out of the function.
+module Main;
+func FirstOf(xs: Span[Box[i32]]): Option[View[Box[i32]]] { return xs.GetChecked(0); }
+func Bad(in storage: Allocator): Option[View[Box[i32]]]
+{
+    var l = List[Box[i32]].Create(1, in: storage) catch { _ => trap, };
+    l.AddReserved(Box[i32].Create(41, in: storage) catch { _ => trap, });
+    let r = FirstOf(l.AsSpan());
+    return r;
+}
+export func Main(in storage: Allocator): i32
+{
+    match Bad() { .Some(v) => { return v.Get() + 1; }, .None => { return 0; }, };
+}

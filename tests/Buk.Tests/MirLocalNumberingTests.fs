@@ -798,6 +798,7 @@ type MirLocalNumberingTests() =
                 (Set.ofList body.SourcePatternLocals)
                 applications
                 (body.FunctionTemplates |> List.map _.Function.FunctionId |> Set.ofList)
+                body.ImportedFunctionTemplateIds
                 (MirFacts.genericParameterTypes body)
                 (MirFacts.copyBoundTypes body)
                 Map.empty
@@ -877,7 +878,8 @@ type MirFunctionKeyTransportTests() =
           Relations = prototype.Relations
           LockOrder = LockOrderSummary.empty
           AccessSummary = prototype.AccessSummary
-          OpaqueAccess = None }
+          OpaqueAccess = None
+          StatedRelations = false }
 
     [<Fact>]
     member _.``imported declaration keys distinguish packages despite equal names and link symbols``() =
@@ -2035,6 +2037,7 @@ type MirIdentityTranslationTests() =
                 ResultType = TypeId.create 6
                 FailureType = Some(TypeId.create 7)
                 TakeFailureDispositions = [ 0, [ Transferred(TypeId.create 8); Discharged(FunctionId.create 9) ] ]
+                ExitSpills = [ LocalId.create 4 ]
                 Blocks =
                     [ { Id = BlockId.create 10
                         Instructions = []
@@ -2055,6 +2058,7 @@ type MirIdentityTranslationTests() =
                 ResultType = TypeId.create 106
                 FailureType = Some(TypeId.create 107)
                 TakeFailureDispositions = [ 0, [ Transferred(TypeId.create 108); Discharged(FunctionId.create 409) ] ]
+                ExitSpills = [ LocalId.create 604 ]
                 Blocks =
                     [ { Id = BlockId.create 1010
                         Instructions = []

@@ -1,6 +1,6 @@
 // deps: Std.Kernel, Std.Memory
 // corpus: fail
-// expect-error: SEM117
+// expect-error: SEM125
 // BORROW-DIAGNOSTICS-001: current source-order retirement control; original RR30b retained.
 module Main;
 import Std.Kernel.{Rejected};

@@ -1,0 +1,19 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM351 @ 13:5
+// Unsafe twin of the exit spill (CO-R38): a helper's result borrows its change input through a span of a local fixed array,
+// and the returned call borrows a local that dies at the exit. It stays SEM351 in
+// Production, paranoid and shadow-assert, whether or not reclaim insertion spills the exit value.
+module Main;
+struct H { S: MutableSpan[i32]; }
+func View(change a: [i32; 4]): MutableSpan[i32] { return a.AsMutableSpan(); }
+func Bad(): MutableSpan[i32]
+{
+    var a: [i32; 4] = [1; 4];
+    return View(change a);
+}
+export func Main(): i32
+{
+    let s = Bad();
+    return s[0] + 41;
+}

@@ -1,0 +1,25 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM351 @ 18:78
+// rev-c5-1 r11 (CO-R92): View2(arr) of a frame-local [Span[i32]; 2] returned; accepted on main (native and oracle 0xC0000005).
+// Probe note: r11-return-result.buk
+module Main;
+func Clobber(): i32
+{
+    var junk: [i32; 64] = [7; 64];
+    var k: usize = 0;
+    while k < 64 { junk[k] = 7; k = k + 1; }
+    return junk[3];
+}
+func Id(s: Span[i32]): Span[i32] { return s; }
+func Get(s: Span[i32]): i32 { return match s.GetChecked(0) { .None => 8, .Some(v) => v, }; }
+func GetS(s: Span[Span[i32]]): i32 { return match s.GetChecked(0) { .None => 8, .Some(v) => Get(v), }; }
+func View2(x: [Span[i32]; 2]): Span[Span[i32]] { return x.AsSpan(); }
+func Make(s: Span[i32]): Span[Span[i32]] { let arr: [Span[i32]; 2] = [s; 2]; return View2(arr); }
+export func Main(): i32
+{
+    var a: [i32; 4] = [42; 4];
+    let r = Make(a.AsSpan());
+    let c = Clobber();
+    return GetS(r) + c - 7;
+}

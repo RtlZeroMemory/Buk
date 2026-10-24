@@ -1,0 +1,3 @@
+module Lib;
+opaque Cell[T]: T;
+export func Roundtrip[T](take x: T): T { let c = Cell[T] { Value: x }; return c.Value; }

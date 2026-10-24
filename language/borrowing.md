@@ -68,7 +68,19 @@ kills the active reborrow unless projected return backing carries it onward.
 
 MutableSpan[T] and similar values are MoveOnly write tokens. Passing a directly
 held token by Look lends exclusive referent authority, while Change can also
-replace its descriptor; assignment moves the token. Look access through a
+replace its descriptor; assignment moves the token. Assigning a whole token
+local a value that does not read it retires the borrows that views read out of
+its old value took of the local (decision BA16b): such a view keeps its old
+referent restricted for as long as it lives, and the local's new value is free
+of it. The view must be held by values that cannot hold a view of the token
+itself (not by a closure, a type parameter, an opaque or erased value), and it
+must not be copied or derived from after the assignment: no new view of it (a
+prefix, a helper's result) and no iteration over it; a copy or derivation made
+later keeps the assignment rejected. A write through the local before the assignment still
+conflicts with the view, and so does every borrow of the local's own storage (a
+closure or `defer` capture, a parameter's caller). The view still cannot leave
+the function: returning it or storing it into a Change parameter is rejected as
+before. Look access through a
 containing value yields a shared downgrade that cannot write, even after
 forwarding. A write through a reassigned local reads the values that reach the write: a
 directly held token stored there keeps its authority for the uses it reaches, and a path that

@@ -1,0 +1,19 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+// BA16b: the old token views a List; r keeps reading it after m is overwritten and written.
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func EatList(take l: List[u8]) { }
+export func Main(in storage: Allocator): i32
+{
+    var xs = List[u8].Create(1, in: storage) catch { _ => trap, };
+    xs.AddReserved(42);
+    var b: [u8; 4] = [1; 4];
+    var m = xs.AsMutableSpan();
+    let r = m.AsSpan();
+    m = b.AsMutableSpan();
+    W(m);
+    return i32.From(ReadS(r));
+}

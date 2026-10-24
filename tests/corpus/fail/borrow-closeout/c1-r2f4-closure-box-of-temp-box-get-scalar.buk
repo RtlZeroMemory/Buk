@@ -1,0 +1,17 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM329 @ 9:5
+// rev-c1-2 F4 FR1 S2 negative twin: a Box of a temp Box from a closure still carries its backing.
+module Main;
+export func Main(in storage: Allocator): i32
+{
+    var keep = List[OwnedArray[Box[Box[i32]]]].Create(1, in: storage) catch { _ => trap, };
+    scratch 256 as temp
+    {
+        var xs = OwnedArray[Box[Box[i32]]].Create(1, |i| Box[Box[i32]].Create(Box[i32].Create(1, in: temp) catch { _ => trap, }, in: storage) catch { _ => trap, }, in: storage) catch { _ => trap, };
+        keep.AddReserved(take xs);
+    }
+    let k = keep.AsSpan();
+    let s = k[0].AsSpan();
+    return s[0].Get().Get() + 41;
+}

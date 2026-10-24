@@ -639,7 +639,12 @@ module internal MirRelationInference =
                         || ((parameter.Mode = Look || parameter.Mode = Change)
                             && not (MirParameterPassing.writeToken typeDefinitions parameter.Type))
                         ->
-                        Set.singleton root
+                        // C4b: what the body stores into the parameter's own storage is part
+                        // of what a value read from it may carry (an element read of a written
+                        // parameter storage, BorrowRecovery.recoverPayloadRead). `derived` holds
+                        // the partial flows into it, its container mutators and retaining calls
+                        // included: the RetainedValue sites that read joins (CO-R85, defect #13).
+                        Set.add root (Map.tryFind local derived |> Option.defaultValue Set.empty)
                     | Some _ -> Set.empty
                     | None -> Map.tryFind local derived |> Option.defaultValue Set.empty
                 // A call's result derives from the arguments of the invoke it names.
@@ -656,13 +661,12 @@ module internal MirRelationInference =
             changed <- false
 
             for local, value in flows do
-                if not (Map.containsKey local parameters) then
-                    let current = Map.tryFind local derived |> Option.defaultValue Set.empty
-                    let next = Set.union current (inputs value)
+                let current = Map.tryFind local derived |> Option.defaultValue Set.empty
+                let next = Set.union current (inputs value)
 
-                    if next <> current then
-                        derived <- Map.add local next derived
-                        changed <- true
+                if next <> current then
+                    derived <- Map.add local next derived
+                    changed <- true
 
         inputs
 
@@ -2494,12 +2498,12 @@ module internal MirRelationInference =
                 (Some [])
             |> Option.map List.distinct
 
-        // A view derived from an operand (a subslice, a split half, a raw view, a checked
-        // element read or an iterator step) and the path it adds to the result: none, or
-        // the Option payload.
         let terminatorOf block =
             Map.tryFind block blocks |> Option.bind _.Terminator
 
+        // A view derived from an operand (a subslice, a split half, a raw view, a checked
+        // element read or an iterator step) and the path it adds to the result: none, or
+        // the Option payload.
         let (|DerivedView|_|) (kind: MirValueKind) =
             match kind with
             // An element moved out of a collection (a step, a SmallList Remove, the old element a
@@ -2940,11 +2944,26 @@ module internal MirRelationInference =
                     else
                         [ BackingOrigin ]
 
+                // A taken token (`take v: MutView[T]`) moves in while its referent stays the
+                // caller's: the payload moved out is backed by what backs that referent, which
+                // the caller reads through the token argument (a Take source is its transfer).
+                // An exclusive borrow of a Take parameter is no stateable fact (the signature
+                // refuses it), so reading one would leave the template's result undescribed and
+                // every application SEM358 (BP-R158, C11 SEM358).
+                let tokenOrigins tokenOrigin =
+                    if tokenOrigin = AccessOrigin Take then
+                        [ BackingOrigin ]
+                    else
+                        origins
+
+                // The token's sources back the whole payload moved out: every one is a fact of
+                // this read's own target, whatever path within the token (an opaque holder's
+                // `w.Value`) it was stated on.
                 factsAt at target (replacedBacking value).Value
                 |> Option.map (
                     List.filter (fun (_, (source, _)) -> Some source <> replacing)
-                    >> List.collect (fun (target, (source, _)) ->
-                        origins |> List.map (fun origin -> target, (source, origin)))
+                    >> List.collect (fun (_, (source, tokenOrigin)) ->
+                        tokenOrigins tokenOrigin |> List.map (fun origin -> target, (source, origin)))
                     >> List.distinct
                     >> List.sort
                 )
@@ -3123,7 +3142,11 @@ module internal MirRelationInference =
             | MirPass(_, _, _, _, nested)
             | MirErasedPack(_, _, nested)
             | MirAwait nested -> factsAt at target nested
-            | MirInvokeSuccess _ -> checkedPredecessorValue blocks value |> Option.bind (factsAt at target)
+            // A terminator's success value that moves an element out of its receiver (the old
+            // element a Set returns, MirOperation.kindElements) is read as that element below
+            // (DerivedView); every other success value reads its checked predecessor.
+            | MirInvokeSuccess _ when (MirOperation.kindElements terminatorOf value.Kind).IsNone ->
+                checkedPredecessorValue blocks value |> Option.bind (factsAt at target)
             | MirOpaquePack(_, nested) ->
                 factsAt at { Root = ResultRoot; Path = [] } nested
                 |> Option.map (List.map (fun (_, source) -> target, source))
@@ -3167,6 +3190,13 @@ module internal MirRelationInference =
                 |> Option.bind (fun name ->
                     factsAt at { Root = ResultRoot; Path = [] } nested
                     |> Option.map (projectFacts target [ name ]))
+            // An element copied out of a fixed array carries the copied element's facts:
+            // an array is one borrowed path (publicPath), so the copy adds no path and no
+            // loan of the array's own storage, as a field copy adds only its field path.
+            // The recovery follows the same step (BorrowRecovery's FixedArrayIndex push).
+            | MirBinary(nested, MirFixedArrayIndex, _) ->
+                factsAt at { Root = ResultRoot; Path = [] } nested
+                |> Option.map (projectFacts target [])
             | MirCasePayload(nested, caseId, field, _) ->
                 Map.tryFind caseId cases
                 |> Option.bind (fun case ->
@@ -3209,28 +3239,34 @@ module internal MirRelationInference =
 
             candidate
             |> Option.bind (fun (argument: MirValue) ->
-                // A Take carries the supplied value's dependencies; a lending
-                // source names the argument itself, including allocator inputs.
-                let read =
-                    if kind = TransferOrigin then
-                        factsAt at
-                    else
-                        sourceFactsAt at
+                // A transferred argument whose type cannot carry a relation (a Copy scalar
+                // moved into a Box payload) hands the result nothing (FR1 S2), as in
+                // joinedCallOrigins.
+                if kind = TransferOrigin && not (mayCarryRelation Set.empty argument.Type) then
+                    Some []
+                else
+                    // A Take carries the supplied value's dependencies; a lending
+                    // source names the argument itself, including allocator inputs.
+                    let read =
+                        if kind = TransferOrigin then
+                            factsAt at
+                        else
+                            sourceFactsAt at
 
-                // A Look pass of an indexed element (`Items(arr[i].L)` lends the element's shared
-                // view, BP-R243) borrows the array's place, as placeLoan reads the in-place
-                // `arr[i].L.A.AsSpan()`: an array is one borrowed path.
-                let argument =
-                    if kind = TransferOrigin then
-                        argument
-                    else
-                        lentArgumentStorage typeDefinitions blocks elementInitializer argument
-                        |> Option.defaultValue argument
+                    // A Look pass of an indexed element (`Items(arr[i].L)` lends the element's shared
+                    // view, BP-R243) borrows the array's place, as placeLoan reads the in-place
+                    // `arr[i].L.A.AsSpan()`: an array is one borrowed path.
+                    let argument =
+                        if kind = TransferOrigin then
+                            argument
+                        else
+                            lentArgumentStorage typeDefinitions blocks elementInitializer argument
+                            |> Option.defaultValue argument
 
-                read { Root = ResultRoot; Path = [] } argument
-                |> Option.map (fun values ->
-                    projectFacts { Root = ResultRoot; Path = [] } boundary.Path values
-                    |> List.map snd))
+                    read { Root = ResultRoot; Path = [] } argument
+                    |> Option.map (fun values ->
+                        projectFacts { Root = ResultRoot; Path = [] } boundary.Path values
+                        |> List.map snd))
 
         and callFacts
             at
@@ -3330,7 +3366,8 @@ module internal MirRelationInference =
             | MirPass(_, _, _, _, nested)
             | MirErasedPack(_, _, nested)
             | MirAwait nested -> sourceFactsAt at target nested
-            | MirInvokeSuccess _ -> checkedPredecessorValue blocks value |> Option.bind (sourceFactsAt at target)
+            | MirInvokeSuccess _ when (MirOperation.kindElements terminatorOf value.Kind).IsNone ->
+                checkedPredecessorValue blocks value |> Option.bind (sourceFactsAt at target)
             | MirOpaquePack(_, nested) ->
                 sourceFactsAt at { Root = ResultRoot; Path = [] } nested
                 |> Option.map (List.map (fun (_, source) -> target, source))
@@ -3374,6 +3411,10 @@ module internal MirRelationInference =
                 |> Option.bind (fun name ->
                     sourceFactsAt at { Root = ResultRoot; Path = [] } nested
                     |> Option.map (projectFacts target [ name ]))
+            // An element copied out of a fixed array, as in factsComposite.
+            | MirBinary(nested, MirFixedArrayIndex, _) ->
+                sourceFactsAt at { Root = ResultRoot; Path = [] } nested
+                |> Option.map (projectFacts target [])
             | MirCasePayload(nested, caseId, field, _) ->
                 Map.tryFind caseId cases
                 |> Option.bind (fun case ->

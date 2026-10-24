@@ -1,0 +1,21 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 19:5
+// rev-fix-1 F2: a token over a nested array element shifts In.Right into In.Left, then a store into In.Right; c13c3483e raised MIR061 here, base SEM202.
+// Probe note: rev-gates-1 recheck (token referent with nested parts): a MutView of an array element of O shifts In.Right into In.Left; Right refreshed; Left read after the write.
+module Main;
+view struct H { Left: Span[u8]; Right: Span[u8]; }
+view struct O { In: H; N: i32; }
+func ShiftV(slot: MutView[O]) { slot.In.Left = slot.In.Right; }
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let c: [u8; 4] = [1; 4];
+    var os: [O; 1] = [O { In: H { Left: c.AsSpan(), Right: a.AsSpan() }, N: 1 }; 1];
+    let span = os.AsMutableSpan();
+    match span.GetMutChecked(0) { .None => {}, .Some(slot) => { ShiftV(slot); }, };
+    os[0].In.Right = c.AsSpan();
+    a[0] = 7;
+    return i32.From(Head(os[0].In.Left));
+}

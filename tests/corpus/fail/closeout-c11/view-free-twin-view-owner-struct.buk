@@ -1,0 +1,22 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM351 @ 17:5
+// Unsafe twin of the view-free call-result rule (C11, CO-R59a) - the payload is a struct holding one view of a
+// local List and one owned Box; it holds a view, so it keeps the borrow.
+module Main;
+struct VO { V: Span[i32]; B: Box[i32]; }
+func NextOf(change it: List[VO]): Option[VO] { return it.Next(); }
+func Bad(in storage: Allocator): Option[VO]
+{
+    var arr = List[i32].Create(1, in: storage) catch { _ => trap, };
+    arr.AddReserved(41);
+    var l = List[VO].Create(1, in: storage) catch { _ => trap, };
+    l.AddReserved(VO { V: arr.AsSpan(), B: Box[i32].Create(1, in: storage) catch { _ => trap, } });
+    var it = l.IntoIter();
+    let r = NextOf(change it);
+    return r;
+}
+export func Main(in storage: Allocator): i32
+{
+    match Bad() { .Some(x) => { return x.V[0] + x.B.Get(); }, .None => { return 0; }, };
+}

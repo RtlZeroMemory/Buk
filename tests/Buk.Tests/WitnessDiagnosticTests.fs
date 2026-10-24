@@ -185,7 +185,7 @@ type WitnessDiagnosticTests() =
             rejectedCase "tests/corpus/fail/memory-safety/scope-child-change-capture-body-write.buk"
             |> find "SEM202"
 
-        Assert.Contains("a structured child's reservation of it is still live", value.Message)
+        Assert.Contains("while the structured child started by the call to 'Spawn' still reserves it", value.Message)
         Assert.DoesNotContain("'scope'", value.Message)
         Assert.Contains(value.Notes, fun note -> note.StartsWith("help: access", StringComparison.Ordinal))
 

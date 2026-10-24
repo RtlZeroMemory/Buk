@@ -765,7 +765,9 @@ module ImportedDeclarations =
                                   Relations = relation definition.Relations
                                   LockOrder = definition.LockOrder
                                   AccessSummary = AccessSummary.create definition.Accesses
-                                  OpaqueAccess = definition.OpaqueAccess |> Option.bind resolveOpaqueAccess }
+                                  OpaqueAccess = definition.OpaqueAccess |> Option.bind resolveOpaqueAccess
+                                  // A capsule's relations are re-derived at each instantiation.
+                                  StatedRelations = false }
                               GenericParameters =
                                 let named =
                                     Map.tryFind definition.DefinitionKey functionGenericNames
@@ -1140,7 +1142,8 @@ module ImportedDeclarations =
                                   Relations = relation
                                   LockOrder = callable.LockOrder
                                   AccessSummary = AccessSummary.create callable.Accesses
-                                  OpaqueAccess = callable.OpaqueAccess |> Option.bind resolveOpaqueAccess }
+                                  OpaqueAccess = callable.OpaqueAccess |> Option.bind resolveOpaqueAccess
+                                  StatedRelations = callable.StatedRelations }
                         else
                             None)
                 | _ -> None)

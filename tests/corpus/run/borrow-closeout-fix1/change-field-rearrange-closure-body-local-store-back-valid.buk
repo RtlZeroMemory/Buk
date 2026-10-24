@@ -1,0 +1,28 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// rev-fix-1-2 F1 valid neighbour: the stored-back Left is read before the write.
+// Probe note: rev-fix-1-2: valid neighbour of t08
+module Main;
+enum E { Bad }
+view struct H { Left: Span[u8]; Right: Span[u8]; }
+func Shift(change h: H) { h.Left = h.Right; }
+func ShiftV(slot: MutView[H]) { slot.Left = slot.Right; }
+func ShiftVF(slot: MutView[H], n: i32) fails E { slot.Left = slot.Right; if n > 5 { fail E.Bad; } }
+func ShiftF(change h: H, n: i32) fails E { h.Left = h.Right; if n > 5 { fail E.Bad; } }
+func ShiftSpan(s: MutableSpan[H]) { match s.GetMutChecked(0) { .None => {}, .Some(slot) => { ShiftV(slot); }, }; }
+func Gen[T](change x: (T, T)) requires T: Copy { x.0 = x.1; }
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let c: [u8; 4] = [1; 4];
+    let n = i32.From(c[0]);
+    var h = H { Left: c.AsSpan(), Right: a.AsSpan() };
+    var f: scoped func change() = [change h] || { var x = h; Shift(change x); h = x; };
+    f();
+    h.Right = c.AsSpan();
+    let r = i32.From(Head(h.Left));
+    a[0] = 7;
+    return r;
+}

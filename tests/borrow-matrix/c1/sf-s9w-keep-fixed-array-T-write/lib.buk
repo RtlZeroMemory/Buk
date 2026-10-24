@@ -1,0 +1,8 @@
+module Lib;
+
+// A published template retaining a [T; 1] into a Change List[[T; 1]].
+export func Keep[T](change l: List[[T; 1]], take v: [T; 1]) requires T: Copy
+{
+    l.AddReserved(v);
+}
+export func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }

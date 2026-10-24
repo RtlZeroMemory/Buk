@@ -1,0 +1,22 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM351 @ 15:9
+// rev-c1-2 F3 unsafe twin of vN1: the returned old element lives in temp.
+module Main;
+import Std.Kernel.{CapacityError, Rejected};
+import Std.Memory.{BoundsError};
+func Put(change sl: SmallList[Box[i32], 2], take p: Box[i32]) fails Rejected[Box[i32], CapacityError] { try sl.Add(take p); }
+func Out(in storage: Allocator): Box[i32]
+{
+    scratch 256 as temp
+    {
+        var xs = SmallList[Box[i32], 2].Create();
+        Put(change xs, Box[i32].Create(1, in: temp) catch { _ => trap, }) catch { _ => trap, };
+        return xs.Set(0, Box[i32].Create(1, in: storage) catch { _ => trap, }) catch { _ => trap, };
+    }
+}
+export func Main(in storage: Allocator): i32
+{
+    let b = Out(in: storage);
+    return b.Get() + 41;
+}

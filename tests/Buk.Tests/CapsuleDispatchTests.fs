@@ -1562,3 +1562,43 @@ type CapsuleDispatchTests() =
         match built with
         | Ok _ -> failwith "a library published a disposition for a path that stores the owner into a local"
         | Error failure -> Assert.Contains("SEM174", sprintf "%A" failure)
+
+    // BORROW-CLOSEOUT-002 C9 (census row diagnostic/sf-default-body-application-unlocated): an
+    // imported interface default body applied for the consumer's conformance through a concrete
+    // call breaks its stated result relation (SEM358). Source-free, the body has no source of its
+    // own, so the rejection is located at the consumer call that applies it and its note names
+    // the body (before: unlocated, "bukc does not yet report the exact spans for this rule").
+    [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Projection")>]
+    member _.``a source-free default body application that breaks its stated relation is located at the consumer call``
+        ()
+        =
+        let library =
+            CapsuleChains.library
+                "sfd-lib"
+                []
+                "module Lib; export interface Src { relation R = .Independent; func Get(change self): Span[i32] [applies(Self.R, result, self)]; func Again(change self, other: Span[i32]): Span[i32] [relation result = .SharedFrom(other)] { return self.Get(); } }"
+
+        let root, output, built =
+            CapsuleChains.build
+                [ library ]
+                "module Main; import Lib.{Src}; export func Main(): i32 { return 42; }"
+                [ "sfd-lib" ]
+                []
+
+        Assert.Equal(42, Helpers.run (built |> Helpers.get).ExecutablePath)
+        CapsuleChains.deleteSources root [ library ]
+
+        let consumer =
+            "module Main;\nimport Lib.{Src};\nstruct H { A: [i32; 3]; }\nconform H to Src { relation R = .Forwarded; func Get(change self): Span[i32] { return self.A.AsSpan(); } }\nexport func Main(): i32\n{\n    var h = H { A: [1, 2, 3] };\n    let b = [7, 8];\n    let s = h.Again(b.AsSpan());\n    return s[0];\n}\n"
+
+        match CapsuleChains.sourceFree output [ "sfd-lib", true ] consumer with
+        | Error(ConsumerDiagnostics diagnostics) ->
+            let diagnostic =
+                diagnostics |> Seq.find (fun diagnostic -> diagnostic.Id = "SEM358")
+
+            let range = diagnostic.Range |> Option.get
+            let call = consumer.IndexOf("h.Again(b.AsSpan())", StringComparison.Ordinal)
+            Assert.True(range.Start <= call + 2 && call < range.Start + range.Length, sprintf "%A" diagnostic)
+            Assert.Contains(diagnostic.Notes, fun note -> note.StartsWith("the operation is in the body of '"))
+            Assert.DoesNotContain("bukc does not yet report the exact spans for this rule", diagnostic.Notes)
+        | other -> failwithf "a source-free default body application that breaks its relation was not SEM358: %A" other

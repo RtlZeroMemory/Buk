@@ -1225,6 +1225,12 @@ module internal MirFacts =
         ownershipRepresentation definition.Kind definition.InlineOpaque
         |> OwnershipObligations.cleanupShape definition.MustDropRoot (storedMembers definition)
 
+    /// The owned-disposition shape of a MIR definition: MustDrop or a storage owner's
+    /// StorageReclaim (HirTypeDefinition.ownedDispositionShape).
+    let ownedDispositionShape (definition: MirTypeDefinition) =
+        ownershipRepresentation definition.Kind definition.InlineOpaque
+        |> OwnershipObligations.ownedDispositionShape definition.MustDropRoot (storedMembers definition)
+
     // MustDrop over the boundary catalog; a type without a shape (a type parameter) has
     // no obligation here: its obligation is checked at instantiation, as in the binder.
     let requiresCleanup (builtins: BuiltinTypes) (facts: MirBoundaryTypeFacts) typeId =
@@ -1402,11 +1408,15 @@ module internal MirFacts =
     // The types whose values can hold a value of a root type: through fields, cases,
     // opaque representations, fixed-array elements and the payloads `payloadsOf`
     // names for a type kind.
-    let private typesHolding
+    // `heldRoot` names the roots that have no definition (a type parameter): a definition or
+    // a fixed array holding one directly is a root too. A fixed array has no definition, so
+    // `isRoot` never reads it (C1, rev-gates-2 F6: `[T; N]` over a type parameter).
+    let private typesHoldingWith
         (payloadsOf: MirTypeKind -> TypeId list)
         (checkWork: unit -> unit)
         (definitions: Map<TypeId, MirTypeDefinition>)
         (fixedArrays: Map<TypeId, MirFixedArray>)
+        (heldRoot: TypeId -> bool)
         (isRoot: MirTypeDefinition -> seq<TypeId> -> bool)
         =
         let typeIds = Seq.append definitions.Keys fixedArrays.Keys
@@ -1445,14 +1455,22 @@ module internal MirFacts =
             checkWork
             typeIds
             children
-            (definitions
-             |> Seq.choose (fun entry ->
-                 checkWork ()
+            (Seq.append
+                (definitions
+                 |> Seq.choose (fun entry ->
+                     checkWork ()
 
-                 if isRoot entry.Value (children entry.Key) then
-                     Some entry.Key
-                 else
-                     None))
+                     if isRoot entry.Value (children entry.Key) then
+                         Some entry.Key
+                     else
+                         None))
+                (fixedArrays.Keys
+                 |> Seq.filter (fun typeId ->
+                     checkWork ()
+                     children typeId |> Seq.exists heldRoot)))
+
+    let private typesHolding payloadsOf checkWork definitions fixedArrays isRoot =
+        typesHoldingWith payloadsOf checkWork definitions fixedArrays (fun _ -> false) isRoot
 
     // The payloads through which a value holds other values: aggregate elements,
     // collections, views, and single-value owners and claims (Box, Shared, Weak,
@@ -1595,6 +1613,46 @@ module internal MirFacts =
                    not (definitions.ContainsKey representation || fixedArrays.ContainsKey representation)
                | _ -> false)
 
+    /// The types whose values may hold a view of a value of `target` (a view, span or mutable
+    /// span over it), through fields, cases, fixed-array elements and held payloads. Fail
+    /// closed: an opaque, raw memory, a C function pointer, a callable, an erased interface
+    /// and a type parameter (`typeParameter`) may hold anything (BA16b,
+    /// BorrowAccesses.tokenOverwriteKills).
+    let viewHoldingTypes
+        (checkWork: unit -> unit)
+        (definitions: Map<TypeId, MirTypeDefinition>)
+        (fixedArrays: Map<TypeId, MirFixedArray>)
+        (typeParameter: TypeId -> bool)
+        (target: TypeId)
+        =
+        typesHoldingWith heldPayloads checkWork definitions fixedArrays typeParameter (fun definition children ->
+            Seq.exists typeParameter children
+            || match definition.Kind with
+               | MirView payload
+               | MirMutView payload
+               | MirSpan payload
+               | MirMutableSpan payload -> payload = target
+               | MirOpaque _
+               | MirErasedInterface _
+               | MirRawPointer _
+               | MirCFunctionPointer _
+               | MirCallable _ -> true
+               | MirStruct
+               | MirViewStruct
+               | MirEnum
+               | MirFlagsEnum
+               | MirUnion
+               | MirFailureSet _
+               | MirTuple _
+               | MirBox _
+               | MirList _
+               | MirSmallList _
+               | MirSmallListIterator _
+               | MirOwnedArray _
+               | MirShared _
+               | MirWeak _
+               | MirAtomic _ -> false)
+
     /// The types through whose values a write can reach storage that other values also
     /// reach: mutable views, shared and weak claims, atomics and raw pointers, and every
     /// aggregate, container or view holding one (MirClosureEnvironments loses track of a
@@ -1640,11 +1698,17 @@ module internal MirFacts =
         (fixedArrays: Map<TypeId, MirFixedArray>)
         (typeParameters: Set<TypeId>)
         =
-        typesHolding heldPayloads checkWork definitions fixedArrays (fun definition children ->
-            (match definition.Kind with
-             | MirCallable _ -> true
-             | _ -> false)
-            || children |> Seq.exists typeParameters.Contains)
+        typesHoldingWith
+            heldPayloads
+            checkWork
+            definitions
+            fixedArrays
+            typeParameters.Contains
+            (fun definition children ->
+                (match definition.Kind with
+                 | MirCallable _ -> true
+                 | _ -> false)
+                || children |> Seq.exists typeParameters.Contains)
         |> Set.union typeParameters
 
     /// The types whose values can hold a value of one of `roots` (a type parameter, the
@@ -1658,7 +1722,7 @@ module internal MirFacts =
         (fixedArrays: Map<TypeId, MirFixedArray>)
         (roots: Set<TypeId>)
         =
-        typesHolding heldPayloads checkWork definitions fixedArrays (fun definition children ->
+        typesHoldingWith heldPayloads checkWork definitions fixedArrays roots.Contains (fun definition children ->
             (match definition.Kind with
              | MirErasedInterface _ -> true
              | MirBox _
@@ -2451,8 +2515,9 @@ module internal MirFacts =
                     yield instruction
         }
 
-    // A write token (MutView or MutableSpan) held in a named field of a struct, or in a
-    // case payload (at any depth), reached from a local lends when it is read in place (OD2b): the holder keeps its token
+    // A write token (MutView or MutableSpan) held in a named field of a struct or of an opaque's
+    // representation, or in a case payload (at any depth), reached from a local lends when it is
+    // read in place (OD2b): the holder keeps its token
     // and the local that receives the raw field projection is a reborrow, not a second
     // owner. The token carries no cleanup obligation; the borrow solver owns the
     // exclusivity of the reborrow. Tuple elements are destructured, not lent. A token

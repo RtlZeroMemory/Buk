@@ -1,0 +1,24 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 15:21
+// Unsafe twin of run/closeout-c11/change-call-letbound-callable-forward (C11 CO-R124): the
+// forwarded result keeps the list shared through the contract, so growing the list in the
+// forwarding frame while the result lives stays SEM202 at the grow.
+module Main;
+import Std.Kernel.{Rejected};
+struct Wrap { V: Span[i32]; N: i32; }
+func Wrapper(change l: List[i32], f: func(Span[i32]): Span[i32]): Wrap { return Wrap { V: f(l.AsSpan()), N: 1 }; }
+func Mid(change l: List[i32], f: func(Span[i32]): Span[i32]): Wrap
+{
+    let w = Wrapper(change l, f);
+    var i = 0;
+    while i < 200 { l.Add(-1) catch { _ => trap, }; i = i + 1; }
+    return w;
+}
+export func Main(in storage: Allocator): i32
+{
+    var l = List[i32].Create(1, in: storage) catch { _ => trap, };
+    l.AddReserved(41);
+    let w = Mid(change l, |s| s);
+    return w.V[0] + w.N;
+}

@@ -1,0 +1,9 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM351 @ 8:96
+// Unsafe twin of run/closeout-c11/fixed-array-element-copy-return (C11, CO-R117) - the copied element
+// is a span of a frame-local array, so returning it stays a located escape rejection.
+module Main;
+func Get(s: Span[i32]): i32 { return match s.GetChecked(0) { .None => 8, .Some(v) => v, }; }
+func Make(): Span[i32] { var a: [i32; 4] = [42; 4]; let arr: [Span[i32]; 2] = [a.AsSpan(); 2]; return arr[0]; }
+export func Main(): i32 { return Get(Make()); }

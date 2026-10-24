@@ -1,0 +1,10 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// census internal-error/element-copied-out-of-local-array-return-MIR062 (C11, CO-R117) - a span element
+// copied out of a frame-local fixed array carries the copied element's facts at the exit (an array is
+// one borrowed path), so the helper's contract is produced. Base and integration: MIR062.
+module Main;
+func Get(s: Span[i32]): i32 { return match s.GetChecked(0) { .None => 8, .Some(v) => v, }; }
+func Make(s: Span[i32]): Span[i32] { let arr: [Span[i32]; 2] = [s; 2]; return arr[0]; }
+export func Main(): i32 { var a: [i32; 4] = [42; 4]; return Get(Make(a.AsSpan())); }

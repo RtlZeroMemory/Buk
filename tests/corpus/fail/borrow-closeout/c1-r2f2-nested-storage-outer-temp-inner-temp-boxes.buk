@@ -1,0 +1,19 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM329 @ 9:5
+// rev-c1-2 F2 unsafe twin: storage outer, temp inner and temp Boxes moved out past the region.
+module Main;
+export func Main(in storage: Allocator): i32
+{
+    var keep = List[Box[i32]].Create(2, in: storage) catch { _ => trap, };
+    scratch 256 as temp
+    {
+        var outer = List[List[Box[i32]]].Create(1, in: storage) catch { _ => trap, };
+        var inner = List[Box[i32]].Create(1, in: temp) catch { _ => trap, };
+        inner.AddReserved(Box[i32].Create(1, in: temp) catch { _ => trap, });
+        outer.AddReserved(take inner);
+        for l in take outer { for b in take l { keep.AddReserved(take b); } }
+    }
+    let s = keep.AsSpan();
+    return s[0].Get() + 41;
+}

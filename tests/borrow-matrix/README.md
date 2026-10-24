@@ -60,6 +60,10 @@ sample of it (part 2, [below](#the-s3-sample)). In the test suite:
   stores the elements of a Look list of views into a Change list keeps each
   element's dependencies, so a write to the viewed array while the list lives is
   SEM202 and the valid twin runs 42. Run them in both library modes.
+- `closeout-c4/`: decision BA16b (BORROW-CLOSEOUT-002 C4) source-free pairs: a reborrow of a
+  write-token local returned by a library helper (Look `View`, Change `Head`, Look `Front`)
+  keeps reading the old referent after the local is overwritten and written (`-valid`, 42);
+  writing the old referent while the reborrow lives is SEM202. Run them in both library modes.
 - `bp-r265/`: ruling BP-R265 source-free pair: a library callee that stores a field of a
   borrowing call result over its own local array into the caller's Change list is SEM351
   (`sf-field-of-call`); the same field over the caller's span runs 42 (`-valid`). Run them
@@ -75,6 +79,13 @@ sample of it (part 2, [below](#the-s3-sample)). In the test suite:
 - `c1/`: BORROW-CLOSEOUT-002 C1 soundness F-1c source-free pair: a library generic `OaInitG[T]` whose
   OwnedArray initializer returns a step of its Change list publishes its result backed by that list and its
   storage, so a caller's temp element kept past the region is SEM329 (`sf-oainit-g`); the storage twin runs 42
+  (`-valid`). Run them in both library modes.
+  The `c1/r3f2-*` cases pin rev-c1-3's F2 escape across a published boundary: a library `First(take vs)` that
+  moves an element out of a Take List (`r3f2-sf-u-first-take`: the frame view a caller put into `vs` and stored
+  into a Change slot is SEM351 at the caller; the Look-parameter twin runs 42). Run them in both library modes.
+- `c4b/`: BORROW-CLOSEOUT-002 C4b soundness defect #13 source-free pair: a library `Copy` that stores its
+  Look input into its Change list `src` by `AddReserved`, then copies `src`'s elements into `l`, publishes `l`
+  retaining that input, so a caller write while `l` lives is SEM202 (`sf-mutator-store`); reading `l` first runs 42
   (`-valid`). Run them in both library modes.
 - `holes.json`: the audit's holes H-01 to H-26 with their severity, owning spec
   and story slice, so a run can report by hole and by slice.
