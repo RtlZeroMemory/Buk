@@ -1,0 +1,25 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM351
+// FIX-1-4 (CO-R126): Arr(v) of a Take-parameter view struct's inline array returned; its storage dies with the callee.
+// Probe note: o2-viewstruct-take-param.buk
+module Main;
+func Clobber(): i32
+{
+    var junk: [i32; 64] = [7; 64];
+    var k: usize = 0;
+    while k < 64 { junk[k] = 7; k = k + 1; }
+    return junk[3];
+}
+func Get(s: Span[i32]): i32 { return match s.GetChecked(0) { .None => 8, .Some(v) => v, }; }
+view struct VA { S: Span[i32]; A: [i32; 4]; }
+func Arr(v: VA): Span[i32] { return v.A.AsSpan(); }
+func Pass(take v: VA): Span[i32] { return Arr(v); }
+export func Main(): i32
+{
+    var a: [i32; 4] = [42; 4];
+    var v = VA { S: a.AsSpan(), A: [5; 4] };
+    let r = Pass(take v);
+    let c = Clobber();
+    return Get(r) + c - 7 + 37;
+}

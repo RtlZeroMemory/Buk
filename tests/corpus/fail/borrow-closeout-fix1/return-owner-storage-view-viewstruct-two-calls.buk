@@ -1,0 +1,27 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM351
+// rev-fix-1-2 r3 F1 m5 (CO-R126): Arr2(v) through two helpers of a frame-local view struct's inline array returned; accepted on d3de10ae8 (native and oracle stale 44).
+// Probe note: m5-viewstruct-through-two-calls.buk
+module Main;
+func Clobber(): i32
+{
+    var junk: [i32; 64] = [7; 64];
+    var k: usize = 0;
+    while k < 64 { junk[k] = 7; k = k + 1; }
+    return junk[3];
+}
+func Get(s: Span[i32]): i32 { return match s.GetChecked(0) { .None => 8, .Some(v) => v, }; }
+func GetS(s: Span[Span[i32]]): i32 { return match s.GetChecked(0) { .None => 8, .Some(v) => Get(v), }; }
+func View2(x: [Span[i32]; 2]): Span[Span[i32]] { return x.AsSpan(); }
+view struct VA { S: Span[i32]; A: [i32; 4]; }
+func Arr(v: VA): Span[i32] { return v.A.AsSpan(); }
+func Arr2(v: VA): Span[i32] { return Arr(v); }
+func Make(s: Span[i32]): Span[i32] { let v = VA { S: s, A: [5; 4] }; return Arr2(v); }
+export func Main(): i32
+{
+    var a: [i32; 4] = [42; 4];
+    let r = Make(a.AsSpan());
+    let c = Clobber();
+    return Get(r) + c - 7 + 37;
+}
