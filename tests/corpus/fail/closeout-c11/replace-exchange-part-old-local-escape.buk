@@ -1,0 +1,25 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM351 @ 19:5
+// Unsafe twin of run/closeout-c11/replace-exchange-part-noarray-return (C11, CO-R146) - the moved-out
+// part keeps the backing of the element it was, so returning it past its frame-local source is SEM351.
+module Main;
+struct Holder { S: Span[u8]; }
+func PutG[T, B](take x: T, take z: T, take y: B): (T, B) {
+    var s: [T; 1] = [take z];
+    var m = s.AsMutableSpan();
+    let w = match m.GetMutChecked(0) { .Some(e) => e, .None => trap, };
+    let old = w.Replace(take x);
+    return (take old, take y);
+}
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Make(good: Span[u8]): Holder {
+    let a: [u8; 4] = [1; 4];
+    let t = PutG(take Holder { S: good }, take Holder { S: a.AsSpan() }, 7);
+    return t.0;
+}
+export func Main(in storage: Allocator): i32 {
+    let zz: [u8; 1] = [42; 1];
+    let h = Make(zz.AsSpan());
+    return i32.From(Head(h.S));
+}

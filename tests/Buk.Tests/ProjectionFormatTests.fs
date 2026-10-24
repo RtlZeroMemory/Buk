@@ -31,7 +31,7 @@ type ProjectionFormatTests() =
         let context = SemanticContext.create ()
 
         let source =
-            "module Aggregate.Api; export func Stated(s: Span[i32]): Span[i32] [borrows(result, s)] { return s; } export func Inferred(s: Span[i32]): Span[i32] { return s; }"
+            "module Aggregate.Api; export func Stated(s: Span[i32]): Span[i32] [borrows(result, s), backed_by(result, s)] { return s; } export func Inferred(s: Span[i32]): Span[i32] { return s; }"
 
         let bound =
             source
@@ -74,13 +74,13 @@ type ProjectionFormatTests() =
         let withoutBit =
             (Encoding.UTF8.GetString encoded).TrimEnd('\n').Split('\n')
             |> Array.map (fun row ->
-                row.Split('|')
+                row.Split('\t')
                 |> Array.map (fun field ->
                     match ProjectionCodec.decodeText field with
                     | Ok text when text.StartsWith "f|" ->
                         ProjectionCodec.encodeText (text.Substring(0, text.LastIndexOf '|'))
                     | _ -> field)
-                |> String.concat "|")
+                |> String.concat "\t")
 
         let rows = (String.concat "\n" withoutBit) + "\n"
         Assert.NotEqual<string>(Encoding.UTF8.GetString encoded, rows)

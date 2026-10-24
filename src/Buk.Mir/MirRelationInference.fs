@@ -2722,7 +2722,11 @@ module internal MirRelationInference =
                                                         Path = target.Path @ prefix }
                                                     selection
                                             ))
-                                        (projectionNames prefix)
+                                        // An element prefix stops at its container, a public
+                                        // path that names no element (publicPath), as
+                                        // selectedEntry reads such a selection: the origin
+                                        // backs the whole container part, an upper bound.
+                                        (projectionNames (prefix |> List.takeWhile structuralProjection))
                                         (projectionNames remainingSelection)
                                      |> Option.flatten))
                             (Some [])
@@ -2777,7 +2781,13 @@ module internal MirRelationInference =
                 )
             | _ when at.IsSome && payloadObservation value ->
                 pointRead (readEntry true) factsAt at.Value target value |> deriveOrigins value
-            | Some source when at.IsSome && BorrowPlaces.isStoredPlace value ->
+            // A value that can carry no relation has no store facts to recover: it reads
+            // through factsCore as any other place does (empty recovery proves nothing).
+            | Some source when
+                at.IsSome
+                && mayCarryRelation Set.empty value.Type
+                && BorrowPlaces.isStoredPlace value
+                ->
                 // Store recovery follows whole and field stores and invoked closures; what
                 // retention calls, mutators and deferred captures wrote stays an upper bound.
                 // The recovery of a view-free owner follows a view it reaches into that view's
@@ -3132,7 +3142,11 @@ module internal MirRelationInference =
             | _ when at.IsSome && payloadObservation value ->
                 pointRead (readEntry false) sourceFactsAt at.Value target value
                 |> deriveOrigins value
-            | Some _ when at.IsSome && BorrowPlaces.isStoredPlace value ->
+            | Some _ when
+                at.IsSome
+                && mayCarryRelation Set.empty value.Type
+                && BorrowPlaces.isStoredPlace value
+                ->
                 pointRead (readEntry false) sourceFactsAt at.Value target value
             | Some _ when at.IsSome -> sourceFactsCore at target value
             | Some source when Set.contains source.Root unresolvedSourceLocals -> None

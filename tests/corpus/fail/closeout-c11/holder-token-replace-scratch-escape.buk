@@ -1,0 +1,28 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM329 @ 21:5
+// Unsafe twin of run/closeout-c11/holder-token-replace-storage-valid (CO-R124, rev-c11-4 T2): the
+// replacement element is scratch-born and the fresh local outlives the scratch region, so writing it
+// into the local through the holder-held token is SEM329 at the region's end.
+module Main;
+import Std.Kernel.{Rejected};
+struct H { V: MutView[Box[List[i32]]]; }
+func Evil(take h: H, take v: Box[List[i32]]): i32 { let old = h.V.Replace(take v); return old.Get().AsSpan()[0] - old.Get().AsSpan()[0]; }
+export func Main(in storage: Allocator): i32
+{
+    var inner = List[i32].Create(1, in: storage) catch { _ => trap, };
+    inner.AddReserved(40);
+    var mine = List[Box[List[i32]]].Create(1, in: storage) catch { _ => trap, };
+    mine.AddReserved(Box[List[i32]].Create(take inner, in: storage) catch { _ => trap, });
+    let span = mine.AsMutableSpan();
+    let slot = match span.GetMutChecked(0) { .Some(x) => x, .None => trap, };
+    let h = H { V: slot };
+    var r = 0;
+    scratch 256 as temp
+    {
+        var inner2 = List[i32].Create(1, in: storage) catch { _ => trap, };
+        inner2.AddReserved(7);
+        r = Evil(take h, Box[List[i32]].Create(take inner2, in: temp) catch { _ => trap, });
+    }
+    return mine.AsSpan()[0].Get().AsSpan()[0] + r + 2;
+}

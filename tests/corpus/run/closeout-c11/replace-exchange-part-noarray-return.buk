@@ -1,0 +1,22 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// census internal-error/replace-exchange-result-as-template-part-MIR062 (C11, CO-R146) - the moved-out
+// element returned beside a forwarded scalar part: a part that can carry no relation needs no store
+// recovery, so the tuple's point reading stands. Integration base: MIR062 inference failed.
+module Main;
+struct Holder { S: Span[u8]; }
+func PutG[T, B](take x: T, take z: T, take y: B): (T, B) {
+    var s: [T; 1] = [take z];
+    var m = s.AsMutableSpan();
+    let w = match m.GetMutChecked(0) { .Some(e) => e, .None => trap, };
+    let old = w.Replace(take x);
+    return (take old, take y);
+}
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+export func Main(in storage: Allocator): i32 {
+    let zz: [u8; 1] = [42; 1];
+    let a: [u8; 4] = [1; 4];
+    let t = PutG(take Holder { S: a.AsSpan() }, take Holder { S: zz.AsSpan() }, 0);
+    return i32.From(Head(t.0.S)) + t.1;
+}

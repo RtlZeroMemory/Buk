@@ -1,0 +1,18 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM329
+// Unsafe twin of sf-from-slot-box-application-valid (C11 E3; rev-c11-4 T1 sf2): the same Box[T]
+// application allocated in scratch storage and kept past the scratch region stays rejected, so the
+// caller-default allocator reading names the actual destination across the boundary.
+module Main;
+import Std.Kernel.{From, Rejected};
+import Lib.{Wrapper};
+struct SV { S: Span[i32]; }
+conform SV to From[Span[i32]] { func From(take value: Span[i32]): SV { return SV { S: value }; } }
+export func Main(in storage: Allocator): i32
+{
+    var l = List[i32].Create(1, in: storage) catch { _ => trap, };
+    l.AddReserved(41);
+    var slot: Option[Box[SV]] = .None;
+    scratch 256 as temp { slot = Option[Box[SV]].Some(Wrapper[SV](change l, in: temp)); }
+    return match slot { .Some(w) => w.Get().S[0] + 1, .None => 7, };
+}

@@ -1,0 +1,25 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM351 @ 19:5
+// Unsafe twin of run/closeout-c11/replace-exchange-part-return (C11, CO-R146) - the array part holds
+// the replacing element, so returning it past that element's frame-local source is SEM351.
+module Main;
+struct Holder { S: Span[u8]; }
+func PutG[T, B](take x: T, take z: T, take y: B): ([T; 1], T, B) {
+    var s: [T; 1] = [take z];
+    var m = s.AsMutableSpan();
+    let w = match m.GetMutChecked(0) { .Some(e) => e, .None => trap, };
+    let old = w.Replace(take x);
+    return (take s, take old, take y);
+}
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Make(good: Span[u8]): [Holder; 1] {
+    let a: [u8; 4] = [1; 4];
+    let t = PutG(take Holder { S: a.AsSpan() }, take Holder { S: good }, 7);
+    return t.0;
+}
+export func Main(in storage: Allocator): i32 {
+    let zz: [u8; 1] = [42; 1];
+    let arr = Make(zz.AsSpan());
+    return i32.From(Head(arr[0].S));
+}

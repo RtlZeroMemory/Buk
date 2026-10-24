@@ -432,6 +432,70 @@ Member C11 (CLOSEOUT-NEXT3): four pre-existing, fail-closed internal errors. Wri
   `precision/template-from-slot-box-payload-SEM351` closes by its run pin.
 - BP-R233 rerun and focused selections: see "READY evidence (C11-7)" below (filled from the runs).
 
+## Fix round C11-8 (ruling CO-R146, review rev-c11-4 r1 T1/T2 and F1 under CO-R145)
+
+- CO-R146 REPAIR row `internal-error/replace-exchange-result-as-template-part-MIR062` (new row for
+  CO-INT's census script): a template returning the element a `Replace` moved out of a template
+  local as a result part (`PutG[T, B]` returning `(take s, take old, take y)`, C3-2's h2a/h2b/h2v)
+  made instance inference `Undescribed`, MIR062 "inference failed" on a valid program. Reproduced on
+  this branch's head `b70a48bd1` (MIR062, probes `.buk/c11-8/r146`, tags head1/fix1/fix2o/fix2s) and
+  on the integration base by C3-2's A/B; on origin/main `3cf422e1c` the same programs are a located
+  SEM351 at the template's return (tag main1), so the internal-error form is integration-side and
+  the false rejection is the older shape. Cause, at the one inference owner
+  (`MirRelationInference.inferFrom` point reading): the current (recovery) reading of a composite
+  exit value failed whole when another part could not be point-read, and the historical reading
+  cannot describe a Replace result, leaving the exit undescribed. Two defects: (1) an origin
+  recovered at an element prefix (`[IndexProjection 0; S]` inside the returned array) has no
+  boundary name, so `projectionNames` refused the whole read; a public path names no element
+  (`publicPath` stops at the container, as `selectedEntry` reads such a selection), so the prefix
+  now stops at its container and the origin backs the whole container part, an upper bound.
+  (2) A stored place whose type can carry no relation (a forwarded scalar part) was sent to store
+  recovery, whose empty result reads as unknown; it now reads through `factsCore`, as every other
+  place of that type does, in both fact readers (`factsAt`, `sourceFactsAt`). MIR062 is untouched.
+  Pins (regression-before-fix by the probe tags above): run
+  `replace-exchange-part-return`, `replace-exchange-part-noarray-return`,
+  `replace-exchange-part-concrete-return` (42 native and oracle, tags p2/p2o); fail
+  `replace-exchange-part-old-local-escape` (SEM351 @ 19:5),
+  `replace-exchange-part-array-local-escape` (SEM351 @ 19:5),
+  `replace-exchange-part-grow-while-live` (SEM202 @ 23:21); C3's invalid sibling h2 stays SEM351.
+  A neighbour left as found: the whole-result form (`PutG[T]` returning `old` alone) is a located
+  SEM358 on base and candidate alike (probe `.buk/c11-8/min/m2`), no internal error.
+- T1 (P3): the reviewer's source-free shapes committed under `tests/borrow-matrix/closeout-c11`:
+  `sf-from-slot-box-application-valid` (sf5, accept 42), `sf-from-slot-box-application-scratch`
+  (sf2, SEM329), `sf-element-copy-write-while-live` (sf3, SEM202; base MIR062),
+  `sf-generic-callable-application-grow` (sf4, SEM202; base SEM358). The member's directory now runs
+  ok 19/19 in source-path mode (run dir `.buk/borrow-matrix/20261024-111118`) and 19/19 in
+  published-artifact mode (`.buk/borrow-matrix/20261024-111243`).
+- T2 (P3): no source pin discriminates `localExposed`'s body-scan disjunct
+  (`BorrowRecovery.derivedWriteSites`, BorrowRecovery.fs:2315); recorded here with the argument.
+  The disjunct only gates `reaches` for a holder-typed (non-write-token) token, joining a call's
+  other inputs into the recovery of a fresh local. Whenever a holder in the body can genuinely hold
+  a token into that local, the token was minted from it in this body, and that minting is itself a
+  Change pass or a write-token-typed value naming the local - the scan's own condition - and it
+  also creates the direct loan chain (local -> token -> holder) whose conflicts are decided before
+  any recovery join: every attempted shape is rejected earlier (SEM202 at the mutable-span mint
+  beside a live shared span, SEM202 at a shared read beside the live holder token, SEM351 on a
+  borrowing payload stored through a Take holder inside the callee, SEM329 by the callee's stated
+  retention at the scratch end). Executed mutation evidence (`.buk/c11-8/t2`, tags t2e/t2emut,
+  plus `.buk/c11-7/pins.ps1` tags mut7/mut7t): with the body scan disabled by an env-gated mutant,
+  all 10 candidate shapes (the reviewer's d1/d2 and v1-v8 here) and the 10 committed C11-7 pins
+  keep their verdicts exactly; with the mutant forcing exposure true, exactly the CO-R124 pins
+  regress to their pre-fix verdicts (SEM351/SEM358), so the mutant plumbing is proven and the
+  scan's false side is the side the CO-R124 pins cover. The holder route itself is pinned for
+  soundness by run `holder-token-replace-storage-valid` (42) and fail
+  `holder-token-replace-scratch-escape` (SEM329 @ 21:5), native and oracle (tags p2/p2o).
+- F1 (P2, CO-R145): `ProjectionFormatTests` "function rows carry the stated relation bit..." was
+  red on this head in both modes. Two fixture defects in this member's own test: its stated source
+  stated `borrows` without the backing a stated contract must also state (SEM358 class), and its
+  row-splitting transform split declaration rows on `|` where rows are tab-joined, so it never
+  removed the bit. Both fixed in the test only; the selection is 85/85 in Production
+  (`.buk/test-results/86ec6111f2ad4c56a5914437b469732f/k3nig_NULLPTRXDE_2026-10-24_15_52_42_net10.0.trx`)
+  and shadow-assert
+  (`.buk/test-results/fa0e8b84c3cd464992bf75019e27273d/k3nig_NULLPTRXDE_2026-10-24_15_52_02_net10.0.trx`).
+- Evidence (C11-8): BP-R233 sweep (`.buk/c11-7/sweep7.ps1`, 72 cells) verdict-identical to the
+  C11-7 record, zero internal errors; new pins as probes native + oracle (tags p2/p2o, modes agree);
+  focused selection under shadow-assert: see below, filled from the final run.
+
 ## Carried
 
 - HIR check (C11-1 ruling): "a closure environment template's constraints name only its own

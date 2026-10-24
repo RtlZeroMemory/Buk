@@ -1,0 +1,18 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// precision/template-from-slot-box-payload-SEM351 (C11 E3; rev-c11-4 T1 sf5): the library template
+// returns Box[T] built from a From-slot value borrowing the list, allocated in the caller's storage.
+// The allocator backing is the caller default beside the stated access fact, on the callee side and
+// across the .bki boundary alike. Base (ffe5db65f): SEM351 in both library modes.
+module Main;
+import Std.Kernel.{From, Rejected};
+import Lib.{Wrapper};
+struct SV { S: Span[i32]; }
+conform SV to From[Span[i32]] { func From(take value: Span[i32]): SV { return SV { S: value }; } }
+export func Main(in storage: Allocator): i32
+{
+    var l = List[i32].Create(1, in: storage) catch { _ => trap, };
+    l.AddReserved(41);
+    let w = Wrapper[SV](change l, in: storage);
+    return w.Get().S[0] + 1;
+}

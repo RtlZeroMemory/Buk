@@ -1,0 +1,3 @@
+module Lib;
+export struct Wrap[T] { V: T; N: i32; }
+export func Wrapper[T](change l: List[i32], f: func(Span[i32]): T): Wrap[T] { return Wrap[T] { V: f(l.AsSpan()), N: 1 }; }

@@ -1,0 +1,25 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// CO-R124 holder route (rev-c11-4 T2): a write token minted from a fresh local, stored into an
+// aggregate holder and used by a later call to replace that local's element; the storage-born
+// replacement then reads back through the local. The localExposed reading argument and the mutation
+// evidence are in the C11 matrix (Fix round C11-8): no source shape discriminates the body scan.
+module Main;
+import Std.Kernel.{Rejected};
+struct H { V: MutView[Box[List[i32]]]; }
+func Evil(take h: H, take v: Box[List[i32]]): i32 { let old = h.V.Replace(take v); return old.Get().AsSpan()[0] - old.Get().AsSpan()[0]; }
+export func Main(in storage: Allocator): i32
+{
+    var inner = List[i32].Create(1, in: storage) catch { _ => trap, };
+    inner.AddReserved(40);
+    var mine = List[Box[List[i32]]].Create(1, in: storage) catch { _ => trap, };
+    mine.AddReserved(Box[List[i32]].Create(take inner, in: storage) catch { _ => trap, });
+    let span = mine.AsMutableSpan();
+    let slot = match span.GetMutChecked(0) { .Some(x) => x, .None => trap, };
+    let h = H { V: slot };
+    var inner2 = List[i32].Create(1, in: storage) catch { _ => trap, };
+    inner2.AddReserved(42);
+    let r = Evil(take h, Box[List[i32]].Create(take inner2, in: storage) catch { _ => trap, });
+    return mine.AsSpan()[0].Get().AsSpan()[0] + r;
+}

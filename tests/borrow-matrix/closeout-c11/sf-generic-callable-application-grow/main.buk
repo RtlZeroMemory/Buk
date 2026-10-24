@@ -1,0 +1,18 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM202
+// C11 E2 precise (rev-c11-4 T1 sf4): a generic callable application's completed contract keeps the
+// plain reading, so growing the list while the application's span result lives is a located SEM202
+// at the consumer, across the .bki boundary. Base (ffe5db65f): SEM358 (the interim application
+// rejection); before E2 interim the same shape was MIR062.
+module Main;
+import Std.Kernel.{Rejected};
+import Lib.{Wrapper};
+export func Main(in storage: Allocator): i32
+{
+    var l = List[i32].Create(1, in: storage) catch { _ => trap, };
+    l.AddReserved(41);
+    let w = Wrapper[Span[i32]](change l, |s| s);
+    var i = 0;
+    while i < 200 { l.Add(-1) catch { _ => trap, }; i = i + 1; }
+    return w.V[0] + w.N;
+}

@@ -1,0 +1,25 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 23:21
+// Unsafe twin of run/closeout-c11/replace-exchange-part-return (C11, CO-R146) - the moved-out part
+// keeps its list source borrowed through the contract, so growing the list while it lives is SEM202.
+module Main;
+import Std.Kernel.{Rejected};
+struct Holder { S: Span[u8]; }
+func PutG[T, B](take x: T, take z: T, take y: B): ([T; 1], T, B) {
+    var s: [T; 1] = [take z];
+    var m = s.AsMutableSpan();
+    let w = match m.GetMutChecked(0) { .Some(e) => e, .None => trap, };
+    let old = w.Replace(take x);
+    return (take s, take old, take y);
+}
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+export func Main(in storage: Allocator): i32 {
+    var l = List[u8].Create(1, in: storage) catch { _ => trap, };
+    l.AddReserved(42);
+    let zz: [u8; 1] = [1; 1];
+    let t = PutG(take Holder { S: zz.AsSpan() }, take Holder { S: l.AsSpan() }, 7);
+    var i = 0;
+    while i < 200 { l.Add(3) catch { _ => trap, }; i = i + 1; }
+    return i32.From(Head(t.1.S)) + t.2 - 7;
+}

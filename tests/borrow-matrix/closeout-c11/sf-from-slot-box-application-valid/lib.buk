@@ -1,0 +1,3 @@
+module Lib;
+import Std.Kernel.{From};
+export func Wrapper[T](change l: List[i32], in storage: Allocator): Box[T] requires T: From[Span[i32]] { return Box[T].Create(T.From(take l.AsSpan()), in: storage) catch { _ => trap, }; }

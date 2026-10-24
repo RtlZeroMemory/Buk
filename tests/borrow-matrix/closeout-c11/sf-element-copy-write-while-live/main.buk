@@ -1,0 +1,15 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM202
+// internal-error/element-copied-out-of-local-array-return-MIR062 (C11 element-copy; rev-c11-4 T1 sf3):
+// the library helper copies a span element out of its frame-local array; its contract production
+// crosses the .bki boundary, so the consumer's write to the source array is SEM202 while the result
+// lives. Base (ffe5db65f): the library itself is an internal MIR062 in both library modes.
+module Main;
+import Lib.{Make};
+export func Main(): i32
+{
+    var a: [i32; 4] = [42; 4];
+    let r = Make(a.AsSpan());
+    a[0] = 7;
+    return r[0];
+}
