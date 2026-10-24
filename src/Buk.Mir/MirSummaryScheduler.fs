@@ -965,6 +965,21 @@ module internal MirSummaryScheduler =
                 RelationDescriptor.create stated
                 |> Result.defaultValue (RelationDescriptor.withoutFailure function'.Relations)
 
+            // The application's result reading is bounded by its body (resultBound). Where the
+            // body bound would split one shared borrow of a read-only path into the
+            // mixed-authority pair (an exclusive-capable and a shared source, such as a Change
+            // list and a Look callable whose result reads it, C11 E2), the application keeps
+            // the plain EL1 reading of its substituted signature, as a body without a return
+            // exit does (NORETURN-CEIL1): it is what callers apply to that signature's bodyless
+            // boundary, a shared loan of every source, and the application's body is checked
+            // against it (BorrowExports.verifyResultContract, SEM358 at the template's return).
+            // The template's own relations, which describe no result path, are never the
+            // fallback: they hid the body's borrows from its callers.
+            let applicationBound sources added =
+                match resultBound function' sources added with
+                | Some bounded -> Some bounded
+                | None -> Some added
+
             // The result and input facts; the failure facts are completed below.
             let result =
                 if
@@ -976,7 +991,7 @@ module internal MirSummaryScheduler =
                     completedReading
                         classifier
                         function'
-                        (resultBound function')
+                        applicationBound
                         forwarded
                         parameterTypes
                         substitutedResult
