@@ -1056,8 +1056,11 @@ module internal BoundFlow =
             // Borrowing an owned temporary keeps its owner in the current statement; the
             // view passed onward transfers nothing (the rule HirTypes.containsTransfer shares).
             | BoundUnary(BoundBorrowPlace, _) -> ()
-            | BoundTransfer _
-            | BoundPass(_, Take, true, _, _) -> yield AlwaysTransfers
+            | BoundTransfer _ -> yield AlwaysTransfers
+            // A retiring take moves its local's value into the call, so a later argument
+            // that exits strands it only when it has an owned disposition (cleanup or a
+            // storage reclaim); a taken write token or view has none (C11, CO-R110).
+            | BoundPass(_, Take, true, _, value) -> yield RequiresOwnedStorage value.Type
             | _ ->
                 match expression.Kind with
                 | BoundPass(_, Take, false, _, value) -> yield RequiresMustDrop value.Type
