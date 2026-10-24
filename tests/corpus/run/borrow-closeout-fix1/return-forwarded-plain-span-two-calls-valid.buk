@@ -1,0 +1,25 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// FIX-1-4 (CO-R126/#15): valid twin: a plain struct's span field forwarded through two helpers.
+// Probe note: o6-plainstruct-span-two-calls.buk
+module Main;
+func Clobber(): i32
+{
+    var junk: [i32; 64] = [7; 64];
+    var k: usize = 0;
+    while k < 64 { junk[k] = 7; k = k + 1; }
+    return junk[3];
+}
+func Get(s: Span[i32]): i32 { return match s.GetChecked(0) { .None => 8, .Some(v) => v, }; }
+struct PA { S: Span[i32]; A: [i32; 4]; }
+func FieldS(v: PA): Span[i32] { return v.S; }
+func FieldS2(v: PA): Span[i32] { return FieldS(v); }
+func Make(s: Span[i32]): Span[i32] { let v = PA { S: s, A: [5; 4] }; return FieldS2(v); }
+export func Main(): i32
+{
+    var a: [i32; 4] = [42; 4];
+    let r = Make(a.AsSpan());
+    let c = Clobber();
+    return Get(r) + c - 7;
+}

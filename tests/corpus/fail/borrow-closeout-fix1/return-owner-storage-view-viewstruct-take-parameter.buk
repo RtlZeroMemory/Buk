@@ -1,6 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM351
+// expect-error: SEM351 @ 17:36
 // FIX-1-4 (CO-R126): Arr(v) of a Take-parameter view struct's inline array returned; its storage dies with the callee.
 // Probe note: o2-viewstruct-take-param.buk
 module Main;

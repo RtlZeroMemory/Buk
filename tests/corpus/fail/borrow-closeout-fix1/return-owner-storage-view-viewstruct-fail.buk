@@ -1,6 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM351
+// expect-error: SEM351 @ 19:80
 // rev-fix-1-2 r3 v4 (CO-R126): fail Arr(v) of a frame-local view struct's inline array through the failure exit.
 // Probe note: v4-viewstruct-inline-array-fail.buk
 module Main;

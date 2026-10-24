@@ -3073,17 +3073,18 @@ module internal MirRelationInference =
                             projectFacts { Root = ResultRoot; Path = [] } boundary.Path values
                             |> List.map snd
 
-                        // Defect #15 guard (fail closed): the recovery read projects to
-                        // nothing at a lending source's path while the argument's entry
-                        // place has storage there. Stating no origin would state the
-                        // exit Owned over a borrowing body; leave the exit undescribed
-                        // instead. The precise origins are entryStorageOrig's (step 4).
-                        if
-                            projected.IsEmpty
-                            && kind <> TransferOrigin
-                            && (entryStorageOrigins kind argument boundary).IsSome
-                        then
-                            None
+                        // Defect #15: the recovery read projects to nothing at a lending
+                        // source's path when that path names the argument's storage (the
+                        // recovery selects only relation-carrying entry parts). The
+                        // origin is then the argument's entry place at that path
+                        // (entryStorageOrigins): a forwarded call result's stated
+                        // origins are every parameter storage reachable along the
+                        // argument's source path, at any projection depth; Owned is
+                        // stated only when no such origin exists.
+                        if projected.IsEmpty && kind <> TransferOrigin then
+                            match entryStorageOrigins kind argument boundary with
+                            | Some origins -> Some origins
+                            | None -> Some projected
                         else
                             Some projected))
 

@@ -1,6 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM351
+// expect-error: SEM351 @ 17:75
 // FIX-1-4 (CO-R126): ArrG[T](v) of a frame-local generic view struct's inline [T; 4] returned.
 // Probe note: o1-viewstruct-generic-call.buk
 module Main;

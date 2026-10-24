@@ -1,6 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM351
+// expect-error: SEM351 @ 19:76
 // rev-fix-1-2 r3 F1 v3 (CO-R126): ViewB(v) of a frame-local view struct's inline [Span[i32]; 2] returned; accepted on d3de10ae8 (native and oracle garbage).
 // Probe note: v3-viewstruct-span-array-call.buk
 module Main;
