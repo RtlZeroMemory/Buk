@@ -842,12 +842,15 @@ type SummaryProductionTests() =
         )
 
     [<Fact; Trait("Category", "BorrowCore")>]
-    member _.``an exhausted read-only component with Look and Change sources stays Unavailable``() =
+    member _.``an exhausted read-only component with Look and Change sources keeps the plain ceiling``() =
         // FN3 stage 2 obligation 6 (BP-R114, R2-4): bodyBound never emits the mixed-authority
-        // pair on a read-only path. The exhausted ceiling would split the shared reading into a
-        // shared borrow of the Look input and an exclusive borrow of the Change input; it stays
-        // Unavailable as before class B, and the ordinary budget still verifies the shared
-        // reading.
+        // pair on a read-only path. The exhausted ceiling therefore keeps the plain shared
+        // reading unsplit (BORROW-CLOSEOUT-002 C4b, CO-R81: one ceiling rule, as a bodyless
+        // boundary of that signature is read), checked like a stated contract (Explicit)
+        // instead of the dropped contract (Unavailable) this test pinned before C4b; the
+        // ordinary budget still verifies the shared reading. The scheduler-level negative
+        // companion (no exclusive borrow is published) is ContractScheduleTests' split-pair
+        // pin.
         let builtins, hir =
             verified
                 "module Main; func Pick(left: [u8; 4], change right: [u8; 4], n: i32): Span[u8] { if n <= 0 { return left.AsSpan(); } return Other(left, change right, n - 1); } func Other(left: [u8; 4], change right: [u8; 4], n: i32): Span[u8] { if n <= 0 { return right.AsSpan(); } return Pick(left, change right, n - 1); } export func Main(): i32 { return 42; }"
@@ -858,7 +861,19 @@ type SummaryProductionTests() =
             MirLowering.lower builtins hir
             |> MirSummaryScheduler.produceWithBudgetAndWork (MirWork.unmetered ignore ignore) (fun _ -> 0) builtins
 
-        Assert.Equal(Unavailable, exhausted.States[pick].RelationState)
+        Assert.Equal(Explicit, exhausted.States[pick].RelationState)
+
+        let exhaustedContract =
+            exhausted.Body.Functions
+            |> List.find (fun function' -> function'.FunctionId = pick)
+
+        Assert.DoesNotContain(
+            RelationDescriptor.relations exhaustedContract.Relations,
+            fun relation ->
+                match relation with
+                | ExclusiveBorrow _ -> true
+                | _ -> false
+        )
 
         let ordinary =
             MirSummaryScheduler.produceWithWork ignore builtins (MirLowering.lower builtins hir)

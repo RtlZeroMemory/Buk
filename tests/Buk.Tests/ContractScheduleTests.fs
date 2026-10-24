@@ -206,6 +206,48 @@ type ContractScheduleTests() =
             table [ "Save"; "Plain" ] hir exhausted
         )
 
+    // The negative companion of the pin above (rev-c4b-2 C4b-2-5): where the body bound
+    // refuses the reading, the ceiling is the plain shared reading, never the split the
+    // bound refused (a shared borrow of the Look input beside an exclusive borrow of the
+    // Change input on the result, FN3 stage 2). An exhausted member of this component
+    // therefore publishes no exclusive borrow at all; a plain reading that
+    // RelationDescriptor.create refused would instead stay Unavailable by the Result
+    // plumbing of solveStates (no source signature reaches it: a reading's atoms sit on
+    // leaf-disjoint result paths, one kind per path).
+    [<Fact; Trait("Category", "MIR")>]
+    member _.``an exhausted mixed Look and Change ceiling never publishes the split pair``() =
+        let source =
+            "module Main; func F(left: [u8; 4], change right: [u8; 4], n: i32): Span[u8] { if n <= 0 { return left.AsSpan(); } return G(left, change right, n - 1); } func G(left: [u8; 4], change right: [u8; 4], n: i32): Span[u8] { if n <= 0 { return right.AsSpan(); } return F(left, change right, n - 1); } export func Main(): i32 { return 42; }"
+
+        let _, hir, exhausted, _ = produce (fun _ -> 0) source
+        let _, _, fixedPoint, _ = produce ordinary source
+        let f = functionId hir "F"
+
+        Assert.Equal(Explicit, exhausted.States[f].RelationState)
+        Assert.Equal(Verified, fixedPoint.States[f].RelationState)
+
+        let relations =
+            exhausted.Body.Functions
+            |> List.find (fun function' -> function'.FunctionId = f)
+            |> _.Relations
+            |> RelationDescriptor.relations
+
+        let result = { Root = ResultRoot; Path = [] }
+
+        let parameter index =
+            { Root = ParameterRoot index
+              Path = [] }
+
+        Assert.Contains(SharedBorrow(result, [ parameter 0; parameter 1 ]), relations)
+
+        Assert.DoesNotContain(
+            relations,
+            fun relation ->
+                match relation with
+                | ExclusiveBorrow _ -> true
+                | _ -> false
+        )
+
     [<Fact; Trait("Category", "MIR")>]
     member _.``a mixed component reaches the parent's contracts``() =
         let builtins, hir, produced, charges = produce ordinary mixed
