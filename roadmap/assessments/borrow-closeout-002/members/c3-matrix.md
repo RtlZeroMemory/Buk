@@ -100,4 +100,3 @@ with constraints 1-6). Design: `closeout/designs/places-survivors.md` (S2).
 - `check`: every step PASS except `git diff --check 3cf422e1c HEAD`, which fails only on
   `roadmap/assessments/borrow-closeout-002/gates/batch-{1,2,3}.md` (blank line at EOF), integration records
   inherited through the MERGE-BASE; no C3 path fails it.
-
