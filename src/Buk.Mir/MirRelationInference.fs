@@ -639,7 +639,12 @@ module internal MirRelationInference =
                         || ((parameter.Mode = Look || parameter.Mode = Change)
                             && not (MirParameterPassing.writeToken typeDefinitions parameter.Type))
                         ->
-                        Set.singleton root
+                        // C4b: what the body stores into the parameter's own storage is part
+                        // of what a value read from it may carry (an element read of a written
+                        // parameter storage, BorrowRecovery.recoverPayloadRead). `derived` holds
+                        // the partial flows into it, its container mutators and retaining calls
+                        // included: the RetainedValue sites that read joins (CO-R85, defect #13).
+                        Set.add root (Map.tryFind local derived |> Option.defaultValue Set.empty)
                     | Some _ -> Set.empty
                     | None -> Map.tryFind local derived |> Option.defaultValue Set.empty
                 // A call's result derives from the arguments of the invoke it names.
@@ -656,13 +661,12 @@ module internal MirRelationInference =
             changed <- false
 
             for local, value in flows do
-                if not (Map.containsKey local parameters) then
-                    let current = Map.tryFind local derived |> Option.defaultValue Set.empty
-                    let next = Set.union current (inputs value)
+                let current = Map.tryFind local derived |> Option.defaultValue Set.empty
+                let next = Set.union current (inputs value)
 
-                    if next <> current then
-                        derived <- Map.add local next derived
-                        changed <- true
+                if next <> current then
+                    derived <- Map.add local next derived
+                    changed <- true
 
         inputs
 

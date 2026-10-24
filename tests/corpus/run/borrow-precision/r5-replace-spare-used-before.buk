@@ -1,9 +1,10 @@
 // deps: Std.Kernel
-// corpus: fail
-// expect-error: SEM358 @ 59:5
-// R5 twin (REPAIRS's original pin): spare is read on the path to the Replace. BP-R231 (SPARE-REPLACE1) accepted it,
-// but BP-R252's flow-insensitive guard sees the Replace's own write into `from`'s element, so it is SEM358 again
-// (BP-R255: a precision loss; the precise exemption is BORROW-CLOSEOUT-002 C4b).
+// corpus: run
+// expect-exit: 42
+// R5 twin (REPAIRS's original pin): spare is read on the path to the Replace. BP-R231 (SPARE-REPLACE1) accepted it; BP-R252's
+// flow-insensitive guard made it SEM358 again (BP-R255). C4b exempts a Replace's own write from the read of its moved-out
+// value (the write follows that read; not on a flow cycle), so the result keeps only `from`'s elements: run 42 again.
+// BP-R231 fail twins: fail/borrow-closeout/replace-span-payload-{stored-before,put-before,token-write-before}.
 module Main;
 import Std.Kernel.{Discharge};
 
