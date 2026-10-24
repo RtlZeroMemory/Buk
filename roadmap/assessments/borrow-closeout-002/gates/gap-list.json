@@ -3,8 +3,8 @@
   "scope": "open applicable soundness and internal-error rows; open programme-owned false-rejection rows",
   "counts": {
     "A": {
-      "total": 78,
-      "gate1": 31,
+      "total": 81,
+      "gate1": 34,
       "gate2": 17,
       "gate3": 30
     },
@@ -611,6 +611,29 @@
       "observed": {}
     },
     {
+      "id": "soundness/callable-stated-environment-retention-not-carried",
+      "gate": 1,
+      "kind": "soundness",
+      "partition": "programme-owned",
+      "owner": "BORROW-CLOSEOUT-002 C5",
+      "verdict": "REPAIR",
+      "group": "A",
+      "member": "C5",
+      "override": null,
+      "caseRefs": 4,
+      "twins": 0,
+      "reviewedTwins": 0,
+      "hasSafetyArgument": true,
+      "gaps": [
+        {
+          "gap": "integration-executed-observation",
+          "group": "A",
+          "action": "execute the existing references on the integrated tree (re-triage executor)"
+        }
+      ],
+      "observed": {}
+    },
+    {
       "id": "soundness/change-call-field-rearrangement-carrier",
       "gate": 1,
       "kind": "soundness",
@@ -621,6 +644,29 @@
       "member": null,
       "override": null,
       "caseRefs": 85,
+      "twins": 0,
+      "reviewedTwins": 0,
+      "hasSafetyArgument": true,
+      "gaps": [
+        {
+          "gap": "integration-executed-observation",
+          "group": "A",
+          "action": "execute the existing references on the integrated tree (re-triage executor)"
+        }
+      ],
+      "observed": {}
+    },
+    {
+      "id": "soundness/closure-capture-store-not-applied-at-invocation",
+      "gate": 1,
+      "kind": "soundness",
+      "partition": "programme-owned",
+      "owner": "BORROW-CLOSEOUT-002 C5",
+      "verdict": "REPAIR",
+      "group": "A",
+      "member": "C5",
+      "override": null,
+      "caseRefs": 14,
       "twins": 0,
       "reviewedTwins": 0,
       "hasSafetyArgument": true,
@@ -693,6 +739,29 @@
       "twins": 0,
       "reviewedTwins": 0,
       "hasSafetyArgument": false,
+      "gaps": [
+        {
+          "gap": "integration-executed-observation",
+          "group": "A",
+          "action": "execute the existing references on the integrated tree (re-triage executor)"
+        }
+      ],
+      "observed": {}
+    },
+    {
+      "id": "soundness/look-owner-storage-view-escape-through-call",
+      "gate": 1,
+      "kind": "soundness",
+      "partition": "programme-owned",
+      "owner": "BORROW-CLOSEOUT-002 C5",
+      "verdict": "REPAIR",
+      "group": "A",
+      "member": "C5",
+      "override": null,
+      "caseRefs": 6,
+      "twins": 0,
+      "reviewedTwins": 0,
+      "hasSafetyArgument": true,
       "gaps": [
         {
           "gap": "integration-executed-observation",

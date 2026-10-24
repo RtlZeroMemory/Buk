@@ -9,12 +9,12 @@ of its gaps (E, D, C, B, A), unless the script's override table names it with a 
 
 | Group | Meaning | Rows | Gate 1 | Gate 2 | Gate 3 |
 | --- | --- | --- | --- | --- | --- |
-| A | pin an existing case and execute | 78 | 31 | 17 | 30 |
+| A | pin an existing case and execute | 81 | 34 | 17 | 30 |
 | B | write a twin, variant or headed case, then execute | 22 | 6 | 8 | 8 |
 | C | needs a reviewed argument | 22 | 3 | 12 | 7 |
 | D | owned by a member (C1-C11) | 11 | 3 | 3 | 5 |
 | E | unreachable or obsolete, with an argument | 8 | 5 | 3 | 0 |
-| all | | 141 | 48 | 43 | 50 |
+| all | | 144 | 51 | 43 | 50 |
 
 ## Group A: pin an existing case and execute
 
@@ -43,10 +43,13 @@ of its gaps (E, D, C, B, A), unless the script's override table names it with a 
 | `fallible-join/a/p-tuple` | 1 | programme-owned | 0 (0) | `current-execution` (A): execute the existing references on the integrated tree (re-triage executor) | join-a-p-tuple.buk: rejected SEM174 |
 | `member-observation/SOLVER/raw/C06-coincident` | 1 | programme-owned | 0 (0) | `current-execution-in-ledger` (A): test-method references: execute in the pre-check full suite and record the TRX observation | - |
 | `soundness/borrow-capable-owner-storage-view-escapes-through-return` | 1 | programme-owned | 0 (0) | `integration-executed-observation` (A): execute the existing references on the integrated tree (re-triage executor) | - |
+| `soundness/callable-stated-environment-retention-not-carried` | 1 | programme-owned | 0 (0) | **C5**; `integration-executed-observation` (A): execute the existing references on the integrated tree (re-triage executor) | - |
 | `soundness/change-call-field-rearrangement-carrier` | 1 | programme-owned | 0 (0) | `integration-executed-observation` (A): execute the existing references on the integrated tree (re-triage executor) | - |
+| `soundness/closure-capture-store-not-applied-at-invocation` | 1 | programme-owned | 0 (0) | **C5**; `integration-executed-observation` (A): execute the existing references on the integrated tree (re-triage executor) | - |
 | `soundness/element-move-out-drops-allocation-backing` | 1 | programme-owned | 0 (0) | **C1**; `integration-executed-observation` (A): execute the existing references on the integrated tree (re-triage executor) | - |
 | `soundness/era1-n9-list-token-for-take` | 1 | programme-owned | 0 (0) | `current-execution` (A): execute the existing references on the integrated tree (re-triage executor) | - |
 | `soundness/hands-back-carrier-false-discharged` | 1 | programme-owned | 0 (0) | **C6-3**; `integration-executed-observation` (A): execute the existing references on the integrated tree (re-triage executor) | - |
+| `soundness/look-owner-storage-view-escape-through-call` | 1 | programme-owned | 0 (0) | **C5**; `integration-executed-observation` (A): execute the existing references on the integrated tree (re-triage executor) | - |
 | `soundness/nested-token-store-lands-at-outer-referent` | 1 | programme-owned | 0 (0) | **C78**; `integration-executed-observation` (A): execute the existing references on the integrated tree (re-triage executor) | - |
 | `soundness/owned-array-initializer-element-backing` | 1 | programme-owned | 0 (0) | **C1**; `integration-executed-observation` (A): execute the existing references on the integrated tree (re-triage executor) | - |
 | `soundness/partial-move-loop-restored-split-stale-routing` | 1 | programme-owned | 0 (0) | **C6**; `integration-executed-observation` (A): execute the existing references on the integrated tree (re-triage executor) | - |

@@ -36,7 +36,108 @@ def fix1_cases(kind, prefixes):
                   if name.endswith('.buk') and name.startswith(prefixes))
 
 
+C5F = 'tests/corpus/fail/borrow-closeout-c5/'
+C5R = 'tests/corpus/run/borrow-closeout-c5/'
+ENV_RETENTION = sorted(name[len('env-retention-'):-len('.buk')] for name in os.listdir('tests/corpus/fail/borrow-closeout-c5')
+                       if name.startswith('env-retention-') and name.endswith('.buk'))
+CLOSURE_TOKEN_FAIL = sorted(name[len('closure-token-store-'):-len('.buk')]
+                            for name in os.listdir('tests/corpus/fail/borrow-closeout-c5')
+                            if name.startswith('closure-token-store-') and name.endswith('.buk')
+                            and not name.startswith('closure-token-store-aggregate-own-part'))
+
+
+def c5_soundness_row(row_id, refs, history, contract, reason):
+    return soundness_row(row_id, refs, 'roadmap/assessments/borrow-closeout-002/members/c5-matrix.md', history,
+                         contract, reason, 'BORROW-CLOSEOUT-002 C5 (CO-R120, merge of 212faaeec)',
+                         owner='BORROW-CLOSEOUT-002 C5')
+
+
+def c5_residual_row(row_id, refs, history, reason):
+    row = residual_row(row_id, refs, history, reason)
+    row['sourceRecord']['sourcePath'] = 'roadmap/assessments/borrow-closeout-002/members/c5-matrix.md'
+    row['mechanism']['trigger'] = 'BORROW-CLOSEOUT-002 C5 (merge of 212faaeec), carried under CO-R32/CO-R92'
+    row['owner'] = 'BORROW phase 2 (carried NEW from BORROW-CLOSEOUT-002 C5)'
+    return row
+
+
 MERGES = {
+    # C5 fix branch (CO-R120, merge of 212faaeec; rev-c5-1 r3 CLEAR): members/c5-matrix.md.
+    'c5-fix': {
+        'update': {
+            'backlog/FR-05': {
+                'refs': [], 'close': [], 'carried': True,
+                'note': ('BORROW-CLOSEOUT-002 C5 (merge of 212faaeec): still open; item (b) of C5 (`backed_by(self, x)` on '
+                         '`func change`), implemented in this sprint after the weekly reset (CO-R56; WIP parked on '
+                         'slice/borrow-closeout-002-c5-001).')},
+            'backlog/FR-06': {
+                'refs': [], 'close': [], 'carried': True,
+                'note': ('BORROW-CLOSEOUT-002 C5 (merge of 212faaeec): still open; item (c) of C5 (`backed_by(result|failure, '
+                         'self)` on `func take`), in this sprint after the weekly reset (CO-R56).')},
+            'backlog/IE-40': {
+                'refs': [], 'close': [], 'carried': True,
+                'note': ('BORROW-CLOSEOUT-002 C5 (merge of 212faaeec): still open; item (d) of C5 (FR1 failure facts on '
+                         'callable types), in this sprint after the weekly reset (CO-R56).')}},
+        'add': {
+            'soundness/callable-stated-environment-retention-not-carried': {
+                'refs': [C5F + 'env-retention-%s.buk' % name for name in ENV_RETENTION],
+                'row': lambda refs: c5_soundness_row(
+                    'soundness/callable-stated-environment-retention-not-carried', refs,
+                    'CO-R41: a stated retention of a callable\'s environment was not carried at the caller (oracle exit 7 '
+                    'on the integration at 395fa68b9).',
+                    'A callable type\'s stated environment retention is refused until its caller-side carriage exists.',
+                    'Closed fail-closed by BORROW-CLOSEOUT-002 C5 (interim of f0049194f, merge of 212faaeec): SignatureBinding '
+                    'refuses the retention (SEM311 at the type), Projection.relationSignatureMismatch refuses it at import '
+                    '(BKI223; no forged-bundle test yet); the four env-retention pins are SEM311. Admission is item (b) '
+                    '(backlog/FR-05).')},
+            'soundness/look-owner-storage-view-escape-through-call': {
+                'refs': [C5F + 'look-owner-storage-view-%s.buk' % name for name in (
+                    'direct', 'generic', 'struct', 'helper', 'heap-owner-call')]
+                        + [C5R + 'look-owner-storage-view-same-frame.buk'],
+                'row': lambda refs: c5_soundness_row(
+                    'soundness/look-owner-storage-view-escape-through-call', refs,
+                    'Main defect #8 (rev-c5-1 F4): a view of a borrow-capable owner passed by Look, returned by a call and '
+                    'stored, escaped its owner (a02 accepted on main 8e75e18f4, native and oracle 0xC0000005).',
+                    'A by-reference access to an owner\'s storage borrows that storage at every exit; only a relation lending '
+                    'from a borrow leaf inside the owner does not (BorrowCalls.lendsFromBorrowLeaf).',
+                    'Closed for the store exit by BORROW-CLOSEOUT-002 C5 (merge of 212faaeec): '
+                    'BorrowForwarding.storesBorrowedResult storage arm; five fail pins SEM351, the same-frame run twin 42 '
+                    'native and oracle. The return exit is defect #14 (row soundness/borrow-capable-owner-storage-view-'
+                    'escapes-through-return, FIX-1); both share lendsFromBorrowLeaf (one definition on the integration, '
+                    'CO-R102).')},
+            'soundness/closure-capture-store-not-applied-at-invocation': {
+                'refs': [C5F + 'closure-token-store-%s.buk' % name for name in CLOSURE_TOKEN_FAIL]
+                        + [C5R + 'closure-token-store-%s.buk' % name for name in (
+                            'span-capture', 'held-token-aggregate-outliving', 'copied-span', 'copied-owner-read-only')],
+                'row': lambda refs: c5_soundness_row(
+                    'soundness/closure-capture-store-not-applied-at-invocation', refs,
+                    'Main defect #11 (CO-R70, CO-R92): a closure invoked or handed to a call stored through its captured '
+                    'tokens without the store applying at the caller (q01, q10, q13 native and oracle 3, expected 42, on '
+                    'main and 7f9e7123f).',
+                    'A closure invoked, or handed to a call that may invoke it, stores through its captured tokens (and the '
+                    'tokens a captured aggregate holds) at the caller; the token\'s referent keeps each by-reference '
+                    'capture\'s storage under the capture\'s authority.',
+                    'Closed by BORROW-CLOSEOUT-002 C5 (step 3 + CO-R92, merge of 212faaeec): BorrowIssue.writeTokenRetentions '
+                    '(heldInput, storageModes/InputStorage), BorrowForwarding.unretained (creatorStorage; decision CENV2 '
+                    'admits a copied borrow leaf). Fail pins SEM351; run twins 42 native and oracle.')},
+            'false-rejection/c5-element-getter-contract-limit-CENV2': {
+                'refs': [C5F + 'result-element-getter-limit.buk'],
+                'row': lambda refs: c5_residual_row(
+                    'false-rejection/c5-element-getter-contract-limit-CENV2', refs,
+                    'rev-c5-1 r2 F3 r03 (decision CENV2, gate-4 exception): `FirstOf(x)` returning `x[0]` has the contract '
+                    'of `View2(x)` (contracts carry no element path), so it is SEM351 on the integration (main runs 42).',
+                    'NEW: an element path in relation contracts (relation encoding); the soundness reproduction View2(arr) '
+                    'keeps the limit fail closed. r01/r02 field getters run 42 (C5 matrix F3).')},
+            'false-rejection/c5-closure-token-store-over-rejections': {
+                'refs': [C5F + 'closure-token-store-aggregate-own-part.buk',
+                         C5F + 'closure-token-store-aggregate-own-part-main-block.buk'],
+                'row': lambda refs: c5_residual_row(
+                    'false-rejection/c5-closure-token-store-over-rejections', refs,
+                    'CO-R92 carried over-rejections (fail closed, no wrong code): q15 (a span parameter stored through a '
+                    'captured token in a helper: SEM351 here and on base 8e75e18f4), q28, and v04 (a closure storing a view '
+                    'of its captured aggregate\'s own array part through the token that aggregate holds: SEM351). The fail '
+                    'pins are the unsound forms s01/s03.',
+                    'NEW: the body would have to tell a view of a capture stored into that same capture\'s token apart from '
+                    'the unsound s01/s03 forms (C5 matrix, CO-R92).')}}},
     # FIX-1 FIXED-SOUNDNESS for main defect #14 (CO-R92, CO-R117, merge of d3de10ae8): members/fix-1-matrix.md.
     'fix1-r3': {
         'add': {
