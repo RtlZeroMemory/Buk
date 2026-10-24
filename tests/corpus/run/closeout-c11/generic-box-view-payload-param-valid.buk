@@ -1,0 +1,29 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// CO-R160a (CO-R151a): a generic Box whose payload copies a view parameter forwards it while
+// its backing lives; the template reading counts an open payload address-backed, as its
+// applications do. Before the fix: SEM358 at Mk's return. Unsafe twin: fail/borrow-closeout/chain-view-type-drop-escape.
+module Main;
+
+struct Inner[T] { Head: T; }
+
+func Mk[T](value: T, in storage: Allocator): Box[Inner[T]] requires T: Copy
+{
+    return Box[Inner[T]].Create(Inner[T] { Head: value }) catch { _ => trap, };
+}
+
+func Wrap(v: Span[u8], in storage: Allocator): Box[Inner[Span[u8]]]
+{
+    return Mk[Span[u8]](v);
+}
+
+export func Main(in storage: Allocator): i32
+{
+    var bytes = List[u8].Create(4) catch { _ => trap, };
+    bytes.AddReserved(42);
+    let bv = bytes.AsSpan();
+    let b = Wrap(bv);
+    let inner = b.Get();
+    return match inner.Head.GetChecked(0) { .None => 1, .Some(value) => if value == 42 { 42 } else { 2 }, };
+}

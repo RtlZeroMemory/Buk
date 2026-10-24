@@ -1,0 +1,29 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// CO-R160a (CO-R151a): valid twin of fail/borrow-closeout/chain-view-type-drop-escape -
+// Pair[Span[u8]] over a parameter span, read while its backing list lives. Before the fix:
+// SEM358 at Pair's return; the unsafe twin is SEM351 at Make's return.
+module Main;
+
+struct Chain[T] { Head: T; Tail: Option[Box[Chain[T]]]; }
+
+func Pair[T](first: T, second: T, in storage: Allocator): Chain[T] requires T: Copy
+{
+    let tail = Box[Chain[T]].Create(Chain[T] { Head: second, Tail: .None }) catch { _ => trap, };
+    return Chain[T] { Head: first, Tail: .Some(take tail) };
+}
+
+func Wrap(v: Span[u8], in storage: Allocator): Chain[Span[u8]]
+{
+    return Pair[Span[u8]](v, v);
+}
+
+export func Main(in storage: Allocator): i32
+{
+    var bytes = List[u8].Create(4) catch { _ => trap, };
+    bytes.AddReserved(42);
+    let bv = bytes.AsSpan();
+    let chain = Wrap(bv);
+    return match chain.Head.GetChecked(0) { .None => 1, .Some(value) => if value == 42 { 42 } else { 2 }, };
+}

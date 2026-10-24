@@ -3566,11 +3566,17 @@ module internal MirRelationInference =
                                    |> List.exists (_.Type >> addressBacked visiting)
                                | _ -> false
                            | None ->
-                               Map.tryFind typeId fixedArrays
-                               |> Option.exists (fun array ->
-                                   match Map.tryFind array.ElementTypeId typeDefinitions with
-                                   | Some { Kind = MirMutView _ } -> true
-                                   | _ -> addressBacked (Set.add typeId visiting) array.ElementTypeId))
+                               // An open type may hold an address at substitution, so a
+                               // template's reading counts it address-backed, as its
+                               // applications read it; the application's keptAsBacking
+                               // drops the fact where the substituted type cannot
+                               // (CO-R160a).
+                               typeParameter typeId
+                               || (Map.tryFind typeId fixedArrays
+                                   |> Option.exists (fun array ->
+                                       match Map.tryFind array.ElementTypeId typeDefinitions with
+                                       | Some { Kind = MirMutView _ } -> true
+                                       | _ -> addressBacked (Set.add typeId visiting) array.ElementTypeId)))
 
                 let targetIsAddressBacked target =
                     target.Root = ResultRoot
