@@ -1,0 +1,24 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM351 @ 12:5
+// KNOWN FALSE REJECTION (BA16b exit-boundary limit): a VALID store into a Change out-parameter stays SEM351.
+module Main;
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func ReadM(s: MutableSpan[u8]): u8 { return match s.AsSpan().GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func PeekV(v: MutView[i32]): i32 { return v.Get(); }
+func Repoint(change out: Span[u8], change arr: [u8; 4], change other: [u8; 4])
+{
+    var m = arr.AsMutableSpan();
+    out = m.AsSpan();
+    m = other.AsMutableSpan();
+    m[0] = 3;
+}
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var b: [u8; 4] = [1; 4];
+    var z: [u8; 4] = [9; 4];
+    var o = z.AsSpan();
+    Repoint(change o, change a, change b);
+    return i32.From(ReadS(o));
+}

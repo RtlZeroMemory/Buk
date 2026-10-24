@@ -374,65 +374,6 @@ module internal BorrowAccesses =
         && not (state.CaptureLoans.Contains issue.Loan)
         && Seq.contains issue.Place carriers
 
-    // Whether a value of `typeId` can hold a view of a value of `target` (a view, span or
-    // mutable span over `target`) through fields, cases, fixed-array elements and held
-    // payloads; a type the walk cannot see into (a type parameter, raw memory, a callable,
-    // an erased interface) may hold anything.
-    let private mayViewType (accessPass: AccessPass) (target: TypeId) (typeId: TypeId) =
-        let typeDefinitions = accessPass.Origins.Boundary.Calls.Definitions
-        let fixedArrays = accessPass.Origins.Boundary.FixedArrays
-        let typeParameters = accessPass.Recovery.TypeParameters
-        let visited = HashSet<TypeId>()
-
-        let rec holds typeId =
-            typeParameters.Contains typeId
-            || (visited.Add typeId
-                && match Map.tryFind typeId typeDefinitions, Map.tryFind typeId fixedArrays with
-                   | Some definition, _ ->
-                       let payloads =
-                           match definition.Kind with
-                           | MirView payload
-                           | MirMutView payload
-                           | MirSpan payload
-                           | MirMutableSpan payload when payload = target -> None
-                           | MirTuple elements -> Some elements
-                           | MirOpaque representation when not definition.InlineOpaque -> Some [ representation ]
-                           | MirView payload
-                           | MirMutView payload
-                           | MirSpan payload
-                           | MirMutableSpan payload
-                           | MirList payload
-                           | MirSmallList(payload, _, _)
-                           | MirSmallListIterator payload
-                           | MirOwnedArray payload
-                           | MirBox payload
-                           | MirShared payload
-                           | MirWeak payload
-                           | MirAtomic payload -> Some [ payload ]
-                           | MirStruct
-                           | MirViewStruct
-                           | MirEnum
-                           | MirFlagsEnum
-                           | MirUnion
-                           | MirFailureSet _
-                           | MirOpaque _ -> Some []
-                           | MirErasedInterface _
-                           | MirRawPointer _
-                           | MirCFunctionPointer _
-                           | MirCallable _ -> None
-
-                       match payloads with
-                       | None -> true
-                       | Some payloads ->
-                           payloads
-                           @ (definition.Fields |> List.map _.Type)
-                           @ (definition.Cases |> List.collect (fun case -> case.Fields |> List.map _.Type))
-                           |> List.exists holds
-                   | None, Some array -> holds array.ElementTypeId
-                   | None, None -> false)
-
-        holds typeId
-
     // BA16b (BP-R167, BP-R184, BP-R221): a whole store to a write-token local `m` retires
     // the loans of `m` that only describe its old referent. Such a loan (`let r =
     // m.AsSpan()`) is carried by values that cannot hold a view of a value of `m`'s type, so none of
@@ -447,6 +388,7 @@ module internal BorrowAccesses =
     // loans keep today's conflict.
     let private tokenOverwriteKills (accessPass: AccessPass) =
         let state = accessPass.State
+
         let typeDefinitions = accessPass.Origins.Boundary.Calls.Definitions
         let fixedArrays = accessPass.Origins.Boundary.FixedArrays
 
@@ -455,9 +397,32 @@ module internal BorrowAccesses =
 
         let structured = state.StructuredReservations |> Seq.map _.Loan |> Set.ofSeq
 
+        let callArguments call =
+            match call with
+            | ValueCall.DirectCall(_, arguments)
+            | ValueCall.InterfaceCall(_, _, _, arguments, _)
+            | ValueCall.ScopeCall(_, arguments) -> arguments
+            | ValueCall.CallableCall(callable, arguments) -> callable :: arguments
+            | ValueCall.InvokedCall _
+            | ValueCall.NotACall -> []
+
+        // Whether a value reads the local, an invoked call's result through its invoke
+        // terminator's operands (rev-c4-1 P3-2: `m = Same(m)` lowered to an invoke).
         let rec readsLocal local (value: MirValue) =
             value.Kind = MirLoadLocal local
             || MirValue.children value |> List.exists (readsLocal local)
+            || match BorrowForms.call value with
+               | ValueCall.InvokedCall predecessor ->
+                   Map.tryFind predecessor accessPass.Origins.Blocks
+                   |> Option.bind _.Terminator
+                   |> Option.map (BorrowForms.terminatorCall >> callArguments)
+                   |> Option.defaultValue []
+                   |> List.exists (readsLocal local)
+               | ValueCall.DirectCall _
+               | ValueCall.InterfaceCall _
+               | ValueCall.CallableCall _
+               | ValueCall.ScopeCall _
+               | ValueCall.NotACall -> false
 
         // The stores of each token local whose stored value does not read the local.
         let freshStores =
@@ -491,6 +456,23 @@ module internal BorrowAccesses =
             || state.StructuredSharedLoans.Contains loan
             || structured.Contains loan
 
+        let typeParameter = accessPass.Recovery.TypeParameters.Contains
+        let viewHolders = Dictionary<TypeId, Set<TypeId>>()
+
+        // Whether a carrier of this type may hold a view of the token local's own storage.
+        let mayView tokenType typeId =
+            typeParameter typeId
+            || (match viewHolders.TryGetValue tokenType with
+                | true, holders -> holders
+                | _ ->
+                    let holders =
+                        MirFacts.viewHoldingTypes ignore typeDefinitions fixedArrays typeParameter tokenType
+
+                    viewHolders[tokenType] <- holders
+                    holders)
+                .Contains
+                typeId
+
         let throughToken (issue: LoanIssue) (carriers: ResizeArray<Place>) =
             let local = issue.Place.Root
             let tokenType = state.LocalTypes[local]
@@ -501,7 +483,48 @@ module internal BorrowAccesses =
                    carrier.Root <> local
                    && Map.tryFind carrier.Root state.LocalTypes
                       |> Option.bind (fun typeId -> typeAtPlace typeDefinitions fixedArrays typeId carrier.Projections)
-                      |> Option.exists (mayViewType accessPass tokenType >> not))
+                      |> Option.exists (mayView tokenType >> not))
+
+        // The values each point evaluates, and the roots of the places of the loans issued at
+        // each point (a loan is issued where its instruction has completed: at the
+        // instruction's successors).
+        let valuesAt =
+            lazy
+                (accessPass.Entries
+                 |> List.map (fun (pointId, _, _, roots) -> pointId, roots)
+                 |> Map.ofList)
+
+        let issuedAt =
+            lazy
+                (state.Issues
+                 |> Seq.map (fun (issue, _) -> issue.Point, issue.Place.Root)
+                 |> Seq.groupBy fst
+                 |> Seq.map (fun (point, roots) -> point, roots |> Seq.map snd |> Set.ofSeq)
+                 |> Map.ofSeq)
+
+        let reachable = reachableIn accessPass "token overwrite copy points"
+
+        // A copy of the old reborrow made after the overwrite (`r3 = r`, `h.S = r`, `Id(r)`)
+        // re-issues its loans by resolving the place `m` it borrows, which now names `m`'s new
+        // referent: the copy would not keep the old referent restricted (rev-c4-1 F1). So a loan
+        // is not retired at a store from which a point reading one of its carriers (or of the
+        // views derived from it) issues a loan of any other place. Fail closed: a copy whose
+        // derivation the loan facts do not record keeps today's conflict.
+        let copiedAfter (issue: LoanIssue) (carriers: ResizeArray<Place>) store =
+            let roots =
+                useCarriers accessPass issue carriers |> List.map (snd >> _.Root) |> Set.ofList
+
+            reachable accessPass.SuccessorsByPoint (fun _ -> false) store
+            |> Set.exists (fun point ->
+                let values = Map.tryFind point valuesAt.Value |> Option.defaultValue []
+
+                roots |> Set.exists (fun local -> values |> List.exists (readsLocal local))
+                && DenseMap.tryFind point accessPass.SuccessorsByPoint
+                   |> Option.defaultValue []
+                   |> List.exists (fun issuedPoint ->
+                       Map.tryFind issuedPoint issuedAt.Value
+                       |> Option.defaultValue Set.empty
+                       |> Set.exists (roots.Contains >> not)))
 
         [ for issue, carriers in state.Issues do
               if
@@ -513,7 +536,8 @@ module internal BorrowAccesses =
                   && throughToken issue carriers
               then
                   for store in Map.tryFind issue.Place.Root freshStores.Value |> Option.defaultValue Set.empty do
-                      yield issue.Loan, store ]
+                      if not (copiedAfter issue carriers store) then
+                          yield issue.Loan, store ]
 
     // Overwriting a whole carrier ends the loans that it alone holds for its
     // old value. Store recovery issued again, for the copy's own carrier,

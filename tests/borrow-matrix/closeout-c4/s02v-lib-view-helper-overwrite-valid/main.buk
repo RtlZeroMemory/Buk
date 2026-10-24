@@ -1,0 +1,17 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// BA16b (BORROW-CLOSEOUT-002 C4, rev-c4-1 pairs2) source-free pair: a Look library helper View(m); valid: the reborrow keeps reading a after m is overwritten and written.
+module Main;
+import Lib.{View, Head, Front};
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func ReadM(s: MutableSpan[u8]): u8 { return match s.AsSpan().GetChecked(0) { .None => 9, .Some(v) => v, }; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var c: [u8; 4] = [2; 4];
+    var m = a.AsMutableSpan();
+    let r = View(m);
+    m = c.AsMutableSpan();
+    m[0] = 3;
+    return i32.From(ReadS(r));
+}
