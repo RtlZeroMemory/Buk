@@ -66,3 +66,24 @@ environment"; add (a)-(d)). `self` is already the callables owner's name for the
 
 **Order and KILL.** (a) -> (b) -> (c) -> (d), each pushed and mergeable alone. KILL per item: two refuted
 attempts at one item stop it with data; (d) is the first to carry at the freeze (Std-routed census case).
+
+## CENV2 rationale (BP-R236, ruling CO-R92)
+
+**Invariant (provenance).** A stored call result keeps the storage its result relation's source path names. A path
+that reaches a span or view lends that leaf's referent; any other path lends the named owner's own storage.
+`BorrowCalls.lendsFromBorrowLeaf` is the one test. It reads the type at the source path and never a list of
+shapes. The store exit uses it here, and FIX-1-2 reuses it for the return exit (#14).
+
+**Why r03 is a limit.** `FirstOf(x: [Span[i32]; 2]): Span[i32] { return x[0]; }` is inferred as
+`SharedBorrow(result, {x})`, the same relation as `View2(x)`, which returns a view of `x`'s own storage (r11 and
+the `look-owner-storage-view-*` pins crash natively and under the oracle when admitted). `BoundaryPlace.Path`
+holds field names only, so no relation can say "an element of `x`". The two callees are indistinguishable at the
+caller, so the sound reading is the storage one. Storing `FirstOf(arr)` where `arr` dies first is refused
+(`result-element-getter-limit.buk`). Main accepts it, so this is a precision loss, not a soundness change.
+
+**Gate-4 basis.** A fail-closed over-rejection that keeps a demonstrated wrong-code class closed is admitted as a
+named limit with a pin and its soundness reproduction (View2/r11). No accepted program becomes wrong.
+
+**Lifting it.** Element paths in relation sources (a relation-4 encoding step, CO-R98) would let inference keep
+`x[]` as the source path. `lendsFromBorrowLeaf` would then see the element type `Span[i32]` and admit r03 with no
+new rule. That is a NEW mechanism, outside this sprint.
