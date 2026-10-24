@@ -61,6 +61,7 @@ module internal MirResultOrigins =
 
     type private Inputs =
         { CheckWork: unit -> unit
+          Builtins: BuiltinTypes
           Copy: TypeId -> bool
           Catalog: RelationInferenceCatalog
           Definitions: Map<TypeId, MirTypeDefinition>
@@ -69,8 +70,8 @@ module internal MirResultOrigins =
 
     // Whether a type's values can carry a borrow, backing or callable dependency, by kind:
     // view and owner kinds carry; aggregates carry what their fields carry; a fixed array
-    // carries what its element carries. A type with no definition here (an application or
-    // open type this snapshot does not define) fails open: it may carry.
+    // carries what its element carries. A type with no definition here may carry when the
+    // catalog names it a carrier or it is not Copy; a Copy builtin scalar cannot.
     let private carriesType (inputs: Inputs) (root: TypeId) =
         let rec carries (visiting: Set<TypeId>) typeId =
             inputs.CheckWork()
@@ -104,7 +105,16 @@ module internal MirResultOrigins =
                 | None ->
                     match Map.tryFind typeId inputs.FixedArrays with
                     | Some fixedArray -> carries visiting fixedArray.ElementTypeId
-                    | None -> true
+                    | None ->
+                        // No definition in this snapshot (a builtin or an applied type): a
+                        // catalog carrier (StringView and friends) or anything that is not a
+                        // Copy scalar may carry; a Copy scalar cannot. An applied Span is
+                        // Copy but no scalar, so it stays a carrier.
+                        inputs.Catalog.RelationTypes.Contains typeId
+                        || inputs.Catalog.ViewTypes.Contains typeId
+                        || inputs.Catalog.AllocationBackedTypes.Contains typeId
+                        || inputs.Catalog.CallableTypes.Contains typeId
+                        || not (OwnershipObligations.isCopyScalar inputs.Builtins typeId)
 
         carries Set.empty root
 
@@ -155,14 +165,23 @@ module internal MirResultOrigins =
         | FailureRelation _ -> false
 
     /// Whether the published descriptor covers one origin at a sink. An undescribed contract
-    /// (UnspecifiedRelationDescriptor: the exit states no result fact, CO-R143) reads by the
-    /// caller default, whose envelope contains every boundary origin (borrow and backing from
-    /// borrow-carrying inputs) but no frame-local one. A stated or inferred contract
-    /// (stated-empty and `.Independent` included, and an inference that states no fact because
-    /// it proved independence) is exact — that exactness is what catches defect #15, whose
-    /// summary stated Owned over a borrowing body. The failure sink with no failure facts is
-    /// the FR1 owned ceiling: exact.
-    let covers (descriptor: RelationDescriptor) (sink: Sink) (target: string list) (origin: Origin) =
+    /// (UnspecifiedRelationDescriptor), and a stated (Explicit) contract that states no result
+    /// fact, read by the caller default (CO-R143, CALLER-DEFAULT1): its envelope contains every
+    /// boundary origin but no frame-local one — this is also the reading of a generic template
+    /// whose result is decided at each application. An inferred (Verified) contract is exact
+    /// even when it states no fact (inference proving independence claims exactly that), and so
+    /// is every contract that states a result fact, `.Independent` included — that exactness is
+    /// what catches defect #15, whose inferred summary stated Owned over a borrowing body. The
+    /// failure sink with no failure facts is the FR1 owned ceiling: exact. A whole-value
+    /// transfer origin (a Take input moved into the exit value) is owned data: only a borrow
+    /// or backing *into* its storage (a non-empty origin path) needs a stated fact.
+    let covers
+        (state: ContractState)
+        (descriptor: RelationDescriptor)
+        (sink: Sink)
+        (target: string list)
+        (origin: Origin)
+        =
         let relations = RelationDescriptor.relations descriptor
 
         let resultFacts =
@@ -171,9 +190,25 @@ module internal MirResultOrigins =
                 | FailureRelation _ -> false
                 | _ -> true)
 
+        let hasResultFact =
+            resultFacts
+            |> List.exists (fun relation ->
+                RelationDescriptor.places relation
+                |> List.tryHead
+                |> Option.exists (fun place -> place.Root = ResultRoot))
+
+        let callerDefault =
+            RelationDescriptor.isUnspecified descriptor
+            || (state = Explicit && not hasResultFact)
+
+        let wholeTransfer =
+            origin.Kind = TransferKind && List.isEmpty origin.Path && origin.Root <> FrameLocal
+
         match sink with
         | RetentionSink held ->
-            if RelationDescriptor.isUnspecified descriptor then
+            let noRetentionFact = not (relations |> List.exists RelationDescriptor.isRetention)
+
+            if callerDefault || (state = Explicit && noRetentionFact) || wholeTransfer then
                 origin.Root <> FrameLocal
             else
                 relations
@@ -190,21 +225,24 @@ module internal MirResultOrigins =
                                | Boundary root -> source.Root = root && isPrefix source.Path origin.Path)
                     | _ -> false)
         | FailureSink ->
-            if RelationDescriptor.isUnspecified descriptor then
+            if callerDefault || wholeTransfer then
                 origin.Root <> FrameLocal
             else
                 RelationDescriptor.failure descriptor
                 |> RelationDescriptor.relations
                 |> List.exists (coversFact target origin)
         | ResultSink ->
-            if RelationDescriptor.isUnspecified descriptor then
+            if callerDefault || wholeTransfer then
                 origin.Root <> FrameLocal
             else
                 resultFacts |> List.exists (coversFact target origin)
 
     // ---------------------------------------------------------------- the dataflow
 
-    let private maxPath = 32
+    // Contract paths are shallow; an origin path widened to this prefix stays coverable by
+    // every fact that covered the untruncated path (its source is a prefix of both), and the
+    // bound keeps recursive generic types from minting unbounded path chains in the fixpoint.
+    let private maxPath = 8
 
     let private truncate (path: string list) =
         if path.Length > maxPath then List.truncate maxPath path else path
@@ -275,7 +313,9 @@ module internal MirResultOrigins =
         |> Set.ofSeq
 
     // A whole-value origin of an aggregate expands to the type's relation-carrying leaves
-    // (a struct returned by value carries its fields' dependencies at their own paths).
+    // (a struct returned by value carries its fields' dependencies at their own paths). The
+    // whole-value pair is kept beside its leaves: projecting the value into a field the leaf
+    // walk did not name (a fixed array's storage) reads it. Sinks subsume it (see `report`).
     let private expandLeaves (inputs: Inputs) (typeId: TypeId) (pairs: Pairs) : Pairs =
         let carries typeId = carriesType inputs typeId
 
@@ -303,7 +343,7 @@ module internal MirResultOrigins =
         |> Set.toList
         |> List.collect (fun (target, origin) ->
             if List.isEmpty target then
-                leaves Set.empty 0 typeId target origin
+                (target, origin) :: leaves Set.empty 0 typeId target origin
             else
                 [ target, origin ])
         |> Set.ofList
@@ -766,7 +806,7 @@ module internal MirResultOrigins =
             left
             right
 
-    let private checkFunction (inputs: Inputs) (function': MirFunction) : Finding list =
+    let private checkFunction (inputs: Inputs) (state: ContractState, function': MirFunction) : Finding list =
         let flow =
             { Inputs = inputs
               Function = function'
@@ -844,6 +884,16 @@ module internal MirResultOrigins =
             let mutable found: Finding list = []
 
             let report (sink: Sink) (rootType: TypeId option) (pairs: Pairs) =
+                // A whole-value pair whose origin also appears at a leaf target is subsumed
+                // by the leaves: the contract states field-precision facts there.
+                let pairs =
+                    pairs
+                    |> Set.filter (fun (target, origin) ->
+                        not (
+                            List.isEmpty target
+                            && pairs |> Set.exists (fun (other, otherOrigin) -> otherOrigin = origin && not (List.isEmpty other))
+                        ))
+
                 for target, origin in pairs do
                     let carries =
                         rootType
@@ -852,7 +902,7 @@ module internal MirResultOrigins =
                         |> Option.map (carriesType inputs)
                         |> Option.defaultValue true
 
-                    if carries && not (covers function'.Relations sink target origin) then
+                    if carries && not (covers state function'.Relations sink target origin) then
                         found <-
                             { FunctionId = function'.FunctionId
                               Sink = sink
@@ -1000,6 +1050,7 @@ module internal MirResultOrigins =
 
         let inputs =
             { CheckWork = checkWork
+              Builtins = builtins
               Copy = MirFacts.concreteCopyQuery builtins definitions fixedArrays
               Catalog = MirRelationCatalog.catalogWithWork checkWork builtins definitions fixedArrays
               Definitions = definitions
@@ -1008,12 +1059,16 @@ module internal MirResultOrigins =
 
         let functions =
             body.Functions @ (body.FunctionTemplates |> List.map _.Function)
-            |> List.filter (fun function' ->
-                not function'.Blocks.IsEmpty
-                && (states
+            |> List.choose (fun function' ->
+                if function'.Blocks.IsEmpty then
+                    None
+                else
+                    states
                     |> Map.tryFind function'.FunctionId
-                    |> Option.exists (fun state -> state.RelationState <> Unavailable)))
-            |> List.sortBy (fun function' -> FunctionId.value function'.FunctionId)
+                    |> Option.map _.RelationState
+                    |> Option.filter (fun state -> state <> Unavailable)
+                    |> Option.map (fun state -> state, function'))
+            |> List.sortBy (fun (_, function') -> FunctionId.value function'.FunctionId)
 
         functions |> List.collect (checkFunction inputs)
 

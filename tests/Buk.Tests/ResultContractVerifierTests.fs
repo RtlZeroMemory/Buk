@@ -71,7 +71,7 @@ type ResultContractVerifierTests() =
         let result = ResultContractProbes.place ResultRoot []
         let param0 = ResultContractProbes.place (ParameterRoot 0) []
         let param0A = ResultContractProbes.place (ParameterRoot 0) [ "A" ]
-        let covers = MirResultOrigins.covers
+        let covers = MirResultOrigins.covers Verified
 
         let sharedFromWhole =
             ResultContractProbes.descriptor [ SharedBorrow(result, [ param0 ]) ]
@@ -141,7 +141,7 @@ type ResultContractVerifierTests() =
 
     [<Fact; Trait("Category", "ResultContractVerifier"); Trait("Category", "MIR")>]
     member _.``coverage: undescribed reads by the caller default, frame-local never covered``() =
-        let covers = MirResultOrigins.covers
+        let covers = MirResultOrigins.covers Verified
         let unspecified = RelationDescriptor.unspecified
 
         Assert.True(
@@ -282,6 +282,7 @@ type ResultContractVerifierTests() =
             $"the verifier accepted a forged understating summary; unforged problems: %A{Pipeline.resultOriginsProblems id generic}"
         )
         Assert.True(problems |> List.exists (fun problem -> problem.Contains ".A"), $"%A{problems}")
+
 
     [<Fact; Trait("Category", "ResultContractVerifier"); Trait("Category", "MIR")>]
     member _.``the verifier shares no origin computation with inference or recovery``() =
