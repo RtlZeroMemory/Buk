@@ -55,6 +55,26 @@ type TakeRetentionTests() =
                 | _ -> false
         )
 
+    // CO-R125: a write-capable argument is parameter-reached by its referent root. `Save` holds the
+    // MutView it passes to the retaining `Keep` (RetainedIn = [0]) in a local `w` projected from its
+    // parameter, so the owner stays in parameter-reached storage: Committed(Keep), never a
+    // Discharged fact and no SEM174. (The corpus row derives the view from a parameter span through
+    // GetMutChecked; the semantic fixture has no Option, so this binds the projection form.)
+    [<Fact; Trait("Category", "TakeRetention")>]
+    member _.``a local view over a parameter publishes the retaining callee as the disposition``() =
+        let bound =
+            "module Main; enum A { X } struct Holder { L: List[i32]; } struct Bag { W: MutView[Holder]; } func FA(v: i32): i32 fails A { if v == 1 { fail A.X; } return v; } func Keep(w: MutView[Holder], take l: List[i32]) { w.Set(take Holder { L: take l }); } func Save(b: Bag, v: i32, take l: List[i32]): i32 fails A { let w = b.W; Keep(w, take l); return try FA(v); } export func Main(): i32 { return 42; }"
+            |> Helpers.bind
+            |> Helpers.get
+
+        let functionNamed name =
+            bound.Module.Functions |> List.find (_.Name >> (=) name)
+
+        let keep = (functionNamed "Keep").FunctionId
+        let published = (functionNamed "Save").TakeFailureDispositions
+
+        Assert.Equal<(int * TakeFailureDisposition list) list>([ 2, [ Committed keep ] ], published)
+
     // CO-R106: a hands-back callee that retains the owner nowhere (RetainedIn = []) beside a caller-local
     // write-capable argument is a carrier: the `use` of its Holder discharges the owner (Discharged(Close)).
     [<Theory; Trait("Category", "TakeRetention")>]

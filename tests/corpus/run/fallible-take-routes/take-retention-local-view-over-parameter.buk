@@ -1,10 +1,11 @@
-// corpus: fail
+// corpus: run
 // deps: Std.Kernel, Std.Memory
-// expect-error: SEM174 @ 14:44
-// CLOSEOUT-C6-RETENTION1 precision limit (CO-R125, OPEN REPAIR row): `Keep` retains the owner through its MutView
-// (RetainedIn = [0]); the caller passes a view held in a local `w` over its PARAMETER span `sp`, so the owner would stay
-// in parameter-reached storage, but a write-capable argument counts as parameter-reached only when its root local is a
-// a parameter, so the local view is caller-local and fails closed (SEM174). The REPAIR (view provenance) flips it.
+// expect-exit: 42
+// CO-R125 (the referent-root REPAIR of CO-R64(b), CLOSEOUT-C6-RETENTION1): `Keep` retains the owner through its
+// MutView (RetainedIn = [0]); the caller passes a view held in a local `w` derived from its PARAMETER span `sp`, so the
+// owner stays in parameter-reached storage and the call is Committed(Keep) on the `try FA(1)` failure edge after it.
+// A write-capable argument is classified by its referent root (view provenance through immutable locals), not by the
+// local that holds the view. Twins whose referent is caller-local stay SEM174 (take-retention-view-provenance-twins).
 module Main;
 enum A { X }
 struct Holder { L: List[i32]; }

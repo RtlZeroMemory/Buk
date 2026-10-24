@@ -26,9 +26,17 @@ With W = write-capable arguments at `RetainedIn` positions:
 - not `HandsBack`, W empty or only parameter-reached: the callee's direct disposition (Committed/Discharged);
 - `HandsBack`, W empty: a carrier (CLOSEOUT-C6-CARRIER1);
 - `HandsBack`, W non-empty (parameter-reached included): SEM174, the holder is not one place (mixed twin);
-- not `HandsBack`, a caller-local argument in W: SEM174 (B3, Keep3). An argument is parameter-reached only when its root
-  local is a parameter; a view or token held in a caller local counts as caller-local (SEM174, fail closed;
-  referent-root precision is an OPEN REPAIR row, CO-R125).
+- not `HandsBack`, a caller-local argument in W: SEM174 (B3, Keep3). Parameter-reached is read by the argument's
+  referent root (CO-R125, closing CO-R64(b)'s precision row). **Provenance invariant: a write-capable argument is
+  parameter-reached exactly when, on every path, all storage its write authority may write is storage of a parameter
+  of the current function, where provenance is inherited only through derivations that preserve the referent and is
+  lost at every other source.** The three readers compute it as a least fixpoint over immutable local definitions
+  (`viewProvenanced`/`parameterViewLocals` in FunctionSummaries and HirCallContracts; whole definitions and
+  checked-binary success values in MirCallContracts), with one operator table per IR
+  (`BoundOperation`/`HirOperation`/`MirOperation` `unaryDerivesFromOperand`/`binaryDerivesFromReceiver`: the loan
+  rows, without raw reconstructions or pointer escapes). A `var` or assigned local, a call result and an ambiguous
+  join lose provenance (fail closed); a `change` argument keeps the place reading (its root local), since the callee
+  may rewrite the place itself.
 **Verifier.** HIR and MIR read the summary carried on the program (HirModel/MirFacts, beside TakeFailureDispositions);
 HIR049 keeps re-deriving dispositions with it. MIR re-derives every local summary from MIR bodies (MirCallContracts) and
 checks coverage: MIR057 "invalid take retention" only when MIR's may-flow is not covered by the binder's summary (a more

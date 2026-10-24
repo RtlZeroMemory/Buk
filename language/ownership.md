@@ -131,8 +131,12 @@ that callee's failure disposition, read through the call. A callee that retains 
 disposition, or a carrier when it may hand it back; one that retains it only
 in storage reached through the caller's parameters commits it there
 (Committed). One that may both hand it back and retain it, or that retains it
-in a caller-local argument (one rooted at a caller local, a view or token held
-in a caller local included, failing closed), is no disposition (SEM174). The
+in a caller-local argument, is no disposition (SEM174). An argument's storage
+is the storage its write authority reaches: a view or token held in a caller
+local reaches the storage it was derived from, so one derived from a parameter
+through immutable locals reaches the caller's storage, while a view of
+caller-local storage, a view whose source the derivation cannot follow, and a
+`change` place in a caller local stay caller-local, failing closed. The
 compiler derives the summary from the body; MIR re-derives it and refuses a
 summary that does not cover the body (MIR057), and a generic capsule's
 published summary as an invalid imported fact (BKI253). A well-formed summary

@@ -161,15 +161,6 @@ module internal MirCallContracts =
                     Map.tryFind typeId fixedArrays
                     |> Option.map (fun array -> OwnershipObligations.WriteAuthorityMembers [ array.ElementTypeId ]))
 
-        // The local an argument is rooted at: its place, or the local it moves out.
-        let rec passedRoot (value: MirValue) =
-            MirValue.argumentWindowRoot value
-            |> Option.orElseWith (fun () -> BorrowForms.movedLocal value)
-            |> Option.orElseWith (fun () ->
-                match BorrowForms.passing value with
-                | ValuePassing.PassedArgument(_, _, _, _, nested) -> passedRoot nested
-                | ValuePassing.NoPassingForm -> None)
-
         let importedCleanup = MirFacts.importedCleanup builtins importedFunctionsById
 
         let functionRelations =
@@ -384,6 +375,115 @@ module internal MirCallContracts =
                     values |> List.indexed |> List.filter (fst >> kept.Contains) |> List.map snd
                 | _ -> values
 
+            // Referent-root provenance (CO-R125, FunctionSummaries.viewProvenanced): the locals
+            // whose write authority reaches only parameter storage - the parameters, and every
+            // local that is never declared mutable, field-stored or otherwise rewritten and all
+            // of whose whole definitions are provenanced, to a fixpoint. A definition is
+            // provenanced through the derivations that preserve the referent (a pass or
+            // transfer, a field or case payload, a primitive view derivation or the success
+            // value of a checked one, an aggregate whose write-capable parts all carry it).
+            let checkedDerivations =
+                function'.Blocks
+                |> List.choose (fun block ->
+                    block.Terminator
+                    |> Option.bind MirTerminator.checkedBinary
+                    |> Option.map (fun operation -> block.Id, operation))
+                |> Map.ofList
+
+            let rec viewProvenanced (views: Set<LocalId>) (value: MirValue) =
+                let provenanced = viewProvenanced views
+
+                match MirOperation.derivationSources value with
+                | Some sources -> not sources.IsEmpty && List.forall provenanced sources
+                | None ->
+                    match value.Kind with
+                    | MirLoadLocal local -> views.Contains local
+                    | MirPass(_, _, _, _, nested)
+                    | MirTransfer(_, _, nested)
+                    | MirField(nested, _)
+                    | MirCasePayload(nested, _, _, _)
+                    | MirOpaquePack(_, nested)
+                    | MirErasedPack(_, _, nested) -> provenanced nested
+                    | MirProduct(_, fields) ->
+                        let parts = List.map snd fields
+
+                        parts |> List.exists (fun part -> writeAuthority part.Type)
+                        && parts
+                           |> List.forall (fun part -> not (writeAuthority part.Type) || provenanced part)
+                    | MirSumCase(_, _, values)
+                    | MirFixedArrayValue values ->
+                        values |> List.exists (fun part -> writeAuthority part.Type)
+                        && values
+                           |> List.forall (fun part -> not (writeAuthority part.Type) || provenanced part)
+                    | MirFixedArrayRepeat(repeated, _) -> provenanced repeated
+                    | MirInvokeSuccess predecessor ->
+                        Map.tryFind predecessor checkedDerivations
+                        |> Option.exists (fun (receiver, operation, _) ->
+                            MirOperation.binaryDerivesFromReceiver operation && provenanced receiver)
+                    | MirConstantParameter _
+                    | MirScalarConstantRecipe _
+                    | MirFloatConstant _
+                    | MirInt32Constant _
+                    | MirInt64Constant _
+                    | MirUnsignedConstant _
+                    | MirStringConstant _
+                    | MirBooleanConstant _
+                    | MirUnitConstant
+                    | MirFunctionAddress _
+                    | MirInterfaceMethodAddress _
+                    | MirCall _
+                    | MirCallableCall _
+                    | MirClosedThunk _
+                    | MirInterfaceCall _
+                    | MirUnary _
+                    | MirBinary _
+                    | MirAtomicOperation _
+                    | MirFloatOperation _
+                    | MirIntegerNamed _
+                    | MirStructuredCallbackScope _
+                    | MirCaseTest _
+                    | MirInvokeFailure _
+                    | MirAwait _
+                    | MirScratchAllocator _ -> false
+
+            let parameterViews =
+                let definitions =
+                    function'.Blocks
+                    |> List.collect (fun block -> block.Instructions |> List.choose MirInstruction.wholeDefinition)
+                    |> List.groupBy fst
+                    |> Map.ofList
+
+                let poisoned =
+                    function'.Blocks
+                    |> List.collect (fun block ->
+                        block.Instructions
+                        |> List.collect (fun instruction ->
+                            [ MirInstruction.declaration instruction
+                              |> Option.bind (fun (local, isMutable, _) -> if isMutable then Some local else None)
+                              MirInstruction.fieldStore instruction |> Option.map (fun (local, _, _) -> local) ]
+                            |> List.choose id))
+                    |> Set.ofList
+
+                let mutable views = parameterLocals
+                let mutable growing = true
+
+                while growing do
+                    growing <- false
+
+                    for KeyValue(local, values) in definitions do
+                        if
+                            not (views.Contains local)
+                            && not (poisoned.Contains local)
+                            && values |> List.forall (snd >> viewProvenanced views)
+                        then
+                            views <- Set.add local views
+                            growing <- true
+
+                views
+
+            // A write-capable argument is parameter-reached by its referent root (CO-R125): a
+            // view held in an immutable caller local counts when its provenance reaches a
+            // parameter. A `change` argument stays a place reading (its root local).
             let retainedLocally target positions (values: MirValue list) =
                 receivers target positions values
                 |> List.exists (fun value ->
@@ -394,7 +494,7 @@ module internal MirCallContracts =
                     | None ->
                         writeAuthority value.Type
                         && not (carriesParameter value)
-                        && not (passedRoot value |> Option.exists parameterLocals.Contains))
+                        && not (viewProvenanced parameterViews value))
 
             // An argument the callee may keep a taken argument in, wherever it is rooted
             // (CLOSEOUT-C6-HANDBACK1, FunctionSummaries.writeCapable): a callee that may hand the

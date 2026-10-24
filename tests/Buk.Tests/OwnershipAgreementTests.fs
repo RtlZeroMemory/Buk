@@ -1178,9 +1178,20 @@ type OwnershipAgreementTests() =
         for KeyValue(name, operation) in boundBinary do
             let expected = BoundOperation.binaryEffect operation
             Assert.Equal(expected, HirOperation.binaryEffect hirBinary[name])
+            // CO-R125: the three referent-derivation tables agree operator by operator.
+            Assert.Equal(
+                BoundOperation.binaryDerivesFromReceiver operation,
+                HirOperation.binaryDerivesFromReceiver hirBinary[name]
+            )
             // MIR lowers `or` to control flow and `Set` to an authenticated payload store.
             match Map.tryFind name mirBinary with
-            | Some mirOperation -> Assert.Equal(expected, MirOperation.binaryEffect mirOperation)
+            | Some mirOperation ->
+                Assert.Equal(expected, MirOperation.binaryEffect mirOperation)
+
+                Assert.Equal(
+                    BoundOperation.binaryDerivesFromReceiver operation,
+                    MirOperation.binaryDerivesFromReceiver mirOperation
+                )
             | None -> Assert.Contains(name, [ "Or"; "ViewSet" ])
 
         let boundUnary = operators<BoundUnaryOperator> "Bound"
@@ -1191,6 +1202,16 @@ type OwnershipAgreementTests() =
             let expected = BoundOperation.unaryEffect operation
             Assert.Equal(expected, HirOperation.unaryEffect hirUnary[name])
             Assert.Equal(expected, MirOperation.unaryEffect mirUnary[name])
+
+            Assert.Equal(
+                BoundOperation.unaryDerivesFromOperand operation,
+                HirOperation.unaryDerivesFromOperand hirUnary[name]
+            )
+
+            Assert.Equal(
+                BoundOperation.unaryDerivesFromOperand operation,
+                MirOperation.unaryDerivesFromOperand mirUnary[name]
+            )
 
     [<Fact; Trait("Category", "SemanticCore")>]
     member _.``the operators the audit found disagreeing have one answer``() =

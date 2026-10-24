@@ -1574,6 +1574,9 @@ module internal FunctionSummaries =
           Owner: LocalId
           OwnerType: TypeId
           Parameters: Set<LocalId>
+          // Locals whose write authority reaches only parameter storage (parameterViewLocals,
+          // CO-R125): the parameters and the immutable locals derived from them.
+          ParameterViews: Set<LocalId>
           // Named-local carriers live on the walk's current path (BORROW-CLOSEOUT-002 C6 B1).
           mutable Carriers: Set<LocalId>
           // Dispositions reached on the current path that no later failure edge has confirmed yet:
@@ -1735,6 +1738,126 @@ module internal FunctionSummaries =
            | Matched _
            | ValueBlock _ -> true
 
+    // Referent-root provenance (CO-R125, the referent-root reading of CO-R64(b)): whether every
+    // storage a value's write authority may write is, on every path, storage of a parameter of
+    // this function. Provenance is inherited only through derivations that preserve the referent
+    // (a lent pass, a field projection, a primitive view derivation, a payload unwrap, an
+    // aggregate whose write-capable parts all carry it) and through locals in `views`; every
+    // other source (a caller-local root, a call result, a raw reconstruction, a `change` place)
+    // is caller-local. HirCallContracts and MirCallContracts read the same rule.
+    let rec private viewProvenanced (writeAuthority: TypeId -> bool) (views: Set<LocalId>) (value: BoundExpression) =
+        let provenanced = viewProvenanced writeAuthority views
+
+        match BoundOperation.derivationSources value with
+        | Some sources -> not sources.IsEmpty && List.forall provenanced sources
+        | None ->
+            match ownerStep value with
+            | BareLocal local
+            | MovedLocal(local, _) -> views.Contains local
+            | Lent nested
+            | Projected nested
+            | Handed(_, nested)
+            | TriedResult(nested, _) -> provenanced nested
+            | Carried values
+            | Aggregate values ->
+                values |> List.exists (fun part -> writeAuthority part.Type)
+                && values
+                   |> List.forall (fun part -> not (writeAuthority part.Type) || provenanced part)
+            | Matched(_, _, values) ->
+                values |> List.exists (BoundFlow.expressionDiverges >> not)
+                && values
+                   |> List.forall (fun arm -> BoundFlow.expressionDiverges arm || provenanced arm)
+            | ValueBlock(_, tail) -> provenanced tail
+            | Changed _
+            | Operands _
+            | Failed _
+            | Called _
+            | InterfaceCalled _
+            | CallableCalled _
+            | TakenThunk _
+            | Closure _
+            | Unwrapped _
+            | BoxCreated _
+            | Inserted _
+            | CallbackScope _
+            | Leaf -> false
+
+    // The definitions view provenance may follow in one body: each immutable local's defining
+    // values (its declaration, and the subject of the match or `is` pattern that binds it), and
+    // the locals it may never follow (a `var` declaration, an assignment target).
+    let private viewDefinitions (function': BoundFunction) =
+        let definitions =
+            System.Collections.Generic.Dictionary<LocalId, BoundExpression list>()
+
+        let poisoned = System.Collections.Generic.HashSet<LocalId>()
+
+        let define local value =
+            let known =
+                match definitions.TryGetValue local with
+                | true, values -> values
+                | _ -> []
+
+            definitions[local] <- value :: known
+
+        let part visitExpression visitStatement =
+            function
+            | BoundPart.Expression nested -> visitExpression nested
+            | BoundPart.Statement nested -> visitStatement nested
+
+        let rec visitExpression (value: BoundExpression) =
+            BoundFlow.patternPayloadDefinitions value
+            |> List.iter (fun (local, subject) -> define local subject)
+
+            BoundParts.expressionParts value
+            |> List.iter (part visitExpression visitStatement)
+
+        and visitStatement (statement: BoundStatement) =
+            BoundParts.statementParts statement
+            |> List.iter (part visitExpression visitStatement)
+
+            match statement with
+            | BoundLocalDeclaration(local, false, value, _)
+            | BoundUse(_, local, _, value, _) -> define local value
+            | BoundLocalDeclaration(local, true, _, _)
+            | BoundAssignment(local, _, _) -> poisoned.Add local |> ignore
+            | BoundExpressionStatement _
+            | BoundFieldAssignment _
+            | BoundReturn _
+            | BoundDefer _
+            | BoundIf _
+            | BoundWhile _
+            | BoundLoop _
+            | BoundBreak _
+            | BoundContinue _
+            | BoundAwaitFor _
+            | BoundBlock _ -> ()
+
+        function'.Body.Statements |> List.iter visitStatement
+        definitions, poisoned
+
+    // The locals whose write authority reaches only parameter storage (CO-R125): the parameters,
+    // and every unpoisoned local all of whose definitions are view-provenanced, to a fixpoint.
+    let private parameterViewLocals (sites: OwnerSites) (function': BoundFunction) =
+        let definitions, poisoned = viewDefinitions function'
+
+        let mutable views = function'.Parameters |> List.map _.LocalId |> Set.ofList
+
+        let mutable growing = true
+
+        while growing do
+            growing <- false
+
+            for pair in definitions do
+                if
+                    not (views.Contains pair.Key)
+                    && not (poisoned.Contains pair.Key)
+                    && pair.Value |> List.forall (viewProvenanced sites.WriteAuthority views)
+                then
+                    views <- Set.add pair.Key views
+                    growing <- true
+
+        views
+
     let rec private reachesParameter (walk: OwnerWalk) value =
         match ownerStep value with
         | BareLocal local
@@ -1812,6 +1935,11 @@ module internal FunctionSummaries =
             values |> List.indexed |> List.filter (fst >> kept.Contains) |> List.map snd
         | _ -> values
 
+    // A write-capable argument is parameter-reached by its referent root (CO-R125): a view held
+    // in an immutable caller local counts when its provenance reaches a parameter
+    // (viewProvenanced over walk.ParameterViews). A `change` argument stays a place reading
+    // (reachesParameter): the callee may rewrite the place itself, so a view local passed by
+    // `change` remains caller-local.
     let private retainsLocally (walk: OwnerWalk) target positions values =
         receivers walk target positions values
         |> List.exists (fun (argument: BoundExpression) ->
@@ -1819,7 +1947,9 @@ module internal FunctionSummaries =
             | Changed nested -> not (walk.Sites.Copy argument.Type) && not (reachesParameter walk nested)
             | TakenThunk(_, _, captures)
             | Closure(_, captures) when List.exists (moved walk) captures -> false
-            | _ -> walk.Sites.WriteAuthority argument.Type && not (reachesParameter walk argument))
+            | _ ->
+                walk.Sites.WriteAuthority argument.Type
+                && not (viewProvenanced walk.Sites.WriteAuthority walk.ParameterViews argument))
 
     // Whether a call's arguments include one the callee may keep a taken argument in, wherever it
     // is rooted: a `change` argument that is not disposition-Copy or an argument of any mode that
@@ -2210,6 +2340,7 @@ module internal FunctionSummaries =
               Exited = emptyFlow
               Edges = 0
               Parameters = function'.Parameters |> List.map _.LocalId |> Set.ofList
+              ParameterViews = parameterViewLocals sites function'
               Flow = emptyFlow }
 
         function'.Body.Statements |> List.iter (ownerStatement walk)

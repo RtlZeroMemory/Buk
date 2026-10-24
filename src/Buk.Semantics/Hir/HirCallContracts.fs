@@ -211,6 +211,9 @@ module internal HirCallContracts =
           Owner: LocalId
           OwnerType: TypeId
           Parameters: Set<LocalId>
+          // Locals whose write authority reaches only parameter storage (parameterViewLocals,
+          // CO-R125), as FunctionSummaries.OwnerWalk.
+          ParameterViews: Set<LocalId>
           // Named-local carriers live on the walk's current path (BORROW-CLOSEOUT-002 C6 B1).
           mutable Carriers: Set<LocalId>
           // Dispositions reached on the current path that no later failure edge has confirmed yet:
@@ -335,6 +338,134 @@ module internal HirCallContracts =
            | Matched _
            | ValueBlock _ -> true
 
+    // Referent-root provenance (CO-R125): whether every storage a value's write authority may
+    // write is, on every path, storage of a parameter of this function, as
+    // FunctionSummaries.viewProvenanced reads it.
+    let rec private viewPatternLocals (pattern: HirPattern) =
+        match pattern with
+        | HirBinding(local, _, _) -> [ local ]
+        | HirCasePattern(_, _, payload) -> payload |> List.collect viewPatternLocals
+        | HirProductPattern(_, fields) -> fields |> List.collect (snd >> viewPatternLocals)
+        | HirAlternativePattern members -> List.collect viewPatternLocals members |> List.distinct
+        | _ -> []
+
+    let private patternPayloadDefinitions (value: HirExpression) =
+        match value.Kind with
+        | HirMatch(subject, _, arms, _) ->
+            arms
+            |> List.collect (fun arm -> viewPatternLocals arm.Pattern |> List.map (fun local -> local, subject))
+        | HirIs(subject, _, pattern, _, _) -> viewPatternLocals pattern |> List.map (fun local -> local, subject)
+        | _ -> []
+
+    let rec private viewProvenanced (writeAuthority: TypeId -> bool) (views: Set<LocalId>) (value: HirExpression) =
+        let provenanced = viewProvenanced writeAuthority views
+
+        match HirOperation.derivationSources value with
+        | Some sources -> not sources.IsEmpty && List.forall provenanced sources
+        | None ->
+            match ownerStep value with
+            | BareLocal local
+            | MovedLocal(local, _) -> views.Contains local
+            | Lent nested
+            | Projected nested
+            | TriedResult(nested, _) -> provenanced nested
+            | Carried values ->
+                values |> List.exists (fun part -> writeAuthority part.Type)
+                && values
+                   |> List.forall (fun part -> not (writeAuthority part.Type) || provenanced part)
+            | Matched(_, _, values) ->
+                values |> List.exists (HirFacts.expressionStops >> not)
+                && values
+                   |> List.forall (fun arm -> HirFacts.expressionStops arm || provenanced arm)
+            | ValueBlock(_, tail) -> provenanced tail
+            | Changed _
+            | Operands _
+            | Failed _
+            | Called _
+            | InterfaceCalled _
+            | CallableCalled _
+            | TakenThunk _
+            | Closure _
+            | Unwrapped _
+            | BoxCreated _
+            | Inserted _
+            | CallbackScope _
+            | Leaf -> false
+
+    // The definitions view provenance may follow in one body, and the locals it may never
+    // follow (a `var` declaration, an assignment target), as FunctionSummaries.viewDefinitions.
+    let private viewDefinitions (body: HirBody) =
+        let definitions =
+            System.Collections.Generic.Dictionary<LocalId, HirExpression list>()
+
+        let poisoned = System.Collections.Generic.HashSet<LocalId>()
+
+        let define local value =
+            let known =
+                match definitions.TryGetValue local with
+                | true, values -> values
+                | _ -> []
+
+            definitions[local] <- value :: known
+
+        let part visitExpression visitStatement =
+            function
+            | HirPart.Expression nested -> visitExpression nested
+            | HirPart.Statement nested -> visitStatement nested
+
+        let rec visitExpression (value: HirExpression) =
+            patternPayloadDefinitions value
+            |> List.iter (fun (local, subject) -> define local subject)
+
+            HirExpression.parts value |> List.iter (part visitExpression visitStatement)
+
+        and visitStatement (statement: HirStatement) =
+            HirExpression.statementParts statement
+            |> List.iter (part visitExpression visitStatement)
+
+            match statement with
+            | HirLocalDeclaration(local, false, value, _)
+            | HirUse(_, local, _, value, _) -> define local value
+            | HirLocalDeclaration(local, true, _, _)
+            | HirAssignment(local, _, _) -> poisoned.Add local |> ignore
+            | HirExpressionStatement _
+            | HirFieldAssignment _
+            | HirReturn _
+            | HirDefer _
+            | HirIf _
+            | HirWhile _
+            | HirLoop _
+            | HirBreak _
+            | HirContinue _
+            | HirAwaitFor _
+            | HirBlock _ -> ()
+
+        body.Statements |> List.iter visitStatement
+        definitions, poisoned
+
+    // The locals whose write authority reaches only parameter storage (CO-R125), as
+    // FunctionSummaries.parameterViewLocals.
+    let private parameterViewLocals (sites: OwnerSites) (body: HirBody) =
+        let definitions, poisoned = viewDefinitions body
+
+        let mutable views = body.Parameters |> List.map _.LocalId |> Set.ofList
+
+        let mutable growing = true
+
+        while growing do
+            growing <- false
+
+            for pair in definitions do
+                if
+                    not (views.Contains pair.Key)
+                    && not (poisoned.Contains pair.Key)
+                    && pair.Value |> List.forall (viewProvenanced sites.WriteAuthority views)
+                then
+                    views <- Set.add pair.Key views
+                    growing <- true
+
+        views
+
     let rec private reachesParameter (walk: OwnerWalk) value =
         match ownerStep value with
         | BareLocal local
@@ -411,6 +542,8 @@ module internal HirCallContracts =
             values |> List.indexed |> List.filter (fst >> kept.Contains) |> List.map snd
         | _ -> values
 
+    // A write-capable argument is parameter-reached by its referent root (CO-R125,
+    // FunctionSummaries.retainsLocally); a `change` argument stays a place reading.
     let private retainsLocally (walk: OwnerWalk) target positions values =
         receivers walk target positions values
         |> List.exists (fun (argument: HirExpression) ->
@@ -418,7 +551,9 @@ module internal HirCallContracts =
             | Changed nested -> not (walk.Sites.Copy argument.Type) && not (reachesParameter walk nested)
             | TakenThunk(_, _, captures)
             | Closure(_, captures) when List.exists (moved walk) captures -> false
-            | _ -> walk.Sites.WriteAuthority argument.Type && not (reachesParameter walk argument))
+            | _ ->
+                walk.Sites.WriteAuthority argument.Type
+                && not (viewProvenanced walk.Sites.WriteAuthority walk.ParameterViews argument))
 
     // Whether a call's arguments include one the callee may keep a taken argument in, wherever it
     // is rooted: a `change` argument that is not disposition-Copy or an argument of any mode that
@@ -815,6 +950,7 @@ module internal HirCallContracts =
               Exited = emptyFlow
               Edges = 0
               Parameters = body.Parameters |> List.map _.LocalId |> Set.ofList
+              ParameterViews = parameterViewLocals sites body
               Flow = emptyFlow }
 
         body.Statements |> List.iter (ownerStatement walk)
