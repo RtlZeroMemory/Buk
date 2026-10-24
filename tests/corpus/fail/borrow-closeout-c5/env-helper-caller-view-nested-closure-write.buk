@@ -1,0 +1,27 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 24:5
+// C5 (a) step 3 (rev-c5-1 r3 P3): a nested let closure invokes a helper-retained callable that views a caller-local array; writing the array while the list lives conflicts.
+module Main;
+func Clobber(): i32
+{
+    var junk: [i32; 64] = [7; 64];
+    var k: usize = 0;
+    while k < 64 { junk[k] = 7; k = k + 1; }
+    return junk[3];
+}
+func Id(s: Span[i32]): Span[i32] { return s; }
+func Get(s: Span[i32]): i32 { return match s.GetChecked(0) { .None => 8, .Some(v) => v, }; }
+func GetS(s: Span[Span[i32]]): i32 { return match s.GetChecked(0) { .None => 8, .Some(v) => Get(v), }; }
+func Put(change l: List[Span[i32]], f: func(): Span[i32]) { l.AddReserved(f()); }
+export func Main(in storage: Allocator): i32
+{
+    var a: [i32; 4] = [42; 4];
+    var b: [i32; 4] = [42; 4];
+    var l = List[Span[i32]].Create(3) catch { _ => trap, };
+    let s = a.AsSpan(); let g: func(): Span[i32] = || Id(s); let f: func(): Span[i32] = || g();
+    Put(change l, f);
+    a[0] = 7;
+    let c = Clobber();
+    return match l.AsSpan().GetChecked(0) { .None => 9, .Some(x) => Get(x) + c - 7, };
+}

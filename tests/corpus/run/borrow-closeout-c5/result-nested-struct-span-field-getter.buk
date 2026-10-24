@@ -1,0 +1,26 @@
+// corpus: run
+// deps: Std.Kernel
+// C5 CO-R92 (rev-c5-1 r3 P3): lendsFromBorrowLeaf walks a source path through two struct levels (o.I.S); runs 42 (native and oracle).
+module Main;
+func Clobber(): i32
+{
+    var junk: [i32; 64] = [7; 64];
+    var k: usize = 0;
+    while k < 64 { junk[k] = 7; k = k + 1; }
+    return junk[3];
+}
+func Id(s: Span[i32]): Span[i32] { return s; }
+func Get(s: Span[i32]): i32 { return match s.GetChecked(0) { .None => 8, .Some(v) => v, }; }
+func GetS(s: Span[Span[i32]]): i32 { return match s.GetChecked(0) { .None => 8, .Some(v) => Get(v), }; }
+struct In { S: Span[i32]; }
+struct Outer { I: In; N: i32; }
+func Deep(o: Outer): Span[i32] { return o.I.S; }
+func Fill(change l: List[Span[i32]], s: Span[i32]) { let o = Outer { I: In { S: s }, N: 1 }; l.AddReserved(Deep(o)); }
+export func Main(in storage: Allocator): i32
+{
+    var a: [i32; 4] = [42; 4];
+    var l = List[Span[i32]].Create(1) catch { _ => trap, };
+    Fill(change l, a.AsSpan());
+    let c = Clobber();
+    return match l.AsSpan().GetChecked(0) { .None => 9, .Some(s) => Get(s) + c - 7, };
+}
