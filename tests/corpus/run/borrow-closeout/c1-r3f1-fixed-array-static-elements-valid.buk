@@ -1,0 +1,19 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+// CO-R128 twin: a fixed-array literal of static StringViews iterated into a Change slot runs (no loan to lose).
+module Main;
+import Std.Kernel.{CapacityError, Rejected};
+import Std.Memory.{BoundsError};
+func Fill(change slot: Option[StringView], in storage: Allocator)
+{
+    var arr: [StringView; 1] = ["A*"]; for v in take arr { slot = Option[StringView].Some(v); }
+}
+export func Main(in storage: Allocator): i32
+{
+    var slot1: Option[StringView] = .None;
+    Fill(change slot1, in: storage);
+    let seen = match slot1 { .None => "", .Some(v) => v, };
+    let b: u8 = match seen.AsBytes().GetChecked(1) { .None => 0, .Some(value) => value, };
+    return i32.From(b);
+}

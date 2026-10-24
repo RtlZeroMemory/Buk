@@ -1,0 +1,25 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM351 @ 16:76
+// CO-R128 cross cell: a fixed-array literal's frame-view element carried out through a fail payload; SEM351.
+module Main;
+import Std.Kernel.{CapacityError, Rejected};
+import Std.Memory.{BoundsError};
+union EscapeError { Bad(StringView) }
+func Text(bytes: Span[u8]): StringView
+{
+    unsafe "the fixture supplies initialized ASCII bytes" { return StringView.FromTrustedUtf8(bytes); }
+}
+func Escape(seed: u8): StringView fails EscapeError
+{
+    var bytes: [u8; 2] = [40, seed];
+    var arr: [StringView; 1] = [Text(bytes.AsSpan())]; for v in take arr { fail EscapeError.Bad(v); }
+    return "";
+}
+export func Main(in storage: Allocator): i32
+{
+    let seen = Escape(2) catch { .Bad(v) => v, };
+    let _other = Escape(7) catch { .Bad(v) => v, };
+    let b: u8 = match seen.AsBytes().GetChecked(1) { .None => 0, .Some(value) => value, };
+    return i32.From(b) + 40;
+}

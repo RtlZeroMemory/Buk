@@ -1551,11 +1551,22 @@ module internal MirFacts =
         (definitions: Map<TypeId, MirTypeDefinition>)
         (fixedArrays: Map<TypeId, MirFixedArray>)
         =
+        // StringView is itself a held view root, as the definitions holding one are:
+        // a fixed array of StringViews (and every holder through one) carries a borrow
+        // through its elements. Passing it only as a definition-side root test left
+        // fixed arrays out of the reaching set, so an element read of one recovered no
+        // origins at all (CO-R128: accepted wrong code through `[Text(bytes.AsSpan())]`).
         let views =
-            typesHolding heldPayloads checkWork definitions fixedArrays (fun definition children ->
-                definition.Kind = MirViewStruct
-                || isViewDescriptor definition.Kind
-                || (children |> Seq.contains builtins.StringView))
+            typesHoldingWith
+                heldPayloads
+                checkWork
+                definitions
+                fixedArrays
+                ((=) builtins.StringView)
+                (fun definition children ->
+                    definition.Kind = MirViewStruct
+                    || isViewDescriptor definition.Kind
+                    || (children |> Seq.contains builtins.StringView))
 
         if includeRawPointers then
             let rawPayloads =

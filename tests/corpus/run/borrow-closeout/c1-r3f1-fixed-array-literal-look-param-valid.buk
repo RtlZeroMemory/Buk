@@ -1,0 +1,27 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+// rev-c1-3 F1 twin: a fixed-array literal of views of a Look parameter, iterated into a Change slot, runs.
+module Main;
+import Std.Kernel.{CapacityError, Rejected};
+import Std.Memory.{BoundsError};
+func Text(bytes: Span[u8]): StringView
+{
+    unsafe "the fixture supplies initialized ASCII bytes" { return StringView.FromTrustedUtf8(bytes); }
+}
+func Fill(change slot: Option[StringView], bytes: Span[u8])
+{
+    var arr: [StringView; 1] = [Text(bytes)]; for v in take arr { slot = Option[StringView].Some(v); }
+}
+export func Main(in storage: Allocator): i32
+{
+    let a: [u8; 2] = [40, 2];
+    let c: [u8; 2] = [40, 7];
+    var slot1: Option[StringView] = .None;
+    var slot2: Option[StringView] = .None;
+    Fill(change slot1, a.AsSpan());
+    Fill(change slot2, c.AsSpan());
+    let seen = match slot1 { .None => "", .Some(v) => v, };
+    let b: u8 = match seen.AsBytes().GetChecked(1) { .None => 0, .Some(value) => value, };
+    return i32.From(b) + 40;
+}

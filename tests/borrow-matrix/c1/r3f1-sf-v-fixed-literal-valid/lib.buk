@@ -1,0 +1,2 @@
+module Lib;
+export func MakeFixed(v: StringView): [StringView; 1] { return [v]; }

@@ -1,0 +1,27 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM351 @ 16:115
+// rev-c1-3 F1 (soundness): a helper-returned List element moved out by Next() into a Change slot; SEM351 (was 47).
+module Main;
+import Std.Kernel.{CapacityError, Rejected};
+import Std.Memory.{BoundsError};
+func Text(bytes: Span[u8]): StringView
+{
+    unsafe "the fixture supplies initialized ASCII bytes" { return StringView.FromTrustedUtf8(bytes); }
+}
+func MakeList(v: StringView, in storage: Allocator): List[StringView] { var vs = List[StringView].Create(1) catch { _ => trap, }; vs.AddReserved(v); return vs; }
+func Fill(change slot: Option[StringView], seed: u8, in storage: Allocator)
+{
+    var bytes: [u8; 2] = [40, seed];
+    var vs = MakeList(Text(bytes.AsSpan()), in: storage); var it = vs.IntoIter(); match it.Next() { .Some(v) => { slot = Option[StringView].Some(v); }, .None => {}, };
+}
+export func Main(in storage: Allocator): i32
+{
+    var slot1: Option[StringView] = .None;
+    var slot2: Option[StringView] = .None;
+    Fill(change slot1, 2, in: storage);
+    Fill(change slot2, 7, in: storage);
+    let seen = match slot1 { .None => "", .Some(v) => v, };
+    let b: u8 = match seen.AsBytes().GetChecked(1) { .None => 0, .Some(value) => value, };
+    return i32.From(b) + 40;
+}

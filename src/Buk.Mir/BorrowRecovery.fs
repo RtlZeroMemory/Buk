@@ -2346,6 +2346,35 @@ module internal BorrowRecovery =
             <| Some "MIR061 pointer payload backing is not resolved at this read"
         | None -> recovery.Pending.Push(operand, prefix, selection, at, fallback, visiting)
 
+    // CO-R128: an element selection the recovery cannot follow into any reaching
+    // component or definition yields no origins, which every consumer reads as
+    // "carries nothing" (fail-open: the fixed-array element reads of rev-c1-3 F1 were
+    // accepted wrong code exactly this way). When the selected element can carry a
+    // loan, such a read is unresolved and rejects, as an unresolved pointer payload
+    // does (recoverPayloadRead). A followed selection whose components hold no view
+    // (a static literal) stays empty legitimately: only the follow failure rejects.
+    let private elementSelectionUnresolved
+        (recovery: BorrowValueRecovery)
+        (valueType: TypeId)
+        (selection: PlaceProjection list)
+        =
+        let elementHead =
+            match selection with
+            | (RangeProjection _ | IndexProjection _ | AffineIndexProjection _ | AffineRangeProjection _) :: _ -> true
+            | _ -> false
+
+        if elementHead then
+            let elementType =
+                typeAtPlace
+                    recovery.Facts.Boundary.Calls.Definitions
+                    recovery.Facts.Boundary.FixedArrays
+                    valueType
+                    selection
+
+            if elementType |> Option.exists (carriesBacking recovery) then
+                RecoveryProblem.set recovery.Facts.Problem
+                <| Some "MIR061 element backing is not resolved at this read"
+
     // A borrow-capable aggregate or wrapper carries what its selected children carry.
     let private recoverAggregate
         (recovery: BorrowValueRecovery)
@@ -2402,6 +2431,20 @@ module internal BorrowRecovery =
 
             push (child, prefix, projection :: selection)
         | MirFixedArrayValue children ->
+            // The literal's components are reaching definitions of the elements
+            // (CO-R128): a selection that follows none of them is unresolved.
+            let followed =
+                match selection with
+                | [] -> not children.IsEmpty
+                | selected :: _ ->
+                    children
+                    |> List.indexed
+                    |> List.exists (fun (index, _) ->
+                        selectCarrierPath [ selected ] [ IndexProjection index ] |> Option.isSome)
+
+            if not followed then
+                elementSelectionUnresolved recovery value.Type selection
+
             for index, child in List.indexed children do
                 nested (IndexProjection index) child
         | MirFixedArrayRepeat(child, length) when not (ConstantExtent.isZero length) ->
@@ -2414,7 +2457,7 @@ module internal BorrowRecovery =
             | [] -> push (child, prefix @ [ RangeProjection(0UL, length) ], [])
             | selected :: rest when selectCarrierPath [ selected ] [ RangeProjection(0UL, length) ] |> Option.isSome ->
                 push (child, prefix, rest)
-            | _ -> ()
+            | _ -> elementSelectionUnresolved recovery value.Type selection
         | MirClosedThunk(_, captures, _, _, _) ->
             for _, child in captures do
                 push (child, prefix, selection)
@@ -3013,6 +3056,7 @@ module internal BorrowRecovery =
             | MirFixedArrayRepeat _ -> true
             | _ -> false
 
+
         match compilerKnownLoan value, value.Kind with
         | _, MirUnary((MirPointerRead | MirViewRead), operand)
         | _, MirBinary(operand, MirViewReplace, _) when
@@ -3234,6 +3278,27 @@ module internal BorrowRecovery =
                         |> Option.iter (fun prefix -> push (usage.Operand, prefix, [])))
         | None -> ()
 
+    // The reaching definitions of a loaded local at a selection, with the
+    // definitions it held before a move joined when the walk is unknown: a path
+    // that meets a move of the local before any definition (a container's rejected
+    // value, read on the rejection edge after the terminator that took it) follows
+    // the definitions the local held before that move, so their loans stay (FR1 B3).
+    and private loadedDefinitions context graph at local selection =
+        let definitions, unknown, incoming, mutations, _ =
+            storesReaching context graph at local selection
+
+        let definitions =
+            if unknown then
+                let moved, _, _, _, _ = storesReachingThroughMoves context graph at local selection
+
+                definitions
+                @ (moved
+                   |> List.filter (fun definition -> not (List.contains definition definitions)))
+            else
+                definitions
+
+        definitions, unknown, incoming, mutations
+
     // A loaded borrow-capable local carries what its stored view paths, its
     // reaching definitions and the callback stores that mutate it carry.
     and private recoverLoadedLocal
@@ -3244,7 +3309,6 @@ module internal BorrowRecovery =
         =
         let context = recovery.Facts
         let typeDefinitions = context.Boundary.Calls.Definitions
-        let storesReaching = storesReaching context
         let typeAtPlace = typeAtPlace typeDefinitions context.Boundary.FixedArrays
 
         let storedViewPaths = storedViewPaths (carriesBacking recovery) typeDefinitions
@@ -3311,37 +3375,32 @@ module internal BorrowRecovery =
             not (Set.contains (at, local, selection) visiting)
             && recovery.Expanded.Add((at, local, prefix, selection, fallback))
             ->
-            let definitions, unknown, incoming, mutations, _ =
-                storesReaching recovery.Graph at local selection
-
-            // An unknown reaching definition keeps every loan that reaches the loaded place
-            // (FR1 B3). A path that meets a move of the local before any definition (a
-            // container's rejected value, read on the rejection edge after the terminator
-            // that took it) also follows the definitions the local held before that move, so
-            // their loans stay. Every other producer of `unknown` (MirStoreRecovery.reaching)
-            // leaves no loan unnamed: an unknown mutation keeps walking to the previous
-            // definitions and reports its own stores (the mutations below, and the carriers a
-            // retention puts into the local); a point without predecessors starts no
-            // execution; and a path that reaches the local's declaration, storage end or
-            // retirement, or the entry of a non-parameter, holds no value of it there, so it
-            // carries no loan (verified MIR never loads a local on such a path: MIR032
-            // availability and definite assignment are must-facts). The load stays an origin.
-            let definitions =
-                if unknown then
-                    let moved, _, _, _, _ =
-                        storesReachingThroughMoves context recovery.Graph at local selection
-
-                    definitions
-                    @ (moved
-                       |> List.filter (fun definition -> not (List.contains definition definitions)))
-                else
-                    definitions
+            // An unknown reaching definition keeps every loan that reaches the loaded
+            // place (FR1 B3, loadedDefinitions): every other producer of `unknown`
+            // (MirStoreRecovery.reaching) leaves no loan unnamed, and a path that
+            // reaches the local's declaration, storage end or retirement, or the entry
+            // of a non-parameter, holds no value of it there (MIR032). The load stays
+            // an origin.
+            let definitions, unknown, incoming, mutations =
+                loadedDefinitions context recovery.Graph at local selection
 
             if unknown then
                 found.Add(value, prefix, selection, recoveredAt fallback (Some at))
 
             if incoming then
                 found.Add(value, prefix, selection, EntryOrigin)
+            // CO-R128: an element selection no reaching definition follows is unresolved.
+            if
+                not (
+                    unknown
+                    || incoming
+                    || not mutations.IsEmpty
+                    || (definitions
+                        |> List.exists (fun (_, _, path) ->
+                            startsWith path selection || (selectedCarrier prefix selection path).IsSome))
+                )
+            then
+                elementSelectionUnresolved recovery value.Type selection
 
             for definitionPoint, initializer, path in definitions do
                 let selected =
@@ -3376,7 +3435,25 @@ module internal BorrowRecovery =
                         (prefix, selection, at, fallback, visiting)
                         mutationPoint
 
-            if recovery.AllocationBackingOnly then
+            // The backing recovery joins a local's derived (token) writes always. The
+            // borrow recovery joins them where the read selects the local's elements (or
+            // the local whole, when its type holds elements): a write through an
+            // iterator-yielded element token is no store instruction on the local, so no
+            // reaching definition names it, and an element read (or a returned local's
+            // contract) would miss the written value's origins entirely (CO-R128,
+            // CO-R135: `s.AsMutableSpan().Mut()` + `v.Replace(x)`, then `return s`).
+            let elementHeaded =
+                match selection with
+                | (RangeProjection _ | IndexProjection _ | AffineIndexProjection _ | AffineRangeProjection _) :: _ ->
+                    true
+                | _ -> false
+
+            let holdsElements =
+                typeAtPlace value.Type selection
+                |> Option.exists (fun selected ->
+                    (elementType typeDefinitions context.Boundary.FixedArrays selected).IsSome)
+
+            if recovery.AllocationBackingOnly || elementHeaded || holdsElements then
                 recoverDerivedWrites recovery local fallback
         // A revisit of the same load along a definition cycle (a loop that narrows the
         // local) adds no origin: the first visit already follows every reaching

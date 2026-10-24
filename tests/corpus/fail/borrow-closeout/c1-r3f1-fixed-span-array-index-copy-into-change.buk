@@ -1,0 +1,21 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM351 @ 11:48
+// CO-R128 cross cell: a Span element of a fixed-array literal copied by index into a Change slot; SEM351.
+module Main;
+import Std.Kernel.{CapacityError, Rejected};
+import Std.Memory.{BoundsError};
+func Fill(change slot: Option[Span[u8]], seed: u8, in storage: Allocator)
+{
+    var bytes: [u8; 2] = [40, seed];
+    var arr: [Span[u8]; 1] = [bytes.AsSpan()]; slot = Option[Span[u8]].Some(arr[0]);
+}
+export func Main(in storage: Allocator): i32
+{
+    var slot1: Option[Span[u8]] = .None;
+    var slot2: Option[Span[u8]] = .None;
+    Fill(change slot1, 2, in: storage);
+    Fill(change slot2, 7, in: storage);
+    let b: u8 = match slot1 { .None => 0, .Some(v) => match v.GetChecked(1) { .None => 0, .Some(value) => value, }, };
+    return i32.From(b) + 40;
+}

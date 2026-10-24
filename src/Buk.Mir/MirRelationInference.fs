@@ -174,6 +174,16 @@ module internal MirRelationInference =
                               match rootLocal (unwrapped operand) with
                               | Some root -> yield local, root
                               | None -> ()
+                          // A span iterator views its span's storage and each Next result
+                          // holds an element token of that storage (its case payload is
+                          // bound by the arm below), so a write through an
+                          // iterator-yielded token lands in the span's root local, as a
+                          // checked element token's write does (CO-R135).
+                          | { Kind = MirUnary((MirSpanIter | MirMutableSpanMut | MirSpanNext | MirMutableSpanNext),
+                                              operand) } ->
+                              match rootLocal (unwrapped operand) with
+                              | Some root -> yield local, root
+                              | None -> ()
                           | { Kind = MirLoadLocal other } as token when
                               MirParameterPassing.writeToken typeDefinitions token.Type
                               ->

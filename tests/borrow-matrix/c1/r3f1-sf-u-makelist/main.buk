@@ -1,0 +1,23 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM351
+module Main;
+import Lib.{First, MakeList};
+func Text(bytes: Span[u8]): StringView
+{
+    unsafe "the fixture supplies initialized ASCII bytes" { return StringView.FromTrustedUtf8(bytes); }
+}
+func Fill(change slot: Option[StringView], seed: u8, in storage: Allocator)
+{
+    var bytes: [u8; 2] = [40, seed];
+    var vs = MakeList(Text(bytes.AsSpan()), in: storage); for v in take vs { slot = Option[StringView].Some(v); }
+}
+export func Main(in storage: Allocator): i32
+{
+    var slot1: Option[StringView] = .None;
+    var slot2: Option[StringView] = .None;
+    Fill(change slot1, 2, in: storage);
+    Fill(change slot2, 7, in: storage);
+    let seen = match slot1 { .None => "", .Some(v) => v, };
+    let b: u8 = match seen.AsBytes().GetChecked(1) { .None => 0, .Some(value) => value, };
+    return i32.From(b) + 40;
+}

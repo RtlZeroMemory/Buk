@@ -49,7 +49,13 @@ module internal BorrowForwarding =
     /// parameter, source parameter) pairs its relations admit.
     type private RetentionCheck =
         { Context: ForwardingContext
-          RetainedFrom: Set<LocalId * LocalId> }
+          RetainedFrom: Set<LocalId * LocalId>
+          // The derived borrowing calls whose borrowed sources are being checked on
+          // this unretained path (storesDerivedBorrowedResults), by producing point:
+          // a value derived from its own call's argument through a local meets the
+          // same call again below, and the outer check (same target, fewer visited
+          // locals) already covers it, so the inner meeting adds nothing.
+          DerivedCalls: System.Collections.Generic.HashSet<PointId> }
 
     let private canCarryBorrow (recovery: BorrowRecoveryFacts) (_: Set<TypeId>) typeId = canCarryView recovery typeId
 
@@ -958,7 +964,8 @@ module internal BorrowForwarding =
             |> Set.ofList
 
         { Context = context
-          RetainedFrom = retainedFrom }
+          RetainedFrom = retainedFrom
+          DerivedCalls = System.Collections.Generic.HashSet<PointId>() }
 
     // A parameter whose value a retention may keep at this place: a Take input's
     // supplied value, or a Look input's value or a view of the referent it carries.
@@ -1863,11 +1870,6 @@ module internal BorrowForwarding =
                            && carriers
                               |> Seq.exists (fun carrier -> carries carrier source || carries source carrier)))
 
-        if System.Environment.GetEnvironmentVariable "C1DBG" = "1" then
-            eprintfn "C1DBG unretained fn=%A target=%A pt=%A writable=%b value=%A" function'.FunctionId target pointId writable value.Kind
-            for ((nested: MirValue), prefix, selection, origin) in storedValues do
-                eprintfn "C1DBG   stored nested=%A prefix=%A sel=%A origin=%A" nested.Kind prefix selection origin
-            eprintfn "C1DBG   incoming=%b direct=%b carried=%b" storesIncomingBorrow storesDirectBorrow storesCarriedLoan
         (writable && storesIncomingBorrow)
         || storesDirectBorrow
         || storesCarriedLoan
@@ -2045,18 +2047,31 @@ module internal BorrowForwarding =
             (Some pointId)
             (Some pointId)
             value
-        |> fun entries ->
-            if System.Environment.GetEnvironmentVariable "C1DBG" = "1" then
-                for ((n: MirValue), pr, sl, o) in entries do
-                    eprintfn "C1DBG   derived nested=%A sel=%A origin=%A borrowing=%b" n.Kind sl o (borrowingCall n)
-            entries
-        |> List.exists (fun (nested: MirValue, _, _, _) ->
+        |> List.exists (fun (nested: MirValue, _, selection, _) ->
             not (LanguagePrimitives.PhysicalEquality nested value)
             && borrowingCall nested
             && (let readAt =
                     valueProducerPoint graph (Some pointId) nested |> Option.defaultValue pointId
 
-                storesBorrowedResult check visited target throughToken destination readAt nested))
+                // The stored value may hold only a selected part of the result
+                // (`Pm(keep, local).X`, BP-R265): check that part, exactly as a
+                // directly stored projection is checked. A selection no value form
+                // rebuilds (an element range) keeps the whole result (fail closed).
+                let selected =
+                    projectedValue
+                        context.Origins.Boundary.Calls.Definitions
+                        context.Origins.Boundary.FixedArrays
+                        nested
+                        selection
+                    |> Option.defaultValue nested
+
+                if check.DerivedCalls.Add readAt then
+                    try
+                        storesBorrowedResult check visited target throughToken destination readAt selected
+                    finally
+                        check.DerivedCalls.Remove readAt |> ignore
+                else
+                    false))
 
     // A borrowing call's result stored here keeps what the call borrows (G2c3), as the
     // same result held in a local and stored from there does (storesCarriedLoan): a view
