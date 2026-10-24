@@ -1576,12 +1576,38 @@ module internal FunctionSummaries =
           Parameters: Set<LocalId>
           // Named-local carriers live on the walk's current path (BORROW-CLOSEOUT-002 C6 B1).
           mutable Carriers: Set<LocalId>
+          // Dispositions reached on the current path that no later failure edge has confirmed yet:
+          // only a disposition a failure edge follows is published (CO-R76).
+          mutable Pending: OwnerFlow
+          // Pending dispositions of paths that returned (kept so a body with no failure edge at
+          // all still publishes where the owner ends).
+          mutable Exited: OwnerFlow
+          mutable Edges: int
           mutable Flow: OwnerFlow }
 
+    let private emptyFlow: OwnerFlow =
+        { Dispositions = Set.empty
+          Dependencies = Set.empty
+          Invocations = Set.empty
+          Incomplete = false }
+
+    let private unionFlows left right : OwnerFlow =
+        { Dispositions = Set.union left.Dispositions right.Dispositions
+          Dependencies = Set.union left.Dependencies right.Dependencies
+          Invocations = Set.union left.Invocations right.Invocations
+          Incomplete = left.Incomplete || right.Incomplete }
+
     let private dispose (walk: OwnerWalk) disposition =
-        walk.Flow <-
-            { walk.Flow with
-                Dispositions = Set.add disposition walk.Flow.Dispositions }
+        walk.Pending <-
+            { walk.Pending with
+                Dispositions = Set.add disposition walk.Pending.Dispositions }
+
+    // A failure edge confirms the dispositions reached on this path before it (CO-R76): those
+    // are the owner's dispositions at that edge. A disposition on a path that returns (or ends)
+    // before any edge is never confirmed and is not published.
+    let private confirm (walk: OwnerWalk) =
+        walk.Flow <- unionFlows walk.Flow walk.Pending
+        walk.Pending <- emptyFlow
 
     let private place (walk: OwnerWalk) site =
         match site with
@@ -1619,10 +1645,15 @@ module internal FunctionSummaries =
         | BareLocal local when walk.Carriers.Contains local -> walk.Carriers <- Set.remove local walk.Carriers
         | _ -> ()
 
-    // A failure edge here while a carrier is live: that path publishes nothing.
+    // A failure edge here while a carrier is live: that path publishes nothing. The edge also
+    // confirms the dispositions this path has reached so far (CO-R76).
     let private failureEdge (walk: OwnerWalk) =
+        walk.Edges <- walk.Edges + 1
+
         if not walk.Carriers.IsEmpty then
             walk.Flow <- { walk.Flow with Incomplete = true }
+
+        confirm walk
 
     // Whether evaluating this node itself may leave by a propagated failure (or a cancellation at
     // an await), after its operands.
@@ -1725,9 +1756,9 @@ module internal FunctionSummaries =
         | Some disposition when not handsBack -> dispose walk disposition
         | Some _ -> ()
         | None ->
-            walk.Flow <-
-                { walk.Flow with
-                    Dependencies = Set.add (target, argument) walk.Flow.Dependencies }
+            walk.Pending <-
+                { walk.Pending with
+                    Dependencies = Set.add (target, argument) walk.Pending.Dependencies }
 
         match site with
         | ReturnedSite -> ()
@@ -1751,9 +1782,9 @@ module internal FunctionSummaries =
         | Some disposition when not handsBack -> dispose walk disposition
         | Some _ -> ()
         | None ->
-            walk.Flow <-
-                { walk.Flow with
-                    Invocations = Set.add ((target, position), (thunk, captureIndex)) walk.Flow.Invocations }
+            walk.Pending <-
+                { walk.Pending with
+                    Invocations = Set.add ((target, position), (thunk, captureIndex)) walk.Pending.Invocations }
 
         match site with
         | ReturnedSite -> ()
@@ -1904,19 +1935,23 @@ module internal FunctionSummaries =
             conditions |> List.iter kept
 
             // Arms are alternative paths: a carrier stays live after the match unless every arm
-            // consumed it.
+            // consumed it, and each arm's pending dispositions join (CO-R76).
             let before = walk.Carriers
+            let beforePending = walk.Pending
 
             match values with
             | [] -> ()
             | _ ->
-                walk.Carriers <-
+                let arms =
                     values
                     |> List.map (fun arm ->
                         walk.Carriers <- before
+                        walk.Pending <- beforePending
                         expression site arm
-                        walk.Carriers)
-                    |> Set.unionMany
+                        walk.Carriers, walk.Pending)
+
+                walk.Carriers <- arms |> List.map fst |> Set.unionMany
+                walk.Pending <- arms |> List.map snd |> List.fold unionFlows emptyFlow
         | ValueBlock(statements, tail) ->
             statements |> List.iter (ownerStatement walk)
             expression site tail
@@ -2051,22 +2086,39 @@ module internal FunctionSummaries =
         | BoundFieldAssignment(target, value, _) ->
             kept value
             kept target
-        | BoundReturn(_, value, _) -> ownerExpression walk ReturnedSite value
+        // A return ends this path without a failure edge: its pending dispositions leave the
+        // path (kept only for the no-edge-at-all fallback; edges inside the returned value
+        // confirm first) (CO-R76).
+        | BoundReturn(_, value, _) ->
+            ownerExpression walk ReturnedSite value
+            walk.Exited <- unionFlows walk.Exited walk.Pending
+            walk.Pending <- emptyFlow
         // Branches are alternative paths: a carrier stays live after them unless both consumed it; a
-        // loop body may not run, so its carriers join the ones before it.
+        // loop body may not run, so its carriers join the ones before it. Pending dispositions
+        // join the same way; an edge inside a loop confirms what a later iteration reaches it with.
         | BoundIf(condition, yes, no, _) ->
             kept condition
             let before = walk.Carriers
+            let beforePending = walk.Pending
             statements yes
             let afterYes = walk.Carriers
+            let afterYesPending = walk.Pending
             walk.Carriers <- before
+            walk.Pending <- beforePending
             statements no
             walk.Carriers <- Set.union afterYes walk.Carriers
+            walk.Pending <- unionFlows afterYesPending walk.Pending
         | BoundWhile(condition, body, _) ->
+            let edgesBefore = walk.Edges
             kept condition
             let before = walk.Carriers
+            let beforePending = walk.Pending
             statements body
             walk.Carriers <- Set.union before walk.Carriers
+            walk.Pending <- unionFlows beforePending walk.Pending
+
+            if walk.Edges > edgesBefore then
+                confirm walk
         // The explicit discard `_ = owner;` (its hidden local, declared alone in the discard's block
         // with the statement's own range, BodyBinding's DiscardStatement) of the whole owner: the
         // compiler reclaims it where the statement ends, so no later failure edge holds it
@@ -2077,9 +2129,15 @@ module internal FunctionSummaries =
             retire walk value
         | BoundLoop(body, _)
         | BoundAwaitFor(body, _) ->
+            let edgesBefore = walk.Edges
             let before = walk.Carriers
+            let beforePending = walk.Pending
             statements body
             walk.Carriers <- Set.union before walk.Carriers
+            walk.Pending <- unionFlows beforePending walk.Pending
+
+            if walk.Edges > edgesBefore then
+                confirm walk
         | BoundBlock(body, _) -> statements body
         | BoundUse(_, _, target, value, _) -> ownerUse walk target value
         | BoundDefer(_, target, captures, _) ->
@@ -2148,14 +2206,19 @@ module internal FunctionSummaries =
               Owner = function'.Parameters[index].LocalId
               OwnerType = function'.Parameters[index].Type
               Carriers = Set.empty
+              Pending = emptyFlow
+              Exited = emptyFlow
+              Edges = 0
               Parameters = function'.Parameters |> List.map _.LocalId |> Set.ofList
-              Flow =
-                { Dispositions = Set.empty
-                  Dependencies = Set.empty
-                  Invocations = Set.empty
-                  Incomplete = false } }
+              Flow = emptyFlow }
 
         function'.Body.Statements |> List.iter (ownerStatement walk)
+
+        // A body with no failure edge at all publishes where the owner ends: its callers'
+        // failure edges follow the call (CO-R76).
+        if walk.Edges = 0 then
+            walk.Flow <- unionFlows walk.Flow (unionFlows walk.Pending walk.Exited)
+
         walk.Flow
 
 

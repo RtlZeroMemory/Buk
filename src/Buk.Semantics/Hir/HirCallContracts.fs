@@ -213,12 +213,38 @@ module internal HirCallContracts =
           Parameters: Set<LocalId>
           // Named-local carriers live on the walk's current path (BORROW-CLOSEOUT-002 C6 B1).
           mutable Carriers: Set<LocalId>
+          // Dispositions reached on the current path that no later failure edge has confirmed yet:
+          // only a disposition a failure edge follows is published (CO-R76).
+          mutable Pending: OwnerFlow
+          // Pending dispositions of paths that returned (kept so a body with no failure edge at
+          // all still publishes where the owner ends).
+          mutable Exited: OwnerFlow
+          mutable Edges: int
           mutable Flow: OwnerFlow }
 
+    let private emptyFlow: OwnerFlow =
+        { Dispositions = Set.empty
+          Dependencies = Set.empty
+          Invocations = Set.empty
+          Incomplete = false }
+
+    let private unionFlows left right : OwnerFlow =
+        { Dispositions = Set.union left.Dispositions right.Dispositions
+          Dependencies = Set.union left.Dependencies right.Dependencies
+          Invocations = Set.union left.Invocations right.Invocations
+          Incomplete = left.Incomplete || right.Incomplete }
+
     let private dispose (walk: OwnerWalk) disposition =
-        walk.Flow <-
-            { walk.Flow with
-                Dispositions = Set.add disposition walk.Flow.Dispositions }
+        walk.Pending <-
+            { walk.Pending with
+                Dispositions = Set.add disposition walk.Pending.Dispositions }
+
+    // A failure edge confirms the dispositions reached on this path before it (CO-R76): those
+    // are the owner's dispositions at that edge. A disposition on a path that returns (or ends)
+    // before any edge is never confirmed and is not published.
+    let private confirm (walk: OwnerWalk) =
+        walk.Flow <- unionFlows walk.Flow walk.Pending
+        walk.Pending <- emptyFlow
 
     let private place (walk: OwnerWalk) site =
         match site with
@@ -256,10 +282,15 @@ module internal HirCallContracts =
         | BareLocal local when walk.Carriers.Contains local -> walk.Carriers <- Set.remove local walk.Carriers
         | _ -> ()
 
-    // A failure edge here while a carrier is live: that path publishes nothing.
+    // A failure edge here while a carrier is live: that path publishes nothing. The edge also
+    // confirms the dispositions this path has reached so far (CO-R76).
     let private failureEdge (walk: OwnerWalk) =
+        walk.Edges <- walk.Edges + 1
+
         if not walk.Carriers.IsEmpty then
             walk.Flow <- { walk.Flow with Incomplete = true }
+
+        confirm walk
 
     // Whether evaluating this node itself may leave by a propagated failure (or a cancellation at
     // an await), after its operands.
@@ -325,9 +356,9 @@ module internal HirCallContracts =
         | Some disposition when not handsBack -> dispose walk disposition
         | Some _ -> ()
         | None ->
-            walk.Flow <-
-                { walk.Flow with
-                    Dependencies = Set.add (target, argument) walk.Flow.Dependencies }
+            walk.Pending <-
+                { walk.Pending with
+                    Dependencies = Set.add (target, argument) walk.Pending.Dependencies }
 
         match site with
         | ReturnedSite -> ()
@@ -351,9 +382,9 @@ module internal HirCallContracts =
         | Some disposition when not handsBack -> dispose walk disposition
         | Some _ -> ()
         | None ->
-            walk.Flow <-
-                { walk.Flow with
-                    Invocations = Set.add ((target, position), (thunk, captureIndex)) walk.Flow.Invocations }
+            walk.Pending <-
+                { walk.Pending with
+                    Invocations = Set.add ((target, position), (thunk, captureIndex)) walk.Pending.Invocations }
 
         match site with
         | ReturnedSite -> ()
@@ -503,19 +534,23 @@ module internal HirCallContracts =
             conditions |> List.iter kept
 
             // Arms are alternative paths: a carrier stays live after the match unless every arm
-            // consumed it.
+            // consumed it, and each arm's pending dispositions join (CO-R76).
             let before = walk.Carriers
+            let beforePending = walk.Pending
 
             match values with
             | [] -> ()
             | _ ->
-                walk.Carriers <-
+                let arms =
                     values
                     |> List.map (fun arm ->
                         walk.Carriers <- before
+                        walk.Pending <- beforePending
                         expression site arm
-                        walk.Carriers)
-                    |> Set.unionMany
+                        walk.Carriers, walk.Pending)
+
+                walk.Carriers <- arms |> List.map fst |> Set.unionMany
+                walk.Pending <- arms |> List.map snd |> List.fold unionFlows emptyFlow
         | ValueBlock(statements, tail) ->
             statements |> List.iter (ownerStatement walk)
             expression site tail
@@ -649,22 +684,39 @@ module internal HirCallContracts =
         | HirFieldAssignment(target, value, _) ->
             kept value
             kept target
-        | HirReturn(_, value, _) -> ownerExpression walk ReturnedSite value
+        // A return ends this path without a failure edge: its pending dispositions leave the
+        // path (kept only for the no-edge-at-all fallback; edges inside the returned value
+        // confirm first) (CO-R76).
+        | HirReturn(_, value, _) ->
+            ownerExpression walk ReturnedSite value
+            walk.Exited <- unionFlows walk.Exited walk.Pending
+            walk.Pending <- emptyFlow
         // Branches are alternative paths: a carrier stays live after them unless both consumed it; a
-        // loop body may not run, so its carriers join the ones before it.
+        // loop body may not run, so its carriers join the ones before it. Pending dispositions
+        // join the same way; an edge inside a loop confirms what a later iteration reaches it with.
         | HirIf(condition, yes, no, _) ->
             kept condition
             let before = walk.Carriers
+            let beforePending = walk.Pending
             statements yes
             let afterYes = walk.Carriers
+            let afterYesPending = walk.Pending
             walk.Carriers <- before
+            walk.Pending <- beforePending
             statements no
             walk.Carriers <- Set.union afterYes walk.Carriers
+            walk.Pending <- unionFlows afterYesPending walk.Pending
         | HirWhile(condition, body, _) ->
+            let edgesBefore = walk.Edges
             kept condition
             let before = walk.Carriers
+            let beforePending = walk.Pending
             statements body
             walk.Carriers <- Set.union before walk.Carriers
+            walk.Pending <- unionFlows beforePending walk.Pending
+
+            if walk.Edges > edgesBefore then
+                confirm walk
         // The explicit discard `_ = owner;` of the whole owner, lowered from the binder's discard
         // block (its hidden local declared alone, with the statement's range): Reclaimed (BB1), as
         // FunctionSummaries.ownerStatement reads it.
@@ -675,9 +727,15 @@ module internal HirCallContracts =
             retire walk value
         | HirLoop(body, _)
         | HirAwaitFor(body, _) ->
+            let edgesBefore = walk.Edges
             let before = walk.Carriers
+            let beforePending = walk.Pending
             statements body
             walk.Carriers <- Set.union before walk.Carriers
+            walk.Pending <- unionFlows beforePending walk.Pending
+
+            if walk.Edges > edgesBefore then
+                confirm walk
         | HirBlock(body, _) -> statements body
         | HirUse(_, _, target, value, _) -> ownerUse walk target value
         | HirDefer(_, target, captures, _) ->
@@ -753,14 +811,19 @@ module internal HirCallContracts =
               Owner = body.Parameters[index].LocalId
               OwnerType = body.Parameters[index].Type
               Carriers = Set.empty
+              Pending = emptyFlow
+              Exited = emptyFlow
+              Edges = 0
               Parameters = body.Parameters |> List.map _.LocalId |> Set.ofList
-              Flow =
-                { Dispositions = Set.empty
-                  Dependencies = Set.empty
-                  Invocations = Set.empty
-                  Incomplete = false } }
+              Flow = emptyFlow }
 
         body.Statements |> List.iter (ownerStatement walk)
+
+        // A body with no failure edge at all publishes where the owner ends: its callers'
+        // failure edges follow the call (CO-R76).
+        if walk.Edges = 0 then
+            walk.Flow <- unionFlows walk.Flow (unionFlows walk.Pending walk.Exited)
+
         walk.Flow
 
 

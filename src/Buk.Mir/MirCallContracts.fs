@@ -1052,37 +1052,84 @@ module internal MirCallContracts =
                         (Set.empty, Set.empty)
                 | _ -> Set.empty, Set.empty
 
-            function'.Blocks
-            |> List.collect (fun block ->
-                let failurePayloadLocal =
-                    match block.Terminator with
-                    | Some(MirFail { Kind = MirLoadLocal local }) -> Some local
-                    | _ -> None
+            let unionPair (dispositions, dependencies) (nextDispositions, nextDependencies) =
+                Set.union dispositions nextDispositions, Set.union dependencies nextDependencies
 
-                let tryDisposition =
-                    match block.Terminator with
-                    | Some(MirTryResult({ Kind = MirLoadLocal resultLocal }, _, _, _, failure)) when
-                        failurePropagatingBlocks.Contains failure
-                        && (block.Instructions
-                            |> Seq.exists (function
-                                | (MirInitializeLocal(local,
-                                                      { Kind = MirTransfer(true, _, { Kind = MirLoadLocal source }) }) | MirStoreLocal(local,
-                                                                                                                                       { Kind = MirTransfer(true,
-                                                                                                                                                            _,
-                                                                                                                                                            { Kind = MirLoadLocal source }) })) ->
-                                    local = resultLocal && ownerLocal source
-                                | _ -> false))
-                        ->
-                        Set.singleton Returned, Set.empty
-                    | _ -> Set.empty, Set.empty
+            let perBlock =
+                function'.Blocks
+                |> List.map (fun block ->
+                    let failurePayloadLocal =
+                        match block.Terminator with
+                        | Some(MirFail { Kind = MirLoadLocal local }) -> Some local
+                        | _ -> None
 
-                (block.Instructions
-                 |> List.mapi (fun index -> instruction failurePayloadLocal (endsAfter block.Instructions index)))
-                @ [ terminator block.Terminator; tryDisposition ])
-            |> List.fold
-                (fun (dispositions, dependencies) (nextDispositions, nextDependencies) ->
-                    Set.union dispositions nextDispositions, Set.union dependencies nextDependencies)
-                (Set.empty, Set.empty)
+                    let tryDisposition =
+                        match block.Terminator with
+                        | Some(MirTryResult({ Kind = MirLoadLocal resultLocal }, _, _, _, failure)) when
+                            failurePropagatingBlocks.Contains failure
+                            && (block.Instructions
+                                |> Seq.exists (function
+                                    | (MirInitializeLocal(local,
+                                                          { Kind = MirTransfer(true, _, { Kind = MirLoadLocal source }) }) | MirStoreLocal(local,
+                                                                                                                                           { Kind = MirTransfer(true,
+                                                                                                                                                                _,
+                                                                                                                                                                { Kind = MirLoadLocal source }) })) ->
+                                        local = resultLocal && ownerLocal source
+                                    | _ -> false))
+                            ->
+                            Set.singleton Returned, Set.empty
+                        | _ -> Set.empty, Set.empty
+
+                    (block.Instructions
+                     |> List.mapi (fun index -> instruction failurePayloadLocal (endsAfter block.Instructions index)))
+                    @ [ terminator block.Terminator; tryDisposition ]
+                    |> List.fold unionPair (Set.empty, Set.empty))
+
+            // Only a disposition in a block that can reach a failure exit is published (CO-R76):
+            // the backward may-reach set of the `MirFail` blocks over the propagation targets. A
+            // function with no failure exit publishes where the owner ends.
+            let exits =
+                function'.Blocks
+                |> List.choose (fun block ->
+                    match block.Terminator with
+                    | Some(MirFail _) -> Some block.Id
+                    | _ -> None)
+                |> Set.ofList
+
+            let reaching =
+                if exits.IsEmpty then
+                    function'.Blocks |> List.map _.Id |> Set.ofList
+                else
+                    let parents = System.Collections.Generic.Dictionary<_, ResizeArray<_>>()
+
+                    for block in function'.Blocks do
+                        for target in propagationTargets block.Terminator |> Option.defaultValue [] do
+                            match parents.TryGetValue target with
+                            | true, list -> list.Add block.Id
+                            | _ ->
+                                let list = ResizeArray<_>()
+                                list.Add block.Id
+                                parents[target] <- list
+
+                    let reached = System.Collections.Generic.HashSet<_>(exits)
+                    let pending = System.Collections.Generic.Queue<_>(exits)
+
+                    while pending.Count > 0 do
+                        let target = pending.Dequeue()
+
+                        match parents.TryGetValue target with
+                        | true, list ->
+                            for parent in list do
+                                if reached.Add parent then
+                                    pending.Enqueue parent
+                        | _ -> ()
+
+                    Set.ofSeq reached
+
+            List.zip function'.Blocks perBlock
+            |> List.filter (fun (block, _) -> reaching.Contains block.Id)
+            |> List.map snd
+            |> List.fold unionPair (Set.empty, Set.empty)
 
         let requiredDispositionIndices (function': MirFunction) =
             function'.Parameters
