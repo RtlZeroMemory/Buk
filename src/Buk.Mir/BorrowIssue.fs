@@ -626,7 +626,10 @@ module internal BorrowIssue =
                 rest
             with
             | Some { Kind = MirMutView payload }, _ -> Some(payload, 0)
-            | Some { Kind = MirMutableSpan payload }, first :: _ when isElementStep first -> Some(payload, 1)
+            | Some { Kind = MirMutableSpan payload }, first :: _ ->
+                // An `if`, not a guard: fsc emits a match-failure node (with the unmapped
+                // source path) for the guarded form of this match.
+                if isElementStep first then Some(payload, 1) else None
             | _ -> None
 
         let segment =
@@ -660,8 +663,8 @@ module internal BorrowIssue =
 
         let element, fields =
             match held with
-            | first :: fields when isElementStep first -> Some first, fields
-            | fields -> None, fields
+            | first :: tail -> if isElementStep first then Some first, tail else None, held
+            | [] -> None, []
 
         let fieldSteps = List.filter (isElementStep >> not)
 
@@ -1159,16 +1162,17 @@ module internal BorrowIssue =
                                     Keeps = kept
                                     WriteToken = Some targetPlace.Root }
                   | Some _, NestedLanding.Unresolved _
-                  | None, _ when not sources.IsEmpty ->
-                      RecoveryProblem.setRule
-                          recovery.Problem
-                          (BorrowRecoveryFacts.violation
-                              recovery
-                              (BorrowedResultEscape BorrowEscapeWitness.unnamed)
-                              (BorrowRecoveryFacts.locationOf recovery point))
-                          "MIR061 a store through an unnamed write token is not admitted"
-                  | Some _, NestedLanding.Unresolved _
-                  | None, _ -> ()
+                  | None, _ ->
+                      // An `if`, not a guard on this or-pattern: fsc emits a match-failure
+                      // node (with the unmapped source path) for the guarded form.
+                      if not sources.IsEmpty then
+                          RecoveryProblem.setRule
+                              recovery.Problem
+                              (BorrowRecoveryFacts.violation
+                                  recovery
+                                  (BorrowedResultEscape BorrowEscapeWitness.unnamed)
+                                  (BorrowRecoveryFacts.locationOf recovery point))
+                              "MIR061 a store through an unnamed write token is not admitted"
               | Some _
               | None -> () ]
 
