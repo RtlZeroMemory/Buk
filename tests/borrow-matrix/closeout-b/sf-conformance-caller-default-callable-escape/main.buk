@@ -1,0 +1,18 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM329
+// BORROW-CLOSEOUT-002 C2 (CO-R78, CO-R132; rev-c2-2 r2 R2-F1), source-free: escape twin of sf-conformance-caller-default-callable-valid (the closure's box lives in the scratch region).
+module Main;
+import Lib.{CallHolder, Head, MixI};
+export func Main(in storage: Allocator): i32
+{
+    var keep = List[Box[i32]].Create(1, in: storage) catch { _ => trap, };
+    scratch 256 as temp
+    {
+        var src = List[Box[i32]].Create(1, in: storage) catch { _ => trap, };
+        src.AddReserved(Box[i32].Create(1, in: temp) catch { _ => trap, });
+        var h = CallHolder { F: || { return Head[Box[i32]](change src); } };
+        keep.AddReserved(MixI[CallHolder](change h, false));
+    }
+    let s = keep.AsSpan();
+    return s[0].Get() + 41;
+}

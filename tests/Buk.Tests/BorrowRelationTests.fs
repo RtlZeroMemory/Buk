@@ -7367,6 +7367,7 @@ export func Main(): i32 {{
                 parameterTypes
                 holdsNoView
                 (fun _ -> false)
+                (fun _ -> false)
                 expected
                 expected
                 actual
@@ -7386,6 +7387,7 @@ export func Main(): i32 {{
                 signature
                 true
                 parameterTypes
+                (fun _ -> false)
                 (fun _ -> false)
                 (fun _ -> false)
                 empty
@@ -7411,4 +7413,30 @@ export func Main(): i32 {{
                 plainHoldsNoView
                 stated
                 (descriptor [ Owned { Root = ResultRoot; Path = [] }; BackedBy(result, [ receiver ]) ])
+        )
+
+        // CO-R78/R2-F1: a slot stating no result fact leaves its result to the caller
+        // default, so a member backing by a caller-default source alone refines it; a
+        // borrow is not a backing and stays compared, mixed sources are not admitted,
+        // and a slot stating an Owned result fact stays exact.
+        let refinesDefault expected actual =
+            RelationDescriptor.refinesConformanceSlot
+                signature
+                true
+                parameterTypes
+                plainHoldsNoView
+                ((=) "Receiver")
+                (fun _ -> false)
+                expected
+                expected
+                actual
+
+        Assert.True(refinesDefault empty (descriptor [ BackedBy(result, [ receiver ]) ]))
+        Assert.False(refinesDefault empty (descriptor [ SharedBorrow(result, [ receiver ]) ]))
+        Assert.False(refinesDefault empty (descriptor [ BackedBy(result, [ receiver; take ]) ]))
+
+        Assert.False(
+            refinesDefault
+                (descriptor [ Owned { Root = ResultRoot; Path = [] } ])
+                (descriptor [ BackedBy(result, [ receiver ]) ])
         )

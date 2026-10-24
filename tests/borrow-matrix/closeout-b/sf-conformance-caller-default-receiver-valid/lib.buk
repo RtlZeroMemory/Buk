@@ -1,0 +1,11 @@
+module Lib;
+export func Head[T](change it: List[T]): T { return match it.Next() { .Some(b) => b, .None => trap, }; }
+export interface Maker { func Make(change self): Box[i32]; }
+export struct Popper { Src: List[Box[i32]]; }
+conform Popper to Maker { func Make(change self): Box[i32] { return Head[Box[i32]](change self.Src); } }
+export func MixI[M](change m: M, flag: bool, in storage: Allocator): Box[i32]
+    requires M: Maker
+{
+    if flag { return Box[i32].Create(1, in: storage) catch { _ => trap, }; }
+    return M.Make(change m);
+}

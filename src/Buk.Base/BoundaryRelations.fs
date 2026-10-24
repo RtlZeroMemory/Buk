@@ -898,25 +898,60 @@ module RelationDescriptor =
     /// member's types (BorrowClassifier.instantiatedSlotReading), as every caller through the
     /// slot reads it; the member refines the slot when it refines either reading. `writable`
     /// is the kind-for-kind writability of a result place (FN3 stage 2, `refinesWith`).
+    /// A slot that states no result fact (no result-targeted atom, an Owned one included;
+    /// a failure fact describes the failure payload, never the result) leaves its result to
+    /// the caller default (G10B): every caller through it already follows the result into
+    /// each caller-default source, so a member `BackedBy` of a result path whose sources
+    /// are all caller-default sources of the slot signature (`callerDefaultType`, the one
+    /// caller-default source predicate of CO-R78, as the export check's TV-11 reading
+    /// admits for a stated contract) refines it. Borrows and retentions keep exact
+    /// comparison, and a slot that states any result fact is compared exactly throughout.
     let refinesConformanceSlot
         signature
         hasReceiver
         (parameterTypes: 'Type list)
         (holdsNoViewType: 'Type -> bool)
+        (callerDefaultType: 'Type -> bool)
         writable
         published
         completed
         actual
         =
+        let describesResult =
+            relations published
+            |> List.exists (function
+                | Owned { Root = ResultRoot }
+                | SharedBorrow({ Root = ResultRoot }, _)
+                | ExclusiveBorrow({ Root = ResultRoot }, _)
+                | BackedBy({ Root = ResultRoot }, _)
+                | InvalidatedBy({ Root = ResultRoot }, _)
+                | RetainedUntil({ Root = ResultRoot }, _)
+                | GenerationBound({ Root = ResultRoot }, _)
+                | PriorBackedBy({ Root = ResultRoot }, _) -> true
+                | _ -> false)
+
+        let callerDefaultBacking =
+            function
+            | BackedBy({ Root = ResultRoot }, sources) ->
+                sources
+                |> List.forall (fun source ->
+                    BoundarySignature.item hasReceiver source parameterTypes
+                    |> Option.exists callerDefaultType)
+            | _ -> false
+
         let actual =
-            match published, actual with
-            | RelationDescriptor [], RelationDescriptor members ->
-                members
-                |> List.filter (function
-                    | Owned _ -> false
-                    | _ -> true)
-                |> create
-                |> Result.defaultValue actual
+            match actual with
+            | RelationDescriptor members when published = RelationDescriptor [] || not describesResult ->
+                let admitted relation =
+                    (published = RelationDescriptor []
+                     && (match relation with
+                         | Owned _ -> true
+                         | _ -> false))
+                    || (not describesResult && callerDefaultBacking relation)
+
+                match members |> List.filter (admitted >> not) with
+                | kept when kept.Length = members.Length -> actual
+                | kept -> create kept |> Result.defaultValue actual
             | _ -> actual
 
         let refines contract =
