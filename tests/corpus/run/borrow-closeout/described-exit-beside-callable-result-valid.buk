@@ -59,13 +59,13 @@ export struct Entry[V]
 }
 
 // Generic callers (templates over the container's methods).
-export func PeekFirst[V](bag: Bag[V]): Option[View[V]] 
+export func PeekFirst[V](bag: Bag[V]): Option[View[V]]
     requires V: MustDrop
 { return bag.First(); }
-export func PeekHit[V](bag: Bag[V]): Option[Hit[V]] 
+export func PeekHit[V](bag: Bag[V]): Option[Hit[V]]
     requires V: MustDrop
 { return bag.Find(); }
-export func PullVia[V](bag: Bag[V], make: (scoped func(): V)): Entry[V] 
+export func PullVia[V](bag: Bag[V], make: (scoped func(): V)): Entry[V]
     requires V: MustDrop
 { return bag.Pull(make); }
 
