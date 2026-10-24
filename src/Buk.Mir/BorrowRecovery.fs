@@ -1542,8 +1542,14 @@ module internal BorrowRecovery =
              >
           Computing:
               Dictionary<FunctionId * LocalId * (MirValue * PlaceProjection list * PlaceProjection list) option, bool>
-          // The body scan of each (body, local), at most once per query.
-          Inputs: Dictionary<FunctionId * LocalId, (PointId * MirValue) list>
+          // The body scan of each (body, local), at most once per query; beside each input,
+          // the write-token site that may store it there, when one does (diagnostics only).
+          Inputs: Dictionary<FunctionId * LocalId, (PointId * MirValue * (PointId * LocalId) option) list>
+          // Diagnostics only (C9 bp-r211): for each joined origin, the first write-token
+          // site whose input contributed it. Written beside the walk, never read by it:
+          // no step, work charge or origin depends on it.
+          OriginSites:
+              Dictionary<MirValue * PlaceProjection list * PlaceProjection list * RecoveredOrigin, PointId * LocalId>
           // How many recoveries of the query are running, one inside another.
           mutable Depth: int
           mutable Pass: int
@@ -1571,6 +1577,11 @@ module internal BorrowRecovery =
           Graph: BorrowStoreGraph
           ReadPoint: PointId option
           Pending: Stack<RecoveryStep>
+          // Diagnostics only (C9 bp-r211): each pending step's contributing write-token
+          // site, in lockstep with Pending, and the site of the step being taken. A step
+          // inherits the site of the input it descends from; the walk never reads either.
+          PendingSites: Stack<(PointId * LocalId) option>
+          mutable StepSite: (PointId * LocalId) option
           Found: ResizeArray<MirValue * PlaceProjection list * PlaceProjection list * RecoveredOrigin>
           ElementStorageCache: Dictionary<PointId option * MirValue, (MirValue * PointId option) list option>
           mutable ElementDepth: int
@@ -1594,7 +1605,8 @@ module internal BorrowRecovery =
           // entry, independent of join order).
           DerivedWrites: HashSet<LocalId * (MirValue * PlaceProjection list * PlaceProjection list) option>
           // The writes the body makes into each parameter's elements (parameterElementWrites).
-          ParameterElementWrites: Dictionary<LocalId, (PointId * DerivedWriteInputs * MirValue list) list option>
+          ParameterElementWrites:
+              Dictionary<LocalId, (PointId * DerivedWriteInputs * MirValue list * MirValue option) list option>
           // The element-write joins of parameter storages this recovery already pushed
           // (recoverPayloadRead, C4b): once per storage root, exempt write, carrier and fallback.
           ElementWriteJoins:
@@ -1610,6 +1622,12 @@ module internal BorrowRecovery =
           // The join origins this recovery already received (recoverDerivedWrites' replay), so
           // joins that share origins land each once.
           Replayed: HashSet<MirValue * PlaceProjection list * PlaceProjection list * RecoveredOrigin> }
+
+    // Pushes one pending step with its contributing write-token site (diagnostics only,
+    // in lockstep so the walk's steps and work are exactly what Pending.Push took).
+    let private pushStep (recovery: BorrowValueRecovery) site step =
+        recovery.Pending.Push step
+        recovery.PendingSites.Push site
 
     let private elementType
         (typeDefinitions: Map<TypeId, MirTypeDefinition>)
@@ -2347,7 +2365,7 @@ module internal BorrowRecovery =
 
                   match item target |> Option.bind argumentPlace, item source with
                   | Some(destination: Place), Some value when destination.Root = local ->
-                      yield point, RetainedValue, [ value ]
+                      yield point, RetainedValue, [ value ], None
                   | _ -> () ]
 
     let private derivedWriteSites (recovery: BorrowValueRecovery) local =
@@ -2411,7 +2429,10 @@ module internal BorrowRecovery =
             if tokens.IsEmpty then
                 []
             else
-                [ point, OperationInputs, inputs |> List.filter (fun input -> not (List.contains input tokens)) ]
+                [ point,
+                  OperationInputs,
+                  inputs |> List.filter (fun input -> not (List.contains input tokens)),
+                  List.tryHead tokens ]
 
         [ for block in graph.FunctionBody.Blocks do
               let entries =
@@ -2442,7 +2463,13 @@ module internal BorrowRecovery =
                               { Kind = MirLoadLocal holder
                                 Type = holderType }
                           ->
-                          yield point, StoredValue, [ incoming ]
+                          yield
+                              point,
+                              StoredValue,
+                              [ incoming ],
+                              Some
+                                  { Kind = MirLoadLocal holder
+                                    Type = holderType }
                       | _ -> ()
                   | Some(MirInstructionStore.WholeLocal _)
                   | Some(MirInstructionStore.SnapshotLocal _)
@@ -2450,7 +2477,7 @@ module internal BorrowRecovery =
 
                   for token, incoming in roots |> List.collect MirOperation.payloadWrites do
                       if reaches point token then
-                          yield point, StoredValue, [ incoming ]
+                          yield point, StoredValue, [ incoming ], Some token
 
                   let callInputs call =
                       match call with
@@ -2576,7 +2603,7 @@ module internal BorrowRecovery =
 
         let exempt = exempt |> Option.filter (fst >> onFlowCycle recovery.Graph >> not)
 
-        let ownWrite (point, _, inputs: MirValue list) =
+        let ownWrite (point, _, inputs: MirValue list, _) =
             match exempt with
             | Some(exemptPoint, written) ->
                 point = exemptPoint
@@ -2591,10 +2618,10 @@ module internal BorrowRecovery =
             |> Option.bind (fun writes ->
                 let writes = writes |> List.filter (ownWrite >> not)
 
-                if writes |> List.forall (fun (_, inputs, _) -> inputs <> OperationInputs) then
+                if writes |> List.forall (fun (_, inputs, _, _) -> inputs <> OperationInputs) then
                     Some(
                         writes
-                        |> List.collect (fun (point, _, inputs) -> inputs |> List.map (fun input -> point, input))
+                        |> List.collect (fun (point, _, inputs, _) -> inputs |> List.map (fun input -> point, input))
                     )
                 else
                     None)
@@ -2614,14 +2641,15 @@ module internal BorrowRecovery =
         match storages with
         | Some storages ->
             for storage, storagePoint, writes in storages do
-                recovery.Pending.Push(
-                    storage,
-                    prefix,
-                    RangeProjection(0UL, System.UInt64.MaxValue) :: selection,
-                    storagePoint,
-                    fallback,
-                    visiting
-                )
+                pushStep
+                    recovery
+                    recovery.StepSite
+                    (storage,
+                     prefix,
+                     RangeProjection(0UL, System.UInt64.MaxValue) :: selection,
+                     storagePoint,
+                     fallback,
+                     visiting)
 
                 match place typeDefinitions [] storage with
                 | Some stored when
@@ -2632,12 +2660,12 @@ module internal BorrowRecovery =
                     // add does not depend on which read took the join first.
                     for point, (input: MirValue) in writes do
                         if carriesBacking recovery input.Type then
-                            recovery.Pending.Push(input, prefix, [], Some point, fallback, Set.empty)
+                            pushStep recovery recovery.StepSite (input, prefix, [], Some point, fallback, Set.empty)
                 | _ -> ()
         | None when strict ->
             RecoveryProblem.set recovery.Facts.Problem
             <| Some "MIR061 pointer payload backing is not resolved at this read"
-        | None -> recovery.Pending.Push(operand, prefix, selection, at, fallback, visiting)
+        | None -> pushStep recovery recovery.StepSite (operand, prefix, selection, at, fallback, visiting)
 
     // A borrow-capable aggregate or wrapper carries what its selected children carry.
     let private recoverAggregate
@@ -2655,7 +2683,7 @@ module internal BorrowRecovery =
             Map.tryFind block graph.BlocksById |> Option.bind _.Terminator
 
         let push (child, prefix, selection) =
-            recovery.Pending.Push(child, prefix, selection, at, fallback, visiting)
+            pushStep recovery recovery.StepSite (child, prefix, selection, at, fallback, visiting)
 
         let nested projection child =
             match selection with
@@ -3079,7 +3107,7 @@ module internal BorrowRecovery =
         if (compilerKnownLoan context.Boundary.Calls.Definitions (evaluated operand)).IsNone then
             recovery.Found.Add(value, prefix, selection, recoveredAt fallback at)
 
-        recovery.Pending.Push(operand, prefix, selection, at, fallback, visiting)
+        pushStep recovery recovery.StepSite (operand, prefix, selection, at, fallback, visiting)
 
     // A compiler-known view is its own origin unless the selection lies outside its carried
     // path. The backing recovery also follows it into its operand: its holder can move an
@@ -3099,7 +3127,10 @@ module internal BorrowRecovery =
         | _ -> recovery.Found.Add(value, prefix, selection, recoveredAt fallback at)
 
         if recovery.FollowsViewedBacking then
-            recovery.Pending.Push(operand, prefix, viewedElements recovery operand, at, fallback, visiting)
+            pushStep
+                recovery
+                recovery.StepSite
+                (operand, prefix, viewedElements recovery operand, at, fallback, visiting)
 
     let rec private recoverValues
         (context: BorrowRecoveryFacts)
@@ -3118,6 +3149,7 @@ module internal BorrowRecovery =
             { Joined = Dictionary(HashIdentity.Structural)
               Computing = Dictionary(HashIdentity.Structural)
               Inputs = Dictionary(HashIdentity.Structural)
+              OriginSites = Dictionary(HashIdentity.Structural)
               Depth = 0
               Pass = 0
               Grew = false }
@@ -3164,18 +3196,21 @@ module internal BorrowRecovery =
               Graph = graph
               ReadPoint = readPoint
               Pending = Stack<RecoveryStep>()
+              PendingSites = Stack<(PointId * LocalId) option>()
+              StepSite = None
               Found = ResizeArray<MirValue * PlaceProjection list * PlaceProjection list * RecoveredOrigin>()
               ElementStorageCache = Dictionary<PointId option * MirValue, (MirValue * PointId option) list option>()
               ElementDepth = 0
               Flattened = flattened
               Expanded = HashSet(HashIdentity.Structural)
               DerivedWrites = HashSet(HashIdentity.Structural)
-              ParameterElementWrites = Dictionary<LocalId, (PointId * DerivedWriteInputs * MirValue list) list option>()
+              ParameterElementWrites =
+                Dictionary<LocalId, (PointId * DerivedWriteInputs * MirValue list * MirValue option) list option>()
               ElementWriteJoins = HashSet(HashIdentity.Structural)
               DerivedJoins = derivedJoins
               Replayed = HashSet(HashIdentity.Structural) }
 
-        recovery.Pending.Push(root, [], [], at, None, visiting)
+        pushStep recovery None (root, [], [], at, None, visiting)
         runRecovery recovery
 
     // A recovery with the same facts, graph, read point and query state as `recovery`, and
@@ -3183,6 +3218,8 @@ module internal BorrowRecovery =
     and private nestedRecovery (recovery: BorrowValueRecovery) =
         { recovery with
             Pending = Stack<RecoveryStep>()
+            PendingSites = Stack<(PointId * LocalId) option>()
+            StepSite = None
             Found = ResizeArray<MirValue * PlaceProjection list * PlaceProjection list * RecoveredOrigin>()
             ElementStorageCache = Dictionary<PointId option * MirValue, (MirValue * PointId option) list option>()
             ElementDepth = 0
@@ -3224,6 +3261,9 @@ module internal BorrowRecovery =
 
         while pending.Count > 0 && work.Value <= QueryLimits.defaults.MaxMirWork do
             let value, prefix, selection, at, fallback, visiting = pending.Pop()
+            let stepSite = recovery.PendingSites.Pop()
+            recovery.StepSite <- stepSite
+            let foundBefore = recovery.Found.Count
 
             if not acyclic || taken.Add((value, prefix, selection, at, fallback)) then
                 work.Value <- work.Value + 1
@@ -3248,6 +3288,18 @@ module internal BorrowRecovery =
                     checkedPredecessorValue graph.BlocksById value |> Option.defaultValue value
 
                 recoverValue recovery value (prefix, selection, at, fallback, visiting)
+
+            // Diagnostics only (C9 bp-r211): every origin this step recorded descends
+            // from its input, so the first contributing site names it. Recording beside
+            // the walk adds no step and no work charge.
+            match stepSite with
+            | Some site ->
+                for index in foundBefore .. recovery.Found.Count - 1 do
+                    let entry = recovery.Found[index]
+
+                    if not (recovery.DerivedJoins.OriginSites.ContainsKey entry) then
+                        recovery.DerivedJoins.OriginSites[entry] <- site
+            | None -> ()
 
         if pending.Count > 0 then
             exceedRecoveryWork recovery.Facts work.Value
@@ -3288,7 +3340,7 @@ module internal BorrowRecovery =
             | None -> None
 
         let push (child, prefix, selection) =
-            recovery.Pending.Push(child, prefix, selection, at, fallback, visiting)
+            pushStep recovery recovery.StepSite (child, prefix, selection, at, fallback, visiting)
 
         let bufferOnly = creationBufferAllocator recovery value selection
 
@@ -3448,7 +3500,7 @@ module internal BorrowRecovery =
                 at
 
         let push (argument, prefix, selection) =
-            recovery.Pending.Push(argument, prefix, selection, producedAt, fallback, visiting)
+            pushStep recovery recovery.StepSite (argument, prefix, selection, producedAt, fallback, visiting)
 
         // The carrier the source part lands on: the selected part of the result, or the
         // rest of the result path below a shorter selection.
@@ -3570,11 +3622,10 @@ module internal BorrowRecovery =
 
         let storedViewPaths = storedViewPaths (carriesBacking recovery) typeDefinitions None
 
-        let pending = recovery.Pending
         let found = recovery.Found
 
         let push (child, prefix, selection) =
-            pending.Push(child, prefix, selection, at, fallback, visiting)
+            pushStep recovery recovery.StepSite (child, prefix, selection, at, fallback, visiting)
 
         // Backing recovery selects every carried field, including owners beside
         // views. Keeping the remaining aggregate as one entry source would replay
@@ -3673,14 +3724,15 @@ module internal BorrowRecovery =
 
                 match selected with
                 | Some(prefix, selection) ->
-                    pending.Push(
-                        initializer,
-                        prefix,
-                        selection,
-                        Some definitionPoint,
-                        Some(value, prefix, selection),
-                        Set.add (at, local, selection) visiting
-                    )
+                    pushStep
+                        recovery
+                        recovery.StepSite
+                        (initializer,
+                         prefix,
+                         selection,
+                         Some definitionPoint,
+                         Some(value, prefix, selection),
+                         Set.add (at, local, selection) visiting)
                 | None -> ()
 
             for mutationPoint, completed, _ in mutations do
@@ -3717,7 +3769,6 @@ module internal BorrowRecovery =
         =
         let context = recovery.Facts
         let recoveryProblem = context.Problem
-        let pending = recovery.Pending
 
         let stores =
             callbackStores
@@ -3743,23 +3794,25 @@ module internal BorrowRecovery =
                             match storedSelection storePrefix storeSelection originPrefix, named with
                             | None, _ -> ()
                             | Some(prefix, suffix), CapturedSource(capture, projections) ->
-                                pending.Push(
-                                    capture,
-                                    prefix,
-                                    projections @ originSelection @ suffix,
-                                    Some mutationPoint,
-                                    fallback,
-                                    Set.add (at, local, selection) visiting
-                                )
+                                pushStep
+                                    recovery
+                                    recovery.StepSite
+                                    (capture,
+                                     prefix,
+                                     projections @ originSelection @ suffix,
+                                     Some mutationPoint,
+                                     fallback,
+                                     Set.add (at, local, selection) visiting)
                             | Some(prefix, suffix), CallerView view ->
-                                pending.Push(
-                                    view.Provenance,
-                                    prefix,
-                                    originSelection @ suffix,
-                                    Some mutationPoint,
-                                    fallback,
-                                    Set.add (at, local, selection) visiting
-                                )
+                                pushStep
+                                    recovery
+                                    recovery.StepSite
+                                    (view.Provenance,
+                                     prefix,
+                                     originSelection @ suffix,
+                                     Some mutationPoint,
+                                     fallback,
+                                     Set.add (at, local, selection) visiting)
                             // An origin the caller cannot name (a view of a callee-local
                             // value, or of a capture through a computed operand) fails
                             // closed as the escape it may be.
@@ -3847,14 +3900,15 @@ module internal BorrowRecovery =
                             else
                                 []
 
-                        recovery.Pending.Push(
-                            value,
-                            storePrefix,
-                            storeSelection,
-                            Some mutationPoint,
-                            fallback,
-                            Set.add (at, local, selection) visiting
-                        )
+                        pushStep
+                            recovery
+                            recovery.StepSite
+                            (value,
+                             storePrefix,
+                             storeSelection,
+                             Some mutationPoint,
+                             fallback,
+                             Set.add (at, local, selection) visiting)
                     | None -> ()
                 | _ -> ()
 
@@ -3965,9 +4019,9 @@ module internal BorrowRecovery =
         let recovery = nestedRecovery requester
         recovery.DerivedWrites.Add((local, fallback)) |> ignore
 
-        for point, (value: MirValue) in derivedWriteInputs recovery local do
+        for point, (value: MirValue), site in derivedWriteInputs recovery local do
             if carriesBacking recovery value.Type then
-                recovery.Pending.Push(value, [], [], Some point, fallback, Set.empty)
+                pushStep recovery site (value, [], [], Some point, fallback, Set.empty)
 
         runRecovery recovery
 
@@ -3991,8 +4045,16 @@ module internal BorrowRecovery =
                 // A retaining call on the local itself is a mutation of it, which its store
                 // recovery already follows at its point (flow-sensitively).
                 derivedWriteSites recovery local
-                |> List.filter (fun (_, kind, _) -> kind <> RetainedValue)
-                |> List.collect (fun (point, _, incoming) -> incoming |> List.map (fun value -> point, value))
+                |> List.filter (fun (_, kind, _, _) -> kind <> RetainedValue)
+                |> List.collect (fun (point, _, incoming, token) ->
+                    // The token a site writes through, named only when it is a plain
+                    // place (diagnostics only, beside the input it may store).
+                    let site =
+                        token
+                        |> Option.bind (place recovery.Facts.Boundary.Calls.Definitions [])
+                        |> Option.map (fun tokenPlace -> point, tokenPlace.Root)
+
+                    incoming |> List.map (fun value -> point, value, site))
 
             recovery.DerivedJoins.Inputs[key] <- inputs
             inputs
@@ -4460,3 +4522,44 @@ module internal BorrowRecovery =
     /// call's result is also followed into its allocation-backed arguments (G10B).
     let internal recoverAllocationBacking context reportsCall activeFunctions graph at readPoint root =
         recoverValues context true false reportsCall activeFunctions (ref 0) graph at readPoint root
+
+    /// recoverAllocationBacking with its query's diagnostics-only origin sites (C9
+    /// bp-r211): for each origin a derived write contributed, the first write-token
+    /// site (its point and the token's local) whose input contributed it. The walk is
+    /// recoverAllocationBacking's exactly; only the recording beside it is read back.
+    let internal recoverAllocationBackingWithSites
+        context
+        reportsCall
+        activeFunctions
+        graph
+        at
+        readPoint
+        (root: MirValue)
+        =
+        let joins: DerivedWriteJoins =
+            { Joined = Dictionary(HashIdentity.Structural)
+              Computing = Dictionary(HashIdentity.Structural)
+              Inputs = Dictionary(HashIdentity.Structural)
+              OriginSites = Dictionary(HashIdentity.Structural)
+              Depth = 0
+              Pass = 0
+              Grew = false }
+
+        let entries =
+            recoverValuesWith
+                (HashSet())
+                joins
+                Set.empty
+                context
+                true
+                (not (canCarryView context root.Type))
+                false
+                reportsCall
+                activeFunctions
+                (ref 0)
+                graph
+                at
+                readPoint
+                root
+
+        entries, joins.OriginSites

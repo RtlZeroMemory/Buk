@@ -959,6 +959,39 @@ type MirVerifierTests() =
             readers
         )
 
+    // BORROW-CLOSEOUT-002 C9 bp-r211 (CO-R108): the derived-write origin sites are a
+    // diagnostics-only side table. It is recorded beside the recovery walk
+    // (BorrowRecovery.OriginSites, kept on the issued loan as ScratchRetentionSites)
+    // and read only when BorrowExports names the escape: no other source names it,
+    // so forwarding, export authentication, the solver and every work charge are
+    // independent of it by construction.
+    [<Fact; Trait("Category", "MIR")>]
+    member _.``scratch retention sites are read only to name the escape``() =
+        let root = Helpers.repositoryRoot AppContext.BaseDirectory
+
+        let readers =
+            Directory.EnumerateFiles(Path.Combine(root, "src"), "*.fs", SearchOption.AllDirectories)
+            |> Seq.filter (fun path ->
+                not (path.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}"))
+                && not (path.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}"))
+                && (let text = File.ReadAllText path in
+
+                    text.Contains("ScratchRetentionSites")
+                    || text.Contains("OriginSites")
+                    || text.Contains("recoverAllocationBackingWithSites")))
+            |> Seq.map (fun path -> Path.GetFileName path)
+            |> Seq.sort
+            |> Seq.toList
+
+        Assert.Equal<string list>(
+            [ "BorrowExports.fs"
+              "BorrowIssue.fs"
+              "BorrowModel.fs"
+              "BorrowRecovery.fs"
+              "MirBorrow.fs" ],
+            readers
+        )
+
     [<Fact; Trait("Category", "MIR")>]
     member _.``source tables share across phases but every ordered input and current function domain remain guarded``
         ()

@@ -1,6 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202 @ 21:13
+// expect-error: SEM202 @ 21:21
 // A callable result passed as a Span argument (IdS(mk())) still borrows the closure capture: writing b while v is live is SEM202.
 // (BORROW-PRECISION-CLOSEOUT-001 matrix reconciliation.)
 module Main;

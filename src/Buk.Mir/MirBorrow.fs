@@ -183,6 +183,7 @@ module internal MirBorrow =
           StructuredSharedLoans = HashSet<LoanId>()
           LoanedClosures = HashSet<MirValue>(HashIdentity.Reference)
           SharedStrongClaims = ResizeArray<SharedStrongClaim>()
+          ScratchRetentionSites = Dictionary<LoanId, LocalId * (BlockId * int)>()
           NextLoan = 0 }
 
     /// The loans one function's pipeline collects before forwarding, export checks and the

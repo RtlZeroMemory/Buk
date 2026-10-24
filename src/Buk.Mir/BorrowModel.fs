@@ -490,6 +490,11 @@ module internal BorrowModel =
           // where the literal is evaluated.
           LoanedClosures: HashSet<MirValue>
           SharedStrongClaims: ResizeArray<SharedStrongClaim>
+          // Diagnostics only (C9 bp-r211): for a scratch backing loan, the write token
+          // and call location whose derived write contributed its backing (the first
+          // contributor). Read only by BorrowExports.retainedThroughToken when naming
+          // the escape; never read by forwarding, export authentication or the solver.
+          ScratchRetentionSites: Dictionary<LoanId, LocalId * (BlockId * int)>
           mutable NextLoan: int }
 
     // Where one value's loans go (collectLoans): a store into a local, which the store's

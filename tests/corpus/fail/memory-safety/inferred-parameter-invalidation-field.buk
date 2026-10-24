@@ -1,5 +1,5 @@
 // corpus: fail
-// expect-error: SEM202 @ 43:5
+// expect-error: SEM202 @ 43:17
 // T4.5: Work resets the field 'pair.Left'; the inferred event names that path, so a view of
 // 'pair.Left' live across Work is rejected.
 module Main;
