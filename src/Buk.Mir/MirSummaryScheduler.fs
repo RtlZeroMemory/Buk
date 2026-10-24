@@ -1134,9 +1134,18 @@ module internal MirSummaryScheduler =
     let private callerDefaultOf (program: RelationProgram) =
         MirRelationCatalog.callerDefaultSource program.Catalog program.Builtins
 
+    // Whether a slot carries no contract at all (no direct relations, no
+    // associated-relation application): only then is its result unstated and read
+    // through the caller default (refinesConformanceSlot). A stated associated
+    // relation that expands to no atom (`.Independent`) is stated (CO-R139).
+    let private slotUnstated (method': MirInterfaceMethod) =
+        (RelationDescriptor.relations method'.Relations |> List.isEmpty)
+        && method'.RelationApplications.IsEmpty
+
     let private refinesCompleted
         (classifier: BorrowClassifier)
         (callerDefault: TypeId -> bool)
+        slotUnstated
         (function': MirFunction)
         expected
         completed
@@ -1147,6 +1156,7 @@ module internal MirSummaryScheduler =
             (function'.Parameters |> List.map _.Type)
             classifier.HoldsNoView
             callerDefault
+            slotUnstated
             (BodylessReading.writableResultPlace classifier.BorrowShape function'.ResultType)
             expected
             completed
@@ -1155,10 +1165,11 @@ module internal MirSummaryScheduler =
     let private refinesContract
         (classifier: BorrowClassifier)
         (callerDefault: TypeId -> bool)
+        slotUnstated
         (function': MirFunction)
         expected
         =
-        refinesCompleted classifier callerDefault function' expected expected
+        refinesCompleted classifier callerDefault slotUnstated function' expected expected
 
     /// A member's slot contract completed at the conformance (BA11, T4.1): a slot whose
     /// published descriptor describes no result path takes BA11's transfer reading over the
@@ -1225,7 +1236,7 @@ module internal MirSummaryScheduler =
                             RelationDescriptor.receiverAsFirstParameter expected |> Result.toOption
                         else
                             Some expected)
-                    |> Option.exists (fun expected -> refinesContract classifier callerDefault member' expected)
+                    |> Option.exists (fun expected -> refinesContract classifier callerDefault false member' expected)
                 | _ -> false)
 
         let selected = conformance.AssociatedRelations |> Map.ofList
@@ -3230,11 +3241,19 @@ module internal MirSummaryScheduler =
                                 (inMemberForm published)
                                 (inMemberForm (memberSlotContract program.Classifier method' member' published)))
                         |> Option.filter (fun (expected, completed) ->
-                            not (refinesContract program.Classifier (callerDefaultOf program) member' expected)
+                            not (
+                                refinesContract
+                                    program.Classifier
+                                    (callerDefaultOf program)
+                                    (slotUnstated method')
+                                    member'
+                                    expected
+                            )
                             && not (
                                 refinesCompleted
                                     program.Classifier
                                     (callerDefaultOf program)
+                                    (slotUnstated method')
                                     member'
                                     expected
                                     completed
@@ -3283,7 +3302,14 @@ module internal MirSummaryScheduler =
                 method'.DefaultImplementation
                 |> Option.bind (fun templateId -> Map.tryFind templateId functions)
                 |> Option.filter (fun template ->
-                    not (refinesContract program.Classifier (callerDefaultOf program) template method'.Relations))
+                    not (
+                        refinesContract
+                            program.Classifier
+                            (callerDefaultOf program)
+                            (slotUnstated method')
+                            template
+                            method'.Relations
+                    ))
                 |> Option.map (fun template ->
                     refinementViolation
                         (ConformanceRelationNotRefined(

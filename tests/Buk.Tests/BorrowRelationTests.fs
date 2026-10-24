@@ -7367,6 +7367,7 @@ export func Main(): i32 {{
                 parameterTypes
                 holdsNoView
                 (fun _ -> false)
+                true
                 (fun _ -> false)
                 expected
                 expected
@@ -7389,6 +7390,7 @@ export func Main(): i32 {{
                 parameterTypes
                 (fun _ -> false)
                 (fun _ -> false)
+                true
                 (fun _ -> false)
                 empty
                 completed
@@ -7426,12 +7428,30 @@ export func Main(): i32 {{
                 parameterTypes
                 plainHoldsNoView
                 ((=) "Receiver")
+                true
                 (fun _ -> false)
                 expected
                 expected
                 actual
 
         Assert.True(refinesDefault empty (descriptor [ BackedBy(result, [ receiver ]) ]))
+
+        // A stated slot whose reading expands to no atom is not unstated (CO-R139):
+        // the same backing does not refine it.
+        Assert.False(
+            RelationDescriptor.refinesConformanceSlot
+                signature
+                true
+                parameterTypes
+                plainHoldsNoView
+                ((=) "Receiver")
+                false
+                (fun _ -> false)
+                empty
+                empty
+                (descriptor [ BackedBy(result, [ receiver ]) ])
+        )
+
         Assert.False(refinesDefault empty (descriptor [ SharedBorrow(result, [ receiver ]) ]))
         Assert.False(refinesDefault empty (descriptor [ BackedBy(result, [ receiver; take ]) ]))
 

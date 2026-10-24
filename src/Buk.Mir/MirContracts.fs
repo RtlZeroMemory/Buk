@@ -1301,6 +1301,10 @@ module internal MirContracts =
                                 (shape |> Option.map (fun (_, types, _) -> types) |> Option.defaultValue [])
                                 classifier.HoldsNoView
                                 callerDefault
+                                // Unstated: no direct relations and no associated-relation
+                                // application (CO-R139), as P6 reads it.
+                                ((RelationDescriptor.relations method'.Relations |> List.isEmpty)
+                                 && method'.RelationApplications.IsEmpty)
                                 (targetWritable target)
                                 expected
                                 completed

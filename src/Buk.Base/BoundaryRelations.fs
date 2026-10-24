@@ -898,20 +898,23 @@ module RelationDescriptor =
     /// member's types (BorrowClassifier.instantiatedSlotReading), as every caller through the
     /// slot reads it; the member refines the slot when it refines either reading. `writable`
     /// is the kind-for-kind writability of a result place (FN3 stage 2, `refinesWith`).
-    /// A slot that states no result fact (no result-targeted atom, an Owned one included;
-    /// a failure fact describes the failure payload, never the result) leaves its result to
-    /// the caller default (G10B): every caller through it already follows the result into
-    /// each caller-default source, so a member `BackedBy` of a result path whose sources
-    /// are all caller-default sources of the slot signature (`callerDefaultType`, the one
-    /// caller-default source predicate of CO-R78, as the export check's TV-11 reading
-    /// admits for a stated contract) refines it. Borrows and retentions keep exact
-    /// comparison, and a slot that states any result fact is compared exactly throughout.
+    /// An unstated slot (`slotUnstated`: the slot carries no contract at all, no direct
+    /// relations and no associated-relation application, so its published reading states
+    /// no result fact) leaves its result to the caller default (G10B): every caller
+    /// through it already follows the result into each caller-default source, so a member
+    /// `BackedBy` of a result path whose sources are all caller-default sources of the
+    /// slot signature (`callerDefaultType`, the one caller-default source predicate of
+    /// CO-R78, as the export check's TV-11 reading admits for a stated contract) refines
+    /// it. A stated slot whose reading expands to no result atom (an `.Independent`
+    /// associated relation applied at a result path) is not unstated: it states its
+    /// result fact, and is compared exactly throughout, as is every borrow and retention.
     let refinesConformanceSlot
         signature
         hasReceiver
         (parameterTypes: 'Type list)
         (holdsNoViewType: 'Type -> bool)
         (callerDefaultType: 'Type -> bool)
+        (slotUnstated: bool)
         writable
         published
         completed
@@ -947,7 +950,7 @@ module RelationDescriptor =
                      && (match relation with
                          | Owned _ -> true
                          | _ -> false))
-                    || (not describesResult && callerDefaultBacking relation)
+                    || (slotUnstated && not describesResult && callerDefaultBacking relation)
 
                 match members |> List.filter (admitted >> not) with
                 | kept when kept.Length = members.Length -> actual
