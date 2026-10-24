@@ -61,6 +61,37 @@ def c5_residual_row(row_id, refs, history, reason):
 
 
 MERGES = {
+    # C1-4 FIXED-SOUNDNESS for rev-c1-3 F2 and 0b29533cc's CO-R69 round (CO-R122, merge of f928aa9ce): members/c1-matrix.md.
+    'c1-4': {
+        'update': {
+            'soundness/take-helper-moved-out-element-loses-element-backing': {
+                'refs': sorted('tests/corpus/%s/borrow-closeout/%s' % (kind, name) for kind in ('fail', 'run')
+                               for name in os.listdir('tests/corpus/%s/borrow-closeout' % kind)
+                               if name.startswith('c1-r3f2-') and name.endswith('.buk')),
+                'close': ['repair-owner-BORROW-CLOSEOUT-002-C1'],
+                'note': ('Fixed rejection-only by BORROW-CLOSEOUT-002 C1-4 (merge of f928aa9ce, CO-R101/CO-R122): '
+                         'BorrowForwarding.storesRetainedValue reads the retentions into a stored local through its moves '
+                         '(BorrowRecovery.storesReachingWithEntriesThroughMoves), so a value derived from a Take pass of '
+                         'the local is checked against what was retained into it before the pass. Fail pins c1-r3f2-* '
+                         'SEM351 (uR13, uR13s, uS13 and the Change-helper, loop, token-Replace and change-closure fill '
+                         'routes; uR13 was exit 47, uS13 oracle 261); run twins c1-r3f2-*-valid 42; source-free matrix '
+                         'pins c1/r3f2-sf-u-first-take and c1/r3f2-sf-v-first-take-valid. The helper-returned cell uR13h '
+                         'stays with row soundness/element-moved-out-view-escapes-into-change-input (F1).')}},
+        'add': {
+            'soundness/element-moved-out-view-escapes-into-change-input': {
+                'refs': sorted('tests/corpus/%s/borrow-closeout/%s' % (kind, name) for kind in ('fail', 'run')
+                               for name in os.listdir('tests/corpus/%s/borrow-closeout' % kind)
+                               if name.startswith('c1-r2f1-') and name.endswith('.buk')),
+                'row': lambda refs: c1_open_row(
+                    'soundness/element-moved-out-view-escapes-into-change-input', refs,
+                    'Main defect #10 (rev-c1-2 F1): a view moved out as an element of a body-local collection escaped '
+                    'into a Change input (uC12/uC12n/uC12o/uC13/uC16b native and oracle 47, a view of a dead frame; uC15 '
+                    'oracle 261, poison and use after free), accepted on base 3cf422e1c and af07b7157.',
+                    'Partly fixed by BORROW-CLOSEOUT-002 C1 (CO-R69 round d9681db12/bf16b8bf8/316d723f1, merge of '
+                    'f928aa9ce): BorrowForwarding.storesFilledElements (STORE-ESCAPE1 through the element route) rejects '
+                    'the c1-r2f1-* fail pins (SEM351), the c1-r2f1-*-valid twins run 42. Open (CO-R122): the F1 cells '
+                    '(fixed-array literal, repeat, index store and copy, token Replace, struct-held fixed array, '
+                    'helper-returned List incl. uR13h, OwnedArray, [T;1], Option[List]); C1-4 continues.')}}},
     # C5 fix branch (CO-R120, merge of 212faaeec; rev-c5-1 r3 CLEAR): members/c5-matrix.md.
     'c5-fix': {
         'update': {
@@ -1012,6 +1043,14 @@ def c6_defect_row(row_id, kind, history, reason):
     row['applicability']['candidateKind'] = kind
     row['contractArgument'] = None
     row['openGaps'] = ['repair-owner-C6-3']
+    return row
+
+
+
+def c1_open_row(row_id, refs, history, reason):
+    row = member_open_row(row_id, 'soundness', 'roadmap/assessments/borrow-closeout-002/members/c1-matrix.md', history,
+                          reason, 'BORROW-CLOSEOUT-002 C1 (CO-R69, CO-R122, merge of f928aa9ce)', 'BORROW-CLOSEOUT-002 C1')
+    row['caseRefs'] = list(refs)
     return row
 
 

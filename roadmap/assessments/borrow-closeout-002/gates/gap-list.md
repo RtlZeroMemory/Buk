@@ -9,12 +9,12 @@ of its gaps (E, D, C, B, A), unless the script's override table names it with a 
 
 | Group | Meaning | Rows | Gate 1 | Gate 2 | Gate 3 |
 | --- | --- | --- | --- | --- | --- |
-| A | pin an existing case and execute | 81 | 34 | 17 | 30 |
+| A | pin an existing case and execute | 82 | 35 | 17 | 30 |
 | B | write a twin, variant or headed case, then execute | 22 | 6 | 8 | 8 |
 | C | needs a reviewed argument | 22 | 3 | 12 | 7 |
 | D | owned by a member (C1-C11) | 11 | 3 | 3 | 5 |
 | E | unreachable or obsolete, with an argument | 8 | 5 | 3 | 0 |
-| all | | 144 | 51 | 43 | 50 |
+| all | | 145 | 52 | 43 | 50 |
 
 ## Group A: pin an existing case and execute
 
@@ -53,6 +53,7 @@ of its gaps (E, D, C, B, A), unless the script's override table names it with a 
 | `soundness/nested-token-store-lands-at-outer-referent` | 1 | programme-owned | 0 (0) | **C78**; `integration-executed-observation` (A): execute the existing references on the integrated tree (re-triage executor) | - |
 | `soundness/owned-array-initializer-element-backing` | 1 | programme-owned | 0 (0) | **C1**; `integration-executed-observation` (A): execute the existing references on the integrated tree (re-triage executor) | - |
 | `soundness/partial-move-loop-restored-split-stale-routing` | 1 | programme-owned | 0 (0) | **C6**; `integration-executed-observation` (A): execute the existing references on the integrated tree (re-triage executor) | - |
+| `soundness/take-helper-moved-out-element-loses-element-backing` | 1 | programme-owned | 0 (0) | **C1**; `integration-executed-observation` (A): execute the existing references on the integrated tree (re-triage executor) | - |
 | `soundness/view-struct-field-store-call-result-loan` | 1 | programme-owned | 0 (0) | `integration-executed-observation` (A): execute the existing references on the integrated tree (re-triage executor) | - |
 | `backlog/IE-20` | 2 | unassigned | 0 (0) | `current-execution` (A): execute the existing references on the integrated tree (re-triage executor) | ras2-generic-forward-shared-on-writable.buk: rejected SEM019; ras2-generic-closure-shared-on-writable.buk: rejected SEM359; g2a-bl-ra02b-generic-shared-on-writable.buk: rejected SEM019; generic-callable-exclusive-as-shared.buk: rejected SEM019; generic-callable-exclusive-to-exclusive.buk: accepted exit 42; generic-callable-shared-to-shared.buk: accepted exit 42 |
 | `backlog/IE-24` | 2 | unassigned | 0 (0) | `current-execution` (A): execute the existing references on the integrated tree (re-triage executor) | - |
@@ -160,8 +161,8 @@ of its gaps (E, D, C, B, A), unless the script's override table names it with a 
 
 | Row | Gate | Partition | Twins (reviewed) | Gaps and closing actions | Last executed |
 | --- | --- | --- | --- | --- | --- |
+| `soundness/element-moved-out-view-escapes-into-change-input` | 1 | programme-owned | 0 (0) | **C1**; `repair-owner-BORROW-CLOSEOUT-002-C1` (D): closed by the owning member's merge and its executed anchors | - |
 | `soundness/partial-move-stale-split-after-reassignment` | 1 | programme-owned | 2 (0) | **C6-3**; `integration-executed-observation` (A): execute the existing references on the integrated tree (re-triage executor); `structural:twin-review` (C): adjudication needs every pinned twin reviewed | - |
-| `soundness/take-helper-moved-out-element-loses-element-backing` | 1 | programme-owned | 0 (0) | **C1**; `repair-owner-BORROW-CLOSEOUT-002-C1` (D): closed by the owning member's merge and its executed anchors | - |
 | `wrong-code/concrete-list-intoiter-next-return-reclaim` | 1 | programme-owned | 7 (0) | **C11**; `integration-executed-observation` (A): execute the existing references on the integrated tree (re-triage executor); `structural:twin-review` (C): adjudication needs every pinned twin reviewed | - |
 | `backlog/IE-40` | 2 | residual | 1 (0) | **C5**; `carried-BORROW-CLOSEOUT-002` (D): closed by the owning member's merge and its executed anchors; `unsafe-twin` (C): review the 1 pinned unsafe twin(s) (reviewer batch), then mark them reviewed; `retriage-6b12fb819-executed-not-judged-fixed` (B): executed but not judgeable: give the reference a verdict header (or the located diagnostic it now reports, with a reviewed reason) and re-execute | ie40-scope-fail-span-read-after.buk: rejected SEM351 |
 | `internal-error/element-copied-out-of-local-array-return-MIR062` | 2 | programme-owned | 0 (0) | **C11**; `repair-owner-BORROW-CLOSEOUT-002-C11` (D): closed by the owning member's merge and its executed anchors | - |
