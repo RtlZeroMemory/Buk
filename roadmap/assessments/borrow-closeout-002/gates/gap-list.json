@@ -3,9 +3,9 @@
   "scope": "open applicable soundness and internal-error rows; open programme-owned false-rejection rows",
   "counts": {
     "A": {
-      "total": 86,
+      "total": 88,
       "gate1": 38,
-      "gate2": 18,
+      "gate2": 20,
       "gate3": 30
     },
     "B": {
@@ -21,10 +21,10 @@
       "gate3": 7
     },
     "D": {
-      "total": 14,
+      "total": 16,
       "gate1": 3,
       "gate2": 3,
-      "gate3": 8
+      "gate3": 10
     },
     "E": {
       "total": 8,
@@ -1088,6 +1088,52 @@
       "member": "C11",
       "override": null,
       "caseRefs": 4,
+      "twins": 0,
+      "reviewedTwins": 0,
+      "hasSafetyArgument": false,
+      "gaps": [
+        {
+          "gap": "integration-executed-observation",
+          "group": "A",
+          "action": "execute the existing references on the integrated tree (re-triage executor)"
+        }
+      ],
+      "observed": {}
+    },
+    {
+      "id": "internal-error/element-copied-out-of-local-array-return-MIR062",
+      "gate": 2,
+      "kind": "internal-error",
+      "partition": "programme-owned",
+      "owner": "BORROW-CLOSEOUT-002 C11",
+      "verdict": "REPAIR",
+      "group": "A",
+      "member": "C11",
+      "override": null,
+      "caseRefs": 4,
+      "twins": 0,
+      "reviewedTwins": 0,
+      "hasSafetyArgument": false,
+      "gaps": [
+        {
+          "gap": "integration-executed-observation",
+          "group": "A",
+          "action": "execute the existing references on the integrated tree (re-triage executor)"
+        }
+      ],
+      "observed": {}
+    },
+    {
+      "id": "internal-error/generic-callable-application-result-MIR062",
+      "gate": 2,
+      "kind": "internal-error",
+      "partition": "programme-owned",
+      "owner": "BORROW-CLOSEOUT-002 C11",
+      "verdict": "REPAIR",
+      "group": "A",
+      "member": "C11",
+      "override": null,
+      "caseRefs": 2,
       "twins": 0,
       "reviewedTwins": 0,
       "hasSafetyArgument": false,
@@ -3640,22 +3686,22 @@
       }
     },
     {
-      "id": "internal-error/element-copied-out-of-local-array-return-MIR062",
+      "id": "internal-error/generic-next-application-empty-contract-MIR062",
       "gate": 2,
       "kind": "internal-error",
       "partition": "programme-owned",
-      "owner": "BORROW-CLOSEOUT-002 C11",
+      "owner": "BORROW-CLOSEOUT-002 C2",
       "verdict": "REPAIR",
       "group": "D",
-      "member": "C11",
+      "member": "C2",
       "override": null,
-      "caseRefs": 0,
+      "caseRefs": 3,
       "twins": 0,
       "reviewedTwins": 0,
       "hasSafetyArgument": false,
       "gaps": [
         {
-          "gap": "repair-owner-BORROW-CLOSEOUT-002-C11",
+          "gap": "repair-owner-BORROW-CLOSEOUT-002-C2",
           "group": "D",
           "action": "closed by the owning member's merge and its executed anchors"
         }
@@ -3695,15 +3741,15 @@
       "group": "D",
       "member": "C11",
       "override": null,
-      "caseRefs": 0,
+      "caseRefs": 10,
       "twins": 0,
       "reviewedTwins": 0,
       "hasSafetyArgument": false,
       "gaps": [
         {
-          "gap": "repair-owner-BORROW-CLOSEOUT-002-C11",
-          "group": "D",
-          "action": "closed by the owning member's merge and its executed anchors"
+          "gap": "integration-executed-observation",
+          "group": "A",
+          "action": "execute the existing references on the integrated tree (re-triage executor)"
         },
         {
           "gap": "structural:safety-argument",
@@ -3779,15 +3825,15 @@
       "group": "D",
       "member": "C11",
       "override": null,
-      "caseRefs": 0,
+      "caseRefs": 3,
       "twins": 0,
       "reviewedTwins": 0,
       "hasSafetyArgument": false,
       "gaps": [
         {
-          "gap": "repair-owner-BORROW-CLOSEOUT-002-C11",
-          "group": "D",
-          "action": "closed by the owning member's merge and its executed anchors"
+          "gap": "integration-executed-observation",
+          "group": "A",
+          "action": "execute the existing references on the integrated tree (re-triage executor)"
         },
         {
           "gap": "structural:safety-argument",
@@ -3808,6 +3854,34 @@
       "member": "C2",
       "override": null,
       "caseRefs": 2,
+      "twins": 0,
+      "reviewedTwins": 0,
+      "hasSafetyArgument": false,
+      "gaps": [
+        {
+          "gap": "integration-executed-observation",
+          "group": "A",
+          "action": "execute the existing references on the integrated tree (re-triage executor)"
+        },
+        {
+          "gap": "structural:safety-argument",
+          "group": "C",
+          "action": "adjudication needs a safety argument"
+        }
+      ],
+      "observed": {}
+    },
+    {
+      "id": "false-rejection/take-token-replace-result-owning-transfer-SEM173",
+      "gate": 3,
+      "kind": "false-rejection",
+      "partition": "programme-owned",
+      "owner": "BORROW-CLOSEOUT-002 C11",
+      "verdict": "REPAIR",
+      "group": "D",
+      "member": "C11",
+      "override": null,
+      "caseRefs": 3,
       "twins": 0,
       "reviewedTwins": 0,
       "hasSafetyArgument": false,
@@ -3920,6 +3994,34 @@
       "observed": {
         "tests/corpus/fail/borrow-core/view-replace-result-returned-scratch-escape.buk": "rejected SEM351"
       }
+    },
+    {
+      "id": "precision/template-from-slot-box-payload-SEM351",
+      "gate": 3,
+      "kind": "false-rejection",
+      "partition": "programme-owned",
+      "owner": "BORROW-CLOSEOUT-002 C11",
+      "verdict": "REPAIR",
+      "group": "D",
+      "member": "C11",
+      "override": null,
+      "caseRefs": 3,
+      "twins": 0,
+      "reviewedTwins": 0,
+      "hasSafetyArgument": false,
+      "gaps": [
+        {
+          "gap": "integration-executed-observation",
+          "group": "A",
+          "action": "execute the existing references on the integrated tree (re-triage executor)"
+        },
+        {
+          "gap": "structural:safety-argument",
+          "group": "C",
+          "action": "adjudication needs a safety argument"
+        }
+      ],
+      "observed": {}
     },
     {
       "id": "fallible-join/a/p-assign",
