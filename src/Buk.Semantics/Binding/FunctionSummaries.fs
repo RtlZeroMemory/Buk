@@ -1553,8 +1553,10 @@ module internal FunctionSummaries =
     // disposition, whether it may hand a Take argument back, and an interface call's exact target.
     type private OwnerSites =
         { Direct: FunctionId -> TakeFailureDisposition option
-          // Whether a callee may hand back the Take argument at a position: its Take retention summary
-          // (C6 B2, CLOSEOUT-C6-RETENTION1), or, without one, whether its result can hold storage.
+          // Whether a callee may hand back the Take argument at a position in its result: its Take
+          // retention summary (C6 B2, CLOSEOUT-C6-RETENTION1), or, without one, whether its result
+          // can hold storage. A failure payload is no hand-back: its flow is the callee's
+          // TakeFailureDispositions dependency.
           HandsBack: FunctionId -> int -> bool
           // The argument positions a callee may keep the Take argument at a position in (its summary's
           // RetainedIn); None without a summary, when every argument may receive it.
@@ -2371,6 +2373,29 @@ module internal FunctionSummaries =
     let applicationTemplate (effects: EffectState) target =
         Map.tryFind target effects.Cleanup.ApplicationTemplates
         |> Option.defaultValue target
+
+    // Whether a callee's failure payload can hold storage, for TakeRetentions.compute's payload
+    // taint (C6 B2): the exact function, its import or its imported template; an unknown callee
+    // (an interface slot) reads conservatively.
+    let failureHolds (effects: EffectState) (copy: TypeId -> bool) target =
+        let target = applicationTemplate effects target
+
+        let failureType =
+            match Map.tryFind target effects.Cleanup.Functions with
+            | Some function' -> Some function'.FailureType
+            | None ->
+                effects.Cleanup.Imports
+                |> List.tryFind (fun imported -> imported.FunctionId = target)
+                |> Option.map _.FailureType
+                |> Option.orElse (
+                    effects.Cleanup.ImportedTemplates
+                    |> List.tryFind (fun imported -> imported.Function.FunctionId = target)
+                    |> Option.map _.Function.FailureType
+                )
+
+        match failureType with
+        | Some failureType -> failureType |> Option.exists (copy >> not)
+        | None -> true
 
     let validatePatternCalls (state: EffectState) (errors: ResizeArray<Diagnostic>) patternCallChecks =
         for (target: FunctionId), (problem: Diagnostic) in patternCallChecks do

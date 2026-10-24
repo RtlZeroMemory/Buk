@@ -1873,7 +1873,17 @@ module internal MirCallContracts =
                 let inputs: MirTakeRetention.Inputs =
                     { Copy = dispositionCopy
                       WriteAuthority = writeAuthority
-                      Summary = takeRetention }
+                      Summary = takeRetention
+                      FailureHolds =
+                        fun target ->
+                            let semanticTarget = dispositionFunction target
+
+                            match Map.tryFind semanticTarget functionsById with
+                            | Some function' -> function'.FailureType |> Option.exists (dispositionCopy >> not)
+                            | None ->
+                                match Map.tryFind semanticTarget importedFunctionsById with
+                                | Some imported -> imported.FailureType |> Option.exists (dispositionCopy >> not)
+                                | None -> true }
 
                 effectiveFunctions |> List.tryPick (MirTakeRetention.invalid inputs)
           FunctionRelations = functionRelations

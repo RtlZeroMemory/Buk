@@ -21,7 +21,11 @@ module internal MirTakeRetention =
         { Copy: TypeId -> bool
           WriteAuthority: TypeId -> bool
           // A callee's published summary at a Take position (its own, its template's or its import's).
-          Summary: FunctionId -> int -> TakeRetention option }
+          Summary: FunctionId -> int -> TakeRetention option
+          // Whether a callee's failure payload can hold storage: its invoke value may carry a taken
+          // owner back through the payload even when its summary does not hand it back in the result
+          // (the binder producer's FailureHolds).
+          FailureHolds: FunctionId -> bool }
 
     type private Flow =
         { Inputs: Inputs
@@ -71,6 +75,9 @@ module internal MirTakeRetention =
         | MirCallableCall(callable, values) -> handsBack flow None (callable :: values)
         | MirInvokeSuccess block
         | MirInvokeFailure block -> flow.Results.Contains block
+        // A view replace's value is the place's old value, never the stored one: only its address
+        // operand can carry the owner to the result (the binder's Operands step reads the same).
+        | MirBinary(left, MirViewReplace, _) -> mentions flow left
         | MirBinary(left, _, right) -> mentions flow left || mentions flow right
         | MirAtomicOperation(_, _, values)
         | MirIntegerNamed(_, values)
@@ -89,16 +96,18 @@ module internal MirTakeRetention =
         | MirCaseTest _
         | MirScratchAllocator _ -> false
 
-    // A call hands the owner back when a tainted argument sits at a position whose summary hands back (or, with
-    // no summary, always: the call's value is not Copy, checked by the caller).
+    // A call hands the owner back when a tainted argument sits at a position whose summary hands back, or
+    // may come back in the callee's failure payload (FailureHolds), or, with no summary, always: the
+    // call's value is not Copy, checked by the caller.
     and private handsBack flow target values =
         values
         |> List.indexed
         |> List.exists (fun (position, argument) ->
             mentions flow argument
             && (target
-                |> Option.bind (fun target -> flow.Inputs.Summary target position)
-                |> Option.map _.HandsBack
+                |> Option.bind (fun target ->
+                    flow.Inputs.Summary target position
+                    |> Option.map (fun summary -> summary.HandsBack || flow.Inputs.FailureHolds target))
                 |> Option.defaultValue true))
 
     let private top (flow: Flow) = flow.Top <- true
@@ -269,12 +278,14 @@ module internal MirTakeRetention =
 
     let private visitTerminator (flow: Flow) (block: BlockId) terminator =
         match terminator with
-        | MirReturn value
-        | MirFail value ->
+        | MirReturn value ->
             visitValue flow value
 
             if mentions flow value then
                 flow.HandsBack <- true
+        // A failure payload is no hand-back (the binder producer's rule): the payload value is
+        // visited for the stores and calls inside it, nothing more.
+        | MirFail value -> visitValue flow value
         | MirInvoke(target, values, _, _)
         | MirInvokeNoPanic(target, values, _)
         | MirInvokePanic(target, values, _, _)
@@ -350,9 +361,7 @@ module internal MirTakeRetention =
                 block.Terminator |> Option.iter (visitTerminator flow block.Id)
 
         if flow.Top then
-            { HandsBack =
-                not (inputs.Copy function'.ResultType)
-                || (function'.FailureType |> Option.exists (inputs.Copy >> not))
+            { HandsBack = not (inputs.Copy function'.ResultType)
               RetainedIn = Set.toList flow.Writable }
         else
             { HandsBack = flow.HandsBack

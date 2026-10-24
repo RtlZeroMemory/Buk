@@ -1,10 +1,13 @@
 // What this file is:
 // The producer of Take retention summaries (BORROW-CLOSEOUT-002 C6 B2, decision CLOSEOUT-C6-RETENTION1):
-// for each Take parameter of each bound function, whether its body may hand the taken value back (in its
-// result or a failure payload) and which parameter positions' storage may receive it.
+// for each Take parameter of each bound function, whether its body may hand the taken value back in its
+// result and which parameter positions' storage may receive it. A failure payload is not a hand-back:
+// where the owner is at a callee's failure edge is its TakeFailureDispositions' fact, read through the
+// dependency a fallible call records; the may-flow still taints through a caught payload conservatively
+// (FailureHolds), so a body that returns what a payload carried is seen.
 // What it does:
 // Runs a flow-insensitive may-flow over each body: locals initialized, assigned or bound from a value that
-// mentions the owner are tainted; a tainted value returned or failed sets HandsBack; a tainted value stored
+// mentions the owner are tainted; a tainted value returned sets HandsBack; a tainted value stored
 // into a place rooted at a parameter, or passed by `take` to a callee whose own summary retains it in an
 // argument rooted at a parameter, adds that parameter's position. A flow it cannot follow (a store through a
 // view of a local or of an unknown root, a `change` of a tainted local, a capture by `defer`, an atomic or
@@ -32,7 +35,11 @@ module internal TakeRetentions =
           Imported: Map<FunctionId * int, TakeRetention>
           Template: FunctionId -> FunctionId
           Copy: TypeId -> bool
-          WriteAuthority: TypeId -> bool }
+          WriteAuthority: TypeId -> bool
+          // Whether a callee's failure payload can hold storage (its failure type is not Copy): a call
+          // to it may return a taken owner through the payload a catch binds, so its value mentions the
+          // owner even when its summary does not hand it back in the result.
+          FailureHolds: FunctionId -> bool }
 
     let bottom = { HandsBack = false; RetainedIn = [] }
 
@@ -207,14 +214,15 @@ module internal TakeRetentions =
            | Steps.CallableCalled(callable, values) -> List.exists (mentions flow) (callable :: values)
 
     // A call value carries the owner when a tainted argument at a Take position is handed back by the
-    // callee's summary, or by the type-based fallback (the call's value is not Copy, checked above).
+    // callee's summary, may come back in its failure payload (FailureHolds), or by the type-based
+    // fallback with no summary (the call's value is not Copy, checked above).
     and private calledHandsBack (flow: Flow) target values =
         values
         |> List.indexed
         |> List.exists (fun (position, argument) ->
             mentions flow argument
             && (flow.Summary target position
-                |> Option.map _.HandsBack
+                |> Option.map (fun summary -> summary.HandsBack || flow.Inputs.FailureHolds target)
                 |> Option.defaultValue true))
 
     let private top (flow: Flow) = flow.Top <- true
@@ -292,7 +300,8 @@ module internal TakeRetentions =
             | _ -> ()
 
     // The effects of one expression node (its operands are visited by the caller): retention by
-    // calls and insertions, a failure payload handed back, and locals bound from a tainted subject.
+    // calls and insertions, and locals bound from a tainted subject. A failure payload is no
+    // hand-back (the header): its operands are visited like any other value's.
     let private expressionEffect (flow: Flow) (value: BoundExpression) =
         let bindsFrom subjects =
             if List.exists (mentions flow) subjects then
@@ -305,9 +314,7 @@ module internal TakeRetentions =
         | Steps.Inserted(receiver, added, _, _) ->
             if mentions flow added then
                 placeRoot flow false receiver
-        | Steps.Failed(payload, _) ->
-            if mentions flow payload then
-                flow.HandsBack <- true
+        | Steps.Failed _ -> ()
         | Steps.CallbackScope values ->
             if List.exists (mentions flow) values then
                 top flow
@@ -404,18 +411,17 @@ module internal TakeRetentions =
             count <- flow.Tainted.Count
             function'.Body.Statements |> List.iter (visitStatement flow)
 
-        // Top hands back only where the result or the failure payload can hold the owner.
+        // Top hands back only where the result can hold the owner.
         if flow.Top then
-            { HandsBack =
-                not (inputs.Copy function'.ResultType)
-                || (function'.FailureType |> Option.exists (inputs.Copy >> not))
+            { HandsBack = not (inputs.Copy function'.ResultType)
               RetainedIn = writeCapablePositions inputs function' }
         else
             { HandsBack = flow.HandsBack
               RetainedIn = Set.toList flow.Retained }
 
-    /// Every local function's Take retention summaries, keyed by (function, position): a least
-    /// fixpoint over the call graph from the bottom summary, reading imported summaries as given.
+    /// Every function's Take retention summaries, keyed by (function, position): a least fixpoint
+    /// over the local call graph from the bottom summary, with imported summaries as given (a local
+    /// summary wins: the disposition walk must read the same imported facts its HIR/MIR mirrors do).
     let compute (inputs: Inputs) =
         let functions =
             inputs.Functions
@@ -448,4 +454,13 @@ module internal TakeRetentions =
                     table[key] <- next
                     changed <- true
 
-        table |> Seq.map (fun pair -> pair.Key, pair.Value) |> Map.ofSeq
+        let local = table |> Seq.map (fun pair -> pair.Key, pair.Value) |> Map.ofSeq
+
+        inputs.Imported
+        |> Map.fold
+            (fun summaries key summary ->
+                if Map.containsKey key summaries then
+                    summaries
+                else
+                    Map.add key summary summaries)
+            local

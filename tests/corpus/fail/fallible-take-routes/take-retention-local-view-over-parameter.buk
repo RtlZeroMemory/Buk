@@ -1,0 +1,15 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM174 @ 14:44
+// CLOSEOUT-C6-RETENTION1 precision limit (CO-R125, OPEN REPAIR row): `Keep` retains the owner through its MutView
+// (RetainedIn = [0]); the caller passes a view held in a local `w` over its PARAMETER span `sp`, so the owner would stay
+// in parameter-reached storage, but a write-capable argument counts as parameter-reached only when its root local is a
+// a parameter, so the local view is caller-local and fails closed (SEM174). The REPAIR (view provenance) flips it.
+module Main;
+enum A { X }
+struct Holder { L: List[i32]; }
+func FA(v: i32): i32 fails A { if v == 1 { fail A.X; } return v; }
+func Make(in storage: Allocator): List[i32] { var xs = List[i32].Create(2) catch { _ => trap, }; xs.AddReserved(1); return xs; }
+func Keep(w: MutView[Holder], take l: List[i32]) { w.Set(take Holder { L: take l }); }
+func Save(sp: MutableSpan[Holder], v: i32, take l: List[i32]): i32 fails A { let w = match sp.GetMutChecked(0) { .Some(x) => x, .None => trap, }; Keep(w, take l); return try FA(v); }
+export func Main(in storage: Allocator): i32 { var arr: [Holder; 1] = [Holder { L: Make() }]; var m = arr.AsMutableSpan(); let a = Save(m, 1, Make()) catch { _ => 42, }; return a; }

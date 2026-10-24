@@ -1796,21 +1796,20 @@ module internal BinderNodes =
             FunctionSummaries.summaryCopyBounds inputs.Templates inputs.Conformances
 
         // Take retention summaries first (C6 B2): the disposition walk reads them at each call.
+        let retentionCopy =
+            FunctionSummaries.dispositionCopyUnder state.Builtins inputs.Definitions inputs.FixedArrays summaryCopyBound
+
         let retentions =
             TakeRetentions.compute
                 { Functions = allBoundFunctions
                   Imported = FunctionSummaries.retentionImports effectSummary
                   Template = FunctionSummaries.applicationTemplate effectSummary
-                  Copy =
-                    FunctionSummaries.dispositionCopyUnder
-                        state.Builtins
-                        inputs.Definitions
-                        inputs.FixedArrays
-                        summaryCopyBound
+                  Copy = retentionCopy
                   WriteAuthority =
                     OwnershipObligations.carriesWriteAuthority
                         (OwnershipObligations.isCopyScalar state.Builtins)
-                        (TypeDefinitions.writeAuthorityShape inputs.Definitions inputs.FixedArrays) }
+                        (TypeDefinitions.writeAuthorityShape inputs.Definitions inputs.FixedArrays)
+                  FailureHolds = FunctionSummaries.failureHolds effectSummary retentionCopy }
 
         let analyses, summaries =
             FunctionSummaries.analyzeTake
