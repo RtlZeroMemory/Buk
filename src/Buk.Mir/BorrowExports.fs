@@ -481,18 +481,25 @@ module internal BorrowExports =
     // that can carry backing. That covers a returned backing only when its source is a
     // parameter whose value holds no view: a token's referent (a MutView passed to a
     // generic Replace, BP-R158) is not followed, so such a backing is still compared.
+    // An allocator parameter is the caller's region by construction, EL1 never names it
+    // a backing source, and a stated access fact says nothing about where the result
+    // lives, so backing by it is the caller default beside stated access facts too
+    // (a generic Box result whose payload borrow its application states, E3): callers
+    // follow that same argument (BorrowRecovery.undescribedBacking). Exact comparison
+    // of a stated contract (SEM358) is verifyResultContract's, through
+    // callerDefaultCovers, which keeps the no-result-fact gate.
     let private callerDefaultBacks
         (recovery: BorrowRecoveryFacts)
         canCarryBorrow
         (function': MirFunction)
         (source: BoundaryPlace)
         =
-        not (statesResultFact function'.Relations)
-        && BoundarySignature.item function'.HasReceiver source function'.Parameters
-           |> Option.exists (fun parameter ->
-               parameter.Type = recovery.Builtins.Allocator
-               || recovery.AllocationBackedTypes.Contains parameter.Type
-                  && not (canCarryBorrow Set.empty parameter.Type))
+        BoundarySignature.item function'.HasReceiver source function'.Parameters
+        |> Option.exists (fun parameter ->
+            parameter.Type = recovery.Builtins.Allocator
+            || not (statesResultFact function'.Relations)
+               && recovery.AllocationBackedTypes.Contains parameter.Type
+               && not (canCarryBorrow Set.empty parameter.Type))
 
     let private callerDefaultCovers
         (recovery: BorrowRecoveryFacts)
@@ -514,6 +521,24 @@ module internal BorrowExports =
                         sources |> List.forall (callerDefaultBacks recovery canCarryBorrow function')
                     | _ -> false)
             | None -> false)
+
+    // The inferred facts compared with a produced contract: backing sources the caller
+    // default covers (callerDefaultBacks) do not count against it, since EL1 completion
+    // never names them. A stated (Explicit) contract is compared as it stands (BP-R111).
+    let private comparedInferred recovery canCarryBorrow (function': MirFunction) contractState inferred =
+        if contractState = Some Explicit then
+            inferred
+        else
+            inferred
+            |> List.choose (function
+                | BackedBy(target, sources) ->
+                    match
+                        sources
+                        |> List.filter (callerDefaultBacks recovery canCarryBorrow function' >> not)
+                    with
+                    | [] -> None
+                    | kept -> Some(BackedBy(target, kept))
+                | relation -> Some relation)
 
     // BP-R236b: a template exit inference defers to its applications (P3c), whose bodies are
     // checked against the contracts their applications complete; the template's own body is
@@ -615,7 +640,12 @@ module internal BorrowExports =
                 RelationDescriptor.relations function'.Relations
                 |> List.filter (RelationDescriptor.isRetention >> not)
 
-            let authenticated = statedCovers typeDefinitions function' declared
+            let authenticated inferred =
+                statedCovers
+                    typeDefinitions
+                    function'
+                    declared
+                    (comparedInferred recovery canCarryBorrow function' contractState inferred)
 
             let statedWitness () =
                 statedWitness context authenticated declared

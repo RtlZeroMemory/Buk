@@ -382,6 +382,56 @@ Member C11 (CLOSEOUT-NEXT3): four pre-existing, fail-closed internal errors. Wri
   the form), MirVerifierTests "MIR authority refuses an exit spill recorded before reclaim insertion",
   MirLocalNumberingTests maps ExitSpills through the rename.
 
+## Fix round C11-7 (spawn order 2026-10-24, Muse writer; code by inspection, head built+grants)
+
+- MERGE-BASE: integration `ffe5db65f` merged `--no-ff` as `4d0acb6d8` (no conflicts); the
+  coordinator checkpoint `17c022125` under it verified as debug `eprintfn` instrumentation only
+  (two `BUK_C11_DEBUG` prints in `MirRelationInference.fs`), removed in this round's diff.
+  Build + `grants` clean on the merged head before any fix.
+- Element-copy MIR062 (CO-R117, open ICE at spawn): FIXED at the inference fact read. Trace:
+  `Make`'s exit value `MirBinary(arr, MirFixedArrayIndex, 0)` had no `factsComposite`/
+  `sourceFactsComposite` arm (a field copy projects the source's facts; `DerivedView` covers the
+  GetChecked spellings only), so the exit reading was None and the contract unproduced. Both
+  readers now read a fixed-array element copy as the copied element's facts with no added path and
+  no loan of the array's storage (an array is one borrowed path, `publicPath`; the recovery follows
+  the same step, CO-R29's element table untouched: a Copy-typed index is not a move-out).
+  Regression-before-fix: all five `r117` variants MIR062 on the merged build (native+oracle);
+  after: 42 native. Pins: run `fixed-array-element-copy-return`,
+  `fixed-array-element-copy-overwrite-return` (overwritten element's span, 42 not 1); fail
+  `fixed-array-element-copy-local-escape` (SEM351 @ 8:96), `fixed-array-element-copy-write-while-live`
+  (SEM202 @ 13:5, as for a directly taken span). Parameter-array and struct-element copies probed
+  green (`.buk/c11-7/elem`, pre/post tags pre1/f1).
+- CO-R124 REPAIR row (let-bound Change call with a callable argument, SEM351): FIXED in
+  `BorrowRecovery.derivedWriteSites`. Cause (instrumented): `Mid`'s point read of the result local
+  `w` recovered `[(l, [], EntryOrigin); (call, [V], DefinedAt)]`; the whole-result
+  `AccessOrigin Change` of `l` beside the correct `SharedBorrow(V, [l, f])` came from the
+  derived-write join: the callable argument counts as a token holder, `reaches` returned true for
+  every local, so the call's Change input was joined as a possible content of the fresh result
+  local. A holder-held token can write only storage it could already name: a parameter's storage,
+  or storage the body hands out by Change or addresses with a write token (`localExposed`, read off
+  the same body scan). Direct token steps keep their element-storage scoping. Pins: run
+  `change-call-letbound-callable-forward` and `...-forward-generic` (42; before: SEM351/SEM358);
+  fail `change-call-letbound-callable-grow-uaf` (SEM202 @ 15:21 at the grow; before the fix this
+  cell was SEM351 at the return, so the rejection is also better located). No-callable control 42
+  before and after; scalar-callable variant 42 after (`.buk/c11-7/r124`, tags r1/r2, oracle r2o).
+- E3 (`Box[T].Create(T.From(take l.AsSpan()), in: storage)`): FIXED; the C11-5 record's verdict
+  holds (REPAIR) but the mechanism is the allocator caller default, not the slot reading: the valid
+  program itself was rejected (valid-direct control SEM351 too). The application's completed
+  contract states the payload's access fact (`ExclusiveBorrow(result, [l])`) and EL1 never names an
+  allocator a backing source, so the Box's backing by its `storage` argument was unauthenticated
+  once `statesResultFact` switched the caller default off (TV-11). One rule on its three readers:
+  backing by an allocator parameter/argument is the caller default beside stated access facts -
+  `BorrowExports.callerDefaultBacks` (callee authentication), `BorrowRecovery.undescribedBacking`
+  (callers follow the allocator argument of an allocation-backed result), and the
+  `verifyResultContract` comparison for produced contracts (allocator-default `BackedBy` sources
+  do not count against it; an Explicit stated contract stays exact, BP-R111, and
+  `callerDefaultCovers` keeps its no-result-fact gate). Pins: run
+  `generic-from-slot-box-application` (42; concrete control 42 before and after); fail
+  `generic-from-slot-box-application-grow-uaf` (SEM202 @ 16:21 at the grow),
+  `generic-from-slot-box-application-scratch-escape` (SEM329 @ 17:5). Census row
+  `precision/template-from-slot-box-payload-SEM351` closes by its run pin.
+- BP-R233 rerun and focused selections: see "READY evidence (C11-7)" below (filled from the runs).
+
 ## Carried
 
 - HIR check (C11-1 ruling): "a closure environment template's constraints name only its own
@@ -398,3 +448,30 @@ Member C11 (CLOSEOUT-NEXT3): four pre-existing, fail-closed internal errors. Wri
 - `Slice=architecture` under shadow-assert: 192/192
   (`.buk/test-results/befea65ae14849629de919d11947b576/k3nig_NULLPTRXDE_2026-10-23_15_57_36_net10.0.trx`).
 - MIR032 valid twins on the final build (477a708ac): 42 in Production, shadow-assert and an oracle build.
+
+## READY evidence (C11-7)
+
+- New pins as probes on the final build: native tag `p2` and oracle tag `p3o` (`.buk/c11-7/pins.ps1`),
+  5 run pins exit 42 in both, 5 fail pins at their pinned ids/positions in both (modes agree, VC1).
+- Focused selection (`.buk/c11-3/tests.ps1` filter: FactProducerGate, closeout-c11, gc4-join,
+  borrow-aliases, t212b, borrow-core-exits): Production 175 passed / 7 failed / 182
+  (`.buk/test-results/a09de6c928f94b19bf951bce8fdf70ca/k3nig_NULLPTRXDE_2026-10-24_12_54_55_net10.0.trx`),
+  shadow-assert 175 / 7 / 182, the same seven
+  (`.buk/test-results/052a0ab9085844788d56dfe7b8a3c5c6/k3nig_NULLPTRXDE_2026-10-24_12_56_03_net10.0.trx`).
+  All seven are parent-golden or gate sites outside this diff: 5 parity/import goldens A/B-identical
+  with and without the C11-7 source changes on the merged head (subset 5 failed / 13 both ways;
+  base `.buk/test-results/1707a3570d9845f5bb758d7fa26d656a/...12_34_23...trx`, fix
+  `.buk/test-results/ac8b9a90cf5b4c40a04be70cd0d6fc32/...12_39_11...trx`), and 2 FactProducerGate
+  ratchets in files this round does not touch (`MirBorrow.collectBoundaryLoans` size,
+  `BorrowIssue.inferredCallContract` catch-alls). This round's own gate sites
+  (`BorrowRecovery.derivedWriteSites/localExposed`, `BorrowExports.verifyResultContract` size from
+  the comparison) were fixed in code, no new allowlist entries. A wider selection first run
+  (tests7, corpus relations/memory-safety samples included) read 3247 passed / 105 failed, every
+  failure in the same parent-golden classes; its evidence stamp was voided by a matrix edit during
+  the run and is not counted here.
+- Corpus pin corrected under the merge: `take-owned-list-before-exiting-argument` SEM173 moved
+  12:12 -> 13:12 (the offending call; same diagnostic, integration-sourced position).
+- BP-R233 rerun (`.buk/c11-7/sweep7.ps1`, output `.buk/c11-7/sweep7-out.txt`): 72 cells across
+  c11-3 probes+tw, c11-5 e, c11-6 e2x+e3n+s173c+r117, c11-7 elem+r124+e3+e3c - 40 accept (42),
+  32 located rejections, zero internal errors. (`wc-*` SEM105/SEM214/SEM168 authoring cells and the
+  absent c11-5/tr holding directory as before.)

@@ -2700,9 +2700,6 @@ module internal MirRelationInference =
                     BorrowRecovery.recoverBoundaryValues recovery reportsCall active graph (Some at) (Some at) value
                     |> List.distinct
 
-                if System.Environment.GetEnvironmentVariable "BUK_C11_DEBUG" = "1" then
-                    eprintfn "C11DBG recovered fn#%d %A -> %A" (FunctionId.value function'.FunctionId) value recovered
-
                 let found =
                     if recovered.IsEmpty || recovery.Problem.Problem.IsSome then
                         None
@@ -3001,6 +2998,13 @@ module internal MirRelationInference =
                 |> Option.bind (fun name ->
                     factsAt at { Root = ResultRoot; Path = [] } nested
                     |> Option.map (projectFacts target [ name ]))
+            // An element copied out of a fixed array carries the copied element's facts:
+            // an array is one borrowed path (publicPath), so the copy adds no path and no
+            // loan of the array's own storage, as a field copy adds only its field path.
+            // The recovery follows the same step (BorrowRecovery's FixedArrayIndex push).
+            | MirBinary(nested, MirFixedArrayIndex, _) ->
+                factsAt at { Root = ResultRoot; Path = [] } nested
+                |> Option.map (projectFacts target [])
             | MirCasePayload(nested, caseId, field, _) ->
                 Map.tryFind caseId cases
                 |> Option.bind (fun case ->
@@ -3215,6 +3219,10 @@ module internal MirRelationInference =
                 |> Option.bind (fun name ->
                     sourceFactsAt at { Root = ResultRoot; Path = [] } nested
                     |> Option.map (projectFacts target [ name ]))
+            // An element copied out of a fixed array, as in factsComposite.
+            | MirBinary(nested, MirFixedArrayIndex, _) ->
+                sourceFactsAt at { Root = ResultRoot; Path = [] } nested
+                |> Option.map (projectFacts target [])
             | MirCasePayload(nested, caseId, field, _) ->
                 Map.tryFind caseId cases
                 |> Option.bind (fun case ->
@@ -3409,9 +3417,6 @@ module internal MirRelationInference =
                     current |> Option.orElseWith (fun () -> facts result value)
 
             let resolved = returned |> List.map (fun (block, value) -> atReturn block value)
-
-            if System.Environment.GetEnvironmentVariable "BUK_C11_DEBUG" = "1" then
-                eprintfn "C11DBG exit fn#%d returned=%A resolved=%A" (FunctionId.value function'.FunctionId) returned resolved
 
             // An exit whose reading depends on an interface slot applying an associated relation no
             // exact conformance selects (a default body returning `self.Get()` through `Self.R`) is

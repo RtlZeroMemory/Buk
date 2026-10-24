@@ -1,6 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM173 @ 12:12
+// expect-error: SEM173 @ 13:12
 // Twin of run/closeout-c11/take-write-token-before-exiting-argument (C11): a retiring take of an owned List
 // (a storage reclaim) before an argument that can exit still strands it, so it stays SEM173.
 module Main;
