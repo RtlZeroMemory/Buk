@@ -474,28 +474,16 @@ module internal BorrowExports =
 
     // TV-11: a stated contract that states no result fact leaves the result to the
     // caller default, which follows the result into the whole value of every argument
-    // that can carry backing. That covers a returned backing only when its source is a
-    // parameter whose value holds no view: a token's referent (a MutView passed to a
-    // generic Replace, BP-R158) is not followed, so such a backing is still compared.
-    let private callerDefaultBacks
-        (recovery: BorrowRecoveryFacts)
-        canCarryBorrow
-        (function': MirFunction)
-        (source: BoundaryPlace)
-        =
+    // that is a caller-default source (MirRelationCatalog.callerDefaultSource, CO-R78). That
+    // covers a returned backing whose source is such a parameter, a view or token included:
+    // the caller's backing recovery follows a token (a MutView passed to a generic Replace,
+    // BP-R158) to what its referent holds, as it follows any view argument.
+    let private callerDefaultBacks (recovery: BorrowRecoveryFacts) (function': MirFunction) (source: BoundaryPlace) =
         not (statesResultFact function'.Relations)
         && BoundarySignature.item function'.HasReceiver source function'.Parameters
-           |> Option.exists (fun parameter ->
-               parameter.Type = recovery.Builtins.Allocator
-               || recovery.AllocationBackedTypes.Contains parameter.Type
-                  && not (canCarryBorrow Set.empty parameter.Type))
+           |> Option.exists (fun parameter -> callerDefaultFollows recovery parameter.Type)
 
-    let private callerDefaultCovers
-        (recovery: BorrowRecoveryFacts)
-        canCarryBorrow
-        (function': MirFunction)
-        (inferred: Lazy<_>)
-        =
+    let private callerDefaultCovers (recovery: BorrowRecoveryFacts) (function': MirFunction) (inferred: Lazy<_>) =
         not (statesResultFact function'.Relations)
         && (match
                 inferred.Value
@@ -507,7 +495,7 @@ module internal BorrowExports =
                 |> List.forall (function
                     | Owned _ -> true
                     | BackedBy({ Root = ResultRoot }, sources) ->
-                        sources |> List.forall (callerDefaultBacks recovery canCarryBorrow function')
+                        sources |> List.forall (callerDefaultBacks recovery function')
                     | _ -> false)
             | None -> false)
 
@@ -515,8 +503,31 @@ module internal BorrowExports =
     // checked against the contracts their applications complete; the template's own body is
     // never checked against the empty set it states. One reading (MirRelationInference
     // ExitInference) for verifyResultContract and authenticateReturn.
+    // An application with no stated contract whose body still holds open types (a generic
+    // application inside a template, `GatherX[I]` in `Outer[I]`) defers the same way: its
+    // inference defers only on open types, and each concrete application of its enclosing
+    // template is checked (C2, BORROW-CLOSEOUT-002). An imported template's open application
+    // inherits its template's contract as stated (source-free); when that contract states no
+    // result fact (its template defers), it defers the same way (soundness #12's generic route).
     let private resultDeferred (context: ExportContext) (inferred: Result<MirRelationInference.ExitInference, _>) =
-        context.Template
+        let recovery = context.Recovery
+        let function' = recovery.Function
+
+        let openApplication () =
+            let openType =
+                MirFacts.holdsOpenTemplateType
+                    recovery.TypeParameters
+                    recovery.Boundary.TypeApplications
+                    context.Origins.Boundary.Calls.Definitions
+                    context.Origins.Boundary.FixedArrays
+
+            (context.ContractState = None
+             || context.ContractState = Some Explicit
+                && not (statesResultFact function'.Relations))
+            && (openType function'.ResultType
+                || function'.Parameters |> List.exists (fun parameter -> openType parameter.Type))
+
+        (context.Template || openApplication ())
         && (match inferred with
             | Ok MirRelationInference.ExitInference.Deferred -> true
             | Ok(MirRelationInference.ExitInference.Described _)
@@ -589,14 +600,17 @@ module internal BorrowExports =
         elif
             (canCarryBorrow Set.empty function'.ResultType
              || recovery.CallableTypes.Contains function'.ResultType
-             || (contractState = Some Explicit
+             || ((contractState = Some Explicit || contractState = None)
                  && not context.ClosureOnly
                  && recovery.AllocationBackedTypes.Contains function'.ResultType
-                 && not (callerDefaultCovers recovery canCarryBorrow function' inferred)))
+                 && not (callerDefaultCovers recovery function' inferred)))
             && not returned.IsEmpty
         then
             // Retention is checked store by store (rejectUnretainedStore in forwardLoans);
             // the result relations are compared here, never skipped for an empty contract.
+            // A body with no contract state of its own (an in-package application, whose
+            // contract its template's completes) is compared like a stated one: its callers
+            // read that completed contract as exact (BP-R236h fact 3, BORROW-CLOSEOUT-002 C2).
             // A callable result carries its closure's environment (RR-10). A stated contract
             // of an allocation-backed result that holds no view is compared too (BP-R111): a
             // direct caller reads it as exact, so one that omits a Take transfer or a backing
@@ -653,7 +667,7 @@ module internal BorrowExports =
             | Some _ when
                 contractState <> Some Explicit
                 && not context.Template
-                && callerDefaultCovers recovery canCarryBorrow function' inferred
+                && callerDefaultCovers recovery function' inferred
                 ->
                 ()
             // A stated contract's weakened source is the source program's violation (SEM358,
@@ -915,8 +929,7 @@ module internal BorrowExports =
                        { Root = BoundarySignature.indexRoot function'.HasReceiver index
                          Path = [] }
 
-                   callerDefaultBacks context.Recovery (canCarryBorrow context.Recovery) function' boundary
-                   && sourceCovered boundary))
+                   callerDefaultBacks context.Recovery function' boundary && sourceCovered boundary))
 
     // A Take parameter's storage dies with the callee: a result backed by it
     // escapes, although its supplied value's dependencies may transfer (BA1).

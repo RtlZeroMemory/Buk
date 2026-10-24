@@ -1,0 +1,26 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// BORROW-CLOSEOUT-002 C2 (rows internal-error/user-map-view-transform-MIR062, false-rejection/std-map-view-transform-SEM358):
+// a Map transform that returns its view item (`|s| s`, Item = Span[i32] borrowing the list) makes the application
+// InvokeT[Span[i32], Span[i32], E] read a shared result borrow of its Change callable and its Look item, which the body
+// bound would split into the mixed-authority pair; the application now takes the plain EL1 reading of its signature
+// (MirSummaryScheduler.applicationRelations), not its template's empty relations (MIR062 'inference failed' with a
+// user Map template, SEM358 at Std.Kernel.InvokeMapTransform with Std's Map, before the fix).
+// Minimal form: InvokeT applied directly. Unsafe twin: fail/borrow-closeout/invoke-callable-view-application-write.
+module Main;
+func InvokeT[SourceItem, Item, Error](change transform: (func change(SourceItem): Item fails Error), item: SourceItem): Item fails Error
+    requires Item: MustDrop
+{
+    return try transform(item);
+}
+func First(s: Span[i32]): i32 { return match s.GetChecked(0) { .None => 0, .Some(v) => v, }; }
+func Run(in storage: Allocator): i32 fails AllocError
+{
+    var list = try List[i32].Create(4);
+    list.AddReserved(41);
+    var f: (func change(Span[i32]): Span[i32]) = |s| s;
+    let r = InvokeT(change f, list.AsSpan());
+    return First(r) + 1;
+}
+export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }

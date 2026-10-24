@@ -1,0 +1,47 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM351 @ 30:26
+// BORROW-CLOSEOUT-002 C2 (test adequacy, rev-closeout-b r4 lendh-mutate): the lending item is stored into the field
+// h.Items of a Change holder; the store is located as in lend-mutate-step-change-list (BP-R251a).
+module Main;
+import Std.Kernel.{Iterator};
+
+struct Lender
+{
+    Buf: List[i32];
+    Remaining: i32;
+    func Next(change self): Option[Span[i32]]
+    {
+        if self.Remaining <= 0 { return .None; }
+        self.Remaining = self.Remaining - 1;
+        return .Some(self.Buf.AsSpan());
+    }
+}
+conform Lender to Iterator;
+
+struct Bag[T] { Items: List[T]; }
+
+func GatherStep[I](change iterator: I, change h: Bag[I.Item]): bool fails I.Error
+    requires I: Iterator
+{
+    return try match (await I.Next(change iterator))
+    {
+        .None => false,
+        .Some(item) => { h.Items.AddReserved(take item); true },
+    };
+}
+
+func Elem(s: Span[i32]): i32 { return match s.GetChecked(0) { .None => 0, .Some(v) => v, }; }
+
+export func Main(in storage: Allocator): i32
+{
+    var values = List[i32].Create(1) catch { _ => trap, };
+    values.Reserve(1) catch { _ => trap, };
+    values.AddReserved(42);
+    var source = Lender { Buf: take values, Remaining: 2 };
+    var list = List[Span[i32]].Create(1) catch { _ => trap, };
+    var bag = Bag[Span[i32]] { Items: take list };
+    let more = await GatherStep[Lender](change source, change bag);
+    source.Buf.Reserve(4096) catch { _ => trap, };
+    return match bag.Items.AsSpan().GetChecked(0) { .None => 0, .Some(s) => Elem(s), };
+}

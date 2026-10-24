@@ -2053,6 +2053,16 @@ module internal BorrowRecovery =
     // that can carry backing, an invoked callable's captures included (a claim retained
     // from a scratch-backed Change input, moved into `fail`). The backing recovery follows
     // a caught or propagated failure into each of them; the borrow recovery does not.
+    /// The arguments the caller default (G10B) follows: MirRelationCatalog.callerDefaultSource
+    /// over this body's catalog sets (one predicate, CO-R78).
+    let internal callerDefaultFollows (context: BorrowRecoveryFacts) typeId =
+        MirRelationCatalog.callerDefaultSourceOf
+            context.Builtins
+            context.BorrowTypes
+            context.AllocationBackedTypes
+            context.CallableTypes
+            typeId
+
     let private failureBacking (recovery: BorrowValueRecovery) (value: MirValue) =
         match BorrowForms.invokeFailure value with
         | Some predecessor when
@@ -2065,7 +2075,7 @@ module internal BorrowRecovery =
             match terminatorCall recovery.Facts.Boundary terminator with
             | Some(_, _, _, _, arguments) ->
                 arguments @ invokedCallable recovery predecessor
-                |> List.filter (fun argument -> carriesBacking recovery argument.Type)
+                |> List.filter (fun argument -> callerDefaultFollows recovery.Facts argument.Type)
                 |> List.map (fun argument -> [], argument, [])
             | None -> []
         | Some _
@@ -2124,11 +2134,7 @@ module internal BorrowRecovery =
                     || readsContract (fun block -> Map.tryFind block recovery.Graph.BlocksById) value)
                 ->
                 arguments @ callee
-                |> List.filter (fun argument ->
-                    carriesBacking recovery argument.Type
-                    // The allocator the call allocates in (`in storage`): an undescribed
-                    // result may live there (BP-R236b, BorrowExports.callerDefaultBacks).
-                    || argument.Type = facts.Builtins.Allocator)
+                |> List.filter (fun argument -> callerDefaultFollows facts argument.Type)
                 |> List.map (fun argument -> [], argument, [])
             | Some _
             | None -> []
