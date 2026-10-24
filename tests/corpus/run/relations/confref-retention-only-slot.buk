@@ -1,0 +1,29 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// CO-R143 guard probe: a slot stating only a retention (`backed_by(keep, self)`) states no
+// result fact, so it is unstated and a member whose result is backed by its receiver
+// refines it through the caller default.
+module Main;
+func Head[T](change it: List[T]): T { return match it.Next() { .Some(b) => b, .None => trap, }; }
+interface Source { func Claim(change self, change keep: List[Box[i32]]): Box[i32] [backed_by(keep, self)]; }
+struct Owner { Src: List[Box[i32]]; }
+conform Owner to Source
+{
+    func Claim(change self, change keep: List[Box[i32]]): Box[i32] [backed_by(keep, self)]
+    {
+        keep.AddReserved(Head[Box[i32]](change self.Src));
+        return Head[Box[i32]](change self.Src);
+    }
+}
+func ClaimThrough[S](change source: S, change keep: List[Box[i32]]): Box[i32] requires S: Source { return source.Claim(change keep); }
+export func Main(in storage: Allocator): i32
+{
+    var src = List[Box[i32]].Create(2, in: storage) catch { _ => trap, };
+    src.AddReserved(Box[i32].Create(1, in: storage) catch { _ => trap, });
+    src.AddReserved(Box[i32].Create(41, in: storage) catch { _ => trap, });
+    var owner = Owner { Src: take src };
+    var keep = List[Box[i32]].Create(1, in: storage) catch { _ => trap, };
+    let b = ClaimThrough(change owner, change keep);
+    return b.Get() + 1;
+}

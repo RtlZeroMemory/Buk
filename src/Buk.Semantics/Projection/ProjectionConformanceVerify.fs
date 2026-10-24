@@ -1386,9 +1386,14 @@ module internal ProjectionConformanceVerify =
                                                 (actualParameters |> List.map _.TypeKey)
                                                 (projectedHoldsNoView byKey applications fixedArrays)
                                                 (projectedCallerDefault byKey applications fixedArrays)
-                                                // Unstated: no direct relations and no
-                                                // associated-relation application (CO-R139).
-                                                (method'.Relations.IsEmpty && method'.RelationApplications.IsEmpty)
+                                                // Unstated: the slot states no result fact
+                                                // (CO-R143), as P6 reads it.
+                                                (not (
+                                                    RelationDescriptor.describesResult (
+                                                        RelationDescriptor.relations direct
+                                                    )
+                                                 )
+                                                 && method'.RelationApplications.IsEmpty)
                                                 // A projected slot satisfies RE5, so its shared
                                                 // borrow of a writable place is always paired:
                                                 // the required exclusive partner witnesses

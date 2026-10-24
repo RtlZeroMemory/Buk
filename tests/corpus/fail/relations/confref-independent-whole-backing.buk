@@ -1,0 +1,30 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM356 @ 16:27
+// CO-R143: a stated `.Independent` associated relation applied at the whole result is
+// exact (CONFREF1 unchanged there): a member backing its result by its receiver's
+// allocation does not refine it. The forwarding twin
+// run/relations/confref-independent-whole-forwarded runs. Accepted before CO-R143
+// (documented gate-4 move).
+module Main;
+func Head[T](change it: List[T]): T { return match it.Next() { .Some(b) => b, .None => trap, }; }
+interface Maker
+{
+    relation MakeRelation = .Independent;
+    func Make(change self): Box[i32] [applies(Self.MakeRelation, result, self)];
+}
+struct Popper { Src: List[Box[i32]]; }
+conform Popper to Maker { func Make(change self): Box[i32] { return Head[Box[i32]](change self.Src); } }
+export func Main(in storage: Allocator): i32
+{
+    var keep = List[Box[i32]].Create(1, in: storage) catch { _ => trap, };
+    scratch 256 as temp
+    {
+        var src = List[Box[i32]].Create(1, in: storage) catch { _ => trap, };
+        src.AddReserved(Box[i32].Create(1, in: storage) catch { _ => trap, });
+        var h = Popper { Src: take src };
+        keep.AddReserved(h.Make());
+    }
+    let s = keep.AsSpan();
+    return s[0].Get() + 41;
+}

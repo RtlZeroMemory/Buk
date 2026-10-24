@@ -1,0 +1,27 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// CO-R143: the Change-receiver form of confref-slot-unstated-backing: a member returning a
+// claim retained from its Change receiver refines a slot stating no result fact, whose
+// result the caller default already follows into the receiver. SEM356 before CO-R143.
+module Main;
+struct Counter { Value: i32; }
+interface Source { func Claim(change self): Shared[Counter]; }
+@must_drop struct Owner
+{
+    State: Shared[Counter];
+    @cleanup func Close(take self) { self.State.Release(); return; }
+    func Create(take state: Shared[Counter]): Owner { return Owner { State: take state }; }
+}
+conform Owner to Source
+{
+    func Claim(change self): Shared[Counter] { return self.State.Retain(); }
+}
+func ClaimThrough[S](change source: S): Shared[Counter] requires S: Source + MustDrop { return source.Claim(); }
+export func Main(in storage: Allocator): i32
+{
+    use state = Shared[Counter].Create(Counter { Value: 42 }) catch { _ => trap, };
+    use owner = Owner.Create(state.Retain());
+    use claim = ClaimThrough(change owner);
+    return claim.Get().Value;
+}

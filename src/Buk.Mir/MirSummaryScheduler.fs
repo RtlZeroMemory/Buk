@@ -1190,12 +1190,13 @@ module internal MirSummaryScheduler =
     let private callerDefaultOf (program: RelationProgram) =
         MirRelationCatalog.callerDefaultSource program.Catalog program.Builtins
 
-    // Whether a slot carries no contract at all (no direct relations, no
-    // associated-relation application): only then is its result unstated and read
-    // through the caller default (refinesConformanceSlot). A stated associated
-    // relation that expands to no atom (`.Independent`) is stated (CO-R139).
+    // Whether a slot states no result fact (CO-R143: no result-targeted atom among
+    // its direct relations and no associated-relation application; a slot stating
+    // only a retention is unstated): only then is its result read through the caller
+    // default (refinesConformanceSlot). A stated associated relation that expands to
+    // no atom (`.Independent`) is stated, through its application.
     let private slotUnstated (method': MirInterfaceMethod) =
-        (RelationDescriptor.relations method'.Relations |> List.isEmpty)
+        not (RelationDescriptor.describesResult (RelationDescriptor.relations method'.Relations))
         && method'.RelationApplications.IsEmpty
 
     let private refinesCompleted
