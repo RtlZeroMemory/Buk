@@ -3,9 +3,9 @@
   "scope": "open applicable soundness and internal-error rows; open programme-owned false-rejection rows",
   "counts": {
     "A": {
-      "total": 90,
+      "total": 91,
       "gate1": 40,
-      "gate2": 20,
+      "gate2": 21,
       "gate3": 30
     },
     "B": {
@@ -21,9 +21,9 @@
       "gate3": 7
     },
     "D": {
-      "total": 16,
+      "total": 15,
       "gate1": 3,
-      "gate2": 3,
+      "gate2": 2,
       "gate3": 10
     },
     "E": {
@@ -1180,6 +1180,29 @@
       "member": "C11",
       "override": null,
       "caseRefs": 2,
+      "twins": 0,
+      "reviewedTwins": 0,
+      "hasSafetyArgument": false,
+      "gaps": [
+        {
+          "gap": "integration-executed-observation",
+          "group": "A",
+          "action": "execute the existing references on the integrated tree (re-triage executor)"
+        }
+      ],
+      "observed": {}
+    },
+    {
+      "id": "internal-error/generic-next-application-empty-contract-MIR062",
+      "gate": 2,
+      "kind": "internal-error",
+      "partition": "programme-owned",
+      "owner": "BORROW-CLOSEOUT-002 C2",
+      "verdict": "REPAIR",
+      "group": "A",
+      "member": "C2",
+      "override": null,
+      "caseRefs": 5,
       "twins": 0,
       "reviewedTwins": 0,
       "hasSafetyArgument": false,
@@ -3732,29 +3755,6 @@
       }
     },
     {
-      "id": "internal-error/generic-next-application-empty-contract-MIR062",
-      "gate": 2,
-      "kind": "internal-error",
-      "partition": "programme-owned",
-      "owner": "BORROW-CLOSEOUT-002 C2",
-      "verdict": "REPAIR",
-      "group": "D",
-      "member": "C2",
-      "override": null,
-      "caseRefs": 3,
-      "twins": 0,
-      "reviewedTwins": 0,
-      "hasSafetyArgument": false,
-      "gaps": [
-        {
-          "gap": "repair-owner-BORROW-CLOSEOUT-002-C2",
-          "group": "D",
-          "action": "closed by the owning member's merge and its executed anchors"
-        }
-      ],
-      "observed": {}
-    },
-    {
       "id": "internal-error/nested-token-store-codegenready-divergence",
       "gate": 2,
       "kind": "internal-error",
@@ -3988,15 +3988,15 @@
       "group": "D",
       "member": "C2",
       "override": null,
-      "caseRefs": 0,
+      "caseRefs": 18,
       "twins": 0,
       "reviewedTwins": 0,
       "hasSafetyArgument": false,
       "gaps": [
         {
-          "gap": "repair-owner-BORROW-CLOSEOUT-002-C2",
-          "group": "D",
-          "action": "closed by the owning member's merge and its executed anchors"
+          "gap": "integration-executed-observation",
+          "group": "A",
+          "action": "execute the existing references on the integrated tree (re-triage executor)"
         },
         {
           "gap": "structural:safety-argument",

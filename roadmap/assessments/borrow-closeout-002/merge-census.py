@@ -125,6 +125,44 @@ def c11_closed_row(row_id, kind, refs, history, reason, diag=None):
 
 
 MERGES = {
+    # C2 second fix round (CO-R143 + NextOf MIR062; rev-c2-3 r3 CLEAR, merge of 84f90d71b on MERGE-BASE
+    # e24d98547; CO-R157): members/c2-matrix.md (fix round rows). The CONFREF1-U decision row arrives in
+    # development/decision-log.md with the merge.
+    'c2-6': {
+        'update': {
+            'false-rejection/undescribed-conformance-change-source-result-SEM356': {
+                'refs': ['tests/corpus/run/relations/confref-%s.buk' % name for name in (
+                    'slot-unstated-backing', 'default-unstated-backing', 'change-retain-unstated',
+                    'take-receiver-unstated', 'retention-only-slot', 'independent-whole-forwarded')]
+                        + ['tests/corpus/run/borrow-closeout/conformance-caller-default-%s-valid.buk' % name
+                           for name in ('callable-direct', 'callable-generic', 'change-param', 'receiver')]
+                        + ['tests/corpus/fail/relations/confref-independent-whole-backing.buk']
+                        + ['tests/corpus/fail/borrow-closeout/conformance-caller-default-%s-escape.buk' % name
+                           for name in ('callable', 'change-param', 'receiver')]
+                        + ['tests/borrow-matrix/closeout-b/sf-conformance-caller-default-%s-%s' % (who, kind)
+                           for who in ('callable', 'receiver') for kind in ('valid', 'escape')],
+                'close': ['repair-owner-BORROW-CLOSEOUT-002-C2'],
+                'note': ('Fixed by BORROW-CLOSEOUT-002 C2 second fix round (merge of 84f90d71b, CO-R143/CONFREF1-U, '
+                         'rev-c2-3 r3 CLEAR): a slot stating no result fact refines by its caller-default reading '
+                         '(RelationDescriptor.describesResult at MirSummaryScheduler.slotUnstated, MirContracts '
+                         'BKI202 and ProjectionConformanceVerify), unified as one rule with C11\'s E3 allocator arm '
+                         'at BorrowExports.callerDefaultBacks and BorrowRecovery.undescribedBacking. The confref '
+                         'and conformance-caller-default valid pins run 42; a stated relation (stated-empty and '
+                         '.Independent included) stays exact (fail confref-independent-whole-backing SEM356) and '
+                         'the escape twins stay rejected at the escape (C2 matrix; integration focused selection '
+                         'shadow-assert on b570051ea).')},
+            'internal-error/generic-next-application-empty-contract-MIR062': {
+                'refs': ['tests/corpus/run/closeout-c11/list-intoiter-next-return-change-helper-generic.buk',
+                         'tests/corpus/fail/closeout-c11/list-intoiter-next-generic-box-scratch-escape.buk']
+                        + ['tests/borrow-matrix/closeout-c11/sf-generic-next-box-%s' % name
+                           for name in ('accept', 'two-live', 'scratch-escape')],
+                'close': ['repair-owner-BORROW-CLOSEOUT-002-C2'],
+                'note': ('Fixed by BORROW-CLOSEOUT-002 C2 second fix round (merge of 84f90d71b, commit 882d53403, '
+                         'rev-c2-3 r3 CLEAR): MirRelationInference inferFrom exit facts read a view-free owner at a '
+                         'result path reached through a Look/Change source as BackingOrigin (BP-R202 at the exit), '
+                         'so NextOf[Box[i32]] no longer completes to the empty contract. The valid pin runs 42, the '
+                         'sf pair 42 in both library modes, the scratch escape stays SEM329 (C2 matrix; Pass at '
+                         'integration on b570051ea; the row was CO-INT\'s bisect find at 6386e36c9, row 23).')}}},
     # C10b (harness/evidence part 2, merge of d613e1c51; no member review, final-review surface 3):
     # members/c10b-matrix.md. No census.json on the branch; the test-method pins of the two edited test
     # files are re-pinned by integration-census-repin.py, and package-directory cases take closure keys

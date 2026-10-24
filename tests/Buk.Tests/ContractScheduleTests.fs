@@ -241,7 +241,10 @@ type ContractScheduleTests() =
         // provenance rule adds inference work per pass); unchanged to the frozen candidate (bisect, BP-R263).
         // 2,017 re-measured at 725d9fe0b (BORROW-CLOSEOUT-002 C2 fix round, as above); the digest and
         // states above unchanged (C2-6 re-pin).
-        Assert.Equal(2017, charges)
+        // 2,038 re-measured at the C2-6 integration merge b570051ea (CO-INT-8): the integrated C3
+        // per-part bound and C10b capsule arms add scheduler inference work over C2's merge base
+        // e24d98547; the digest and states above are unchanged, so no contract moved.
+        Assert.Equal(2038, charges)
         Assert.Equal(Ok(), MirSummaryScheduler.verifyRederivationWithWork ignore builtins produced.States produced.Body)
 
 module internal ContractScheduleParity =
