@@ -1,0 +1,15 @@
+SAME-AS-BASE-CRASH r04-nested-owner-struct-array accepted exit=-1073741819 oracle accepted exit=-1073741819
+SAME-AS-BASE-CRASH r05-generic-owner accepted exit=-1073741819 oracle accepted exit=-1073741819
+SAME-AS-BASE-CRASH r06-through-two-calls accepted exit=-1073741819 oracle accepted exit=-1073741819
+SAME-AS-BASE-CRASH r10-field-store accepted exit=-1073741819 oracle accepted exit=-1073741819
+MOVED r11-return-result base: accepted exit=-1073741819 base-oracle: accepted exit=-1073741819 => fix: rejected :: 15:78: SEM351 fix-oracle: rejected :: 15:78: SEM351
+SAME-AS-BASE-CRASH r12-change-owner-arg accepted exit=-1073741819 oracle accepted exit=-1073741819
+SAME-AS-BASE-CRASH r13-heap-owner-list accepted exit=42 oracle accepted exit=-1073741819
+SAME-AS-BASE-CRASH r15-method-receiver-owner accepted exit=-1073741819 oracle accepted exit=-1073741819
+MOVED r17-return-direct-asspan-control base: accepted exit=-1073741819 base-oracle: accepted exit=-1073741819 => fix: rejected :: 14:78: SEM351 fix-oracle: rejected :: 14:78: SEM351
+MOVED r18-return-generic base: accepted exit=-1073741819 base-oracle: accepted exit=-1073741819 => fix: rejected :: 15:78: SEM351 fix-oracle: rejected :: 15:78: SEM351
+MOVED r19-return-struct-owner base: accepted exit=-1073741819 base-oracle: accepted exit=-1073741819 => fix: rejected :: 16:70: SEM351 fix-oracle: rejected :: 16:70: SEM351
+MOVED r22-return-heap-owner base: accepted exit=42 base-oracle: accepted exit=-1073741819 => fix: rejected :: 15:149: SEM351 fix-oracle: rejected :: 15:149: SEM351
+MOVED v5-element-copied-out-through-call-limit base: accepted exit=42 base-oracle: accepted exit=42 => fix: rejected :: 10:72: SEM351 fix-oracle: rejected :: 10:72: SEM351
+MOVED v6-take-param-array base: rejected :: MIR062 relation contract of function#283 was not base-oracle: rejected :: MIR062 relation contract of function#283 was not => fix: rejected :: 10:54: SEM351 fix-oracle: rejected :: 10:54: SEM351
+cases 47 prod-vs-shadow 0 moved-vs-base 7
