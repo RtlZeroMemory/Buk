@@ -966,13 +966,19 @@ module internal BorrowExports =
 
         // A by-reference access to an owner borrows the owner's own storage, not only what it
         // holds: an owner in this function's local storage backs the result with frame
-        // storage. An element-address local, a view's referent, a caller's place and a value
-        // with no place (a call's borrowed result) are followed by the scan as before.
-        let ownerStorage (operand: MirValue) =
-            if holdsNoViewableStorage operand.Type then
-                None
-            else
-                match place [] operand with
+        // storage. The test is of the ACCESSED storage, the operand at the relation's source
+        // path (F1: a view struct's inline array is storage, its span field a descriptor); a
+        // path that names no place tests the operand itself. An element-address local, a
+        // view's referent, a caller's place and a value with no place (a call's borrowed
+        // result) are followed by the scan as before.
+        let ownerStorage (sourcePath: string list) (operand: MirValue) =
+            let projections =
+                appendProjections typeDefinitions operand.Type sourcePath []
+                |> Option.defaultValue []
+
+            match typeAtPlace typeDefinitions fixedArrays operand.Type projections with
+            | Some accessedType when not (holdsNoViewableStorage accessedType) ->
+                match place projections operand with
                 | Some source when
                     isLocalSource source
                     && not (Map.containsKey source.Root elementAddresses)
@@ -980,6 +986,7 @@ module internal BorrowExports =
                     ->
                     Some(Some source.Root)
                 | _ -> None
+            | _ -> None
 
         ownerStorage
 
@@ -1033,7 +1040,7 @@ module internal BorrowExports =
             recoveredOrigins
             |> List.tryPick (fun origin ->
                 match compilerKnownLoan typeDefinitions origin with
-                | Some(operand, _, _) -> ownerStorage operand |> Option.orElseWith (fun () -> scan visited operand)
+                | Some(operand, _, _) -> ownerStorage [] operand |> Option.orElseWith (fun () -> scan visited operand)
                 | None ->
                     match resolvedCall origin with
                     | Some(signature, _, relations, _, arguments) ->
@@ -1079,7 +1086,8 @@ module internal BorrowExports =
                                         not backing
                                         && not (lendsFromBorrowLeaf typeDefinitions argument.Type boundary.Path)
                                         ->
-                                        ownerStorage argument |> Option.orElseWith (fun () -> scan visited argument)
+                                        ownerStorage boundary.Path argument
+                                        |> Option.orElseWith (fun () -> scan visited argument)
                                     | Some argument -> scan visited argument
                                     | None -> Some None)
                     | None ->
