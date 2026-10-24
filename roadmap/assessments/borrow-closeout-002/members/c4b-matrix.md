@@ -68,3 +68,25 @@ over the 20 `lib/` packages is byte-identical between the MERGE-BASE image and t
     same way in the integration and C4 worktrees, passes alone here (39.6 s); warm compile of the probe base 3 s vs
     head 5 s, closures-10 base 61 s vs head 63 s (both hit the located derived-write-work capacity).
 - `test -Slice architecture`: 192/192 (`.buk/test-results/e09ede2c111b4dc3877d69c9295c22ad/...`).
+- After the FactProducerGate refactor of the two `exempt` reads (ac9fc8ccd, behavior-preserving), the focused
+  selection again with FactProducerGate and `DisplayName~replace`: 395/396 under shadow-assert, the one failure the
+  T2.1 golden above (`.buk/test-results/442f1aa21d494754ab4c95d7d818b50d/k3nig_NULLPTRXDE_2026-10-24_04_02_13_net10.0.trx`).
+- `check`: truth, architecture, test-evidence (34/34), locks and scalars pass; `git diff --check 3cf422e1c HEAD`
+  flags only blank lines at EOF in `roadmap/assessments/borrow-closeout-002/gates/batch-{1,2,3}.md`, which came in
+  with the MERGE-BASE of the integration, not from C4b.
+
+- Corpus under `BUK_VERIFY=shadow-assert` (`test -Filter Category=Corpus`, heavy): 6043/6043 passed
+  (`.buk/test-results/99b6b2bcb7a34967809840712e52b60f/k3nig_NULLPTRXDE_2026-10-24_06_43_11_net10.0.trx`).
+
+## Borrow-matrix sample (heavy, once)
+
+- `test -Filter Category=BorrowMatrixSample` was aborted twice by the harness's 20-minute blame-hang timeout
+  (`.buk/test-results/8c2323cba3c845cd8c2b7e9e7d3a990a`, shadow-assert; `.buk/test-results/10716b46636a4e04b2f280a7fa0a0ef3`,
+  Production) while the machine ran other members' heavy runs: trivial hand-written cases took 80-150 s in the four
+  shards (about 1 s alone). No shard completed, so no test verdict. Its plan (3233 cases: 2786 hand-written, 314
+  generated, 133 audit store) is covered instead by the tool, oracle builds, this head:
+  - every hand-written directory outside `audit/`: 2786 cases, ok 2782, unsupported 2, known-failure 2, 0 internal
+    error or wrong code (`.buk/c4b/runs/bm-hand/`, 7.8 min);
+  - the sample's generated programs (`pairs`, seeded `sample`) and `tests/borrow-matrix/audit`: 832 cases, ok 778,
+    unsupported 54 (the audit's snapshot-only probes), 0 bad (`.buk/c4b/runs/bm-gen/`);
+  - the aborted shard run itself had recorded 1913 outcomes, every one accepted or rejected (no internal error).
