@@ -1,0 +1,22 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+// rev-c1-2 F2 REPAIR (42 on base 3cf422e1c, SEM329 after Change A): temp List of temp Lists holding storage Boxes moved out; a retention that adds a value as one element keeps the selection past the element projection (recoverCallRetentions).
+module Main;
+import Std.Kernel.{CapacityError, Rejected};
+import Std.Memory.{BoundsError};
+func Put(change sl: SmallList[Box[i32], 2], take p: Box[i32]) fails Rejected[Box[i32], CapacityError] { try sl.Add(take p); }
+export func Main(in storage: Allocator): i32
+{
+    var keep = List[Box[i32]].Create(2, in: storage) catch { _ => trap, };
+    scratch 256 as temp
+    {
+        var outer = List[List[Box[i32]]].Create(1, in: temp) catch { _ => trap, };
+        var inner = List[Box[i32]].Create(1, in: temp) catch { _ => trap, };
+        inner.AddReserved(Box[i32].Create(1, in: storage) catch { _ => trap, });
+        outer.AddReserved(take inner);
+        for l in take outer { for b in take l { keep.AddReserved(take b); } }
+    }
+    let s = keep.AsSpan();
+    return s[0].Get() + 41;
+}

@@ -252,7 +252,8 @@ type SummaryProductionTests() =
               AsyncAbiDigest = None
               Relations = prototype.Relations
               AccessSummary = prototype.AccessSummary
-              OpaqueAccess = None }
+              OpaqueAccess = None
+              StatedRelations = false }
 
         let falseOnly =
             { (imported false) with

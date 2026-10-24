@@ -1,0 +1,18 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// BA16b: a reborrow returned by a Look helper (View(m)) keeps reading a after the overwrite.
+module Main;
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func ReadM(s: MutableSpan[u8]): u8 { return match s.AsSpan().GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func View(s: MutableSpan[u8]): Span[u8] { return s.AsSpan(); }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var c: [u8; 4] = [2; 4];
+    var m = a.AsMutableSpan();
+    let r = View(m);
+    m = c.AsMutableSpan();
+    m[0] = 3;
+    return i32.From(ReadS(r));
+}

@@ -1,0 +1,21 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM351
+// Scratch twin of sf-generic-next-box-accept (C11 E1, review rev-c11-3 sf06): the application of the
+// source-free generic NextOfG keeps the scratch backing of the Box it moves out, so returning it out of the
+// region stays rejected in both library modes.
+module Main;
+import Lib.{NextOfG};
+func Bad(in storage: Allocator): Option[Box[i32]]
+{
+    var it = List[Box[i32]].Create(1, in: storage) catch { _ => trap, };
+    scratch 256 as temp
+    {
+        it.AddReserved(Box[i32].Create(42, in: temp) catch { _ => trap, });
+        let r = NextOfG[Box[i32]](change it);
+        return r;
+    }
+}
+export func Main(in storage: Allocator): i32
+{
+    match Bad(in: storage) { .Some(b) => { return b.Get(); }, .None => { return 0; }, };
+}

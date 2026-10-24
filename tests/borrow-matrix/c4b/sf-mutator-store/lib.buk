@@ -1,0 +1,7 @@
+// deps: Std.Kernel
+module Lib;
+export func Copy(change l: List[Span[u8]], change src: List[Span[u8]], other: Span[u8])
+{
+    src.AddReserved(other);
+    for x in src.AsSpan() { l.AddReserved(x); }
+}

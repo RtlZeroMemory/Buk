@@ -1,0 +1,22 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM351 @ 11:24
+// rev-c1-2 F1 (accepted wrong code on base 3cf422e1c: 47 / 47): a plain Span element moved out of a local List and retained into a Change List.
+module Main;
+func Fill(change keep: List[Span[u8]], seed: u8, in storage: Allocator)
+{
+    var bytes: [u8; 2] = [40, seed];
+    var vs = List[Span[u8]].Create(1) catch { _ => trap, };
+    vs.AddReserved(bytes.AsSpan());
+    for v in take vs { keep.AddReserved(v); }
+}
+func At1(s: Span[u8]): u8 { return match s.GetChecked(1) { .None => 9, .Some(v) => v, }; }
+export func Main(in storage: Allocator): i32
+{
+    var keep1 = List[Span[u8]].Create(1, in: storage) catch { _ => trap, };
+    var keep2 = List[Span[u8]].Create(1, in: storage) catch { _ => trap, };
+    Fill(change keep1, 2, in: storage);
+    Fill(change keep2, 7, in: storage);
+    for s in take keep1 { return i32.From(At1(s)) + 40; }
+    return 0;
+}

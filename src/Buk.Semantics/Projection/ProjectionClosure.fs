@@ -37,6 +37,7 @@ module internal ProjectionClosure =
         (trapFunctions: Set<FunctionId>)
         (hirProgram: HirProgram)
         (boundModule: BoundModule)
+        (statedRelations: Set<FunctionId>)
         targets
         tooling
         native
@@ -292,6 +293,7 @@ module internal ProjectionClosure =
                             trapFunctions
                             relationSummaries
                             genericCapsules
+                            statedRelations
 
                     let valueDeclarations =
                         valueDeclarations

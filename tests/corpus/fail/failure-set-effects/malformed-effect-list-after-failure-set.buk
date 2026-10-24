@@ -1,0 +1,10 @@
+// corpus: fail
+// expect-error: SEM075
+// C10b (SEM075): a bracket list after a failure set that is not an effect list (here one
+// effect beside a non-effect) stays the type arguments of the set's last member, which is not
+// generic (SEM075).
+module Main;
+enum A { One }
+enum B { Two }
+func Read(v: i32): i32 fails A | B [noalloc, i32] { if v == 0 { fail A.One; } return v; }
+export func Main(): i32 { return Read(42) catch { _ => 0, }; }

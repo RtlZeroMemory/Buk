@@ -1,8 +1,9 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM351 @ 14:40
+// expect-error: SEM202 @ 27:5
 // BP-R252 (rev-residuals-2 r6 P1-1, n6c): GetMutChecked(0).Set(other) through ms, then 'for x in ms' stores src's elements into l; the caller then writes b.
 // The stored element keeps the current value's dependencies (b), not src's entry ones: SEM351 in Copy on base 97be3c294; FR-04 1a266cfee accepted it (native 1).
+// C4b (BP-R252 precise repair): Copy now states that l keeps other (b) too, so the caller's write of b is rejected (was SEM351 in Copy).
 module Main;
 import Std.Kernel.{Iterator};
 func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }

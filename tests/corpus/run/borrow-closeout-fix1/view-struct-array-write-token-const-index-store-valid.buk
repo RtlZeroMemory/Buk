@@ -1,0 +1,19 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// FIX-1-2 (CO-R52) valid neighbour: a view struct holding a MutableSpan, constant-index store of its Span field.
+// Probe note: FIX-1-2: valid neighbour of k4: the element is read before the array its MutableSpan views is written
+module Main;
+view struct W { Out: MutableSpan[u8]; In: Span[u8]; }
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var b: [u8; 4] = [1; 4];
+    let c: [u8; 4] = [1; 4];
+    var ws: [W; 1] = [W { Out: b.AsMutableSpan(), In: a.AsSpan() }];
+    ws[0].In = c.AsSpan();
+    let r = i32.From(Head(ws[0].In)) + 41;
+    b[0] = 7;
+    return r;
+}

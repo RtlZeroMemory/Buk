@@ -1,0 +1,56 @@
+cfr-closure-copy-valid	base-native	accepted exit=42
+cfr-closure-copy-write	base-native	rejected :: SEM202 [borrow] 'a' is changed here while 's', which borrows from it, is still live
+cfr-closure-direct-valid	base-native	accepted exit=42
+cfr-closure-direct-write	base-native	rejected :: SEM202 [borrow] 'a' is changed here while 's', which borrows from it, is still live
+cfr-closure-helper-valid	base-native	accepted exit=42
+cfr-closure-helper-write	base-native	accepted exit=7
+cfr-closure-identity-valid	base-native	accepted exit=42
+cfr-closure-identity-write	base-native	accepted exit=7
+cfr-generic-copy-valid	base-native	accepted exit=42
+cfr-generic-copy-write	base-native	accepted exit=7
+cfr-generic-direct-valid	base-native	accepted exit=42
+cfr-generic-direct-write	base-native	accepted exit=7
+cfr-generic-helper-valid	base-native	accepted exit=42
+cfr-generic-helper-write	base-native	accepted exit=7
+cfr-generic-identity-valid	base-native	accepted exit=42
+cfr-generic-identity-write	base-native	rejected :: SEM202 [borrow] 'a' is changed here while 's', which borrows from it, is still live
+cfr-method-copy-valid	base-native	accepted exit=42
+cfr-method-copy-write	base-native	accepted exit=7
+cfr-method-direct-valid	base-native	accepted exit=42
+cfr-method-direct-write	base-native	accepted exit=7
+cfr-method-helper-valid	base-native	accepted exit=42
+cfr-method-helper-write	base-native	accepted exit=7
+cfr-method-identity-valid	base-native	accepted exit=42
+cfr-method-identity-write	base-native	accepted exit=7
+cfr-nested-copy-valid	base-native	accepted exit=42
+cfr-nested-copy-write	base-native	accepted exit=7
+cfr-nested-direct-valid	base-native	accepted exit=42
+cfr-nested-direct-write	base-native	accepted exit=7
+cfr-nested-helper-valid	base-native	accepted exit=42
+cfr-nested-helper-write	base-native	accepted exit=7
+cfr-nested-identity-valid	base-native	accepted exit=42
+cfr-nested-identity-write	base-native	accepted exit=7
+cfr-param-copy-valid	base-native	accepted exit=42
+cfr-param-copy-write	base-native	accepted exit=7
+cfr-param-direct-valid	base-native	accepted exit=42
+cfr-param-direct-write	base-native	accepted exit=7
+cfr-param-helper-valid	base-native	accepted exit=42
+cfr-param-helper-write	base-native	accepted exit=7
+cfr-param-identity-valid	base-native	accepted exit=42
+cfr-param-identity-write	base-native	accepted exit=7
+cfr-token-copy-valid	base-native	accepted exit=42
+cfr-token-copy-write	base-native	accepted exit=7
+cfr-token-direct-valid	base-native	accepted exit=42
+cfr-token-direct-write	base-native	accepted exit=7
+cfr-token-helper-valid	base-native	accepted exit=42
+cfr-token-helper-write	base-native	rejected :: SEM202 [borrow] 'a' is changed here while 's', which borrows from it, is still live
+cfr-token-identity-valid	base-native	accepted exit=42
+cfr-token-identity-write	base-native	rejected :: SEM202 [borrow] 'a' is changed here while 's', which borrows from it, is still live
+cfr-passed-copy-valid	base-native	accepted exit=42
+cfr-passed-copy-write	base-native	rejected :: 19:5: SEM202 [borrow] 'a' is changed here while 's', which borrows from it, is still live
+cfr-passed-direct-valid	base-native	accepted exit=42
+cfr-passed-direct-write	base-native	rejected :: 18:5: SEM202 [borrow] 'a' is changed here while 's', which borrows from it, is still live
+cfr-passed-helper-valid	base-native	accepted exit=42
+cfr-passed-helper-write	base-native	accepted exit=7
+cfr-passed-identity-valid	base-native	accepted exit=42
+cfr-passed-identity-write	base-native	accepted exit=7

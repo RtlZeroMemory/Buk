@@ -1,0 +1,13 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM351 @ 12:54
+// FIX-1-2 (CO-R92): a view of a Take parameter array (its storage dies with the callee); main raised MIR062.
+// Probe note: FIX-1-2 (CO-R92): a view of a TAKE parameter array's storage (it dies with the callee)
+module Main;
+func Get(s: Span[i32]): i32 { return match s.GetChecked(0) { .None => 8, .Some(v) => v, }; }
+func GetS(s: Span[Span[i32]]): i32 { return match s.GetChecked(0) { .None => 8, .Some(v) => Get(v), }; }
+func View2(x: [Span[i32]; 2]): Span[Span[i32]] { return x.AsSpan(); }
+func ViewL(x: List[Span[i32]]): Span[Span[i32]] { return x.AsSpan(); }
+func FirstOf(x: [Span[i32]; 2]): Span[i32] { return x[0]; }
+func Pass(take x: [Span[i32]; 2]): Span[Span[i32]] { return x.AsSpan(); }
+export func Main(): i32 { var a: [i32; 4] = [42; 4]; let arr: [Span[i32]; 2] = [a.AsSpan(); 2]; return GetS(Pass(take arr)); }

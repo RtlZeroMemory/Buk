@@ -1,0 +1,7 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM125 @ 7:134
+// BORROW-CLOSEOUT-002 C9 (backlog DQ-14, decision CLOSEOUT-C9-ARGRETIRE1): a binding taken by an earlier argument and used by a later one of the same call is SEM125 (was SEM117), as the reverse order already was.
+module Main;
+func PickT(take a: Box[i32], b: Box[i32]): i32 { return a.Get() + b.Get(); }
+export func Main(in storage: Allocator): i32 { let bx = Box[i32].Create(21, in: storage) catch { _ => trap, }; return PickT(take bx, bx); }

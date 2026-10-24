@@ -1,0 +1,22 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM329 @ 10:5
+// rev-c1-2 F4 write-route pin (C=temp, E=temp): a disjoint-token helper writes temp elements.
+module Main;
+func SetB(a: MutView[Box[i32]], take t: Box[i32]) { let o = a.Replace(take t); }
+export func Main(in storage: Allocator): i32
+{
+    var keep = List[Box[i32]].Create(2, in: storage) catch { _ => trap, };
+    scratch 256 as temp
+    {
+        var xs = List[Box[i32]].Create(1, in: temp) catch { _ => trap, };
+        xs.AddReserved(Box[i32].Create(1, in: storage) catch { _ => trap, });
+        var h = xs.AsMutableSpan();
+        let ind: [usize; 1] = [0];
+        var arr = h.GetDisjointMut(ind) catch { _ => trap, };
+        SetB(arr[0], Box[i32].Create(1, in: temp) catch { _ => trap, });
+        for b in take xs { keep.AddReserved(take b); }
+    }
+    let s = keep.AsSpan();
+    return s[0].Get() + 41;
+}

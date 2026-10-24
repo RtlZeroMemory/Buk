@@ -1,0 +1,20 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 17:5
+// C5 defect #11 (CO-R70, step 3): the same in Main; the invocation keeps the captured array's storage in the list, so writing the array while the list lives conflicts (main: accepted, native and oracle 7).
+module Main;
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Clobber(seed: u8): u8 { var junk: [u8; 256] = [seed; 256]; junk[3] = seed + 1; return junk[3] - junk[60]; }
+func Invoke(change f: func change ()) { f(); }
+
+export func Main(in storage: Allocator): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var m = List[Span[u8]].Create(4) catch { _ => trap, };
+    m.AddReserved(a.AsSpan());
+    var c: [u8; 4] = [42; 4];
+    var ws = m.AsMutableSpan(); var f: (func change ()) = || { ws[0] = c.AsSpan(); }; f();
+    c[0] = 7;
+    let k = Clobber(3);
+    return match m.AsSpan().GetChecked(0) { .None => 9, .Some(s) => i32.From(Head(s)) + i32.From(k) - 1, };
+}

@@ -1,0 +1,22 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM202 @ 17:5
+// KNOWN FALSE REJECTION (BA16b precision limit, rev-c4-1 F1): a VALID copy of the old reborrow after the overwrite keeps the conflict until copies record their derivation.
+module Main;
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Id(s: Span[u8]): Span[u8] { return s; }
+func EatList(take l: List[u8]) { }
+view struct H { S: Span[u8]; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var c: [u8; 4] = [2; 4];
+    var z: [u8; 4] = [9; 4];
+    var m = a.AsMutableSpan();
+    let r = m.AsSpan();
+    m = c.AsMutableSpan();
+    m[0] = 3;
+    var r3 = z.AsSpan();
+    r3 = r;
+    return i32.From(ReadS(r3));
+}

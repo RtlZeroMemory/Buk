@@ -1,0 +1,26 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM329 @ 18:5
+// BORROW-CLOSEOUT-002 C2 (CO-R33, rev-c1-1 r2 N-2): Mix(change it, flag) with a storage exit and a Head[Box[i32]](change it) exit. The template application's contract names no
+// result source, so its result is the caller default (G10B: backed by its allocation-backed arguments); read as
+// independent, the exit beside the described one published only the storage backing, which callers read as exact.
+// Accepted wrong code on base 3cf422e1c (native 42, oracle 0xDDDDDDDD + 41). Valid twin: run/borrow-closeout/mixed-exits-function-storage.
+module Main;
+func Head[T](change it: List[T]): T { return match it.Next() { .Some(b) => b, .None => trap, }; }
+func Mix(change it: List[Box[i32]], flag: bool, in storage: Allocator): Box[i32]
+{
+    if flag { return Box[i32].Create(1, in: storage) catch { _ => trap, }; }
+    return Head[Box[i32]](change it);
+}
+export func Main(in storage: Allocator): i32
+{
+    var keep = List[Box[i32]].Create(1, in: storage) catch { _ => trap, };
+    scratch 256 as temp
+    {
+        var src = List[Box[i32]].Create(1, in: storage) catch { _ => trap, };
+        src.AddReserved(Box[i32].Create(1, in: temp) catch { _ => trap, });
+        keep.AddReserved(Mix(change src, false));
+    }
+    let s = keep.AsSpan();
+    return s[0].Get() + 41;
+}

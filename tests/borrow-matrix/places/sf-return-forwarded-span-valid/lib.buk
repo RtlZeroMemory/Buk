@@ -1,0 +1,4 @@
+module Lib;
+export view struct VA { S: Span[i32]; A: [i32; 4]; }
+export func FieldS(v: VA): Span[i32] { return v.S; }
+export func FieldS2(v: VA): Span[i32] { return FieldS(v); }

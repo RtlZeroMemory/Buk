@@ -1701,7 +1701,22 @@ module Parser =
 
             parameters |> Seq.toList, result, failure, execution
 
-        let splitCallableEffects parsed =
+        // A trailing effect list after a failure set (`fails A | B [noalloc]`) parses as the type
+        // arguments of the set's last member; it is the declaration's effect list, as after a
+        // single failure type, so it is split off that member (SEM075 otherwise, rev-residuals r2 P3-1).
+        let liftFailureSetEffects split parsed =
+            match parsed with
+            | Some({ Boundary = FailureSetSyntax members } as set) when not members.IsEmpty ->
+                match split (Some(List.last members)) with
+                | Some stripped, effects when not (List.isEmpty effects) ->
+                    Some
+                        { set with
+                            Boundary = FailureSetSyntax(List.take (members.Length - 1) members @ [ stripped ]) },
+                    effects
+                | _ -> parsed, []
+            | _ -> split parsed
+
+        let splitCallableEffectsOf parsed =
             match parsed with
             | Some type' when
                 not type'.Arguments.IsEmpty
@@ -1720,6 +1735,9 @@ module Parser =
                 ->
                 Some { type' with Arguments = [] }, type'.Arguments
             | value -> value, []
+
+        let splitCallableEffects parsed =
+            liftFailureSetEffects splitCallableEffectsOf parsed
 
         let rec parseType () = parseTypeAt true
 
@@ -3794,7 +3812,7 @@ module Parser =
                 else
                     None
 
-            let splitEffects parsed =
+            let splitEffectsOf parsed =
                 match parsed with
                 | Some type' when
                     not type'.Arguments.IsEmpty
@@ -3826,6 +3844,9 @@ module Parser =
                     ->
                     Some { type' with Arguments = [] }, type'.Arguments
                 | value -> value, []
+
+            let splitEffects parsed =
+                liftFailureSetEffects splitEffectsOf parsed
 
             let returnType, inlineEffects = splitEffects parsedReturnType
 

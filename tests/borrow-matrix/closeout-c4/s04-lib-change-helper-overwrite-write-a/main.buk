@@ -1,0 +1,18 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM202
+// BA16b (BORROW-CLOSEOUT-002 C4, rev-c4-1 pairs2) source-free pair: a Change library helper Head(change m); twin: writing a while the reborrow lives conflicts.
+module Main;
+import Lib.{View, Head, Front};
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func ReadM(s: MutableSpan[u8]): u8 { return match s.AsSpan().GetChecked(0) { .None => 9, .Some(v) => v, }; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var c: [u8; 4] = [2; 4];
+    var m = a.AsMutableSpan();
+    let r = Head(change m);
+    m = c.AsMutableSpan();
+    m[0] = 3;
+    a[0] = 7;
+    return i32.From(ReadM(r));
+}

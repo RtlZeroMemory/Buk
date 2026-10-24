@@ -1,0 +1,21 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM351 @ 16:5
+// Unsafe twin of the view-free call-result rule (C11, CO-R59a) - a generic NextOf[T] instantiated with a Span
+// item, a view of a local List that dies at the return; the access atom stays an exclusive borrow.
+module Main;
+func NextOf[T](change it: List[T]): Option[T] { return it.Next(); }
+func Bad(in storage: Allocator): Option[Span[i32]]
+{
+    var arr = List[i32].Create(1, in: storage) catch { _ => trap, };
+    arr.AddReserved(41);
+    var l = List[Span[i32]].Create(1, in: storage) catch { _ => trap, };
+    l.AddReserved(arr.AsSpan());
+    var it = l.IntoIter();
+    let r = NextOf[Span[i32]](change it);
+    return r;
+}
+export func Main(in storage: Allocator): i32
+{
+    match Bad() { .Some(s) => { return s[0] + 1; }, .None => { return 0; }, };
+}

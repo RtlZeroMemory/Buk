@@ -1,0 +1,24 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// Valid twin of sf-generic-replace-take-token-escape (C11, CO-R59): the same program with the list and its old
+// element allocated in `storage`. The old element moved out through the taken token is backed by `storage`
+// and may be stored in a list that lives as long. Before the fix: SEM358 at the Put call in both library modes.
+module Main;
+import Lib.{Put};
+struct Pair { A: i32; B: Box[i32]; }
+export func Main(in storage: Allocator): i32
+{
+    var kept = List[Pair].Create(1, in: storage) catch { _ => trap, };
+    scratch 256 as temp
+    {
+        var xs = List[Pair].Create(1, in: storage) catch { _ => trap, };
+        xs.AddReserved(Pair { A: 0, B: Box[i32].Create(41, in: storage) catch { _ => trap, } });
+        let n = Pair { A: 0, B: Box[i32].Create(1, in: storage) catch { _ => trap, } };
+        var hx = xs.AsMutableSpan();
+        let a = match hx.GetMutChecked(0) { .Some(x) => x, .None => trap, };
+        let old = Put(take a, take n);
+        kept.AddReserved(take old);
+    }
+    let s = kept.AsSpan();
+    return s[0].B.Get() + 1;
+}

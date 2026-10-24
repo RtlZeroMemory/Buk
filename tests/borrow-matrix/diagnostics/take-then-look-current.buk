@@ -1,5 +1,5 @@
-// expect-verdict: reject SEM117
-// BORROW-DIAGNOSTICS-001: take-then-look-current.
+// expect-verdict: reject SEM125
+// BORROW-DIAGNOSTICS-001: take-then-look-current. SEM117 -> SEM125 under decision CLOSEOUT-C9-ARGRETIRE1 (backlog DQ-14, BORROW-CLOSEOUT-002 C9).
 module Main;
 @move_only struct Token { V: i32; }
 func Pick(take x: Token, y: Token): i32 { return y.V; }

@@ -2073,7 +2073,8 @@ type MustDropUseTests() =
                   AsyncAbiDigest = None
                   Relations = prototype.Relations
                   AccessSummary = prototype.AccessSummary
-                  OpaqueAccess = None }
+                  OpaqueAccess = None
+                  StatedRelations = false }
 
             { body with
                 ImportedFunctions = imported :: body.ImportedFunctions }
@@ -2413,7 +2414,8 @@ type MustDropUseTests() =
                   AsyncAbiDigest = None
                   Relations = prototype.Relations
                   AccessSummary = prototype.AccessSummary
-                  OpaqueAccess = None }
+                  OpaqueAccess = None
+                  StatedRelations = false }
 
             { body with
                 ImportedFunctions = imported :: body.ImportedFunctions }

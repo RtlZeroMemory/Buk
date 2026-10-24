@@ -1,0 +1,17 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 15:5
+// BA16b twin: a loop turn makes a new token of a while the reborrow from the previous turn lives.
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func ReadM(s: MutableSpan[u8]): u8 { return match s.AsSpan().GetChecked(0) { .None => 9, .Some(v) => v, }; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var m = a.AsMutableSpan();
+    var r = m.AsSpan();
+    var i: i32 = 0;
+    while i < 2 { r = m.AsSpan(); m = a.AsMutableSpan(); W(m); i = i + 1; }
+    return i32.From(ReadS(r));
+}

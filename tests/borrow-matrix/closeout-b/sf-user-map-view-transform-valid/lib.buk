@@ -1,0 +1,33 @@
+module Lib;
+import Std.Kernel.{Iterator};
+@move_only export struct MyMap[I, Item, CallbackError]
+    requires I: Iterator
+{
+    Source: I;
+    Transform: (func change(I.Item): Item fails CallbackError);
+}
+conform[I, Item, CallbackError]
+    MyMap[I, Item, CallbackError] to Iterator
+    requires I: Iterator, Item: MustDrop
+{
+    type Item = Item;
+    type Error = I.Error | CallbackError;
+    func Next(change self): Option[Item] fails I.Error | CallbackError
+    {
+        return try match (await I.Next(change self.Source))
+        {
+            .None => .None,
+            .Some(item) => .Some(try InvokeT(change self.Transform, item)),
+        };
+    }
+}
+func InvokeT[SourceItem, Item, Error](change transform: (func change(SourceItem): Item fails Error), item: SourceItem): Item fails Error
+    requires Item: MustDrop
+{
+    return try transform(item);
+}
+export func MapOf[I, Item, CallbackError](take source: I, take transform: (func change(I.Item): Item fails CallbackError)): MyMap[I, Item, CallbackError]
+    requires I: Iterator, Item: MustDrop
+{
+    return MyMap[I, Item, CallbackError] { Source: take source, Transform: take transform };
+}

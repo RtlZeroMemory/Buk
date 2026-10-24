@@ -369,4 +369,3 @@ Executed evidence identity: head `f4344de2bf37b4a23768273dacbdea87fbc8fedc`; tre
 - Safety argument (for review):
 
   BP-R254: a builtin Copy scalar argument of a non-concrete type application (and a fixed array of such scalars: a fixed array holds what its element holds) is no symbolic type and carries no borrow, so a generic member that stores it retains nothing; storing it cannot outlive anything (rev-gates-2 r1 F6 wording; the template `[T; N]` retention gap is row false-rejection/template-fixed-array-T-retention-not-inferred). A stored value that can carry a borrow (a Span) keeps its retention: the twins store a scratch-backed span (directly and through an inferred fixed-array span) and must stay a located rejection. The reviewer also checks the pending contract-repair review.
-

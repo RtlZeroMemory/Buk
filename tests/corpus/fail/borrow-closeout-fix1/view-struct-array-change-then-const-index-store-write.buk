@@ -1,0 +1,21 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 19:5
+// FIX-1-2 (CO-R52) unsafe twin of m3: Cross moved Right into Left; refreshing Right does not clear it.
+// Probe note: FIX-1-2: unsafe twin of m3: Cross moves Right into Left; the constant-index store refreshes hs[0].Left only
+module Main;
+view struct H { Left: Span[u8]; Right: Span[u8]; }
+func Cross(change hs: [H; 2]) { hs[1].Left = hs[0].Right; hs[0].Left = hs[1].Right; }
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let c: [u8; 4] = [1; 4];
+    var hs: [H; 2] = [H { Left: c.AsSpan(), Right: a.AsSpan() }, H { Left: c.AsSpan(), Right: a.AsSpan() }];
+    Cross(change hs);
+    hs[0].Left = c.AsSpan();
+    hs[0].Right = c.AsSpan();
+    hs[1].Right = c.AsSpan();
+    a[0] = 7;
+    return i32.From(Head(hs[1].Left));
+}

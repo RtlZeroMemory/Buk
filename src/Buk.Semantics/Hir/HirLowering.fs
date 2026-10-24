@@ -718,7 +718,8 @@ module internal HirLowering =
                 |> Option.map (fun access ->
                     { Construction = access.Construction
                       Fields = access.Fields
-                      Operations = access.Operations }) }
+                      Operations = access.Operations })
+              StatedRelations = import.StatedRelations }
 
         { Context = program.Module.Context
           SourceCoordinates = sourceCoordinates

@@ -1,0 +1,14 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM173 @ 13:12
+// Twin of run/closeout-c11/take-write-token-before-exiting-argument (C11): a retiring take of an owned List
+// (a storage reclaim) before an argument that can exit still strands it, so it stays SEM173.
+module Main;
+func Mk(): i32 { return 2; }
+func Use(take l: List[i32], n: i32): i32 { return l.AsSpan()[0] + n; }
+export func Main(in storage: Allocator): i32
+{
+    var l = List[i32].Create(1, in: storage) catch { _ => trap, };
+    l.AddReserved(40);
+    return Use(take l, Mk());
+}

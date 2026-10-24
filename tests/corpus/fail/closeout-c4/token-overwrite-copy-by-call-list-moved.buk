@@ -1,0 +1,26 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM202 @ 19:5
+// expect-error: SEM202 @ 22:5
+// BA16b twin (rev-c4-1 F1, oracle 221 before): a List-backed old reborrow copied by a call after the overwrite, then the List moved.
+module Main;
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Id(s: Span[u8]): Span[u8] { return s; }
+func EatList(take l: List[u8]) { }
+view struct H { S: Span[u8]; }
+export func Main(in storage: Allocator): i32
+{
+    var xs = List[u8].Create(4, in: storage) catch { _ => trap, };
+    xs.AddReserved(42);
+    var c: [u8; 4] = [2; 4];
+    var z: [u8; 4] = [9; 4];
+    var m = xs.AsMutableSpan();
+    let r = m.AsSpan();
+    m = c.AsMutableSpan();
+    m[0] = 3;
+    let r3 = Id(r);
+    EatList(take xs);
+    var big = List[u8].Create(64, in: storage) catch { _ => trap, };
+    big.AddReserved(17);
+    return i32.From(ReadS(r3));
+}

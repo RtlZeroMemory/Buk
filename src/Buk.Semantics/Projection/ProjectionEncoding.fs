@@ -965,7 +965,8 @@ module internal ProjectionCodec =
                       items access value.Accesses
                       opaqueAccess value.OpaqueAccess
                       encodeLockOrder value.LockOrder
-                      takeFailures value.TakeFailureDispositions ]
+                      takeFailures value.TakeFailureDispositions
+                      boolean value.StatedRelations ]
             | InterfaceDeclaration value ->
                 String.concat
                     "|"
@@ -1584,7 +1585,7 @@ module internal ProjectionCodec =
             | _ -> invalid ()
 
         let parseShape value =
-            splitDelimited '|' 28 "BKI143 declaration shape field count exceeds limit" value
+            splitDelimited '|' 29 "BKI143 declaration shape field count exceeds limit" value
             |> Result.bind (function
                 | [| "c"; typeKey; value |] ->
                     key typeKey
@@ -1685,7 +1686,8 @@ module internal ProjectionCodec =
                      accesses
                      opaqueAccess
                      lockOrder
-                     takeFailures |] ->
+                     takeFailures
+                     statedRelations |] ->
                     parseItems parseGeneric genericParameters
                     |> Result.bind (fun genericParameters ->
                         parseOptionKey generativeParameter
@@ -1763,67 +1765,74 @@ module internal ProjectionCodec =
                                                                                                                                             opaqueAccess,
                                                                                                                                             lockOrder,
                                                                                                                                             takeFailures))))
-                                                                                                            |> Result.map
+                                                                                                            |> Result.bind
                                                                                                                 (fun
                                                                                                                     (accesses,
                                                                                                                      opaqueAccess,
                                                                                                                      lockOrder,
                                                                                                                      takeFailures) ->
-                                                                                                                    FunctionDeclaration
-                                                                                                                        { GenericParameters =
-                                                                                                                            genericParameters
-                                                                                                                          GenerativeParameter =
-                                                                                                                            generativeParameter
-                                                                                                                          Constraints =
-                                                                                                                            constraints
-                                                                                                                          IsCleanup =
-                                                                                                                            cleanup
-                                                                                                                          HasReceiver =
-                                                                                                                            receiver
-                                                                                                                          Parameters =
-                                                                                                                            parameters
-                                                                                                                          ResultType =
-                                                                                                                            resultType
-                                                                                                                          FailureType =
-                                                                                                                            failureType
-                                                                                                                          Pure =
-                                                                                                                            effects[0]
-                                                                                                                          NoAlloc =
-                                                                                                                            effects[1]
-                                                                                                                          NonBlocking =
-                                                                                                                            effects[2]
-                                                                                                                          Effects =
-                                                                                                                            effectContract
-                                                                                                                          MayPanic =
-                                                                                                                            effects[3]
-                                                                                                                          MayTrap =
-                                                                                                                            effects[4]
-                                                                                                                          ActualExecution =
-                                                                                                                            actualExecution
-                                                                                                                          Execution =
-                                                                                                                            execution
-                                                                                                                          EntersRuntimeHost =
-                                                                                                                            effects[5]
-                                                                                                                          CExported =
-                                                                                                                            cExported
-                                                                                                                          Ffi =
-                                                                                                                            ffi
-                                                                                                                          UnsafeCallerObligation =
-                                                                                                                            unsafeCaller
-                                                                                                                          CompilerPrimitive =
-                                                                                                                            compilerPrimitive
-                                                                                                                          ConcurrencyPrimitive =
-                                                                                                                            concurrencyPrimitive
-                                                                                                                          RuntimeLinkRole =
-                                                                                                                            runtimeLinkRole
-                                                                                                                          Accesses =
-                                                                                                                            accesses
-                                                                                                                          OpaqueAccess =
-                                                                                                                            opaqueAccess
-                                                                                                                          LockOrder =
-                                                                                                                            lockOrder
-                                                                                                                          TakeFailureDispositions =
-                                                                                                                            takeFailures })))))))))))))))))))
+                                                                                                                    parseBool
+                                                                                                                        statedRelations
+                                                                                                                    |> Result.map
+                                                                                                                        (fun
+                                                                                                                            statedRelations ->
+                                                                                                                            FunctionDeclaration
+                                                                                                                                { GenericParameters =
+                                                                                                                                    genericParameters
+                                                                                                                                  GenerativeParameter =
+                                                                                                                                    generativeParameter
+                                                                                                                                  Constraints =
+                                                                                                                                    constraints
+                                                                                                                                  IsCleanup =
+                                                                                                                                    cleanup
+                                                                                                                                  HasReceiver =
+                                                                                                                                    receiver
+                                                                                                                                  Parameters =
+                                                                                                                                    parameters
+                                                                                                                                  ResultType =
+                                                                                                                                    resultType
+                                                                                                                                  FailureType =
+                                                                                                                                    failureType
+                                                                                                                                  Pure =
+                                                                                                                                    effects[0]
+                                                                                                                                  NoAlloc =
+                                                                                                                                    effects[1]
+                                                                                                                                  NonBlocking =
+                                                                                                                                    effects[2]
+                                                                                                                                  Effects =
+                                                                                                                                    effectContract
+                                                                                                                                  MayPanic =
+                                                                                                                                    effects[3]
+                                                                                                                                  MayTrap =
+                                                                                                                                    effects[4]
+                                                                                                                                  ActualExecution =
+                                                                                                                                    actualExecution
+                                                                                                                                  Execution =
+                                                                                                                                    execution
+                                                                                                                                  EntersRuntimeHost =
+                                                                                                                                    effects[5]
+                                                                                                                                  CExported =
+                                                                                                                                    cExported
+                                                                                                                                  Ffi =
+                                                                                                                                    ffi
+                                                                                                                                  UnsafeCallerObligation =
+                                                                                                                                    unsafeCaller
+                                                                                                                                  CompilerPrimitive =
+                                                                                                                                    compilerPrimitive
+                                                                                                                                  ConcurrencyPrimitive =
+                                                                                                                                    concurrencyPrimitive
+                                                                                                                                  RuntimeLinkRole =
+                                                                                                                                    runtimeLinkRole
+                                                                                                                                  Accesses =
+                                                                                                                                    accesses
+                                                                                                                                  OpaqueAccess =
+                                                                                                                                    opaqueAccess
+                                                                                                                                  LockOrder =
+                                                                                                                                    lockOrder
+                                                                                                                                  TakeFailureDispositions =
+                                                                                                                                    takeFailures
+                                                                                                                                  StatedRelations =
+                                                                                                                                    statedRelations }))))))))))))))))))))
                 | [| "i"
                      selfType
                      defaultNoop

@@ -1,0 +1,22 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM351 @ 12:79
+// C5 defect #11 (CO-R92, rev-c5-1 r2 F1): an owner captured by copy lives in the closure's environment; a view of it stored through a captured token is refused (was accepted: native and oracle 3).
+module Main;
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Clobber(seed: u8): u8 { var junk: [u8; 256] = [seed; 256]; junk[3] = seed + 1; return junk[3] - junk[60]; }
+func Invoke(change f: func change ()) { f(); }
+func Put(change src: List[Span[u8]])
+{
+    var c: [u8; 4] = [7; 4];
+    var ws = src.AsMutableSpan(); var f: (func change ()) = [ws, copy c] || { ws[0] = c.AsSpan(); }; f();
+}
+export func Main(in storage: Allocator): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var m = List[Span[u8]].Create(4) catch { _ => trap, };
+    m.AddReserved(a.AsSpan());
+    Put(change m);
+    let k = Clobber(3);
+    return match m.AsSpan().GetChecked(0) { .None => 9, .Some(s) => i32.From(Head(s)) + i32.From(k) - 1, };
+}
