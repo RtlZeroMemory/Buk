@@ -125,6 +125,24 @@ def c11_closed_row(row_id, kind, refs, history, reason, diag=None):
 
 
 MERGES = {
+    # C10b (harness/evidence part 2, merge of d613e1c51; no member review, final-review surface 3):
+    # members/c10b-matrix.md. No census.json on the branch; the test-method pins of the two edited test
+    # files are re-pinned by integration-census-repin.py, and package-directory cases take closure keys
+    # at this projection (observations stay admitted through wholeInputSha256).
+    'c10b': {
+        'update': {
+            'residual/bki253-extension-non-result-facts': {
+                'refs': [],
+                'close': ['carried-BORROW-CLOSEOUT-002'],
+                'add_gaps': ['carried-phase-2'],
+                'note': ('Partly repaired by BORROW-CLOSEOUT-002 C10b (merge of d613e1c51): '
+                         'MirSummaryScheduler.capsuleFactArms (the one extension point, CO-R64) now cross-checks '
+                         'retention and FR1 failure facts beside result facts; the re-signed cells move SEM351/'
+                         'SEM358 -> BKI253 with the genuine twins still 42 native and oracle '
+                         '(CapsuleContractTrustTests 4/4 shadow-assert, members/c10b-matrix.md). A forged '
+                         'Disjoint is not re-derivable exactly (inference never produces one), so it stays '
+                         'carried with the named reason: MIR061 at the consumer\'s verification '
+                         '(BorrowExports.authenticateReturn; compiler/trusted-base.md).')}}},
     # C3 (template part flow, PLACES S2; rev-c3-2 r2 CLEAR, merge of fe15085aa): members/c3-matrix.md.
     # The three precision rows' cases move fail -> run (same file names); verdict NEW, implemented.
     # The Replace-exchange MIR062 the C3 writer found (PutG returning the replaced element) is C11's
