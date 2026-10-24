@@ -1010,19 +1010,65 @@ module internal MirSummaryScheduler =
             // PLACES S2 (BP-R222): the EL1 completion of a part of a product result keeps
             // only the parameters whose values the template's body can carry into that part
             // (MirTemplateResultFlow); a result the body does not return as a product
-            // literal keeps the whole reading.
-            let parts = lazy (MirTemplateResultFlow.partFlows typeDefinitions function')
+            // literal keeps the whole reading. The split also states the backing of an
+            // allocation-backed part EL1 left undescribed (MirTemplateResultFlow.complete,
+            // CO-R165): EL1 names no atom for a part without a borrowed path, and the
+            // unsplit whole-result widening that used to state its backing is gone. A
+            // template falls back to the whole reading per template when a part cannot be
+            // stated exactly: its substituted type does not resolve or is still open (the
+            // classifier cannot classify it), an allocation-backed part's flow is empty, or
+            // the EL1 sources themselves are unknown while a part may need them.
+            let split =
+                lazy
+                    (match MirTemplateResultFlow.partFlows typeDefinitions function' with
+                     | None -> None
+                     | Some parts ->
+                         let classify part flow =
+                             match
+                                 MirRelationCatalog.boundaryTypeAt ignore typeDefinitions substitutedResult [ part ]
+                             with
+                             | Some typeId when (classifier.Lends typeId).IsNone -> None
+                             | Some typeId when catalog.AllocationBackedTypes.Contains typeId ->
+                                 if Set.isEmpty flow then None else Some true
+                             | Some _ -> Some false
+                             | None -> None
+
+                         let classified =
+                             parts |> Map.toList |> List.map (fun (part, flow) -> part, classify part flow)
+
+                         if classified |> List.exists (snd >> Option.isNone) then
+                             None
+                         else
+                             let backingParts =
+                                 classified
+                                 |> List.choose (fun (part, backing) ->
+                                     match backing with
+                                     | Some true -> Some part
+                                     | _ -> None)
+                                 |> Set.ofList
+
+                             match
+                                 BorrowClassifier.parameterSources
+                                     classifier
+                                     function'.HasReceiver
+                                     (function'.Parameters |> List.map _.Mode)
+                                     parameterTypes
+                             with
+                             | Some sources -> Some(parts, backingParts, sources |> List.map _.Place)
+                             | None when Set.isEmpty backingParts -> Some(parts, backingParts, [])
+                             | None -> None)
 
             let narrowParts atoms =
-                match atoms, parts.Force() with
+                match atoms, split.Force() with
                 | [], _
                 | _, None -> atoms
-                | _, Some parts -> MirTemplateResultFlow.narrow parts atoms
+                | _, Some(parts, backingParts, el1Sources) ->
+                    MirTemplateResultFlow.complete el1Sources backingParts parts atoms
 
             // A split reading keeps its parts' own sources: widening it to the whole result
             // would join them again, so partBound widens within each part instead.
             let partBound sources added =
-                match parts.Force() with
+                match split.Force() with
                 | Some _ -> BodylessReading.partBound sources added
                 | None -> BodylessReading.bodyBound sources added
 
@@ -1049,7 +1095,15 @@ module internal MirSummaryScheduler =
                     Ok templateRelations
                 else
                     let reading bound narrow =
-                        completedReading classifier function' bound narrow forwarded parameterTypes substitutedResult stated
+                        completedReading
+                            classifier
+                            function'
+                            bound
+                            narrow
+                            forwarded
+                            parameterTypes
+                            substitutedResult
+                            stated
 
                     // C2 (BORROW-CLOSEOUT-002): where the body bound refuses the reading (a
                     // shared result borrow of an exclusive-capable and a shared source would

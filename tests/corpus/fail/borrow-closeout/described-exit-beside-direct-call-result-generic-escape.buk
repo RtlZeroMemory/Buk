@@ -1,0 +1,78 @@
+// BORROW-CLOSEOUT-002 C3 (CO-R165): escape twin of described-exit-beside-direct-call-result-generic-valid: the Value a direct call produces keeps the scratch region's backing and leaves it, so Make is rejected at its return.
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM351 @ 64:9
+module Main;
+import Std.Kernel.{Discharge};
+
+export struct Entry[V]
+    requires V: MustDrop
+{ Value: V; Label: View[List[u8]]; }
+
+export func MakeVia[V](make: (scoped func(): V)): V
+    requires V: MustDrop
+{ return make(); }
+
+@must_drop export struct Bag[V]
+    requires V: MustDrop
+{
+    Label: List[u8];
+
+    @cleanup export func Close(take self) { return; }
+
+    export func Create(take label: List[u8]): Bag[V]
+    {
+        return Bag[V] { Label: take label };
+    }
+
+    export func PullDirect(self, make: (scoped func(): V)): Entry[V]
+    {
+        return Entry[V] { Value: MakeVia[V](make), Label: self.Label };
+    }
+}
+
+struct State { Value: i32; }
+
+@must_drop struct Resource
+{
+    State: Shared[State];
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap]
+    {
+        self.State.Release();
+        return;
+    }
+}
+
+enum ResourcePolicy { Active }
+conform ResourcePolicy to Discharge[Resource]
+{
+    func Discharge(take value: Resource) [noalloc, no_panic, no_trap]
+    {
+        value.Close();
+        return;
+    }
+}
+
+func Make(using policy: ResourcePolicy, in storage: Allocator): Resource fails AllocError
+{
+    var label = try List[u8].Create(1);
+    use bag = Bag[Resource].Create(take label);
+    scratch 256 as temp
+    {
+        use state = try Shared[State].Create(State { Value: 40 }, in: temp);
+        let mk: scoped func(): Resource = [state] || Resource { State: state.Retain() };
+        return match bag.PullDirect(mk) { Entry { Value: v, Label: _ } => v, };
+    }
+}
+
+func Run(using policy: ResourcePolicy, in storage: Allocator): i32 fails AllocError
+{
+    use r = try Make(policy: policy);
+    return r.State.Get().Value + 2;
+}
+
+export func Main(in storage: Allocator): i32
+{
+    let policy = ResourcePolicy.Active;
+    return await Run(policy: policy) catch { _ => 0, };
+}

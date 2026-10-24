@@ -6,7 +6,8 @@
 // body and, when every return exit returns a product literal of the template's result
 // type, names for each top-level part of that product the parameter roots whose values
 // can reach it. MirSummaryScheduler.applicationRelations drops the EL1 completion atoms
-// of a part whose source root lies outside that part's flow.
+// of a part whose source root lies outside that part's flow, and states the backing of
+// an allocation-backed part EL1 left undescribed on the part itself (`complete`).
 // Why and how:
 // Provenance invariant: a parameter's value reaches a result part only through an
 // operation this pass follows (copy, move, pass, field, payload, product, unary), or
@@ -488,3 +489,59 @@ module internal MirTemplateResultFlow =
             | ExclusiveBorrow(target, sources) -> narrowed target sources (fun t s -> ExclusiveBorrow(t, s))
             | BackedBy(target, sources) -> narrowed target sources (fun t s -> BackedBy(t, s))
             | atom -> Some atom)
+
+    /// `narrow`, then the backing of a backable part no remaining atom states
+    /// (CO-R165): EL1 describes only borrowed paths, so an allocation-backed part
+    /// without one (a callable or direct call's owned result in `Entry.Value`) got
+    /// its backing only from the unsplit reading's whole-result widening. The split
+    /// states it on the part: the EL1 sources (`sources`, the same list
+    /// MirSummaryScheduler.completedReading reads from
+    /// BorrowClassifier.parameterSources) whose root the part's flow reaches. A
+    /// subset of the unsplit sources on a finer target, so the split is never
+    /// coarser than the unsplit reading; the body cross-check
+    /// (BorrowExports.statedCovers) stays the backstop for an understated part.
+    let complete
+        (sources: BoundaryPlace list)
+        (backingParts: Set<string>)
+        (parts: Map<string, Set<BoundaryRoot>>)
+        (atoms: BoundaryRelation list)
+        =
+        let narrowed = narrow parts atoms
+
+        let statedIn part =
+            narrowed
+            |> List.exists (fun atom ->
+                let target =
+                    match atom with
+                    | Owned target
+                    | SharedBorrow(target, _)
+                    | ExclusiveBorrow(target, _)
+                    | BackedBy(target, _)
+                    | PriorBackedBy(target, _) -> Some target
+                    | _ -> None
+
+                match target with
+                | Some({ Root = ResultRoot; Path = [] }) -> true
+                | Some({ Root = ResultRoot; Path = head :: _ }) -> head = part
+                | _ -> false)
+
+        let added =
+            backingParts
+            |> Set.toList
+            |> List.choose (fun part ->
+                if statedIn part then
+                    None
+                else
+                    match Map.tryFind part parts with
+                    | Some flow ->
+                        match
+                            sources
+                            |> List.filter (fun source -> flow.Contains source.Root)
+                            |> List.distinct
+                            |> List.sort
+                        with
+                        | [] -> None
+                        | kept -> Some(BackedBy({ Root = ResultRoot; Path = [ part ] }, kept))
+                    | None -> None)
+
+        narrowed @ added

@@ -6,11 +6,13 @@ bodies), BP-R236 (provenance invariant, not a shape list), BP-R233 (relaxation r
 with constraints 1-6). Design: `closeout/designs/places-survivors.md` (S2).
 
 ## Mechanism
-- Owner: `src/Buk.Mir/MirTemplateResultFlow.fs` (`partFlows`, `narrow`), called only from
+- Owner: `src/Buk.Mir/MirTemplateResultFlow.fs` (`partFlows`, `narrow`, `complete`), called only from
   `MirSummaryScheduler.applicationRelations` through `completedReading`'s `narrow` argument (the
   failure reading, stated facts and `signatureCeiling` pass `id`). A split reading takes
   `BodylessReading.partBound` (bodyBound with the whole-result widening applied within each
   top-level part, so each part's atoms sit on its part root); an unsplit one keeps `bodyBound`.
+  Per-part backing completion and the per-template whole-reading fallback (CO-R165) are stated in
+  the wave-8 fix round below and in `designs/c3-template-part-flow.md`.
 - Provenance invariant (one sentence): a parameter's value reaches a result part only through an
   operation the pass follows (copy, move, pass, field, payload, product, unary), or through an
   operation it does not model (call, invoke, non-arithmetic binary such as PointerWrite,
@@ -151,7 +153,58 @@ with constraints 1-6). Design: `closeout/designs/places-survivors.md` (S2).
   clean and the 24 c3 corpus pins pass after formatting (TRX
   `.buk/test-results/29b4182763c34b45ad922688f1a4b45a/`).
 
+## CO-R165 wave-8 fix round (writer C3-3)
+- Defect (wave-8 reds, CO-R162): `described-exit-beside-callable-result-generic-valid` and matrix
+  `sf-container-pull-callable-valid` falsely rejected SEM358 at the `Pull` return; the escape twin
+  reported SEM358 there instead of its pinned SEM351. Confirmed mechanism (temporary prints in
+  `BorrowExports.verifyResultContract` and `MirSummaryScheduler.narrowParts`, removed after): body
+  inference states `BackedBy(Result.Value <- make)`; the EL1 completion emits no `Value` atom at
+  all (EL1 describes only borrowed paths, and `Resource` has none), so the split contract stated
+  nothing for that part. The unsplit reading covered it only because `widenedToResult` merged a
+  sibling part's backing sources into a whole-result `BackedBy`. The per-part flows were already
+  exact (`Value={make}`, `Label={receiver}`); widening a flow cannot fix a missing atom, so the
+  coordinator ruled option P (CO-R165) over candidate A (flow widening, a no-op here) and B
+  (no split beside a callable call).
+- Fix (option P): `MirTemplateResultFlow.complete` runs `narrow`, then for each part whose
+  substituted type is allocation-backed, whose flow is non-empty and which has no atom at or
+  below it, adds `BackedBy(Result.<part> <- the EL1 sources whose root lies in the part's flow)`,
+  sources from the same owner `completedReading` uses (`BorrowClassifier.parameterSources`): a
+  subset of the unsplit reading's sources on a finer target, never coarser than unsplit, never a
+  second source rule. `applicationRelations` classifies each part by its substituted type and
+  falls back to the whole-result reading per template when a part cannot be stated exactly (type
+  does not resolve or is still open, allocation-backed part with empty flow, or unknown EL1
+  sources while a part may need them). `BorrowExports.statedCovers` stays the backstop: an
+  understated part still fails SEM358.
+- Cases: the generic valid/escape pair is C2's (valid runs 42 again; escape keeps its pinned
+  SEM351 @116:9, no re-pin). Direct-call variant of the same gap, pinned new:
+  `tests/corpus/run/borrow-closeout/described-exit-beside-direct-call-result-generic-valid.buk`
+  (SEM358 at the `PullDirect` return before the fix, 42 after) and
+  `tests/corpus/fail/borrow-closeout/described-exit-beside-direct-call-result-generic-escape.buk`
+  (SEM351 @64:9).
+- Evidence (`.buk/rev/` logs): regression-before on this tree: described-exit family 10/12 and
+  `sf-container-pull-callable-valid` false-rejection SEM358 (`repro162.log`); direct-call probe
+  SEM358 before, 42 native + oracle + shadow after (`fix1.log`). After the fix: described-exit
+  family 17/17 in Production, shadow-assert and oracle builds (`ev1.log`, TRX
+  `.buk/test-results/2b3ce286212741fb91a4519ebc6836a2/`, `0edec7896963417ca6d3ec19c488e0a9/`,
+  `c6b9f8d32333405180132dc741c52ae3/`); `sf-container-pull-callable` ok 2/2 both library modes,
+  native (`sf165/`) and oracle (`sf165-oracle/`); borrow-matrix `closeout-b` ok 28/28 and
+  `closeout-c3` ok 12/12 (`mx165-b/`, `mx165-c3/`); C3 focused selection (focused.ps1) 109/110 —
+  the one failure is `SummaryProductionTests.an exhausted read-only component ... stays
+  Unavailable`, the wave-8 red CO-R162 assigned to C4b, pre-existing on this MERGE-BASE and
+  unreachable from this diff (no template application in that test body); rev-c3-2 probe sets
+  (allprobes.ps1, prod + oracle) compared row by row against the previous writer's probe logs
+  (`baseline-fe15.txt` vs `candidate-165.txt`): zero verdict moves (`ev2.log`).
+- `check`: truth PASS, build PASS, lock-check PASS, scalars PASS, this diff's `git diff --check`
+  clean; Fantomas stops on `src/Buk.Mir/BorrowExports.fs` and the ArchitectureGate selection is
+  32/34 (`BorrowIssue.fs` catch-all ratchet, `MirBorrow.fs collectBoundaryLoans` size ratchet),
+  all in files byte-identical to the MERGE-BASE `80ad38964` (inherited through the merge, not
+  C3 paths; left for CO-INT's freeze formatting rather than touched here). `git diff --check
+  3cf422e1c HEAD` fails only on `development/decision-log.md` (blank line at EOF, inherited).
+
 ## Records for CO-INT
+- CO-R165: split application contracts may gain a part `BackedBy` atom where EL1 stated none, so
+  golden rows in the same families as the four C3 rows below may move in value at the single
+  re-capture (not measured in this round; no verdict moves in the sets above).
 - Census: the three rows move from `tests/corpus/fail/relation-completion/` to `tests/corpus/run/relation-completion/`
   (same file names), verdict NEW implemented; apply by script.
 - Golden re-capture adds the four C3 rows above (attributed by the pass-off A/B).

@@ -33,9 +33,22 @@ table).
 - `src/Buk.Mir/MirTemplateResultFlow.fs`: `partFlows` (flow-insensitive fixed point over finite
   root sets; blocks in body order, lent locals in LocalId order) and `narrow` (drops a part
   atom's parameter sources outside the part's flow; an atom left without sources is dropped).
-- `applicationRelations` passes `narrow` into `completedReading`; a split reading is bounded by
+- `applicationRelations` passes the split completion (`complete`: `narrow`, then the backing
+  below) into `completedReading`; a split reading is bounded by
   `BodylessReading.partBound` (bodyBound with the whole-result widening applied within each
   top-level part instead, which would join the parts again if applied to the whole result).
+- Per-part backing completion (CO-R165, wave-8): EL1 describes only borrowed paths, so an
+  allocation-backed part without one (a callable or direct call's owned result beside a
+  described part, `Entry.Value` of `Bag.Pull`) has no EL1 atom at all; the unsplit reading
+  stated its backing only through the whole-result widening of a sibling part's backing
+  sources. The split states it on the part: `BackedBy(Result.<part> <- )` the EL1 sources
+  (the same `BorrowClassifier.parameterSources` list `completedReading` reads) whose root
+  lies in the part's flow — a subset of the unsplit sources on a finer target, never a second
+  source rule. A template falls back to the whole reading per template when a part cannot be
+  stated exactly (its substituted type does not resolve or is still open, an
+  allocation-backed part's flow is empty, or the EL1 sources are unknown while a part may
+  need them); the export cross-check below stays the backstop, so an understated part fails
+  SEM358 and never passes.
   Upper-bound invariant: a split contract's shared/backing atoms sit on part roots, because
   body inference names a value the body carried into a part at the place that value occupies
   (the whole part, or a sub-part of it), never at a signature leaf below it; only a part-root
