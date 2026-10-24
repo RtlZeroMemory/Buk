@@ -69,3 +69,24 @@ with constraints 1-6). Design: `closeout/designs/places-survivors.md` (S2).
 - Performance: the first sample run (blame-aborted at 20 min, 1580/3239 cases, 0 verdict diffs against C6's run)
   showed per-application recomputation (g12/generic-list-closure-dropped 1.7 s -> 259 s); fixed in 6a71014de
   (syntactic precheck, one cached result per template body): 5.7 s under load.
+- Borrow-matrix sample (`Category=BorrowMatrixSample`, shadow-assert, after the cache fix): 4/4 shards, TRX
+  `.buk/test-results/00c00aa2949840db8b72e2c41a5799cb/k3nig_NULLPTRXDE_2026-10-24_04_35_50_net10.0.trx`. The two
+  earlier runs were aborted by the 20-minute blame limit under machine load (heavy slot waits of 29-55 min);
+  their 1580 and 1669 completed cases show 0 verdict differences from C6's sample run. An A/B with the pass
+  switched off by a temporary local switch (never committed) timed g1b/named-work-n-parent-local and
+  g12/generic-list-closure-dropped equally (28-31 s off, 26-27 s on, one job): the remaining slowness is load.
+- Output goldens: the ten golden families of the integration's wave-5 record plus ExplainBorrowGolden and
+  MaterializationParity, shadow-assert: 313/392, TRX
+  `.buk/test-results/18a039bdf8f24fb88cc2a7ff050ce35f/k3nig_NULLPTRXDE_2026-10-24_03_20_49_net10.0.trx`. The 79
+  failures are by name exactly the integration's C6 set (`e24232bd...` TRX); 76 have identical messages. Three
+  differ, and the pass-off A/B (TRX `.buk/test-results/5d2fd7e7fae0484e830fc0807c84a87c/`) reproduces the
+  integration's values for all three, so these moves are C3's (precision only, no verdict): for
+  `run/qualification/borrowed-iterator-storage` (Std `Filter`/`Map` adapters return struct literals, so their
+  application contracts now split per field) the DeferPlanParity Primitive MIR fingerprint, the
+  SpecializationResidual Specialized MIR, and the SealedShapeParity rows `t1-6/...` and `t3-2/...`. No `.bki`,
+  ImportFacts, object, LLVM or diagnostics row moves. All go to CO-INT's single BP-R150 re-capture.
+
+## Records for CO-INT
+- Census: the three rows move from `tests/corpus/fail/relation-completion/` to `tests/corpus/run/relation-completion/`
+  (same file names), verdict NEW implemented; apply by script.
+- Golden re-capture adds the four C3 rows above (attributed by the pass-off A/B).
