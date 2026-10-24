@@ -116,7 +116,10 @@ type ContractScheduleTests() =
         // the difference is Alpha's third inference.
         // 3,483 at 5e1bc8cce, the first first-parent commit with this count (the CLOSEOUT-B FIXED-4 merge: the BP-R236
         // provenance rule adds inference work per pass); unchanged to the frozen candidate (bisect, BP-R263).
-        Assert.Equal(3483, charges)
+        // 3,516 re-measured at 725d9fe0b (BORROW-CLOSEOUT-002 C2 fix round: the NextOf exit-backing reading
+        // and the CO-R143 no-result-fact conformance test add inference work per pass); contracts and
+        // states above unchanged (C2-6 re-pin).
+        Assert.Equal(3516, charges)
 
         // Paranoid's re-derivation, independent of recorded reads and skips (VC1-R).
         Assert.Equal(Ok(), MirSummaryScheduler.verifyRederivationWithWork ignore builtins produced.States produced.Body)
@@ -176,7 +179,8 @@ type ContractScheduleTests() =
         let _, _, _, charges = run (first - 1)
         // 1,180 at 5e1bc8cce, the first first-parent commit with this count (the CLOSEOUT-B FIXED-4 merge: the BP-R236
         // provenance rule adds inference work per pass); unchanged to the frozen candidate (bisect, BP-R263).
-        Assert.Equal(1180, charges)
+        // 1,188 re-measured at 725d9fe0b (BORROW-CLOSEOUT-002 C2 fix round, as above); ceilings unchanged (C2-6 re-pin).
+        Assert.Equal(1188, charges)
 
     // BORROW-CLOSEOUT-002 C4b (row residual/budget-ceiling-mixed-change-look-drops-contract):
     // Save's conservative reading pairs its Change and Look sources in one shared borrow of the
@@ -235,7 +239,9 @@ type ContractScheduleTests() =
         // 3,018 charges at the parent 68061041.
         // 1,998 at 5e1bc8cce, the first first-parent commit with this count (the CLOSEOUT-B FIXED-4 merge: the BP-R236
         // provenance rule adds inference work per pass); unchanged to the frozen candidate (bisect, BP-R263).
-        Assert.Equal(1998, charges)
+        // 2,017 re-measured at 725d9fe0b (BORROW-CLOSEOUT-002 C2 fix round, as above); the digest and
+        // states above unchanged (C2-6 re-pin).
+        Assert.Equal(2017, charges)
         Assert.Equal(Ok(), MirSummaryScheduler.verifyRederivationWithWork ignore builtins produced.States produced.Body)
 
 module internal ContractScheduleParity =

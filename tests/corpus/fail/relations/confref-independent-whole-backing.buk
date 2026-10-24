@@ -1,6 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM356 @ 16:27
+// expect-error: SEM356 @ 17:27
 // CO-R143: a stated `.Independent` associated relation applied at the whole result is
 // exact (CONFREF1 unchanged there): a member backing its result by its receiver's
 // allocation does not refine it. The forwarding twin

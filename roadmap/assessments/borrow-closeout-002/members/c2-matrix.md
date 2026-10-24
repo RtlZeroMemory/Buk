@@ -31,6 +31,9 @@ All focused runs under `BUK_VERIFY=shadow-assert`. Matrix cases run natively and
 | `precision/opaque-holder-mutview-take-slot-SEM351` | carried NEW (CO-R40): Put's retention target is cut at the opaque (`publicPath`/`place` stop at an opaque), so the store check finds no retention at the token path `s.Value`; naming a target through an opaque representation and mapping it at the caller is a contract-shape change | | cases: `roadmap/assessments/borrow-final-integration-001/probes/mir056-opaque-mutview-take-store-valid.buk` and C11's `tw-r1-...-interface-valid` (located SEM351, fail-closed; they were an internal error, never accepted on main); struct-holder twin 42 | C11 `fail/closeout-c11/opaque-mutview-*` | probes `.buk/c2/pk/oq` (SEM351) and `os` (42) | carried |
 | BP-R257e per-path retention union (f2-mutB SEM202) | carried NEW (CO-R40): inferRetentions names whole-parameter retention targets (debug: `retained=[(p2 [], [p0; p1])]`), so a per-path union at the exit has nothing to match | f2-mutB SEM202 | `run/borrow-closeout/retention-two-fields-view-valid` (42) | `fail/borrow-closeout/retention-two-fields-view-source-write` SEM202 | the carried row's case: probe `.buk/c2/pk/f2b` (writing values2, viewed only by h.B: SEM202) | carried |
 | Test adequacy: lendh-mutate, dl1, dl2, dl3 | pins | | `run/borrow-closeout/default-body-through-generic-valid` (dl3, 42) | `fail/borrow-closeout/lend-mutate-step-change-holder-field` SEM351 @ 30:26; `default-body-through-generic-write` (dl1) SEM202; `default-body-through-generic-escape` (dl2) SEM351 | | pinned |
+| `internal-error/generic-next-application-empty-contract-MIR062` (CO-INT bisect at 6386e36c9; owner C2) | REPAIR (`MirRelationInference` inferFrom exit facts: a view-free owner at a result path reads an access origin (Look/Change) as BackingOrigin, BP-R202 at the exit; template open path types are not view-free owners, so templates keep the access form). Before: application `NextOf[Box[i32]]` body inferred ExclusiveBorrow at result.Some, which no produced application contract can state (BP-R236i); completed contract [] -> MIR062/SEM358 | MIR062/SEM358 (valid program) | `run/closeout-c11/list-intoiter-next-return-change-helper-generic` (42); sf `sf-generic-next-box-accept`, `sf-generic-next-box-two-live` 42 native+oracle (nb tag nextof-fix1) | `fail/closeout-c11/list-intoiter-next-generic-box-scratch-escape` SEM329 @ 14:5; sf scratch twin SEM351 | corpus `confref|list-intoiter-next` 25/25 Production and shadow-assert (C2-6, TRX in Evidence) | fixed (882d53403) |
+| rev-c2-2 r2 R2-F1 / CONFREF1-U (CO-R143) | REPAIR by ruling: a slot that states no result fact refines by its caller-default reading, so a member's `BackedBy` fact whose sources are all caller-default sources (the one CO-R78 predicate) is covered; a slot stating any result relation (stated-empty and `.Independent` included) is exact. One test `RelationDescriptor.describesResult` read at P6 (`MirSummaryScheduler.slotUnstated`), `MirContracts` (BKI202 metadata) and `ProjectionConformanceVerify`; E3 form unified in `BorrowExports.callerDefaultBacks`/`BorrowRecovery.undescribedBacking` (predicate-first gate). Records: decision-log CONFREF1-U + VC1-R note, `language/borrowing.md` refinement paragraph, `designs/c2-confref-unstated.md` | SEM356 (false rejection vs base 8c73d9d08: vp1/vp2/vc/m1c ran 42) | `run/relations/confref-slot-unstated-backing`, `confref-default-unstated-backing` (pin1/pin2 re-pinned to run), `confref-change-retain-unstated`, `confref-take-receiver-unstated`, `confref-retention-only-slot`, `confref-independent-whole-forwarded` all run 42 | `fail/relations/confref-independent-whole-backing` SEM356 @ 17:27 (stated `.Independent` exact; documented gate-4 move, accepted before CO-R143); pin3 `fail/relations/confref-independent-item-backing` SEM356 unchanged; escape twins stay rejected at the escape (SEM329) | corpus 25/25 both modes (C2-6); BP-R233 below | fixed (725d9fe0b + C2-6 header), rev-c2-2 recheck pending |
+| ContractScheduleTests work-charge re-pins (C2-6) | re-pin only: 3483->3516, 1180->1188, 1998->2017 re-measured at 725d9fe0b with the file's bisect-comment convention; contract/state/digest assertions unchanged (they pass; only the three counts moved) | | | | `FullyQualifiedName~ContractSchedule` shadow-assert (C2-6, Evidence) | done |
 | BP-R233 rerun (closeout-b matrix both modes; corpus borrow-closeout, memory-safety, relations) | evidence | | | | see Evidence | done |
 | Borrow-matrix sample once before READY | evidence | | | | see Evidence | done |
 
@@ -50,6 +53,27 @@ All focused runs under `BUK_VERIFY=shadow-assert`. Matrix cases run natively and
   modes, 56/56 ok (`.buk/c2/mx-fix1-*`); N-2 sets uM1-uM3 SEM329, vM1-vM3 42 native and oracle; rev-c2-1 n2c c1-c7, e1,
   e3 rejected (c5, c7 were wrong code), v1/v3/v5 42 native and oracle, cover s6/s7 SEM351, s6v 42 (`.buk/c2/rev/nb/fix1`);
   Std explain-borrow 0 moves / 20 packages vs base (`.buk/c2/std-fix1`).
+- Fix round (CO-R143 + NextOf ICE, C2-6 on 725d9fe0b + this commit): corpus `confref|list-intoiter-next` 25/25 Production
+  (TRX `.buk/test-results/f3ee81b4b3f84ed9a557139b112f031d/`, counted from the TRX) and 25/25 shadow-assert
+  (TRX `.buk/test-results/8efbcb5e626b40248c195c72d9633f07/`); `FullyQualifiedName~ContractSchedule` 7/7 shadow-assert
+  after the count re-pins (TRX `.buk/test-results/d4f75ba48c564438b5075cb6ff827e99/`). Focused corpus
+  `borrow-closeout|memory-safety|relations` shadow-assert: 3151/3153 (TRX
+  `.buk/test-results/83252cb0429d46df9d2973d8008b79be/`, counted from the TRX); the 2 reds
+  (`fail/memory-safety/a29-take-callable-before-exiting-argument` compiles and runs 42;
+  `run/borrow-closeout/c1-f4-owned-array-init-captures-temp-returns-storage-box-valid` SEM329) reproduce identically
+  on the integration compiler (merge 26, nb tag attr2-int), i.e. merge-base reds, not this delta; disposition is
+  CO-INT's. `buk.ps1 check`: FAIL on the 2 known gate ratchets of merge 23 only
+  (`FactProducerGateTests` catch-all allowlist `BorrowIssue.fs inferredCallContract/*` and size ceiling
+  `MirBorrow.fs collectBoundaryLoans`; neither file is touched by 882d53403/725d9fe0b; TRX
+  `.buk/test-results/947f897803cc4d81b0c0176b0896b441/`); re-pin is CO-INT's per BP-R150.
+- BP-R233 fix round (C2-6): rev-c2-1 r1 set (76 probes) and rev-c2-2 r2 set (76 probes) rerun native+oracle on this
+  head (nb tags r233-r1/r233-r2/r233-extra; `.buk/c2/nbdiff-out.txt`), diffed against the reviewers' stored tables
+  (union 88 probes incl. 5 dir/matrix cases rerun under r233-extra): 280 cells identical. Moves: vp1/vp2/vc/m1c
+  SEM356 -> run42 (the R2-F1 cells, CO-R143); their escape twins `c-interface-generic-callable-holder` and
+  `m1b-conformance-temp-escape` SEM356 -> SEM329 at the escape site (still rejected; rev-c2-2 r2 predicted this
+  location); `og3v-deferred-open-app-view-valid` SEM351 -> SEM358, reproduced on the integration compiler without
+  this delta (nb tag attr-int; outside-surface NEW row, still rejected); `c5-sf-callable-mixed-exit` differs only
+  from the stale r1 pre-FIX1 wrong-code row (SEM329 now, the FIX1 verdict). No stated-slot pin flipped.
 - FIX1 borrow-matrix sample: `Category=BorrowMatrixSample` was aborted three times by the 20-minute blame inactivity
   limit under machine load (all four shards still running, no case outcome). In its place, the full
   `tests/borrow-matrix` store (3319 cases, source-path, process per case, oracle) was run: ok 3261, unsupported 56,
