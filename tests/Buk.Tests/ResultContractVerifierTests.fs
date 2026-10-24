@@ -20,6 +20,7 @@ open System.IO
 open Buk.Base
 open Buk.Mir
 open Buk.Semantics
+open Buk.SourceSyntax
 open Xunit
 
 module internal ResultContractProbes =
@@ -71,7 +72,7 @@ type ResultContractVerifierTests() =
         let result = ResultContractProbes.place ResultRoot []
         let param0 = ResultContractProbes.place (ParameterRoot 0) []
         let param0A = ResultContractProbes.place (ParameterRoot 0) [ "A" ]
-        let covers = MirResultOrigins.covers Verified
+        let covers = MirResultOrigins.covers Set.empty false Verified
 
         let sharedFromWhole =
             ResultContractProbes.descriptor [ SharedBorrow(result, [ param0 ]) ]
@@ -141,7 +142,7 @@ type ResultContractVerifierTests() =
 
     [<Fact; Trait("Category", "ResultContractVerifier"); Trait("Category", "MIR")>]
     member _.``coverage: undescribed reads by the caller default, frame-local never covered``() =
-        let covers = MirResultOrigins.covers Verified
+        let covers = MirResultOrigins.covers Set.empty false Verified
         let unspecified = RelationDescriptor.unspecified
 
         Assert.True(
@@ -203,6 +204,57 @@ type ResultContractVerifierTests() =
                 (MirResultOrigins.RetentionSink(ResultContractProbes.place (ParameterRoot 1) []))
                 []
                 (ResultContractProbes.origin (ParameterRoot 2) [] MirResultOrigins.SharedKind)
+        )
+
+    [<Fact; Trait("Category", "ResultContractVerifier"); Trait("Category", "MIR")>]
+    member _.``storage backing and undescribed templates read by the caller default``() =
+        // Backing from the `in storage` allocator is covered under any contract; backing
+        // from another parameter still needs a fact.
+        let coversStorage = MirResultOrigins.covers (set [ ParameterRoot 1 ]) false Verified
+
+        Assert.True(
+            coversStorage
+                (ResultContractProbes.descriptor [])
+                MirResultOrigins.ResultSink
+                []
+                (ResultContractProbes.origin (ParameterRoot 1) [] MirResultOrigins.BackingKind)
+        )
+
+        Assert.False(
+            coversStorage
+                (ResultContractProbes.descriptor [])
+                MirResultOrigins.ResultSink
+                []
+                (ResultContractProbes.origin (ParameterRoot 0) [] MirResultOrigins.BackingKind)
+        )
+
+        // A generic template stating no result or failure fact reads by the caller default
+        // (decided at each application); the same empty descriptor stays exact concretely.
+        let coversTemplate = MirResultOrigins.covers Set.empty true Verified
+        let coversConcrete = MirResultOrigins.covers Set.empty false Verified
+
+        Assert.True(
+            coversTemplate
+                (ResultContractProbes.descriptor [])
+                MirResultOrigins.ResultSink
+                []
+                (ResultContractProbes.origin (ParameterRoot 0) [] MirResultOrigins.SharedKind)
+        )
+
+        Assert.True(
+            coversTemplate
+                (ResultContractProbes.descriptor [])
+                MirResultOrigins.FailureSink
+                []
+                (ResultContractProbes.origin (ParameterRoot 0) [] MirResultOrigins.SharedKind)
+        )
+
+        Assert.False(
+            coversConcrete
+                (ResultContractProbes.descriptor [])
+                MirResultOrigins.ResultSink
+                []
+                (ResultContractProbes.origin (ParameterRoot 0) [] MirResultOrigins.SharedKind)
         )
 
     [<Fact; Trait("Category", "ResultContractVerifier"); Trait("Category", "MIR")>]
@@ -283,6 +335,84 @@ type ResultContractVerifierTests() =
         )
         Assert.True(problems |> List.exists (fun problem -> problem.Contains ".A"), $"%A{problems}")
 
+
+    // TEMP TRIAGE (strip before commit): compile the alarming corpus cases through package
+    // sessions, dump MIR090 problems with each alarming function's key and contract.
+    [<Fact; Trait("Category", "ResultContractTriage")>]
+    member _.``TEMP triage corpus cases``() : unit =
+        let root = Corpus.directory () |> Path.GetDirectoryName |> Path.GetDirectoryName
+        let outFile = Path.Combine(root, ".buk", "c12", "triage-cases.txt")
+        File.WriteAllText(outFile, "")
+
+        let dump (text: string) = File.AppendAllText(outFile, text + "\n")
+
+        let cases =
+            [ "run/borrow-closeout-fix1/change-field-rearrange-generic-direct-valid.buk"
+              "run/borrow-fix-g1c/thread-spawn-copy-and-take-captures.buk"
+              "run/memory-safety/g3c-loc-user-generic-map-plain-control.buk"
+              "run/memory-safety/scratch-claim-container-token-callable-param-valid.buk"
+              "run/memory-safety/scratch-claim-container-token-claim-call-valid.buk"
+              "run/recursive-storage/derive-depth-150-padded.buk"
+              "run/relation-completion/recursive-copy.buk"
+              "run/borrow-core/view-replace-result-inline-local-close.buk"
+              "run/borrow-fix-g6a/hir004-scratch-use-catch-interface-claim-valid.buk"
+              "run/memory-safety/generic-callable-result-escape.buk" ]
+
+        for path in cases do
+            let casePath = Path.Combine(Corpus.directory (), path)
+
+            let source =
+                Text.admit (SourceFileId.create 1) (File.ReadAllBytes(Corpus.headerFile casePath))
+                |> Helpers.get
+
+            match Corpus.parse (Text.content source) with
+            | Error problem -> dump $"{path}: HEADER ERROR {problem}"
+            | Ok case ->
+                let name =
+                    "c12-triage-" + Path.GetFileNameWithoutExtension(path).ToLowerInvariant()
+
+                Helpers.withArtifactRoot name (fun artifact ->
+                    let manifest = Corpus.writePackage artifact casePath case
+
+                    match Buk.Compiler.PackageCompilation.createSession manifest with
+                    | Error error -> dump $"{path}: SESSION ERROR %A{error}"
+                    | Ok(session, _) ->
+                        match session.MirGeneric() with
+                        | Error error -> dump $"{path}: GENERIC ERROR %A{error}"
+                        | Ok generic ->
+                            let contracts = (Pipeline.contracts generic).Functions
+                            let mutable seen: (FunctionId * string) list = []
+
+                            let observe (body: UncheckedMir) =
+                                for function' in
+                                    body.Functions @ (body.FunctionTemplates |> List.map _.Function) do
+                                    let id = function'.FunctionId
+
+                                    let state =
+                                        contracts
+                                        |> Map.tryFind id
+                                        |> Option.map (fun c -> $"%A{c.RelationState}")
+                                        |> Option.defaultValue "?"
+
+                                    seen <-
+                                        (id,
+                                         $"key=%A{function'.StableKey} state={state} prim=%A{function'.CompilerPrimitive} relations=%A{RelationDescriptor.relations function'.Relations}")
+                                        :: seen
+
+                                body
+
+                            let problems = Pipeline.resultOriginsProblems observe generic
+                            dump $"{path}: {problems.Length} problem(s)"
+
+                            for problem in problems do
+                                dump ("  " + problem)
+
+                            for id, text in seen |> List.rev |> List.distinctBy fst do
+                                if
+                                    problems
+                                    |> List.exists (fun p -> p.StartsWith($"function#{FunctionId.value id} "))
+                                then
+                                    dump $"  FN fn#{FunctionId.value id} {text}")
 
     [<Fact; Trait("Category", "ResultContractVerifier"); Trait("Category", "MIR")>]
     member _.``the verifier shares no origin computation with inference or recovery``() =

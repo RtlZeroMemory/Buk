@@ -66,7 +66,12 @@ module internal MirResultOrigins =
           Catalog: RelationInferenceCatalog
           Definitions: Map<TypeId, MirTypeDefinition>
           FixedArrays: Map<TypeId, MirFixedArray>
-          Callees: Map<FunctionId, Callee> }
+          Callees: Map<FunctionId, Callee>
+          // Field and case names over template and applied ids too (the catalog's maps are
+          // keyed by the ids of the definitions it was built from; applied bodies use the
+          // application's remapped ids, whose names are the template's).
+          FieldNames: Map<FieldId, string>
+          Cases: Map<CaseId, MirCaseDefinition> }
 
     // Whether a type's values can carry a borrow, backing or callable dependency, by kind:
     // view and owner kinds carry; aggregates carry what their fields carry; a fixed array
@@ -82,6 +87,9 @@ module internal MirResultOrigins =
                 match Map.tryFind typeId inputs.Definitions with
                 | Some definition ->
                     match definition.Kind with
+                    // An opaque value carries exactly what its representation carries
+                    // (HashState over i32 carries nothing).
+                    | MirOpaque representation -> carries (visiting.Add typeId) representation
                     | MirView _
                     | MirMutView _
                     | MirSpan _
@@ -95,7 +103,6 @@ module internal MirResultOrigins =
                     | MirWeak _
                     | MirSmallList _
                     | MirSmallListIterator _
-                    | MirOpaque _
                     | MirErasedInterface _ -> true
                     | _ ->
                         let visiting = visiting.Add typeId
@@ -176,6 +183,8 @@ module internal MirResultOrigins =
     /// transfer origin (a Take input moved into the exit value) is owned data: only a borrow
     /// or backing *into* its storage (a non-empty origin path) needs a stated fact.
     let covers
+        (storageRoots: Set<BoundaryRoot>)
+        (isTemplate: bool)
         (state: ContractState)
         (descriptor: RelationDescriptor)
         (sink: Sink)
@@ -197,15 +206,36 @@ module internal MirResultOrigins =
                 |> List.tryHead
                 |> Option.exists (fun place -> place.Root = ResultRoot))
 
+        let hasFailureFact =
+            relations
+            |> List.exists (function
+                | FailureRelation _ -> true
+                | _ -> false)
+
+        // A generic template that states no result fact is decided at each application
+        // (TEMPLATE-RESULT1): like an Explicit contract with no result fact, it reads by
+        // the caller default (CO-R143). A stated `.Independent` states Owned, a result
+        // fact, so it stays exact.
         let callerDefault =
             RelationDescriptor.isUnspecified descriptor
             || (state = Explicit && not hasResultFact)
+            || (isTemplate && not hasResultFact && not hasFailureFact)
 
         let wholeTransfer =
             origin.Kind = TransferKind && List.isEmpty origin.Path && origin.Root <> FrameLocal
 
-        match sink with
-        | RetentionSink held ->
+        // Backing from an `in storage` allocator is the caller-default reading of every
+        // contract (the caller supplies the allocator to back the function's
+        // allocations, EL1/G10B): it never needs a stated fact.
+        let storageBacking =
+            origin.Kind = BackingKind
+            && match origin.Root with
+               | Boundary root -> storageRoots.Contains root
+               | FrameLocal -> false
+
+        match storageBacking, sink with
+        | true, _ -> true
+        | false, RetentionSink held ->
             let noRetentionFact = not (relations |> List.exists RelationDescriptor.isRetention)
 
             if callerDefault || (state = Explicit && noRetentionFact) || wholeTransfer then
@@ -224,14 +254,14 @@ module internal MirResultOrigins =
                                | FrameLocal -> false
                                | Boundary root -> source.Root = root && isPrefix source.Path origin.Path)
                     | _ -> false)
-        | FailureSink ->
+        | false, FailureSink ->
             if callerDefault || wholeTransfer then
                 origin.Root <> FrameLocal
             else
                 RelationDescriptor.failure descriptor
                 |> RelationDescriptor.relations
                 |> List.exists (coversFact target origin)
-        | ResultSink ->
+        | false, ResultSink ->
             if callerDefault || wholeTransfer then
                 origin.Root <> FrameLocal
             else
@@ -256,9 +286,24 @@ module internal MirResultOrigins =
           InvokeResults: Dictionary<BlockId, Pairs * Pairs> }
 
     let private fieldName (inputs: Inputs) (field: FieldId) =
-        inputs.Catalog.FieldNames
+        inputs.FieldNames
         |> Map.tryFind field
         |> Option.defaultValue $"field#{FieldId.value field}"
+
+    // The boundary path steps of a case payload field, in the vocabulary contract paths
+    // and `boundaryTypeAt` use: the case name alone for a single-field case, then the
+    // field name when a case has several fields.
+    let private caseSteps (inputs: Inputs) (case: CaseId) (field: FieldId) =
+        match Map.tryFind case inputs.Cases with
+        | Some definition when definition.Fields.Length = 1 -> [ definition.Name ]
+        | Some definition -> [ definition.Name; fieldName inputs field ]
+        | None -> [ fieldName inputs field ]
+
+    let private caseFieldSteps (definition: MirCaseDefinition) (field: MirFieldDefinition) =
+        if definition.Fields.Length = 1 then
+            [ definition.Name ]
+        else
+            [ definition.Name; field.Name ]
 
     let private boundaryRootOf (function': MirFunction) (index: int) =
         if function'.HasReceiver && index = 0 then
@@ -283,9 +328,9 @@ module internal MirResultOrigins =
         | MirField(nested, field) ->
             placeOf inputs nested
             |> Option.map (fun (local, path) -> local, truncate (path @ [ fieldName inputs field ]))
-        | MirCasePayload(nested, _, field, _) ->
+        | MirCasePayload(nested, case, field, _) ->
             placeOf inputs nested
-            |> Option.map (fun (local, path) -> local, truncate (path @ [ fieldName inputs field ]))
+            |> Option.map (fun (local, path) -> local, truncate (path @ caseSteps inputs case field))
         | MirPass(_, _, _, _, nested)
         | MirTransfer(_, _, nested)
         | MirOpaquePack(_, nested)
@@ -325,17 +370,19 @@ module internal MirResultOrigins =
             match Map.tryFind typeId inputs.Definitions with
             | Some definition when depth < 8 && not (visiting.Contains typeId) ->
                 let fields =
-                    definition.Fields @ (definition.Cases |> List.collect _.Fields)
-                    |> List.filter (fun field -> carries field.Type)
+                    [ yield! definition.Fields |> List.map (fun field -> [ field.Name ], field)
+                      for case in definition.Cases do
+                          yield! case.Fields |> List.map (fun field -> caseFieldSteps case field, field) ]
+                    |> List.filter (fun (_, field) -> carries field.Type)
 
                 match fields with
                 | [] -> [ target, origin ]
                 | fields ->
                     fields
-                    |> List.collect (fun field ->
-                        leaves (visiting.Add typeId) (depth + 1) field.Type (target @ [ field.Name ]) {
+                    |> List.collect (fun (steps, field) ->
+                        leaves (visiting.Add typeId) (depth + 1) field.Type (target @ steps) {
                             origin with
-                                Path = truncate (origin.Path @ [ field.Name ])
+                                Path = truncate (origin.Path @ steps)
                         })
             | _ -> [ target, origin ]
 
@@ -371,13 +418,19 @@ module internal MirResultOrigins =
     let rec private evalValue (flow: Flow) (state: State) (value: MirValue) : Pairs =
         flow.Inputs.CheckWork()
 
-        match placeOf flow.Inputs value with
-        | Some place -> loadPlace state place |> expandLeaves flow.Inputs value.Type
-        | None ->
-            if flow.Inputs.Copy value.Type && not (carriesType flow.Inputs value.Type) then
-                Set.empty
-            else
-                evalKind flow state value
+        // A copy-scalar value is a copy wherever it was loaded from: it carries no origin
+        // even when the loaded place is parameter storage. Views of that storage have
+        // non-scalar types (spans, fixed arrays), so their origins are unaffected.
+        if OwnershipObligations.isCopyScalar flow.Inputs.Builtins value.Type then
+            Set.empty
+        else
+            match placeOf flow.Inputs value with
+            | Some place -> loadPlace state place |> expandLeaves flow.Inputs value.Type
+            | None ->
+                if flow.Inputs.Copy value.Type && not (carriesType flow.Inputs value.Type) then
+                    Set.empty
+                else
+                    evalKind flow state value
 
     and private evalKind (flow: Flow) (state: State) (value: MirValue) : Pairs =
         let eval = evalValue flow state
@@ -386,7 +439,8 @@ module internal MirResultOrigins =
         match value.Kind with
         | MirLoadLocal local -> loadPlace state (local, []) |> expandLeaves flow.Inputs value.Type
         | MirField(nested, field) -> eval nested |> project (fieldName flow.Inputs field)
-        | MirCasePayload(nested, _, field, _) -> eval nested |> project (fieldName flow.Inputs field)
+        | MirCasePayload(nested, case, field, _) ->
+            eval nested |> projectPath (caseSteps flow.Inputs case field)
         | MirPass(_, _, _, _, nested)
         | MirTransfer(_, _, nested)
         | MirOpaquePack(_, nested)
@@ -402,17 +456,17 @@ module internal MirResultOrigins =
                 |> Set.map (fun (target, origin) -> fieldName flow.Inputs field :: target, origin))
             |> List.fold Set.union Set.empty
         | MirSumCase(_, case, values) ->
-            let names =
-                flow.Inputs.Catalog.Cases
-                |> Map.tryFind case
-                |> Option.map (fun definition -> definition.Fields |> List.map _.Name)
-                |> Option.defaultValue []
+            let definition = flow.Inputs.Cases |> Map.tryFind case
 
             values
             |> List.mapi (fun index fieldValue ->
-                let step = names |> List.tryItem index |> Option.defaultValue (string index)
+                let steps =
+                    match definition |> Option.bind (fun definition -> definition.Fields |> List.tryItem index) with
+                    | Some field -> caseFieldSteps definition.Value field
+                    | None -> [ string index ]
 
-                eval fieldValue |> Set.map (fun (target, origin) -> step :: target, origin))
+                eval fieldValue
+                |> Set.map (fun (target, origin) -> steps @ target, origin))
             |> List.fold Set.union Set.empty
         | MirFixedArrayValue values
         | MirStructuredCallbackScope(_, values) -> union values
@@ -620,9 +674,19 @@ module internal MirResultOrigins =
                                         |> Option.bind (fun position -> Map.tryFind position arguments)
                                     with
                                     | Some sourceArgument ->
+                                        // The callee states this retention as BackedBy: an
+                                        // origin retained in owned storage backs it from
+                                        // here on (mirroring `composed`'s kind reading).
+                                        let kind =
+                                            match sourceArgument.Kind with
+                                            | MirPass(_, Take, _, _, _) -> TransferKind
+                                            | _ -> BackingKind
+
                                         let pairs =
                                             evalValue flow state sourceArgument
                                             |> projectPath source.Path
+                                            |> Set.map (fun (target, origin) ->
+                                                target, { origin with Kind = kind })
 
                                         weakStore heldArgument held.Path pairs state
                                     | None -> state)
@@ -806,7 +870,16 @@ module internal MirResultOrigins =
             left
             right
 
-    let private checkFunction (inputs: Inputs) (state: ContractState, function': MirFunction) : Finding list =
+    let private checkFunction
+        (inputs: Inputs)
+        (state: ContractState, isTemplate: bool, function': MirFunction)
+        : Finding list =
+        let storageRoots =
+            function'.Parameters
+            |> List.mapi (fun index parameter -> index, parameter)
+            |> List.filter (fun (_, parameter) -> parameter.Role = StorageDestination)
+            |> List.map (fun (index, _) -> boundaryRootOf function' index)
+            |> Set.ofList
         let flow =
             { Inputs = inputs
               Function = function'
@@ -884,14 +957,21 @@ module internal MirResultOrigins =
             let mutable found: Finding list = []
 
             let report (sink: Sink) (rootType: TypeId option) (pairs: Pairs) =
-                // A whole-value pair whose origin also appears at a leaf target is subsumed
-                // by the leaves: the contract states field-precision facts there.
+                // A whole-value pair whose origin also appears at a leaf target — the same
+                // origin, or the leaf origin it expands to along a carrying component — is
+                // subsumed by the leaves: the contract states field-precision facts there,
+                // and the whole pair is only kept for projections into un-named storage.
                 let pairs =
                     pairs
                     |> Set.filter (fun (target, origin) ->
                         not (
                             List.isEmpty target
-                            && pairs |> Set.exists (fun (other, otherOrigin) -> otherOrigin = origin && not (List.isEmpty other))
+                            && pairs
+                               |> Set.exists (fun (other, otherOrigin) ->
+                                   not (List.isEmpty other)
+                                   && otherOrigin.Root = origin.Root
+                                   && otherOrigin.Kind = origin.Kind
+                                   && isPrefix origin.Path otherOrigin.Path)
                         ))
 
                 for target, origin in pairs do
@@ -902,7 +982,10 @@ module internal MirResultOrigins =
                         |> Option.map (carriesType inputs)
                         |> Option.defaultValue true
 
-                    if carries && not (covers state function'.Relations sink target origin) then
+                    if
+                        carries
+                        && not (covers storageRoots isTemplate state function'.Relations sink target origin)
+                    then
                         found <-
                             { FunctionId = function'.FunctionId
                               Sink = sink
@@ -1043,23 +1126,59 @@ module internal MirResultOrigins =
         checkWork: unit -> unit
     ) (builtins: BuiltinTypes) (states: Map<FunctionId, MirContractStates>) (body: UncheckedMir) =
         let definitions =
-            body.Types |> List.map (fun definition -> definition.TypeId, definition) |> Map.ofList
+            [ yield! body.Types
+              yield! body.TypeTemplates |> List.map _.Definition ]
+            |> List.map (fun definition -> definition.TypeId, definition)
+            |> Map.ofList
 
         let fixedArrays =
             body.FixedArrays |> List.map (fun fixedArray -> fixedArray.TypeId, fixedArray) |> Map.ofList
+
+        let catalog = MirRelationCatalog.catalogWithWork checkWork builtins definitions fixedArrays
+
+        // Names under applied ids too: an application's field/case ids name the template's
+        // fields/cases (the pair lists pair template and applied ids; both take the name).
+        let fieldNames =
+            body.TypeApplications
+            |> List.fold
+                (fun names application ->
+                    application.FieldIds
+                    |> List.fold
+                        (fun names (left, right) ->
+                            match Map.tryFind left names |> Option.orElse (Map.tryFind right names) with
+                            | Some name -> names |> Map.add left name |> Map.add right name
+                            | None -> names)
+                        names)
+                catalog.FieldNames
+
+        let cases =
+            body.TypeApplications
+            |> List.fold
+                (fun cases application ->
+                    application.CaseIds
+                    |> List.fold
+                        (fun cases (left, right) ->
+                            match Map.tryFind left cases |> Option.orElse (Map.tryFind right cases) with
+                            | Some definition -> cases |> Map.add left definition |> Map.add right definition
+                            | None -> cases)
+                        cases)
+                catalog.Cases
 
         let inputs =
             { CheckWork = checkWork
               Builtins = builtins
               Copy = MirFacts.concreteCopyQuery builtins definitions fixedArrays
-              Catalog = MirRelationCatalog.catalogWithWork checkWork builtins definitions fixedArrays
+              Catalog = catalog
               Definitions = definitions
               FixedArrays = fixedArrays
-              Callees = calleesOf body }
+              Callees = calleesOf body
+              FieldNames = fieldNames
+              Cases = cases }
 
         let functions =
-            body.Functions @ (body.FunctionTemplates |> List.map _.Function)
-            |> List.choose (fun function' ->
+            [ yield! body.Functions |> List.map (fun function' -> false, function')
+              yield! body.FunctionTemplates |> List.map (fun template -> true, template.Function) ]
+            |> List.choose (fun (isTemplate, function') ->
                 if function'.Blocks.IsEmpty then
                     None
                 else
@@ -1067,8 +1186,8 @@ module internal MirResultOrigins =
                     |> Map.tryFind function'.FunctionId
                     |> Option.map _.RelationState
                     |> Option.filter (fun state -> state <> Unavailable)
-                    |> Option.map (fun state -> state, function'))
-            |> List.sortBy (fun (_, function') -> FunctionId.value function'.FunctionId)
+                    |> Option.map (fun state -> state, isTemplate, function'))
+            |> List.sortBy (fun (_, _, function') -> FunctionId.value function'.FunctionId)
 
         functions |> List.collect (checkFunction inputs)
 
