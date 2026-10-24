@@ -41,6 +41,7 @@
     <Compile Include="BorrowSolve.fs" />
     <Compile Include="BorrowDiagnostics.fs" />
     <Compile Include="MirBorrow.fs" />
+    <Compile Include="MirTakeRetention.fs" />
     <Compile Include="MirContracts.fs" />
     <Compile Include="MirCallContracts.fs" />
     <Compile Include="MirCleanupVerification.fs" />
@@ -49,6 +50,7 @@
     <Compile Include="MirVerification.fs" />
     <Compile Include="MirLowering.fs" />
     <Compile Include="MirTransforms.fs" />
+    <Compile Include="MirTemplateResultFlow.fs" />
     <Compile Include="MirSummaryScheduler.fs" />
     <Compile Include="MirPhaseChain.fs" />
     <Compile Include="MirAdmission.fsi" />

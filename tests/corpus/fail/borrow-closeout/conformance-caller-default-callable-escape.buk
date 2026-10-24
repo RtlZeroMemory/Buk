@@ -1,0 +1,29 @@
+// BORROW-CLOSEOUT-002 C2 (CO-R78, CO-R132; rev-c2-2 r2 R2-F1): escape twin of run/borrow-closeout/conformance-caller-default-callable-generic-valid: the closure's box lives in the scratch region.
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM329 @ 20:5
+module Main;
+func Head[T](change it: List[T]): T { return match it.Next() { .Some(b) => b, .None => trap, }; }
+func CallD(change f: func change(): Box[i32]): Box[i32] { return f(); }
+interface Maker { func Make(change self): Box[i32]; }
+struct CallHolder { F: func change(): Box[i32]; }
+conform CallHolder to Maker { func Make(change self): Box[i32] { return CallD(change self.F); } }
+func MixI[M](change m: M, flag: bool, in storage: Allocator): Box[i32]
+    requires M: Maker
+{
+    if flag { return Box[i32].Create(1, in: storage) catch { _ => trap, }; }
+    return M.Make(change m);
+}
+export func Main(in storage: Allocator): i32
+{
+    var keep = List[Box[i32]].Create(1, in: storage) catch { _ => trap, };
+    scratch 256 as temp
+    {
+        var src = List[Box[i32]].Create(1, in: storage) catch { _ => trap, };
+        src.AddReserved(Box[i32].Create(1, in: temp) catch { _ => trap, });
+        var h = CallHolder { F: || { return Head[Box[i32]](change src); } };
+        keep.AddReserved(MixI[CallHolder](change h, false));
+    }
+    let s = keep.AsSpan();
+    return s[0].Get() + 41;
+}

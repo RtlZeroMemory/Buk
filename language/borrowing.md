@@ -68,7 +68,19 @@ kills the active reborrow unless projected return backing carries it onward.
 
 MutableSpan[T] and similar values are MoveOnly write tokens. Passing a directly
 held token by Look lends exclusive referent authority, while Change can also
-replace its descriptor; assignment moves the token. Look access through a
+replace its descriptor; assignment moves the token. Assigning a whole token
+local a value that does not read it retires the borrows that views read out of
+its old value took of the local (decision BA16b): such a view keeps its old
+referent restricted for as long as it lives, and the local's new value is free
+of it. The view must be held by values that cannot hold a view of the token
+itself (not by a closure, a type parameter, an opaque or erased value), and it
+must not be copied or derived from after the assignment: no new view of it (a
+prefix, a helper's result) and no iteration over it; a copy or derivation made
+later keeps the assignment rejected. A write through the local before the assignment still
+conflicts with the view, and so does every borrow of the local's own storage (a
+closure or `defer` capture, a parameter's caller). The view still cannot leave
+the function: returning it or storing it into a Change parameter is rejected as
+before. Look access through a
 containing value yields a shared downgrade that cannot write, even after
 forwarding. A write through a reassigned local reads the values that reach the write: a
 directly held token stored there keeps its authority for the uses it reaches, and a path that
@@ -159,9 +171,15 @@ backed by every argument that can back it, the `in` destination included
 its transform) is deferred only when one of its facts runs through an
 open-typed value. An application drops a template relation only on a result
 path whose substituted type cannot hold a borrow at all (decision
-TEMPLATE-DROP1). Deferring publishes less, so callers reject more, never less;
-a precompiled consumer of a deferred template is rejected until a mixed
-contract form exists.
+TEMPLATE-DROP1). A template whose result states no fact is completed at each
+application by the EL1 reading; when every return of its body returns a product
+literal of its result type (a tuple or struct literal, directly or through one
+local defined once), each top-level part's reading keeps only the inputs whose
+values the body can carry into that part (decision TEMPLATE-PART1). The body is
+read conservatively: a call, a write through a place, a cleanup or an await
+joins every value it touches, and a sum result is never split. Deferring
+publishes less, so callers reject more, never less; a precompiled consumer of
+a deferred template is rejected until a mixed contract form exists.
 
 `Disjoint` means the two named public places cannot overlap under the published
 contract. It exists so independently returned exclusive views remain usable
@@ -298,6 +316,18 @@ result is read as exact by its direct callers, so it must state every Take
 transfer and backing of an allocation-backed result (SEM358). A contract that
 states no such result fact leaves the result to the caller default, like a
 missing one.
+
+A slot that states no result fact refines the same way (CONFREF1 as amended by
+CONFREF1-U): it has no result-targeted atom among its direct relations and no
+associated-relation application — a retention alone states none — so a member's
+allocation backing of a result path is covered when every source is a
+caller-default source, because every caller through the slot already follows
+the result into those sources. Only backing is covered this way; borrows and
+transfers still compare exactly. A slot stating any result relation, a
+stated-empty and `.Independent` included, is exact: the member's backing must
+be stated, on the slot or through a forwarded associated relation. The same
+reading serves conformance admission (SEM356), the MIR verifier's conformance
+invariant and the imported check (BKI202).
 
 A callable type's contract is an upper bound (FN3 stage 2, class A): a value
 coerced to a callable type may borrow on fewer result paths, or on narrower

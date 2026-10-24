@@ -175,7 +175,7 @@ type internal CompilerSession
                RawFfi = raw
                Trusted = trusted
                Canonical = canonical
-               PresentBind = FfiBindgen.explainWithCaptured authorities snapshot
+               PresentBind = fun rebind -> FfiBindgen.explainWithCaptured authorities snapshot (Some rebind)
                Identity = DriverKey.hash importScope.Value }
             : DriverImportProduct))
 

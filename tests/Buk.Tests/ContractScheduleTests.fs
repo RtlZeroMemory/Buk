@@ -116,7 +116,10 @@ type ContractScheduleTests() =
         // the difference is Alpha's third inference.
         // 3,483 at 5e1bc8cce, the first first-parent commit with this count (the CLOSEOUT-B FIXED-4 merge: the BP-R236
         // provenance rule adds inference work per pass); unchanged to the frozen candidate (bisect, BP-R263).
-        Assert.Equal(3483, charges)
+        // 3,516 re-measured at 725d9fe0b (BORROW-CLOSEOUT-002 C2 fix round: the NextOf exit-backing reading
+        // and the CO-R143 no-result-fact conformance test add inference work per pass); contracts and
+        // states above unchanged (C2-6 re-pin).
+        Assert.Equal(3516, charges)
 
         // Paranoid's re-derivation, independent of recorded reads and skips (VC1-R).
         Assert.Equal(Ok(), MirSummaryScheduler.verifyRederivationWithWork ignore builtins produced.States produced.Body)
@@ -176,7 +179,36 @@ type ContractScheduleTests() =
         let _, _, _, charges = run (first - 1)
         // 1,180 at 5e1bc8cce, the first first-parent commit with this count (the CLOSEOUT-B FIXED-4 merge: the BP-R236
         // provenance rule adds inference work per pass); unchanged to the frozen candidate (bisect, BP-R263).
-        Assert.Equal(1180, charges)
+        // 1,188 re-measured at 725d9fe0b (BORROW-CLOSEOUT-002 C2 fix round, as above); ceilings unchanged (C2-6 re-pin).
+        Assert.Equal(1188, charges)
+
+    // BORROW-CLOSEOUT-002 C4b (row residual/budget-ceiling-mixed-change-look-drops-contract):
+    // Save's conservative reading pairs its Change and Look sources in one shared borrow of the
+    // result, which the body bound refuses (FN3 stage 2). An exhausted budget then dropped the
+    // whole contract (Unavailable, FINAL-FIX-3's budget-probe.log), retention included, so
+    // every caller rejected the retaining store. One rule for every ceiling: the plain reading
+    // there, checked like a stated contract, with the conservative retention (Save keeps s in h:
+    // BackedBy(P0, [P1])), since the exhausted inference read unconverged callee contracts.
+    // Plain's reading is canonical and keeps the body bound's exclusive promotion.
+    [<Fact; Trait("Category", "MIR")>]
+    member _.``an exhausted mixed Change and Look signature keeps the plain ceiling``() =
+        let source =
+            "module Main; view struct Holder { Saved: Span[u8]; } func Save(change h: Holder, s: Span[u8]): Span[u8] { h.Saved = s; return s; } func Plain(change h: Holder): Span[u8] { return h.Saved; } export func Main(): i32 { return 42; }"
+
+        let _, hir, exhausted, _ = produce (fun _ -> 0) source
+        let _, _, fixedPoint, _ = produce ordinary source
+        let save = functionId hir "Save"
+        let plain = functionId hir "Plain"
+
+        Assert.Equal(Explicit, exhausted.States[save].RelationState)
+        Assert.Equal(Explicit, exhausted.States[plain].RelationState)
+        Assert.Equal(Verified, fixedPoint.States[save].RelationState)
+
+        Assert.Equal<string list>(
+            [ "Save|RelationDescriptor\n  [SharedBorrow ({ Root = ResultRoot\n                   Path = [] }, [{ Root = ParameterRoot 0\n                                   Path = [] }; { Root = ParameterRoot 1\n                                                  Path = [] }]);\n   BackedBy ({ Root = ParameterRoot 0\n               Path = [] }, [{ Root = ParameterRoot 1\n                               Path = [] }]);\n   BackedBy ({ Root = ResultRoot\n               Path = [] }, [{ Root = ParameterRoot 0\n                               Path = [] }; { Root = ParameterRoot 1\n                                              Path = [] }])]|Explicit|Verified"
+              "Plain|RelationDescriptor\n  [ExclusiveBorrow ({ Root = ResultRoot\n                      Path = [] }, [{ Root = ParameterRoot 0\n                                      Path = [] }]);\n   BackedBy ({ Root = ResultRoot\n               Path = [] }, [{ Root = ParameterRoot 0\n                               Path = [] }])]|Explicit|Verified" ],
+            table [ "Save"; "Plain" ] hir exhausted
+        )
 
     [<Fact; Trait("Category", "MIR")>]
     member _.``a mixed component reaches the parent's contracts``() =
@@ -207,7 +239,12 @@ type ContractScheduleTests() =
         // 3,018 charges at the parent 68061041.
         // 1,998 at 5e1bc8cce, the first first-parent commit with this count (the CLOSEOUT-B FIXED-4 merge: the BP-R236
         // provenance rule adds inference work per pass); unchanged to the frozen candidate (bisect, BP-R263).
-        Assert.Equal(1998, charges)
+        // 2,017 re-measured at 725d9fe0b (BORROW-CLOSEOUT-002 C2 fix round, as above); the digest and
+        // states above unchanged (C2-6 re-pin).
+        // 2,038 re-measured at the C2-6 integration merge b570051ea (CO-INT-8): the integrated C3
+        // per-part bound and C10b capsule arms add scheduler inference work over C2's merge base
+        // e24d98547; the digest and states above are unchanged, so no contract moved.
+        Assert.Equal(2038, charges)
         Assert.Equal(Ok(), MirSummaryScheduler.verifyRederivationWithWork ignore builtins produced.States produced.Body)
 
 module internal ContractScheduleParity =

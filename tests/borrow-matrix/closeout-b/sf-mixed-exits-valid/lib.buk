@@ -1,0 +1,7 @@
+module Lib;
+export func Head[T](change it: List[T]): T { return match it.Next() { .Some(b) => b, .None => trap, }; }
+export func Mix(change it: List[Box[i32]], flag: bool, in storage: Allocator): Box[i32]
+{
+    if flag { return Box[i32].Create(1, in: storage) catch { _ => trap, }; }
+    return Head[Box[i32]](change it);
+}

@@ -794,6 +794,11 @@ module FfiBindgen =
 
     let authenticateTrusted snapshot = authenticateTrustedIn snapshot snapshot
 
+    // The receipt of an authority issued only for the counterfactual binding of a failed
+    // package's explanation (explainWithCaptured); it is never written or projected.
+    [<Literal>]
+    let private CounterfactualReceipt = "counterfactual:explanation-only"
+
     let private canonicalAuthority (snapshot: WorkspaceSnapshot) granted =
         granted
         |> Option.bind (fun (package, receipt) ->
@@ -913,8 +918,12 @@ module FfiBindgen =
     /// consequences of the gap (for example Std.Kernel's associated-type and generic-interface errors), so
     /// they are replaced by one PRJ032 naming the grant command. Diagnostics no authority can
     /// change stay as reported beside PRJ032: syntax errors (binding never ran), import and
-    /// project checks, and anything located outside the package. Without an uncovered request
-    /// the diagnostics are returned unchanged.
+    /// project checks, anything located outside the package, and every binder diagnostic that
+    /// `persisting` (the package bound once more with its requested authority, a counterfactual
+    /// for this explanation only) reports, which no grant would fix (also one the missing
+    /// authority hid). Without an uncovered
+    /// request the diagnostics are returned unchanged, and an explained list (one that already
+    /// holds PRJ032) is not explained twice.
     ///
     /// Whether an ungranted request matters is only known once binding fails: a package that
     /// owns a canonical identity its build never relies on binds correctly without authority,
@@ -924,9 +933,13 @@ module FfiBindgen =
         (root: WorkspaceSnapshot)
         (snapshot: WorkspaceSnapshot)
         inputs
+        (persisting: unit -> Diagnostic list)
         (diagnostics: Diagnostic list)
         =
-        if diagnostics.IsEmpty then
+        if
+            diagnostics.IsEmpty
+            || diagnostics |> List.exists (fun diagnostic -> diagnostic.Id = "PRJ032")
+        then
             diagnostics
         else
             let requests, granted, path, grantExists, grantFailure = inputs
@@ -948,7 +961,32 @@ module FfiBindgen =
                 |> List.tryFind (fun request -> request.ManifestPath = snapshot.ManifestPath && not request.Covered)
             with
             | Some missing when diagnostics |> List.exists authorityDependent ->
-                let cascade, retained = diagnostics |> List.partition authorityDependent
+                let cascade = diagnostics |> List.filter authorityDependent
+
+                // The binder diagnostics of the counterfactual binding (the package bound with its
+                // requested authority) are genuine: no grant fixes them, so they are reported beside
+                // PRJ032 (D3-6), in place when the failed binding reported them too, after the
+                // others when the missing authority hid them. Only the failure path pays for it.
+                let genuine = persisting () |> List.filter authorityDependent
+
+                let key (diagnostic: Diagnostic) =
+                    diagnostic.Id, diagnostic.FileId, diagnostic.Range, diagnostic.Message
+
+                let genuineKeys =
+                    Collections.Generic.HashSet(genuine |> List.map key, HashIdentity.Structural)
+
+                let reported =
+                    diagnostics
+                    |> List.filter (fun diagnostic ->
+                        not (authorityDependent diagnostic) || genuineKeys.Contains(key diagnostic))
+
+                let reportedKeys =
+                    Collections.Generic.HashSet(reported |> List.map key, HashIdentity.Structural)
+
+                let retained =
+                    reported
+                    @ (genuine
+                       |> List.filter (fun diagnostic -> not (reportedKeys.Contains(key diagnostic))))
 
                 // A grant replaces the previous one, so the command names every package with an
                 // intrinsic request plus those the current valid grant already covers.
@@ -1003,7 +1041,7 @@ module FfiBindgen =
     /// rather than reading grants, receipts or native files after staging is gone.
     let captureMissingAuthority root snapshot =
         let inputs = authorityRequests (BuildRequest.ofProcess ()) root
-        fun diagnostics -> explainCapturedAuthority root snapshot inputs diagnostics
+        fun diagnostics -> explainCapturedAuthority root snapshot inputs (fun () -> []) diagnostics
 
     /// One build's exact authenticated authority graph. Grant and receipt images are read
     /// once with request bounds. Every key, binder, import and diagnostic reads this capture;
@@ -1071,10 +1109,33 @@ module FfiBindgen =
         let _, _, canonical = authoritiesFor authorities snapshot
         canonical
 
-    let internal explainWithCaptured authorities (snapshot: WorkspaceSnapshot) diagnostics =
+    /// Explains a failed binding of `snapshot` by its missing captured authority. With `rebind`
+    /// (the driver's counterfactual binding of the same tree), the package is bound once more
+    /// with every authority it requests granted (the captured ones kept, the missing ones issued
+    /// for this binding only, never written), so the binder diagnostics that persist are kept
+    /// beside PRJ032 (explainCapturedAuthority).
+    let internal explainWithCaptured
+        authorities
+        (snapshot: WorkspaceSnapshot)
+        (rebind:
+            (RawFfiAuthority option * TrustedAuthority option * CanonicalStdAuthority option -> Diagnostic list) option)
+        diagnostics
+        =
         match Map.tryFind snapshot.ManifestPath authorities.Packages with
-        | Some(current, _) when obj.ReferenceEquals(current, snapshot) ->
-            explainCapturedAuthority authorities.Root snapshot authorities.Requests diagnostics
+        | Some(current, (raw, trusted, canonical)) when obj.ReferenceEquals(current, snapshot) ->
+            let persisting () =
+                match rebind, requestedRow System.Threading.CancellationToken.None snapshot with
+                | Some rebind, Some row ->
+                    let granted = Some(row, CounterfactualReceipt)
+
+                    rebind (
+                        raw |> Option.orElse (rawAuthority granted (fun _ -> false) snapshot),
+                        trusted |> Option.orElse (trustedAuthority granted snapshot),
+                        canonical |> Option.orElse (canonicalAuthority snapshot granted)
+                    )
+                | _ -> []
+
+            explainCapturedAuthority authorities.Root snapshot authorities.Requests persisting diagnostics
         | _ -> diagnostics
 
     let explainMissingAuthority root snapshot (diagnostics: Diagnostic list) =

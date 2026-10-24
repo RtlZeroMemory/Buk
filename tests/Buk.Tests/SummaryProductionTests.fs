@@ -239,6 +239,7 @@ type SummaryProductionTests() =
               ParameterModes = prototype.Parameters |> List.map _.Mode
               ParameterTypes = prototype.Parameters |> List.map _.Type
               TakeFailureDispositions = prototype.TakeFailureDispositions
+              TakeRetentions = prototype.TakeRetentions
               ResultType = prototype.ResultType
               FailureType = prototype.FailureType
               Pure = prototype.Pure
@@ -252,7 +253,8 @@ type SummaryProductionTests() =
               AsyncAbiDigest = None
               Relations = prototype.Relations
               AccessSummary = prototype.AccessSummary
-              OpaqueAccess = None }
+              OpaqueAccess = None
+              StatedRelations = false }
 
         let falseOnly =
             { (imported false) with
@@ -961,6 +963,87 @@ type SummaryProductionTests() =
         // whose substituted type cannot carry a borrow drops out).
         Assert.True(borrows (byArgument view))
         Assert.False(borrows (byArgument builtins.I32))
+
+    // BORROW-CLOSEOUT-002 C3 (PLACES S2, BP-R222): a template returning a product literal
+    // completes each part's EL1 reading from the inputs its body carries into that part
+    // (MirTemplateResultFlow), and the instance's export check (BorrowExports
+    // .verifyResultContract) rejects a contract that splits the parts wrongly (MIR062), so a
+    // pass error is rejected rather than trusted.
+    [<Fact; Trait("Category", "BorrowCore")>]
+    member _.``an application splits a product result per part and a mis-split contract is rejected``() =
+        let builtins, hir =
+            verified
+                "module Main; struct Holder { S: Span[u8]; } func Give2[A, B](take a: A, take b: B): (B, A) { return (take b, take a); } export func Main(): i32 { let x: [u8; 4] = [1; 4]; let y: [u8; 4] = [2; 4]; let t = Give2(take Holder { S: x.AsSpan() }, take y.AsSpan()); return 42; }"
+
+        let give2 =
+            (Hir.value hir).FunctionTemplates
+            |> List.find (fun template -> template.Body.Name = "Give2")
+            |> _.Body.FunctionId
+
+        let generic = Pipeline.lower builtins hir
+        let mutable seen = None
+
+        generic
+        |> Pipeline.tryAdmitSemanticGenericUnchecked (fun mir ->
+            seen <- Some mir
+            mir)
+        |> Helpers.get
+
+        let application =
+            seen.Value.FunctionApplications
+            |> List.find (fun application -> application.TemplateFunctionId = give2)
+
+        let partRoots part (relations: BoundaryRelation list) =
+            relations
+            |> List.collect (function
+                | SharedBorrow({ Root = ResultRoot; Path = name :: _ }, sources)
+                | ExclusiveBorrow({ Root = ResultRoot; Path = name :: _ }, sources)
+                | BackedBy({ Root = ResultRoot; Path = name :: _ }, sources) when name = part ->
+                    sources |> List.map _.Root
+                | _ -> [])
+            |> Set.ofList
+
+        let honest = RelationDescriptor.relations application.Relations
+        Assert.Equal<Set<BoundaryRoot>>(Set.singleton (ParameterRoot 1), partRoots "0" honest)
+        Assert.Equal<Set<BoundaryRoot>>(Set.singleton (ParameterRoot 0), partRoots "1" honest)
+
+        let swapped =
+            let swap (place: BoundaryPlace) =
+                match place.Root with
+                | ParameterRoot 0 -> { place with Root = ParameterRoot 1 }
+                | ParameterRoot 1 -> { place with Root = ParameterRoot 0 }
+                | _ -> place
+
+            honest
+            |> List.map (function
+                | SharedBorrow(target, sources) -> SharedBorrow(target, List.map swap sources)
+                | ExclusiveBorrow(target, sources) -> ExclusiveBorrow(target, List.map swap sources)
+                | BackedBy(target, sources) -> BackedBy(target, List.map swap sources)
+                | relation -> relation)
+            |> RelationDescriptor.create
+            |> Helpers.get
+
+        let instantiated =
+            Pipeline.instantiate generic
+            |> Result.mapError MirRejection.message
+            |> Helpers.get
+
+        Pipeline.tryAdmitInstantiatedUnchecked id instantiated |> Helpers.get
+
+        Pipeline.tryAdmitInstantiatedUnchecked
+            (fun mir ->
+                { mir with
+                    Functions =
+                        mir.Functions
+                        |> List.map (fun function' ->
+                            if function'.FunctionId = application.FunctionId then
+                                { function' with Relations = swapped }
+                            else
+                                function') })
+            instantiated
+        |> function
+            | Error problem -> Assert.StartsWith("MIR062", problem)
+            | Ok() -> failwith "a mis-split application contract was admitted"
 
     [<Fact; Trait("Category", "BorrowCore")>]
     member _.``unrelated dependent extents retain exact ordinary application memo scheduling``() =

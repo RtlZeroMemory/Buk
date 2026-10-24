@@ -1,0 +1,26 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM351
+// BORROW-CLOSEOUT-002 C2 (rev-c2-1 F5, resultDeferred arm), source-free: the consumer template Relay[V] holds the open\n// application MakePair[V] of a deferring imported template and allocates its pair in a scratch region of its own body;\n// Relay defers too (its body is checked at Relay[i32], which locates the escape).
+module Main;
+import Lib.{MakePair, Pair};
+
+func Forty(): i32 { return 40; }
+
+func Relay[V](make: (scoped func(): V), in storage: Allocator): Pair[V] fails AllocError
+{
+    scratch 256 as temp
+    {
+        return try MakePair[V](make, in: temp);
+    }
+}
+
+func Run(in storage: Allocator): i32 fails AllocError
+{
+    let pair = try Relay[i32](Forty);
+    return pair.Item + i32.Truncate(pair.Buf.Count()) + 1;
+}
+
+export func Main(in storage: Allocator): i32
+{
+    return await Run() catch { _ => 0, };
+}

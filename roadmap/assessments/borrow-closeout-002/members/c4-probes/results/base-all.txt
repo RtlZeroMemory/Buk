@@ -1,0 +1,136 @@
+rr23-token-var-reassigned-old-reborrow [n] REJECT SEM202 :: 16:5: SEM202 [borrow] 'm' is changed here while 'r', which borrows from it, is still live | note 15:5 'm' is borrowed here
+u01-write-a-while-r-lives [n] REJECT SEM202 :: 12:5: SEM202 [borrow] 'm' is changed here while 'r', which borrows from it, is still live | note 11:5 'm' is borrowed here
+u02-overwrite-with-token-of-a [n] REJECT SEM202 :: 11:5: SEM202 [borrow] 'a' is changed here while 'r', which borrows from it, is still live | note 9:5 'a' is borrowed here
+u03-exclusive-reborrow-read-a [n] REJECT SEM202 :: 14:5: SEM202 [borrow] 'a' is read here while 'r', which borrows from it, is still live | note 11:5 'a' is borrowed here
+u03b-change-result-write-a [n] REJECT SEM202 :: 13:5: SEM202 [borrow] 'm' is changed here while 'r', which borrows from it, is still live | note 12:5 'm' is borrowed here
+u04-loop-prev-iteration-r [n] REJECT SEM202 :: 12:5: SEM202 [borrow] 'a' is changed here while 'r', which borrows from it, is still live | note 9:5 'a' is borrowed here
+u05-branch-overwrite-with-a [n] REJECT SEM202 :: 12:25: SEM202 [borrow] 'a' is changed here while 'r', which borrows from it, is still live | note 10:5 'a' is borrowed here
+u06-alias-write-while-r-lives [n] REJECT SEM202 :: 12:5: SEM202 [borrow] 'm' is changed here while 'r', which borrows from it, is still live | note 11:5 'm' is borrowed here
+u07-closure-change-captures-m-overwrite [n] REJECT SEM202 :: 12:5: SEM202 [borrow] 'm' is changed here while 'f', which borrows from it, is still live | note 11:5 'm' is borrowed here
+u08-closure-look-captures-m-overwrite [n] REJECT SEM202 :: 12:5: SEM202 [borrow] 'm' is changed here while 'f', which borrows from it, is still live | note 11:5 'm' is borrowed here
+u09-change-arg-repoint-write-old [n] REJECT SEM202 :: 14:5: SEM202 [borrow] 'm' is changed here while 'r', which borrows from it, is still live | note 13:5 'm' is borrowed here
+u10-r-in-closure-write-a [n] REJECT SEM202 :: 13:5: SEM202 [borrow] 'm' is changed here while 'f', which borrows from it, is still live | note 11:5 'm' is borrowed here
+u11-overwrite-inside-closure-r-live-write-a [n] REJECT SEM202 :: 14:5: SEM202 [borrow] 'm' is changed here while 'f', which borrows from it, is still live | note 13:5 'm' is borrowed here
+u12-old-reborrow-via-m-before-overwrite [n] REJECT SEM202 :: 12:5: SEM202 [borrow] 'm' is changed here while 'r', which borrows from it, is still live | note 11:5 'm' is borrowed here
+u13-callee-change-param-overwrite-returns-old [n] REJECT SEM202 :: 7:95: SEM202 [borrow] 's' is changed here while 'r', which borrows from it, is still live | note 7:75 's' is borrowed here
+u14-copy-r-after-overwrite-write-a [n] REJECT SEM202 :: 13:5: SEM202 [borrow] 'm' is changed here while 'r', which borrows from it, is still live | note 12:5 'm' is borrowed here
+u15-cond-overwrite-write-through-m [n] REJECT SEM202 :: 13:25: SEM202 [borrow] 'm' is changed here while 'r', which borrows from it, is still live | note 12:5 'm' is borrowed here
+u16-overwrite-from-r-derived [n] REJECT SEM202 :: 16:5: SEM202 [borrow] 'a' is changed here while 'r', which borrows from it, is still live | note 10:5 'a' is borrowed here
+u17-closure-body-own-reborrow [n] REJECT SEM202 :: 12:57: SEM202 [borrow] 'm' is changed here while 'r', which borrows from it, is still live | note 12:37 'm' is borrowed here
+u19-store-reads-m-write-through [n] REJECT SEM202 :: 13:5: SEM202 [borrow] 'm' is changed here while 'r', which borrows from it, is still live | note 12:5 'm' is borrowed here
+u20-moved-then-overwritten-r-live-write-a [n] REJECT SEM202 :: 14:5: SEM202 [borrow] 'm' is changed here while 'r', which borrows from it, is still live | note 13:5 'm' is borrowed here
+u21-cond-moved-overwrite-write-a [n] REJECT SEM202 :: 14:25: SEM202 [borrow] 'm' is changed here while 'r', which borrows from it, is still live | note 13:5 'm' is borrowed here
+u22-overwrite-in-defer-r-live-write-a [n] REJECT SEM202 :: 13:5: SEM202 [borrow] 'm' is changed here while 'r', which borrows from it, is still live | note 13:5 'm' is borrowed here
+u23-loop-write-through-m-then-overwrite [n] REJECT SEM202 :: 15:19: SEM202 [borrow] 'm' is changed here while 'r', which borrows from it, is still live | note 13:5 'm' is borrowed here
+u24-change-callee-overwrites-then-write-through [n] REJECT SEM202 :: 15:5: SEM202 [borrow] 'm' is changed here while 'r', which borrows from it, is still live | note 14:5 'm' is borrowed here
+u25-store-reads-m-change-split [n] REJECT SEM202 :: 11:5: SEM202 [borrow] 'm' is changed here while 'r', which borrows from it, is still live | note 10:5 'm' is borrowed here
+v01-shared-reborrow-overwrite-write [n] REJECT SEM202 :: 12:5: SEM202 [borrow] 'm' is changed here while 'r', which borrows from it, is still live | note 11:5 'm' is borrowed here
+v02-exclusive-reborrow-overwrite-write [n] ACCEPT run=42
+v02b-change-result-overwrite-write [n] REJECT SEM202 :: 13:5: SEM202 [borrow] 'm' is changed here while 'r', which borrows from it, is still live | note 12:5 'm' is borrowed here
+v03-overwrite-in-branch [n] REJECT SEM202 :: 12:25: SEM202 [borrow] 'm' is changed here while 'r', which borrows from it, is still live | note 11:5 'm' is borrowed here
+v04-overwrite-in-loop [n] REJECT SEM202 :: 13:19: SEM202 [borrow] 'm' is changed here while 'r', which borrows from it, is still live | note 11:5 'm' is borrowed here
+v05-read-a-after-overwrite [n] REJECT SEM202 :: 12:5: SEM202 [borrow] 'm' is changed here while 'r', which borrows from it, is still live | note 11:5 'm' is borrowed here
+v06-write-a-after-r-dead [n] REJECT SEM202 :: 12:5: SEM202 [borrow] 'm' is changed here while 'r', which borrows from it, is still live | note 11:5 'm' is borrowed here
+v07-passed-by-change-then-overwrite [n] REJECT SEM202 :: 17:5: SEM202 [borrow] 'm' is changed here while 'r', which borrows from it, is still live | note 16:5 'm' is borrowed here
+v08-r-in-closure-overwrite [n] REJECT SEM202 :: 13:5: SEM202 [borrow] 'm' is changed here while 'f', which borrows from it, is still live | note 11:5 'm' is borrowed here
+v09-overwrite-inside-closure [n] ACCEPT run=42
+v10-overwrite-from-split-rest [n] ACCEPT run=42
+v11-loop-overwrite-reissue-write-a [n] REJECT SEM202 :: 14:42: SEM202 [borrow] 'a' is changed here while 'r', which borrows from it, is still live | note 11:5 'a' is borrowed here
+v12-moved-then-overwritten [n] ACCEPT run=42
+v13-overwrite-in-defer [n] REJECT SEM351 :: 16:17: SEM351 [borrow] 'm' in a closure escapes into 'm', which outlives what it borrows from | note 16:9 'm' is declared here
+v14-overwrite-in-defer-r-live [n] REJECT SEM202 :: 13:5: SEM202 [borrow] 'm' is changed here while 'r', which borrows from it, is still live | note 13:5 'm' is borrowed here
+c04-p51-stringmap-failure-payload [n] ACCEPT run=42
+er01-nested-storage-let [n] ACCEPT run=42
+f03-failure-payload-take [n] ACCEPT run=42
+f09-carried-loan-consumed-by-nested-call [n] ACCEPT run=42
+f18-take-range-slice-temporary [n] ACCEPT run=42
+fx03-generic-box-mustdrop [n] REJECT SEM095 :: 15:12: SEM095 [binding] type argument 'Handle' for 'T' of 'Wrap' carries a cleanup obligation; the parameter needs 'requires T: MustDrop' | note 8:1 the generic permission is declared here
+fx06-scope-child-body-view-body-write [n] REJECT SEM211 :: 9:1: SEM211 [import] import path does not name a module of this package or a declared dependency
+i13-field-of-elem-asspan [n] ACCEPT run=42
+i18-llvm-ownedarray-stringview-nostd [n] REJECT SEM416 :: 8:102: SEM416 [binding] call to failing function 'Create' requires try, catch or attempt
+md02-mustdrop-temp-field [n] REJECT SEM166 :: 7:34: SEM166 [binding] MustDrop temporary must be bound with use or transferred before it is observed
+ra02b-generic-shared-on-writable [n] REJECT SEM019 :: 8:114: SEM019 [binding] argument 1 to 'UseShared' has the wrong type: expected 'func(change Buffer): (T, u8) [relation result = .SharedFrom(parameter0)]', found 'func(change Buffer): (T, u8) [relation result = .ExclusiveFrom(parameter0)]'
+rr11-scratch-escape-take-capture [n] REJECT SEM351 :: 26:9: SEM351 [borrow] a value in 'Make' keeps the allocation backing of scratch region 'ScratchBytes' and leaves the region | note 21:5 'ScratchBytes' is declared here
+rr12-look-closure-taken-into-child [n] REJECT SEM211 :: 8:1: SEM211 [import] import path does not name a module of this package or a declared dependency
+rr15b-generic-iterator-pull [n] REJECT SEM416 :: 28:18: SEM416 [binding] call to failing interface function 'Next' requires try, catch or attempt
+rr15d-generic-iterator-first-item [n] ACCEPT run=42
+rr19a-view-field-store-local-var [n] ACCEPT run=42
+rr19b-view-field-store-fresh [n] ACCEPT run=42
+rr21-token-reach-flow-insensitive [n] ACCEPT run=7
+rr23-token-var-reassigned-old-reborrow [n] REJECT SEM202 :: 16:5: SEM202 [borrow] 'm' is changed here while 'r', which borrows from it, is still live | note 15:5 'm' is borrowed here
+rr26-affine-var-pair-change [n] ACCEPT run=42
+rr28-defer-constant-index [n] ACCEPT run=42
+rr29-template-look-before-change [n] REJECT SEM125 :: 9:35: SEM125 [borrow] conflicting call authority in 'Update': the arguments of this call use 'state' at the same time, and one of them changes, moves or exclusively borrows it | note 9:16 'state' is declared here
+rr30b-take-then-look-sem117 [n] REJECT sem117,SEM117 :: 13:27: SEM117 [binding] binding 'arr' was retired
+rr31-view-item-token-field-alias [n] ACCEPT run=4
+rr45-generic-callable-result-nested-argument [n] ACCEPT run=42
+vt03-mutview-field-of-view-match [n] ACCEPT run=42
+vt04-owned-array-field-asmutablespan [n] ACCEPT run=42
+vw01-slot-set [n] ACCEPT run=42
+vw02-span-index-write-look [n] ACCEPT run=42
+vw03-let-token-write [n] ACCEPT run=42
+vw04-span-read-index [n] ACCEPT run=42
+vw05-slot-get [n] ACCEPT run=42
+w05-thread-scope-take-capture-callable [n] REJECT SEM211 :: 6:1: SEM211 [import] import path does not name a module of this package or a declared dependency
+rr01a-field-store-take-param-partial-move-orig [n] ACCEPT run=42
+rr01b-field-store-var-holder-owned-orig [n] REJECT SEM117 :: 14:38: SEM117 [binding] binding 'h' was retired
+rr01c-field-store-look-param-list-orig [n] REJECT SEM207 :: 10:37: SEM207 [binding] borrowed value ownership cannot be transferred
+rr01d-field-store-block-local-holder-orig [n] ACCEPT run=42
+rr01e-element-store-downgraded-token-orig [n] REJECT SEM202 :: 7:96: SEM202 [borrow] this use needs write authority, but 'F' reaches the write token only through shared access: a Look parameter | note 7:1 'F' is declared here
+rr01f-field-store-downgraded-mutview-orig [n] REJECT SEM202 :: 7:197: SEM202 [borrow] this use needs write authority, but 'F' reaches the write token only through shared access: a Look parameter | note 7:1 'F' is declared here
+rr01g-field-store-token-into-change-param-orig [n] REJECT SEM351 :: 7:39: SEM351 [borrow] 'h' in 'F' escapes into 'c', which outlives what it borrows from | note 7:19 'c' is declared here
+rr01h-field-store-token-var-holder-wc16-orig [n] REJECT SEM202 :: 8:98: SEM202 [borrow] this use needs write authority, but 'F' reaches the write token only through shared access: a Look parameter | note 8:44 'c' is declared here
+rr02a-is-binding-twice-let-holder-orig [n] REJECT SEM202 :: 14:30: SEM202 [borrow] this use needs write authority, but 'Main' reaches the write token only through shared access: an immutable local | note 14:25 'y' is declared here
+rr02b-is-binding-twice-var-holder-orig [n] REJECT SEM202 :: 13:9: SEM202 [borrow] 'h.O' is read here while 'r', which borrows from it, is still live | note 12:5 'h.O' is borrowed here
+rr02c-is-binding-twice-callee-orig [n] REJECT SEM202 :: 19:5: SEM202 [borrow] 'h.O' is read here while 'x', which borrows from it, is still live | note 19:5 'h.O' is borrowed here
+rr03a-var-alias-mutview-change-pass-field-orig [n] REJECT SEM202 :: 12:33: SEM202 [borrow] this use needs write authority, but 'F' reaches the write token only through shared access: a Look parameter | note 12:17 's' is declared here
+rr03b-var-alias-mutview-change-pass-element-orig [n] REJECT SEM202 :: 13:44: SEM202 [borrow] this use needs write authority, but 'F' reaches the write token only through shared access: a Look parameter | note 13:17 's' is declared here
+rr04a-fromlist-take-live-span-orig [n] REJECT SEM202 :: 14:5: SEM202 [borrow] 'list' is moved here while 's', which borrows from it, is still live | note 13:5 'list' is borrowed here
+rr04b-list-add-take-live-span-orig [n] REJECT SEM202 :: 17:5: SEM202 [borrow] 'inner' is moved here while 's', which borrows from it, is still live | note 15:5 'inner' is borrowed here
+rr04c-smalllist-add-take-live-span-orig [n] REJECT SEM202 :: 17:5: SEM202 [borrow] 'inner' is moved here while 's', which borrows from it, is still live | note 15:5 'inner' is borrowed here
+rr04d-list-addreserved-take-live-span-orig [n] REJECT SEM202 :: 16:5: SEM202 [borrow] 'inner' is moved here while 's', which borrows from it, is still live | note 14:5 'inner' is borrowed here
+rr04e-take-capture-live-span-orig [n] REJECT SEM202 :: 14:5: SEM202 [borrow] 'l' is moved here while 'v', which borrows from it, is still live | note 13:5 'l' is borrowed here
+rr05a-shared-create-list-retained-view-orig [n] REJECT SEM202 :: 14:5: SEM202 [borrow] 'a' is changed here while 's', which borrows from it, is still live | note 15:5 's' is used later here
+rr05b-shared-create-then-reclaim-source-orig [n] REJECT SEM202 :: 17:5: SEM202 [borrow] the borrowed place is moved here while 's', which borrows from it, is still live | note 19:12 's' is used later here
+rr05c-shared-create-method-retained-holder-orig [n] REJECT SEM202 :: 21:5: SEM202 [borrow] 'a' is changed here while 's', which borrows from it, is still live | note 19:5 'a' is borrowed here
+rr06a-kept-look-argument-closure-write-orig [n] REJECT SEM202 :: 11:5: SEM202 [borrow] 'a' is changed here while 'c', which borrows from it, is still live | note 11:5 'a' is borrowed here
+rr06b-kept-look-argument-token-write-orig [n] REJECT SEM202 :: 12:5: SEM202 [borrow] 'a' is changed here while 'm', which borrows from it, is still live | note 12:5 'a' is borrowed here
+rr07a-change-argument-alias-write-before-entry-orig [n] REJECT SEM202 :: 11:5: SEM202 [borrow] 'a' is changed here while 'm', which borrows from it, is still live | note 11:5 'a' is borrowed here
+rr07b-lent-look-alias-write-before-entry-orig [n] REJECT SEM202 :: 16:5: SEM202 [borrow] 'a' is changed here while 'm', which borrows from it, is still live | note 16:5 'a' is borrowed here
+rr08-inline-splitatmut-argument-orig [n] REJECT SEM125 :: 21:5: SEM125 [borrow] conflicting call authority in 'Main': the arguments of this call use 's' at the same time, and one of them changes, moves or exclusively borrows it | note 20:5 's' is declared here
+rr09a-helper-spawn-dead-frame-orig [n] REJECT SEM211 :: 6:1: SEM211 [import] import path does not name a module of this package or a declared dependency
+rr09b-helper-spawn-race-orig [n] REJECT SEM211 :: 7:1: SEM211 [import] import path does not name a module of this package or a declared dependency
+rr10-returned-copy-closure-parameter-orig [n] REJECT SEM351 :: 7:36: SEM351 [borrow] a closure in 'Mk' escapes into storage, a result or a failure that outlives the function, but its captured environment lives in the function's frame | note 7:1 'Mk' is declared here
+rr11-scratch-escape-take-capture-orig [n] REJECT SEM351 :: 24:9: SEM351 [borrow] a value in 'Make' keeps the allocation backing of scratch region 'ScratchBytes' and leaves the region | note 19:5 'ScratchBytes' is declared here
+rr12-look-closure-taken-into-child-orig [n] REJECT SEM211 :: 6:1: SEM211 [import] import path does not name a module of this package or a declared dependency
+rr13a-budget-exhaustion-rotation-6-orig [n] ACCEPT run=42
+rr13b-budget-within-rotation-5-orig [n] ACCEPT run=42
+rr13c-budget-rotation-6-extra-parameters-orig [n] ACCEPT run=42
+rr13d-budget-exhaustion-change-parameter-orig [n] ACCEPT run=42
+rr14-generic-get-change-parameter-orig [n] ACCEPT run=42
+rr15a-generic-swap-application-contract-orig [n] ACCEPT run=43
+rr15b-generic-iterator-pull-orig [n] REJECT SEM416 :: 26:18: SEM416 [binding] call to failing interface function 'Next' requires try, catch or attempt
+rr15c-generic-operation-submit-orig [n] REJECT SEM211 :: 6:1: SEM211 [import] import path does not name a module of this package or a declared dependency
+rr15d-generic-iterator-first-item-orig [n] ACCEPT run=42
+rr16-interface-slot-list-parameter-orig [n] ACCEPT run=42
+rr17-return-method-view-of-use-owner-orig [n] REJECT SEM351 :: 16:5: SEM351 [borrow] a borrowed value in 'Peek' escapes through this return, which outlives 'h' | note 15:5 'h' is declared here
+rr18a-hir004-element-assign-mutview-orig [n] REJECT hir004,SEM019 :: 12:14: SEM019 [binding] stored value has the wrong type: expected 'MutView[u8]', found 'i32'
+rr18b-hir004-element-field-store-orig [n] REJECT hir004,SEM206 :: 10:43: SEM206 [binding] non-Copy field observation through a View cannot transfer ownership
+rr19a-view-field-store-local-var-orig [n] ACCEPT run=42
+rr19b-view-field-store-fresh-orig [n] ACCEPT run=42
+rr20-take-self-slot-backed-by-orig [n] ACCEPT run=42
+rr21-token-reach-flow-insensitive-orig [n] ACCEPT run=7
+rr22-mutview-parameter-change-pass-field-orig [n] ACCEPT run=7
+rr23-token-var-reassigned-old-reborrow-orig [n] REJECT SEM202 :: 14:5: SEM202 [borrow] 'm' is changed here while 'r', which borrows from it, is still live | note 13:5 'm' is borrowed here
+rr24-copy-read-through-use-owner-orig [n] ACCEPT run=42
+rr25-sem039-helper-spawn-orig [n] REJECT sem039,SEM211 :: 6:1: SEM211 [import] import path does not name a module of this package or a declared dependency
+rr26-affine-var-pair-change-orig [n] ACCEPT run=42
+rr27-copy-field-take-parameter-orig [n] ACCEPT run=42
+rr28-defer-constant-index-orig [n] ACCEPT run=42
+rr29-template-look-before-change-orig [n] REJECT SEM125 :: 9:35: SEM125 [borrow] conflicting call authority in 'Update': the arguments of this call use 'state' at the same time, and one of them changes, moves or exclusively borrows it | note 9:16 'state' is declared here
+rr30a-discarded-list-wording-orig [n] REJECT SEM149 :: 17:5: SEM149 [binding] result of type 'List[u8]' owns storage, which an expression statement cannot drop: discard it with `_ =`, bind it with an owning `let`, or pass it on with `take`
+rr30b-take-then-look-sem117-orig [n] REJECT sem117,SEM117 :: 11:27: SEM117 [binding] binding 'arr' was retired
+rr31-view-item-token-field-alias-orig [n] ACCEPT run=4
+rr43a-default-body-returns-view-orig [n] ACCEPT run=42
+rr43b-default-body-parameter-view-orig [n] ACCEPT run=42
+rr45-generic-callable-result-nested-argument-orig [n] ACCEPT run=42

@@ -1,0 +1,13 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// BORROW-CLOSEOUT-002 T5.6 gate case (CO-R20(a), CO-R74): the valid neighbour of the historical fallible-join/a p-tuple probe.
+// The tuple holding the fallible Take owner is consumed by a call before the failure point (CLOSEOUT-C6-CARRIER1), so every failure edge has a disposition; the failing call runs once (v == 1).
+module Main;
+enum A { X }
+func FA(v: i32): i32 fails A { if v == 1 { fail A.X; } return v; }
+func Make(in storage: Allocator): List[i32] { var xs = List[i32].Create(2) catch { _ => trap, }; xs.AddReserved(1); return xs; }
+func Eat(take l: List[i32]) { return; }
+func EatT(take t: (List[i32], i32)) { return; }
+func Mixed(v: i32, take l: List[i32]): i32 fails A { if v == 0 { Eat(take l); return 0; } let t = (l, 1); EatT(take t); return try FA(v); }
+export func Main(in storage: Allocator): i32 { let r = Mixed(5, Make()) catch { _ => 0, }; let s = Mixed(0, Make()) catch { _ => 0, }; let f = Mixed(1, Make()) catch { _ => 0, }; return r + s + f + 37; }

@@ -137,6 +137,7 @@ type BorrowRelationTests() =
             (Set.ofList body.SourcePatternLocals)
             body.ApplicationLocals
             (body.FunctionTemplates |> List.map _.Function.FunctionId |> Set.ofList)
+            body.ImportedFunctionTemplateIds
             (MirFacts.genericParameterTypes body)
             (MirFacts.copyBoundTypes body)
             Map.empty
@@ -536,7 +537,8 @@ type BorrowRelationTests() =
                   CallableRelations = fun _ -> RelationDescriptor.independent
                   SlotRelations = fun _ _ _ _ relations -> relations
                   AllocationBacked = (fun _ -> false)
-                  CarriesBacking = (fun _ -> false) }
+                  CarriesBacking = (fun _ -> false)
+                  RelationsStated = (fun _ -> true) }
               StructureFor = MirFacts.functionStructures ()
               Constructors = Map.empty
               TypeApplications = Map.empty
@@ -861,7 +863,8 @@ type BorrowRelationTests() =
                   CallableRelations = fun _ -> RelationDescriptor.independent
                   SlotRelations = fun _ _ _ _ relations -> relations
                   AllocationBacked = (fun _ -> false)
-                  CarriesBacking = (fun _ -> false) }
+                  CarriesBacking = (fun _ -> false)
+                  RelationsStated = (fun _ -> true) }
               StructureFor = MirFacts.functionStructures ()
               Constructors = Map.empty
               TypeApplications = Map.empty
@@ -1456,7 +1459,8 @@ type BorrowRelationTests() =
                   CallableRelations = fun _ -> RelationDescriptor.independent
                   SlotRelations = fun _ _ _ _ relations -> relations
                   AllocationBacked = (fun _ -> false)
-                  CarriesBacking = (fun _ -> false) }
+                  CarriesBacking = (fun _ -> false)
+                  RelationsStated = (fun _ -> true) }
               StructureFor = MirFacts.functionStructures ()
               Constructors = Map.empty
               TypeApplications = Map.empty
@@ -1560,7 +1564,8 @@ type BorrowRelationTests() =
                   CallableRelations = fun _ -> RelationDescriptor.independent
                   SlotRelations = fun _ _ _ _ relations -> relations
                   AllocationBacked = (fun _ -> false)
-                  CarriesBacking = (fun _ -> false) }
+                  CarriesBacking = (fun _ -> false)
+                  RelationsStated = (fun _ -> true) }
               StructureFor = MirFacts.functionStructures ()
               Constructors = Map.empty
               TypeApplications = Map.empty
@@ -1578,6 +1583,7 @@ type BorrowRelationTests() =
             { Boundary = boundary
               Blocks = Map.empty
               Initializers = Map.empty
+              ImmutableLocals = Set.empty
               Affine = affine (Set.singleton target)
               Snapshots = Map.empty
               SnapshotPoints = Map.empty
@@ -1649,7 +1655,8 @@ type BorrowRelationTests() =
               CallableRelations = fun _ -> Unchecked.defaultof<_>
               SlotRelations = fun _ _ _ _ relations -> relations
               AllocationBacked = (fun _ -> false)
-              CarriesBacking = (fun _ -> false) }
+              CarriesBacking = (fun _ -> false)
+              RelationsStated = (fun _ -> true) }
 
         let boundary: BorrowModel.BorrowBoundaryFacts =
             { Calls = calls
@@ -1672,6 +1679,7 @@ type BorrowRelationTests() =
             { Boundary = boundary
               Blocks = Map.empty
               Initializers = Map.empty
+              ImmutableLocals = Set.empty
               Affine = affine
               Snapshots = Map.empty
               SnapshotPoints = Map.empty
@@ -4860,6 +4868,70 @@ type BorrowRelationTests() =
         Assert.Equal<LoanId list>([ loan 1; loan 2 ], conflictLoans)
         Assert.Contains(located.Rules, fun rule -> rule.Rule = UnwitnessedBorrowConflict && rule.Location.IsNone)
 
+    // BP-R144 (BORROW-CLOSEOUT-002 C9, census row diagnostic/bp-r144-per-arm-forged-input-pins):
+    // each suspension demand at a point outside the function's point map (only a forged input has
+    // one) is reported by its own arm: an unsatisfied context demand is the unproven crossing of
+    // its fact naming the place's root, a no-suspend or retained-backing demand an unwitnessed
+    // conflict, and a closure-environment or erased-dispatch demand is invalid solver input.
+    [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "MIR")>]
+    member _.``an unlocated suspension demand is reported by its own arm``() =
+        let bound =
+            Helpers.bind "module Main; export func Main(): i32 { let a = 41; return a + 1; }"
+            |> Helpers.get
+
+        let builtins = Helpers.builtins bound.Module.Context
+        let hir = Hir.lower bound |> Hir.verify builtins |> Helpers.get
+
+        let body =
+            (MirLowering.lower builtins hir
+             |> MirSummaryScheduler.produceWithWork ignore builtins)
+                .Body
+
+        let function' = body.Functions |> List.head
+        let order = MirDiagnosticOrder.pointOrder body function'
+        let entry = function'.Blocks.Head.Id
+        let pointIds = Dictionary<BlockId * int, PointId>()
+        pointIds[(entry, 0)] <- point 0
+        let root = place 3 []
+
+        let solve requirement =
+            { input [ 0; 99 ] [ 0, 99 ] [] [] [] [] [] with
+                SuspensionDemands =
+                    [ { Point = point 99
+                        Place = root
+                        Requirement = requirement } ] }
+            |> BorrowSolve.solveBoundaryLoans
+                ignore
+                order
+                function'
+                pointIds
+                (ResizeArray())
+                (ResizeArray())
+                Set.empty
+                (lazy (Dictionary<LoanId * PointId, Place>() :> IReadOnlyDictionary<_, _>))
+
+        let rules requirement =
+            let problem, facts = solve requirement
+            Assert.True(problem.IsSome)
+            Assert.Empty facts.Suspensions
+            facts.Rules |> List.map (fun rule -> rule.Rule, rule.Location, rule.SourceLocal)
+
+        Assert.Equal<(MirSourceRule * (BlockId * int) option * LocalId option) list>(
+            [ UnprovenCrossingRequirement SendRequired, None, Some root.Root ],
+            rules (ContextRequirement SendRequired)
+        )
+
+        for requirement in [ NoSuspendRequirement; RetainedSharedBackingRequirement ] do
+            Assert.Equal<(MirSourceRule * (BlockId * int) option * LocalId option) list>(
+                [ UnwitnessedBorrowConflict, None, None ],
+                rules requirement
+            )
+
+        // The async frame planner owns these two; the solver refuses them as input, so they
+        // never reach a rule.
+        for requirement in [ ClosureEnvironmentRequirement; ErasedSelectableDispatchRequirement ] do
+            Assert.Empty(rules requirement)
+
     [<Fact; Trait("Category", "BorrowCore")>]
     member _.``C09 raw maximal point loan product pins work and shape without a time gate``() =
         let pointCount = 32768
@@ -5233,6 +5305,7 @@ export func Main(): i32 {{
                 (Set.ofList body.SourcePatternLocals)
                 body.ApplicationLocals
                 (body.FunctionTemplates |> List.map _.Function.FunctionId |> Set.ofList)
+                body.ImportedFunctionTemplateIds
                 (MirFacts.genericParameterTypes body)
                 (MirFacts.copyBoundTypes body)
                 Map.empty
@@ -5768,7 +5841,8 @@ export func Main(): i32 {{
               CallableRelations = fun _ -> RelationDescriptor.independent
               SlotRelations = fun _ _ _ _ relations -> relations
               AllocationBacked = (fun _ -> false)
-              CarriesBacking = (fun _ -> false) }
+              CarriesBacking = (fun _ -> false)
+              RelationsStated = (fun _ -> true) }
 
         let boundary: BorrowModel.BorrowBoundaryFacts =
             { Calls = calls
@@ -5789,6 +5863,7 @@ export func Main(): i32 {{
             { Boundary = boundary
               Blocks = allocationBlocks
               Initializers = Map.empty
+              ImmutableLocals = Set.empty
               Affine = affine
               Snapshots = Map.empty
               SnapshotPoints = Map.empty
@@ -7367,6 +7442,8 @@ export func Main(): i32 {{
                 parameterTypes
                 holdsNoView
                 (fun _ -> false)
+                true
+                (fun _ -> false)
                 expected
                 expected
                 actual
@@ -7387,6 +7464,8 @@ export func Main(): i32 {{
                 true
                 parameterTypes
                 (fun _ -> false)
+                (fun _ -> false)
+                true
                 (fun _ -> false)
                 empty
                 completed
@@ -7411,4 +7490,48 @@ export func Main(): i32 {{
                 plainHoldsNoView
                 stated
                 (descriptor [ Owned { Root = ResultRoot; Path = [] }; BackedBy(result, [ receiver ]) ])
+        )
+
+        // CO-R78/R2-F1: a slot stating no result fact leaves its result to the caller
+        // default, so a member backing by a caller-default source alone refines it; a
+        // borrow is not a backing and stays compared, mixed sources are not admitted,
+        // and a slot stating an Owned result fact stays exact.
+        let refinesDefault expected actual =
+            RelationDescriptor.refinesConformanceSlot
+                signature
+                true
+                parameterTypes
+                plainHoldsNoView
+                ((=) "Receiver")
+                true
+                (fun _ -> false)
+                expected
+                expected
+                actual
+
+        Assert.True(refinesDefault empty (descriptor [ BackedBy(result, [ receiver ]) ]))
+
+        // A stated slot whose reading expands to no atom is not unstated (CO-R139):
+        // the same backing does not refine it.
+        Assert.False(
+            RelationDescriptor.refinesConformanceSlot
+                signature
+                true
+                parameterTypes
+                plainHoldsNoView
+                ((=) "Receiver")
+                false
+                (fun _ -> false)
+                empty
+                empty
+                (descriptor [ BackedBy(result, [ receiver ]) ])
+        )
+
+        Assert.False(refinesDefault empty (descriptor [ SharedBorrow(result, [ receiver ]) ]))
+        Assert.False(refinesDefault empty (descriptor [ BackedBy(result, [ receiver; take ]) ]))
+
+        Assert.False(
+            refinesDefault
+                (descriptor [ Owned { Root = ResultRoot; Path = [] } ])
+                (descriptor [ BackedBy(result, [ receiver ]) ])
         )

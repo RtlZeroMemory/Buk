@@ -1,0 +1,26 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// census false-rejection/let-bound-change-call-result-return (C11) - the let-bound result moved through a
+// second let before the return. Before, SEM351 at the return in every mode.
+module Main;
+func NextOf(change it: List[Box[i32]]): Option[Box[i32]] { return it.Next(); }
+func FirstBox(take l: List[Box[i32]]): Option[Box[i32]]
+{
+    var it = l.IntoIter();
+    let r = NextOf(change it);
+    let q = r;
+    return q;
+}
+export func Main(in storage: Allocator): i32
+{
+    var keep = List[Box[i32]].Create(1, in: storage) catch { _ => trap, };
+    scratch 256 as temp
+    {
+        var xs = List[Box[i32]].Create(1, in: storage) catch { _ => trap, };
+        xs.AddReserved(Box[i32].Create(1, in: storage) catch { _ => trap, });
+        match FirstBox(take xs) { .Some(b) => keep.AddReserved(take b), .None => trap, };
+    }
+    let s = keep.AsSpan();
+    return s[0].Get() + 41;
+}

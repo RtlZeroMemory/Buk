@@ -1,0 +1,20 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// census false-rejection (C11, CO-R59a, review rev-c11-3 c05) - NextOf's inferred contract on a view-free
+// Option[Box[i32]] is read as the list's backing, so the result outlives the moved list. Base: SEM202.
+module Main;
+func NextOf(change it: List[Box[i32]]): Option[Box[i32]] { return it.Next(); }
+func Drop[T](take t: T) { return; }
+export func Main(in storage: Allocator): i32
+{
+    var xs = List[Box[i32]].Create(2, in: storage) catch { _ => trap, };
+    xs.AddReserved(Box[i32].Create(42, in: storage) catch { _ => trap, });
+    xs.AddReserved(Box[i32].Create(7, in: storage) catch { _ => trap, });
+    let r = NextOf(change xs);
+    Drop(take xs);
+    var junk = List[i32].Create(64, in: storage) catch { _ => trap, };
+    var i = 0;
+    while i < 64 { junk.AddReserved(-1); i = i + 1; }
+    match r { .Some(b) => { return b.Get(); }, .None => { return 0; }, };
+}

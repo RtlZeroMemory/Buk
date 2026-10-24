@@ -1,0 +1,26 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 24:5
+// C4b pin of rev-residuals r7 q8 (loop back edge): the second iteration stores the element the first one wrote (b) into l;
+// the caller writes b while l keeps it. Rejected at the caller (l keeps other through the flow-insensitive join).
+module Main;
+import Std.Kernel.{Iterator};
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Copy(change l: List[Span[u8]], change src: List[Span[u8]], other: Span[u8])
+{
+    var i = 0;
+    while i < 2 { match src.AsSpan().GetChecked(0) { .Some(x) => { l.AddReserved(x); }, .None => {}, }; var ws = src.AsMutableSpan(); ws[0] = other; i = i + 1; }
+}
+export func Main(in storage: Allocator): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var a2: [u8; 4] = [42; 4];
+    var b: [u8; 4] = [42; 4];
+    var m = List[Span[u8]].Create(4) catch { _ => trap, };
+    m.AddReserved(a.AsSpan());
+    m.AddReserved(a2.AsSpan());
+    var l = List[Span[u8]].Create(4) catch { _ => trap, };
+    Copy(change l, change m, b.AsSpan());
+    b[0] = 1;
+    return match l.AsSpan().GetChecked(1) { .None => 9, .Some(s) => i32.From(Head(s)), };
+}

@@ -77,6 +77,10 @@ type internal BodyBindingState =
       // first. Those edges bypass the body's end, so its restoring assignments do not cover them.
       mutable LoopContinueRetired: System.Collections.Generic.HashSet<string> list
       mutable ArmedUses: Map<LocalId, CleanupId>
+      // The bindings an earlier argument of a call being bound retired (a `take`), with that
+      // call's range: a later argument's use of one is the call's conflicting authority
+      // (SEM125, decision CLOSEOUT-C9-ARGRETIRE1), not a use after retirement.
+      mutable ArgumentRetirements: Map<LocalId, TextRange>
       // Every `use` binding of the body, armed or moved out: a `use` owner is never
       // replaced (SEM171), so a later store into a moved-out one is no restore (FR1 C3).
       UseOwners: HashSet<LocalId>
@@ -121,6 +125,12 @@ type internal BodyBindingState =
       // PARTIAL-MOVE-RECLAIM-001 (BB2): an owner split by a field move, by its local: the
       // field path it moved out and the hidden local of each remaining field path (BodyBinding).
       Splits: Dictionary<LocalId, SplitOwner>
+      // Each read of a remaining field routed to a split's hidden local (owner, source range), and
+      // each split owner given a whole new value, in binding order: the loop check reads them
+      // (checkLoopSplits, C6 review rev-c6-2 F1).
+      SplitRoutes: ResizeArray<LocalId * TextRange>
+      // Each restore with the SplitRoutes count at it: only earlier reads saw the old split.
+      SplitRestores: ResizeArray<LocalId * int>
       // The origins of the declaration body's closures and defers (decision ID1).
       GeneratedOrigins: GeneratedNames.BodyOrigins
       // BA10 exclusive aliases: pattern bindings out of a field of a var or Change holder.
@@ -156,6 +166,7 @@ module internal BodyState =
           LoopOuterLocals = []
           LoopContinueRetired = []
           ArmedUses = Map.empty
+          ArgumentRetirements = Map.empty
           UseOwners = HashSet<LocalId>()
           CapturedStates = None
           OwnerScopeDepth = 0
@@ -180,6 +191,8 @@ module internal BodyState =
           NestedTargets = HashSet<FunctionId>()
           ClosureTakeCaptures = Dictionary<FunctionId, ClosureTakeCapture list>()
           Splits = Dictionary<LocalId, SplitOwner>()
+          SplitRoutes = ResizeArray<LocalId * TextRange>()
+          SplitRestores = ResizeArray<LocalId * int>()
           GeneratedOrigins = generatedOrigins
           FieldAliases = HashSet<LocalId>() }
 
@@ -265,6 +278,14 @@ module internal BodyState =
                 tree
                 token.Range
                 $"'{owner}' was split when its field '{split.Moved}' was moved out; its remaining fields stay usable as `{owner}.<field>`, but '{owner}' cannot be used as a whole"
+        | true, local when bodyState.ArgumentRetirements.ContainsKey local.Id ->
+            diagnostic "SEM125" tree token.Range (CallAuthorityText.conflict None $"'{token.Text}'")
+            |> fun problem ->
+                { problem with
+                    Related =
+                        [ { Span = bodyState.ArgumentRetirements[local.Id]
+                            Label = $"an earlier argument of this call takes '{token.Text}'" } ]
+                    Notes = [ CallAuthorityText.advice ] }
         | _ -> diagnostic "SEM117" tree token.Range $"binding '{sourceSpelling token.Text}' was retired"
 
     // A nested body (for example a closure block) returns its first recorded
@@ -549,6 +570,7 @@ module internal BodyState =
           LoopContinueRetired: System.Collections.Generic.HashSet<string> list
           OwnerScopeDepth: int
           ArmedUses: Map<LocalId, CleanupId>
+          ArgumentRetirements: Map<LocalId, TextRange>
           GeneratedBody: GeneratedStep list option }
 
     let closureContext (state: BodyBindingState) : ClosureContext =
@@ -576,6 +598,7 @@ module internal BodyState =
           LoopContinueRetired = state.LoopContinueRetired
           OwnerScopeDepth = state.OwnerScopeDepth
           ArmedUses = state.ArmedUses
+          ArgumentRetirements = state.ArgumentRetirements
           GeneratedBody = state.GeneratedBody }
 
     // Enter the nested body's failure/result frame before the driver asks which
@@ -609,6 +632,7 @@ module internal BodyState =
         state.OwnerScopeDepth <- 0
         // Caller cleanups transfer at construction, never inside the generated body.
         state.ArmedUses <- Map.empty
+        state.ArgumentRetirements <- Map.empty
 
     let restoreClosureContext (state: BodyBindingState) (saved: ClosureContext) =
         state.AmbientFailureType <- saved.AmbientFailureType
@@ -635,6 +659,7 @@ module internal BodyState =
         state.LoopContinueRetired <- saved.LoopContinueRetired
         state.OwnerScopeDepth <- saved.OwnerScopeDepth
         state.ArmedUses <- saved.ArmedUses
+        state.ArgumentRetirements <- saved.ArgumentRetirements
         state.GeneratedBody <- saved.GeneratedBody
 
     let closureLocals (state: BodyBindingState) =
@@ -975,6 +1000,80 @@ module internal BodyState =
         initial
         |> Map.iter (fun name available -> state.Locals[name].Available <- available && afterBody[name])
 
+    // The split owners on one edge of a branch (C6 review rev-c6-2 q13): each branch starts from
+    // the state at its own entry, so one branch's whole new value or split never leaks into the
+    // other. At the join an owner stays split only where every edge that reaches it agrees.
+    let snapshotSplits (state: BodyBindingState) =
+        state.Splits |> Seq.map (fun entry -> entry.Key, entry.Value) |> Map.ofSeq
+
+    let restoreSplits (state: BodyBindingState) (splits: Map<LocalId, SplitOwner>) =
+        state.Splits.Clear()
+        splits |> Map.iter (fun owner split -> state.Splits[owner] <- split)
+
+    let joinSplits
+        (state: BodyBindingState)
+        (afterTrue: Map<LocalId, SplitOwner>, trueDiverges)
+        (afterFalse: Map<LocalId, SplitOwner>, falseDiverges)
+        =
+        match trueDiverges, falseDiverges with
+        | true, _ -> afterFalse
+        | false, true -> afterTrue
+        | false, false ->
+            afterTrue
+            |> Map.filter (fun owner split -> Map.tryFind owner afterFalse = Some split)
+        |> restoreSplits state
+
+    // The split owners and the split bookkeeping counts at a loop's entry (checkLoopSplits).
+    type LoopSplitMark =
+        { Split: Set<LocalId>
+          Routes: int
+          Restores: int }
+
+    // Only an owner retired at the loop's entry is split there: a `Splits` entry whose owner is
+    // whole again (a non-matching `o.F is P` edge, C6 review rev-c6-2 P2-1) routes nothing.
+    let markLoopSplits (state: BodyBindingState) =
+        let retired =
+            state.Locals.Values
+            |> Seq.filter (fun local -> not local.Available)
+            |> Seq.map _.Id
+            |> Set.ofSeq
+
+        { Split = state.Splits.Keys |> Seq.filter retired.Contains |> Set.ofSeq
+          Routes = state.SplitRoutes.Count
+          Restores = state.SplitRestores.Count }
+
+    // An owner split before a loop and given a whole new value inside it is whole again on the
+    // next iteration, so a remaining field the loop read through the split's hidden local would
+    // read the old value there (C6 review rev-c6-2 F1). Such a read is rejected (SEM123); a read
+    // after the reassignment names the new owner and is not routed.
+    let checkLoopSplits tree (state: BodyBindingState) (mark: LoopSplitMark) =
+        // The first restore of each owner split at loop entry, by the routes recorded before it;
+        // a read after it names the new owner or a split made inside the loop (review q07).
+        let restored =
+            state.SplitRestores
+            |> Seq.skip mark.Restores
+            |> Seq.filter (fst >> mark.Split.Contains)
+            |> Seq.distinctBy fst
+            |> Map.ofSeq
+
+        state.SplitRoutes
+        |> Seq.mapi (fun index route -> index, route)
+        |> Seq.skip mark.Routes
+        |> Seq.filter (fun (index, (owner, _)) ->
+            Map.tryFind owner restored
+            |> Option.exists (fun routesAtRestore -> index < routesAtRestore))
+        |> Seq.map snd
+        |> Seq.distinctBy fst
+        |> Seq.toList
+        |> List.iter (fun (_, range) ->
+            state.Errors.Add(
+                diagnostic
+                    "SEM123"
+                    tree
+                    range
+                    "this loop reassigns the split owner, so a remaining field cannot be read here before that reassignment"
+            ))
+
     // A `continue` carries the current availability to the innermost loop's backedge
     // and a `break` to the code after it; neither edge is restored at the body's end.
     let recordLoopExit (state: BodyBindingState) =
@@ -1069,6 +1168,7 @@ module internal BodyState =
                   AccessSummary = header.AccessSummary
                   Parameters = parameters
                   TakeFailureDispositions = []
+                  TakeRetentions = []
                   ResultType = header.ResultType
                   FailureType = header.FailureType
                   Body =

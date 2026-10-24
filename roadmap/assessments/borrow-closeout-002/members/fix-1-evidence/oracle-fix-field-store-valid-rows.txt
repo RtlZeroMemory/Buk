@@ -1,0 +1,9 @@
+roadmap/assessments/borrow-re-review-2026-09-probes/rr19a-view-field-store-local-var.buk        accepted   exit=42
+roadmap/assessments/borrow-re-review-2026-09-probes/rr19b-view-field-store-fresh.buk            accepted   exit=42
+tests/borrow-matrix/box-take/assign-field-valid.buk                                             accepted   exit=42
+tests/borrow-matrix/g4b2b4/field-store-product-valid.buk                                        accepted   exit=42
+tests/borrow-matrix/g4b2b4/field-store-token-valid.buk                                          accepted   exit=42
+tests/corpus/run/borrow-precision/box-take-assign-field-valid.buk                               accepted   exit=42
+tests/corpus/run/borrow-precision/carrier-change-rearranges-field.buk                           accepted   exit=42
+tests/corpus/run/borrow-precision/g4b2b4-field-store-product-valid.buk                          accepted   exit=42
+tests/corpus/run/borrow-precision/g4b2b4-field-store-token-valid.buk                            accepted   exit=42

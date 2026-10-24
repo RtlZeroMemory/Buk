@@ -204,6 +204,8 @@ module internal MirBorrow =
             RepeatedAllocations: Dictionary<PointId, bool>
             /// Each planned point's site (PLANS' planned events), for relocating conflicts.
             PlannedLocations: Map<BlockId * int, BlockId * int>
+            /// Re-applies the copied-descriptor rule over the carriers forwarding added.
+            RecopyDescriptors: unit -> bool
         }
 
     // TEMPLATE-SUSPENSION-FACTS-001 (BA12): whether a template's type is the same in every
@@ -357,6 +359,12 @@ module internal MirBorrow =
                             LiveLocals = []
                             PendingLiveLocals = [] }) }
 
+    // The locals declared immutable (`let`): a definition is their only write (CO-R36).
+    let private immutableLocals (graph: BorrowStoreGraph) =
+        graph.Structure.Cfg.Declarations
+        |> List.choose (fun (local, mutable', _) -> if mutable' then None else Some local)
+        |> Set.ofList
+
     let internal collectBoundaryLoans
         (program: BoundaryLoanProgram)
         functionAt
@@ -392,7 +400,12 @@ module internal MirBorrow =
               CarriesBacking =
                 fun typeId ->
                     program.RelationCatalog.AllocationBackedTypes.Contains typeId
-                    || program.RelationCatalog.CallableTypes.Contains typeId }
+                    || program.RelationCatalog.CallableTypes.Contains typeId
+              RelationsStated =
+                fun target ->
+                    match Map.tryFind target program.ContractStates with
+                    | Some states -> states.RelationState = Explicit
+                    | None -> Map.tryFind target program.ImportedFunctions |> Option.forall _.StatedRelations }
 
         let boundaryFacts: BorrowBoundaryFacts =
             { Calls = callFacts
@@ -439,10 +452,18 @@ module internal MirBorrow =
         let affineFacts = collectAffineFacts blocks affine pointIds function'
         let entries = graph.FlowEntries
 
+        // A local's one whole definition is its value only when that definition is its only
+        // write. A mutable local can be written in part after it (a field store, a `change`
+        // pass, a write through a view or token of it, a by-change binding), so it has no
+        // initializer here and every consumer reads its reaching stores instead (FIX-1:
+        // `v.A = a.AsSpan(); GetA(v)` borrows `a`, not the initializer's source).
         let originFacts: BorrowOriginFacts =
             { Boundary = boundaryFacts
               Blocks = blocks
-              Initializers = graph.Initializers
+              Initializers =
+                graph.Initializers
+                |> Map.filter (fun local _ -> not (mutableLocals.Contains local))
+              ImmutableLocals = immutableLocals graph
               Affine = affine
               Snapshots = snapshotSources ignore function'
               SnapshotPoints =
@@ -478,7 +499,9 @@ module internal MirBorrow =
         let retentions = callRetentions originFacts recoveryFacts entries
 
         let movingStores = projectionStorePoints program function'.FunctionId pointIds
-        collectLoans originFacts recoveryFacts collectedLoans movingStores entries retentions backingClaimByLocal
+
+        let recopyDescriptors =
+            collectLoans originFacts recoveryFacts collectedLoans movingStores entries retentions backingClaimByLocal
 
         { Function = function'
           Origins = originFacts
@@ -493,7 +516,8 @@ module internal MirBorrow =
           InvokedEnvironments = invokedEnvironments
           OwnerPaths = ownerPathState
           RepeatedAllocations = repeatedAllocations
-          PlannedLocations = plannedLocations }
+          PlannedLocations = plannedLocations
+          RecopyDescriptors = recopyDescriptors }
 
     let private deriveBoundaryLoans
         checkWork
@@ -527,12 +551,14 @@ module internal MirBorrow =
             entries
             retentions
             collection.InvokedEnvironments
+            collection.RecopyDescriptors
 
         verifyBoundaryExports
             program.RelationCatalog
             (Map.tryFind function'.FunctionId program.ContractStates
              |> Option.map _.RelationState)
             (program.Templates.Contains function'.FunctionId)
+            (program.Applications.Contains function'.FunctionId)
             (program.ClosureCaptures.ContainsKey function'.FunctionId)
             originFacts
             recoveryFacts
@@ -705,6 +731,7 @@ module internal MirBorrow =
                     (Set.ofList body.SourcePatternLocals)
                     body.ApplicationLocals
                     (body.FunctionTemplates |> List.map _.Function.FunctionId |> Set.ofList)
+                    body.ImportedFunctionTemplateIds
                     (MirFacts.genericParameterTypes body)
                     (MirFacts.copyBoundTypes body)
                     aggregateProjectionStores

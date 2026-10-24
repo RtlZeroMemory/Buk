@@ -148,6 +148,9 @@ type internal MirCallFacts =
       EffectSafe: Map<bool * FunctionId, bool>
       NonBlocking: Map<FunctionId, bool>
       InvalidTakeDispositions: bool
+      // The first function whose published Take retention summary its MIR body does not support: the
+      // function, the position, the published summary and the derived one (None: not a Take position).
+      InvalidTakeRetentions: (FunctionId * int * TakeRetention * TakeRetention option) option
       FunctionRelations: Map<FunctionId, RelationDescriptor>
       FunctionAccessSummaries: Map<FunctionId, AccessSummary>
       FunctionRoles: Map<FunctionId, ParameterRole list>
@@ -1225,6 +1228,12 @@ module internal MirFacts =
         ownershipRepresentation definition.Kind definition.InlineOpaque
         |> OwnershipObligations.cleanupShape definition.MustDropRoot (storedMembers definition)
 
+    /// The owned-disposition shape of a MIR definition: MustDrop or a storage owner's
+    /// StorageReclaim (HirTypeDefinition.ownedDispositionShape).
+    let ownedDispositionShape (definition: MirTypeDefinition) =
+        ownershipRepresentation definition.Kind definition.InlineOpaque
+        |> OwnershipObligations.ownedDispositionShape definition.MustDropRoot (storedMembers definition)
+
     // MustDrop over the boundary catalog; a type without a shape (a type parameter) has
     // no obligation here: its obligation is checked at instantiation, as in the binder.
     let requiresCleanup (builtins: BuiltinTypes) (facts: MirBoundaryTypeFacts) typeId =
@@ -1606,6 +1615,46 @@ module internal MirFacts =
                | MirOpaque representation when not definition.InlineOpaque ->
                    not (definitions.ContainsKey representation || fixedArrays.ContainsKey representation)
                | _ -> false)
+
+    /// The types whose values may hold a view of a value of `target` (a view, span or mutable
+    /// span over it), through fields, cases, fixed-array elements and held payloads. Fail
+    /// closed: an opaque, raw memory, a C function pointer, a callable, an erased interface
+    /// and a type parameter (`typeParameter`) may hold anything (BA16b,
+    /// BorrowAccesses.tokenOverwriteKills).
+    let viewHoldingTypes
+        (checkWork: unit -> unit)
+        (definitions: Map<TypeId, MirTypeDefinition>)
+        (fixedArrays: Map<TypeId, MirFixedArray>)
+        (typeParameter: TypeId -> bool)
+        (target: TypeId)
+        =
+        typesHoldingWith heldPayloads checkWork definitions fixedArrays typeParameter (fun definition children ->
+            Seq.exists typeParameter children
+            || match definition.Kind with
+               | MirView payload
+               | MirMutView payload
+               | MirSpan payload
+               | MirMutableSpan payload -> payload = target
+               | MirOpaque _
+               | MirErasedInterface _
+               | MirRawPointer _
+               | MirCFunctionPointer _
+               | MirCallable _ -> true
+               | MirStruct
+               | MirViewStruct
+               | MirEnum
+               | MirFlagsEnum
+               | MirUnion
+               | MirFailureSet _
+               | MirTuple _
+               | MirBox _
+               | MirList _
+               | MirSmallList _
+               | MirSmallListIterator _
+               | MirOwnedArray _
+               | MirShared _
+               | MirWeak _
+               | MirAtomic _ -> false)
 
     /// The types through whose values a write can reach storage that other values also
     /// reach: mutable views, shared and weak claims, atomics and raw pointers, and every

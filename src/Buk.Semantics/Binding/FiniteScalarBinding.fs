@@ -234,6 +234,7 @@ module internal FiniteScalarBinding =
           AccessSummary = AccessSummary.independent
           Parameters = parameters
           TakeFailureDispositions = []
+          TakeRetentions = []
           ResultType = resultType
           FailureType = header.FailureType
           Body =

@@ -1,0 +1,38 @@
+[
+  {
+    "workload": "composite",
+    "rounds": 7,
+    "freshMs": 58.375,
+    "buildMs": 48.044,
+    "explainAfterBuildMs": 16.176,
+    "freshBytes": 5765080,
+    "explainAfterBuildBytes": 2987200
+  },
+  {
+    "workload": "generic-reachable",
+    "rounds": 7,
+    "freshMs": 136.817,
+    "buildMs": 52.596,
+    "explainAfterBuildMs": 98.365,
+    "freshBytes": 19197568,
+    "explainAfterBuildBytes": 15380912
+  },
+  {
+    "workload": "kernel-closure",
+    "rounds": 7,
+    "freshMs": 453.012,
+    "buildMs": 400.392,
+    "explainAfterBuildMs": 255.878,
+    "freshBytes": 118569376,
+    "explainAfterBuildBytes": 73006480
+  },
+  {
+    "workload": "two-functions",
+    "rounds": 7,
+    "freshMs": 43.729,
+    "buildMs": 37.788,
+    "explainAfterBuildMs": 24.851,
+    "freshBytes": 7217800,
+    "explainAfterBuildBytes": 3837584
+  }
+]

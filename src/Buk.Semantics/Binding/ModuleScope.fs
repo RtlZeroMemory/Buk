@@ -156,6 +156,18 @@ module internal ModuleScope =
                     | Some imported -> Prelude imported
                     | None -> Unbound
 
+    /// Whether `name` is bound in the module at `range` by an import from a dependency that
+    /// resolved to the type `typeId`. A loaded identity no import names (a non-exported type
+    /// reached through an exported function) never counts, however it appears in a view's
+    /// representatives.
+    let importsType scope (range: TextRange) (name: string) typeId =
+        match moduleAt scope range with
+        | Some using ->
+            match binding scope using name with
+            | FromDependency(Some(ImportedName.Type imported)) -> imported = typeId
+            | _ -> false
+        | None -> false
+
     let private selectUnbound scope name candidates =
         let visible =
             Map.tryFind name scope.Declared

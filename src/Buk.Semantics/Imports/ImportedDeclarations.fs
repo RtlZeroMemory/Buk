@@ -741,6 +741,7 @@ module ImportedDeclarations =
                                   ParameterModes = definition.Parameters |> List.map _.Mode
                                   ParameterTypes = parameterTypes
                                   TakeFailureDispositions = takeFailureDispositions
+                                  TakeRetentions = definition.TakeRetentions
                                   ResultType = resultType
                                   FailureType = failureType
                                   Pure = definition.Pure
@@ -765,7 +766,9 @@ module ImportedDeclarations =
                                   Relations = relation definition.Relations
                                   LockOrder = definition.LockOrder
                                   AccessSummary = AccessSummary.create definition.Accesses
-                                  OpaqueAccess = definition.OpaqueAccess |> Option.bind resolveOpaqueAccess }
+                                  OpaqueAccess = definition.OpaqueAccess |> Option.bind resolveOpaqueAccess
+                                  // A capsule's relations are re-derived at each instantiation.
+                                  StatedRelations = false }
                               GenericParameters =
                                 let named =
                                     Map.tryFind definition.DefinitionKey functionGenericNames
@@ -922,6 +925,7 @@ module ImportedDeclarations =
                                           AccessSummary = header.Function.AccessSummary
                                           Parameters = parameters
                                           TakeFailureDispositions = takeFailureDispositions
+                                          TakeRetentions = definition.TakeRetentions
                                           ResultType = header.Function.ResultType
                                           FailureType = header.Function.FailureType
                                           UnsafeCalls = unsafeCalls
@@ -1110,6 +1114,7 @@ module ImportedDeclarations =
                                     dispositions
                                     |> List.choose id
                                     |> OwnershipObligations.canonicalTakeFailureDispositions
+                                  TakeRetentions = callable.TakeRetentions
                                   ResultType = resolveType callable.ResultType
                                   FailureType = callable.FailureType |> Option.map resolveType
                                   Pure = callable.Pure
@@ -1140,7 +1145,8 @@ module ImportedDeclarations =
                                   Relations = relation
                                   LockOrder = callable.LockOrder
                                   AccessSummary = AccessSummary.create callable.Accesses
-                                  OpaqueAccess = callable.OpaqueAccess |> Option.bind resolveOpaqueAccess }
+                                  OpaqueAccess = callable.OpaqueAccess |> Option.bind resolveOpaqueAccess
+                                  StatedRelations = callable.StatedRelations }
                         else
                             None)
                 | _ -> None)

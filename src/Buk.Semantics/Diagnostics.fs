@@ -264,3 +264,17 @@ module Diagnostics =
             value.Stage,
             value.Id,
             value.Message)
+
+/// The one text of conflicting call authority (SEM125), shared by its two finders: MIR's
+/// argument rule (ArgumentAuthority) and the binder, which meets a binding an earlier argument
+/// of the same call retired (decision CLOSEOUT-C9-ARGRETIRE1).
+module CallAuthorityText =
+    /// `functionName` is the quoted enclosing function where the finder knows it; `argument`
+    /// the quoted binding both arguments use.
+    let conflict (functionName: string option) (argument: string) =
+        let place =
+            functionName |> Option.map (fun name -> " in " + name) |> Option.defaultValue ""
+
+        $"conflicting call authority{place}: the arguments of this call use {argument} at the same time, and one of them changes, moves or exclusively borrows it"
+
+    let advice = "pass disjoint places or end the conflicting borrow before this call"

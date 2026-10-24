@@ -1261,3 +1261,45 @@ path = "vendor/probe.lib"
             // Both Main's box and the escaped box must be discharged before the
             // startup allocator-balance check, even when stderr is unavailable.
             Assert.Equal(1, NativeSupport.runWithClosedStandardInput artifact.ExecutablePath))
+
+/// Corpus headers pin codes and positions only; these pin the rendered text of reviewed
+/// diagnostics (BORROW-CLOSEOUT-002 C9: the joins-gate J-1, J-5 and J-6 renderer rows on live
+/// cases, census row diagnostic/j-renderer-pins-removed, and the C9 wording rows). Each case is
+/// built through the corpus package route, so a package case and a one-file case read the same way.
+[<Trait("Category", "Corpus")>]
+[<Trait("Slice", "corpus")>]
+type CorpusDiagnosticTextTests() =
+    [<Theory;
+      InlineData("fail/diagnostics/j1-stated-exclusive-pair-conflict.buk",
+                 "SEM201",
+                 "'result' is stated as two different borrows (shared and exclusive, or exclusive from different sources); one path can carry only one borrow",
+                 "ConflictingBoundaryBorrow");
+      InlineData("fail/borrow-joins/callable-owned-for-borrowing-reading.buk",
+                 "SEM359",
+                 "the callable coercion in 'Main' does not refine its contract: its result relation over the result does not match the published result contract over the result.A, the callable's environment, 'a', the result.B.Some",
+                 "captured environment");
+      InlineData("fail/borrow-closeout/replace-span-payload-put-before.buk",
+                 "SEM351",
+                 "a borrowed value in 'Swap' is returned here, but it is read out of 'span', and bukc cannot trace it to an input the function's result relation lists",
+                 "outlives");
+      InlineData("fail/diagnostics/j6-internal-producer-named.buk",
+                 "SEM358",
+                 "this return in 'Make' borrows from a source outside the function's stated result relation",
+                 "a closure")>]
+    member _.``a reviewed diagnostic renders user text``(path: string, id: string, text: string, absent: string) =
+        let casePath = Path.Combine(Corpus.directory (), path)
+
+        Helpers.withArtifactRoot ("corpus-text-" + id.ToLowerInvariant()) (fun root ->
+            let case =
+                File.ReadAllText(Corpus.headerFile casePath) |> Corpus.parse |> Helpers.get
+
+            let manifest = Corpus.writePackage root casePath case
+
+            let value =
+                match Service.build manifest (Path.Combine(root, "out")) with
+                | Error(Helpers.Diagnosed diagnostics) ->
+                    diagnostics |> List.filter (fun value -> value.Id = id) |> List.exactlyOne
+                | other -> failwithf "%s: expected %s, got %A" path id other
+
+            Assert.Equal(text, value.Message)
+            Assert.DoesNotContain(absent, value.Message + String.concat " " value.Notes))

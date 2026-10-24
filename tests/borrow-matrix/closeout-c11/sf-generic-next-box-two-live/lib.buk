@@ -1,0 +1,2 @@
+module Lib;
+export func NextOfG[T](change it: List[T]): Option[T] { return it.Next(); }

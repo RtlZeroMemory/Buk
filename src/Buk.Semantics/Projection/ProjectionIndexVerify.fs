@@ -2056,10 +2056,12 @@ module internal ProjectionIndexVerify =
                 Set.ofList (fieldKeysFor owner)
 
             // A capsule may construct or open an opaque type its package keeps private: the type
-            // is in the capsule's private closure, not in this public index, and the capsule check
-            // (ProjectionGenericVerify.invalidDefinitionOpaqueAccess) authenticates every row of
-            // such an owner against the capsule body and its own module. Only an owner this
-            // package declares and this index lacks is left to it.
+            // is in the capsule's private closure, not in this public index. The capsule check
+            // authenticates every row of such an owner: its private-index re-run of this same
+            // check (ProjectionGenericVerify `privateIndex`, over declarations that include the
+            // capsule's private ones) applies the owner's same-module and field conditions to
+            // every row, and invalidDefinitionOpaqueAccess binds the rows to the capsule body.
+            // Only an owner this package declares and this index lacks is left to it.
             let privateOwner key =
                 declaration.GenericCapsule.IsSome
                 && owned key
@@ -2387,6 +2389,30 @@ module internal ProjectionIndexVerify =
                         function'.Parameters
                         function'.TakeFailureDispositions
 
+                // The Take retention rows (C6 B2): one per non-Copy Take position (none on a compiler or
+                // concurrency primitive, whose callers keep the type-based fallback), each retaining position
+                // a parameter. A well-formed row is trusted as the producer's claim (named limit); a capsule's
+                // rows are re-derived from its body (MirTakeRetention, BKI253).
+                let retentionsValid =
+                    let copyBound =
+                        declarationCopyBound declaration.DeclarationKey function'.Constraints
+
+                    let expected =
+                        if function'.CompilerPrimitive.IsSome || function'.ConcurrencyPrimitive.IsSome then
+                            []
+                        else
+                            function'.Parameters
+                            |> List.indexed
+                            |> List.filter (fun (_, parameter) ->
+                                parameter.Mode = Take && not (dispositionCopyUnder copyBound parameter.TypeKey))
+                            |> List.map fst
+
+                    (function'.TakeRetentions |> List.map fst) = expected
+                    && function'.TakeRetentions
+                       |> List.forall (fun (_, retention) ->
+                           retention.RetainedIn
+                           |> List.forall (fun position -> position >= 0 && position < function'.Parameters.Length))
+
                 let cleanupValid =
                     not function'.IsCleanup
                     || (function'.HasReceiver
@@ -2639,6 +2665,7 @@ module internal ProjectionIndexVerify =
                             function'.LockOrder
                     )
                     || not dispositionsValid
+                    || not retentionsValid
                     || not cleanupValid
                     || not primitiveValid
                     || not concurrencyPrimitiveValid

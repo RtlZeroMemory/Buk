@@ -116,6 +116,7 @@
     <Compile Include="PublishedExitNativeTests.fs" />
     <Compile Include="ImportedCleanupNativeTests.fs" />
     <Compile Include="OwnershipPrecisionTests.fs" />
+    <Compile Include="TakeRetentionTests.fs" />
     <Compile Include="PatternCoverageTests.fs" />
     <Compile Include="NativeAdmissionTests.fs" />
     <Compile Include="NativeIoTests.fs" />
@@ -160,6 +161,7 @@
     <Compile Include="ModuleNamespaceTests.fs" />
     <Compile Include="MemberResolutionTests.fs" />
     <Compile Include="CorpusTests.fs" />
+    <Compile Include="CallableEnvironmentTests.fs" />
     <Compile Include="BorrowBaselineContractTests.fs" />
     <Compile Include="WitnessDiagnosticTests.fs" />
     <Compile Include="ModeParityTests.fs" />

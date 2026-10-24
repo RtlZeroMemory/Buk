@@ -1,17 +1,19 @@
 // What this file is:
 // Tests of BORROW-CLOSEOUT-002 member C6 (ownership precision) that a corpus header cannot state.
 // What it does:
-// (A) Builds a library that exports a plain struct with two storage fields and a consumer that
-// moves one field out of an imported value in both spellings (`o.F is P` and `let x = o.F;`)
-// while reading the other, from source and source-free against the `.bki`
-// (PARTIAL-MOVE-RECLAIM-001, BB2). (C) Checks SEM170's advice text: it offers `use` only for a
-// type `use` can register.
+// (A) Builds a library with an exported plain struct and a non-exported one (reached through an
+// exported constructor), and checks that a consumer package splits only the exported one: moving one
+// field out of the exported struct while the other stays runs in both spellings, and the same move
+// out of the non-exported struct (`let x = o.F;` SEM124) is rejected, from source and source-free
+// against the `.bki` (rev-c6-2 F2, refined by CO-R87). (C) Checks SEM170's advice text: it offers
+// `use` only for a type `use` can register.
 // Why and how:
-// The split is binder-only: the remaining fields' locals and their reclaim come from the
-// imported type's fields, which the `.bki` carries. Each build runs natively and exits 42; a
-// missed reclaim fails through the allocator's leak trap and a second one traps. A generic
-// `List[T]` whose payload is in MustDrop scope has no exact @cleanup (SEM165), so the advice
-// for it asks for a transfer (rev-final-s2 r2 N3).
+// A split needs the owner type's representation to be visible here: a package-local type, or an
+// exported imported type whose representation is not module-owned (CO-R87); a non-exported imported
+// type fails closed (PARTIAL-MOVE-RECLAIM-001, BB2; CO-R71). A valid consumer first builds the
+// library and its `.bki`; each consumer then splits or fails in both library modes. A generic
+// `List[T]` whose payload is in MustDrop scope has no exact
+// @cleanup (SEM165), so the advice for it asks for a transfer (rev-final-s2 r2 N3).
 namespace Buk.Tests
 
 open System
@@ -28,42 +30,42 @@ type OwnershipPrecisionTests() =
     let library =
         """module ProbeLib;
 export struct Node { Data: List[u8]; Next: Option[Box[Node]]; }
+struct Hidden { A: List[u8]; B: List[u8]; }
 export func One(in storage: Allocator): List[u8] { var d = List[u8].Create(4) catch { _ => panic, }; d.AddReserved(7); return d; }
-export func NodeOf(depth: i32, in storage: Allocator): Node
-{
-    let d = One();
-    if depth == 0 { return Node { Data: take d, Next: .None }; }
-    let inner = NodeOf(depth - 1);
-    let next: Option[Box[Node]] = .Some(Box[Node].Create(take inner) catch { _ => panic, });
-    return Node { Data: take d, Next: take next };
-}"""
+export func NodeOf(in storage: Allocator): Node { let d = One(); let e = One(); let next: Option[Box[Node]] = .Some(Box[Node].Create(Node { Data: take e, Next: .None }) catch { _ => panic, }); return Node { Data: take d, Next: take next }; }
+export func MakeHidden(in storage: Allocator): Hidden { let a = One(); let b = One(); return Hidden { A: take a, B: take b }; }"""
 
-    let consumer =
+    let prelude =
         """module Main;
-import ProbeLib.{Node, NodeOf};
+import ProbeLib.{Node, NodeOf, MakeHidden};
 func Count(d: List[u8]): i32 { return i32.Truncate(d.AsSpan().Count()); }
-func ByPattern(take head: Node): i32
-{
-    if head.Next is .Some(take b)
-    {
-        let inner = b.IntoInner();
-        return Count(head.Data) + Count(inner.Data) + 10;
-    }
-    return Count(head.Data);
-}
-func ByLet(take head: Node): i32
-{
-    let next = head.Next;
-    return Count(head.Data) + match next { .Some(take b) => Count(b.IntoInner().Data) + 20, .None => 0, };
-}
-export func Main(in storage: Allocator): i32
-{
-    return ByPattern(NodeOf(1)) + ByLet(NodeOf(2)) + 8;
-}"""
+func Eat(take d: List[u8]): i32 { return Count(d); }
+"""
+
+    // Reads only: builds the library and its `.bki`.
+    let valid =
+        prelude
+        + "export func Main(in storage: Allocator): i32 { let n = NodeOf(); return Count(n.Data) + 41; }"
+
+    // CO-R87: the exported struct splits again in both spellings (`let next = n.Next;` and the `is`
+    // take pattern), running 42 from source and compiling source-free.
+    let splitting =
+        [ "exported-let",
+          prelude
+          + "export func Main(in storage: Allocator): i32 { let n = NodeOf(); let next = n.Next; return Count(n.Data) + match next { .Some(take b) => Count(b.IntoInner().Data), .None => 0, } + 40; }"
+          "exported-is",
+          prelude
+          + "export func Main(in storage: Allocator): i32 { let n = NodeOf(); if n.Next is .Some(take b) { return Count(n.Data) + Count(b.IntoInner().Data) + 40; } return 0; }" ]
+
+    let notSplitting =
+        [ "hidden-let",
+          "SEM124",
+          prelude
+          + "export func Main(in storage: Allocator): i32 { let o = MakeHidden(); let a = o.A; return Eat(take a) + Eat(take o.B) + 28; }" ]
 
     [<Fact; Trait("Category", "Native"); Trait("Category", "Projection"); Trait("Category", "OwnershipPrecision")>]
-    member _.``an imported struct splits from source and source free``() =
-        let root = Helpers.tempKernelSourcePackage consumer
+    member _.``an imported struct splits only when exported, from source and source free``() =
+        let root = Helpers.tempKernelSourcePackage valid
         let dependency = Path.Combine(root, "probe-lib")
         Directory.CreateDirectory(Path.Combine(dependency, "src")) |> ignore
         let librarySource = Path.Combine(dependency, "src", "lib.buk")
@@ -85,29 +87,59 @@ export func Main(in storage: Allocator): i32
         let artifact = Service.build manifest output |> Helpers.get
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
 
+        // The whole-owner rule for the non-exported struct: a field move out of an unsplit owner
+        // (SEM124).
+        let expectSplitRejected (name, code) (diagnostics: Diagnostic list) =
+            let ids = diagnostics |> List.map _.Id
+            Assert.True(List.contains code ids, sprintf "%s: %A" name ids)
+
+        let rejected name (result: Result<_, CompilerFailure>) =
+            match result with
+            | Ok _ -> failwithf "%s: an imported struct split" (fst name)
+            | Error(Helpers.Diagnosed diagnostics) -> expectSplitRejected name diagnostics
+            | Error other -> failwithf "%s: %A" (fst name) other
+
+        let rejectedSourceFree name (result: Result<_, SourceFreeConsumerFailure>) =
+            match result with
+            | Ok _ -> failwithf "%s: an imported struct split source-free" (fst name)
+            | Error(ConsumerDiagnostics diagnostics) -> expectSplitRejected name diagnostics
+            | Error other -> failwithf "%s: %A" (fst name) other
+
+        let mainSource = Path.Combine(root, "src", "main.buk")
+
+        for name, consumer in splitting do
+            File.WriteAllText(mainSource, consumer)
+
+            let built =
+                Service.build manifest (Path.Combine(root, "out-" + name)) |> Helpers.get
+
+            Assert.Equal(42, Helpers.run built.ExecutablePath)
+
+        for name, code, consumer in notSplitting do
+            File.WriteAllText(mainSource, consumer)
+            rejected (name, code) (Service.build manifest (Path.Combine(root, "out-" + name)))
+
         File.Delete librarySource
-        File.Delete(Path.Combine(root, "src", "main.buk"))
+        File.Delete mainSource
 
         for kernelSource in Helpers.packageSourceFiles (Path.Combine(Path.GetDirectoryName root, "Std.Kernel")) do
             File.Delete kernelSource
 
-        let compiled =
+        let sourceFree (consumer: string) =
             Service.compilePublishedSourceFree
                 (Target.admittedHost () |> Helpers.get)
                 (SourceFileId.create 1)
                 (Encoding.UTF8.GetBytes consumer)
                 [ StableKey.create "partial-move-lib" |> Helpers.get, Path.Combine(output, "partial-move-lib.bki"), true
                   StableKey.create "Buk.Std.Kernel" |> Helpers.get, Path.Combine(output, "Buk.Std.Kernel.bki"), true ]
-            |> Helpers.get
 
-        let executable =
-            NativeSupport.linkPublishedConsumer
-                artifact
-                compiled.Artifact.Objects
-                []
-                (Path.Combine(output, "source-free"))
+        for name, consumer in splitting do
+            match sourceFree consumer with
+            | Ok _ -> ()
+            | Error problem -> failwithf "%s: an exported imported struct did not split source-free: %A" name problem
 
-        Assert.Equal(42, Helpers.run executable)
+        for name, code, consumer in notSplitting do
+            sourceFree consumer |> rejectedSourceFree (name, code)
 
     [<Fact; Trait("Category", "OwnershipPrecision")>]
     member _.``SEM170 advice offers use only for a registrable type``() =

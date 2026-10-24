@@ -1,0 +1,10 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM173 @ 9:68
+// Twin of run/memory-safety/a29-take-callable-before-exiting-argument (CO-R156 triage):
+// a must_drop callable is obligation-class, so it has an owned disposition and the
+// SEM173 transfer-before-exit order still applies to its Take invocation (C11, CO-R110).
+module Main;
+func Mk(): i32 { return 2; }
+func Run(take job: must_drop func take(v: i32): i32): i32 { return job(Mk()); }
+export func Main(): i32 { return Run(|v| v + 40); }

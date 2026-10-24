@@ -1,0 +1,15 @@
+module Lib;
+import Std.Kernel.{Iterator};
+
+@must_drop export struct Pair[T] { Item: T; Buf: List[u8]; }
+export func GatherX[I](change iterator: I, in storage: Allocator): Pair[I.Item] fails I.Error | AllocError
+    requires I: Iterator + MustDrop
+{
+    var buf = try List[u8].Create(1);
+    buf.AddReserved(2);
+    return match (try await I.Next(change iterator))
+    {
+        .None => panic,
+        .Some(item) => Pair[I.Item] { Item: take item, Buf: take buf },
+    };
+}

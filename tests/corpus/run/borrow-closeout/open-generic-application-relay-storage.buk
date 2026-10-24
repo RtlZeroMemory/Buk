@@ -1,0 +1,91 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// C2 (BORROW-CLOSEOUT-002): the generic application GatherX[I] inside the template Relay[I] still holds
+// open types, so its result is left to the concrete applications (Relay[Resources] here), as its template's
+// is; e7a7799ed compared it like a stated contract (MIR062 "inference failed", an internal error).
+// Valid twin of fail/borrow-closeout/open-generic-application-relay-scratch-escape.
+module Main;
+import Std.Kernel.{Discharge, Iterator};
+
+struct State { Value: i32; }
+
+@must_drop struct Resource
+{
+    State: Shared[State];
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap]
+    {
+        self.State.Release();
+        return;
+    }
+}
+
+enum ResourcePolicy { Active }
+conform ResourcePolicy to Discharge[Resource]
+{
+    func Discharge(take value: Resource) [noalloc, no_panic, no_trap]
+    {
+        value.Close();
+        return;
+    }
+}
+
+struct Resources
+{
+    Remaining: i32;
+    State: Shared[State];
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap]
+    {
+        self.State.Release();
+        return;
+    }
+
+    func Create(take state: Shared[State]): Resources
+    {
+        return Resources { Remaining: 2, State: take state };
+    }
+
+    func Next(change self): Option[Resource]
+    {
+        if self.Remaining <= 0 { return .None; }
+        self.Remaining = self.Remaining - 1;
+        return .Some(Resource { State: self.State.Retain() });
+    }
+}
+conform Resources to Iterator;
+
+@must_drop struct Pair[T] { Item: T; Buf: List[u8]; }
+func GatherX[I](change iterator: I, in storage: Allocator): Pair[I.Item] fails I.Error | AllocError
+    requires I: Iterator + MustDrop
+{
+    var buf = try List[u8].Create(1);
+    buf.AddReserved(2);
+    return match (try await I.Next(change iterator))
+    {
+        .None => panic,
+        .Some(item) => Pair[I.Item] { Item: take item, Buf: take buf },
+    };
+}
+
+func Relay[I](change iterator: I, in storage: Allocator): Pair[I.Item] fails I.Error | AllocError
+    requires I: Iterator + MustDrop
+{
+    return try await GatherX[I](change iterator);
+}
+
+func Make(in storage: Allocator): Pair[Resource] fails AllocError
+{
+    use state = try Shared[State].Create(State { Value: 40 }, in: storage);
+    use source = Resources.Create(take state.Retain());
+    return try Relay[Resources](change source);
+}
+
+func Run(in storage: Allocator): i32 fails AllocError
+{
+    return match (try await Make()) { Pair { Item: item, Buf: buf } => { use it = take item; it.State.Get().Value + i32.Truncate(buf.Count()) + 1 }, };
+}
+
+export func Main(in storage: Allocator): i32
+{
+    return await Run() catch { _ => 0, };
+}

@@ -619,6 +619,7 @@ module internal MirFlowVerification =
                 (fun typeId ->
                     Map.tryFind typeId fixedArrays
                     |> Option.bind (fun array -> ConstantExtent.tryValue array.Length))
+                (MirCleanupVerification.ownsDisposition context.Retirement)
                 (MirCleanupVerification.rawOwnerConstituent typeDefinitions retirementCopy)
 
         let cleanupFunctionSafe = MirFacts.cleanupFunctionSafe typeFacts callFacts
@@ -646,8 +647,15 @@ module internal MirFlowVerification =
                     payloadType
                     discharge
 
+        // The one caller-default source predicate (MirRelationCatalog.callerDefaultSource,
+        // CO-R78) over the boundary-loan program's shared catalog, as P6 reads it
+        // (refinesConformanceSlot); forced only where a conformance check asks it.
+        let callerDefault typeId =
+            let program = context.BoundaryLoans.Value
+            MirRelationCatalog.callerDefaultSource program.RelationCatalog program.Builtins typeId
+
         let invalidConcreteInterfaceTarget =
-            MirContracts.invalidConcreteInterfaceTarget checkWork context.Dispatch
+            MirContracts.invalidConcreteInterfaceTarget checkWork context.Dispatch callerDefault
 
         let importedCleanup = MirFacts.importedCleanup builtins importedFunctionsById
 

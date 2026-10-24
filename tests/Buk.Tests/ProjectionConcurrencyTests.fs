@@ -132,6 +132,7 @@ type ProjectionConcurrencyTests() =
               OpaqueAccess = None
               LockOrder = LockOrderSummary.empty
               TakeFailureDispositions = []
+              TakeRetentions = []
               Body = ProjectionFixture.genericReturn 0 }
 
         let lockCapsule primitive =
@@ -1436,6 +1437,7 @@ type ProjectionConcurrencyTests() =
                   OpaqueAccess = function'.OpaqueAccess
                   LockOrder = function'.LockOrder
                   TakeFailureDispositions = function'.TakeFailureDispositions
+                  TakeRetentions = function'.TakeRetentions
                   Body = ProjectionFixture.genericReturn 0 }
             | _ -> failwith "expected function declaration"
 

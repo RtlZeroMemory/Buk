@@ -1,0 +1,16 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// E1 (C11, review rev-c11-3 sf01b/sf01c): a source-free generic `NextOfG[T](change it: List[T]): Option[T]`
+// applied at Box[i32] was SEM358 in both library modes (same package: 42): the application inherited its
+// imported capsule template's Explicit state, so its body was compared with the template's empty contract
+// exactly. A capsule's relations are its library's inference; its application is now a produced contract.
+module Main;
+import Lib.{NextOfG};
+export func Main(in storage: Allocator): i32
+{
+    var xs = List[Box[i32]].Create(1, in: storage) catch { _ => trap, };
+    xs.AddReserved(Box[i32].Create(42, in: storage) catch { _ => trap, });
+    var it = xs.IntoIter();
+    let s = NextOfG[Box[i32]](change it);
+    return match s { .Some(b) => b.Get(), .None => 0, };
+}

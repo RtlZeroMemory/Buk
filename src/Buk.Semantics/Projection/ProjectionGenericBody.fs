@@ -1131,4 +1131,5 @@ module internal ProjectionGenericBody =
                                         Map.tryFind template.Function.FunctionId lockOrder
                                         |> Option.defaultValue LockOrderSummary.empty
                                       TakeFailureDispositions = takeFailureDispositions
+                                      TakeRetentions = template.Function.TakeRetentions
                                       Body = projectedBody })))))))

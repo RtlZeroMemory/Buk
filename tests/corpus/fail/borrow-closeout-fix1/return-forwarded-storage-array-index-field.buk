@@ -1,0 +1,25 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM351 @ 18:85
+// FIX-1-4 defect #15 (CO-R133): Elem2 forwards a view of xs[0].A; Make returns it; accepted on main (44).
+// Probe note: d02-array-index-field-two-calls.buk
+module Main;
+func Clobber(): i32
+{
+    var junk: [i32; 64] = [7; 64];
+    var k: usize = 0;
+    while k < 64 { junk[k] = 7; k = k + 1; }
+    return junk[3];
+}
+func Get(s: Span[i32]): i32 { return match s.GetChecked(0) { .None => 8, .Some(v) => v, }; }
+struct PA { S: Span[i32]; A: [i32; 4]; }
+func Elem(x: [PA; 2]): Span[i32] { return x[0].A.AsSpan(); }
+func Elem2(x: [PA; 2]): Span[i32] { return Elem(x); }
+func Make(s: Span[i32]): Span[i32] { let xs: [PA; 2] = [PA { S: s, A: [5; 4] }; 2]; return Elem2(xs); }
+export func Main(): i32
+{
+    var a: [i32; 4] = [42; 4];
+    let r = Make(a.AsSpan());
+    let c = Clobber();
+    return Get(r) + c - 7 + 37;
+}

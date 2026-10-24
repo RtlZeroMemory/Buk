@@ -2440,8 +2440,14 @@ module internal BodyBinding =
                     | true, local when not local.Available ->
                         match bodyState.Splits.TryGetValue local.Id with
                         | true, split ->
-                            Map.tryFind (path |> List.map _.Text |> String.concat ".") split.Remaining
-                            |> Option.filter bodyState.Locals.ContainsKey
+                            let routed =
+                                Map.tryFind (path |> List.map _.Text |> String.concat ".") split.Remaining
+                                |> Option.filter bodyState.Locals.ContainsKey
+
+                            if routed.IsSome then
+                                bodyState.SplitRoutes.Add((local.Id, root.Range))
+
+                            routed
                         | _ -> None
                     | _ -> None
                 | _ -> None
@@ -2450,12 +2456,18 @@ module internal BodyBinding =
             // `owner.field` (at any depth) and any place, call receiver or passed operand built on it.
             let rec splitPlace syntax =
                 match syntax with
-                | MemberExpression(_, Some token, range) when (splitTarget syntax).IsSome ->
-                    NameExpression
-                        { token with
-                            Text = (splitTarget syntax).Value
-                            Range = range }
-                | MemberExpression(receiver, field, range) -> MemberExpression(splitPlace receiver, field, range)
+                | MemberExpression(receiver, field, range) ->
+                    // One splitTarget call per place: it records the routed read (SplitRoutes).
+                    (match
+                        field
+                        |> Option.bind (fun token -> splitTarget syntax |> Option.map (fun hidden -> token, hidden))
+                     with
+                     | Some(token, hidden) ->
+                         NameExpression
+                             { token with
+                                 Text = hidden
+                                 Range = range }
+                     | None -> MemberExpression(splitPlace receiver, field, range))
                 | BracketExpression(receiver, items, range) -> BracketExpression(splitPlace receiver, items, range)
                 | GroupedExpression(inner, range) -> GroupedExpression(splitPlace inner, range)
                 | PassingExpression(mode, operand, range) -> PassingExpression(mode, splitPlace operand, range)
@@ -2468,6 +2480,30 @@ module internal BodyBinding =
                 else
                     splitPlace syntax
 
+            // Only a representation visible here is split: a module-private type of another
+            // module keeps its fields behind SEM369 (C6 review F2), reported by the ordinary path.
+            // An imported type's representation is visible here only when the type (or its
+            // template) is imported by name in this module: a non-exported type reached through
+            // an exported function has no name here, so it never splits (CO-R87).
+            let importedVisible (place: ExpressionSyntax) typeId (definition: SemanticTypeDefinition) =
+                let range = expressionRange place
+
+                let template =
+                    match
+                        (DeclarationIndex.applicationsById declarationState.SourceApplications).TryGetValue typeId
+                    with
+                    | true, application ->
+                        match application.Template with
+                        | DeclaredTemplate header ->
+                            tryDefinition header
+                            |> Option.map (fun headerDefinition -> headerDefinition.Name, header)
+                        | _ -> None
+                    | _ -> None
+
+                (definition.Name, typeId) :: Option.toList template
+                |> List.exists (fun (name, candidate) ->
+                    ModuleScope.importsType declarationState.Scope range name candidate)
+
             // PARTIAL-MOVE-RECLAIM-001 (BB2): a move of the non-Copy field path `o.F` (`o.B.C`)
             // out of an available owned local or Take parameter `o` splits `o` when every
             // aggregate on the path is a plain struct or tuple (no cleanup routine, no MustDrop
@@ -2476,14 +2512,24 @@ module internal BodyBinding =
             // before. Returns the owner and, per aggregate on the path, its definition and the
             // field that moves on.
             let splitPlan (place: ExpressionSyntax) =
-                // Only a representation visible here is split: a module-private type of another
-                // module keeps its fields behind SEM369 (C6 review F2), reported by the ordinary path.
                 let splittable typeId =
                     let hasCleanup, _ = DeclarationContracts.tryCleanup completedCleanupHeaders typeId
 
                     tryDefinition typeId
                     |> Option.filter (fun definition ->
                         (definition.Kind.IsStructType || definition.Kind.IsTupleType)
+                        // A struct of this package, or an exported imported struct whose
+                        // representation is not module-owned (CO-R87, refining rev-c6-2 F2): a
+                        // non-exported or opaque imported type never splits.
+                        && (definition.Kind.IsTupleType
+                            || (DeclarationIndex.localTypeHeader
+                                    declarationState.Names
+                                    declarationState.SourceApplications
+                                    typeId)
+                                .IsSome
+                            || (definition.Exported
+                                && not definition.ModuleOwned
+                                && importedVisible place typeId definition))
                         && (bodyPrivateRepresentation typeId (expressionRange place)).IsNone
                         && not hasCleanup
                         && not definition.MustDropRoot
@@ -5341,8 +5387,18 @@ module internal BodyBinding =
                                         ArgumentBinding.recordPass seen mode retires operand
                                         bindAll remaining))
 
-                        discovered
-                        |> Result.bind (fun _ -> bindAll layout.Ordered)
+                        // A binding an argument of this call retires stays this call's while
+                        // its later arguments bind (CLOSEOUT-C9-ARGRETIRE1); the record ends
+                        // with the call, whatever the outcome.
+                        let outerRetirements = bodyState.ArgumentRetirements
+
+                        let boundArguments =
+                            try
+                                discovered |> Result.bind (fun _ -> bindAll layout.Ordered)
+                            finally
+                                bodyState.ArgumentRetirements <- outerRetirements
+
+                        boundArguments
                         |> Result.bind (fun values ->
                             if transferPrecedesExit values then
                                 Error(
@@ -12581,7 +12637,8 @@ module internal BodyBinding =
                         local.Available <- true
                         // A whole new value ends the split (BORROW-CLOSEOUT-002 C6 review F1): `o.F`
                         // reads the new owner, and the hidden locals keep the old remaining fields.
-                        bodyState.Splits.Remove local.Id |> ignore
+                        if bodyState.Splits.Remove local.Id then
+                            bodyState.SplitRestores.Add((local.Id, bodyState.SplitRoutes.Count))
 
                         // An adopted `var` stays adopted: its new value has the same contract.
                         local.NoopEvidence <-
@@ -13003,6 +13060,7 @@ module internal BodyBinding =
                         None
                 | IfStatement(condition, whenTrue, whenFalse, hasElse, range) ->
                     let before = bodyState.Locals.Keys |> Seq.toList |> Set.ofList
+                    let splitsBeforeCondition = BodyState.snapshotSplits bodyState
 
                     match bindCondition condition with
                     | Ok condition when condition.Type = builtins.Bool ->
@@ -13070,6 +13128,12 @@ module internal BodyBinding =
                             let initial = availability before
                             let initialUses = bodyState.ArmedUses
                             let initialRetirements = retirements before
+                            // A sole positive `is` splits its owner only where it matches.
+                            let splitsWhenFalse =
+                                if matchedOnly then
+                                    splitsBeforeCondition
+                                else
+                                    BodyState.snapshotSplits bodyState
 
                             if matchedOnly then
                                 retireMatchedOwners true condition.Origin condition owners
@@ -13086,17 +13150,25 @@ module internal BodyBinding =
                             let afterTrue = availability before
                             let afterTrueUses = bodyState.ArmedUses
                             let afterTrueRetirements = retirements before
+                            let afterTrueSplits = BodyState.snapshotSplits bodyState
                             restoreLocals before
                             restoreAvailability initial
+                            BodyState.restoreSplits bodyState splitsWhenFalse
                             bodyState.ArmedUses <- initialUses
                             let boundFalse = bindNestedStatements loopDepth whenFalse
                             let afterFalse = availability before
                             let afterFalseUses = bodyState.ArmedUses
                             let afterFalseRetirements = retirements before
+                            let afterFalseSplits = BodyState.snapshotSplits bodyState
                             restoreLocals before
 
                             let trueDiverges = BoundFlow.sequenceDivergesWithFacts isNeverType boundTrue
                             let falseDiverges = BoundFlow.sequenceDivergesWithFacts isNeverType boundFalse
+
+                            BodyState.joinSplits
+                                bodyState
+                                (afterTrueSplits, trueDiverges)
+                                (afterFalseSplits, falseDiverges)
 
                             // Retirements on a branch that leaves the function (return, failure,
                             // panic) reach neither the join nor the loop's backedge or exit, so
@@ -13255,6 +13327,7 @@ module internal BodyBinding =
 
                     Some(BoundBlock(bindScopedStatements loopDepth desugared, range))
                 | WhileStatement(condition, body, range) ->
+                    let splitMark = BodyState.markLoopSplits bodyState
                     let before = bodyState.Locals.Keys |> Seq.toList |> Set.ofList
                     let beforeCondition = availability before
                     let beforeRetirements = retirements before
@@ -13322,6 +13395,8 @@ module internal BodyBinding =
                                 else
                                     retirements before
 
+                            BodyState.checkLoopSplits bodyTree bodyState splitMark
+
                             BodyState.finishLoop
                                 bodyTree
                                 range
@@ -13344,6 +13419,7 @@ module internal BodyBinding =
                         bodyState.Errors.Add problem
                         None
                 | LoopStatement(body, range) ->
+                    let splitMark = BodyState.markLoopSplits bodyState
                     let before = bodyState.Locals.Keys |> Seq.toList |> Set.ofList
                     let initial = availability before
                     let beforeRetirements = retirements before
@@ -13362,6 +13438,8 @@ module internal BodyBinding =
                             beforeRetirements
                         else
                             retirements before
+
+                    BodyState.checkLoopSplits bodyTree bodyState splitMark
 
                     BodyState.finishLoop
                         bodyTree

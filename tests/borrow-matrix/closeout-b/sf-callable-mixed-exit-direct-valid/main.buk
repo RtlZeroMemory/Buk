@@ -1,0 +1,18 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// BORROW-CLOSEOUT-002 C2 (CO-R72, CO-R78; row soundness/described-exit-beside-callable-result-unbacked), source-free: valid twin of sf-callable-mixed-exit-direct-escape.
+module Main;
+import Lib.{Head, MixC};
+export func Main(in storage: Allocator): i32
+{
+    var keep = List[Box[i32]].Create(1, in: storage) catch { _ => trap, };
+    scratch 256 as temp
+    {
+        var src = List[Box[i32]].Create(1, in: storage) catch { _ => trap, };
+        src.AddReserved(Box[i32].Create(1, in: storage) catch { _ => trap, });
+        var f: func change(): Box[i32] = || { return Head[Box[i32]](change src); };
+        keep.AddReserved(MixC(change f, false));
+    }
+    let s = keep.AsSpan();
+    return s[0].Get() + 41;
+}

@@ -556,7 +556,10 @@ module internal PackageCompilation =
                           RawFfi = raw
                           Trusted = trusted
                           Canonical = canonical
-                          PresentBind = Diagnostics.order
+                          PresentBind =
+                            fun rebind ->
+                                Diagnostics.order
+                                >> FfiBindgen.explainWithCaptured authorities snapshot (Some rebind)
                           Identity = DriverImportIdentity.ofAuthorities "leaf" raw trusted canonical }
                         : DriverImportProduct
                     )),
@@ -875,7 +878,10 @@ module internal PackageCompilation =
                                     imports
                         )
                         |> Result.mapError sourceFreeFailure)
-                    |> Result.map (DriverImportProduct.consumer raw trusted canonical)),
+                    |> Result.map (fun consumer ->
+                        { DriverImportProduct.consumer raw trusted canonical consumer with
+                            PresentBind =
+                                fun rebind -> FfiBindgen.explainWithCaptured authorities snapshot (Some rebind) })),
                 DriverRoute.consumer
             )
 
@@ -1126,7 +1132,7 @@ module internal PackageCompilation =
                         | CompilerFailure.OwnDiagnostics snapshot.Sources diagnostics ->
                             PackageDiagnostics(
                                 Diagnostics.packageSources snapshot.Sources,
-                                FfiBindgen.explainWithCaptured authorities snapshot diagnostics
+                                FfiBindgen.explainWithCaptured authorities snapshot None diagnostics
                             )
                             |> CompilerFailure.localize snapshot.Sources
                         | failure -> failure

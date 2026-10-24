@@ -1,0 +1,22 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 20:5
+// rev-fix-1-2 F3: a direct literal derives a token from its array capture and passes it to ShiftV (the token-pass cell of bodyChangesCaptures); rejected on base too.
+// Probe note: rev-fix-1-2: direct literal with a Change capture of an array derives a token and passes it to ShiftV
+module Main;
+view struct H { Left: Span[u8]; Right: Span[u8]; func Shift(change self) { self.Left = self.Right; } }
+func Shift(change h: H) { h.Left = h.Right; }
+func ShiftV(slot: MutView[H]) { slot.Left = slot.Right; }
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let c: [u8; 4] = [1; 4];
+    var hs: [H; 2] = [H { Left: c.AsSpan(), Right: a.AsSpan() }; 2];
+    var f: scoped func change() = [change hs] || { let sp = hs.AsMutableSpan(); match sp.GetMutChecked(0) { .None => {}, .Some(slot) => { ShiftV(slot); }, }; };
+    f();
+    hs[0].Right = c.AsSpan();
+    hs[1].Right = c.AsSpan();
+    a[0] = 7;
+    return i32.From(Head(hs[0].Left));
+}

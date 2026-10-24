@@ -1154,6 +1154,7 @@ module internal MirContracts =
     let invalidConformanceTarget
         checkWork
         (facts: MirDispatchFacts)
+        (callerDefault: TypeId -> bool)
         associated
         (method': MirInterfaceMethod)
         substitution
@@ -1299,6 +1300,13 @@ module internal MirContracts =
                                 (shape |> Option.exists (fun (targetHasReceiver, _, _) -> targetHasReceiver))
                                 (shape |> Option.map (fun (_, types, _) -> types) |> Option.defaultValue [])
                                 classifier.HoldsNoView
+                                callerDefault
+                                // Unstated: the slot states no result fact (CO-R143), as
+                                // P6 reads it (MirSummaryScheduler.slotUnstated).
+                                (not (
+                                    RelationDescriptor.describesResult (RelationDescriptor.relations method'.Relations)
+                                 )
+                                 && method'.RelationApplications.IsEmpty)
                                 (targetWritable target)
                                 expected
                                 completed
@@ -1364,7 +1372,15 @@ module internal MirContracts =
         else
             invalidSpecializedTarget target
 
-    let invalidConcreteInterfaceTarget checkWork (facts: MirDispatchFacts) subject interfaceId slot interfaceArguments =
+    let invalidConcreteInterfaceTarget
+        checkWork
+        (facts: MirDispatchFacts)
+        (callerDefault: TypeId -> bool)
+        subject
+        interfaceId
+        slot
+        interfaceArguments
+        =
         let body = facts.Types.Body
         let expectedPhase = facts.Types.ExpectedPhase
         let opaqueTypes = facts.OpaqueTypes
@@ -1444,6 +1460,7 @@ module internal MirContracts =
                         invalidConformanceTarget
                             checkWork
                             facts
+                            callerDefault
                             conformance.AssociatedRelations
                             method'
                             substitution
@@ -2286,7 +2303,16 @@ module internal MirContracts =
 
         let validBoundaryPath = validBoundaryPath boundaryTypes
         let validBoundaryDescriptor = validBoundaryDescriptor boundaryTypes
-        let invalidConformanceTarget = invalidConformanceTarget checkWork dispatch
+
+        // The one caller-default source predicate (MirRelationCatalog.callerDefaultSource,
+        // CO-R78) over this body's catalog, as P6 reads it (refinesConformanceSlot).
+        let callerDefault =
+            MirRelationCatalog.callerDefaultSource
+                (MirRelationCatalog.catalogWithWork checkWork builtins typeDefinitions fixedArrays)
+                builtins
+
+        let invalidConformanceTarget =
+            invalidConformanceTarget checkWork dispatch callerDefault
 
         // An explicit conformance member for a generic interface method is a
         // template whose parameters are conformance.Parameters followed by the
@@ -3842,6 +3868,26 @@ module internal MirContracts =
                 $"MIR056 invalid storage transfer placement in {body.ModuleName}, function#{FunctionId.value invalidTransferPlacement.Value}, source offset {origin}"
         elif checks.InvalidFailureSetNarrowing then
             Error "MIR086 failure-set narrowing is not selected by its membership test"
+        // The retention summaries come first: the dispositions are read through them.
+        elif calls.InvalidTakeRetentions.IsSome then
+            Error(
+                MirTakeRetention.report
+                    body.ImportedFunctionTemplateIds
+                    (fun functionId ->
+                        body.FunctionApplications
+                        |> List.tryFind (fun application -> application.FunctionId = functionId)
+                        |> Option.map _.TemplateFunctionId)
+                    (fun template ->
+                        body.FunctionTemplates
+                        |> List.tryFind (fun candidate -> candidate.Function.FunctionId = template)
+                        |> Option.map (fun candidate -> StableKey.value candidate.Function.StableKey.Declaration))
+                    (fun functionId ->
+                        body.FunctionOrigins
+                        |> List.tryFind (fun row -> row.FunctionId = functionId)
+                        |> Option.map (fun row -> row.Origin.Start))
+                    body.ModuleName
+                    calls.InvalidTakeRetentions.Value
+            )
         elif invalidTakeDispositions then
             Error "MIR057 invalid fallible Take disposition"
         elif invalidGenericMetadata then

@@ -1,0 +1,23 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// BORROW-CLOSEOUT-002 C2 (rev-c2-1 F5, resultDeferred arm), source-free: valid twin of sf-deferred-body-scratch-escape (the pair lives in `storage`).
+module Main;
+import Lib.{MakePair, Pair};
+
+func Forty(): i32 { return 40; }
+
+func Relay[V](make: (scoped func(): V), in storage: Allocator): Pair[V] fails AllocError
+{
+    return try MakePair[V](make);
+}
+
+func Run(in storage: Allocator): i32 fails AllocError
+{
+    let pair = try Relay[i32](Forty);
+    return pair.Item + i32.Truncate(pair.Buf.Count()) + 1;
+}
+
+export func Main(in storage: Allocator): i32
+{
+    return await Run() catch { _ => 0, };
+}

@@ -1,0 +1,23 @@
+// BORROW-CLOSEOUT-002 C2 (CO-R78, CO-R132; rev-c2-2 r2 R2-F1): the member's result comes from a callable stored in its Change receiver; inference states that backing (the callable argument is a caller-default source) and the undescribed slot admits it. Before the fix this was SEM356.
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+module Main;
+func Head[T](change it: List[T]): T { return match it.Next() { .Some(b) => b, .None => trap, }; }
+func CallD(change f: func change(): Box[i32]): Box[i32] { return f(); }
+interface Maker { func Make(change self): Box[i32]; }
+struct CallHolder { F: func change(): Box[i32]; }
+conform CallHolder to Maker { func Make(change self): Box[i32] { return CallD(change self.F); } }
+export func Main(in storage: Allocator): i32
+{
+    var keep = List[Box[i32]].Create(1, in: storage) catch { _ => trap, };
+    scratch 256 as temp
+    {
+        var src = List[Box[i32]].Create(1, in: storage) catch { _ => trap, };
+        src.AddReserved(Box[i32].Create(1, in: storage) catch { _ => trap, });
+        var h = CallHolder { F: || { return Head[Box[i32]](change src); } };
+        keep.AddReserved(h.Make());
+    }
+    let s = keep.AsSpan();
+    return s[0].Get() + 41;
+}

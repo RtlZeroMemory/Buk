@@ -563,6 +563,7 @@ module internal HirLowering =
                       Type = parameter.Type
                       Origin = parameter.Origin })
               TakeFailureDispositions = function'.TakeFailureDispositions
+              TakeRetentions = function'.TakeRetentions
               ResultType = function'.ResultType
               FailureType = function'.FailureType
               UnsafeCalls = unsafeCallSites observe statements
@@ -698,6 +699,7 @@ module internal HirLowering =
               ParameterModes = import.ParameterModes
               ParameterTypes = import.ParameterTypes
               TakeFailureDispositions = import.TakeFailureDispositions
+              TakeRetentions = import.TakeRetentions
               ResultType = import.ResultType
               FailureType = import.FailureType
               Pure = import.Pure
@@ -718,7 +720,8 @@ module internal HirLowering =
                 |> Option.map (fun access ->
                     { Construction = access.Construction
                       Fields = access.Fields
-                      Operations = access.Operations }) }
+                      Operations = access.Operations })
+              StatedRelations = import.StatedRelations }
 
         { Context = program.Module.Context
           SourceCoordinates = sourceCoordinates

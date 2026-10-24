@@ -1,0 +1,7 @@
+module Lib;
+export struct Two[A, B] { A: A; B: B; }
+export func Give2[A, B](take a: A, take b: B): (B, A) { return (take b, take a); }
+export func Id[T](take v: T): T { return take v; }
+export func ViaId[A, B](take a: A, take b: B): (B, A) { let x = Id(take b); return (take x, take a); }
+export struct Box1[T] { V: T; export func Map[U](take self, take u: U): Two[U, T] { return Two[U, T] { A: take u, B: self.V }; } }
+export func StoreThen[T](take a: T, take b: T): (T, i32) { var s: [T; 1] = [take b]; var m = s.AsMutableSpan(); let w = match m.GetMutChecked(0) { .Some(x) => x, .None => trap, }; let old = w.Replace(take a); let back = w.Replace(take old); return (take back, 0); }

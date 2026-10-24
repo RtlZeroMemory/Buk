@@ -1,0 +1,21 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 18:9
+// BA16b limit: a defer that overwrites m captures it; the capture conflicts with the live reborrow.
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func ReadM(s: MutableSpan[u8]): u8 { return match s.AsSpan().GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Pass(take s: MutableSpan[u8]): MutableSpan[u8] { return s; }
+func Eat(take s: MutableSpan[u8]) { W(s); }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var b: [u8; 4] = [1; 4];
+    var m = a.AsMutableSpan();
+    let r = m.AsSpan();
+    {
+        defer { m = b.AsMutableSpan(); W(m); }
+    }
+    return i32.From(ReadS(r));
+}

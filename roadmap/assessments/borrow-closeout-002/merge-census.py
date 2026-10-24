@@ -23,7 +23,996 @@ C11 = 'tests/corpus/%s/closeout-c11/%s.buk'
 C1F = 'tests/corpus/fail/borrow-closeout/%s.buk'
 C1R = 'tests/corpus/run/borrow-closeout/%s.buk'
 
+FIX1F = 'tests/corpus/fail/borrow-closeout-fix1/%s.buk'
+FIX1_TWIN = ('BORROW-CLOSEOUT-002 FIX-1 (gate batch 1, CO-R23): the unsafe write while the call-result loan of the stored '
+             'view lives, SEM202 at the write (accepted on base: native exit 7, oracle 221 for the reallocating case)')
+FIX1_BATCH = ('Gate batch 1 (rev-gates-1, FIX-1 merge of 26c6cca46): the repair owner FIX-1 landed; its unsafe twins are '
+              'named here; the safety argument and the twin review stay for rev-gates-1\'s recheck.')
+
+
+def fix1_cases(kind, prefixes):
+    root = 'tests/corpus/%s/borrow-closeout-fix1' % kind
+    return sorted('%s/%s' % (root, name) for name in os.listdir(root)
+                  if name.endswith('.buk') and name.startswith(prefixes))
+
+
+C5F = 'tests/corpus/fail/borrow-closeout-c5/'
+C5R = 'tests/corpus/run/borrow-closeout-c5/'
+ENV_RETENTION = sorted(name[len('env-retention-'):-len('.buk')] for name in os.listdir('tests/corpus/fail/borrow-closeout-c5')
+                       if name.startswith('env-retention-') and name.endswith('.buk'))
+CLOSURE_TOKEN_FAIL = sorted(name[len('closure-token-store-'):-len('.buk')]
+                            for name in os.listdir('tests/corpus/fail/borrow-closeout-c5')
+                            if name.startswith('closure-token-store-') and name.endswith('.buk')
+                            and not name.startswith('closure-token-store-aggregate-own-part'))
+
+
+def c5_soundness_row(row_id, refs, history, contract, reason):
+    return soundness_row(row_id, refs, 'roadmap/assessments/borrow-closeout-002/members/c5-matrix.md', history,
+                         contract, reason, 'BORROW-CLOSEOUT-002 C5 (CO-R120, merge of 212faaeec)',
+                         owner='BORROW-CLOSEOUT-002 C5')
+
+
+def c5_residual_row(row_id, refs, history, reason):
+    row = residual_row(row_id, refs, history, reason)
+    row['sourceRecord']['sourcePath'] = 'roadmap/assessments/borrow-closeout-002/members/c5-matrix.md'
+    row['mechanism']['trigger'] = 'BORROW-CLOSEOUT-002 C5 (merge of 212faaeec), carried under CO-R32/CO-R92'
+    row['owner'] = 'BORROW phase 2 (carried NEW from BORROW-CLOSEOUT-002 C5)'
+    return row
+
+
+def c2_row(row_id, refs, history, contract, reason, kind='soundness', diag=None):
+    row = soundness_row(row_id, refs, 'roadmap/assessments/borrow-closeout-002/members/c2-matrix.md', history,
+                        contract, reason, 'BORROW-CLOSEOUT-002 C2 (CO-R132, merge of b7135d8af)',
+                        owner='BORROW-CLOSEOUT-002 C2')
+    if kind != 'soundness':
+        row['censusKind'] = kind
+        row['applicability']['candidateKind'] = kind
+        row['contractArgument'] = None
+    if diag:
+        row['sourceRecord']['historicalDiagnosticIds'] = [diag]
+    return row
+
+
+def corpus_dir_cases(directory, exclude=()):
+    return ['tests/corpus/%s/%s' % (directory, name)
+            for name in sorted(os.listdir('tests/corpus/' + directory))
+            if name.endswith('.buk') and name not in exclude]
+
+
+C4_LIMIT_PINS = ['tests/corpus/fail/closeout-c4/token-overwrite-copy-after-overwrite-limit.buk',
+                 'tests/corpus/fail/closeout-c4/token-overwrite-iterate-after-overwrite-limit.buk',
+                 'tests/corpus/fail/closeout-c4/token-overwrite-derive-by-helper-after-overwrite-limit.buk']
+
+
+def c4_residual_row(row_id, refs, history, reason):
+    row = residual_row(row_id, refs, history, reason)
+    row['sourceRecord']['sourcePath'] = 'roadmap/assessments/borrow-closeout-002/members/c4-matrix.md'
+    row['mechanism']['trigger'] = 'BORROW-CLOSEOUT-002 C4 (merge of fc473f3eb), carried NEW (CO-R77, CO-R137)'
+    row['owner'] = 'BORROW phase 2 (carried NEW from BORROW-CLOSEOUT-002 C4)'
+    return row
+
+
+def c4b_row(row_id, refs, history, contract, reason, kind='soundness'):
+    row = soundness_row(row_id, refs, 'roadmap/assessments/borrow-closeout-002/members/c4b-matrix.md', history,
+                        contract, reason, 'BORROW-CLOSEOUT-002 C4b (CO-R134, merge of fae683520)',
+                        owner='BORROW-CLOSEOUT-002 C4b')
+    if kind != 'soundness':
+        row['censusKind'] = kind
+        row['applicability']['candidateKind'] = kind
+        row['contractArgument'] = None
+    return row
+
+
+def c2_residual_row(row_id, refs, history, reason):
+    row = residual_row(row_id, refs, history, reason)
+    row['sourceRecord']['sourcePath'] = 'roadmap/assessments/borrow-closeout-002/members/c2-matrix.md'
+    row['mechanism']['trigger'] = 'BORROW-CLOSEOUT-002 C2 (merge of b7135d8af), carried NEW (CO-R40/CO-R77)'
+    row['owner'] = 'BORROW phase 2 (carried NEW from BORROW-CLOSEOUT-002 C2)'
+    return row
+
+
+def c11_closed_row(row_id, kind, refs, history, reason, diag=None):
+    row = soundness_row(row_id, refs, 'roadmap/assessments/borrow-closeout-002/members/c11-matrix.md', history,
+                        'Every valid program of the family compiles and runs; every unsafe twin stays rejected.',
+                        reason, 'BORROW-CLOSEOUT-002 C11 (CO-R145, merge of b70a48bd1)',
+                        owner='BORROW-CLOSEOUT-002 C11')
+    row['censusKind'] = kind
+    row['applicability']['candidateKind'] = kind
+    row['contractArgument'] = None
+    if diag:
+        row['sourceRecord']['historicalDiagnosticIds'] = [diag]
+    return row
+
+
 MERGES = {
+    # C2 second fix round (CO-R143 + NextOf MIR062; rev-c2-3 r3 CLEAR, merge of 84f90d71b on MERGE-BASE
+    # e24d98547; CO-R157): members/c2-matrix.md (fix round rows). The CONFREF1-U decision row arrives in
+    # development/decision-log.md with the merge.
+    'c2-6': {
+        'update': {
+            'false-rejection/undescribed-conformance-change-source-result-SEM356': {
+                'refs': ['tests/corpus/run/relations/confref-%s.buk' % name for name in (
+                    'slot-unstated-backing', 'default-unstated-backing', 'change-retain-unstated',
+                    'take-receiver-unstated', 'retention-only-slot', 'independent-whole-forwarded')]
+                        + ['tests/corpus/run/borrow-closeout/conformance-caller-default-%s-valid.buk' % name
+                           for name in ('callable-direct', 'callable-generic', 'change-param', 'receiver')]
+                        + ['tests/corpus/fail/relations/confref-independent-whole-backing.buk']
+                        + ['tests/corpus/fail/borrow-closeout/conformance-caller-default-%s-escape.buk' % name
+                           for name in ('callable', 'change-param', 'receiver')]
+                        + ['tests/borrow-matrix/closeout-b/sf-conformance-caller-default-%s-%s' % (who, kind)
+                           for who in ('callable', 'receiver') for kind in ('valid', 'escape')],
+                'close': ['repair-owner-BORROW-CLOSEOUT-002-C2'],
+                'note': ('Fixed by BORROW-CLOSEOUT-002 C2 second fix round (merge of 84f90d71b, CO-R143/CONFREF1-U, '
+                         'rev-c2-3 r3 CLEAR): a slot stating no result fact refines by its caller-default reading '
+                         '(RelationDescriptor.describesResult at MirSummaryScheduler.slotUnstated, MirContracts '
+                         'BKI202 and ProjectionConformanceVerify), unified as one rule with C11\'s E3 allocator arm '
+                         'at BorrowExports.callerDefaultBacks and BorrowRecovery.undescribedBacking. The confref '
+                         'and conformance-caller-default valid pins run 42; a stated relation (stated-empty and '
+                         '.Independent included) stays exact (fail confref-independent-whole-backing SEM356) and '
+                         'the escape twins stay rejected at the escape (C2 matrix; integration focused selection '
+                         'shadow-assert on b570051ea).')},
+            'internal-error/generic-next-application-empty-contract-MIR062': {
+                'refs': ['tests/corpus/run/closeout-c11/list-intoiter-next-return-change-helper-generic.buk',
+                         'tests/corpus/fail/closeout-c11/list-intoiter-next-generic-box-scratch-escape.buk']
+                        + ['tests/borrow-matrix/closeout-c11/sf-generic-next-box-%s' % name
+                           for name in ('accept', 'two-live', 'scratch-escape')],
+                'close': ['repair-owner-BORROW-CLOSEOUT-002-C2'],
+                'note': ('Fixed by BORROW-CLOSEOUT-002 C2 second fix round (merge of 84f90d71b, commit 882d53403, '
+                         'rev-c2-3 r3 CLEAR): MirRelationInference inferFrom exit facts read a view-free owner at a '
+                         'result path reached through a Look/Change source as BackingOrigin (BP-R202 at the exit), '
+                         'so NextOf[Box[i32]] no longer completes to the empty contract. The valid pin runs 42, the '
+                         'sf pair 42 in both library modes, the scratch escape stays SEM329 (C2 matrix; Pass at '
+                         'integration on b570051ea; the row was CO-INT\'s bisect find at 6386e36c9, row 23).')}}},
+    # C10b (harness/evidence part 2, merge of d613e1c51; no member review, final-review surface 3):
+    # members/c10b-matrix.md. No census.json on the branch; the test-method pins of the two edited test
+    # files are re-pinned by integration-census-repin.py, and package-directory cases take closure keys
+    # at this projection (observations stay admitted through wholeInputSha256).
+    'c10b': {
+        'update': {
+            'residual/bki253-extension-non-result-facts': {
+                'refs': [],
+                'close': ['carried-BORROW-CLOSEOUT-002'],
+                'add_gaps': ['carried-phase-2'],
+                'note': ('Partly repaired by BORROW-CLOSEOUT-002 C10b (merge of d613e1c51): '
+                         'MirSummaryScheduler.capsuleFactArms (the one extension point, CO-R64) now cross-checks '
+                         'retention and FR1 failure facts beside result facts; the re-signed cells move SEM351/'
+                         'SEM358 -> BKI253 with the genuine twins still 42 native and oracle '
+                         '(CapsuleContractTrustTests 4/4 shadow-assert, members/c10b-matrix.md). A forged '
+                         'Disjoint is not re-derivable exactly (inference never produces one), so it stays '
+                         'carried with the named reason: MIR061 at the consumer\'s verification '
+                         '(BorrowExports.authenticateReturn; compiler/trusted-base.md).')}}},
+    # C3 (template part flow, PLACES S2; rev-c3-2 r2 CLEAR, merge of fe15085aa): members/c3-matrix.md.
+    # The three precision rows' cases move fail -> run (same file names); verdict NEW, implemented.
+    # The Replace-exchange MIR062 the C3 writer found (PutG returning the replaced element) is C11's
+    # (CO-R146), unpinned; defect #16 is C1's. The four C3 golden rows ride the single re-capture.
+    'c3': {
+        'update': {
+            'precision/tests/corpus/fail/relation-completion/parametric-tuple-swap-part-coarse.buk': {
+                'retarget': {
+                    'tests/corpus/fail/relation-completion/parametric-tuple-swap-part-coarse.buk':
+                        'tests/corpus/run/relation-completion/parametric-tuple-swap-part-coarse.buk'},
+                'refs': ['tests/corpus/run/borrow-closeout/c3-v-%s-valid.buk' % name for name in (
+                    'swap-part', 'via-local', 'array3-inline', 'array3-vialocal', 'array2-vialocal',
+                    'nested-part', 'same-type', 'via-id')]
+                        + ['tests/borrow-matrix/closeout-c3/sf-swap-part-valid',
+                           'tests/borrow-matrix/closeout-c3/sf-array3-valid',
+                           'tests/borrow-matrix/closeout-c3/sf-nested-valid',
+                           'tests/borrow-matrix/closeout-c3/sf-same-type-valid',
+                           'tests/borrow-matrix/closeout-c3/sf-via-id-valid'],
+                'twins': [('tests/corpus/fail/borrow-closeout/c3-x-%s.buk' % name,
+                           'BORROW-CLOSEOUT-002 C3: the dying-part form stays SEM202 (Production, shadow-assert '
+                           'and oracle builds; valid twins run 42)')
+                          for name in ('swap-dying-part', 'swap-read-a', 'array-part-dying',
+                                       'nested-part-dying', 'same-type-dying', 'via-id-dying')]
+                        + [('tests/corpus/fail/relation-completion/parametric-tuple-swap-part-outlived.buk',
+                            'BORROW-CLOSEOUT-002 C3: the outlived twin of the row stays SEM202'),
+                           ('tests/borrow-matrix/closeout-c3/sf-swap-read-a',
+                            'BORROW-CLOSEOUT-002 C3: the source-free dying form stays SEM202 in both library modes'),
+                           ('tests/borrow-matrix/closeout-c3/sf-array-part-dying',
+                            'BORROW-CLOSEOUT-002 C3: the source-free dying form stays SEM202 in both library modes'),
+                           ('tests/borrow-matrix/closeout-c3/sf-nested-part-dying',
+                            'BORROW-CLOSEOUT-002 C3: the source-free dying form stays SEM202 in both library modes')],
+                'close': ['carried-BORROW-CLOSEOUT-002', 'unsafe-twin', 'retriage-6b12fb819-still-reproduces'],
+                'note': ('Implemented (NEW) by BORROW-CLOSEOUT-002 C3 (merge of fe15085aa; rev-c3-2 r2 CLEAR): '
+                         'MirTemplateResultFlow.partFlows/narrow splits an application\'s EL1 completion per '
+                         'top-level product part (BodylessReading.partBound widens within each part, rev-c3-2 F1); '
+                         'the row, the c3-v valid pins (incl. the F1 array3/nested shapes, MIR062 on c92327055) '
+                         'and the sf valid pairs run 42 in Production, shadow-assert and oracle builds, both '
+                         'library modes; the dying twins stay SEM202. The named precision limits stay rejected '
+                         'by design (c3-x-callable-forward, c3-x-outer-coarse, c3-x-sum-unsplit; C3 matrix).')},
+            'precision/tests/corpus/fail/relation-completion/parametric-tuple-swap-fresh-part-coarse.buk': {
+                'retarget': {
+                    'tests/corpus/fail/relation-completion/parametric-tuple-swap-fresh-part-coarse.buk':
+                        'tests/corpus/run/relation-completion/parametric-tuple-swap-fresh-part-coarse.buk'},
+                'refs': ['tests/corpus/run/borrow-closeout/c3-v-swap-fresh-valid.buk',
+                         'tests/borrow-matrix/closeout-c3/sf-swap-fresh-valid'],
+                'twins': [('tests/corpus/fail/borrow-closeout/c3-x-swap-dying-part.buk',
+                           'BORROW-CLOSEOUT-002 C3: the dying-part form of the swap stays SEM202 (the fresh-part '
+                           'twin runs 42)')],
+                'close': ['carried-BORROW-CLOSEOUT-002', 'unsafe-twin', 'retriage-6b12fb819-still-reproduces'],
+                'note': ('Implemented (NEW) by BORROW-CLOSEOUT-002 C3 (merge of fe15085aa), the same per-part '
+                         'split: the row and its c3-v/sf twins run 42 in Production, shadow-assert and oracle '
+                         'builds, both library modes (C3 matrix).')},
+            'precision/tests/corpus/fail/relation-completion/parametric-method-part-coarse.buk': {
+                'retarget': {
+                    'tests/corpus/fail/relation-completion/parametric-method-part-coarse.buk':
+                        'tests/corpus/run/relation-completion/parametric-method-part-coarse.buk'},
+                'refs': ['tests/corpus/run/borrow-closeout/c3-v-method-part-valid.buk',
+                         'tests/borrow-matrix/closeout-c3/sf-method-part-valid'],
+                'twins': [('tests/corpus/fail/borrow-closeout/c3-x-method-dying.buk',
+                           'BORROW-CLOSEOUT-002 C3: the method form with a dying part stays SEM202 (valid twin '
+                           'runs 42)'),
+                          ('tests/corpus/fail/relation-completion/parametric-method-part-outlived.buk',
+                           'BORROW-CLOSEOUT-002 C3: the outlived twin of the row stays SEM202'),
+                          ('tests/borrow-matrix/closeout-c3/sf-method-dying',
+                           'BORROW-CLOSEOUT-002 C3: the source-free dying form stays SEM202 in both library modes')],
+                'close': ['carried-BORROW-CLOSEOUT-002', 'unsafe-twin', 'retriage-6b12fb819-still-reproduces'],
+                'note': ('Implemented (NEW) by BORROW-CLOSEOUT-002 C3 (merge of fe15085aa), the same per-part '
+                         'split through a method receiver: the row and its c3-v/sf twins run 42 in Production, '
+                         'shadow-assert and oracle builds, both library modes; the dying twins stay SEM202 '
+                         '(C3 matrix).')}}},
+    # FIX-1 round 4 (CO-R126 + defect #15, CO-R133/CO-R150, merge of c27482912; rev-fix-1-3 r1 CLEAR):
+    # members/fix-1-matrix.md Census. The five rev-fix-1-3 P3 pins (p01, p02, p03, p23, p24) were added by
+    # CO-INT at this merge (SEM351, native and poison-quarantine oracle builds on 98fcaeb24).
+    'fix1-r4': {
+        'add': {
+            'soundness/view-struct-inline-storage-view-escapes-through-helper-return': {
+                'refs': ['tests/corpus/fail/borrow-closeout-fix1/return-owner-storage-view-viewstruct-%s.buk' % name
+                         for name in ('through-call', 'span-array', 'direct', 'fail', 'method', 'two-calls',
+                                      'generic', 'take-parameter', 'nested')]
+                        + ['tests/corpus/run/borrow-closeout-fix1/return-viewstruct-%s-valid.buk' % name
+                           for name in ('span-field-through-call', 'parameter-inline-array', 'nested-span-field')]
+                        + ['tests/borrow-matrix/places/sf-return-viewstruct-%s' % name
+                           for name in ('storage-escape', 'span-valid')]
+                        + ['tests/corpus/fail/borrow-closeout-fix1/store-storage-view-into-caller-list.buk'],
+                'row': lambda refs: soundness_row(
+                    'soundness/view-struct-inline-storage-view-escapes-through-helper-return', refs,
+                    'roadmap/assessments/borrow-closeout-002/members/fix-1-matrix.md',
+                    'rev-fix-1-2 r3 F1 (CO-R126): a view of a view struct\'s inline storage (Arr(v) of a frame-local '
+                    'view struct\'s inline [i32; 4]) returned through a helper or method escaped; accepted on '
+                    'd3de10ae8 (native and oracle garbage). The #14 return arm (fix1-r3) tested the owner type, not '
+                    'the type at the lending source\'s path, so a view-struct parameter\'s inline array read as a '
+                    'descriptor.',
+                    'A view of a view struct\'s inline storage returned or failed out of a function is backed by that '
+                    'view struct; a frame-local one, a Take parameter or a temporary cannot back the result. Only '
+                    'descriptor fields are excluded from the owner-storage test.',
+                    'Fixed rejection-only by BORROW-CLOSEOUT-002 FIX-1 (merge of c27482912): '
+                    'BorrowExports.ownerStorageBacking applies the owner-storage test to `typeAtPlace argumentType '
+                    'sourcePath`, return and fail exits. The nine return-owner-storage-view-viewstruct-* fail pins '
+                    'are SEM351; the three return-viewstruct-*-valid twins run 42; the sf-return-viewstruct-* library '
+                    'pair is SEM351/42 in both library modes. The store witness (store-storage-view-into-caller-list, '
+                    'd09) is rejected by the integrated C5 store arm (defect #8), accepted 44 before it.',
+                    'BORROW-CLOSEOUT-002 FIX-1 (CO-R126, merge of c27482912)', owner='BORROW-CLOSEOUT-002 FIX-1')},
+            'soundness/forwarded-call-result-drops-parameter-storage-origin': {
+                'refs': ['tests/corpus/fail/borrow-closeout-fix1/return-forwarded-storage-%s.buk' % name
+                         for name in ('nested-field-two-calls', 'array-index-field', 'generic-two-calls',
+                                      'change-parameter', 'take-parameter', 'fail-two-calls', 'three-calls',
+                                      'plain-two-calls', 'cond-one-call', 'cond-two-calls', 'field-arg-forward',
+                                      'mutable-two-calls', 'join-arg')]
+                        + ['tests/corpus/run/borrow-closeout-fix1/return-forwarded-%s-valid.buk' % name
+                           for name in ('take-descriptor', 'change-descriptor', 'parameter-storage',
+                                        'span-two-calls', 'plain-span-two-calls')]
+                        + ['tests/borrow-matrix/places/sf-return-forwarded-%s' % name
+                           for name in ('storage-escape', 'span-valid')]
+                        + ['tests/corpus/fail/borrow-closeout-fix1/store-forwarded-storage-into-caller-list.buk'],
+                'row': lambda refs: soundness_row(
+                    'soundness/forwarded-call-result-drops-parameter-storage-origin', refs,
+                    'roadmap/assessments/borrow-closeout-002/members/fix-1-matrix.md',
+                    'Main soundness defect #15 (CO-R133; pre-existing on origin/main 3cf422e1c, m5/o7 exit 44 native '
+                    'and oracle there): exit inference dropped a parameter-storage origin reached through a '
+                    'projection when a returned call result was forwarded (`Arr2(v) { return Arr(v); }` stated '
+                    'Owned), so a view of a parameter\'s inline storage escaped its caller\'s frame local.',
+                    'A returned call result forwarded from a parameter keeps the parameter-storage origin at the '
+                    'lending source\'s path; the stated result relation names it.',
+                    'Fixed at the producer by BORROW-CLOSEOUT-002 FIX-1 (merge of c27482912; guard a229ff094, '
+                    'producer 1ced94342): MirRelationInference.callBoundaryOrigins + entryStorageOrigins (when the '
+                    'recovery read projects to nothing at a lending source\'s path, the origin is the argument\'s '
+                    'entry place extended by that path; Take entries excluded, BA1). The thirteen '
+                    'return-forwarded-storage-* fail pins are SEM351 (the last five are the rev-fix-1-3 r1 P3 pins '
+                    'p01/p02/p03/p23/p24: conditional one/two-call, field-argument, ExclusiveBorrow mutable and '
+                    'match-join forms, SEM351 native and oracle on the merged head); the five '
+                    'return-forwarded-*-valid twins run 42 (the parameter-storage twin miscompiled exit 7 on main); '
+                    'the sf-return-forwarded-* library pair is SEM351/42 in both library modes. The store witness '
+                    '(store-forwarded-storage-into-caller-list, d08) is rejected by the integrated C5 store arm '
+                    '(defect #8), accepted 44 before it (fix-1-evidence/r4-co-r133-defect15.txt).',
+                    'BORROW-CLOSEOUT-002 FIX-1 (CO-R133, merge of c27482912)', owner='BORROW-CLOSEOUT-002 FIX-1')}}},
+    # CO-INT finding at the C11 merge (CO-R145): a C2 regression the C11 focused run exposed (bisect in the
+    # co-int-witness scratch worktree, .buk/gates/c11-bisect-*.log).
+    'c11-merge-find': {
+        'add': {
+            'internal-error/generic-next-application-empty-contract-MIR062': {
+                'refs': [C11 % ('run', 'list-intoiter-next-return-change-helper-generic'),
+                         'tests/borrow-matrix/closeout-c11/sf-generic-next-box-accept',
+                         'tests/borrow-matrix/closeout-c11/sf-generic-next-box-two-live'],
+                'row': lambda refs: (lambda row: dict(row, caseRefs=list(refs)))(member_open_row(
+                    'internal-error/generic-next-application-empty-contract-MIR062', 'internal-error',
+                    'roadmap/assessments/borrow-closeout-002/README.md',
+                    'Found by CO-INT at the C11 merge (cf79a4265): the valid generic NextOf pins run 42 at ffe5db65f '
+                    'and at C11 b70a48bd1, but since the C2 merge (b7135d8af; bisect at 6386e36c9 and 7f1f2ebbd) the '
+                    'NextOf[Box[i32]] application\'s completed contract is empty (declared=[]) while its body infers '
+                    'ExclusiveBorrow+BackedBy(result.Some, [p0]): MIR062 invalid inferred relation summary '
+                    '(function#284) before this merge, a located SEM358 at NextOf\'s return after it (C11 E2 '
+                    'interim). The closeout-c11 pins were in no focused filter of the C2/C4b/C4 smokes, so the move '
+                    'sat undetected on the integration.',
+                    'REPAIR (owner C2, rides with C2-5 under CO-R143): the application completion of a generic Next '
+                    'helper must state the result reading its body infers (the caller-default / completed-contract '
+                    'reading C2 reworked); fail closed meanwhile (SEM358, no wrong code).',
+                    'BORROW-CLOSEOUT-002 CO-INT bisect at the C11 merge (CO-R145)', 'BORROW-CLOSEOUT-002 C2'))}}},
+    # C11 delta (CO-R145, merge of b70a48bd1; rev-c11-4 r1 no P1): members/c11-matrix.md Fix rounds C11-5 and C11-7
+    # (SEM358 Take-token Replace, SEM173 REPAIR, E2 interim+precise, element-copy MIR062, CO-R124, E3).
+    'c11-7': {
+        'update': {
+            'false-rejection/let-bound-change-call-result-return': {
+                'refs': [C11 % ('run', name) for name in (
+                    'change-call-letbound-callable-forward', 'change-call-letbound-callable-forward-generic',
+                    'let-bound-change-call-result-return', 'let-chain-change-call-result-return',
+                    'change-call-result-live-across-second-call', 'change-call-result-outlives-moved-source',
+                    'change-call-result-readd-to-same-list', 'defer-return-change-helper',
+                    'list-next-return-storage-local')]
+                        + [C11 % ('fail', 'change-call-letbound-callable-grow-uaf')],
+                'close': ['repair-owner-BORROW-CLOSEOUT-002-C11'],
+                'note': ('Fixed by BORROW-CLOSEOUT-002 C11 (merge of b70a48bd1): the u1 view-free access reading '
+                         '(BorrowIssue.accessIssueKind, inferred contracts only since CO-R96) and CO-R124 '
+                         '(BorrowRecovery.derivedWriteSites: a holder-held token reaches only storage the holder '
+                         'could name, localExposed). The two callable-forward pins run 42 (SEM351/SEM358 before); '
+                         'the grow twin is SEM202 at the grow (C11 matrix, Fix rounds C11-4 and C11-7).')},
+            'false-rejection/source-free-generic-opaque-replace-SEM358': {
+                'refs': ['tests/borrow-matrix/closeout-c11/' + name for name in (
+                    'sf-generic-replace-take-token-valid', 'sf-generic-replace-take-token-kept-valid',
+                    'sf-generic-replace-take-token-escape')],
+                'close': ['repair-owner-BORROW-CLOSEOUT-002-C11'],
+                'note': ('Fixed by BORROW-CLOSEOUT-002 C11 (merge of b70a48bd1): a taken Replace token\'s sources '
+                         'read as BackingOrigin only, stated on the read\'s own target (MirRelationInference '
+                         'factsAt Replace branch, BP-R158). The two valid source-free pairs run 42 in both library '
+                         'modes (SEM358 on base); the escape twin stays SEM329 (C11 matrix, Fix round C11-5).')},
+            'internal-error/element-copied-out-of-local-array-return-MIR062': {
+                'refs': [C11 % ('run', 'fixed-array-element-copy-return'),
+                         C11 % ('run', 'fixed-array-element-copy-overwrite-return'),
+                         C11 % ('fail', 'fixed-array-element-copy-local-escape'),
+                         C11 % ('fail', 'fixed-array-element-copy-write-while-live')],
+                'close': ['repair-owner-BORROW-CLOSEOUT-002-C11'],
+                'note': ('Fixed by BORROW-CLOSEOUT-002 C11 (merge of b70a48bd1, CO-R117): a fixed-array element '
+                         'copy carries the copied element\'s facts in both composite fact readers '
+                         '(MirRelationInference factsComposite/sourceFactsComposite), so the relation contract is '
+                         'produced. The valid pins run 42 (MIR062 before, native and oracle); the escape twin is '
+                         'SEM351 and the write-while-live twin SEM202 (C11 matrix, Fix round C11-7).')}},
+        'add': {
+            'precision/template-from-slot-box-payload-SEM351': {
+                'refs': [C11 % ('run', 'generic-from-slot-box-application'),
+                         C11 % ('fail', 'generic-from-slot-box-application-grow-uaf'),
+                         C11 % ('fail', 'generic-from-slot-box-application-scratch-escape')],
+                'row': lambda refs: c11_closed_row(
+                    'precision/template-from-slot-box-payload-SEM351', 'false-rejection', refs,
+                    'BORROW-CLOSEOUT-002 C11-5 record E3 (rev-c11-3 h07, on base too): '
+                    '`Box[T].Create(T.From(take l.AsSpan()), in: storage)` in a template was SEM351 ("outlives '
+                    '\'storage\'") one frame early; C11-7 found the valid program itself rejected (the valid-direct '
+                    'control SEM351 too).',
+                    'Fixed by BORROW-CLOSEOUT-002 C11 E3 (merge of b70a48bd1): backing by an allocator '
+                    'parameter/argument is the caller default beside stated access facts, on its three readers '
+                    '(BorrowExports.callerDefaultBacks and comparedInferred, BorrowRecovery.undescribedBacking); an '
+                    'Explicit stated contract stays exact (BP-R111) and callerDefaultCovers keeps its '
+                    'no-result-fact gate. At the CO-R145 merge the allocator rule was kept beside C2\'s one '
+                    'caller-default source predicate (MirRelationCatalog.callerDefaultSourceOf, CO-R78); C2-5 '
+                    'unifies them into one rule under CO-R143. The run pin is 42; the grow twin SEM202 at the grow '
+                    'and the scratch twin SEM329 (C11 matrix, Fix round C11-7).', diag='SEM351')},
+            'false-rejection/take-token-replace-result-owning-transfer-SEM173': {
+                'refs': [C11 % ('run', 'take-write-token-before-exiting-argument'),
+                         C11 % ('fail', 'take-owned-list-before-exiting-argument'),
+                         'tests/borrow-matrix/closeout-c11/sf-generic-replace-take-token-match-slot-accept'],
+                'row': lambda refs: c11_closed_row(
+                    'false-rejection/take-token-replace-result-owning-transfer-SEM173', 'false-rejection', refs,
+                    'BORROW-CLOSEOUT-002 C11-5 side record (CO-R98, on base too): `SwapG[Resource](take slot, ...)` '
+                    'with `slot` bound by a match arm and fed to an owning call was SEM173 ("owning call transfer '
+                    'must follow every argument that can exit") even without any escape.',
+                    'Fixed by BORROW-CLOSEOUT-002 C11 SEM173 REPAIR (merge of b70a48bd1, CO-R110): a retiring take '
+                    'counts for the transfer-before-exit order only with an owned disposition (binder BoundFlow '
+                    'RequiresOwnedStorage, HirTypes containsTransfer, MirCleanupVerification ownsDisposition over '
+                    'MirFacts.ownedDispositionShape). The match-slot token runs 42 in both library modes and the '
+                    'token take 42 native and oracle; the owned List twin stays SEM173 (C11 matrix, Fix round '
+                    'C11-5).', diag='SEM173')},
+            'internal-error/generic-callable-application-result-MIR062': {
+                'refs': [C11 % ('run', 'generic-callable-result-application-contract'),
+                         C11 % ('fail', 'generic-callable-result-application-grow-uaf')],
+                'row': lambda refs: c11_closed_row(
+                    'internal-error/generic-callable-application-result-MIR062', 'internal-error', refs,
+                    'BORROW-CLOSEOUT-002 C11-5 record E2 (rev-c11-3 h03, on base too): a template application with '
+                    'a callable parameter completed no result reading (the EL1 reading is undetermined for callable '
+                    'inputs) while its body inferred SharedBorrow/BackedBy, and verifyResultContract had no rule '
+                    'for an application\'s uncovered body: MIR062.',
+                    'Fixed by BORROW-CLOSEOUT-002 C11 E2 (merge of b70a48bd1, CO-R110): interim, an application '
+                    'body outside its completed contract is a located SEM358 at the template\'s return; precise, '
+                    'an application whose body bound refuses the mixed-authority pair keeps the plain EL1 reading '
+                    'of its substituted signature (MirSummaryScheduler; at the CO-R145 merge in C2\'s '
+                    'whole-reading form, the same one-call bound fallback). The valid pin runs 42; the grow twin '
+                    'is SEM202 (C11 matrix, Fix round C11-5).', diag='MIR062')}}},
+    # C4 (CO-R140, merge of fc473f3eb; rev-c4-2 r3 CLEAR): members/c4-matrix.md. Includes the collect-into-list
+    # owner reconciliation the coordinator assigned to CO-INT with this merge.
+    'c4': {
+        'update': {
+            'plan-disposition/Precision queue: overwritten-carrier/reassignment survivors (rr23/PP-04)': {
+                'refs': (corpus_dir_cases('run/closeout-c4')
+                         + corpus_dir_cases('fail/closeout-c4', exclude=[p.rsplit('/', 1)[1] for p in C4_LIMIT_PINS])
+                         + ['tests/borrow-matrix/closeout-c4/' + name for name in (
+                             's02-lib-view-helper-overwrite-write-a', 's02v-lib-view-helper-overwrite-valid',
+                             's04-lib-change-helper-overwrite-write-a', 's04v-lib-change-helper-overwrite-valid',
+                             's05-lib-look-front-overwrite-write-a', 's05v-lib-look-front-overwrite-valid')]),
+                'close': ['carried-BORROW-CLOSEOUT-002'],
+                'note': ('Closed by BORROW-CLOSEOUT-002 C4 (BA16b, merge of fc473f3eb): BorrowAccesses.'
+                         'tokenOverwriteKills (with copiedAfter, CO-R114 fail closed) and overwrittenTokenUses; '
+                         'MirFacts.viewHoldingTypes. rr23 and the valid neighbours run 42 natively and in oracle '
+                         'builds; every unsafe twin still rejects; closeout-c4 corpus 60/60 under shadow-assert '
+                         'and the six source-free pairs in both library modes (C4 matrix). The copy/derivation '
+                         'limit is the separate NEW row precision/token-overwrite-derivation-after-overwrite.')},
+            'qualification-historical/roadmap/assessments/borrow-re-review-2026-09-probes/rr23-token-var-reassigned-old-reborrow.buk': {
+                'refs': [],
+                'close': ['historical-applicability', 'current-applicability'],
+                'verdict': 'NEW',
+                'note': ('Closed by BORROW-CLOSEOUT-002 C4 (BA16b, merge of fc473f3eb): the original oracle '
+                         '(accept 42) now holds for the probe and its reconciled successor natively and in an '
+                         'oracle build; CO-INT re-pinned the reconciled case to accept 42 with this merge '
+                         '(CO-R6). The mechanism was NEW (BA16b) and is implemented.')},
+            'precision/collect-into-list-template-iterator-backing': {
+                'refs': [], 'close': [], 'owner': 'BORROW-CLOSEOUT-002 C2',
+                'note': ('Owner reconciled by CO-INT with the C4 merge (coordinator instruction): C2 closed this '
+                         'row by executed no-reproduction evidence (CO-R63, CO-R78 F3) while its census owner '
+                         'named C1, which never worked the row. The owner now names the member whose evidence '
+                         'closed it; the only remaining gap is the executed observation, owed by the re-triage '
+                         'executor, not by either member.')}},
+        'add': {
+            'precision/token-overwrite-derivation-after-overwrite': {
+                'refs': C4_LIMIT_PINS,
+                'row': lambda refs: c4_residual_row(
+                    'precision/token-overwrite-derivation-after-overwrite', refs,
+                    'BORROW-CLOSEOUT-002 C4 (rev-c4-1 F1, rev-c4-2 R2-2): a copy of a reborrow made after the '
+                    'overwrite, and derivations of it (an iteration, a helper Front(r)), block the BA16b '
+                    'retirement, so valid programs reject SEM202 at the overwrite; each unsafe twin rejects '
+                    '(fail closed, the base verdict).',
+                    'NEW (CO-R77, CO-R137): copied and derived loans must record their derivation (BorrowIssue '
+                    'copied descriptors) so the retirement can tell a copy that re-resolves the overwritten '
+                    'local from one that still names the old referent; stub '
+                    'roadmap/slices/BORROW-TOKEN-DERIVATION-001.md.')}}},
+    # C2 (CO-R132, merge of b7135d8af; rev-c2-2 r2: no P1, P2 R2-F1 open on the C2 branch): members/c2-matrix.md.
+    'c2': {
+        'rename_cases': {
+            'test/tests/Buk.Tests/FfiTests.fs#generic Replace frees one old owner in-package and is SEM358 across packages':
+                'test/tests/Buk.Tests/FfiTests.fs#generic Replace frees one old owner in-package and across packages'},
+        'update': {
+            'false-rejection/source-free-undescribed-template-own-backing': {
+                'retarget': {
+                    'test/tests/Buk.Tests/FfiTests.fs#generic Replace frees one old owner in-package and is SEM358 across packages':
+                        'test/tests/Buk.Tests/FfiTests.fs#generic Replace frees one old owner in-package and across packages'},
+                'refs': ['tests/borrow-matrix/closeout-b/sf-generic-replace-slot-valid'],
+                'twins': [('tests/borrow-matrix/closeout-b/sf-generic-replace-slot-scratch-escape',
+                           'BORROW-CLOSEOUT-002 C2: the generic Replace slot filled from scratch escapes SEM351, both '
+                           'library modes (valid twin runs 42)')],
+                'close': ['carried-BORROW-CLOSEOUT-002', 'current-execution-in-ledger', 'unsafe-twin'],
+                'verdict': 'NEW',
+                'note': ('Closed by BORROW-CLOSEOUT-002 C2 (merge of b7135d8af): the pair executes 42 in both library '
+                         'modes and the SwapSlot cell (SEM358 cross-package on base) is repaired (CO-R31a); FfiTests '
+                         'BP-R263b cell 42 cross-package; focused 2985/2985 (C2 matrix).')},
+            'false-rejection/slot-box-option-open-item-sem351': {
+                'refs': ['tests/corpus/run/borrow-closeout/open-element-slot-box-option-storage.buk'],
+                'twins': [('tests/corpus/fail/borrow-closeout/open-element-slot-box-option-scratch-escape.buk',
+                           'BORROW-CLOSEOUT-002 C2: the slot Box Option open item filled from scratch escapes SEM351 '
+                           '(storage twin runs 42)')],
+                'close': ['owning-repair'],
+                'note': ('Closed on base (FIX-5) and pinned by BORROW-CLOSEOUT-002 C2 (merge of b7135d8af): the '
+                         'storage probe runs 42 in both library modes.')},
+            'precision/collect-into-list-template-iterator-backing': {
+                'refs': [], 'close': ['carried-BORROW-CLOSEOUT-002'],
+                'note': ('Closed by BORROW-CLOSEOUT-002 C2 with no reproduction (CO-R63, CO-R78 F3; merge of '
+                         'b7135d8af): rev-c2-1 col3 (user CollectIntoList over a frame-local view iterator) and col4 '
+                         '(Std Collect) run 42 natively and in the oracle build on base and candidate; the scratch '
+                         'route is unreachable (Collect suspends, SEM330).')},
+            'false-rejection/concrete-look-source-stated-retention-read-as-access': {
+                'refs': ['tests/corpus/run/memory-safety/concrete-look-source-retention-storage-valid.buk'],
+                'twins': [('tests/corpus/fail/memory-safety/concrete-look-source-retention-scratch-escape.buk',
+                           'BORROW-CLOSEOUT-002 C2: the concrete Look-source retention read from scratch escapes '
+                           'SEM351 at 41:9 (storage twin runs 42)')],
+                'close': ['carried-BORROW-CLOSEOUT-002', 'unsafe-twin', 'retriage-6b12fb819-still-reproduces'],
+                'verdict': 'NEW',
+                'note': ('Fixed by BORROW-CLOSEOUT-002 C2 (merge of b7135d8af): retainedAs reads a Look-source '
+                         'retention as backing (was SEM351).')},
+            'residual/stated-retention-look-source-read-as-access': {
+                'refs': [], 'close': ['carried-BORROW-CLOSEOUT-002', 'unsafe-twin'],
+                'note': ('Fixed by BORROW-CLOSEOUT-002 C2 (merge of b7135d8af), the same retainedAs change: the '
+                         'template probe reads BackedBy(result,[value; storage]); the generic-interface-retention '
+                         'fail twins are unchanged.')},
+            'residual/export-check-skips-non-explicit-backing': {
+                'refs': ['tests/corpus/run/memory-safety/generic-interface-retention-%s.buk' % name for name in (
+                    'associated-item-storage-valid', 'opaque-shared-storage-valid',
+                    'open-input-depth3-storage-valid', 'open-input-forward-storage-valid',
+                    'open-input-nested-helper-storage-valid', 'open-input-storage-valid',
+                    'receiver-only-storage-valid')],
+                'close': ['carried-BORROW-CLOSEOUT-002'],
+                'note': ('Fixed by BORROW-CLOSEOUT-002 C2 (merge of b7135d8af): the export check compares '
+                         'in-package applications too; the seven generic-interface-retention valid cases run '
+                         '(MIR062 with the check alone); Std explain 0 moves.')},
+            'residual/trusted-stub-trap-body-plain-reading': {
+                'refs': [], 'close': ['carried-BORROW-CLOSEOUT-002', 'unsafe-twin'],
+                'note': ('Closed by BORROW-CLOSEOUT-002 C2 as sound by argument (BP-R269, CO-R37 Q2; merge of '
+                         'b7135d8af), no change: the body bound would re-reject the accepted sound probes '
+                         'fi12-spawn s1/s2; the Spawn contract revisit stays a Std-rewrite note.')},
+            'precision/opaque-holder-mutview-take-slot-SEM351': {
+                'refs': [], 'close': [],
+                'note': ('BORROW-CLOSEOUT-002 C2 (merge of b7135d8af): carried NEW (CO-R40): Put\'s retention '
+                         'target is cut at the opaque, so the store check finds no retention at the token path; '
+                         'naming a target through an opaque representation is a contract-shape change (phase 2). '
+                         'Fail closed (located SEM351; never accepted on main).')}},
+        'add': {
+            'soundness/described-exit-beside-callable-result-unbacked': {
+                'refs': ['tests/corpus/run/borrow-closeout/callable-exit-beside-template-capture-valid.buk',
+                         'tests/corpus/run/borrow-closeout/described-exit-beside-callable-result-valid.buk',
+                         'tests/corpus/run/borrow-closeout/described-exit-beside-callable-result-generic-valid.buk',
+                         'tests/corpus/run/borrow-closeout/container-element-views-generic-callers.buk',
+                         'tests/corpus/fail/borrow-closeout/callable-exit-beside-template-capture-escape.buk',
+                         'tests/corpus/fail/borrow-closeout/callable-exit-beside-direct-capture-escape.buk',
+                         'tests/corpus/fail/borrow-closeout/described-exit-beside-callable-result-escape.buk',
+                         'tests/corpus/fail/borrow-closeout/described-exit-beside-callable-result-generic-escape.buk',
+                         'tests/corpus/fail/borrow-closeout/described-exit-beside-stored-callable-escape.buk',
+                         'tests/borrow-matrix/closeout-b/sf-callable-mixed-exit-template-valid',
+                         'tests/borrow-matrix/closeout-b/sf-callable-mixed-exit-template-escape',
+                         'tests/borrow-matrix/closeout-b/sf-callable-mixed-exit-direct-valid',
+                         'tests/borrow-matrix/closeout-b/sf-callable-mixed-exit-direct-escape',
+                         'tests/borrow-matrix/closeout-b/sf-container-pull-callable-valid',
+                         'tests/borrow-matrix/closeout-b/sf-container-pull-callable-escape',
+                         'tests/borrow-matrix/closeout-b/sf-container-element-views-valid',
+                         'tests/borrow-matrix/closeout-b/sf-deferred-body-valid',
+                         'tests/borrow-matrix/closeout-b/sf-deferred-body-scratch-escape'],
+                'row': lambda refs: c2_row(
+                    'soundness/described-exit-beside-callable-result-unbacked', refs,
+                    'Main soundness defect #12 (CO-R72; rev-c2-1 r1 F1 c5/c7): a described exit beside an invoked '
+                    'callable\'s result was accepted unbacked on base 3cf422e1c (c5/c7 native 42, oracle -572662266; '
+                    'v1/v3/do-pull-escape oracle 125, both modes).',
+                    'An undescribed call result reads as the one G10B caller default at inference, recovery and '
+                    'the export check; a callable naming no result source names no origin (BP-R236 part 2).',
+                    'Fixed by BORROW-CLOSEOUT-002 C2 (CO-R78, merge of b7135d8af): ONE caller-default source '
+                    'predicate MirRelationCatalog.callerDefaultSource read by inference, recovery and the export '
+                    'check (an invoked callable is argument zero of its call); borrowsOnlyInputPlaces holds only '
+                    'when every open exit part lies under a borrowed target; resultDeferred covers an imported '
+                    'open application stating no result fact. Fail pins SEM329/SEM351, valid twins 42, source-free '
+                    'pairs in both library modes (C2 matrix FIX1 evidence).')},
+            'soundness/template-application-exit-beside-described-exit': {
+                'refs': ['tests/corpus/run/borrow-closeout/mixed-exits-function-storage.buk',
+                         'tests/corpus/run/borrow-closeout/mixed-exits-initializer-helper-storage.buk',
+                         'tests/corpus/run/borrow-closeout/mixed-exits-initializer-local-storage.buk',
+                         'tests/corpus/fail/borrow-closeout/mixed-exits-function-scratch-escape.buk',
+                         'tests/corpus/fail/borrow-closeout/mixed-exits-initializer-helper-scratch-escape.buk',
+                         'tests/corpus/fail/borrow-closeout/mixed-exits-initializer-local-scratch-escape.buk',
+                         'tests/borrow-matrix/closeout-b/sf-mixed-exits-valid',
+                         'tests/borrow-matrix/closeout-b/sf-mixed-exits-scratch-escape'],
+                'row': lambda refs: c2_row(
+                    'soundness/template-application-exit-beside-described-exit', refs,
+                    'CO-R33 (rev-c1-1 r2 N-2): a template-application exit beside a described exit was accepted '
+                    'wrong code on base (native 42, oracle -572662266, both modes).',
+                    'An undescribed allocation-backed no-view call result reads as the G10B caller default beside '
+                    'a described exit.',
+                    'Fixed by BORROW-CLOSEOUT-002 C2 (merge of b7135d8af): MirRelationInference.undescribedCallDefault '
+                    'reads the shared caller-default predicate (corrected by CO-R78); fail pins SEM329, storage '
+                    'twins 42, source-free pair in both modes; Std explain-borrow 0 moves / 20 packages.')},
+            'internal-error/user-map-view-transform-MIR062': {
+                'refs': ['tests/corpus/run/borrow-closeout/user-map-view-transform-dead-item.buk',
+                         'tests/corpus/run/borrow-closeout/invoke-callable-view-application.buk',
+                         'tests/corpus/fail/borrow-closeout/user-map-view-transform-live-item-write.buk',
+                         'tests/corpus/fail/borrow-closeout/invoke-callable-view-application-write.buk',
+                         'tests/borrow-matrix/closeout-b/sf-user-map-view-transform-valid',
+                         'tests/borrow-matrix/closeout-b/sf-user-map-view-transform-live-write'],
+                'row': lambda refs: c2_row(
+                    'internal-error/user-map-view-transform-MIR062', refs,
+                    'BORROW-CLOSEOUT-002 C2: a valid user Map view-transform program was MIR062 (inference failed) '
+                    'on base; the source-free form was SEM358.',
+                    'Every valid program of the family compiles and runs (no internal error).',
+                    'Fixed by BORROW-CLOSEOUT-002 C2 (merge of b7135d8af): MirSummaryScheduler.applicationRelations '
+                    'takes the plain EL1 reading when the body bound refuses the mixed-authority pair, not the '
+                    'template\'s empty relations. Valid pins 42 (source-free both modes); live-write twins SEM202.',
+                    kind='internal-error', diag='MIR062')},
+            'false-rejection/std-map-view-transform-SEM358': {
+                'refs': ['tests/corpus/run/borrow-closeout/std-map-view-transform-dead-item.buk',
+                         'tests/corpus/fail/borrow-closeout/std-map-view-transform-live-item-write.buk'],
+                'row': lambda refs: c2_row(
+                    'false-rejection/std-map-view-transform-SEM358', refs,
+                    'BORROW-CLOSEOUT-002 C2: Std.Kernel.InvokeMapTransform over a dead view item was SEM358 on base '
+                    '(a compiler cause, not Std source).',
+                    'The valid Std map view-transform program is accepted.',
+                    'Fixed by BORROW-CLOSEOUT-002 C2 (merge of b7135d8af), the same applicationRelations change; '
+                    'dead-item pin 42, live-write twin SEM202.', kind='false-rejection')},
+            'false-rejection/open-application-take-input-view-field': {
+                'refs': [],
+                'row': lambda refs: c2_residual_row(
+                    'false-rejection/open-application-take-input-view-field', refs,
+                    'BORROW-CLOSEOUT-002 C2 triage (rev-c2-1 r1 og2v/og3v): a valid open application is SEM351 '
+                    '("x outlives x"); the located form was MIR062 on base.',
+                    'NEW (CO-R77): the EL1 completion reads a Take x: T as a source of a Span field; admission '
+                    'needs a per-part template result flow (stub BORROW-TEMPLATE-PART-FLOW-001). Fail closed.')},
+            'false-rejection/slot-referent-in-list-old-borrows': {
+                'refs': [],
+                'row': lambda refs: c2_residual_row(
+                    'false-rejection/slot-referent-in-list-old-borrows', refs,
+                    'BORROW-CLOSEOUT-002 C2 triage (rev-c2-1 r1 s3v): a valid program is SEM202 ("items moved while '
+                    'old borrows").',
+                    'NEW (CO-R77): BP-R175 slot backing through a referent held in a List (stub '
+                    'BORROW-TOKEN-REFERENT-RETENTION-001). Fail closed.')},
+            'false-rejection/look-self-view-stated-retention': {
+                'refs': [],
+                'row': lambda refs: c2_residual_row(
+                    'false-rejection/look-self-view-stated-retention', refs,
+                    'BORROW-CLOSEOUT-002 C2 triage (rev-c2-1 r1 lr1/lr2): a slot body refuses a stated '
+                    'backed_by(out, self) when the Look self carries a view.',
+                    'NEW (CO-R77): a retention target/backing shape question, taken up by the phase-2 design note '
+                    'with BP-R257e. Fail closed.')},
+            'false-rejection/per-path-retention-union-not-inferred': {
+                'refs': ['tests/corpus/run/borrow-closeout/retention-two-fields-view-valid.buk',
+                         'tests/corpus/fail/borrow-closeout/retention-two-fields-view-source-write.buk'],
+                'row': lambda refs: c2_residual_row(
+                    'false-rejection/per-path-retention-union-not-inferred', refs,
+                    'BORROW-CLOSEOUT-002 C2 (BP-R257e): writing values2, viewed only by h.B, is SEM202 (probe f2b); '
+                    'the two-fields view pins pass.',
+                    'NEW (CO-R40): inferRetentions names whole-parameter retention targets, so a per-path union '
+                    'at the exit has nothing to match. Fail closed.')},
+            'false-rejection/undescribed-conformance-change-source-result-SEM356': {
+                'refs': [],
+                'row': lambda refs: member_open_row(
+                    'false-rejection/undescribed-conformance-change-source-result-SEM356', 'false-rejection',
+                    'roadmap/assessments/borrow-closeout-002/members/c2-matrix.md',
+                    'rev-c2-2 r2 R2-F1 (P2): an undescribed interface conformance whose result is backed by a '
+                    'Change receiver/parameter is falsely rejected SEM356; valid on the review base 8c73d9d08 '
+                    '(BoundaryRelations.fs:901). Introduced by the merged C2 (inference states caller-default '
+                    'backing on conformance members); rejection-only, no wrong code.',
+                    'C2 fixes R2-F1 on its branch; it merges again in a later wave (CO-R132).',
+                    'BORROW-CLOSEOUT-002 C2 member review rev-c2-2 r2 (CO-R132)', 'BORROW-CLOSEOUT-002 C2')}}},
+    # C4b (CO-R134, merge of fae683520; rev-c4b-2 r1 CLEAR, 5 P3 for a later round): members/c4b-matrix.md.
+    'c4b': {
+        'update': {
+            'soundness/fr04-element-read-after-in-body-write': {
+                'refs': [], 'close': [],
+                'note': ('Re-pinned by BORROW-CLOSEOUT-002 C4b (merge of fae683520): the stored value now reaches '
+                         'the contract (the element-write join, item 1), so the five carried-loan pins\' rejection '
+                         'moves to the caller (SEM202, or SEM202+SEM329 for the scratch pin); kept rejected.')},
+            'internal-error/replace-return-explicit-contract-MIR062': {
+                'retarget': {'tests/corpus/fail/borrow-precision/r5-replace-spare-used-before.buk':
+                             'tests/corpus/run/borrow-precision/r5-replace-spare-used-before.buk'},
+                'refs': [], 'close': [],
+                'note': ('BORROW-CLOSEOUT-002 C4b (merge of fae683520): r5-replace-spare-used-before is admitted '
+                         '(42; was SEM358 at 59:5) by the Replace own-write exemption (item 2) and moves to run/; '
+                         'the BP-R231 stored-before twins stay SEM358.')},
+            'precision/replace-result-upper-bound-includes-replacing-value': {
+                'refs': ['tests/corpus/run/borrow-precision/r5-replace-spare-used-before.buk'],
+                'twins': [('tests/corpus/fail/borrow-closeout/replace-span-payload-stored-before.buk',
+                           'BORROW-CLOSEOUT-002 C4b: the spare stored before the Replace stays SEM358 (BP-R231); '
+                           'the no-store-before form r5 runs 42'),
+                          ('tests/corpus/fail/borrow-closeout/replace-span-payload-token-write-before.buk',
+                           'BORROW-CLOSEOUT-002 C4b: a token write of the spare before the Replace stays SEM358'),
+                          ('tests/corpus/fail/borrow-closeout/replace-span-payload-explicit-contract.buk',
+                           'BORROW-CLOSEOUT-002 C4b: the explicit-contract form stays SEM358')],
+                'close': ['retriage-6b12fb819-still-reproduces', 'unsafe-twin'],
+                'note': ('Partly repaired by BORROW-CLOSEOUT-002 C4b (merge of fae683520, item 2): the Replace '
+                         'own-write exemption (recoverValue Replace arm and recoverCallSources prior-payload '
+                         'calls, dropped on a flow cycle) admits r5 (42); BP-R231 twins kept rejected. Open '
+                         '(owning-mechanism-adjudication, rev-c4b-2 P3-1): an inferred Replace-result contract '
+                         'still names the spare (MirRelationInference inputs); the precision reaches stated '
+                         'contracts and in-body reads only.')},
+            'residual/budget-ceiling-mixed-change-look-drops-contract': {
+                'refs': [], 'close': ['carried-BORROW-CLOSEOUT-002'],
+                'note': ('Closed by BORROW-CLOSEOUT-002 C4b (merge of fae683520, item 3): MirSummaryScheduler.ceiling '
+                         'is one rule (no-return bodies and exhaustion) keeping the plain reading plus the '
+                         'conservative retention as Explicit, never Unavailable (CRS1); pinned by '
+                         'ContractScheduleTests "an exhausted mixed Change and Look signature keeps the plain '
+                         'ceiling". No unsafe twin: no budget knob reaches a native or corpus build.')},
+            'precision/fail-exit-moved-take-input-landing-order': {
+                'refs': [], 'close': ['carried-BORROW-CLOSEOUT-002', 'unsafe-twin'],
+                'note': ('Closed by BORROW-CLOSEOUT-002 C4b (merge of fae683520, item 4): DerivedWrites keyed '
+                         '(local, fallback) in recoverDerivedWrites/joinDerivedWrites, one derived-write join per '
+                         'entry; the two pins run 42 before and after and no order-dependent reproduction was '
+                         'found (each key met once).')},
+            'false-rejection/template-fixed-array-T-retention-not-inferred': {
+                'refs': [], 'close': [], 'owner': 'BORROW-CLOSEOUT-002 C1',
+                'note': ('BORROW-CLOSEOUT-002 C4b (merge of fae683520): not C4b (role-card item 5); the row is '
+                         'C1\'s REPAIR set and is re-owned to C1 here. Its pins already landed with C1 (the flipped '
+                         'gates s7/s2v twins and c1-f1a/c1-f6); only the executed observation is owed.')}},
+        'add': {
+            'soundness/param-mutator-store-element-copied-retention': {
+                'refs': ['tests/corpus/fail/borrow-closeout/c4b-param-mutator-store-param.buk',
+                         'tests/corpus/fail/borrow-closeout/c4b-param-mutator-store-scratch.buk',
+                         'tests/corpus/fail/borrow-closeout/c4b-param-mutator-store-generic.buk',
+                         'tests/corpus/run/borrow-closeout/c4b-param-mutator-store-valid.buk',
+                         'tests/corpus/run/borrow-closeout/c4b-param-mutator-store-read-first-valid.buk',
+                         'tests/corpus/run/borrow-closeout/c4b-param-mutator-store-generic-valid.buk',
+                         'tests/borrow-matrix/c4b/sf-mutator-store',
+                         'tests/borrow-matrix/c4b/sf-mutator-store-valid'],
+                'row': lambda refs: c4b_row(
+                    'soundness/param-mutator-store-element-copied-retention', refs,
+                    'Main soundness defect #13 (CO-R85): a parameter filled through a mutator call, then '
+                    'element-copied, lost the stored value\'s retention; main accepted all three unsafe forms '
+                    '(param native+oracle exit 1, scratch 221, generic CopyG[T] 1; source-free published-artifact 1).',
+                    'A parameter\'s value carries every value the body stores into it on any path (token write, '
+                    'Change pass, or a retaining call on the parameter itself); recovery and inference read the '
+                    'same stored set.',
+                    'Fixed by BORROW-CLOSEOUT-002 C4b (CO-R86, merge of fae683520): BorrowRecovery.derivedWriteSites '
+                    'gains RetainedValue sites from BorrowCalls.retainingCalls (the one scanner), read by '
+                    'parameterElementWrites/recoverPayloadRead; MirRelationInference.flowInsensitiveRetentionInputs '
+                    'carries derived[param]. Fail pins SEM202 (SEM202+SEM329 scratch) at the caller; valid twins '
+                    '42; source-free pair in both library modes (oracle builds, C4b matrix).')},
+            'false-rejection/parameter-element-write-read-not-joined': {
+                'refs': ['tests/corpus/run/borrow-closeout/c4b-param-element-write-then-read-valid.buk',
+                         'tests/corpus/run/borrow-closeout/c4b-param-element-read-before-write-valid.buk',
+                         'tests/corpus/run/borrow-closeout/c4b-param-element-loop-back-edge-valid.buk',
+                         'tests/corpus/fail/borrow-closeout/c4b-param-element-closure-write.buk',
+                         'tests/corpus/fail/borrow-closeout/c4b-param-element-closure-write-read-first.buk',
+                         'tests/corpus/fail/borrow-closeout/c4b-param-element-loop-back-edge-write.buk',
+                         'tests/corpus/fail/borrow-closeout/c4b-param-element-frame-local-stored.buk'],
+                'row': lambda refs: c4b_row(
+                    'false-rejection/parameter-element-write-read-not-joined', refs,
+                    'BP-R252 precision (rev-residuals r7 P3-1; n6c-valid): an element read of a parameter storage '
+                    'after an in-body element write was SEM351 in Copy',
+                    'An element read joins what the body stored into the parameter storage on the reaching paths.',
+                    'Fixed by BORROW-CLOSEOUT-002 C4b (merge of fae683520, item 1): the element-write join for '
+                    'parameter storages (parameterElementWrites/recoverPayloadRead); n6c-valid runs 42 native and '
+                    'oracle; closure and back-edge writes stay rejected (q6/q8 pins).', kind='false-rejection')}}},
+    # C1-4 FIXED-SOUNDNESS for rev-c1-3 F2 and 0b29533cc's CO-R69 round (CO-R122, merge of f928aa9ce): members/c1-matrix.md.
+    'c1-4': {
+        'update': {
+            'soundness/take-helper-moved-out-element-loses-element-backing': {
+                'refs': sorted('tests/corpus/%s/borrow-closeout/%s' % (kind, name) for kind in ('fail', 'run')
+                               for name in os.listdir('tests/corpus/%s/borrow-closeout' % kind)
+                               if name.startswith('c1-r3f2-') and name.endswith('.buk')),
+                'close': ['repair-owner-BORROW-CLOSEOUT-002-C1'],
+                'note': ('Fixed rejection-only by BORROW-CLOSEOUT-002 C1-4 (merge of f928aa9ce, CO-R101/CO-R122): '
+                         'BorrowForwarding.storesRetainedValue reads the retentions into a stored local through its moves '
+                         '(BorrowRecovery.storesReachingWithEntriesThroughMoves), so a value derived from a Take pass of '
+                         'the local is checked against what was retained into it before the pass. Fail pins c1-r3f2-* '
+                         'SEM351 (uR13, uR13s, uS13 and the Change-helper, loop, token-Replace and change-closure fill '
+                         'routes; uR13 was exit 47, uS13 oracle 261); run twins c1-r3f2-*-valid 42; source-free matrix '
+                         'pins c1/r3f2-sf-u-first-take and c1/r3f2-sf-v-first-take-valid. The helper-returned cell uR13h '
+                         'stays with row soundness/element-moved-out-view-escapes-into-change-input (F1).')}},
+        'add': {
+            'soundness/element-moved-out-view-escapes-into-change-input': {
+                'refs': sorted('tests/corpus/%s/borrow-closeout/%s' % (kind, name) for kind in ('fail', 'run')
+                               for name in os.listdir('tests/corpus/%s/borrow-closeout' % kind)
+                               if name.startswith('c1-r2f1-') and name.endswith('.buk')),
+                'row': lambda refs: c1_open_row(
+                    'soundness/element-moved-out-view-escapes-into-change-input', refs,
+                    'Main defect #10 (rev-c1-2 F1): a view moved out as an element of a body-local collection escaped '
+                    'into a Change input (uC12/uC12n/uC12o/uC13/uC16b native and oracle 47, a view of a dead frame; uC15 '
+                    'oracle 261, poison and use after free), accepted on base 3cf422e1c and af07b7157.',
+                    'Partly fixed by BORROW-CLOSEOUT-002 C1 (CO-R69 round d9681db12/bf16b8bf8/316d723f1, merge of '
+                    'f928aa9ce): BorrowForwarding.storesFilledElements (STORE-ESCAPE1 through the element route) rejects '
+                    'the c1-r2f1-* fail pins (SEM351), the c1-r2f1-*-valid twins run 42. Open (CO-R122): the F1 cells '
+                    '(fixed-array literal, repeat, index store and copy, token Replace, struct-held fixed array, '
+                    'helper-returned List incl. uR13h, OwnedArray, [T;1], Option[List]); C1-4 continues.')}}},
+    # C5 fix branch (CO-R120, merge of 212faaeec; rev-c5-1 r3 CLEAR): members/c5-matrix.md.
+    'c5-fix': {
+        'update': {
+            'backlog/FR-05': {
+                'refs': [], 'close': [], 'carried': True,
+                'note': ('BORROW-CLOSEOUT-002 C5 (merge of 212faaeec): still open; item (b) of C5 (`backed_by(self, x)` on '
+                         '`func change`), implemented in this sprint after the weekly reset (CO-R56; WIP parked on '
+                         'slice/borrow-closeout-002-c5-001).')},
+            'backlog/FR-06': {
+                'refs': [], 'close': [], 'carried': True,
+                'note': ('BORROW-CLOSEOUT-002 C5 (merge of 212faaeec): still open; item (c) of C5 (`backed_by(result|failure, '
+                         'self)` on `func take`), in this sprint after the weekly reset (CO-R56).')},
+            'backlog/IE-40': {
+                'refs': [], 'close': [], 'carried': True,
+                'note': ('BORROW-CLOSEOUT-002 C5 (merge of 212faaeec): still open; item (d) of C5 (FR1 failure facts on '
+                         'callable types), in this sprint after the weekly reset (CO-R56).')}},
+        'add': {
+            'soundness/callable-stated-environment-retention-not-carried': {
+                'refs': [C5F + 'env-retention-%s.buk' % name for name in ENV_RETENTION],
+                'row': lambda refs: c5_soundness_row(
+                    'soundness/callable-stated-environment-retention-not-carried', refs,
+                    'CO-R41: a stated retention of a callable\'s environment was not carried at the caller (oracle exit 7 '
+                    'on the integration at 395fa68b9).',
+                    'A callable type\'s stated environment retention is refused until its caller-side carriage exists.',
+                    'Closed fail-closed by BORROW-CLOSEOUT-002 C5 (interim of f0049194f, merge of 212faaeec): SignatureBinding '
+                    'refuses the retention (SEM311 at the type), Projection.relationSignatureMismatch refuses it at import '
+                    '(BKI223; no forged-bundle test yet); the four env-retention pins are SEM311. Admission is item (b) '
+                    '(backlog/FR-05).')},
+            'soundness/look-owner-storage-view-escape-through-call': {
+                'refs': [C5F + 'look-owner-storage-view-%s.buk' % name for name in (
+                    'direct', 'generic', 'struct', 'helper', 'heap-owner-call')]
+                        + [C5R + 'look-owner-storage-view-same-frame.buk'],
+                'row': lambda refs: c5_soundness_row(
+                    'soundness/look-owner-storage-view-escape-through-call', refs,
+                    'Main defect #8 (rev-c5-1 F4): a view of a borrow-capable owner passed by Look, returned by a call and '
+                    'stored, escaped its owner (a02 accepted on main 8e75e18f4, native and oracle 0xC0000005).',
+                    'A by-reference access to an owner\'s storage borrows that storage at every exit; only a relation lending '
+                    'from a borrow leaf inside the owner does not (BorrowCalls.lendsFromBorrowLeaf).',
+                    'Closed for the store exit by BORROW-CLOSEOUT-002 C5 (merge of 212faaeec): '
+                    'BorrowForwarding.storesBorrowedResult storage arm; five fail pins SEM351, the same-frame run twin 42 '
+                    'native and oracle. The return exit is defect #14 (row soundness/borrow-capable-owner-storage-view-'
+                    'escapes-through-return, FIX-1); both share lendsFromBorrowLeaf (one definition on the integration, '
+                    'CO-R102).')},
+            'soundness/closure-capture-store-not-applied-at-invocation': {
+                'refs': [C5F + 'closure-token-store-%s.buk' % name for name in CLOSURE_TOKEN_FAIL]
+                        + [C5R + 'closure-token-store-%s.buk' % name for name in (
+                            'span-capture', 'held-token-aggregate-outliving', 'copied-span', 'copied-owner-read-only')],
+                'row': lambda refs: c5_soundness_row(
+                    'soundness/closure-capture-store-not-applied-at-invocation', refs,
+                    'Main defect #11 (CO-R70, CO-R92): a closure invoked or handed to a call stored through its captured '
+                    'tokens without the store applying at the caller (q01, q10, q13 native and oracle 3, expected 42, on '
+                    'main and 7f9e7123f).',
+                    'A closure invoked, or handed to a call that may invoke it, stores through its captured tokens (and the '
+                    'tokens a captured aggregate holds) at the caller; the token\'s referent keeps each by-reference '
+                    'capture\'s storage under the capture\'s authority.',
+                    'Closed by BORROW-CLOSEOUT-002 C5 (step 3 + CO-R92, merge of 212faaeec): BorrowIssue.writeTokenRetentions '
+                    '(heldInput, storageModes/InputStorage), BorrowForwarding.unretained (creatorStorage; decision CENV2 '
+                    'admits a copied borrow leaf). Fail pins SEM351; run twins 42 native and oracle.')},
+            'false-rejection/c5-element-getter-contract-limit-CENV2': {
+                'refs': [C5F + 'result-element-getter-limit.buk'],
+                'row': lambda refs: c5_residual_row(
+                    'false-rejection/c5-element-getter-contract-limit-CENV2', refs,
+                    'rev-c5-1 r2 F3 r03 (decision CENV2, gate-4 exception): `FirstOf(x)` returning `x[0]` has the contract '
+                    'of `View2(x)` (contracts carry no element path), so it is SEM351 on the integration (main runs 42).',
+                    'NEW: an element path in relation contracts (relation encoding); the soundness reproduction View2(arr) '
+                    'keeps the limit fail closed. r01/r02 field getters run 42 (C5 matrix F3).')},
+            'false-rejection/c5-closure-token-store-over-rejections': {
+                'refs': [C5F + 'closure-token-store-aggregate-own-part.buk',
+                         C5F + 'closure-token-store-aggregate-own-part-main-block.buk'],
+                'row': lambda refs: c5_residual_row(
+                    'false-rejection/c5-closure-token-store-over-rejections', refs,
+                    'CO-R92 carried over-rejections (fail closed, no wrong code): q15 (a span parameter stored through a '
+                    'captured token in a helper: SEM351 here and on base 8e75e18f4), q28, and v04 (a closure storing a view '
+                    'of its captured aggregate\'s own array part through the token that aggregate holds: SEM351). The fail '
+                    'pins are the unsound forms s01/s03.',
+                    'NEW: the body would have to tell a view of a capture stored into that same capture\'s token apart from '
+                    'the unsound s01/s03 forms (C5 matrix, CO-R92).')}}},
+    # FIX-1 FIXED-SOUNDNESS for main defect #14 (CO-R92, CO-R117, merge of d3de10ae8): members/fix-1-matrix.md.
+    'fix1-r3': {
+        'add': {
+            'soundness/borrow-capable-owner-storage-view-escapes-through-return': {
+                'refs': ['tests/corpus/fail/borrow-closeout-fix1/return-owner-%s.buk' % name for name in (
+                    'storage-view-direct', 'storage-view-fail-payload', 'storage-view-generic', 'storage-view-list-owner',
+                    'storage-view-struct-owner', 'storage-view-take-parameter', 'storage-view-through-call',
+                    'element-through-call-limit')]
+                        + ['tests/corpus/run/borrow-closeout-fix1/return-parameter-%s-valid.buk' % name for name in (
+                            'list-view-through-call', 'owner-view-direct', 'owner-view-through-call')],
+                'row': lambda refs: soundness_row(
+                    'soundness/borrow-capable-owner-storage-view-escapes-through-return', refs,
+                    'roadmap/assessments/borrow-closeout-002/members/fix-1-matrix.md',
+                    'Main soundness defect #14 (rev-c5-1 r2 F2/F4, CO-R92): the return and failure exits treated a '
+                    'borrow-capable owner as a view, so a returned view of its own storage escaped (`return '
+                    'arr.AsSpan()` of a frame-local `[Span[i32]; 2]`, a struct holding one, a List; View2/ViewL routes): '
+                    'accepted on main, native exit 0xC0000005; r22 diverged Production vs shadow-assert.',
+                    'A view of an owner\'s own storage returned or failed out of a function is backed by that owner; a '
+                    'frame-local owner, a Take parameter or a temporary cannot back the result.',
+                    'Fixed rejection-only by BORROW-CLOSEOUT-002 FIX-1 (merge of d3de10ae8): BorrowExports.scanLocalBacking '
+                    '(ownerStorageBacking) with the shared predicate BorrowCalls.lendsFromBorrowLeaf (one definition when '
+                    'C5 merges, CO-R102). The eight return-owner-* fail pins are SEM351 (r11, r17, r18, r19, r22 of the '
+                    'rev-c5-1 r-set, the CENV2 limit and the Take-parameter case formerly MIR062); the three '
+                    'return-parameter-*-valid twins run 42. No Production vs shadow-assert difference over the r-set '
+                    '(fix-1-evidence/r3-c5-rset-native.txt).',
+                    'BORROW-CLOSEOUT-002 FIX-1 (CO-R92, CO-R117, merge of d3de10ae8)', owner='BORROW-CLOSEOUT-002 FIX-1')},
+            'internal-error/element-copied-out-of-local-array-return-MIR062': {
+                'refs': [],
+                'row': lambda refs: member_open_row(
+                    'internal-error/element-copied-out-of-local-array-return-MIR062', 'internal-error',
+                    'roadmap/assessments/borrow-closeout-002/members/fix-1-matrix.md',
+                    'Found by FIX-1 (CO-R92): a span element copied out of a frame-local array and returned (`let arr = '
+                    '[s; 2]; return arr[0];`) reports MIR062 "relation contract ... was not produced" on main and on the '
+                    'integration, both modes: an over-rejection with an internal-style diagnostic (probe '
+                    '.buk/c5rev/own/v4b-element-copied-out-minimal.buk of the FIX-1 worktree; C11 commits a pin).',
+                    'The copied-out element carries the array\'s element backing and the function\'s relation contract is '
+                    'produced for it (or a located user diagnostic names the escape).',
+                    'BORROW-CLOSEOUT-002 FIX-1 (CO-R117)', 'BORROW-CLOSEOUT-002 C11')}}},
+    # C78 FIXED-SOUNDNESS for main defect #9 (CO-R99, CO-R111, merge of 062eb653c): members/c78-matrix.md row S1.
+    'c78': {
+        'add': {
+            'soundness/nested-token-store-lands-at-outer-referent': {
+                'refs': ['tests/corpus/fail/memory-safety/nested-token-store-%s.buk' % name for name in (
+                    'set', 'replace', 'helper', 'direct-box', 'generic', 'two-level', 'let-copy-set', 'let-copy-helper',
+                    'body-plain', 'frame-view')],
+                'row': lambda refs: soundness_row(
+                    'soundness/nested-token-store-lands-at-outer-referent', refs,
+                    'roadmap/assessments/borrow-closeout-002/members/c78-matrix.md',
+                    'Main soundness defect #9 (C78 S1): accepted wrong code on base 3cf422e1c and main: a store through '
+                    '`mv.B` (a write token held in the referent of a local token) landed only at `mv`\'s referent, so '
+                    'the stored loan outlived its source (oracle build exit 0xDDDDDDDE; frame-view form native exit 7).',
+                    'A store through a write token reached by a path lands at that token\'s referent, following every '
+                    'token step to its referent; a step whose referent the body cannot resolve rejects the store (fail '
+                    'closed).',
+                    'Fixed rejection-only by BORROW-CLOSEOUT-002 C78 (c4f8f3d06, merge of 062eb653c): '
+                    'BorrowIssue.heldTokenPlace (the view-step hook of BorrowPlaces.placeWith), viewedStepsOf '
+                    'referentSteps and nestedLanding. The ten fail pins are SEM329 (nine) and SEM202 (frame-view), each '
+                    'accepted on 83af5feab and main 3cf422e1c. The valid twins are staged (CO-R99) and land as run pins '
+                    'after the CodegenReady divergence fix (row internal-error/nested-token-store-codegenready-'
+                    'divergence); an unresolved landing still reports MIR061 (C78 follow-up, CO-R111).',
+                    'BORROW-CLOSEOUT-002 C78 (CO-R99, CO-R111, merge of 062eb653c)', owner='BORROW-CLOSEOUT-002 C78')},
+            'internal-error/nested-token-store-codegenready-divergence': {
+                'refs': [],
+                'row': lambda refs: member_open_row(
+                    'internal-error/nested-token-store-codegenready-divergence', 'internal-error',
+                    'roadmap/assessments/borrow-closeout-002/members/c78-matrix.md',
+                    'Pre-existing on main (C78, CO-R99): a valid store through a token held in a local token\'s '
+                    'referent (`mv.B.Set(..)`) is accepted at SemanticGeneric and rejected at CodegenReady (SEM202 at '
+                    'the span\'s GetMutChecked), a VC1 later-only rejection: CompilerInvariantFailure under '
+                    'shadow-assert; Production runs 42 native + oracle.',
+                    'Both verification stages give one verdict for a store through a held write token. C78\'s next item '
+                    '(never carried, CO-R99); the staged valid twins land as run pins with it.',
+                    'BORROW-CLOSEOUT-002 C78 (CO-R99)', 'BORROW-CLOSEOUT-002 C78')}}},
+    # C9 (diagnostics only, CO-R107, merge of 8e12c54bb): every row's pins and moves are in members/c9-matrix.md.
+    'c9': {
+        'update': {
+            'backlog/DQ-14': {
+                'refs': ['tests/corpus/fail/diagnostics/dq14-%s.buk' % name for name in (
+                    'take-then-look', 'take-then-take', 'look-then-take', 'take-then-use-after-call')]
+                        + ['tests/borrow-matrix/diagnostics/take-then-look-current.buk'],
+                'close': ['carried-BORROW-CLOSEOUT-002'],
+                'note': ('Implemented by BORROW-CLOSEOUT-002 C9 (merge of 8e12c54bb, decision CLOSEOUT-C9-ARGRETIRE1, the '
+                         'one allowed code move): a binding taken by an earlier argument of the same call is SEM125 '
+                         '(the call\'s conflicting authority, related span at the taking argument) in every argument '
+                         'order; a use after the call stays SEM117 (BodyState.retiredUse). Attributed same-call moves '
+                         'SEM117 -> SEM125: corpus fail/borrow-diagnostics/take-then-look-current, '
+                         'fail/borrow-diagnostics/rr30b-current-control, fail/borrow-fix-g6c/match-binding-taken-again; '
+                         'matrix diagnostics/take-then-look-current, diagnostics/rr30b-current-control, '
+                         'g6c/match-binding-taken-again (verdicts unchanged; C9 matrix DQ-14).')},
+            'diagnostic/bp-r232-reborrow-escape-wording': {
+                'refs': ['tests/corpus/fail/borrow-core/bp-r232-var-holder-box-get-is.buk'],
+                'close': ['carried-BORROW-CLOSEOUT-002'],
+                'note': ('Implemented by BORROW-CLOSEOUT-002 C9 (merge of 8e12c54bb): SEM351 names the lost backing '
+                         '(BorrowEscapeDestination.BackingNotKept), pinned by BorrowDiagnosticTests "a reborrow that loses '
+                         'its backing names the backing, not an escape".')},
+            'diagnostic/sem351-heap-local-names-allocator-as-source': {
+                'refs': ['tests/corpus/fail/borrow-core/bp-r271-closure-heap-span-escape.buk',
+                         'tests/corpus/fail/memory-safety/carried-loan-look-list-element-stored-callee-local.buk'],
+                'close': ['carried-BORROW-CLOSEOUT-002'],
+                'note': ('Implemented by BORROW-CLOSEOUT-002 C9 (merge of 8e12c54bb): an allocator is no escape source '
+                         '(MirSourceDiagnostics.ruleDiagnosticsWith), pinned by BorrowDiagnosticTests "a heap-owned '
+                         'local\'s escape does not name its allocator as the source".')},
+            'diagnostic/j-renderer-pins-removed': {
+                'refs': ['tests/corpus/fail/diagnostics/j1-stated-exclusive-pair-conflict.buk',
+                         'tests/corpus/fail/borrow-joins/callable-owned-for-borrowing-reading.buk',
+                         'tests/corpus/fail/diagnostics/j6-internal-producer-named.buk'],
+                'close': ['carried-BORROW-CLOSEOUT-002'],
+                'note': ('Implemented by BORROW-CLOSEOUT-002 C9 (merge of 8e12c54bb): the J-1/J-5/J-6 renderer texts are '
+                         'pinned on live cases by the restored CorpusDiagnosticTextTests.')},
+            'diagnostic/bp-r144-per-arm-forged-input-pins': {
+                'refs': [], 'close': ['carried-BORROW-CLOSEOUT-002'],
+                'note': ('Implemented by BORROW-CLOSEOUT-002 C9 (merge of 8e12c54bb): each unlocated suspension arm of '
+                         'BorrowSolve.solveBoundaryLoans is pinned with a forged demand by BorrowRelationTests "an '
+                         'unlocated suspension demand is reported by its own arm".')},
+            'diagnostic/g4b2b3-fail-change-param-aggregate-unlocated': {
+                'refs': ['tests/corpus/fail/memory-safety/g4b2b3-fail-change-param-aggregate.buk'],
+                'close': ['carried-BORROW-CLOSEOUT-002'],
+                'note': ('Implemented by BORROW-CLOSEOUT-002 C9 (merge of 8e12c54bb): a non-block match arm value is its '
+                         'own source point (MirLowering); SEM202 moves to 14:122 (`W(e.Span)`). Attributed position moves '
+                         'of the same repair: shared-downgrade-match-binding-write, g10-stable-owner-union-payload-take, '
+                         'g4b-y6-option-match-take-drop-read (verdicts unchanged; C9 matrix).')},
+            'diagnostic/defer-reset-primary-span': {
+                'refs': [], 'close': ['carried-BORROW-CLOSEOUT-002'],
+                'note': ('Implemented by BORROW-CLOSEOUT-002 C9 (merge of 8e12c54bb): a scope end that runs a defer is a '
+                         'source point at that defer (MirLowering deferOrigins); ExplainBorrowGoldenTests defer.json/.txt '
+                         're-captured by C9 for this row only.')},
+            'diagnostic/thread-scope-spawn-loan-origin-unnamed': {
+                'refs': [], 'close': ['carried-BORROW-CLOSEOUT-002'],
+                'note': ('Implemented by BORROW-CLOSEOUT-002 C9 (merge of 8e12c54bb): the reservation names the start '
+                         'call (MirSourceDiagnostics.conflictDiagnosticsWith), pinned by ThreadScope(Capture)NativeTests, '
+                         'ThreadBoundaryTests and WitnessDiagnosticTests.')},
+            'diagnostic/bp-r255-replace-span-payload-escape-wording': {
+                'refs': [], 'close': ['carried-BORROW-CLOSEOUT-002'],
+                'note': ('Implemented by BORROW-CLOSEOUT-002 C9 (merge of 8e12c54bb): a loan left on a non-parameter '
+                         'view is BorrowEscapeDestination.ReturnFromUntracedView with its own text, pinned by '
+                         'CorpusDiagnosticTextTests.')},
+            'diagnostic/sf-default-body-application-unlocated': {
+                'refs': [], 'close': ['carried-BORROW-CLOSEOUT-002'],
+                'note': ('Implemented by BORROW-CLOSEOUT-002 C9 (merge of 8e12c54bb): BorrowDiagnostics.invokingSite '
+                         'locates a source-free default body application at the consumer call, pinned by '
+                         'CapsuleDispatchTests "a source-free default body application that breaks its stated relation '
+                         'is located at the consumer call".')},
+            'diagnostic/d3-6-prj032-attribution-shape-2': {
+                'refs': [], 'close': ['carried-BORROW-CLOSEOUT-002'],
+                'note': ('Implemented by BORROW-CLOSEOUT-002 C9 (merge of 8e12c54bb): an ungranted package keeps a '
+                         'genuine binding error beside the grant command (CompilationDriver.bound counterfactual rebind), '
+                         'pinned by CompilerCliTests; attributed pin move: "trusted declarations require authority while '
+                         'builtin protocol spellings do not" is PRJ032 + SEM230.')},
+            'diagnostic/bp-r211-retention-token-and-call-unnamed': {
+                'refs': [], 'close': [],
+                'note': ('BORROW-CLOSEOUT-002 C9 (merge of 8e12c54bb; CO-R107/R108): open, not carried: C9-2 implements it as follow-up commits on its branch, merged in a later wave (the scratch loan reaches the return through the derived-write join, BorrowRecovery.recoverDerivedWrites).')},
+            'diagnostic/io-1-inline-call-origins': {
+                'refs': [], 'close': [],
+                'note': ('BORROW-CLOSEOUT-002 C9 (merge of 8e12c54bb; CO-R107/R108): open, not carried: C9-2 implements the design designs/c9-io1-operand-origins.md (GO, CO-R82) as follow-up commits on its branch, merged in a later wave (CO-R97).')},
+            'residual/explain-e13-pricing': {
+                'refs': [], 'close': [],
+                'note': ("BORROW-CLOSEOUT-002 C9 (merge of 8e12c54bb; CO-R107/R108): open, owner CO-INT at the freeze: measured once in the freeze quiet window with C9's committed command members/c9-e13.ps1 -Rounds 7 -Out <json> (CO-R61); C9's indicative pass is in members/c9-matrix.md.")}}},
     # The observations the pin-only stale predicate of 8c73d9d08 moved to history wrongly (base: its parent).
     'restore-observations': {'restore': '395fa68b9'},
     'c11-hir023': {
@@ -296,6 +1285,107 @@ MERGES = {
                     'registration (a per-instance cleanup slot checked by HIR/MIR cleanup verification and projected in '
                     'capsules). Admitted meanwhile: visible transfers (return take a, a store, a Take call). Std-rewrite '
                     'impact: STD-REWRITE-OWNERS-001 designs generic resource scoping on transfer, not generic `use`.')}}},
+    'wave6': {
+        'update': {
+            'false-rejection/template-fixed-array-T-retention-not-inferred': {
+                'refs': [],
+                'retarget': {
+                    'tests/corpus/fail/borrow-closeout-gates/gates-template-fixed-array-t-retention-s7.buk':
+                        'tests/corpus/run/borrow-closeout-gates/gates-template-fixed-array-t-retention-s7-valid.buk',
+                    'tests/corpus/fail/borrow-closeout-gates/gates-template-fixed-array-t-retention-s2v.buk':
+                        'tests/corpus/run/borrow-closeout-gates/gates-template-fixed-array-t-retention-s2v-valid.buk'},
+                'close': [],
+                'note': ('Wave 6 (CO-R91): the gate pins s7 and s2v flipped to run cases (42 native and oracle on '
+                         '7b8e683bc), admitted by the C1-3 REPAIR.')}},
+        'add': {
+            'soundness/take-helper-moved-out-element-loses-element-backing': {
+                'refs': [],
+                'row': lambda refs: member_open_row(
+                    'soundness/take-helper-moved-out-element-loses-element-backing', 'soundness',
+                    'roadmap/assessments/borrow-closeout-002/members/c1-matrix.md',
+                    'rev-c1-3 (CO-R100): accepted wrong code introduced by the merged C1 (af07b7157 and earlier) that main '
+                    '3cf422e1c rejects (SEM351 in the callee): a concrete helper moving an element out of a Take '
+                    'collection (`First(take vs)`) loses the element\'s backing at the caller (uR13 exit 47, uS13 oracle '
+                    '261).',
+                    'The caller keeps the element backing of a value a Take helper moves out of its collection. C1-4 fixes '
+                    'it (rejection-only interim); the integration does not land before that merge.',
+                    'BORROW-CLOSEOUT-002 C1 review rev-c1-3 (CO-R100)', 'BORROW-CLOSEOUT-002 C1')}}},
+    'c6-fix2': {
+        'add': {
+            'soundness/partial-move-loop-restored-split-stale-routing': {
+                'refs': ['tests/corpus/fail/partial-move/loop-restored-%s.buk' % name for name in (
+                    'split-read', 'split-change', 'split-loop-break', 'is-split', 'split-closure')]
+                        + ['tests/corpus/run/partial-move/loop-restored-split-read-after-reassign.buk'],
+                'row': lambda refs: soundness_row(
+                    'soundness/partial-move-loop-restored-split-stale-routing', refs,
+                    'roadmap/assessments/borrow-closeout-002/members/c6-matrix.md',
+                    'rev-c6-2 F1 (P1, CO-R71): on the integration after the C6-3 merge e0f500123, a split owner reassigned '
+                    'inside a loop was read and changed through the old hidden local on every later iteration (p22: 302 '
+                    'instead of 1102; wrong value, memory-safe); base 3cf422e1c rejected it (SEM124).',
+                    'A split-routed field read or change never reads a hidden local an earlier whole reassignment of the '
+                    'owner replaced, on any loop iteration.',
+                    'Fixed by C6-4 (974597601, merge of abb4c2a57): BodyState SplitRoutes/SplitRestores record each '
+                    'split-routed read and each whole reassignment; checkLoopSplits (both loop binders) rejects a routed '
+                    'read of an owner split before the loop and reassigned in it (SEM123). Pins p22, p22b, p22c, p22d, '
+                    'p08b are SEM123 (302/902 before); the valid twin runs 42 (C6 matrix F1-loop).',
+                    'BORROW-CLOSEOUT-002 C6 review rev-c6-2 (CO-R71, merge of abb4c2a57)', owner='BORROW-CLOSEOUT-002 C6')},
+            'visibility/cross-package-nonexported-field-read': {
+                'refs': [],
+                'row': lambda refs: c6_visibility_row()}}},
+    'fix1': {
+        'update': {
+            'soundness/view-struct-field-store-call-result-loan': {
+                'refs': fix1_cases('fail', ('view-field-store', 'view-change-')) + fix1_cases('run', ('view-field-store', 'view-change-'))
+                        + ['tests/borrow-matrix/places/sf-view-field-store-helper-write',
+                           'tests/borrow-matrix/places/sf-view-field-store-helper-valid'],
+                'close': ['repair-owner-FIX-1'],
+                'note': ('Fixed by BORROW-CLOSEOUT-002 FIX-1 (merge of 26c6cca46; rev-gates-1 F1, CO-R23): REPAIR of the '
+                         'Initializers fact, so a field store into a local view-struct holder keeps the call result\'s '
+                         'loan; 12 fail pins SEM202 at the write (base: native exit 7, oracle 221 for the two reallocating '
+                         'cases), valid neighbours 42 native and oracle, library pair both modes (FIX-1 matrix). Precision '
+                         'limits recorded, no wrong code: k3v/k4w (a constant-index refresh does not clear the array '
+                         'literal\'s per-element loan, SEM202; k4w identical on base), w9/w9v (a deferred store of a Look '
+                         'capture\'s view into a Change capture is SEM351, identical on base).')},
+            'live-matrix-mark/tests/borrow-matrix/box-take/assign-field-valid.buk': {
+                'refs': [], 'twins': [(FIX1F % 'view-field-store-box-helper-copy', FIX1_TWIN),
+                                      (FIX1F % 'view-field-store-box-list-realloc', FIX1_TWIN)],
+                'close': ['repair-owner-FIX-1'], 'carried': True, 'note': FIX1_BATCH},
+            'precision/roadmap/assessments/borrow-re-review-2026-09-probes/rr19b-view-field-store-fresh.buk': {
+                'refs': [], 'twins': [(FIX1F % 'view-field-store-look-helper', FIX1_TWIN)],
+                'close': ['repair-owner-FIX-1'], 'carried': True, 'note': FIX1_BATCH},
+            'precision/tests/corpus/fail/borrow-precision/box-take-assign-field-valid.buk': {
+                'refs': [], 'twins': [(FIX1F % 'view-field-store-box-helper-copy', FIX1_TWIN),
+                                      (FIX1F % 'view-field-store-box-list-realloc', FIX1_TWIN)],
+                'close': ['repair-owner-FIX-1'], 'carried': True, 'note': FIX1_BATCH},
+            'precision/tests/corpus/fail/borrow-precision/carrier-change-rearranges-field.buk': {
+                'refs': [], 'twins': [(FIX1F % 'view-field-store-carrier-helper', FIX1_TWIN)],
+                'close': ['repair-owner-FIX-1'], 'carried': True, 'note': FIX1_BATCH}},
+        'add': {
+            'soundness/change-call-field-rearrangement-carrier': {
+                'refs': fix1_cases('fail', ('change-field-rearrange',)) + fix1_cases('run', ('change-field-rearrange',))
+                        + ['tests/borrow-matrix/places/sf-change-field-rearrange-write',
+                           'tests/borrow-matrix/places/sf-change-field-rearrange-valid'],
+                'row': lambda refs: soundness_row(
+                    'soundness/change-call-field-rearrangement-carrier', refs,
+                    'roadmap/assessments/borrow-closeout-002/members/fix-1-matrix.md',
+                    'BORROW-CLOSEOUT-002 FIX-1 (CO-R27, w3 class; recheck rev-fix-1 r1): accepted wrong code on main '
+                    '3cf422e1c: a Change call moves one part\'s view into another part of a local and the later read of '
+                    'that part lost the loan (24 of 31 routes accepted on base, native exit 7); closure-literal bodies '
+                    'making Change calls, change-self calls, token passes, opaque store-backs or deferred Changes on '
+                    'their captures (t08, t08b, t08d, q08, q09, t08e, q01, q13, t03, t16) likewise.',
+                    'A Change call (direct, through a method, a token, a closure literal body or a deferred Change) '
+                    'that may rearrange a local\'s parts keeps every part\'s loans on the parts it may reach.',
+                    'Caller-side WC-15 widening with the copied-descriptor re-run in BorrowForwarding; the closure '
+                    'exemption narrowed by bodyChangesCaptures (any opaque root, deferred Changes via '
+                    'BorrowAffine.deferredChangedRoots) and callbackReplaces. 47 fail pins SEM202, 36 valid neighbours '
+                    '42 native and oracle, library pair both modes (FIX-1 matrix).',
+                    'BORROW-CLOSEOUT-002 FIX-1 (CO-R27, merge of 26c6cca46)', owner='BORROW-CLOSEOUT-002 FIX-1')},
+            'internal-error/change-call-const-index-field-store-MIR061': {
+                'refs': fix1_cases('run', ('view-struct-array',)) + fix1_cases('fail', ('view-struct-array',)),
+                'row': lambda refs: fix1_mir061_row(refs)},
+            'precision/token-from-span-local-field-read-escape-SEM351': {
+                'refs': [],
+                'row': lambda refs: fix1_q14v_row()}}},
     'c1-repairs': {
         'update': {
             'soundness/element-move-out-drops-allocation-backing': {
@@ -555,6 +1645,57 @@ def mir062_row(refs):
     return row
 
 
+def c6_visibility_row():
+    """rev-c6-2 F2 side finding (CO-R87): a module-visibility defect outside borrow, routed to lane L1."""
+    row = member_open_row(
+        'visibility/cross-package-nonexported-field-read', 'unclassified',
+        'roadmap/assessments/borrow-closeout-002/members/c6-matrix.md',
+        'rev-c6-2 F2 side finding (reviewer probes sf3b, sf5b, not committed): a dependent package reads the fields of a '
+        'non-exported type it receives from an exported function; accepted (42) on main 3cf422e1c and on the branch.',
+        'Routed to lane L1 (MODULES-003, CO-R87): a module-visibility rule, not a borrow or ownership defect; C6-4 only '
+        'stops such types from splitting (an imported struct never splits).',
+        'BORROW-CLOSEOUT-002 C6 review rev-c6-2 (CO-R87)', 'MODULES-003 (lane L1)')
+    row['partition'] = 'residual'
+    row['mechanism']['verdict'] = 'NEW'
+    row['openGaps'] = ['repair-owner-MODULES-003']
+    return row
+
+
+def fix1_mir061_row(refs):
+    """FIX-1 CO-R52: MIR061 on valid constant-index field stores into an array of view structs (fixed)."""
+    row = soundness_row(
+        'internal-error/change-call-const-index-field-store-MIR061', refs,
+        'roadmap/assessments/borrow-closeout-002/members/fix-1-matrix.md',
+        'BORROW-CLOSEOUT-002 FIX-1 (CO-R52): VALID programs, a constant-index field store into an array of view structs '
+        '(with or without an earlier Change call, token Set or swap), were internal errors MIR061 on base 3cf422e1c in '
+        'both modes (the no-call minimum included).',
+        'Every valid program of the family compiles and runs (no internal error).',
+        'BorrowForwarding.borrowsSlot: an exclusive loan of a view-struct slot holding no write token borrows the slot. '
+        'Seven valid pins run 42 (Production, shadow-assert, oracle); seven unsafe neighbours SEM202 at the write (FIX-1 matrix).',
+        'BORROW-CLOSEOUT-002 FIX-1 (CO-R52, merge of 26c6cca46)', owner='BORROW-CLOSEOUT-002 FIX-1')
+    row['censusKind'] = 'internal-error'
+    row['applicability']['candidateKind'] = 'internal-error'
+    row['sourceRecord']['historicalDiagnosticIds'] = ['MIR061']
+    row['contractArgument'] = None
+    return row
+
+
+def fix1_q14v_row():
+    """FIX-1 CO-R52 q14v: a sound over-rejection recorded NEW (not FIX-1's mechanism)."""
+    row = residual_row('precision/token-from-span-local-field-read-escape-SEM351', [],
+                       'BORROW-CLOSEOUT-002 FIX-1 (CO-R52, q14v): a value read through a token derived from a MutableSpan '
+                       'local (`sp.GetMutChecked(0)` then `slot.Right`) and stored back into the root is SEM351 (probe '
+                       'F:/Buk-worktrees/borrow-closeout-002-fix-001/.buk/fix1/own2/q14v and the function form q14f, both '
+                       'SEM351 on base too; not committed).',
+                       'NEW (FIX-1 matrix): the callee/closure escape check attributes the token-derived read to the span '
+                       'local; separating them needs token-provenance in the escape check, outside FIX-1\'s mechanism. '
+                       'Fail closed, no wrong code.')
+    row['owner'] = 'BORROW phase 2 (carried NEW from BORROW-CLOSEOUT-002 FIX-1)'
+    row['sourceRecord']['sourcePath'] = 'roadmap/assessments/borrow-closeout-002/members/fix-1-matrix.md'
+    row['mechanism']['trigger'] = 'BORROW-CLOSEOUT-002 FIX-1 (merge of 26c6cca46), recorded NEW'
+    return row
+
+
 def c1_residual_row(refs):
     """C1's carried v70 (CO-R39, decision EB-SOUNDNESS-COST1): a sound false rejection phase 2 re-admits."""
     row = residual_row('residual/temp-list-static-spans-iterated-out-SEM329', refs,
@@ -589,6 +1730,14 @@ def c6_defect_row(row_id, kind, history, reason):
     row['applicability']['candidateKind'] = kind
     row['contractArgument'] = None
     row['openGaps'] = ['repair-owner-C6-3']
+    return row
+
+
+
+def c1_open_row(row_id, refs, history, reason):
+    row = member_open_row(row_id, 'soundness', 'roadmap/assessments/borrow-closeout-002/members/c1-matrix.md', history,
+                          reason, 'BORROW-CLOSEOUT-002 C1 (CO-R69, CO-R122, merge of f928aa9ce)', 'BORROW-CLOSEOUT-002 C1')
+    row['caseRefs'] = list(refs)
     return row
 
 
@@ -630,6 +1779,17 @@ def main():
     rows = {row['id']: row for row in census['rows']}
     cases = {case['id']: case for case in census['cases']}
     report = []
+
+    # rename_cases: a member renamed a pinned test method; the new case clones the old pin (its file hash is
+    # re-derived by integration-census-repin.py) so a row update can retarget to it without a projection.
+    for old, new in plan.get('rename_cases', {}).items():
+        if old in cases and new not in cases:
+            clone = dict(cases[old])
+            clone['id'] = new
+            clone['variant'] = new.split('#', 1)[1] if '#' in new else clone['variant']
+            cases[new] = clone
+            census['cases'].append(clone)
+            report.append('case renamed ' + old + ' -> ' + new)
 
     wanted = sorted({ref for entry in list(plan.get('update', {}).values()) + list(plan.get('add', {}).values())
                      for ref in list(entry['refs']) + [twin for twin, _ in entry.get('twins', [])]
@@ -684,6 +1844,15 @@ def main():
         if entry.get('verdict') and row['mechanism']['verdict'] != entry['verdict']:
             row['mechanism']['verdict'] = entry['verdict']
             report.append('verdict ' + row_id + ' ' + entry['verdict'])
+        if entry.get('owner') and row['owner'] != entry['owner']:
+            row['owner'] = entry['owner']
+            report.append('owner ' + row_id + ' ' + entry['owner'])
+        if entry.get('owner'):
+            # A twin's mechanism names the row's owner (the ledger checks it); a re-owned row's twins follow.
+            for twin in row['unsafeTwinRefs']:
+                if twin.get('mechanism') != entry['owner']:
+                    twin['mechanism'] = entry['owner']
+                    report.append('twin mechanism ' + row_id + ' ' + twin['caseId'])
         closed = [gap for gap in entry['close'] if gap in row['openGaps']]
         if closed:
             row['openGaps'] = [gap for gap in row['openGaps'] if gap not in closed]

@@ -1,0 +1,28 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// C4b (BP-R252 precise repair; n6c-valid, rev-residuals r7 P3-1): Copy sets src's first element to other through a token, then
+// stores src's elements into l. The element read keeps src's elements plus every value the body stores into them (other), so Copy states
+// l retains src and other, and the caller reads l before it writes b. Was SEM351 in Copy (flow-insensitive guard). Unsafe twin:
+// fail/memory-safety/carried-loan-look-list-element-stored-set-before-mutable-span-iter (the caller writes b first).
+module Main;
+import Std.Kernel.{Iterator};
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Copy(change l: List[Span[u8]], change src: List[Span[u8]], other: Span[u8])
+{
+    var ms = src.AsMutableSpan();
+    match ms.GetMutChecked(0) { .Some(e) => { e.Set(other); }, .None => {}, };
+    for x in ms { let v: Span[u8] = x; l.AddReserved(v); }
+}
+export func Main(in storage: Allocator): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var b: [u8; 4] = [42; 4];
+    var m = List[Span[u8]].Create(1) catch { _ => trap, };
+    m.AddReserved(a.AsSpan());
+    var l = List[Span[u8]].Create(1) catch { _ => trap, };
+    Copy(change l, change m, b.AsSpan());
+    let r = match l.AsSpan().GetChecked(0) { .None => 9, .Some(s) => i32.From(Head(s)), };
+    b[0] = 1;
+    return r;
+}

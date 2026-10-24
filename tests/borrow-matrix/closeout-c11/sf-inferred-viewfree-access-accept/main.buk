@@ -1,0 +1,29 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// CO-R59a/CO-R96 (C11, review rev-c11-3 sf01a): the library's NextOf has an INFERRED contract (projected
+// StatedRelations = false), so its access atom on a view-free Option[Box[i32]] result is read by the
+// source-free caller as the argument's backing: two results live at once and a moved list's result run 42.
+// Before CO-R59a: SEM351/SEM202 in both library modes. The stated twin is sf-stated-viewfree-access-exact.
+module Main;
+import Lib.{NextOf};
+func FirstBox(take l: List[Box[i32]]): Option[Box[i32]]
+{
+    var it = l.IntoIter();
+    let r = NextOf(change it);
+    return r;
+}
+export func Main(in storage: Allocator): i32
+{
+    var xs = List[Box[i32]].Create(2, in: storage) catch { _ => trap, };
+    xs.AddReserved(Box[i32].Create(30, in: storage) catch { _ => trap, });
+    xs.AddReserved(Box[i32].Create(2, in: storage) catch { _ => trap, });
+    var it = xs.IntoIter();
+    let r = NextOf(change it);
+    let s = NextOf(change it);
+    let a = match r { .Some(b) => b.Get(), .None => 0, };
+    let c = match s { .Some(b) => b.Get(), .None => 0, };
+    var ys = List[Box[i32]].Create(1, in: storage) catch { _ => trap, };
+    ys.AddReserved(Box[i32].Create(10, in: storage) catch { _ => trap, });
+    let d = match FirstBox(take ys) { .Some(b) => b.Get(), .None => 0, };
+    return a + c + d;
+}

@@ -689,6 +689,17 @@ type TakeFailureDisposition =
     /// FALLIBLE-TAKE-RECLAIM-001). The type is the parameter's own type.
     | Reclaimed of TypeId
 
+/// What a function's body can do with one of its Take arguments (BORROW-CLOSEOUT-002 C6 B2, decision
+/// CLOSEOUT-C6-RETENTION1), over every exit, failure included: whether the value (or one holding it) may
+/// reach the result or a failure payload (`HandsBack`), and the parameter positions whose storage may
+/// receive it (`RetainedIn`: a `change` place, a container reached through it, or a place behind write
+/// authority reachable from it, the Take position itself included). A call is the owner's disposition,
+/// or a hands-back carrier, only through argument positions the summary excludes. It complements the
+/// position's TakeFailureDispositions (where the owner is at this body's failure edges).
+type TakeRetention =
+    { HandsBack: bool
+      RetainedIn: int list }
+
 type AtomicOperation =
     | AtomicCreate
     | AtomicIsAlwaysLockFree
@@ -1430,6 +1441,108 @@ module BoundOperation =
         | BoundScratchAllocator _ -> Some PrimitiveEffect.ScratchExhaustion
         | _ -> None
 
+    /// Whether a unary operator's result is a view (or an iterator or element view) of its
+    /// operand's storage, so write authority in the result reaches the operand's referent
+    /// (CO-R125 referent-root provenance; the loan rows of MirOperation's classification,
+    /// without the raw reconstructions and pointer escapes). Exhaustive (BA3).
+    let unaryDerivesFromOperand =
+        function
+        | (BoundBorrowPlace | BoundBoxGet | BoundBoxGetMut | BoundSharedGet)
+        | (BoundStringAsBytes | BoundMutableSpanAsSpan | BoundSpanUtf8View | BoundSpanIter)
+        | (BoundMutableSpanIter | BoundMutableSpanMut | BoundSpanNext | BoundMutableSpanNext)
+        | (BoundFixedArrayAsSpan | BoundFixedArrayAsMutableSpan | BoundListAsSpan | BoundListAsMutableSpan)
+        | (BoundSmallListAsSpan | BoundSmallListAsMutableSpan) -> true
+        | (BoundNegate | BoundNot | BoundBitNot | BoundIntegerConvert _)
+        | (BoundNullPointer | BoundPointerNullable | BoundPointerIsNotNull | BoundViewRead)
+        | (BoundPointerRead | BoundPointerTake | BoundOwnedArrayAsPointer | BoundPointerReinterpret)
+        | (BoundViewFromRaw _ | BoundMutViewFromRaw _ | BoundAssumeNonNull | BoundOutTake)
+        | (BoundAssumeInit | BoundUninitCreate | BoundStringByteCount | BoundBoxIntoInner)
+        | (BoundSharedRelease | BoundWeakRelease | BoundSpanCount | BoundMutableSpanCount)
+        | (BoundSpanAsPointer | BoundMutableSpanAsPointer | BoundFixedArrayCount | BoundListCount)
+        | (BoundListCapacity | BoundListIsEmpty | BoundListIntoIter | BoundListNext)
+        | (BoundListDischargeRemaining | BoundOwnedArrayFromList | BoundSmallListCreate | BoundSmallListDischargeRemaining)
+        | (BoundSmallListCount | BoundSmallListCapacity | BoundSmallListClear | BoundSmallListIntoIter)
+        | (BoundRetainedCallbackFinish _ | BoundProcessArgumentCount _ | BoundRangeIsEmpty | BoundRangeTryLength)
+        | (BoundRangeIter | BoundRangeIterNext | BoundRangeIterRev | BoundSharedRetain)
+        | (BoundSharedDowngrade | BoundWeakUpgrade | BoundProcessArgument _) -> false
+
+    /// Whether a binary operator's result is a view (or an element place) of its receiver's
+    /// (the left operand's) storage, so write authority in the result reaches the receiver's
+    /// referent (CO-R125; MirOperation's loan and partition rows, without the raw
+    /// reconstructions). Exhaustive (BA3).
+    let binaryDerivesFromReceiver =
+        function
+        | BoundSpanGetChecked
+        | BoundMutableSpanGetChecked
+        | BoundMutableSpanGetMutChecked
+        | BoundFixedArrayGetChecked
+        | BoundFixedArrayGetMutChecked
+        | BoundListGetChecked
+        | BoundSpanPrefix
+        | BoundSpanSuffix
+        | BoundMutableSpanSplitAt
+        | BoundMutableSpanGetDisjointMut
+        | BoundFixedArrayIndex
+        | BoundSpanSlice
+        | BoundMutableSpanSlice -> true
+        | BoundAnd
+        | BoundOr
+        | BoundBitAnd
+        | BoundBitOr
+        | BoundBitXor
+        | BoundEqual
+        | BoundNotEqual
+        | BoundLess
+        | BoundLessEqual
+        | BoundGreater
+        | BoundGreaterEqual
+        | BoundViewReplace
+        | BoundViewSet
+        | BoundPointerWrite
+        | BoundPointerOffset
+        | BoundStringGetByteChecked
+        | BoundSpanFromRaw _
+        | BoundMutableSpanFromRaw _
+        | BoundFixedArrayIntoIter
+        | BoundSmallListRemove
+        | BoundSmallListDrain
+        | BoundRetainedCallbackStart _
+        | BoundScopeSpawn _
+        | BoundStructuredChildStart _
+        | BoundRangeContains
+        | BoundAdd
+        | BoundSubtract
+        | BoundMultiply
+        | BoundDivide
+        | BoundRemainder
+        | BoundShiftLeft
+        | BoundShiftRight
+        | BoundListAddReserved
+        | BoundRangeIterStepBy -> false
+
+    /// The operands a primitive view derivation reads its referent from (CO-R125): Some [source]
+    /// for a derivation (unaryDerivesFromOperand, binaryDerivesFromReceiver, a disjoint
+    /// mutable-span get), Some [] for any other primitive operation, and None for a form that
+    /// is not a primitive operation.
+    let derivationSources (expression: BoundExpression) =
+        match expression.Kind with
+        | BoundUnary(operation, operand) ->
+            Some(
+                if unaryDerivesFromOperand operation then
+                    [ operand ]
+                else
+                    []
+            )
+        | BoundBinary(receiver, operation, _) ->
+            Some(
+                if binaryDerivesFromReceiver operation then
+                    [ receiver ]
+                else
+                    []
+            )
+        | BoundMutableSpanGetDisjointMutChecked(receiver, _, _, _, _, _) -> Some [ receiver ]
+        | _ -> None
+
 // Scalar constant recipes contain only typed finite scalar syntax. They have no
 // runtime values, source AST, or provenance in their structural identity; a demand
 // supplies its source range separately. Catalog identities use the generic argument
@@ -1551,6 +1664,8 @@ type BoundFunction =
       AccessSummary: AccessSummary
       Parameters: BoundParameter list
       TakeFailureDispositions: (int * TakeFailureDisposition list) list
+      // Published by FunctionSummaries.finalizeFunction from TakeRetention.compute (C6 B2).
+      TakeRetentions: (int * TakeRetention) list
       ResultType: TypeId
       FailureType: TypeId option
       Body: BoundBody
@@ -1593,6 +1708,8 @@ type ImportedFunction =
       ParameterModes: PassingMode list
       ParameterTypes: TypeId list
       TakeFailureDispositions: (int * TakeFailureDisposition list) list
+      // The producer's Take retention summaries as projected (C6 B2); empty where none was published.
+      TakeRetentions: (int * TakeRetention) list
       ResultType: TypeId
       FailureType: TypeId option
       Pure: bool
@@ -1609,7 +1726,10 @@ type ImportedFunction =
       Relations: RelationDescriptor
       LockOrder: LockOrderSummary
       AccessSummary: AccessSummary
-      OpaqueAccess: OpaqueAccess option }
+      OpaqueAccess: OpaqueAccess option
+      // Whether the source states the result relations (the projected FunctionContract bit, CO-R96):
+      // a stated contract is read exactly (BorrowIssue.accessIssueKind).
+      StatedRelations: bool }
 
 and OpaqueAccess =
     { Construction: Set<TypeId>

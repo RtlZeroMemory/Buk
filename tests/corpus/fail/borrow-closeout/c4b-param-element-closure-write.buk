@@ -1,0 +1,25 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM351 @ 12:84
+// C4b pin of rev-residuals r7 q6 (closure write): a closure writes other into src's first element; what a closure or call stores
+// is not named by its inputs, so the element read stays unresolved (fail closed) and Copy is rejected.
+module Main;
+import Std.Kernel.{Iterator};
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Clobber(seed: u8): u8 { var junk: [u8; 256] = [seed; 256]; junk[3] = seed + 1; return junk[3] - junk[60]; }
+func Copy(change l: List[Span[u8]], change src: List[Span[u8]], other: Span[u8])
+{
+    var ws = src.AsMutableSpan(); var f: (func change ()) = || { ws[0] = other; }; f();
+    for x in src.AsSpan() { l.AddReserved(x); }
+}
+export func Main(in storage: Allocator): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var b: [u8; 4] = [42; 4];
+    var m = List[Span[u8]].Create(4) catch { _ => trap, };
+    m.AddReserved(a.AsSpan());
+    var l = List[Span[u8]].Create(4) catch { _ => trap, };
+    Copy(change l, change m, b.AsSpan());
+    b[0] = 1;
+    return match l.AsSpan().GetChecked(0) { .None => 9, .Some(s) => i32.From(Head(s)), };
+}

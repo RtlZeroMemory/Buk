@@ -1,0 +1,80 @@
+rr23-token-var-reassigned-old-reborrow [n] ACCEPT run=42
+rr23-token-var-reassigned-old-reborrow [o] ACCEPT run=42
+u01-write-a-while-r-lives [n] REJECT SEM202 :: 13:5: SEM202 [borrow] 'a' is changed here while 'r', which borrows from it, is still live | note 10:5 'a' is borrowed here
+u01-write-a-while-r-lives [o] REJECT SEM202 :: 13:5: SEM202 [borrow] 'a' is changed here while 'r', which borrows from it, is still live | note 10:5 'a' is borrowed here
+u02-overwrite-with-token-of-a [n] REJECT SEM202 :: 11:5: SEM202 [borrow] 'a' is changed here while 'r', which borrows from it, is still live | note 9:5 'a' is borrowed here
+u02-overwrite-with-token-of-a [o] REJECT SEM202 :: 11:5: SEM202 [borrow] 'a' is changed here while 'r', which borrows from it, is still live | note 9:5 'a' is borrowed here
+u03-exclusive-reborrow-read-a [n] REJECT SEM202 :: 14:5: SEM202 [borrow] 'a' is read here while 'r', which borrows from it, is still live | note 11:5 'a' is borrowed here
+u03-exclusive-reborrow-read-a [o] REJECT SEM202 :: 14:5: SEM202 [borrow] 'a' is read here while 'r', which borrows from it, is still live | note 11:5 'a' is borrowed here
+u03b-change-result-write-a [n] REJECT SEM202 :: 13:5: SEM202 [borrow] 'm' is changed here while 'r', which borrows from it, is still live | note 12:5 'm' is borrowed here
+u03b-change-result-write-a [o] REJECT SEM202 :: 13:5: SEM202 [borrow] 'm' is changed here while 'r', which borrows from it, is still live | note 12:5 'm' is borrowed here
+u04-loop-prev-iteration-r [n] REJECT SEM202 :: 12:5: SEM202 [borrow] 'a' is changed here while 'r', which borrows from it, is still live | note 9:5 'a' is borrowed here
+u04-loop-prev-iteration-r [o] REJECT SEM202 :: 12:5: SEM202 [borrow] 'a' is changed here while 'r', which borrows from it, is still live | note 9:5 'a' is borrowed here
+u05-branch-overwrite-with-a [n] REJECT SEM202 :: 12:25: SEM202 [borrow] 'a' is changed here while 'r', which borrows from it, is still live | note 10:5 'a' is borrowed here
+u05-branch-overwrite-with-a [o] REJECT SEM202 :: 12:25: SEM202 [borrow] 'a' is changed here while 'r', which borrows from it, is still live | note 10:5 'a' is borrowed here
+u06-alias-write-while-r-lives [n] REJECT SEM202 :: 13:5: SEM202 [borrow] 'a' is changed here while 'r', which borrows from it, is still live | note 10:5 'a' is borrowed here
+u06-alias-write-while-r-lives [o] REJECT SEM202 :: 13:5: SEM202 [borrow] 'a' is changed here while 'r', which borrows from it, is still live | note 10:5 'a' is borrowed here
+u07-closure-change-captures-m-overwrite [n] REJECT SEM202 :: 12:5: SEM202 [borrow] 'm' is changed here while 'f', which borrows from it, is still live | note 11:5 'm' is borrowed here
+u07-closure-change-captures-m-overwrite [o] REJECT SEM202 :: 12:5: SEM202 [borrow] 'm' is changed here while 'f', which borrows from it, is still live | note 11:5 'm' is borrowed here
+u08-closure-look-captures-m-overwrite [n] REJECT SEM202 :: 12:5: SEM202 [borrow] 'm' is changed here while 'f', which borrows from it, is still live | note 11:5 'm' is borrowed here
+u08-closure-look-captures-m-overwrite [o] REJECT SEM202 :: 12:5: SEM202 [borrow] 'm' is changed here while 'f', which borrows from it, is still live | note 11:5 'm' is borrowed here
+u09-change-arg-repoint-write-old [n] REJECT SEM202 :: 14:5: SEM202 [borrow] 'm' is changed here while 'r', which borrows from it, is still live | note 13:5 'm' is borrowed here
+u09-change-arg-repoint-write-old [o] REJECT SEM202 :: 14:5: SEM202 [borrow] 'm' is changed here while 'r', which borrows from it, is still live | note 13:5 'm' is borrowed here
+u10-r-in-closure-write-a [n] REJECT SEM202 :: 13:5: SEM202 [borrow] 'm' is changed here while 'f', which borrows from it, is still live | note 11:5 'm' is borrowed here
+u10-r-in-closure-write-a [o] REJECT SEM202 :: 13:5: SEM202 [borrow] 'm' is changed here while 'f', which borrows from it, is still live | note 11:5 'm' is borrowed here
+u11-overwrite-inside-closure-r-live-write-a [n] REJECT SEM202 :: 14:5: SEM202 [borrow] 'm' is changed here while 'f', which borrows from it, is still live | note 13:5 'm' is borrowed here
+u11-overwrite-inside-closure-r-live-write-a [o] REJECT SEM202 :: 14:5: SEM202 [borrow] 'm' is changed here while 'f', which borrows from it, is still live | note 13:5 'm' is borrowed here
+u12-old-reborrow-via-m-before-overwrite [n] REJECT SEM202 :: 12:5: SEM202 [borrow] 'm' is changed here while 'r', which borrows from it, is still live | note 11:5 'm' is borrowed here
+u12-old-reborrow-via-m-before-overwrite [o] REJECT SEM202 :: 12:5: SEM202 [borrow] 'm' is changed here while 'r', which borrows from it, is still live | note 11:5 'm' is borrowed here
+u13-callee-change-param-overwrite-returns-old [n] REJECT SEM202 :: 7:95: SEM202 [borrow] 's' is changed here while 'r', which borrows from it, is still live | note 7:75 's' is borrowed here
+u13-callee-change-param-overwrite-returns-old [o] REJECT SEM202 :: 7:95: SEM202 [borrow] 's' is changed here while 'r', which borrows from it, is still live | note 7:75 's' is borrowed here
+u14-copy-r-after-overwrite-write-a [n] REJECT SEM202 :: 15:5: SEM202 [borrow] 'a' is changed here while 'r2', which borrows from it, is still live | note 11:5 'a' is borrowed here
+u14-copy-r-after-overwrite-write-a [o] REJECT SEM202 :: 15:5: SEM202 [borrow] 'a' is changed here while 'r2', which borrows from it, is still live | note 11:5 'a' is borrowed here
+u15-cond-overwrite-write-through-m [n] REJECT SEM202 :: 14:5: SEM202 [borrow] 'm' is changed here while 'r', which borrows from it, is still live | note 12:5 'm' is borrowed here
+u15-cond-overwrite-write-through-m [o] REJECT SEM202 :: 14:5: SEM202 [borrow] 'm' is changed here while 'r', which borrows from it, is still live | note 12:5 'm' is borrowed here
+u16-overwrite-from-r-derived [n] REJECT SEM202 :: 16:5: SEM202 [borrow] 'a' is changed here while 'r', which borrows from it, is still live | note 10:5 'a' is borrowed here
+u16-overwrite-from-r-derived [o] REJECT SEM202 :: 16:5: SEM202 [borrow] 'a' is changed here while 'r', which borrows from it, is still live | note 10:5 'a' is borrowed here
+u17-closure-body-own-reborrow [n] REJECT SEM202 :: 12:57: SEM202 [borrow] 'm' is changed here while 'r', which borrows from it, is still live | note 12:37 'm' is borrowed here
+u17-closure-body-own-reborrow [o] REJECT SEM202 :: 12:57: SEM202 [borrow] 'm' is changed here while 'r', which borrows from it, is still live | note 12:37 'm' is borrowed here
+u19-store-reads-m-write-through [n] REJECT SEM207 :: 6:57: SEM207 [binding] borrowed value ownership cannot be transferred
+u19-store-reads-m-write-through [o] REJECT SEM207 :: 6:57: SEM207 [binding] borrowed value ownership cannot be transferred
+u20-moved-then-overwritten-r-live-write-a [n] REJECT SEM207 :: 6:57: SEM207 [binding] borrowed value ownership cannot be transferred
+u20-moved-then-overwritten-r-live-write-a [o] REJECT SEM207 :: 6:57: SEM207 [binding] borrowed value ownership cannot be transferred
+u21-cond-moved-overwrite-write-a [n] REJECT SEM207 :: 6:57: SEM207 [binding] borrowed value ownership cannot be transferred
+u21-cond-moved-overwrite-write-a [o] REJECT SEM207 :: 6:57: SEM207 [binding] borrowed value ownership cannot be transferred
+u22-overwrite-in-defer-r-live-write-a [n] REJECT SEM207 :: 6:57: SEM207 [binding] borrowed value ownership cannot be transferred
+u22-overwrite-in-defer-r-live-write-a [o] REJECT SEM207 :: 6:57: SEM207 [binding] borrowed value ownership cannot be transferred
+u23-loop-write-through-m-then-overwrite [n] REJECT SEM207 :: 6:57: SEM207 [binding] borrowed value ownership cannot be transferred
+u23-loop-write-through-m-then-overwrite [o] REJECT SEM207 :: 6:57: SEM207 [binding] borrowed value ownership cannot be transferred
+u24-change-callee-overwrites-then-write-through [n] REJECT SEM207 :: 6:57: SEM207 [binding] borrowed value ownership cannot be transferred
+u24-change-callee-overwrites-then-write-through [o] REJECT SEM207 :: 6:57: SEM207 [binding] borrowed value ownership cannot be transferred
+v01-shared-reborrow-overwrite-write [n] ACCEPT run=42
+v01-shared-reborrow-overwrite-write [o] ACCEPT run=42
+v02-exclusive-reborrow-overwrite-write [n] ACCEPT run=42
+v02-exclusive-reborrow-overwrite-write [o] ACCEPT run=42
+v02b-change-result-overwrite-write [n] REJECT SEM202 :: 13:5: SEM202 [borrow] 'm' is changed here while 'r', which borrows from it, is still live | note 12:5 'm' is borrowed here
+v02b-change-result-overwrite-write [o] REJECT SEM202 :: 13:5: SEM202 [borrow] 'm' is changed here while 'r', which borrows from it, is still live | note 12:5 'm' is borrowed here
+v03-overwrite-in-branch [n] ACCEPT run=42
+v03-overwrite-in-branch [o] ACCEPT run=42
+v04-overwrite-in-loop [n] ACCEPT run=42
+v04-overwrite-in-loop [o] ACCEPT run=42
+v05-read-a-after-overwrite [n] REJECT SEM202 :: 14:5: SEM202 [borrow] 'a' is read here while 'r', which borrows from it, is still live | note 10:5 'a' is borrowed here
+v05-read-a-after-overwrite [o] REJECT SEM202 :: 14:5: SEM202 [borrow] 'a' is read here while 'r', which borrows from it, is still live | note 10:5 'a' is borrowed here
+v06-write-a-after-r-dead [n] ACCEPT run=42
+v06-write-a-after-r-dead [o] ACCEPT run=42
+v07-passed-by-change-then-overwrite [n] ACCEPT run=42
+v07-passed-by-change-then-overwrite [o] ACCEPT run=42
+v08-r-in-closure-overwrite [n] REJECT SEM202 :: 13:5: SEM202 [borrow] 'm' is changed here while 'f', which borrows from it, is still live | note 11:5 'm' is borrowed here
+v08-r-in-closure-overwrite [o] REJECT SEM202 :: 13:5: SEM202 [borrow] 'm' is changed here while 'f', which borrows from it, is still live | note 11:5 'm' is borrowed here
+v09-overwrite-inside-closure [n] ACCEPT run=42
+v09-overwrite-inside-closure [o] ACCEPT run=42
+v10-overwrite-from-split-rest [n] ACCEPT run=42
+v10-overwrite-from-split-rest [o] ACCEPT run=42
+v11-loop-overwrite-reissue-write-a [n] REJECT SEM202 :: 14:42: SEM202 [borrow] 'a' is changed here while 'r', which borrows from it, is still live | note 11:5 'a' is borrowed here
+v11-loop-overwrite-reissue-write-a [o] REJECT SEM202 :: 14:42: SEM202 [borrow] 'a' is changed here while 'r', which borrows from it, is still live | note 11:5 'a' is borrowed here
+v12-moved-then-overwritten [n] ACCEPT run=42
+v12-moved-then-overwritten [o] ACCEPT run=42
+v13-overwrite-in-defer [n] REJECT SEM351 :: 16:17: SEM351 [borrow] 'm' in a closure escapes into 'm', which outlives what it borrows from | note 16:9 'm' is declared here
+v13-overwrite-in-defer [o] REJECT SEM351 :: 16:17: SEM351 [borrow] 'm' in a closure escapes into 'm', which outlives what it borrows from | note 16:9 'm' is declared here
+v14-overwrite-in-defer-r-live [n] REJECT SEM202 :: 13:5: SEM202 [borrow] 'm' is changed here while 'r', which borrows from it, is still live | note 13:5 'm' is borrowed here
+v14-overwrite-in-defer-r-live [o] REJECT SEM202 :: 13:5: SEM202 [borrow] 'm' is changed here while 'r', which borrows from it, is still live | note 13:5 'm' is borrowed here

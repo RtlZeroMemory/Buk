@@ -399,6 +399,116 @@ module HirOperation =
         | HirScratchAllocator _ -> Some PrimitiveEffect.ScratchExhaustion
         | _ -> None
 
+    /// Whether a unary operator's result is a view of its operand's storage, so write authority
+    /// in the result reaches the operand's referent (CO-R125; BoundOperation's table).
+    /// Exhaustive (BA3).
+    let unaryDerivesFromOperand =
+        function
+        | (HirBorrowPlace | HirBoxGet | HirBoxGetMut | HirSharedGet)
+        | (HirStringAsBytes | HirMutableSpanAsSpan | HirSpanUtf8View | HirSpanIter)
+        | (HirMutableSpanIter | HirMutableSpanMut | HirSpanNext | HirMutableSpanNext)
+        | (HirFixedArrayAsSpan | HirFixedArrayAsMutableSpan | HirListAsSpan | HirListAsMutableSpan)
+        | (HirSmallListAsSpan | HirSmallListAsMutableSpan) -> true
+        | (HirNegate | HirNot | HirBitNot | HirIntegerConvert _)
+        | (HirNullPointer | HirPointerNullable | HirPointerIsNotNull | HirViewRead)
+        | (HirPointerRead | HirPointerTake | HirOwnedArrayAsPointer | HirPointerReinterpret)
+        | (HirViewFromRaw _ | HirMutViewFromRaw _ | HirAssumeNonNull | HirOutTake)
+        | (HirAssumeInit | HirUninitCreate | HirStringByteCount | HirBoxIntoInner)
+        | (HirSharedRelease | HirWeakRelease | HirSpanCount | HirMutableSpanCount)
+        | (HirSpanAsPointer | HirMutableSpanAsPointer | HirFixedArrayCount | HirListCount)
+        | (HirListCapacity | HirListIsEmpty | HirListIntoIter | HirListNext)
+        | (HirListDischargeRemaining | HirOwnedArrayFromList | HirSmallListCreate | HirSmallListDischargeRemaining)
+        | (HirSmallListCount | HirSmallListCapacity | HirSmallListClear | HirSmallListIntoIter)
+        | (HirRetainedCallbackFinish _ | HirProcessArgumentCount _ | HirRangeIsEmpty | HirRangeTryLength)
+        | (HirRangeIter | HirRangeIterNext | HirRangeIterRev | HirSharedRetain)
+        | (HirSharedDowngrade | HirWeakUpgrade | HirProcessArgument _) -> false
+
+    /// Whether a binary operator's result is a view of its receiver's storage, so write
+    /// authority in the result reaches the receiver's referent (CO-R125; BoundOperation's
+    /// table). Exhaustive (BA3).
+    let binaryDerivesFromReceiver =
+        function
+        | HirSpanGetChecked
+        | HirMutableSpanGetChecked
+        | HirMutableSpanGetMutChecked
+        | HirFixedArrayGetChecked
+        | HirFixedArrayGetMutChecked
+        | HirListGetChecked
+        | HirSpanPrefix
+        | HirSpanSuffix
+        | HirMutableSpanSplitAt
+        | HirMutableSpanGetDisjointMut
+        | HirFixedArrayIndex
+        | HirSpanSlice
+        | HirMutableSpanSlice -> true
+        | HirAnd
+        | HirOr
+        | HirBitAnd
+        | HirBitOr
+        | HirBitXor
+        | HirEqual
+        | HirNotEqual
+        | HirLess
+        | HirLessEqual
+        | HirGreater
+        | HirGreaterEqual
+        | HirViewReplace
+        | HirViewSet
+        | HirPointerWrite
+        | HirPointerOffset
+        | HirStringGetByteChecked
+        | HirSpanFromRaw _
+        | HirMutableSpanFromRaw _
+        | HirFixedArrayIntoIter
+        | HirSmallListRemove
+        | HirSmallListDrain
+        | HirRetainedCallbackStart _
+        | HirScopeSpawn _
+        | HirStructuredChildStart _
+        | HirRangeContains
+        | HirAdd
+        | HirSubtract
+        | HirMultiply
+        | HirDivide
+        | HirRemainder
+        | HirShiftLeft
+        | HirShiftRight
+        | HirListAddReserved
+        | HirRangeIterStepBy -> false
+
+    /// The operands a primitive view derivation reads its referent from (CO-R125): Some [source]
+    /// for a derivation, Some [] for any other primitive operation, and None for a form that is
+    /// not a primitive operation.
+    let derivationSources (expression: HirExpression) =
+        match expression.Kind with
+        | HirUnary(operation, operand) ->
+            Some(
+                if unaryDerivesFromOperand operation then
+                    [ operand ]
+                else
+                    []
+            )
+        | HirBinary(receiver, operation, _) ->
+            Some(
+                if binaryDerivesFromReceiver operation then
+                    [ receiver ]
+                else
+                    []
+            )
+        | HirMutableSpanGetDisjointMutChecked(receiver, _, _, _, _, _) -> Some [ receiver ]
+        | (HirConstantParameter _ | HirAssociatedConstant _)
+        | (HirInt32Constant _ | HirFloatConstant _ | HirInt64Constant _ | HirUnsignedConstant _)
+        | (HirStringConstant _ | HirBooleanConstant _ | HirUnitConstant | HirLocal _)
+        | (HirFunctionAddress _ | HirInterfaceMethodAddress _ | HirTransfer _ | HirPass _)
+        | (HirCall _ | HirCallableCall _ | HirClosedThunk _ | HirBoxCreate _)
+        | (HirListReserve _ | HirListAdd _ | HirSmallListSet _ | HirInterfaceCall _)
+        | (HirOpaquePack _ | HirErasedPack _ | HirAtomicOperation _ | HirIntegerNamed _)
+        | (HirFloatOperation _ | HirStructuredCallbackScope _ | HirProduct _ | HirFixedArray _)
+        | (HirFixedArrayRepeat _ | HirField _ | HirSumCase _ | HirMatch _)
+        | (HirBlockValue _ | HirIs _ | HirFail _ | HirCatch _)
+        | (HirAttempt _ | HirTryResult _ | HirAwait _ | HirScratchAllocator _)
+        | (HirPanic | HirTrap) -> None
+
 type HirUnsafeCallTarget =
     | HirUnsafeFunction of FunctionId
     | HirUnsafeCallable of TypeId
@@ -650,6 +760,8 @@ type HirBody =
       AccessSummary: AccessSummary
       Parameters: HirParameter list
       TakeFailureDispositions: (int * TakeFailureDisposition list) list
+      // The binder's Take retention summaries (C6 B2, TakeRetentions.compute), read by the owner walk.
+      TakeRetentions: (int * TakeRetention) list
       ResultType: TypeId
       FailureType: TypeId option
       UnsafeCalls: HirUnsafeCallSite list
@@ -1027,6 +1139,8 @@ type HirImportedFunction =
       ParameterModes: PassingMode list
       ParameterTypes: TypeId list
       TakeFailureDispositions: (int * TakeFailureDisposition list) list
+      // The binder's Take retention summaries (C6 B2, TakeRetentions.compute), read by the owner walk.
+      TakeRetentions: (int * TakeRetention) list
       ResultType: TypeId
       FailureType: TypeId option
       Pure: bool
@@ -1042,7 +1156,10 @@ type HirImportedFunction =
       AsyncAbiDigest: string option
       Relations: RelationDescriptor
       AccessSummary: AccessSummary
-      OpaqueAccess: HirOpaqueAccess option }
+      OpaqueAccess: HirOpaqueAccess option
+      // Whether the source states the result relations (the projected FunctionContract bit, CO-R96):
+      // a stated contract is read exactly (BorrowIssue.accessIssueKind).
+      StatedRelations: bool }
 
 type HirPrimitiveAuthority =
     private | HirPrimitiveAuthority of

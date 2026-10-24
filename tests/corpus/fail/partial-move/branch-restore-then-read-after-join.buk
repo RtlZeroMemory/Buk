@@ -1,0 +1,22 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM117 @ 21:41
+// BORROW-CLOSEOUT-002 C6 review rev-c6-2 q13 twin (CO-R93): the owner is whole on the then-edge and split on the else-edge,
+// so at the join neither the split nor the whole owner holds on every path; a field read there is rejected.
+module Main;
+struct Node { Data: List[u8]; Next: List[u8]; }
+func L(n: i32, in storage: Allocator): List[u8] { var d = List[u8].Create(8) catch { _ => panic, }; var i = 0; while i < n { d.AddReserved(1); i = i + 1; } return d; }
+func Count(d: List[u8]): i32 { return i32.Truncate(d.AsSpan().Count()); }
+func Eat(take d: List[u8]): i32 { return Count(d); }
+func EatN(take n: Node): i32 { return Count(n.Data) + Count(n.Next); }
+func NodeOf(a: i32, b: i32, in storage: Allocator): Node { let d = L(a); let n = L(b); return Node { Data: take d, Next: take n }; }
+struct Opt { Data: List[u8]; Next: Option[List[u8]]; }
+func OptOf(a: i32, b: i32, in storage: Allocator): Opt { let d = L(a); let n: Option[List[u8]] = .Some(L(b)); return Opt { Data: take d, Next: take n }; }
+export func Main(in storage: Allocator): i32
+{
+    var o = NodeOf(1, 2);
+    let next = o.Next;
+    var r = 0;
+    if Count(next) == 3 { o = NodeOf(5, 6); } else { r = Count(o.Data); }
+    return r * 40 + Count(next) + Count(o.Data);
+}

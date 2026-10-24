@@ -988,6 +988,38 @@ module MirTerminator =
         | MirGoto _
         | MirUnreachable -> None
 
+
+    /// The operands and operator of a terminator's checked binary operation (whose success
+    /// value travels as MirInvokeSuccess); any other terminator computes no checked binary.
+    let checkedBinary =
+        function
+        | MirCheckedBinary(left, operation, right, _, _, _)
+        | MirCheckedBinaryFailure(left, operation, right, _, _, _, _, _, _, _, _) -> Some(left, operation, right)
+        | MirReturn _
+        | MirFail _
+        | MirBranch _
+        | MirTryResult _
+        | MirInvoke _
+        | MirInvokeNoPanic _
+        | MirInvokePanic _
+        | MirInvokeFailurePanic _
+        | MirInterfaceInvoke _
+        | MirInterfaceInvokeNoPanic _
+        | MirInterfaceInvokePanic _
+        | MirInterfaceInvokeFailurePanic _
+        | MirBoxCreate _
+        | MirSystemBoxAllocate _
+        | MirCallableInvoke _
+        | MirListReserve _
+        | MirSystemListReserve _
+        | MirSmallListAdd _
+        | MirSmallListSet _
+        | MirCheckedRefCount _
+        | MirPanic
+        | MirTrap
+        | MirGoto _
+        | MirUnreachable -> None
+
     // The canonical control-flow successors of a terminator, exhaustive over MirTerminator (BA3).
     let successors =
         function
@@ -1106,6 +1138,8 @@ type MirFunction =
       AccessSummary: AccessSummary
       Parameters: MirParameter list
       TakeFailureDispositions: (int * TakeFailureDisposition list) list
+      // The binder's Take retention summaries (C6 B2), read by MirCallContracts.
+      TakeRetentions: (int * TakeRetention) list
       ResultType: TypeId
       FailureType: TypeId option
       // The locals reclaim insertion introduced after the borrow solve to evaluate an exit's
@@ -1834,6 +1868,138 @@ module MirOperation =
     let binaryReceiverChange typeDefinitions resultType operation =
         (binaryClassification typeDefinitions resultType operation).ReceiverChange
 
+    /// Whether a unary operator's result is a view of its operand's storage, so write authority
+    /// in the result reaches the operand's referent (CO-R125; the loan rows above, without the
+    /// raw reconstructions and pointer escapes; BoundOperation's table). Exhaustive (BA3).
+    let unaryDerivesFromOperand =
+        function
+        | (MirBorrowPlace | MirBoxGet | MirBoxGetMut | MirSharedGet)
+        | (MirStringAsBytes | MirMutableSpanAsSpan | MirSpanUtf8View | MirSpanIter)
+        | (MirMutableSpanIter | MirMutableSpanMut | MirSpanNext | MirMutableSpanNext)
+        | (MirFixedArrayAsSpan | MirFixedArrayAsMutableSpan | MirListAsSpan | MirListAsMutableSpan)
+        | (MirSmallListAsSpan | MirSmallListAsMutableSpan) -> true
+        | (MirNegate | MirNot | MirBitNot | MirIntegerConvert _)
+        | (MirNullPointer | MirPointerNullable | MirPointerIsNotNull | MirViewRead)
+        | (MirPointerRead | MirPointerTake | MirOwnedArrayAsPointer | MirPointerReinterpret)
+        | (MirViewFromRaw _ | MirMutViewFromRaw _ | MirAssumeNonNull | MirOutTake)
+        | (MirAssumeInit | MirUninitCreate | MirStringByteCount | MirBoxIntoInner)
+        | (MirSharedRelease | MirWeakRelease | MirCallableDischarge | MirSpanCount)
+        | (MirMutableSpanCount | MirSpanAsPointer | MirMutableSpanAsPointer | MirFixedArrayCount)
+        | (MirListCount | MirListCapacity | MirListIsEmpty | MirListIntoIter)
+        | (MirListNext | MirListDischargeRemaining | MirOwnedArrayFromList | MirSmallListCreate)
+        | (MirSmallListDischargeRemaining | MirSmallListCount | MirSmallListCapacity | MirSmallListClear)
+        | (MirSmallListIntoIter | MirRetainedCallbackFinish _ | MirProcessArgumentCount _ | MirRangeIsEmpty)
+        | (MirRangeTryLength | MirRangeIter | MirRangeIterNext | MirRangeIterRev)
+        | (MirSharedRetain | MirSharedDowngrade | MirFailureSetCast | MirFailureSetTest _)
+        | (MirWeakUpgrade | MirProcessArgument _) -> false
+
+    /// Whether a binary operator's result is a view of its receiver's storage, so write
+    /// authority in the result reaches the receiver's referent (CO-R125; the loan and
+    /// partition rows above, without the raw reconstructions; BoundOperation's table).
+    /// Exhaustive (BA3).
+    let binaryDerivesFromReceiver =
+        function
+        | MirSpanGetChecked
+        | MirMutableSpanGetChecked
+        | MirMutableSpanGetMutChecked
+        | MirFixedArrayGetChecked
+        | MirFixedArrayGetMutChecked
+        | MirListGetChecked
+        | MirSpanPrefix
+        | MirSpanSuffix
+        | MirMutableSpanSplitAt
+        | MirMutableSpanGetDisjointMut
+        | MirFixedArrayIndex
+        | MirSpanSlice
+        | MirMutableSpanSlice -> true
+        | MirAnd
+        | MirBitAnd
+        | MirBitOr
+        | MirBitXor
+        | MirEqual
+        | MirNotEqual
+        | MirLess
+        | MirLessEqual
+        | MirGreater
+        | MirGreaterEqual
+        | MirViewReplace
+        | MirPointerWrite
+        | MirPointerOffset
+        | MirStringGetByteChecked
+        | MirSpanFromRaw _
+        | MirMutableSpanFromRaw _
+        | MirFixedArrayIntoIter
+        | MirSmallListRemove
+        | MirSmallListDrain
+        | MirRetainedCallbackStart _
+        | MirScopeSpawn _
+        | MirStructuredChildStart _
+        | MirRangeContains
+        | MirAdd
+        | MirSubtract
+        | MirMultiply
+        | MirDivide
+        | MirRemainder
+        | MirShiftLeft
+        | MirShiftRight
+        | MirListAddReserved
+        | MirRangeIterStepBy -> false
+
+    /// The operands a primitive view derivation reads its referent from (CO-R125): Some [source]
+    /// for a derivation, Some [] for any other primitive operation, and None for a form that is
+    /// not a primitive operation.
+    let derivationSources (value: MirValue) =
+        match value.Kind with
+        | MirUnary(operation, operand) ->
+            Some(
+                if unaryDerivesFromOperand operation then
+                    [ operand ]
+                else
+                    []
+            )
+        | MirBinary(receiver, operation, _) ->
+            Some(
+                if binaryDerivesFromReceiver operation then
+                    [ receiver ]
+                else
+                    []
+            )
+        | MirConstantParameter _
+        | MirScalarConstantRecipe _
+        | MirFloatConstant _
+        | MirInt32Constant _
+        | MirInt64Constant _
+        | MirUnsignedConstant _
+        | MirStringConstant _
+        | MirBooleanConstant _
+        | MirUnitConstant
+        | MirLoadLocal _
+        | MirFunctionAddress _
+        | MirInterfaceMethodAddress _
+        | MirTransfer _
+        | MirPass _
+        | MirCall _
+        | MirCallableCall _
+        | MirClosedThunk _
+        | MirInterfaceCall _
+        | MirOpaquePack _
+        | MirErasedPack _
+        | MirAtomicOperation _
+        | MirFloatOperation _
+        | MirIntegerNamed _
+        | MirStructuredCallbackScope _
+        | MirProduct _
+        | MirFixedArrayValue _
+        | MirFixedArrayRepeat _
+        | MirField _
+        | MirSumCase _
+        | MirCaseTest _
+        | MirCasePayload _
+        | MirInvokeSuccess _
+        | MirInvokeFailure _
+        | MirAwait _
+        | MirScratchAllocator _ -> None
+
     /// The primitive effect of a value's own operation, or None for a form that is not a
     /// primitive operation (calls and callable calls have their own contracts).
     let valueEffect (arrayLength: TypeId -> uint64 option) (kind: MirValueKind) =
@@ -2049,6 +2215,8 @@ type MirImportedFunction =
       ParameterModes: PassingMode list
       ParameterTypes: TypeId list
       TakeFailureDispositions: (int * TakeFailureDisposition list) list
+      // The binder's Take retention summaries (C6 B2), read by MirCallContracts.
+      TakeRetentions: (int * TakeRetention) list
       ResultType: TypeId
       FailureType: TypeId option
       Pure: bool
@@ -2062,7 +2230,10 @@ type MirImportedFunction =
       AsyncAbiDigest: string option
       Relations: RelationDescriptor
       AccessSummary: AccessSummary
-      OpaqueAccess: MirOpaqueAccess option }
+      OpaqueAccess: MirOpaqueAccess option
+      // Whether the source states the result relations (the projected FunctionContract bit, CO-R96):
+      // a stated contract is read exactly (BorrowIssue.accessIssueKind).
+      StatedRelations: bool }
 
 type MirSourcePoint =
     { FunctionId: FunctionId
@@ -2230,6 +2401,13 @@ type BorrowEscapeDestination =
     | EscapesByFailure
     /// A producer that does not know the destination (a callback store, a structured child).
     | EscapesUnnamed
+    /// Nothing is shown to escape: a reborrow through the value cannot keep the allocation
+    /// backing of the place it borrows from (BP-R232), so it is rejected where it is taken.
+    | BackingNotKept
+    /// A return of a value read out of a view or token local whose own source the recovery
+    /// did not trace to the function's inputs (BP-R252's fail-closed element read, BP-R255):
+    /// the view local is not what the value outlives.
+    | ReturnFromUntracedView
 
 /// What a borrowed-value escape names: the escaping value's local, when known, and its
 /// destination.
@@ -2288,7 +2466,9 @@ type MirSourceRule =
     | ReturnOutsideStatedRelation of missingBacking: bool
     /// Decision FR1: a fail exit of a body whose stated failure facts do not cover the
     /// payload it fails with, the failure analog of ReturnOutsideStatedRelation.
-    | FailOutsideStatedRelation of missingBacking: bool
+    /// `ownedCeiling`: the stated failure facts are empty, so the payload must be owned
+    /// (the owned-payload ceiling, BP-R245 F4); nothing was listed.
+    | FailOutsideStatedRelation of missingBacking: bool * ownedCeiling: bool
     /// Fully resolved shared/exclusive origins cannot reduce on one public result
     /// path. This is unsupported source provenance, not an unavailable summary.
     | IrreducibleResultRelation of InferredRelationFailure

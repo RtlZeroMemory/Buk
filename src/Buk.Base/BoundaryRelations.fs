@@ -615,6 +615,23 @@ module RelationDescriptor =
         | BackedBy(target, _) -> target.Root <> ResultRoot
         | _ -> false
 
+    /// Whether relations state a result fact: an atom describing the result, an owned
+    /// result included. A contract or slot stating none (at most retention, failure or
+    /// access facts) is unstated and leaves its result to the caller default (CO-R143);
+    /// this one test is read by every conformance-refinement reader.
+    let describesResult (relations: BoundaryRelation list) =
+        relations
+        |> List.exists (function
+            | Owned { Root = ResultRoot }
+            | SharedBorrow({ Root = ResultRoot }, _)
+            | ExclusiveBorrow({ Root = ResultRoot }, _)
+            | BackedBy({ Root = ResultRoot }, _)
+            | InvalidatedBy({ Root = ResultRoot }, _)
+            | RetainedUntil({ Root = ResultRoot }, _)
+            | GenerationBound({ Root = ResultRoot }, _)
+            | PriorBackedBy({ Root = ResultRoot }, _) -> true
+            | _ -> false)
+
     // Whether the contract `actual` may stand where `expected` is required, both in the
     // coordinates of `signature`; `comparesBacking` selects how allocation backing reads
     // (refines, refinesConformance). A transfer from an input that `holdsNoView` (its type
@@ -898,25 +915,54 @@ module RelationDescriptor =
     /// member's types (BorrowClassifier.instantiatedSlotReading), as every caller through the
     /// slot reads it; the member refines the slot when it refines either reading. `writable`
     /// is the kind-for-kind writability of a result place (FN3 stage 2, `refinesWith`).
+    /// An unstated slot (`slotUnstated`: the slot states no result fact, CO-R143: no
+    /// result-targeted atom among its direct relations (`describesResult`; a retention
+    /// or failure fact alone states none) and no associated-relation application, so
+    /// its published reading states no result fact) leaves its result to the caller
+    /// default (G10B): every caller
+    /// through it already follows the result into each caller-default source, so a member
+    /// `BackedBy` of a result path whose sources are all caller-default sources of the
+    /// slot signature (`callerDefaultType`, the one caller-default source predicate of
+    /// CO-R78, as the export check's TV-11 reading admits for a stated contract) refines
+    /// it. A stated slot whose reading expands to no result atom (an `.Independent`
+    /// associated relation applied at a result path) is not unstated: it states its
+    /// result fact, and is compared exactly throughout, as is every borrow and retention.
     let refinesConformanceSlot
         signature
         hasReceiver
         (parameterTypes: 'Type list)
         (holdsNoViewType: 'Type -> bool)
+        (callerDefaultType: 'Type -> bool)
+        (slotUnstated: bool)
         writable
         published
         completed
         actual
         =
+        let describesResult = describesResult (relations published)
+
+        let callerDefaultBacking =
+            function
+            | BackedBy({ Root = ResultRoot }, sources) ->
+                sources
+                |> List.forall (fun source ->
+                    BoundarySignature.item hasReceiver source parameterTypes
+                    |> Option.exists callerDefaultType)
+            | _ -> false
+
         let actual =
-            match published, actual with
-            | RelationDescriptor [], RelationDescriptor members ->
-                members
-                |> List.filter (function
-                    | Owned _ -> false
-                    | _ -> true)
-                |> create
-                |> Result.defaultValue actual
+            match actual with
+            | RelationDescriptor members when published = RelationDescriptor [] || not describesResult ->
+                let admitted relation =
+                    (published = RelationDescriptor []
+                     && (match relation with
+                         | Owned _ -> true
+                         | _ -> false))
+                    || (slotUnstated && not describesResult && callerDefaultBacking relation)
+
+                match members |> List.filter (admitted >> not) with
+                | kept when kept.Length = members.Length -> actual
+                | kept -> create kept |> Result.defaultValue actual
             | _ -> actual
 
         let refines contract =
@@ -2010,13 +2056,67 @@ module BodylessReading =
         else
             relations
 
+    /// widenedToResult at top-level part granularity, for a reading split per part
+    /// (MirTemplateResultFlow, PLACES S2): the shared borrows and backings under each
+    /// top-level part of the result are named on the part root with the union of their
+    /// sources, so the parts keep separate sources. Body inference names a value the
+    /// body carried into a part at the place that value occupies (the whole part, or a
+    /// sub-part of it), never at a signature leaf below it, so only a part-root atom is
+    /// an upper bound of every atom inference can state for that part. The widening
+    /// carries widenedToResult's precondition: a contract with any other atom keeps
+    /// its paths, exactly as bodyBound leaves it.
+    let widenedToParts (relations: BoundaryRelation list) =
+        let partOf (place: BoundaryPlace) =
+            match place.Path with
+            | [] -> []
+            | part :: _ -> [ part ]
+
+        if
+            relations
+            |> List.forall (function
+                | SharedBorrow({ Root = ResultRoot }, _)
+                | BackedBy({ Root = ResultRoot }, _) -> true
+                | _ -> false)
+        then
+            let parts =
+                relations
+                |> List.map (function
+                    | SharedBorrow(target, _)
+                    | BackedBy(target, _) -> partOf target
+                    | _ -> [])
+                |> List.distinct
+
+            parts
+            |> List.collect (fun part ->
+                let target = { Root = ResultRoot; Path = part }
+
+                let sources select =
+                    relations |> List.collect select |> List.distinct
+
+                let shared =
+                    sources (function
+                        | SharedBorrow(named, places) when partOf named = part -> places
+                        | _ -> [])
+
+                let backing =
+                    sources (function
+                        | BackedBy(named, places) when partOf named = part -> places
+                        | _ -> [])
+
+                [ if not shared.IsEmpty then
+                      SharedBorrow(target, shared)
+                  if not backing.IsEmpty then
+                      BackedBy(target, backing) ])
+        else
+            relations
+
     /// A reading made an upper bound of a body's inferred summary, as an application's
     /// contract must be (GENERIC-CALLABLE-RESULT-001). A body returns what it reaches
     /// through a source exclusively when the source is exclusive-capable, even on a
     /// read-only path, so a shared borrow's exclusive-capable sources become an exclusive
-    /// borrow; the result is then widened to the whole result where it is read-only. None
-    /// when that would split one shared borrow into a mixed-authority pair.
-    let bodyBound (sources: BodylessSource list) (relations: BoundaryRelation list) =
+    /// borrow; the result is then widened (`widen`) where it is read-only. None when
+    /// that would split one shared borrow into a mixed-authority pair.
+    let private boundWith widen (sources: BodylessSource list) (relations: BoundaryRelation list) =
         let exclusive =
             sources
             |> List.filter (fun source ->
@@ -2047,9 +2147,19 @@ module BodylessReading =
                 | relation -> Some [ relation ])
 
         if split |> List.forall Option.isSome then
-            split |> List.collect Option.get |> widenedToResult |> Some
+            split |> List.collect Option.get |> widen |> Some
         else
             None
+
+    let bodyBound sources relations =
+        boundWith widenedToResult sources relations
+
+    /// bodyBound widened per top-level part instead of to the whole result, for a
+    /// reading a template's body split per part (MirTemplateResultFlow, PLACES S2):
+    /// each part keeps its own sources on its part root, which covers every place
+    /// the instance body's inference can name inside that part.
+    let partBound sources relations =
+        boundWith widenedToParts sources relations
 
     /// The fixing annotations a diagnostic lists for a path without a reading: each
     /// single source and, for several, the "any of them" list, followed by the

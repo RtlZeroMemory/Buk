@@ -1,0 +1,22 @@
+// BORROW-CLOSEOUT-002 C2 (CO-R78, CO-R132; rev-c2-2 r2 R2-F1): the member's result is backed by a Change parameter, a caller-default source of the undescribed slot, so it refines the slot. Before the fix this was SEM356.
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+module Main;
+func Head[T](change it: List[T]): T { return match it.Next() { .Some(b) => b, .None => trap, }; }
+interface Maker2 { func Make(change self, change src: List[Box[i32]]): Box[i32]; }
+struct Plain { X: i32; }
+conform Plain to Maker2 { func Make(change self, change src: List[Box[i32]]): Box[i32] { return Head[Box[i32]](change src); } }
+export func Main(in storage: Allocator): i32
+{
+    var keep = List[Box[i32]].Create(1, in: storage) catch { _ => trap, };
+    scratch 256 as temp
+    {
+        var src = List[Box[i32]].Create(1, in: storage) catch { _ => trap, };
+        src.AddReserved(Box[i32].Create(1, in: storage) catch { _ => trap, });
+        var h = Plain { X: 0 };
+        keep.AddReserved(h.Make(change src));
+    }
+    let s = keep.AsSpan();
+    return s[0].Get() + 41;
+}

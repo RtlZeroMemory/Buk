@@ -38,6 +38,28 @@ module internal MirRelationCatalog =
         || catalog.AllocationBackedTypes.Contains typeId
         || catalog.CallableTypes.Contains typeId
 
+    /// The caller default's sources (G10B, G10B2): what a call's undescribed result may live in.
+    /// A value that can carry a loan (a view or what can hold one, an allocation-backed owner), a
+    /// callable (its closure's captures; an invoked callable is argument zero of its own call),
+    /// and an allocator the call allocates in (BP-R236b). The one reading of relation inference
+    /// (MirRelationInference), the backing recovery (BorrowRecovery.undescribedBacking and
+    /// failureBacking) and the export check (BorrowExports.callerDefaultBacks), CO-R78.
+    let internal callerDefaultSourceOf
+        (builtins: BuiltinTypes)
+        (relationTypes: Set<TypeId>)
+        (allocationBackedTypes: Set<TypeId>)
+        (callableTypes: Set<TypeId>)
+        typeId
+        =
+        typeId = builtins.StringView
+        || relationTypes.Contains typeId
+        || allocationBackedTypes.Contains typeId
+        || callableTypes.Contains typeId
+        || typeId = builtins.Allocator
+
+    let internal callerDefaultSource (catalog: RelationInferenceCatalog) builtins typeId =
+        callerDefaultSourceOf builtins catalog.RelationTypes catalog.AllocationBackedTypes catalog.CallableTypes typeId
+
     /// The type selected by a public boundary path. Single-payload cases accept
     /// both the case alone and its explicit field name, as the relation reader does.
     let rec internal boundaryTypeAt checkWork (definitions: Map<TypeId, MirTypeDefinition>) typeId path =

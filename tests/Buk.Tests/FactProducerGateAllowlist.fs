@@ -638,8 +638,8 @@ module internal FactProducerGateAllowlist =
               "analyze/analyzeTakeDisposition/analyzeValue", 2, all [ absent; leaves ]
               "analyze/analyzeTakeDisposition/instruction", 2, all [ delegates; absent ]
               "analyze/analyzeTakeDisposition/terminator", 1, absent
-              "analyze/analyzeTakeDisposition/failurePayloadLocal", 1, absent
-              "analyze/analyzeTakeDisposition/tryDisposition", 2, absent
+              "analyze/analyzeTakeDisposition/perBlock/failurePayloadLocal", 1, absent
+              "analyze/analyzeTakeDisposition/perBlock/tryDisposition", 2, absent
               "analyze/summaryCalls/pushValue", 1, leaves
               "analyze/summaryCalls/instruction", 1, absent
               "analyze/summaryCalls/terminator", 1, absent

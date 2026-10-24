@@ -1,0 +1,16 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 16:73
+// BORROW-CLOSEOUT-002 C2 (test adequacy, rev-closeout-b r4 dl1-dl3): a generic Through[S] over the default body Again
+// (self.Get() through the slot an associated relation fixes).
+// dl1: h is assigned while the view s is live.
+module Main;
+interface Lending {
+    func Get(self): Span[i32];
+    func Again(self): Span[i32] { return self.Get(); }
+}
+struct H { A: [i32; 1]; }
+conform H to Lending { func Get(self): Span[i32] { return self.A.AsSpan(); } }
+func Read(s: Span[i32]): i32 { return match s.GetChecked(0) { .Some(p) => p, .None => 99, }; }
+func Through[S](s: S): Span[i32] requires S: Lending { return s.Again(); }
+export func Main(): i32 { var h = H { A: [42] }; let s = Through[H](h); h = H { A: [7] }; return Read(s); }

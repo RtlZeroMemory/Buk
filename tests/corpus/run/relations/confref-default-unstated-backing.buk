@@ -1,0 +1,28 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// CO-R143 (CONFREF1 amended for unstated slots): an interface default body that allocates
+// its result in its `in storage` destination backs the result by that allocator; the slot
+// states no result fact, so the caller default (which follows the allocator argument)
+// covers that backing. SEM356 before CO-R143.
+module Main;
+struct Counter { Value: i32; }
+interface Maker
+{
+    func Seed(self): i32;
+    func Make(self, in storage: Allocator): Shared[Counter]
+    {
+        return Shared[Counter].Create(Counter { Value: self.Seed() }, in: storage) catch { _ => trap, };
+    }
+}
+struct Fixed { Value: i32; }
+conform Fixed to Maker
+{
+    func Seed(self): i32 { return self.Value; }
+}
+export func Main(in storage: Allocator): i32
+{
+    let fixed = Fixed { Value: 42 };
+    use made = fixed.Make(in: storage);
+    return made.Get().Value;
+}

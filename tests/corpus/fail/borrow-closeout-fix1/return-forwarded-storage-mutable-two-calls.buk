@@ -1,0 +1,25 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM351 @ 18:77
+// rev-fix-1-3 r1 F1 (defect #15, CO-R133): the ExclusiveBorrow forwarded origin: a mutable span of a change parameter's inline array forwarded through two change calls from a frame local.
+// Probe note: p23-mutable-forward.buk
+module Main;
+func Clobber(): i32
+{
+    var junk: [i32; 64] = [7; 64];
+    var k: usize = 0;
+    while k < 64 { junk[k] = 7; k = k + 1; }
+    return junk[3];
+}
+func Get(s: Span[i32]): i32 { return match s.GetChecked(0) { .None => 8, .Some(v) => v, }; }
+struct PA { S: Span[i32]; A: [i32; 4]; }
+func Mut(change v: PA): MutableSpan[i32] { return v.A.AsMutableSpan(); }
+func Mut2(change v: PA): MutableSpan[i32] { return Mut(change v); }
+func Make(s: Span[i32]): MutableSpan[i32] { var v = PA { S: s, A: [5; 4] }; return Mut2(change v); }
+export func Main(): i32
+{
+    var a: [i32; 4] = [42; 4];
+    var m = Make(a.AsSpan());
+    let c = Clobber();
+    return Get(m.AsSpan()) + c - 7 + 37;
+}

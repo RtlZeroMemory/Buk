@@ -1,0 +1,19 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM174 @ 18:18
+// CLOSEOUT-C6-RETENTION1 (C6 B2, CO-R106) storing twin of run bb1-u6-write-token-keep: `Keep` writes the owner into a
+// caller-local slot through the write token (a view store) and returns a fresh Holder: SEM174.
+module Main;
+enum A { X }
+@must_drop struct Holder
+{
+    L: List[i32];
+    func Create(take l: List[i32]): Holder { return Holder { L: take l }; }
+    @cleanup func Close(take self) { return; }
+}
+func FA(v: i32): i32 fails A { if v == 1 { fail A.X; } return v; }
+func Make(in storage: Allocator): List[i32] { var xs = List[i32].Create(2) catch { _ => trap, }; xs.AddReserved(1); return xs; }
+struct Slot { L: List[i32]; }
+func Keep(slots: MutableSpan[Slot], take l: List[i32], in storage: Allocator): Holder { let w = match slots.GetMutChecked(0) { .Some(x) => x, .None => trap, }; w.Set(take Slot { L: take l }); let m = Make(); return Holder { L: take m }; }
+func Use(v: i32, take l: List[i32], in storage: Allocator): i32 fails A { var ps: [Slot; 1] = [Slot { L: Make() }]; use h = Keep(ps.AsMutableSpan(), take l); return try FA(v); }
+export func Main(in storage: Allocator): i32 { return Use(1, Make()) catch { _ => 42, }; }

@@ -1,0 +1,29 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// BORROW-CLOSEOUT-002 C6 review rev-c6-2 F1 valid twin (CO-R71): the owner split before the loop is given a whole
+// new value at the top of the body, and the body reads its field only after that: each read names the new owner
+// (3 x 5), never the split. The remaining field `next` (2) is reclaimed once (oracle build).
+module Main;
+struct Node { Data: List[u8]; Next: List[u8]; }
+func L(n: i32, in storage: Allocator): List[u8] { var d = List[u8].Create(8) catch { _ => panic, }; var i = 0; while i < n { d.AddReserved(1); i = i + 1; } return d; }
+func Count(d: List[u8]): i32 { return i32.Truncate(d.AsSpan().Count()); }
+func Eat(take d: List[u8]): i32 { return Count(d); }
+func EatN(take n: Node): i32 { return Count(n.Data) + Count(n.Next); }
+func NodeOf(a: i32, b: i32, in storage: Allocator): Node { let d = L(a); let n = L(b); return Node { Data: take d, Next: take n }; }
+struct Opt { Data: List[u8]; Next: Option[List[u8]]; }
+func OptOf(a: i32, b: i32, in storage: Allocator): Opt { let d = L(a); let n: Option[List[u8]] = .Some(L(b)); return Opt { Data: take d, Next: take n }; }
+export func Main(in storage: Allocator): i32
+{
+    var o = NodeOf(1, 2);
+    let next = o.Next;
+    var total = 0;
+    var i = 0;
+    while i < 3
+    {
+        o = NodeOf(5, 6);
+        total = total + Count(o.Data);
+        i = i + 1;
+    }
+    return total + Count(next) + 25;
+}

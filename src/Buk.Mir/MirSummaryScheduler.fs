@@ -230,7 +230,10 @@ module internal MirSummaryScheduler =
                   CarriesBacking =
                     fun typeId ->
                         catalog.AllocationBackedTypes.Contains typeId
-                        || catalog.CallableTypes.Contains typeId }
+                        || catalog.CallableTypes.Contains typeId
+                  // The scheduler issues no call-result loans; a local callee's state is still
+                  // being produced here, so it reads as stated (exact).
+                  RelationsStated = fun target -> Map.tryFind target imports |> Option.forall _.StatedRelations }
               StructureFor = structureFor
               Constructors = constructors
               TypeApplications = typeApplications
@@ -317,6 +320,7 @@ module internal MirSummaryScheduler =
         { Boundary = boundary
           Blocks = blocks
           Initializers = Map.empty
+          ImmutableLocals = Set.empty
           Affine =
             { Initializers = Map.empty
               Ineligible = Set.empty
@@ -405,6 +409,7 @@ module internal MirSummaryScheduler =
         (classifier: BorrowClassifier)
         (function': MirFunction)
         bound
+        (narrow: BoundaryRelation list -> BoundaryRelation list)
         (forwarded: BodylessSource -> BodylessSource list)
         (parameterTypes: TypeId list)
         resultType
@@ -440,7 +445,10 @@ module internal MirSummaryScheduler =
                 parameterTypes
             |> Option.map (withFieldPaths >> List.collect forwarded >> List.distinct)
 
-        match BorrowClassifier.conservativeReading classifier sources stated resultType with
+        match
+            BorrowClassifier.conservativeReading classifier sources stated resultType
+            |> narrow
+        with
         | [] -> Ok None
         | added ->
             match bound (sources |> Option.defaultValue []) added with
@@ -457,15 +465,12 @@ module internal MirSummaryScheduler =
             program.Classifier
             function'
             bound
+            id
             List.singleton
             (function'.Parameters |> List.map _.Type)
             function'.ResultType
             []
         |> Result.map (Option.defaultValue RelationDescriptor.independent)
-
-    // The ceiling of a member whose component exhausted its budget: the conservative
-    // reading of its own signature (decision 2 of BA6), checked like a stated contract.
-    let private ceiling = signatureCeiling BodylessReading.bodyBound
 
     // The bound a body's result reading is made (NORETURN-CEIL1, one rule): for a body with a
     // return exit, the body bound (BodylessReading.bodyBound: a return reaches through an
@@ -483,11 +488,55 @@ module internal MirSummaryScheduler =
         else
             fun _ added -> Some added
 
-    // The ceiling of a body with no return exit (NORETURN-CEIL1): the plain conservative
-    // reading of its own signature (resultBound). A reading that is not canonical stays no
-    // contract (fail closed).
-    let private noReturnCeiling program (function': MirFunction) =
-        signatureCeiling (resultBound function') program function'
+    // A member's ceiling (one rule for every ceiling, NORETURN-CEIL1 and C4b): the
+    // conservative reading of its own signature (decision 2 of BA6), checked like a stated
+    // contract, made a bound by resultBound; where the body bound refuses the reading (the
+    // mixed-authority pair of a Change and a Look source, FN3 stage 2), the plain reading,
+    // which callers already apply to a bodyless boundary of that signature (EL1), so the
+    // ceiling never drops the body's contract (BP-R264 for a body without a return exit, C4b
+    // for a component that exhausts its budget). A body with no return exit takes the plain
+    // reading anyway. A reading that is not canonical stays no contract (fail closed).
+    let private ceiling program (function': MirFunction) =
+        signatureCeiling
+            (fun sources added -> resultBound function' sources added |> Option.orElse (Some added))
+            program
+            function'
+
+    // The retention ceiling of a member whose component exhausted its budget (C4b): its
+    // inferred retention read callee contracts still short of their fixed point, so it states
+    // the retention of a boundary no inference covers (BoundarySignature.conservativeRetentions:
+    // every Change input that can hold a borrow keeps every Take and Look input that can carry
+    // one, an allocator included, write tokens excluded, as inferRetentions reads sources), an
+    // upper bound the loan check verifies the body's stores against like a stated one.
+    let private ceilingRetentions (program: RelationProgram) (function': MirFunction) =
+        let parameters =
+            function'.Parameters
+            |> List.indexed
+            |> List.map (fun (index, parameter) ->
+                ({ Root = BoundarySignature.indexRoot function'.HasReceiver index
+                   Path = [] }
+                : BoundaryPlace),
+                parameter)
+            |> Map.ofList
+
+        let signature =
+            BoundarySignature.create function'.HasReceiver None (function'.Parameters |> List.map _.Mode)
+
+        let holds (place: BoundaryPlace) =
+            Map.tryFind place parameters
+            |> Option.exists (fun parameter -> program.RetentionHolders.Contains parameter.Type)
+
+        let carries (place: BoundaryPlace) =
+            Map.tryFind place parameters
+            |> Option.exists (fun parameter ->
+                (program.RetentionHolders.Contains parameter.Type
+                 || parameter.Type = program.Builtins.Allocator)
+                && not (MirParameterPassing.writeToken program.TypeDefinitions parameter.Type))
+
+        BoundarySignature.conservativeRetentions signature
+        |> List.filter (fun (target, source) -> holds target && carries source)
+        |> List.groupBy fst
+        |> List.map (fun (target, pairs) -> BackedBy(target, pairs |> List.map snd |> List.distinct |> List.sort))
 
     // One body's contract, read against the current contracts through the export check's
     // call reading: its result relations (a conformance member's adopted from its slot)
@@ -557,7 +606,7 @@ module internal MirSummaryScheduler =
                 // caller reads like any stated contract; an empty one would read as an
                 // undescribed result, which callers refuse for borrowed arguments (MIR061)
                 // and forwarding bodies cannot infer through (MIR062).
-                noReturnCeiling program function'
+                ceiling program function'
                 |> Result.toOption
                 |> Option.map RelationDescriptor.relations
             else
@@ -958,10 +1007,39 @@ module internal MirSummaryScheduler =
 
             let stated = keptAsBacking holdsBorrow mayBack stated
 
+            // PLACES S2 (BP-R222): the EL1 completion of a part of a product result keeps
+            // only the parameters whose values the template's body can carry into that part
+            // (MirTemplateResultFlow); a result the body does not return as a product
+            // literal keeps the whole reading.
+            let parts = lazy (MirTemplateResultFlow.partFlows typeDefinitions function')
+
+            let narrowParts atoms =
+                match atoms, parts.Force() with
+                | [], _
+                | _, None -> atoms
+                | _, Some parts -> MirTemplateResultFlow.narrow parts atoms
+
+            // A split reading keeps its parts' own sources: widening it to the whole result
+            // would join them again, so partBound widens within each part instead.
+            let partBound sources added =
+                match parts.Force() with
+                | Some _ -> BodylessReading.partBound sources added
+                | None -> BodylessReading.bodyBound sources added
+
             let templateRelations =
                 RelationDescriptor.create stated
                 |> Result.defaultValue (RelationDescriptor.withoutFailure function'.Relations)
 
+            // The application's result reading is bounded by its body (resultBound). Where the
+            // body bound would split one shared borrow of a read-only path into the
+            // mixed-authority pair (an exclusive-capable and a shared source, such as a Change
+            // list and a Look callable whose result reads it, C11 E2), the application keeps
+            // the plain EL1 reading of its substituted signature, as a body without a return
+            // exit does (NORETURN-CEIL1): it is what callers apply to that signature's bodyless
+            // boundary, a shared loan of every source, and the application's body is checked
+            // against it (BorrowExports.verifyResultContract, SEM358 at the template's return).
+            // The template's own relations, which describe no result path, are never the
+            // fallback: they hid the body's borrows from its callers.
             // The result and input facts; the failure facts are completed below.
             let result =
                 if
@@ -970,14 +1048,32 @@ module internal MirSummaryScheduler =
                 then
                     Ok templateRelations
                 else
-                    completedReading
-                        classifier
-                        function'
-                        (resultBound function')
-                        forwarded
-                        parameterTypes
-                        substitutedResult
-                        stated
+                    let reading bound narrow =
+                        completedReading classifier function' bound narrow forwarded parameterTypes substitutedResult stated
+
+                    // C2 (BORROW-CLOSEOUT-002): where the body bound refuses the reading (a
+                    // shared result borrow of an exclusive-capable and a shared source would
+                    // split into the mixed-authority pair, FN3 stage 2: `InvokeT[S, I, E]`
+                    // returning `transform(item)` at a view type), the application takes the
+                    // plain conservative reading of its substituted signature, the EL1 reading
+                    // every bodyless boundary of that signature gets, which its body is then
+                    // checked against like any application contract. Its template's empty
+                    // relations were no reading of the result at all (MIR062 at the body check).
+                    // C11's E2 precise fix is the same fallback stated as a per-source bound
+                    // (applicationBound); the CO-R145 merge keeps this whole-reading form.
+                    // The primary reading is C3's: partBound with the per-part narrowing
+                    // (PLACES S2); the fallback stays the whole plain reading (bound and
+                    // narrowing both plain), as signatureCeiling reads a bodyless boundary.
+                    match
+                        reading
+                            (if hasReturnExit function' then
+                                 partBound
+                             else
+                                 resultBound function')
+                            narrowParts
+                    with
+                    | Error _ -> reading (fun _ added -> Some added) id
+                    | read -> read
                     |> Result.map (Option.defaultValue templateRelations)
 
             // Decision FR1: the failure payload is completed the same way, by the EL1 reading
@@ -994,6 +1090,7 @@ module internal MirSummaryScheduler =
                     classifier
                     function'
                     BodylessReading.bodyBound
+                    id
                     forwarded
                     parameterTypes
                     (substituted failureType)
@@ -1122,19 +1219,49 @@ module internal MirSummaryScheduler =
     /// (MirParameterPassing.holdsNoViewType). A generic parameter's type is not known to
     /// `classifier`, so its transfer is compared. `completed` is the slot's BA11 completion
     /// (memberSlotContract); the published reading alone is `refinesContract`.
-    let private refinesCompleted (classifier: BorrowClassifier) (function': MirFunction) expected completed =
+    // The one caller-default source predicate (MirRelationCatalog.callerDefaultSource,
+    // CO-R78) over the program's catalog: what a slot stating no result fact already
+    // lets its callers follow the result into (refinesConformanceSlot).
+    let private callerDefaultOf (program: RelationProgram) =
+        MirRelationCatalog.callerDefaultSource program.Catalog program.Builtins
+
+    // Whether a slot states no result fact (CO-R143: no result-targeted atom among
+    // its direct relations and no associated-relation application; a slot stating
+    // only a retention is unstated): only then is its result read through the caller
+    // default (refinesConformanceSlot). A stated associated relation that expands to
+    // no atom (`.Independent`) is stated, through its application.
+    let private slotUnstated (method': MirInterfaceMethod) =
+        not (RelationDescriptor.describesResult (RelationDescriptor.relations method'.Relations))
+        && method'.RelationApplications.IsEmpty
+
+    let private refinesCompleted
+        (classifier: BorrowClassifier)
+        (callerDefault: TypeId -> bool)
+        slotUnstated
+        (function': MirFunction)
+        expected
+        completed
+        =
         RelationDescriptor.refinesConformanceSlot
             (MirFacts.functionSignature function')
             function'.HasReceiver
             (function'.Parameters |> List.map _.Type)
             classifier.HoldsNoView
+            callerDefault
+            slotUnstated
             (BodylessReading.writableResultPlace classifier.BorrowShape function'.ResultType)
             expected
             completed
             function'.Relations
 
-    let private refinesContract (classifier: BorrowClassifier) (function': MirFunction) expected =
-        refinesCompleted classifier function' expected expected
+    let private refinesContract
+        (classifier: BorrowClassifier)
+        (callerDefault: TypeId -> bool)
+        slotUnstated
+        (function': MirFunction)
+        expected
+        =
+        refinesCompleted classifier callerDefault slotUnstated function' expected expected
 
     /// A member's slot contract completed at the conformance (BA11, T4.1): a slot whose
     /// published descriptor describes no result path takes BA11's transfer reading over the
@@ -1178,6 +1305,7 @@ module internal MirSummaryScheduler =
     /// every member.
     let private associatedRelations
         (classifier: BorrowClassifier)
+        (callerDefault: TypeId -> bool)
         (interfaces: Map<InterfaceId, MirInterface>)
         (targets: Map<FunctionId, MirFunction>)
         (forwards: MirFunction -> bool)
@@ -1200,7 +1328,7 @@ module internal MirSummaryScheduler =
                             RelationDescriptor.receiverAsFirstParameter expected |> Result.toOption
                         else
                             Some expected)
-                    |> Option.exists (fun expected -> refinesContract classifier member' expected)
+                    |> Option.exists (fun expected -> refinesContract classifier callerDefault false member' expected)
                 | _ -> false)
 
         let selected = conformance.AssociatedRelations |> Map.ofList
@@ -2238,7 +2366,13 @@ module internal MirSummaryScheduler =
                                    not (ownedIds.Contains target) || finalized.Contains target)
                         then
                             let relations =
-                                associatedRelations program.Classifier interfaces functions forwards conformance
+                                associatedRelations
+                                    program.Classifier
+                                    (callerDefaultOf program)
+                                    interfaces
+                                    functions
+                                    forwards
+                                    conformance
 
                             if relations <> conformance.AssociatedRelations then
                                 changed <- true
@@ -2266,7 +2400,13 @@ module internal MirSummaryScheduler =
                 for id in inferred do
                     let function' = env.Current id
 
-                    match ceiling env.Program function' with
+                    match
+                        ceiling env.Program function'
+                        |> Result.bind (fun relations ->
+                            RelationDescriptor.relations relations @ ceilingRetentions env.Program function'
+                            |> RelationDescriptor.create
+                            |> Result.mapError (fun _ -> "reading is not canonical"))
+                    with
                     | Ok relations ->
                         env.SetCurrent id { function' with Relations = relations }
                         env.SetState id Explicit
@@ -3233,8 +3373,23 @@ module internal MirSummaryScheduler =
                                 (inMemberForm published)
                                 (inMemberForm (memberSlotContract program.Classifier method' member' published)))
                         |> Option.filter (fun (expected, completed) ->
-                            not (refinesContract program.Classifier member' expected)
-                            && not (refinesCompleted program.Classifier member' expected completed))
+                            not (
+                                refinesContract
+                                    program.Classifier
+                                    (callerDefaultOf program)
+                                    (slotUnstated method')
+                                    member'
+                                    expected
+                            )
+                            && not (
+                                refinesCompleted
+                                    program.Classifier
+                                    (callerDefaultOf program)
+                                    (slotUnstated method')
+                                    member'
+                                    expected
+                                    completed
+                            ))
                         |> Option.map (fst >> memberMismatch program.Classifier member')
                         |> Option.orElseWith (fun () ->
                             if
@@ -3278,7 +3433,15 @@ module internal MirSummaryScheduler =
             |> List.choose (fun (_, (_, method')) ->
                 method'.DefaultImplementation
                 |> Option.bind (fun templateId -> Map.tryFind templateId functions)
-                |> Option.filter (fun template -> not (refinesContract program.Classifier template method'.Relations))
+                |> Option.filter (fun template ->
+                    not (
+                        refinesContract
+                            program.Classifier
+                            (callerDefaultOf program)
+                            (slotUnstated method')
+                            template
+                            method'.Relations
+                    ))
                 |> Option.map (fun template ->
                     refinementViolation
                         (ConformanceRelationNotRefined(

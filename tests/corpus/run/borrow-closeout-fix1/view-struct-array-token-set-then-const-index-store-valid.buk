@@ -1,0 +1,20 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// rev-fix-1-2 q22v (CO-R52): a token Set, then a constant-index field store; base raised MIR061.
+// Probe note: rev-fix-1-2: valid neighbour of q22 (Left read before the write)
+module Main;
+view struct H { Left: Span[u8]; Right: Span[u8]; }
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let c: [u8; 4] = [1; 4];
+    var hs: [H; 1] = [H { Left: c.AsSpan(), Right: a.AsSpan() }; 1];
+    let nv = H { Left: hs[0].Right, Right: hs[0].Right };
+    match hs.GetMutChecked(0) { .None => {}, .Some(slot) => { slot.Set(nv); }, };
+    hs[0].Right = c.AsSpan();
+    let r = i32.From(Head(hs[0].Left));
+    a[0] = 7;
+    return r;
+}

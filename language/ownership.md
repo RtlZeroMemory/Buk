@@ -78,10 +78,17 @@ the owner itself is gone, so a whole use of it (a read, `take`, `change`, a
 borrow, a return or a second move of the same field) is SEM422. Where an `is`
 pattern does not match, nothing moved and the owner stays whole; a split on one
 path and a whole use after the join is SEM422 as well. Only a plain struct or
-tuple splits: a type with an `@cleanup` routine or a MustDrop obligation, a
-sealed type, a Look or Change place, an owner armed by `use` or required by a
-pending `defer`, and an owner declared outside the enclosing loop keep their
-whole-owner rules (SEM207, SEM155, SEM123). When every other field is Copy, the
+tuple declared in this package splits; an imported type, a type with an
+`@cleanup` routine or a MustDrop obligation, a sealed type, a Look or Change
+place, and an owner armed by `use` or required by a pending `defer` keep their
+whole-owner rules (SEM124, SEM207, SEM155). An owner declared outside a loop
+splits inside it only when the body gives it a whole value again before the
+backedge (SEM123 otherwise). A whole assignment `o = ...` ends the split: `o.F`
+names the new owner, while each remaining field's local keeps its old value
+until its scope ends, so a borrow of it taken before (a closure, a span) still
+reads the old value. A loop that gives a whole value to an owner split before
+the loop cannot read a remaining field before that assignment (SEM123): from the
+second iteration on the owner is whole. When every other field is Copy, the
 field leaves with its retired single-field owner as before.
 
 A `List[T]` whose payload is in MustDrop scope (`requires T: MustDrop`) is the
@@ -107,13 +114,36 @@ with no failure point in its initializer, is the owner's one holder: the
 recognised site that consumes that local before every later failure edge is
 the owner's disposition. The local alone is still no disposition: a failure
 edge while it is live, including one after a branch that consumed it on one
-path only, publishes nothing (SEM174). A store of the owner into a place
+path only, publishes nothing (SEM174). The published disposition set for a
+Take parameter holds only the dispositions a failure edge of the body follows
+on their path: a disposition on a path that returns before any failure edge
+is not part of the fact, and a body with no failure edge at all publishes
+where the owner ends. A store of the owner into a place
 reached through a parameter keeps it in the caller's storage, as a
-parameter-reached container insertion does. Beside a `change` argument or
-write authority reachable from any argument (the owner's own included),
-caller-local or reached through a parameter, a callee that may hand the owner
-back may divert it there and hand back a fresh value, so none of these is a
-disposition there until a callee summary proves that it keeps nothing (decision CLOSEOUT-C6-HANDBACK1).
+parameter-reached container insertion does.
+Beside a `change` argument or write authority reachable from any argument (the
+owner's own included), the callee's Take retention summary decides (decision
+CLOSEOUT-C6-RETENTION1, tightening CLOSEOUT-C6-HANDBACK1). For each non-Copy
+Take parameter it states whether the callee may hand the value back in its
+result and which argument positions' storage may receive it. A failure
+payload is no hand-back: where the owner is at a callee's own failure edge is
+that callee's failure disposition, read through the call. A callee that retains the owner nowhere is its
+disposition, or a carrier when it may hand it back; one that retains it only
+in storage reached through the caller's parameters commits it there
+(Committed). One that may both hand it back and retain it, or that retains it
+in a caller-local argument, is no disposition (SEM174). An argument's storage
+is the storage its write authority reaches: a view or token held in a caller
+local reaches the storage it was derived from, so one derived from a parameter
+through immutable locals reaches the caller's storage, while a view of
+caller-local storage, a view whose source the derivation cannot follow, and a
+`change` place in a caller local stay caller-local, failing closed. The
+compiler derives the summary from the body; MIR re-derives it and refuses a
+summary that does not cover the body (MIR057), and a generic capsule's
+published summary as an invalid imported fact (BKI253). A well-formed summary
+of a source-free function without a capsule is trusted as its producer's
+claim, like BackedBy facts. Compiler and concurrency primitives publish none,
+so their callers keep the type-based rule: the value may come back when the
+result can hold storage, and every write-capable argument may keep it.
 
 A value of an unproven generic type `T` in Look storage (a Look parameter, a
 field reached through Look `self` or another Look place, or a local bound to

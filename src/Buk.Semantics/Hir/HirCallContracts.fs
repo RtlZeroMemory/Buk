@@ -192,7 +192,12 @@ module internal HirCallContracts =
     // disposition, whether it may hand a Take argument back, and an interface call's exact target.
     type private OwnerSites =
         { Direct: FunctionId -> TakeFailureDisposition option
-          HandsBack: FunctionId -> bool
+          // Whether a callee may hand back the Take argument at a position: the binder's Take retention
+          // summary (C6 B2), or, without one, whether its result can hold storage.
+          HandsBack: FunctionId -> int -> bool
+          // The argument positions a callee may keep the Take argument at a position in; None without a
+          // summary, when every argument may receive it.
+          RetainedIn: FunctionId -> int -> Set<int> option
           // Whether a value of a type is disposition-Copy, so it cannot hold an owner.
           Copy: TypeId -> bool
           // Whether a value of a type can carry write authority into storage it does not own.
@@ -206,14 +211,43 @@ module internal HirCallContracts =
           Owner: LocalId
           OwnerType: TypeId
           Parameters: Set<LocalId>
+          // Locals whose write authority reaches only parameter storage (parameterViewLocals,
+          // CO-R125), as FunctionSummaries.OwnerWalk.
+          ParameterViews: Set<LocalId>
           // Named-local carriers live on the walk's current path (BORROW-CLOSEOUT-002 C6 B1).
           mutable Carriers: Set<LocalId>
+          // Dispositions reached on the current path that no later failure edge has confirmed yet:
+          // only a disposition a failure edge follows is published (CO-R76).
+          mutable Pending: OwnerFlow
+          // Pending dispositions of paths that returned (kept so a body with no failure edge at
+          // all still publishes where the owner ends).
+          mutable Exited: OwnerFlow
+          mutable Edges: int
           mutable Flow: OwnerFlow }
 
+    let private emptyFlow: OwnerFlow =
+        { Dispositions = Set.empty
+          Dependencies = Set.empty
+          Invocations = Set.empty
+          Incomplete = false }
+
+    let private unionFlows left right : OwnerFlow =
+        { Dispositions = Set.union left.Dispositions right.Dispositions
+          Dependencies = Set.union left.Dependencies right.Dependencies
+          Invocations = Set.union left.Invocations right.Invocations
+          Incomplete = left.Incomplete || right.Incomplete }
+
     let private dispose (walk: OwnerWalk) disposition =
-        walk.Flow <-
-            { walk.Flow with
-                Dispositions = Set.add disposition walk.Flow.Dispositions }
+        walk.Pending <-
+            { walk.Pending with
+                Dispositions = Set.add disposition walk.Pending.Dispositions }
+
+    // A failure edge confirms the dispositions reached on this path before it (CO-R76): those
+    // are the owner's dispositions at that edge. A disposition on a path that returns (or ends)
+    // before any edge is never confirmed and is not published.
+    let private confirm (walk: OwnerWalk) =
+        walk.Flow <- unionFlows walk.Flow walk.Pending
+        walk.Pending <- emptyFlow
 
     let private place (walk: OwnerWalk) site =
         match site with
@@ -251,10 +285,15 @@ module internal HirCallContracts =
         | BareLocal local when walk.Carriers.Contains local -> walk.Carriers <- Set.remove local walk.Carriers
         | _ -> ()
 
-    // A failure edge here while a carrier is live: that path publishes nothing.
+    // A failure edge here while a carrier is live: that path publishes nothing. The edge also
+    // confirms the dispositions this path has reached so far (CO-R76).
     let private failureEdge (walk: OwnerWalk) =
+        walk.Edges <- walk.Edges + 1
+
         if not walk.Carriers.IsEmpty then
             walk.Flow <- { walk.Flow with Incomplete = true }
+
+        confirm walk
 
     // Whether evaluating this node itself may leave by a propagated failure (or a cancellation at
     // an await), after its operands.
@@ -299,6 +338,134 @@ module internal HirCallContracts =
            | Matched _
            | ValueBlock _ -> true
 
+    // Referent-root provenance (CO-R125): whether every storage a value's write authority may
+    // write is, on every path, storage of a parameter of this function, as
+    // FunctionSummaries.viewProvenanced reads it.
+    let rec private viewPatternLocals (pattern: HirPattern) =
+        match pattern with
+        | HirBinding(local, _, _) -> [ local ]
+        | HirCasePattern(_, _, payload) -> payload |> List.collect viewPatternLocals
+        | HirProductPattern(_, fields) -> fields |> List.collect (snd >> viewPatternLocals)
+        | HirAlternativePattern members -> List.collect viewPatternLocals members |> List.distinct
+        | _ -> []
+
+    let private patternPayloadDefinitions (value: HirExpression) =
+        match value.Kind with
+        | HirMatch(subject, _, arms, _) ->
+            arms
+            |> List.collect (fun arm -> viewPatternLocals arm.Pattern |> List.map (fun local -> local, subject))
+        | HirIs(subject, _, pattern, _, _) -> viewPatternLocals pattern |> List.map (fun local -> local, subject)
+        | _ -> []
+
+    let rec private viewProvenanced (writeAuthority: TypeId -> bool) (views: Set<LocalId>) (value: HirExpression) =
+        let provenanced = viewProvenanced writeAuthority views
+
+        match HirOperation.derivationSources value with
+        | Some sources -> not sources.IsEmpty && List.forall provenanced sources
+        | None ->
+            match ownerStep value with
+            | BareLocal local
+            | MovedLocal(local, _) -> views.Contains local
+            | Lent nested
+            | Projected nested
+            | TriedResult(nested, _) -> provenanced nested
+            | Carried values ->
+                values |> List.exists (fun part -> writeAuthority part.Type)
+                && values
+                   |> List.forall (fun part -> not (writeAuthority part.Type) || provenanced part)
+            | Matched(_, _, values) ->
+                values |> List.exists (HirFacts.expressionStops >> not)
+                && values
+                   |> List.forall (fun arm -> HirFacts.expressionStops arm || provenanced arm)
+            | ValueBlock(_, tail) -> provenanced tail
+            | Changed _
+            | Operands _
+            | Failed _
+            | Called _
+            | InterfaceCalled _
+            | CallableCalled _
+            | TakenThunk _
+            | Closure _
+            | Unwrapped _
+            | BoxCreated _
+            | Inserted _
+            | CallbackScope _
+            | Leaf -> false
+
+    // The definitions view provenance may follow in one body, and the locals it may never
+    // follow (a `var` declaration, an assignment target), as FunctionSummaries.viewDefinitions.
+    let private viewDefinitions (body: HirBody) =
+        let definitions =
+            System.Collections.Generic.Dictionary<LocalId, HirExpression list>()
+
+        let poisoned = System.Collections.Generic.HashSet<LocalId>()
+
+        let define local value =
+            let known =
+                match definitions.TryGetValue local with
+                | true, values -> values
+                | _ -> []
+
+            definitions[local] <- value :: known
+
+        let part visitExpression visitStatement =
+            function
+            | HirPart.Expression nested -> visitExpression nested
+            | HirPart.Statement nested -> visitStatement nested
+
+        let rec visitExpression (value: HirExpression) =
+            patternPayloadDefinitions value
+            |> List.iter (fun (local, subject) -> define local subject)
+
+            HirExpression.parts value |> List.iter (part visitExpression visitStatement)
+
+        and visitStatement (statement: HirStatement) =
+            HirExpression.statementParts statement
+            |> List.iter (part visitExpression visitStatement)
+
+            match statement with
+            | HirLocalDeclaration(local, false, value, _)
+            | HirUse(_, local, _, value, _) -> define local value
+            | HirLocalDeclaration(local, true, _, _)
+            | HirAssignment(local, _, _) -> poisoned.Add local |> ignore
+            | HirExpressionStatement _
+            | HirFieldAssignment _
+            | HirReturn _
+            | HirDefer _
+            | HirIf _
+            | HirWhile _
+            | HirLoop _
+            | HirBreak _
+            | HirContinue _
+            | HirAwaitFor _
+            | HirBlock _ -> ()
+
+        body.Statements |> List.iter visitStatement
+        definitions, poisoned
+
+    // The locals whose write authority reaches only parameter storage (CO-R125), as
+    // FunctionSummaries.parameterViewLocals.
+    let private parameterViewLocals (sites: OwnerSites) (body: HirBody) =
+        let definitions, poisoned = viewDefinitions body
+
+        let mutable views = body.Parameters |> List.map _.LocalId |> Set.ofList
+
+        let mutable growing = true
+
+        while growing do
+            growing <- false
+
+            for pair in definitions do
+                if
+                    not (views.Contains pair.Key)
+                    && not (poisoned.Contains pair.Key)
+                    && pair.Value |> List.forall (viewProvenanced sites.WriteAuthority views)
+                then
+                    views <- Set.add pair.Key views
+                    growing <- true
+
+        views
+
     let rec private reachesParameter (walk: OwnerWalk) value =
         match ownerStep value with
         | BareLocal local
@@ -314,15 +481,15 @@ module internal HirCallContracts =
     // disposed of, or (an infallible one) a propagated failure payload that carries it (Returned); a store
     // makes the path incomplete, so the three IR derivations agree.
     let private consumedBy (walk: OwnerWalk) target argument site =
-        let handsBack = walk.Sites.HandsBack target
+        let handsBack = walk.Sites.HandsBack target argument
 
         match walk.Sites.Direct target with
         | Some disposition when not handsBack -> dispose walk disposition
         | Some _ -> ()
         | None ->
-            walk.Flow <-
-                { walk.Flow with
-                    Dependencies = Set.add (target, argument) walk.Flow.Dependencies }
+            walk.Pending <-
+                { walk.Pending with
+                    Dependencies = Set.add (target, argument) walk.Pending.Dependencies }
 
         match site with
         | ReturnedSite -> ()
@@ -340,15 +507,15 @@ module internal HirCallContracts =
     // site rule as a direct argument (consumedBy): a callee that may return the thunk is not its
     // disposition, and the owner continues in the call's value.
     let private invokedBy (walk: OwnerWalk) target (position, thunk, captureIndex) site =
-        let handsBack = walk.Sites.HandsBack target
+        let handsBack = walk.Sites.HandsBack target position
 
         match walk.Sites.Direct target with
         | Some disposition when not handsBack -> dispose walk disposition
         | Some _ -> ()
         | None ->
-            walk.Flow <-
-                { walk.Flow with
-                    Invocations = Set.add ((target, position), (thunk, captureIndex)) walk.Flow.Invocations }
+            walk.Pending <-
+                { walk.Pending with
+                    Invocations = Set.add ((target, position), (thunk, captureIndex)) walk.Pending.Invocations }
 
         match site with
         | ReturnedSite -> ()
@@ -362,14 +529,31 @@ module internal HirCallContracts =
     // that is not disposition-Copy, or an argument of any mode that carries write authority (not
     // a thunk capturing the owner itself, which is how the owner reaches the callee)
     // (BP-R61), as FunctionSummaries.retainsLocally reads it.
-    let private retainsLocally (walk: OwnerWalk) values =
-        values
+    // The arguments a callee may keep the owner taken at `positions` in: those at its summaries'
+    // RetainedIn positions (C6 B2, as FunctionSummaries.receivers), or every argument when a position
+    // has no summary or the owner's position is unknown.
+    let private receivers (walk: OwnerWalk) target positions (values: HirExpression list) =
+        let retained = positions |> List.map (walk.Sites.RetainedIn target)
+
+        match positions with
+        | _ :: _ when List.forall Option.isSome retained ->
+            let kept = retained |> List.choose id |> Set.unionMany
+
+            values |> List.indexed |> List.filter (fst >> kept.Contains) |> List.map snd
+        | _ -> values
+
+    // A write-capable argument is parameter-reached by its referent root (CO-R125,
+    // FunctionSummaries.retainsLocally); a `change` argument stays a place reading.
+    let private retainsLocally (walk: OwnerWalk) target positions values =
+        receivers walk target positions values
         |> List.exists (fun (argument: HirExpression) ->
             match ownerStep argument with
             | Changed nested -> not (walk.Sites.Copy argument.Type) && not (reachesParameter walk nested)
             | TakenThunk(_, _, captures)
             | Closure(_, captures) when List.exists (moved walk) captures -> false
-            | _ -> walk.Sites.WriteAuthority argument.Type && not (reachesParameter walk argument))
+            | _ ->
+                walk.Sites.WriteAuthority argument.Type
+                && not (viewProvenanced walk.Sites.WriteAuthority walk.ParameterViews argument))
 
     // Whether a call's arguments include one the callee may keep a taken argument in, wherever it
     // is rooted: a `change` argument that is not disposition-Copy or an argument of any mode that
@@ -377,8 +561,8 @@ module internal HirCallContracts =
     // owner back beside one is no disposition (CLOSEOUT-C6-HANDBACK1): it may divert the owner into
     // that storage, even parameter-reached, and hand back a fresh value; only a callee
     // non-retention summary (the carried TakeConsumption row) could prove otherwise.
-    let private writeCapable (walk: OwnerWalk) values =
-        values
+    let private writeCapable (walk: OwnerWalk) target positions values =
+        receivers walk target positions values
         |> List.exists (fun (argument: HirExpression) ->
             match ownerStep argument with
             | Changed _ -> not (walk.Sites.Copy argument.Type)
@@ -389,21 +573,35 @@ module internal HirCallContracts =
     // A hands-back carrier (BORROW-CLOSEOUT-002 C6 B1): the owner moved by `take` into an infallible
     // callee that may hand it back (`Wrap(take owner)`, `Holder.Create(take owner)`, a generic
     // `Keep`), directly or through another such call's result passed by `take`, beside no argument
-    // the callee may keep it in (retainsLocally). The owner is then consumed by that callee or
+    // the callee may keep it in, wherever it is rooted (writeCapable, CLOSEOUT-C6-HANDBACK1). The owner
+    // is then consumed by that callee or
     // inside the call's value, so the site the value reaches is the owner's disposition site.
     // MirCallContracts.handsBackCarrier reads the same nested call values.
     let rec private carriesOwner (walk: OwnerWalk) (value: HirExpression) =
         moved walk value || handsBackCarrier walk value
+
+    // The argument positions of a call that carry the owner: moved, in a hands-back carrier, or
+    // captured by a taken thunk (FunctionSummaries.ownerPositions).
+    and private ownerPositions (walk: OwnerWalk) values =
+        values
+        |> List.indexed
+        |> List.filter (fun (_, argument) ->
+            carriesOwner walk argument
+            || (match ownerStep argument with
+                | TakenThunk(_, _, captures) -> List.exists (moved walk) captures
+                | _ -> false))
+        |> List.map fst
 
     and private handsBackCarrier (walk: OwnerWalk) (value: HirExpression) =
         match value.Kind with
         | HirPass(_, Take, _, _, nested)
         | HirTransfer(_, _, nested) -> handsBackCarrier walk nested
         | HirCall(target, _, _, values) ->
-            walk.Sites.HandsBack target
+            let positions = ownerPositions walk values
+
+            List.exists (walk.Sites.HandsBack target) positions
             && (walk.Sites.Direct target).IsSome
-            && not (writeCapable walk values)
-            && List.exists (carriesOwner walk) values
+            && not (writeCapable walk target positions values)
             && not (List.exists hasFailurePoint values)
         | HirProduct(_, fields) ->
             fields |> List.exists (snd >> carriesOwner walk)
@@ -471,19 +669,23 @@ module internal HirCallContracts =
             conditions |> List.iter kept
 
             // Arms are alternative paths: a carrier stays live after the match unless every arm
-            // consumed it.
+            // consumed it, and each arm's pending dispositions join (CO-R76).
             let before = walk.Carriers
+            let beforePending = walk.Pending
 
             match values with
             | [] -> ()
             | _ ->
-                walk.Carriers <-
+                let arms =
                     values
                     |> List.map (fun arm ->
                         walk.Carriers <- before
+                        walk.Pending <- beforePending
                         expression site arm
-                        walk.Carriers)
-                    |> Set.unionMany
+                        walk.Carriers, walk.Pending)
+
+                walk.Carriers <- arms |> List.map fst |> Set.unionMany
+                walk.Pending <- arms |> List.map snd |> List.fold unionFlows emptyFlow
         | ValueBlock(statements, tail) ->
             statements |> List.iter (ownerStatement walk)
             expression site tail
@@ -532,10 +734,12 @@ module internal HirCallContracts =
     and private ownerArguments (walk: OwnerWalk) site target values =
         // A callee that may hand the owner back is no disposition beside a write-capable argument at
         // a failure payload either (CLOSEOUT-C6-HANDBACK1): the payload may not hold the owner.
+        let positions = ownerPositions walk values
+
         let retainedLocally =
-            retainsLocally walk values
-            || (walk.Sites.HandsBack target
-                && writeCapable walk values
+            retainsLocally walk target positions values
+            || (List.exists (walk.Sites.HandsBack target) positions
+                && writeCapable walk target positions values
                 && (match site with
                     | PayloadSite -> true
                     | ReturnedSite
@@ -615,22 +819,39 @@ module internal HirCallContracts =
         | HirFieldAssignment(target, value, _) ->
             kept value
             kept target
-        | HirReturn(_, value, _) -> ownerExpression walk ReturnedSite value
+        // A return ends this path without a failure edge: its pending dispositions leave the
+        // path (kept only for the no-edge-at-all fallback; edges inside the returned value
+        // confirm first) (CO-R76).
+        | HirReturn(_, value, _) ->
+            ownerExpression walk ReturnedSite value
+            walk.Exited <- unionFlows walk.Exited walk.Pending
+            walk.Pending <- emptyFlow
         // Branches are alternative paths: a carrier stays live after them unless both consumed it; a
-        // loop body may not run, so its carriers join the ones before it.
+        // loop body may not run, so its carriers join the ones before it. Pending dispositions
+        // join the same way; an edge inside a loop confirms what a later iteration reaches it with.
         | HirIf(condition, yes, no, _) ->
             kept condition
             let before = walk.Carriers
+            let beforePending = walk.Pending
             statements yes
             let afterYes = walk.Carriers
+            let afterYesPending = walk.Pending
             walk.Carriers <- before
+            walk.Pending <- beforePending
             statements no
             walk.Carriers <- Set.union afterYes walk.Carriers
+            walk.Pending <- unionFlows afterYesPending walk.Pending
         | HirWhile(condition, body, _) ->
+            let edgesBefore = walk.Edges
             kept condition
             let before = walk.Carriers
+            let beforePending = walk.Pending
             statements body
             walk.Carriers <- Set.union before walk.Carriers
+            walk.Pending <- unionFlows beforePending walk.Pending
+
+            if walk.Edges > edgesBefore then
+                confirm walk
         // The explicit discard `_ = owner;` of the whole owner, lowered from the binder's discard
         // block (its hidden local declared alone, with the statement's range): Reclaimed (BB1), as
         // FunctionSummaries.ownerStatement reads it.
@@ -641,9 +862,15 @@ module internal HirCallContracts =
             retire walk value
         | HirLoop(body, _)
         | HirAwaitFor(body, _) ->
+            let edgesBefore = walk.Edges
             let before = walk.Carriers
+            let beforePending = walk.Pending
             statements body
             walk.Carriers <- Set.union before walk.Carriers
+            walk.Pending <- unionFlows beforePending walk.Pending
+
+            if walk.Edges > edgesBefore then
+                confirm walk
         | HirBlock(body, _) -> statements body
         | HirUse(_, _, target, value, _) -> ownerUse walk target value
         | HirDefer(_, target, captures, _) ->
@@ -696,16 +923,15 @@ module internal HirCallContracts =
         // `use x = Keep(take owner)` or `use x = T.Create(take owner)` (BB1 priority shape, BP-R87):
         // an infallible callee that may hand the owner back either consumed it or returns it inside
         // the value `use` registers, whose cleanup then discharges it on every later edge. Beside a
-        // caller-local `change` argument the callee may keep it elsewhere, so the path stays
-        // incomplete there (ownerArguments).
+        // write-capable argument, parameter-reached included (writeCapable, CLOSEOUT-C6-HANDBACK1),
+        // the callee may keep it elsewhere, so this is no disposition (ownerArguments).
         | Called(callee, values) when
             (match target with
              | StaticCleanupTarget _ -> true
              | CallableEnvironmentCleanupTarget _ -> false)
-            && walk.Sites.HandsBack callee
+            && List.exists (walk.Sites.HandsBack callee) (ownerPositions walk values)
             && (walk.Sites.Direct callee).IsSome
-            && List.exists (carriesOwner walk) values
-            && not (writeCapable walk values)
+            && not (writeCapable walk callee (ownerPositions walk values) values)
             ->
             match target with
             | StaticCleanupTarget cleanup -> dispose walk (Discharged cleanup)
@@ -720,14 +946,20 @@ module internal HirCallContracts =
               Owner = body.Parameters[index].LocalId
               OwnerType = body.Parameters[index].Type
               Carriers = Set.empty
+              Pending = emptyFlow
+              Exited = emptyFlow
+              Edges = 0
               Parameters = body.Parameters |> List.map _.LocalId |> Set.ofList
-              Flow =
-                { Dispositions = Set.empty
-                  Dependencies = Set.empty
-                  Invocations = Set.empty
-                  Incomplete = false } }
+              ParameterViews = parameterViewLocals sites body
+              Flow = emptyFlow }
 
         body.Statements |> List.iter (ownerStatement walk)
+
+        // A body with no failure edge at all publishes where the owner ends: its callers'
+        // failure edges follow the call (CO-R76).
+        if walk.Edges = 0 then
+            walk.Flow <- unionFlows walk.Flow (unionFlows walk.Pending walk.Exited)
+
         walk.Flow
 
 
@@ -1108,9 +1340,31 @@ module internal HirCallContracts =
         // reaches a recognised disposition site, or that path publishes nothing. HIR049 compares it
         // with the published rows, so it verifies lowering fidelity and forged dispositions; a gap in
         // the rule itself is shared with the binder (BP-R61).
+        // A callee's Take retention summary at a position, as the binder published it (C6 B2): on its
+        // body, its template's body, or its import.
+        let retention target position =
+            let semanticTarget = dispositionFunctionWithFacts functionApplicationsById target
+
+            match
+                Map.tryFind semanticTarget bodiesById,
+                Map.tryFind semanticTarget applicationTemplates,
+                Map.tryFind semanticTarget importedFunctionsById
+            with
+            | Some body, _, _ -> body.TakeRetentions
+            | None, Some template, _ -> template.Body.TakeRetentions
+            | None, None, Some imported -> imported.TakeRetentions
+            | None, None, None -> []
+            |> List.tryFind (fst >> (=) position)
+            |> Option.map snd
+
         let sites =
             { Direct = directDisposition
-              HandsBack = handsBack
+              HandsBack =
+                fun target position ->
+                    match retention target position with
+                    | Some summary -> summary.HandsBack
+                    | None -> handsBack target
+              RetainedIn = fun target position -> retention target position |> Option.map (_.RetainedIn >> Set.ofList)
               Copy = rowDispositionCopy
               WriteAuthority = HirTypes.carriesWriteAuthorityWithFacts (builtins, fixedArrays, typeDefinitions)
               InterfaceTarget = interfaceTarget }

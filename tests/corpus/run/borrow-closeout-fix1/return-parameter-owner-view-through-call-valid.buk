@@ -1,0 +1,13 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// FIX-1-2 (CO-R92) valid twin: a view of a parameter-owned array returned through View2.
+// Probe note: FIX-1-2 (CO-R92): a view of a PARAMETER-owned array returned through View2
+module Main;
+func Get(s: Span[i32]): i32 { return match s.GetChecked(0) { .None => 8, .Some(v) => v, }; }
+func GetS(s: Span[Span[i32]]): i32 { return match s.GetChecked(0) { .None => 8, .Some(v) => Get(v), }; }
+func View2(x: [Span[i32]; 2]): Span[Span[i32]] { return x.AsSpan(); }
+func ViewL(x: List[Span[i32]]): Span[Span[i32]] { return x.AsSpan(); }
+func FirstOf(x: [Span[i32]; 2]): Span[i32] { return x[0]; }
+func Pass(x: [Span[i32]; 2]): Span[Span[i32]] { return View2(x); }
+export func Main(): i32 { var a: [i32; 4] = [42; 4]; let arr: [Span[i32]; 2] = [a.AsSpan(); 2]; return GetS(Pass(arr)); }

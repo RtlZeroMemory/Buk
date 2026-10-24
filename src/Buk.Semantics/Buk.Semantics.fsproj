@@ -73,6 +73,7 @@
     <Compile Include="Binding/DeclarationCompletion.fs" />
     <Compile Include="Binding/BodyBinding.fs" />
     <Compile Include="Binding/FunctionSummaries.fs" />
+    <Compile Include="Binding/TakeRetention.fs" />
     <Compile Include="Binding/ExecutionBinding.fs" />
     <Compile Include="Binding/EntryFailureBinding.fs" />
     <Compile Include="Binding/BodyReuse.fs" />

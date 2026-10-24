@@ -1,0 +1,23 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM174 @ 22:18
+// CLOSEOUT-C6-RETENTION1 (C6 B2, CO-R106) storing twin: `Keep` moves the owner into a closure it invokes to store it
+// in the receiver; a closure capture of the owner widens the summary to top (HandsBack, every write-capable position).
+module Main;
+enum A { X }
+@must_drop struct Holder
+{
+    L: List[i32];
+    func Create(take l: List[i32]): Holder { return Holder { L: take l }; }
+    @cleanup func Close(take self) { return; }
+}
+struct Plain { L: List[i32]; }
+func FA(v: i32): i32 fails A { if v == 1 { fail A.X; } return v; }
+func Make(in storage: Allocator): List[i32] { var xs = List[i32].Create(2) catch { _ => trap, }; xs.AddReserved(1); return xs; }
+struct Stash
+{
+    P: Plain;
+    func Keep(change self, take l: List[i32], in storage: Allocator): Holder { let put: scoped func take(): Plain = [take l] || Plain { L: take l }; self.P = put(); let m = Make(); return Holder { L: take m }; }
+}
+func Use(v: i32, take l: List[i32], in storage: Allocator): i32 fails A { var s = Stash { P: Plain { L: Make() } }; use h = s.Keep(take l); return try FA(v); }
+export func Main(in storage: Allocator): i32 { return Use(1, Make()) catch { _ => 42, }; }

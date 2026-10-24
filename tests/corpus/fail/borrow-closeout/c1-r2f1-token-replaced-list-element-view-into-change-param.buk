@@ -1,0 +1,30 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM351 @ 18:24
+// rev-c1-2 F1 twin: the element was replaced through a write token over the List before it was moved out.
+module Main;
+func Text(bytes: Span[u8]): StringView
+{
+    unsafe "the fixture supplies initialized ASCII bytes" { return StringView.FromTrustedUtf8(bytes); }
+}
+func Fill(change slot: Option[StringView], other: Span[u8], seed: u8, in storage: Allocator)
+{
+    var bytes: [u8; 2] = [40, seed];
+    var vs = List[StringView].Create(1) catch { _ => trap, };
+    vs.AddReserved(Text(other));
+    let t = vs.AsMutableSpan();
+    let x = match t.GetMutChecked(0) { .Some(e) => e, .None => trap, };
+    let old = x.Replace(Text(bytes.AsSpan()));
+    for v in take vs { slot = Option[StringView].Some(v); }
+}
+export func Main(in storage: Allocator): i32
+{
+    let o: [u8; 2] = [40, 9];
+    var slot1: Option[StringView] = .None;
+    var slot2: Option[StringView] = .None;
+    Fill(change slot1, o.AsSpan(), 2, in: storage);
+    Fill(change slot2, o.AsSpan(), 7, in: storage);
+    let seen = match slot1 { .None => "", .Some(v) => v, };
+    let b: u8 = match seen.AsBytes().GetChecked(1) { .None => 0, .Some(value) => value, };
+    return i32.From(b) + 40;
+}

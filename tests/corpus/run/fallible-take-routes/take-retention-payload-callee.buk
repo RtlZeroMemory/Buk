@@ -1,0 +1,15 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// A fallible callee that hands the owner back only in its failure payload (`Put`) is no hands-back
+// call for its caller (CLOSEOUT-C6-RETENTION1): `Save` takes its disposition from `Put`'s own
+// failure fact and the owner it commits through the change parameter, and runs.
+module Main;
+enum A { X }
+struct Holder { L: List[i32]; }
+struct Rej { L: List[i32]; }
+func FA(v: i32): i32 fails A { if v == 1 { fail A.X; } return v; }
+func Make(in storage: Allocator): List[i32] { var xs = List[i32].Create(2) catch { _ => trap, }; xs.AddReserved(1); return xs; }
+func Eat(take l: List[i32]) { return; }
+func Put(change box: Holder, take l: List[i32], v: i32) fails Rej { if v == 0 { fail Rej { L: take l }; } box.L = take l; }
+func Save(v: i32, change box: Holder, take l: List[i32]): i32 fails A { if v == 0 { Eat(take l); return try FA(v); } Put(change box, take l, v) catch { _ => trap, }; return try FA(v); }
+export func Main(in storage: Allocator): i32 { var box = Holder { L: Make() }; let a = Save(2, change box, Make()) catch { _ => 20, }; let b = Save(0, change box, Make()) catch { _ => 20, }; return a + b + 40; }
