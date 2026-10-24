@@ -148,6 +148,9 @@ type internal MirCallFacts =
       EffectSafe: Map<bool * FunctionId, bool>
       NonBlocking: Map<FunctionId, bool>
       InvalidTakeDispositions: bool
+      // The first function whose published Take retention summary its MIR body does not support: the
+      // function, the position, the published summary and the derived one (None: not a Take position).
+      InvalidTakeRetentions: (FunctionId * int * TakeRetention * TakeRetention option) option
       FunctionRelations: Map<FunctionId, RelationDescriptor>
       FunctionAccessSummaries: Map<FunctionId, AccessSummary>
       FunctionRoles: Map<FunctionId, ParameterRole list>

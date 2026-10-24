@@ -1018,6 +1018,7 @@
         "src/Buk.Mir/BorrowDiagnostics.fs",
         "src/Buk.Mir/MirBorrow.fs",
         "src/Buk.Mir/MirContracts.fs",
+        "src/Buk.Mir/MirTakeRetention.fs",
         "src/Buk.Mir/MirCallContracts.fs",
         "src/Buk.Mir/MirCleanupVerification.fs",
         "src/Buk.Mir/MirValueVerification.fs",

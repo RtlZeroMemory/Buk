@@ -5,12 +5,16 @@
 // Binds the corpus case run/fallible-take-routes/b11-carrier-divert-into-change-param and checks that `Use`
 // publishes Committed(Keep) for its Take owner and no Discharged fact: `Keep` consumes the carrier and keeps the
 // owner in its `stash` argument (parameter-reached `p`), so the `use` of its fresh Holder discharges nothing of it.
+// It also checks the re-admitted carriers' Discharged facts and that MIR refuses a forged local summary (MIR057).
 // Why and how:
 // A Discharged fact tells callers that the owner's borrows ended with its cleanup (BorrowForwarding
 // failureDispositionsDischarge); a diverted owner survives in `p`, so that fact would be false (rev-c6-1 F3).
 namespace Buk.Tests
 
 open System.IO
+open Buk.Base
+open Buk.Codegen
+open Buk.Mir
 open Buk.Semantics
 open Xunit
 
@@ -71,3 +75,59 @@ type TakeRetentionTests() =
             [ 1, [ Discharged close ] ],
             (functionNamed "Use").TakeFailureDispositions
         )
+
+    // CO-R64 (a): MIR re-derives each published summary from the body and admits it only when the summary
+    // covers the derived may-flow. `Keep` stores the owner in its `change` parameter (RetainedIn = [0]); a
+    // forged summary that drops that position is refused (MIR057), and the binder's own summary is admitted.
+    [<Theory; Trait("Category", "TakeRetention")>]
+    [<InlineData(false)>]
+    [<InlineData(true)>]
+    member _.``MIR refuses a local retention summary its body does not support``(forge: bool) =
+        let bound =
+            (corpusSource "run/fallible-take-routes/bb1-u7-change-param-divert.buk")
+                .Replace(
+                    "func Head(s: Span[i32]): i32 { return match s.GetChecked(0) { .None => 9, .Some(x) => x, }; }",
+                    "func Head(s: Span[i32]): i32 { return 1; }"
+                )
+            |> Helpers.bind
+            |> Helpers.get
+
+        let keep = (bound.Module.Functions |> List.find (_.Name >> (=) "Keep")).FunctionId
+
+        let builtins = Helpers.builtins bound.Module.Context
+
+        let generic =
+            bound
+            |> Hir.lower
+            |> Hir.verify builtins
+            |> Helpers.get
+            |> Pipeline.lower builtins
+
+        let mutable forged = 0
+
+        let result =
+            Pipeline.tryAdmitSemanticGenericUnchecked
+                (fun program ->
+                    { program with
+                        Functions =
+                            program.Functions
+                            |> List.map (fun function' ->
+                                if forge && function'.FunctionId = keep then
+                                    forged <- forged + 1
+
+                                    { function' with
+                                        TakeRetentions =
+                                            function'.TakeRetentions
+                                            |> List.map (fun (position, _) ->
+                                                position, { HandsBack = false; RetainedIn = [] }) }
+                                else
+                                    function') })
+                generic
+
+        match forge, result with
+        | true, Error problem ->
+            Assert.Equal(1, forged)
+            Assert.Contains("MIR057 invalid take retention", problem)
+        | true, Ok _ -> failwith "MIR admitted a forged retention summary"
+        | false, Ok _ -> ()
+        | false, Error problem -> failwith problem

@@ -3842,6 +3842,21 @@ module internal MirContracts =
                 $"MIR056 invalid storage transfer placement in {body.ModuleName}, function#{FunctionId.value invalidTransferPlacement.Value}, source offset {origin}"
         elif checks.InvalidFailureSetNarrowing then
             Error "MIR086 failure-set narrowing is not selected by its membership test"
+        // The retention summaries come first: the dispositions are read through them.
+        elif calls.InvalidTakeRetentions.IsSome then
+            let functionId, position, published, derived = calls.InvalidTakeRetentions.Value
+
+            let show (summary: TakeRetention) =
+                $"handsBack={summary.HandsBack} retainedIn={summary.RetainedIn}"
+
+            let name =
+                body.FunctionOrigins
+                |> List.tryFind (fun row -> row.FunctionId = functionId)
+                |> Option.map (fun row -> $"source offset {row.Origin.Start}")
+                |> Option.defaultValue ""
+
+            Error
+                $"MIR057 invalid take retention in {body.ModuleName}, function#{FunctionId.value functionId} {name}, position {position}: published {show published}, derived {derived |> Option.map show}"
         elif invalidTakeDispositions then
             Error "MIR057 invalid fallible Take disposition"
         elif invalidGenericMetadata then

@@ -1864,6 +1864,18 @@ module internal MirCallContracts =
           EffectSafe = freeze effectFunctionSafeCache
           NonBlocking = freeze functionNonBlockingCache
           InvalidTakeDispositions = invalidTakeDispositions
+          // MIR re-derives each published Take retention summary from the body and checks the binder's
+          // covers it (C6 B2, CO-R64), once, at SemanticGeneric.
+          InvalidTakeRetentions =
+            if expectedPhase <> SemanticGeneric then
+                None
+            else
+                let inputs: MirTakeRetention.Inputs =
+                    { Copy = dispositionCopy
+                      WriteAuthority = writeAuthority
+                      Summary = takeRetention }
+
+                effectiveFunctions |> List.tryPick (MirTakeRetention.invalid inputs)
           FunctionRelations = functionRelations
           FunctionAccessSummaries = functionAccessSummaries
           FunctionRoles = functionRoles

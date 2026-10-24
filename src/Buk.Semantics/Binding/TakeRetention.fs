@@ -36,12 +36,17 @@ module internal TakeRetentions =
 
     let bottom = { HandsBack = false; RetainedIn = [] }
 
-    // The Take positions a function publishes a summary for: a non-Copy Take parameter.
+    // The Take positions a function publishes a summary for: a non-Copy Take parameter of a function whose
+    // source body is its behavior. A compiler or concurrency primitive (a trusted start or scope, whose MIR body
+    // the compiler supplies) publishes none, so its callers keep the type-based fallback.
     let takePositions (copy: TypeId -> bool) (function': BoundFunction) =
-        function'.Parameters
-        |> List.indexed
-        |> List.filter (fun (_, parameter) -> parameter.Mode = Take && not (copy parameter.Type))
-        |> List.map fst
+        if function'.CompilerPrimitive.IsSome || function'.ConcurrencyPrimitive.IsSome then
+            []
+        else
+            function'.Parameters
+            |> List.indexed
+            |> List.filter (fun (_, parameter) -> parameter.Mode = Take && not (copy parameter.Type))
+            |> List.map fst
 
     // The positions of a function whose storage can receive a value: a non-Copy `change`
     // parameter, or one whose type carries write authority (a Take one included).
@@ -306,7 +311,7 @@ module internal TakeRetentions =
         | Steps.CallbackScope values ->
             if List.exists (mentions flow) values then
                 top flow
-        // A primitive operation may store a tainted operand through any operand that carries write
+        // A primitive operation may store a tainted operand through another operand that carries write
         // authority (a view or span store); an atomic may store it anywhere (top).
         | Steps.Operands values ->
             if List.exists (mentions flow) values then
@@ -314,7 +319,8 @@ module internal TakeRetentions =
                     top flow
                 else
                     values
-                    |> List.filter (fun operand -> flow.Inputs.WriteAuthority operand.Type)
+                    |> List.filter (fun operand ->
+                        flow.Inputs.WriteAuthority operand.Type && not (mentions flow operand))
                     |> List.iter (placeRoot flow true)
         | Steps.Matched(subject, _, _)
         | Steps.Lent subject
@@ -356,8 +362,7 @@ module internal TakeRetentions =
         | BoundAssignment(local, value, _) ->
             if mentions flow value then
                 match Map.tryFind local flow.Positions with
-                | Some position when flow.Writable.Contains position ->
-                    flow.Retained <- Set.add position flow.Retained
+                | Some position when flow.Writable.Contains position -> flow.Retained <- Set.add position flow.Retained
                 | _ -> taint flow local
         | BoundFieldAssignment(target, value, _) ->
             if mentions flow value then
