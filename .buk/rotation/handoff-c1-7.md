@@ -1,5 +1,22 @@
 # C1-7 handoff (from C1-6, Muse; rotation at CO-R149 gate mid F1/F2/F3 fix)
 
+> Addendum (same session resumed, then re-rotated): session
+> `f3e998bd-b8c2-4a8b-8a46-242389112ace` was resumed with a continue order,
+> but `machine.ps1` still refuses every run for this uuid
+> (`compactions=1 -> ROTATE`, verified 2026-10-24 22:3x GST on an attempted
+> rebuild). CO-R15 forbids building/testing any other way, so this session
+> cannot execute the fix. **The coordinator must spawn C1-7 in a NEW
+> session** (fresh uuid, ctx 0). Nothing else changed: the trace print was
+> re-added and removed again; `git diff 64dd4ffab -- src/` is still empty;
+> all steps below stand as written. First action for the new session:
+> re-add the `C17DBG` print (verbatim in git history of this file's
+> sibling scratch `.buk/c1/tools/c17-build-dbg.ps1` flow: print at
+> `MirRelationInference.fs` inside the `MirInitializeLocal|MirStoreLocal`
+> arm, before the `match`; the exact block is in the C1-6 transcript and
+> trivially retyped from the "Trace note" section), `buk.ps1 build` +
+> `grants` + `.buk/c1/tools/c17-dbg3.ps1`, read the `hh`/`tt` store shapes,
+> remove the print, then implement per "Design".
+
 ## Identity and state
 
 - Writer C1-6 (Muse, session `f3e998bd-b8c2-4a8b-8a46-242389112ace`), rotated at
