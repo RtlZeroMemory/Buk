@@ -1049,8 +1049,10 @@ by the states, and none of them can see a Provisional contract.
   flow-insensitive value-flow pass over the template body (unmodeled
   operations join one pool that every lent local reads), and
   `applicationRelations` drops each part atom's parameter source outside that
-  part's flow, bounded by `BodylessReading.partBound` (no whole-result
-  widening). `BorrowExports.verifyResultContract` checks each materialized
+  part's flow, bounded by `BodylessReading.partBound` (the whole-result
+  widening applied within each part, so each part's atoms sit on its part
+  root and cover the places body inference names inside the part).
+  `BorrowExports.verifyResultContract` checks each materialized
   application against the narrowed contract (MIR062).
 - **Capsules.** An executable capsule's template reaches the consumer as HIR
   (`ImportedGenericHir`), is admitted and lowered, and its published contract

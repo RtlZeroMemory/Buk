@@ -21,7 +21,10 @@ Provenance invariant (BP-R236): a parameter's value reaches a result part only t
 operation the pass follows (copy, move, pass, field, payload, product, unary), or through an
 operation it does not model (call, invoke, non-arithmetic binary such as `PointerWrite`,
 `ViewReplace` and `GetMut`, field store, cleanup, await, closure), which joins every operand
-into one shared pool that every lent local and every unmodeled result reads. The flow is
+into one shared pool that every lent local and every unmodeled result reads. A local is lent
+wherever its place is lent (by address, or exclusively as a mutable span of it, per
+`MirOperation`'s loan table) or passed to an unmodeled operation, so a write through a
+derived view reaches the local it was lent from. The flow is
 read from the body, never from type mention, so two parameters of one type stay distinct
 (`Give2[Holder, Holder]` is precise; design S2 point 5 records this deviation from the spec
 table).
@@ -31,18 +34,26 @@ table).
   root sets; blocks in body order, lent locals in LocalId order) and `narrow` (drops a part
   atom's parameter sources outside the part's flow; an atom left without sources is dropped).
 - `applicationRelations` passes `narrow` into `completedReading`; a split reading is bounded by
-  `BodylessReading.partBound` (bodyBound without the whole-result widening, which would join
-  the parts again).
+  `BodylessReading.partBound` (bodyBound with the whole-result widening applied within each
+  top-level part instead, which would join the parts again if applied to the whole result).
+  Upper-bound invariant: a split contract's shared/backing atoms sit on part roots, because
+  body inference names a value the body carried into a part at the place that value occupies
+  (the whole part, or a sub-part of it), never at a signature leaf below it; only a part-root
+  atom covers every atom inference can state for that part (rev-c3-2 F1: leaf atoms such as
+  `Result.1.S` do not cover an inferred `Result.1`). The per-part widening carries
+  `widenedToResult`'s precondition, so a contract with any other atom keeps its paths exactly
+  as `bodyBound` leaves it: a split contract is never coarser than the unsplit one.
 - One result per template body: a module-level `ConditionalWeakTable` keyed weakly on the
-  immutable block list; the value is a pure function of (body, type catalog, result type), the
-  catalog is compared by reference and the result type by value, and the entry dies with the
-  body, so no product outlives its request. The key omits `Parameters`/`HasReceiver` because it
-  is only read for a template function, whose block list fixes its parameter locals.
+  immutable block list; the value is a pure function of (body, type catalog, result type,
+  parameters, receiver flag), the catalog is compared by reference and the rest by value, and
+  the entry dies with the body, so no product outlives its request.
 - The return test also admits a product literal returned through one once-defined, never
   field-stored, never lent local (a deliberate extension of S2 point 4; pinned by `v-via-local`).
-- The instance's export check (`BorrowExports.verifyResultContract`, Instantiated verifier)
-  compares each materialized application with its narrowed contract; a mis-split contract is
-  MIR062 (`SummaryProductionTests`, forged swap).
+- The instance's export check (`BorrowExports.verifyResultContract`) compares each materialized
+  application with its narrowed contract in the SemanticGeneric export verification, which runs
+  in every mode including Production (a mis-split contract is MIR062 in-source and SEM358
+  through the stated witness for an Explicit capsule application); the Instantiated verifier
+  re-verifies in Paranoid/Shadow. Pinned by `SummaryProductionTests` (forged swap).
 
 ## Limits (named)
 - A template returning another call's result (`Outer` forwarding `Give2`) is not a product
@@ -54,5 +65,6 @@ table).
 The pass over-approximates every path by which a parameter's value can reach a part: followed
 operations carry their operand's flow, and every operation whose effect the pass does not see
 joins the pool, which every lent place and unmodeled result reads. The instance body is the same
-code, so its per-path inference refines the narrowed contract; the export check rejects
+code: its inference names each carried value inside the part the pass assigned it to, under the
+part-root atom the bound states, with sources the part's flow contains; the export check rejects
 otherwise.

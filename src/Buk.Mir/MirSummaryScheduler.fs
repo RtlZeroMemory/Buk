@@ -976,7 +976,7 @@ module internal MirSummaryScheduler =
                 | _, Some parts -> MirTemplateResultFlow.narrow parts atoms
 
             // A split reading keeps its parts' own sources: widening it to the whole result
-            // would join them again.
+            // would join them again, so partBound widens within each part instead.
             let partBound sources added =
                 match parts.Force() with
                 | Some _ -> BodylessReading.partBound sources added

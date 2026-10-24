@@ -12,7 +12,9 @@
 // operation this pass follows (copy, move, pass, field, payload, product, unary), or
 // through an operation it does not model (a call, a write through a place, a cleanup,
 // an await), which joins every operand into one shared pool that every exposed local
-// and every unmodeled result reads. The pass reads the body, never type mention, so two
+// and every unmodeled result reads. A local is exposed wherever its place is lent
+// (by address, or exclusively as a mutable span of it) or passed to an unmodeled
+// operation, so a write through a derived view reaches the local it was lent from. The pass reads the body, never type mention, so two
 // parameters of one type stay distinct. Parameter sets are finite and only grow, so the
 // iteration reaches a fixed point. A body the pass cannot split (a non-product return, a
 // result local defined more than once or exposed) keeps EL1's whole reading.
@@ -259,7 +261,14 @@ module internal MirTemplateResultFlow =
                 expose (mentioned inner)
                 flowOf inner
             | MirUnary(operator, inner) ->
-                if operator = MirBorrowPlace then
+                // An operation that lends its operand's place (by address, or
+                // exclusively as a mutable span of it) or mutates that place
+                // exposes it to writes through the derived value, which the pool
+                // then carries into it. MirOperation's loan table names them.
+                if
+                    operator = MirBorrowPlace
+                    || (MirOperation.unaryClassification operator).ExclusiveUse <> NoExclusiveUse
+                then
                     expose (mentioned inner)
 
                 flowOf inner
@@ -415,19 +424,24 @@ module internal MirTemplateResultFlow =
 
     // One result per template body: applications of one template, and every scheduler
     // pass over them, read the same body (the blocks list is immutable and shared).
+    // The stored value is checked against every other input the computation reads
+    // (the type catalog by reference, the result type, the parameters and the
+    // receiver flag), so the weak blocks key alone never decides a hit.
     let private cache =
         System.Runtime.CompilerServices.ConditionalWeakTable<
             MirBlock list,
-            Map<TypeId, MirTypeDefinition> * TypeId * Map<string, Set<BoundaryRoot>> option
+            Map<TypeId, MirTypeDefinition> * TypeId * MirParameter list * bool * Map<string, Set<BoundaryRoot>> option
          >()
 
     /// The parameter roots whose values can reach each top-level part of the template's
     /// result, by part name; None when the result is not split (see the file header).
     let partFlows (typeDefinitions: Map<TypeId, MirTypeDefinition>) (function': MirFunction) =
         match cache.TryGetValue function'.Blocks with
-        | true, (definitions, resultType, parts) when
+        | true, (definitions, resultType, parameters, hasReceiver, parts) when
             obj.ReferenceEquals(definitions, typeDefinitions)
             && resultType = function'.ResultType
+            && parameters = function'.Parameters
+            && hasReceiver = function'.HasReceiver
             ->
             parts
         | _ ->
@@ -437,7 +451,11 @@ module internal MirTemplateResultFlow =
                 else
                     None
 
-            cache.AddOrUpdate(function'.Blocks, (typeDefinitions, function'.ResultType, parts))
+            cache.AddOrUpdate(
+                function'.Blocks,
+                (typeDefinitions, function'.ResultType, function'.Parameters, function'.HasReceiver, parts)
+            )
+
             parts
 
     /// Drops each source of a result atom under a split part whose root is a parameter

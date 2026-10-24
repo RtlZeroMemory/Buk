@@ -1,0 +1,15 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// C3 (rev-c3-2 F1): an imported template returning a nested product part ((A, B), C) compiles and runs
+module Main;
+import Lib.{Give2, ViaId, Box1, StoreThen, Arr3L, Nest};
+struct Holder { S: Span[u8]; }
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Clob(): i32 { let q: [u8; 64] = [7; 64]; return i32.From(q[3]); }
+export func Main(in storage: Allocator): i32
+{
+    let zz: [u8; 1] = [42; 1];
+    let a: [u8; 4] = [1; 4];
+    let t = Nest(take Holder { S: zz.AsSpan() }, take a.AsSpan(), 7);
+    return i32.From(Head(t.0.0.S));
+}

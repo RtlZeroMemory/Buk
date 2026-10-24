@@ -9,13 +9,19 @@ with constraints 1-6). Design: `closeout/designs/places-survivors.md` (S2).
 - Owner: `src/Buk.Mir/MirTemplateResultFlow.fs` (`partFlows`, `narrow`), called only from
   `MirSummaryScheduler.applicationRelations` through `completedReading`'s `narrow` argument (the
   failure reading, stated facts and `signatureCeiling` pass `id`). A split reading takes
-  `BodylessReading.partBound` (bodyBound without the whole-result widening, which would join the
-  parts again); an unsplit one keeps `bodyBound`.
+  `BodylessReading.partBound` (bodyBound with the whole-result widening applied within each
+  top-level part, so each part's atoms sit on its part root); an unsplit one keeps `bodyBound`.
 - Provenance invariant (one sentence): a parameter's value reaches a result part only through an
   operation the pass follows (copy, move, pass, field, payload, product, unary), or through an
   operation it does not model (call, invoke, non-arithmetic binary such as PointerWrite,
   ViewReplace and GetMut, field store, cleanup, await, closure), which joins every operand into
-  one shared pool that every exposed local and every unmodeled result reads.
+  one shared pool that every exposed local and every unmodeled result reads; a local is exposed
+  wherever its place is lent, by address or exclusively (a mutable span of it), so a write
+  through a derived view reaches the local it was lent from.
+- Upper-bound invariant (rev-c3-2 F1): a split contract's shared/backing atoms sit on part
+  roots, because body inference names a value carried into a part at the place that value
+  occupies (the whole part or a sub-part), never at a signature leaf below it; a leaf atom
+  (`Result.1.S`) does not cover an inferred whole-part atom (`Result.1`).
 - Split only when every return exit returns a product literal of the template's result type
   (directly, or through one once-defined, never field-stored, never exposed local); a sum is
   never split; otherwise EL1's whole reading stays. Template `.bki` facts are unchanged; only
@@ -23,14 +29,17 @@ with constraints 1-6). Design: `closeout/designs/places-survivors.md` (S2).
 - Deviation recorded (design S2 point 5): `Give2[Holder, Holder]` is precise, because the flow
   comes from the body, not from parametricity.
 - Defence in depth (CO-R67 1): the instance's export check `BorrowExports.verifyResultContract`
-  compares each materialized application's body with its (narrowed) contract; it runs in the
-  Instantiated verifier (Paranoid/Shadow; Production skips it by decision VC1, as for every
-  application). Test `SummaryProductionTests.an application splits a product result per part and
-  a mis-split contract is rejected` asserts the narrowed parts and that a contract with the parts'
-  sources swapped is rejected with MIR062.
+  compares each materialized application's body with its (narrowed) contract in the SemanticGeneric
+  export verification, which runs in every mode including Production (MIR062 in-source, SEM358 for
+  an Explicit capsule application); the Instantiated verifier re-verifies in Paranoid/Shadow
+  (corrected in the rev-c3-2 fix round: Production builds do reach MIR062). Test
+  `SummaryProductionTests.an application splits a product result per part and a mis-split contract is
+  rejected` asserts the narrowed parts and that a contract with the parts' sources swapped is
+  rejected with MIR062.
 - Cache (CO-R67 3, architecture): one result per template body in a module-level `ConditionalWeakTable` keyed
-  weakly on the immutable block list; the value is a pure function of (body, catalog by reference, result type), so
-  no product outlives its body; the key omits Parameters/HasReceiver because only template functions are read.
+  weakly on the immutable block list; the stored value is checked against every other input the
+  computation reads (catalog by reference, result type, parameters, receiver flag), so no product
+  outlives its body and the weak key alone never decides a hit.
 - Determinism (CO-R67 3): the fixed point walks blocks and instructions in body order and exposed
   locals in LocalId order; every fact is a set union (order-independent).
 
@@ -44,16 +53,21 @@ with constraints 1-6). Design: `closeout/designs/places-survivors.md` (S2).
 ## Cases
 - Run pins (SEM202 before, 42 after in Production, shadow-assert and an oracle build):
   `tests/corpus/run/borrow-closeout/c3-v-{swap-part,swap-fresh,method-part,same-type,via-id,via-local}-valid.buk`
-  and the three moved rows.
+  and the three moved rows. Rev-c3-2 F1 shapes (MIR062 before the fix, 42 after):
+  `c3-v-{array3-inline,array3-vialocal,array2-vialocal,nested-part}-valid.buk` (a returned `[T; 1]`
+  part inline, via a local in a 3-product and in a 2-product, and a nested product part).
 - Fail pins (SEM202 before and after): `tests/corpus/fail/borrow-closeout/c3-x-{swap-dying-part,swap-read-a,
   same-type-dying,method-dying,cross-call,callable-part,store-then,via-id-dying,loop-dying}.buk` (`callable-part`: the
   design's callable twin `f(take a, take b)` inside a split product); named precision limits `c3-x-callable-forward.buk`,
   `c3-x-outer-coarse.buk` (a template forwarding another application's result) and `c3-x-sum-unsplit.buk`
   (a sum result). The six `fail/relation-completion/parametric-*-outlived` twins stay SEM202.
+  Rev-c3-2 F1 dying twins: `c3-x-{array-part-dying,nested-part-dying}.buk` (SEM202).
 - Source-free pairs `tests/borrow-matrix/closeout-c3/` (lib.buk templates imported by main.buk):
   `sf-{swap-part,swap-fresh,method-part,via-id,same-type}-valid` accept 42, `sf-{swap-read-a,method-dying,store-then}`
   reject SEM202; the same verdict in `source-path` and `published-artifact`, Production and shadow-assert, oracle
   builds (`.buk/c3/matrix/sf1-*`: 32 ok + 2 pre-existing unsupported of `relation-completion`, Box admission).
+  Rev-c3-2 F1 shapes: `sf-{array3,nested}-valid` accept 42 (SEM358 before the fix),
+  `sf-{array-part,nested-part}-dying` reject SEM202, in both library modes.
 - Probe-only (not pinned): `SwapC` concrete swap runs 42 before and after; a loop of long-lived parts runs 42 before
   and after. Fallible axis unreachable: a fallible template taking open values by `take` is SEM174 (no disposition).
 
@@ -61,7 +75,10 @@ with constraints 1-6). Design: `closeout/designs/places-survivors.md` (S2).
 - BP-R233: the PLACES S2 probe set (the ten `relation-completion/parametric-*` cells), `tests/borrow-matrix/places`
   and `tests/borrow-matrix/relation-completion` rerun with the cross product {swap, method, helper call, local
   product, call-produced part, view write, forwarding, sum, loop, same type} x {live part, dying part} x {in-source,
-  source-free}: no verdict other than the rows' flips moved.
+  source-free}: no verdict other than the rows' flips moved. Correction (rev-c3-2 F3): that cross
+  product did not include a *returned* fixed-array part `[T; 1]` or a returned nested product part;
+  on `c92327055` those shapes moved (base 42 to MIR062 in-source, SEM358 source-free). The fix round
+  below adds them as pins and reruns the reviewer's probe sets.
 - Forged test: `SummaryProductionTests.an application splits a product result per part and a mis-split contract is
   rejected` (shadow-assert 1/1).
 - Focused under shadow-assert after the cache fix (SummaryProductionTests, relation-completion, c3 corpus): 102/102,
@@ -89,6 +106,50 @@ with constraints 1-6). Design: `closeout/designs/places-survivors.md` (S2).
   application contracts now split per field) the DeferPlanParity Primitive MIR fingerprint, the
   SpecializationResidual Specialized MIR, and the SealedShapeParity rows `t1-6/...` and `t3-2/...`. No `.bki`,
   ImportFacts, object, LLVM or diagnostics row moves. All go to CO-INT's single BP-R150 re-capture.
+
+## Fix round rev-c3-2 r1 (writer C3-2)
+- F1 [P1] fixed at the producers, two defects: (a) `BodylessReading.partBound` now widens within
+  each top-level part (`widenedToParts`, same precondition as `widenedToResult`), so a split
+  contract's atoms sit on part roots and cover the whole-part/sub-part atoms body inference states
+  (upper-bound invariant above); a contract the precondition excludes keeps `bodyBound`'s paths
+  exactly, so no verdict is coarser than the unsplit reading. (b) The flow pass now exposes a
+  local wherever its place is lent exclusively or mutated (MirOperation loan table, e.g.
+  `MirFixedArrayAsMutableSpan`), not only on `MirBorrowPlace`: a template returning an array it
+  wrote through a mutable span (`PutG` shape) previously dropped the written parameter from that
+  part's sources (declared `Result.0 <- {z}`, inferred `{x, z}`), which the cross-check caught
+  fail-closed as MIR062. MIR062 itself is untouched (CO-R29).
+- F1 evidence: the four new run pins fail MIR062 on `c92327055` and run 42 after (Production and
+  oracle); reviewer probes `h2n`, `r12`, `r13`, `v2` (plus `v1`, `r14`) run 42 native and oracle;
+  the invalid sibling `h2-arr-generic` is SEM351 at `main.buk:17:5` again (base verdict), not an
+  ICE. Source-free `sf-{array3,nested}-valid` accept and `sf-{array-part,nested-part}-dying`
+  reject SEM202 in both library modes (borrow-matrix run over `closeout-c3`: ok 12/12,
+  `.buk/rev/sf-run/report.md`).
+- BP-R233 rerun: all 32 reviewer in-source probes (rev-c3-2 set) plus my `h2a/h2b/h2c` variants,
+  Production, and every accepted cell in an oracle build: verdicts identical to the base table in
+  rev-c3-2 r1 except the five F1 cells above moving to their base verdicts. Focused selection
+  (SummaryProductionTests, relation-completion, c3 corpus) under shadow-assert: 110/110, TRX
+  `.buk/test-results/8b12d5dcdf9a42e89c6289c39856b251/`; the ten `c3-v-*` cells and the three rows
+  run 42 in an oracle build (13/13, TRX `.buk/test-results/5687f163531341a195c43eeadd094b74/`).
+- F3 [P2]: pins added as listed under Cases; the BP-R233 sentence above is corrected.
+- F4 [P3]: the cache's stored value now carries and checks `Parameters` and `HasReceiver`
+  (every input `computePartFlows`/`returnsProductLiterals` read is in the key or the check).
+- F5 [P3]: the cross-check statements in this matrix and in `c3-template-part-flow.md` now state
+  the SemanticGeneric stage (all modes, Production included) and the Paranoid/Shadow Instantiated
+  re-verification; `compiler/borrow-solver.md` states the per-part widening.
+- Discovered, pre-existing on base `1ca2b74e3`, not a C3 verdict move (for the coordinator's
+  disposition, like F2): a template that returns the element a `Replace` moved out of a template
+  local as a result part (`PutG` returning `old`) makes instance inference `Undescribed`, so both
+  compilers ICE MIR062 "inference failed" on a valid program (my probes `h2a`/`h2b`, reviewer's
+  `h2v-arr-generic-valid`; identical function and message on base and candidate, verified by
+  A/B). Not pinned: the expected verdict needs its owner's ruling.
+- Goldens: the per-part widening changes split contracts' atom paths (leaf to part root), so the
+  four C3 golden rows recorded above move again in value (same rows/families); CO-INT re-capture
+  takes the new values.
+- `check` after the fix round: every step PASS (grants, truth, architecture, test-evidence 34,
+  lock-check, scalars, fantomas) except the same inherited `git diff --check 3cf422e1c HEAD`
+  failure on `gates/batch-{1,2,3}.md` recorded below; `git diff --check` on this round's diff is
+  clean and the 24 c3 corpus pins pass after formatting (TRX
+  `.buk/test-results/29b4182763c34b45ad922688f1a4b45a/`).
 
 ## Records for CO-INT
 - Census: the three rows move from `tests/corpus/fail/relation-completion/` to `tests/corpus/run/relation-completion/`
