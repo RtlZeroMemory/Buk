@@ -1,0 +1,62 @@
+CO-R126 + CO-R133 evidence (FIX-1-4, head 1ced94342; guard a229ff094)
+
+Bisect (step 2): m5 and o7 reproduce on origin/main 3cf422e1c exactly
+(detached F:/Buk-worktrees/fix-1-main-probe build): m5 accepted exit 44
+native and oracle; o7 accepted exit 44 native and oracle. Defect #15 is
+pre-existing on main, not sprint-introduced.
+
+Verifier (step 3): m5/o7 under BUK_VERIFY=shadow-assert on the CO-R126
+tree: accepted exit 44, identical to production; no verifier fires.
+The stated-vs-body check is BorrowExports.verifyResultContract, which
+repeats the same MirRelationInference (its comment: "An inferred
+contract is the inference this check repeats"), so no independent check
+exists for an inferred contract. This is NOT C2 R2-F1 ("states no result
+fact" + caller-default backing false-rejecting SEM356 at
+BoundaryRelations.fs:901): that is the opposite direction (a stated
+backing rejected); #15 is an inference under-approximation stated as
+Owned and accepted. They share only the neighbourhood (result-fact
+readings of undescribed exits). Guard commit a229ff094 leaves such
+exits undescribed (fail closed); producer fix 1ced94342 states the
+precise origins (entryStorageOrigins in callBoundaryOrigins).
+
+Root cause (traced): reading the argument of Arr(v) inside Arr2 through
+store recovery yields one fact, target [S] source p0.S (recovery selects
+relation-carrying entry fields only); projecting onto the callee path
+[A] drops it, so the exit stated Owned. VB{A only} forwarded correctly
+(whole-parameter fact), FieldS2 forwarded correctly ([S] survives).
+
+Native production + oracle + shadow-assert (identical verdicts):
+- rev-fix-1-2 r15+r16 (27): all SEM351 as pinned; w1/w2/m8 exit 42.
+  Only move vs d3de10ae8: m5 accepted 44 -> SEM351 @ 18:70.
+- d15 cross product (11): d01 nested, d02 array index, d03 generic,
+  d04 Change, d05 Take (SEM351 in Pass), d06 fail exit, d07 three calls
+  all SEM351; d12/d13/d14 valid 42. On main: d01-d05/d07 accepted
+  44/garbage, d06 accepted, d14 (valid) miscompiled exit 7 -> 42 fixed.
+- d08 store route and d09 one-call control still accept 44: the store
+  exit is C5's store arm (unmerged here; rev-c5-1 store probes likewise
+  open on this branch). Not #15 (summary is now correct); witnesses
+  .buk/rev-r126/d15/d08-store-forwarded-storage.buk,
+  d09-store-onecall-control.buk for C5/CO-INT.
+
+Library (borrow-matrix snapshots, oracle builds, production):
+source-path and published-artifact, 7 cases each: lib-viewstruct,
+lib-view2, sf-return-viewstruct-storage-escape,
+sf-return-forwarded-storage-escape rejected SEM351; lib-view2-valid,
+sf-return-viewstruct-span-valid, sf-return-forwarded-span-valid 42.
+
+Summaries after fix (facts borrow, o8 isolation package): ArrA2, ArrP2,
+ArrF2 state SharedFrom(parameter[0].A) + backed (absent = Owned before).
+
+BP-R233 (r233.ps1 sets pins/pins-pa/own2/s1/s2-pa/s3/s4/sr2/sr5/sr5-pa/
+sr6/sr7, 402 cases, oracle snapshots, shadow-assert + production)
+against the preserved d3de10ae8-era rerun (.buk/fix1/r233-d3): 0 moved,
+0 oracle violations, 0 internal errors (r233cmp3.py).
+
+New pins oracle snapshot (.buk/fix1/newpins-r133): 17 fail pins single
+SEM351 at the pinned position, 8 run pins exit 42.
+
+Std: full Release build + grants PASS on 1ced94342 code (lib rebuilt,
+numeric policy compliant). Corpus shadow-assert: 6235/6237, failures
+only the 2 known stale gates pins {s7,s2v}; TRX
+.buk/test-results/f3c4d50b4ca744e9a92a98e65f25ea5e/k3nig_NULLPTRXDE_2026-10-24_12_13_56_net10.0.trx.
+check PASS after Fantomas format.

@@ -1,0 +1,21 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM351
+// FIX-1-4 defect #15 (CO-R133): Make returns the library Arr2 (forwarding Arr) of a frame-local view struct's inline array (both library modes).
+module Main;
+import Lib.{VA, Arr2};
+func Clobber(): i32
+{
+    var junk: [i32; 64] = [7; 64];
+    var k: usize = 0;
+    while k < 64 { junk[k] = 7; k = k + 1; }
+    return junk[3];
+}
+func Get(s: Span[i32]): i32 { return match s.GetChecked(0) { .None => 8, .Some(v) => v, }; }
+func Make(s: Span[i32]): Span[i32] { let v = VA { S: s, A: [5; 4] }; return Arr2(v); }
+export func Main(): i32
+{
+    var a: [i32; 4] = [42; 4];
+    let r = Make(a.AsSpan());
+    let c = Clobber();
+    return Get(r) + c - 7 + 37;
+}

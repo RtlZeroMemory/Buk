@@ -3228,6 +3228,24 @@ module internal MirRelationInference =
                     Option.map2 (@) (factsAt at target source |> deriveAt at value) loan
                 | _ -> None
 
+        // The origins of an argument's own entry place extended by a callee's boundary
+        // path (defect #15): a lending source at that path borrows the argument's
+        // storage there, whether or not the store recovery selected a carried part at
+        // it (it selects only relation-carrying entry fields). A Take entry's storage
+        // has no origin (BA1): the loan check reports that escape, as for a direct
+        // storage view (deriveStorageView).
+        and entryStorageOrigins kind (argument: MirValue) (boundary: BoundaryPlace) =
+            joinedOrigin argument
+            |> Option.bind (fun values ->
+                let origins =
+                    values
+                    |> List.choose (fun (source, mode) ->
+                        match mode with
+                        | AccessOrigin Take -> None
+                        | _ -> Some(readSource source boundary.Path, InferredBorrowOrigin.through kind mode))
+
+                if origins.IsEmpty then None else Some origins)
+
         // The facts a call result's boundary source reads from the argument it names.
         and callBoundaryOrigins at kind (signature: BoundarySignature) arguments boundary =
             let candidate =
@@ -3264,9 +3282,25 @@ module internal MirRelationInference =
                             |> Option.defaultValue argument
 
                     read { Root = ResultRoot; Path = [] } argument
-                    |> Option.map (fun values ->
-                        projectFacts { Root = ResultRoot; Path = [] } boundary.Path values
-                        |> List.map snd))
+                    |> Option.bind (fun values ->
+                        let projected =
+                            projectFacts { Root = ResultRoot; Path = [] } boundary.Path values
+                            |> List.map snd
+
+                        // Defect #15: the recovery read projects to nothing at a lending
+                        // source's path when that path names the argument's storage (the
+                        // recovery selects only relation-carrying entry parts). The
+                        // origin is then the argument's entry place at that path
+                        // (entryStorageOrigins): a forwarded call result's stated
+                        // origins are every parameter storage reachable along the
+                        // argument's source path, at any projection depth; Owned is
+                        // stated only when no such origin exists.
+                        if projected.IsEmpty && kind <> TransferOrigin then
+                            match entryStorageOrigins kind argument boundary with
+                            | Some origins -> Some origins
+                            | None -> Some projected
+                        else
+                            Some projected))
 
         and callFacts
             at
