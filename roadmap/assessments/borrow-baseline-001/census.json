@@ -7198,30 +7198,6 @@
       "execution": null
     },
     {
-      "id": "tests/corpus/fail/relation-completion/parametric-method-part-coarse.buk",
-      "kind": "file",
-      "path": "tests/corpus/fail/relation-completion/parametric-method-part-coarse.buk",
-      "variant": "retained",
-      "inputSha256": "3b59efea68a72d6bc6e15fce1a7fea83dfa3f46f681b3220decce0ebfde07180",
-      "sourceSha256": "bedba26d8f20c1c8c82b368f11f23e39c807b066c5a8c174e761986fdf337c26",
-      "header": {
-        "stage": null,
-        "deps": [
-          "Std.Kernel"
-        ],
-        "verdict": null,
-        "holes": [],
-        "knownFailure": null,
-        "matrix": null,
-        "twinOf": null,
-        "rewrite": null,
-        "problems": []
-      },
-      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~parametric-method-part-coarse\"",
-      "route": "source",
-      "execution": null
-    },
-    {
       "id": "tests/corpus/fail/relation-completion/parametric-method-part-outlived.buk",
       "kind": "file",
       "path": "tests/corpus/fail/relation-completion/parametric-method-part-outlived.buk",
@@ -7242,54 +7218,6 @@
         "problems": []
       },
       "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~parametric-method-part-outlived\"",
-      "route": "source",
-      "execution": null
-    },
-    {
-      "id": "tests/corpus/fail/relation-completion/parametric-tuple-swap-fresh-part-coarse.buk",
-      "kind": "file",
-      "path": "tests/corpus/fail/relation-completion/parametric-tuple-swap-fresh-part-coarse.buk",
-      "variant": "retained",
-      "inputSha256": "a9e380f7244bf4de9150c14e0503e80c3d6633961a33042e357819ede112c8ca",
-      "sourceSha256": "cdd57a9bdacb841a3f5351618ef317fc50135477b093ff2d2fe72ad2ed379d16",
-      "header": {
-        "stage": null,
-        "deps": [
-          "Std.Kernel"
-        ],
-        "verdict": null,
-        "holes": [],
-        "knownFailure": null,
-        "matrix": null,
-        "twinOf": null,
-        "rewrite": null,
-        "problems": []
-      },
-      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~parametric-tuple-swap-fresh-part-coarse\"",
-      "route": "source",
-      "execution": null
-    },
-    {
-      "id": "tests/corpus/fail/relation-completion/parametric-tuple-swap-part-coarse.buk",
-      "kind": "file",
-      "path": "tests/corpus/fail/relation-completion/parametric-tuple-swap-part-coarse.buk",
-      "variant": "retained",
-      "inputSha256": "c7c0ca2b659f9fc9c4aa1dfaf150699f143aeafcac7a7adb5bb29a56207d500b",
-      "sourceSha256": "91d310b62ffc9841fa8ad057c43daa71ee001c5492894c362cbdcf36033b6a04",
-      "header": {
-        "stage": null,
-        "deps": [
-          "Std.Kernel"
-        ],
-        "verdict": null,
-        "holes": [],
-        "knownFailure": null,
-        "matrix": null,
-        "twinOf": null,
-        "rewrite": null,
-        "problems": []
-      },
-      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~parametric-tuple-swap-part-coarse\"",
       "route": "source",
       "execution": null
     },
@@ -53613,6 +53541,813 @@
       "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~return-viewstruct-span-field-through-call-valid\"",
       "route": "source",
       "execution": null
+    },
+    {
+      "id": "tests/borrow-matrix/closeout-c3/sf-array-part-dying",
+      "kind": "source-path",
+      "path": "tests/borrow-matrix/closeout-c3/sf-array-part-dying",
+      "variant": "retained",
+      "inputSha256": "2cfad3016d50473ec32879ca3e7edffcef3dc339dd59bdd3018b07df03128825",
+      "sourceSha256": "0f790d70ccfd959a10c95bf4e118333981c8d662e2fe5095326f71cddcccd1ad",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": {
+          "kind": "verdict",
+          "reject": [
+            "SEM202"
+          ],
+          "accept": null,
+          "reason": null
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path tests/borrow-matrix/closeout-c3/sf-array-part-dying -Output .buk/census/replay",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/borrow-matrix/closeout-c3/sf-array3-valid",
+      "kind": "source-path",
+      "path": "tests/borrow-matrix/closeout-c3/sf-array3-valid",
+      "variant": "retained",
+      "inputSha256": "2ae282138f8447f4b93ae65d790419d68ca9ffd641ee7da005caaffc51533ac1",
+      "sourceSha256": "cad5b22f07f5bc09faed379ec9a0ca11ab047a7b32756b61bb55e6112de4c114",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": {
+          "kind": "verdict",
+          "reject": null,
+          "accept": 42,
+          "reason": null
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path tests/borrow-matrix/closeout-c3/sf-array3-valid -Output .buk/census/replay",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/borrow-matrix/closeout-c3/sf-method-dying",
+      "kind": "source-path",
+      "path": "tests/borrow-matrix/closeout-c3/sf-method-dying",
+      "variant": "retained",
+      "inputSha256": "094bec51e02cd0cc77b86593b4aecacd61183ff3a6b9c4deabb027f44481e84b",
+      "sourceSha256": "34014d30d0cf2377f1aed07bdaec9333c6b1cb1461ee761e508c244aa5c227e8",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": {
+          "kind": "verdict",
+          "reject": [
+            "SEM202"
+          ],
+          "accept": null,
+          "reason": null
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path tests/borrow-matrix/closeout-c3/sf-method-dying -Output .buk/census/replay",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/borrow-matrix/closeout-c3/sf-method-part-valid",
+      "kind": "source-path",
+      "path": "tests/borrow-matrix/closeout-c3/sf-method-part-valid",
+      "variant": "retained",
+      "inputSha256": "f430cb8888a449690580364e4fbcb9e7651576f4212f33ebc01460532b8c28ae",
+      "sourceSha256": "30238891e7d9626ba395e17551a477d392eb4b2ba640da6afbf84714071a045c",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": {
+          "kind": "verdict",
+          "reject": null,
+          "accept": 42,
+          "reason": null
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path tests/borrow-matrix/closeout-c3/sf-method-part-valid -Output .buk/census/replay",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/borrow-matrix/closeout-c3/sf-nested-part-dying",
+      "kind": "source-path",
+      "path": "tests/borrow-matrix/closeout-c3/sf-nested-part-dying",
+      "variant": "retained",
+      "inputSha256": "fd36cf4c5057739ff3fe3990482beec5ec4c932d4243b09dff06bc24af98629a",
+      "sourceSha256": "9e18c9d3ae5666d62e13c2fa3306173948bc543a94bdc96d996ce1ec4157dd91",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": {
+          "kind": "verdict",
+          "reject": [
+            "SEM202"
+          ],
+          "accept": null,
+          "reason": null
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path tests/borrow-matrix/closeout-c3/sf-nested-part-dying -Output .buk/census/replay",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/borrow-matrix/closeout-c3/sf-nested-valid",
+      "kind": "source-path",
+      "path": "tests/borrow-matrix/closeout-c3/sf-nested-valid",
+      "variant": "retained",
+      "inputSha256": "c850e27e96a937b4bf3767e3702d45211472160b5f54deb30b7bd401c85fdc2b",
+      "sourceSha256": "f953d5d138e1fda306209b8f647033dd06c590bb55b4faf1466da03b10bd183d",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": {
+          "kind": "verdict",
+          "reject": null,
+          "accept": 42,
+          "reason": null
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path tests/borrow-matrix/closeout-c3/sf-nested-valid -Output .buk/census/replay",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/borrow-matrix/closeout-c3/sf-same-type-valid",
+      "kind": "source-path",
+      "path": "tests/borrow-matrix/closeout-c3/sf-same-type-valid",
+      "variant": "retained",
+      "inputSha256": "559151cbb3460d6d033c341e5ba67482f2c827f09aa72f7fb02dbaa3e9f70075",
+      "sourceSha256": "d96e08b03ac8b77bcb30f2494959a2f2fbd8d3ad9fd0ded6d8b6537d1308e6e9",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": {
+          "kind": "verdict",
+          "reject": null,
+          "accept": 42,
+          "reason": null
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path tests/borrow-matrix/closeout-c3/sf-same-type-valid -Output .buk/census/replay",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/borrow-matrix/closeout-c3/sf-swap-fresh-valid",
+      "kind": "source-path",
+      "path": "tests/borrow-matrix/closeout-c3/sf-swap-fresh-valid",
+      "variant": "retained",
+      "inputSha256": "51d3961839c754bec8624778af45c368ab834826f46b095bf081ee4d81f7180a",
+      "sourceSha256": "5b5b8ae10b7901287fb655aadb6ef42c0bc2edf007ee8ea65565872dc678888d",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": {
+          "kind": "verdict",
+          "reject": null,
+          "accept": 42,
+          "reason": null
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path tests/borrow-matrix/closeout-c3/sf-swap-fresh-valid -Output .buk/census/replay",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/borrow-matrix/closeout-c3/sf-swap-part-valid",
+      "kind": "source-path",
+      "path": "tests/borrow-matrix/closeout-c3/sf-swap-part-valid",
+      "variant": "retained",
+      "inputSha256": "336bb4d4458314f54d014c4b97215b728ee2f39ebc9e86a48eaa042b91c37e43",
+      "sourceSha256": "ab728855ca750fc5526aff35ba37cbe3314d2c7b3e6fdbe0443cdd5053ee91b1",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": {
+          "kind": "verdict",
+          "reject": null,
+          "accept": 42,
+          "reason": null
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path tests/borrow-matrix/closeout-c3/sf-swap-part-valid -Output .buk/census/replay",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/borrow-matrix/closeout-c3/sf-swap-read-a",
+      "kind": "source-path",
+      "path": "tests/borrow-matrix/closeout-c3/sf-swap-read-a",
+      "variant": "retained",
+      "inputSha256": "af255a86a062e7c1f40a0af98d0d83e5b00c31c844eb977b0546e090d3f75e58",
+      "sourceSha256": "15b57ec38348ee0fc0ec5cb9a8b337199e6623d720bc00e0ab84729390395ada",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": {
+          "kind": "verdict",
+          "reject": [
+            "SEM202"
+          ],
+          "accept": null,
+          "reason": null
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path tests/borrow-matrix/closeout-c3/sf-swap-read-a -Output .buk/census/replay",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/borrow-matrix/closeout-c3/sf-via-id-valid",
+      "kind": "source-path",
+      "path": "tests/borrow-matrix/closeout-c3/sf-via-id-valid",
+      "variant": "retained",
+      "inputSha256": "de1e8ebb8ec5970477805cdf8dcf9ad43b13ca18027048056bcf530d54740bfc",
+      "sourceSha256": "7e241719a7f4df2058f034c0e0bcc533e21a4c30cbbd5ab001fbba388cf39ab4",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": {
+          "kind": "verdict",
+          "reject": null,
+          "accept": 42,
+          "reason": null
+        },
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path tests/borrow-matrix/closeout-c3/sf-via-id-valid -Output .buk/census/replay",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-closeout/c3-x-array-part-dying.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-closeout/c3-x-array-part-dying.buk",
+      "variant": "retained",
+      "inputSha256": "b7e1deaff6a360a31281baae343d80a1358e527f50924499f4c7f55b8374ed1f",
+      "sourceSha256": "0e9faa7bcd0bc36ada7765a52c3a64491cf63cbd35c84ac6ae53b8ae1f5dc047",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~c3-x-array-part-dying\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-closeout/c3-x-method-dying.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-closeout/c3-x-method-dying.buk",
+      "variant": "retained",
+      "inputSha256": "5333400e747fbfb14d1e1371be6a9e7dbd2ae48bf9ef677ff041af0c3608b30d",
+      "sourceSha256": "ee86204963180e5d78e390605911d6fbba03fec07f6f0625472e04feab8ef378",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~c3-x-method-dying\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-closeout/c3-x-nested-part-dying.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-closeout/c3-x-nested-part-dying.buk",
+      "variant": "retained",
+      "inputSha256": "12bbdc8785945f31cff97c655e7c82673ef9c8731af4a8057231cd31ff1bf51b",
+      "sourceSha256": "ac934a488576fd5de8c8d604d253d768c0d6aac4c36e111d0790afb588743c34",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~c3-x-nested-part-dying\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-closeout/c3-x-same-type-dying.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-closeout/c3-x-same-type-dying.buk",
+      "variant": "retained",
+      "inputSha256": "cf3791378c77243696191b24c5731ebe6327ebc7e7e4f74e92c59ce90e266e0c",
+      "sourceSha256": "6950edf6c253eef03ebe2b6772dfeceb2a881edceac4918f2ea1d2a42a7368bb",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~c3-x-same-type-dying\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-closeout/c3-x-swap-dying-part.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-closeout/c3-x-swap-dying-part.buk",
+      "variant": "retained",
+      "inputSha256": "ab29f688a61638ac6c81bf36b12c2f65ca6ff4a2eb7fbc9953fb177bd9060f44",
+      "sourceSha256": "f87d9274e6df0ddac5e16e11052ccc1d3e320c4382fb54c094ef168fa34150aa",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~c3-x-swap-dying-part\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-closeout/c3-x-swap-read-a.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-closeout/c3-x-swap-read-a.buk",
+      "variant": "retained",
+      "inputSha256": "a4d716f640ab69aab56781eaf67d654690d34bd70b14b5496a03a4a44ab6ce8f",
+      "sourceSha256": "32d420aa67a238f587a174be8685188d9f77e68f0fbcdcf76bddb95620d098e4",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~c3-x-swap-read-a\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/borrow-closeout/c3-x-via-id-dying.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/borrow-closeout/c3-x-via-id-dying.buk",
+      "variant": "retained",
+      "inputSha256": "588d9047e00925c4f050f35b102bff1a12db05bc9e2ebf6f9b868d8f7156d23c",
+      "sourceSha256": "e8ca4a3dd7ccdb385969e86ca3be4b7b764a7e81cbb1362e8410c2081daf8180",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~c3-x-via-id-dying\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-closeout/c3-v-array2-vialocal-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-closeout/c3-v-array2-vialocal-valid.buk",
+      "variant": "retained",
+      "inputSha256": "15f322d4d854befb940ec4b07913d77e5833a9c381b380116a6193ff7aea083d",
+      "sourceSha256": "9c5e5295f1d6cf3eba4e1aec521ec5834f3a3b999a051e9ae698b9e550b7951c",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~c3-v-array2-vialocal-valid\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-closeout/c3-v-array3-inline-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-closeout/c3-v-array3-inline-valid.buk",
+      "variant": "retained",
+      "inputSha256": "34403e1dc0c7a9260401f2bcdd758ffdffc16bac1e198adf890f772a82ac1bd8",
+      "sourceSha256": "867a6f751d1d04aa52016ba6ae423c4d8227d49a92f0ea5de11c550195a9ebf7",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~c3-v-array3-inline-valid\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-closeout/c3-v-array3-vialocal-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-closeout/c3-v-array3-vialocal-valid.buk",
+      "variant": "retained",
+      "inputSha256": "9aecc7c9b9c5abac1079297d68c3941ae6aecd1ccc1639cf5281544d81b3c598",
+      "sourceSha256": "f11f2aa1b884d08d0f9de1518109d07e5e885868df87025f8fa494172901aa88",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~c3-v-array3-vialocal-valid\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-closeout/c3-v-method-part-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-closeout/c3-v-method-part-valid.buk",
+      "variant": "retained",
+      "inputSha256": "861d25f001c0ac91878acf3bba6a240c49ffdc16574d93f5e4924526ab7f8f73",
+      "sourceSha256": "1b5e2cd07b9c47c1bcae0fafaf459d74e6cb14446b4dcf83d58a795dc8197798",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~c3-v-method-part-valid\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-closeout/c3-v-nested-part-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-closeout/c3-v-nested-part-valid.buk",
+      "variant": "retained",
+      "inputSha256": "9e2b2b1a7d1878ca4f57e108239d1395990ba5c0d3452704b4a281d209d2354b",
+      "sourceSha256": "c938bac38146a1d5d4bc6ecb1370f38eb59febc5bb05ce362faf52bd5376a624",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~c3-v-nested-part-valid\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-closeout/c3-v-same-type-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-closeout/c3-v-same-type-valid.buk",
+      "variant": "retained",
+      "inputSha256": "2a6e513d834cfcfaa68f94681b01b02b6033047ded0ffa149a255948ff995623",
+      "sourceSha256": "a9ab60863b4db2c2cfa53193a95fe7b19fc0f317a70ea898f1cdaf52439c36a7",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~c3-v-same-type-valid\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-closeout/c3-v-swap-fresh-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-closeout/c3-v-swap-fresh-valid.buk",
+      "variant": "retained",
+      "inputSha256": "fb977594cbb8f4f34fc5a87a86f8b7c9d86282234401a87ed449e2e886ecbbf2",
+      "sourceSha256": "bfa70107ca9874b7b7a75a51eacebe991f8baf90e5d79bb11c917a7c7c3e989d",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~c3-v-swap-fresh-valid\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-closeout/c3-v-swap-part-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-closeout/c3-v-swap-part-valid.buk",
+      "variant": "retained",
+      "inputSha256": "5419e4b54f320d9b4c8670ab9a1bfdd4f290e72837d526ec3936471e21529403",
+      "sourceSha256": "e156af4d502c7e174c2c10ec837a9b599769eec11f97b4f77fe13081db7075d8",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~c3-v-swap-part-valid\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-closeout/c3-v-via-id-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-closeout/c3-v-via-id-valid.buk",
+      "variant": "retained",
+      "inputSha256": "97def6e95454f1239c9a328b2c4096b66e174956bfbb00af6fe51a980367e5c3",
+      "sourceSha256": "7da2a1bdfe830641698e619a6c1b87c424ce5deb8fed780162b94559469502c8",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~c3-v-via-id-valid\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/borrow-closeout/c3-v-via-local-valid.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/borrow-closeout/c3-v-via-local-valid.buk",
+      "variant": "retained",
+      "inputSha256": "e8e4996aad7510f74eed2466cf72c2bacefc382986a65379dcd0f0014826338d",
+      "sourceSha256": "619497c30d2415e229d08a02108d778cf4971628bd502a29326ec4635f7e6570",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~c3-v-via-local-valid\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/relation-completion/parametric-method-part-coarse.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/relation-completion/parametric-method-part-coarse.buk",
+      "variant": "retained",
+      "inputSha256": "cc5b695987a96ba7e8b30fda7b1997c642299498041e346afe859f5c27dd3c35",
+      "sourceSha256": "06e34f972698519ce4c2416aecf3caa9c10fbbbdd1929bda29de0a78b474259d",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~parametric-method-part-coarse\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/relation-completion/parametric-tuple-swap-fresh-part-coarse.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/relation-completion/parametric-tuple-swap-fresh-part-coarse.buk",
+      "variant": "retained",
+      "inputSha256": "8e5b03dd4d191fb960a3f6dfb038a88c43f1ebb9e3a8c21d69b8535781b983c5",
+      "sourceSha256": "c64965b6ccdf18aef26394665efdf9bacad53eb1abe9dc86a5e08fdac9840b54",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~parametric-tuple-swap-fresh-part-coarse\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/run/relation-completion/parametric-tuple-swap-part-coarse.buk",
+      "kind": "file",
+      "path": "tests/corpus/run/relation-completion/parametric-tuple-swap-part-coarse.buk",
+      "variant": "retained",
+      "inputSha256": "d9b9c9dc8d51928ddbb1b5424962ec55b96838df8e8b6caf5a5f4ac77b60127e",
+      "sourceSha256": "130f08b5d05f001db1fe372ab779a6b4c0f64b29958de7229681b2b732e682e0",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~parametric-tuple-swap-part-coarse\"",
+      "route": "source",
+      "execution": null
     }
   ],
   "rows": [
@@ -85853,7 +86588,9 @@
       "censusKind": "false-rejection",
       "rowKind": "production",
       "caseRefs": [
-        "tests/corpus/fail/relation-completion/parametric-method-part-coarse.buk"
+        "tests/corpus/run/relation-completion/parametric-method-part-coarse.buk",
+        "tests/corpus/run/borrow-closeout/c3-v-method-part-valid.buk",
+        "tests/borrow-matrix/closeout-c3/sf-method-part-valid"
       ],
       "historicalPins": [],
       "contractArgument": {
@@ -85873,23 +86610,52 @@
           "mechanism": "BORROW-CLOSEOUT-002 C3 (BORROW-TEMPLATE-PART-FLOW-001)",
           "distinction": "the part that really outlives its source stays SEM202",
           "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-closeout/c3-x-method-dying.buk",
+          "mechanism": "BORROW-CLOSEOUT-002 C3 (BORROW-TEMPLATE-PART-FLOW-001)",
+          "distinction": "BORROW-CLOSEOUT-002 C3: the method form with a dying part stays SEM202 (valid twin runs 42)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/borrow-matrix/closeout-c3/sf-method-dying",
+          "mechanism": "BORROW-CLOSEOUT-002 C3 (BORROW-TEMPLATE-PART-FLOW-001)",
+          "distinction": "BORROW-CLOSEOUT-002 C3: the source-free dying form stays SEM202 in both library modes",
+          "reviewed": false
         }
       ],
       "partition": "residual",
       "owner": "BORROW-CLOSEOUT-002 C3 (BORROW-TEMPLATE-PART-FLOW-001)",
       "mechanism": {
         "verdict": "NEW",
-        "reason": "BP-R222 (correction of BP-R221 for PLACES S2): a per-part value-flow pass over template bodies is a new mechanism; EL1's coarse reading of a template result that mentions its type parameters is today's contract, under which this SEM202 is by contract. Carried to BORROW-CLOSEOUT-002 C3 (BORROW-TEMPLATE-PART-FLOW-001) (owner instruction BP-R242). Record: roadmap/assessments/borrow-final-integration-001/integration-record.md. Earlier reason: Accepted plan section 5 obligation; current rejection and contract/twin applicability require separate adjudication. PLACES (BP-R110): NEW-scale: the type-mention narrowing of the application contract at P3c breaks P7 for a template that forwards to a coarse callee (a callable parameter whose EL1 reading backs the whole result), so the reading needs symbolic-template inference with type parameters as relation carriers. The generic Take identity collapse (JOINS gate O4, fail/borrow-joins/generic-transfer-mixed) is single-parameter and is not helped by the type-mention reading. Killed for Sprint 4 (ruling BP-R110); the row stays programme-owned and open. Record: roadmap/assessments/borrow-precision-001/members/places.md.",
+        "reason": "BP-R222 (correction of BP-R221 for PLACES S2): a per-part value-flow pass over template bodies is a new mechanism; EL1's coarse reading of a template result that mentions its type parameters is today's contract, under which this SEM202 is by contract. Carried to BORROW-CLOSEOUT-002 C3 (BORROW-TEMPLATE-PART-FLOW-001) (owner instruction BP-R242). Record: roadmap/assessments/borrow-final-integration-001/integration-record.md. Earlier reason: Accepted plan section 5 obligation; current rejection and contract/twin applicability require separate adjudication. PLACES (BP-R110): NEW-scale: the type-mention narrowing of the application contract at P3c breaks P7 for a template that forwards to a coarse callee (a callable parameter whose EL1 reading backs the whole result), so the reading needs symbolic-template inference with type parameters as relation carriers. The generic Take identity collapse (JOINS gate O4, fail/borrow-joins/generic-transfer-mixed) is single-parameter and is not helped by the type-mention reading. Killed for Sprint 4 (ruling BP-R110); the row stays programme-owned and open. Record: roadmap/assessments/borrow-precision-001/members/places.md. Implemented (NEW) by BORROW-CLOSEOUT-002 C3 (merge of fe15085aa), the same per-part split through a method receiver: the row and its c3-v/sf twins run 42 in Production, shadow-assert and oracle builds, both library modes; the dying twins stay SEM202 (C3 matrix).",
         "trigger": "BORROW-FINAL-INTEGRATION-001 final-review surface 3 F6 (BP-R221, BP-R242)",
         "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "carried-BORROW-CLOSEOUT-002",
-        "unsafe-twin",
-        "retriage-6b12fb819-still-reproduces"
+        "integration-executed-observation"
       ],
-      "observations": [
+      "observations": [],
+      "shrinkage": null,
+      "sourceInspection": {
+        "tree": null,
+        "kind": "source-inspection",
+        "actualExecution": null,
+        "baseCommit": "f542889c50698bcf42873b74bb2dd5ba39918eeb",
+        "sourceChanges": true,
+        "baseTree": "c01502c169d941a9742deec307f39015dfa36c8f"
+      },
+      "applicability": {
+        "state": "pending",
+        "candidateKind": "false-rejection",
+        "censusRefs": [
+          "precision/tests/corpus/fail/relation-completion/parametric-method-part-coarse.buk"
+        ],
+        "reason": "Concrete accepted-plan obligation; retain open until its current contract and execution evidence are adjudicated.",
+        "reviewEvidence": null
+      },
+      "historicalObservations": [
         {
           "phase": "post-performance",
           "anchorId": "final-int-retriage-6b12fb819",
@@ -85912,26 +86678,7 @@
           "evidencePath": "roadmap/assessments/borrow-final-integration-001/evidence/retriage-6b12fb819/snapshot.json",
           "classificationArgument": "judged ok against the case header (corpus:fail)"
         }
-      ],
-      "shrinkage": null,
-      "sourceInspection": {
-        "tree": null,
-        "kind": "source-inspection",
-        "actualExecution": null,
-        "baseCommit": "f542889c50698bcf42873b74bb2dd5ba39918eeb",
-        "sourceChanges": true,
-        "baseTree": "c01502c169d941a9742deec307f39015dfa36c8f"
-      },
-      "applicability": {
-        "state": "pending",
-        "candidateKind": "false-rejection",
-        "censusRefs": [
-          "precision/tests/corpus/fail/relation-completion/parametric-method-part-coarse.buk"
-        ],
-        "reason": "Concrete accepted-plan obligation; retain open until its current contract and execution evidence are adjudicated.",
-        "reviewEvidence": null
-      },
-      "historicalObservations": []
+      ]
     },
     {
       "id": "precision/tests/corpus/fail/relation-completion/parametric-tuple-swap-fresh-part-coarse.buk",
@@ -85946,7 +86693,9 @@
       "censusKind": "false-rejection",
       "rowKind": "production",
       "caseRefs": [
-        "tests/corpus/fail/relation-completion/parametric-tuple-swap-fresh-part-coarse.buk"
+        "tests/corpus/run/relation-completion/parametric-tuple-swap-fresh-part-coarse.buk",
+        "tests/corpus/run/borrow-closeout/c3-v-swap-fresh-valid.buk",
+        "tests/borrow-matrix/closeout-c3/sf-swap-fresh-valid"
       ],
       "historicalPins": [],
       "contractArgument": {
@@ -85966,23 +86715,46 @@
           "mechanism": "BORROW-CLOSEOUT-002 C3 (BORROW-TEMPLATE-PART-FLOW-001)",
           "distinction": "the method form whose part outlives its source stays SEM202",
           "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-closeout/c3-x-swap-dying-part.buk",
+          "mechanism": "BORROW-CLOSEOUT-002 C3 (BORROW-TEMPLATE-PART-FLOW-001)",
+          "distinction": "BORROW-CLOSEOUT-002 C3: the dying-part form of the swap stays SEM202 (the fresh-part twin runs 42)",
+          "reviewed": false
         }
       ],
       "partition": "residual",
       "owner": "BORROW-CLOSEOUT-002 C3 (BORROW-TEMPLATE-PART-FLOW-001)",
       "mechanism": {
         "verdict": "NEW",
-        "reason": "BP-R222 (correction of BP-R221 for PLACES S2): a per-part value-flow pass over template bodies is a new mechanism; EL1's coarse reading of a template result that mentions its type parameters is today's contract, under which this SEM202 is by contract. Carried to BORROW-CLOSEOUT-002 C3 (BORROW-TEMPLATE-PART-FLOW-001) (owner instruction BP-R242). Record: roadmap/assessments/borrow-final-integration-001/integration-record.md. Earlier reason: Accepted plan section 5 obligation; current rejection and contract/twin applicability require separate adjudication. PLACES (BP-R110): NEW-scale: the type-mention narrowing of the application contract at P3c breaks P7 for a template that forwards to a coarse callee (a callable parameter whose EL1 reading backs the whole result), so the reading needs symbolic-template inference with type parameters as relation carriers. The generic Take identity collapse (JOINS gate O4, fail/borrow-joins/generic-transfer-mixed) is single-parameter and is not helped by the type-mention reading. Killed for Sprint 4 (ruling BP-R110); the row stays programme-owned and open. Record: roadmap/assessments/borrow-precision-001/members/places.md.",
+        "reason": "BP-R222 (correction of BP-R221 for PLACES S2): a per-part value-flow pass over template bodies is a new mechanism; EL1's coarse reading of a template result that mentions its type parameters is today's contract, under which this SEM202 is by contract. Carried to BORROW-CLOSEOUT-002 C3 (BORROW-TEMPLATE-PART-FLOW-001) (owner instruction BP-R242). Record: roadmap/assessments/borrow-final-integration-001/integration-record.md. Earlier reason: Accepted plan section 5 obligation; current rejection and contract/twin applicability require separate adjudication. PLACES (BP-R110): NEW-scale: the type-mention narrowing of the application contract at P3c breaks P7 for a template that forwards to a coarse callee (a callable parameter whose EL1 reading backs the whole result), so the reading needs symbolic-template inference with type parameters as relation carriers. The generic Take identity collapse (JOINS gate O4, fail/borrow-joins/generic-transfer-mixed) is single-parameter and is not helped by the type-mention reading. Killed for Sprint 4 (ruling BP-R110); the row stays programme-owned and open. Record: roadmap/assessments/borrow-precision-001/members/places.md. Implemented (NEW) by BORROW-CLOSEOUT-002 C3 (merge of fe15085aa), the same per-part split: the row and its c3-v/sf twins run 42 in Production, shadow-assert and oracle builds, both library modes (C3 matrix).",
         "trigger": "BORROW-FINAL-INTEGRATION-001 final-review surface 3 F6 (BP-R221, BP-R242)",
         "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "carried-BORROW-CLOSEOUT-002",
-        "unsafe-twin",
-        "retriage-6b12fb819-still-reproduces"
+        "integration-executed-observation"
       ],
-      "observations": [
+      "observations": [],
+      "shrinkage": null,
+      "sourceInspection": {
+        "tree": null,
+        "kind": "source-inspection",
+        "actualExecution": null,
+        "baseCommit": "f542889c50698bcf42873b74bb2dd5ba39918eeb",
+        "sourceChanges": true,
+        "baseTree": "c01502c169d941a9742deec307f39015dfa36c8f"
+      },
+      "applicability": {
+        "state": "pending",
+        "candidateKind": "false-rejection",
+        "censusRefs": [
+          "precision/tests/corpus/fail/relation-completion/parametric-tuple-swap-fresh-part-coarse.buk"
+        ],
+        "reason": "Concrete accepted-plan obligation; retain open until its current contract and execution evidence are adjudicated.",
+        "reviewEvidence": null
+      },
+      "historicalObservations": [
         {
           "phase": "post-performance",
           "anchorId": "final-int-retriage-6b12fb819",
@@ -86005,26 +86777,7 @@
           "evidencePath": "roadmap/assessments/borrow-final-integration-001/evidence/retriage-6b12fb819/snapshot.json",
           "classificationArgument": "judged ok against the case header (corpus:fail)"
         }
-      ],
-      "shrinkage": null,
-      "sourceInspection": {
-        "tree": null,
-        "kind": "source-inspection",
-        "actualExecution": null,
-        "baseCommit": "f542889c50698bcf42873b74bb2dd5ba39918eeb",
-        "sourceChanges": true,
-        "baseTree": "c01502c169d941a9742deec307f39015dfa36c8f"
-      },
-      "applicability": {
-        "state": "pending",
-        "candidateKind": "false-rejection",
-        "censusRefs": [
-          "precision/tests/corpus/fail/relation-completion/parametric-tuple-swap-fresh-part-coarse.buk"
-        ],
-        "reason": "Concrete accepted-plan obligation; retain open until its current contract and execution evidence are adjudicated.",
-        "reviewEvidence": null
-      },
-      "historicalObservations": []
+      ]
     },
     {
       "id": "precision/tests/corpus/fail/relation-completion/parametric-tuple-swap-part-coarse.buk",
@@ -86039,7 +86792,20 @@
       "censusKind": "false-rejection",
       "rowKind": "production",
       "caseRefs": [
-        "tests/corpus/fail/relation-completion/parametric-tuple-swap-part-coarse.buk"
+        "tests/corpus/run/relation-completion/parametric-tuple-swap-part-coarse.buk",
+        "tests/corpus/run/borrow-closeout/c3-v-swap-part-valid.buk",
+        "tests/corpus/run/borrow-closeout/c3-v-via-local-valid.buk",
+        "tests/corpus/run/borrow-closeout/c3-v-array3-inline-valid.buk",
+        "tests/corpus/run/borrow-closeout/c3-v-array3-vialocal-valid.buk",
+        "tests/corpus/run/borrow-closeout/c3-v-array2-vialocal-valid.buk",
+        "tests/corpus/run/borrow-closeout/c3-v-nested-part-valid.buk",
+        "tests/corpus/run/borrow-closeout/c3-v-same-type-valid.buk",
+        "tests/corpus/run/borrow-closeout/c3-v-via-id-valid.buk",
+        "tests/borrow-matrix/closeout-c3/sf-swap-part-valid",
+        "tests/borrow-matrix/closeout-c3/sf-array3-valid",
+        "tests/borrow-matrix/closeout-c3/sf-nested-valid",
+        "tests/borrow-matrix/closeout-c3/sf-same-type-valid",
+        "tests/borrow-matrix/closeout-c3/sf-via-id-valid"
       ],
       "historicalPins": [],
       "contractArgument": {
@@ -86059,23 +86825,94 @@
           "mechanism": "BORROW-CLOSEOUT-002 C3 (BORROW-TEMPLATE-PART-FLOW-001)",
           "distinction": "the method form whose part outlives its source stays SEM202",
           "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-closeout/c3-x-swap-dying-part.buk",
+          "mechanism": "BORROW-CLOSEOUT-002 C3 (BORROW-TEMPLATE-PART-FLOW-001)",
+          "distinction": "BORROW-CLOSEOUT-002 C3: the dying-part form stays SEM202 (Production, shadow-assert and oracle builds; valid twins run 42)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-closeout/c3-x-swap-read-a.buk",
+          "mechanism": "BORROW-CLOSEOUT-002 C3 (BORROW-TEMPLATE-PART-FLOW-001)",
+          "distinction": "BORROW-CLOSEOUT-002 C3: the dying-part form stays SEM202 (Production, shadow-assert and oracle builds; valid twins run 42)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-closeout/c3-x-array-part-dying.buk",
+          "mechanism": "BORROW-CLOSEOUT-002 C3 (BORROW-TEMPLATE-PART-FLOW-001)",
+          "distinction": "BORROW-CLOSEOUT-002 C3: the dying-part form stays SEM202 (Production, shadow-assert and oracle builds; valid twins run 42)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-closeout/c3-x-nested-part-dying.buk",
+          "mechanism": "BORROW-CLOSEOUT-002 C3 (BORROW-TEMPLATE-PART-FLOW-001)",
+          "distinction": "BORROW-CLOSEOUT-002 C3: the dying-part form stays SEM202 (Production, shadow-assert and oracle builds; valid twins run 42)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-closeout/c3-x-same-type-dying.buk",
+          "mechanism": "BORROW-CLOSEOUT-002 C3 (BORROW-TEMPLATE-PART-FLOW-001)",
+          "distinction": "BORROW-CLOSEOUT-002 C3: the dying-part form stays SEM202 (Production, shadow-assert and oracle builds; valid twins run 42)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/corpus/fail/borrow-closeout/c3-x-via-id-dying.buk",
+          "mechanism": "BORROW-CLOSEOUT-002 C3 (BORROW-TEMPLATE-PART-FLOW-001)",
+          "distinction": "BORROW-CLOSEOUT-002 C3: the dying-part form stays SEM202 (Production, shadow-assert and oracle builds; valid twins run 42)",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/borrow-matrix/closeout-c3/sf-swap-read-a",
+          "mechanism": "BORROW-CLOSEOUT-002 C3 (BORROW-TEMPLATE-PART-FLOW-001)",
+          "distinction": "BORROW-CLOSEOUT-002 C3: the source-free dying form stays SEM202 in both library modes",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/borrow-matrix/closeout-c3/sf-array-part-dying",
+          "mechanism": "BORROW-CLOSEOUT-002 C3 (BORROW-TEMPLATE-PART-FLOW-001)",
+          "distinction": "BORROW-CLOSEOUT-002 C3: the source-free dying form stays SEM202 in both library modes",
+          "reviewed": false
+        },
+        {
+          "caseId": "tests/borrow-matrix/closeout-c3/sf-nested-part-dying",
+          "mechanism": "BORROW-CLOSEOUT-002 C3 (BORROW-TEMPLATE-PART-FLOW-001)",
+          "distinction": "BORROW-CLOSEOUT-002 C3: the source-free dying form stays SEM202 in both library modes",
+          "reviewed": false
         }
       ],
       "partition": "residual",
       "owner": "BORROW-CLOSEOUT-002 C3 (BORROW-TEMPLATE-PART-FLOW-001)",
       "mechanism": {
         "verdict": "NEW",
-        "reason": "BP-R222 (correction of BP-R221 for PLACES S2): a per-part value-flow pass over template bodies is a new mechanism; EL1's coarse reading of a template result that mentions its type parameters is today's contract, under which this SEM202 is by contract. Carried to BORROW-CLOSEOUT-002 C3 (BORROW-TEMPLATE-PART-FLOW-001) (owner instruction BP-R242). Record: roadmap/assessments/borrow-final-integration-001/integration-record.md. Earlier reason: Accepted plan section 5 obligation; current rejection and contract/twin applicability require separate adjudication. PLACES (BP-R110): NEW-scale: the type-mention narrowing of the application contract at P3c breaks P7 for a template that forwards to a coarse callee (a callable parameter whose EL1 reading backs the whole result), so the reading needs symbolic-template inference with type parameters as relation carriers. The generic Take identity collapse (JOINS gate O4, fail/borrow-joins/generic-transfer-mixed) is single-parameter and is not helped by the type-mention reading. Killed for Sprint 4 (ruling BP-R110); the row stays programme-owned and open. Record: roadmap/assessments/borrow-precision-001/members/places.md.",
+        "reason": "BP-R222 (correction of BP-R221 for PLACES S2): a per-part value-flow pass over template bodies is a new mechanism; EL1's coarse reading of a template result that mentions its type parameters is today's contract, under which this SEM202 is by contract. Carried to BORROW-CLOSEOUT-002 C3 (BORROW-TEMPLATE-PART-FLOW-001) (owner instruction BP-R242). Record: roadmap/assessments/borrow-final-integration-001/integration-record.md. Earlier reason: Accepted plan section 5 obligation; current rejection and contract/twin applicability require separate adjudication. PLACES (BP-R110): NEW-scale: the type-mention narrowing of the application contract at P3c breaks P7 for a template that forwards to a coarse callee (a callable parameter whose EL1 reading backs the whole result), so the reading needs symbolic-template inference with type parameters as relation carriers. The generic Take identity collapse (JOINS gate O4, fail/borrow-joins/generic-transfer-mixed) is single-parameter and is not helped by the type-mention reading. Killed for Sprint 4 (ruling BP-R110); the row stays programme-owned and open. Record: roadmap/assessments/borrow-precision-001/members/places.md. Implemented (NEW) by BORROW-CLOSEOUT-002 C3 (merge of fe15085aa; rev-c3-2 r2 CLEAR): MirTemplateResultFlow.partFlows/narrow splits an application's EL1 completion per top-level product part (BodylessReading.partBound widens within each part, rev-c3-2 F1); the row, the c3-v valid pins (incl. the F1 array3/nested shapes, MIR062 on c92327055) and the sf valid pairs run 42 in Production, shadow-assert and oracle builds, both library modes; the dying twins stay SEM202. The named precision limits stay rejected by design (c3-x-callable-forward, c3-x-outer-coarse, c3-x-sum-unsplit; C3 matrix).",
         "trigger": "BORROW-FINAL-INTEGRATION-001 final-review surface 3 F6 (BP-R221, BP-R242)",
         "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "carried-BORROW-CLOSEOUT-002",
-        "unsafe-twin",
-        "retriage-6b12fb819-still-reproduces"
+        "integration-executed-observation"
       ],
-      "observations": [
+      "observations": [],
+      "shrinkage": null,
+      "sourceInspection": {
+        "tree": null,
+        "kind": "source-inspection",
+        "actualExecution": null,
+        "baseCommit": "f542889c50698bcf42873b74bb2dd5ba39918eeb",
+        "sourceChanges": true,
+        "baseTree": "c01502c169d941a9742deec307f39015dfa36c8f"
+      },
+      "applicability": {
+        "state": "pending",
+        "candidateKind": "false-rejection",
+        "censusRefs": [
+          "precision/tests/corpus/fail/relation-completion/parametric-tuple-swap-part-coarse.buk"
+        ],
+        "reason": "Concrete accepted-plan obligation; retain open until its current contract and execution evidence are adjudicated.",
+        "reviewEvidence": null
+      },
+      "historicalObservations": [
         {
           "phase": "post-performance",
           "anchorId": "final-int-retriage-6b12fb819",
@@ -86098,26 +86935,7 @@
           "evidencePath": "roadmap/assessments/borrow-final-integration-001/evidence/retriage-6b12fb819/snapshot.json",
           "classificationArgument": "judged ok against the case header (corpus:fail)"
         }
-      ],
-      "shrinkage": null,
-      "sourceInspection": {
-        "tree": null,
-        "kind": "source-inspection",
-        "actualExecution": null,
-        "baseCommit": "f542889c50698bcf42873b74bb2dd5ba39918eeb",
-        "sourceChanges": true,
-        "baseTree": "c01502c169d941a9742deec307f39015dfa36c8f"
-      },
-      "applicability": {
-        "state": "pending",
-        "candidateKind": "false-rejection",
-        "censusRefs": [
-          "precision/tests/corpus/fail/relation-completion/parametric-tuple-swap-part-coarse.buk"
-        ],
-        "reason": "Concrete accepted-plan obligation; retain open until its current contract and execution evidence are adjudicated.",
-        "reviewEvidence": null
-      },
-      "historicalObservations": []
+      ]
     },
     {
       "id": "qualification-debt/CS-01",
@@ -128227,7 +129045,7 @@
   "provisionalAccounting": {
     "meaning": "Post-performance census counters, recomputed by the ledger test on every run (the block keeps its schema name). Counts are source rows, canonical cases and open links; they are not executed diagnoses. Every row stays open unless adjudicated, and open links may later converge through reviewed canonical reconciliation.",
     "sourceRows": 725,
-    "canonicalCases": 2090,
+    "canonicalCases": 2118,
     "applicableOpenSourceRows": 443,
     "linkedOpenObligationIds": 443,
     "nonCensusSourceRows": 164,

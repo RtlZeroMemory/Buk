@@ -125,6 +125,76 @@ def c11_closed_row(row_id, kind, refs, history, reason, diag=None):
 
 
 MERGES = {
+    # C3 (template part flow, PLACES S2; rev-c3-2 r2 CLEAR, merge of fe15085aa): members/c3-matrix.md.
+    # The three precision rows' cases move fail -> run (same file names); verdict NEW, implemented.
+    # The Replace-exchange MIR062 the C3 writer found (PutG returning the replaced element) is C11's
+    # (CO-R146), unpinned; defect #16 is C1's. The four C3 golden rows ride the single re-capture.
+    'c3': {
+        'update': {
+            'precision/tests/corpus/fail/relation-completion/parametric-tuple-swap-part-coarse.buk': {
+                'retarget': {
+                    'tests/corpus/fail/relation-completion/parametric-tuple-swap-part-coarse.buk':
+                        'tests/corpus/run/relation-completion/parametric-tuple-swap-part-coarse.buk'},
+                'refs': ['tests/corpus/run/borrow-closeout/c3-v-%s-valid.buk' % name for name in (
+                    'swap-part', 'via-local', 'array3-inline', 'array3-vialocal', 'array2-vialocal',
+                    'nested-part', 'same-type', 'via-id')]
+                        + ['tests/borrow-matrix/closeout-c3/sf-swap-part-valid',
+                           'tests/borrow-matrix/closeout-c3/sf-array3-valid',
+                           'tests/borrow-matrix/closeout-c3/sf-nested-valid',
+                           'tests/borrow-matrix/closeout-c3/sf-same-type-valid',
+                           'tests/borrow-matrix/closeout-c3/sf-via-id-valid'],
+                'twins': [('tests/corpus/fail/borrow-closeout/c3-x-%s.buk' % name,
+                           'BORROW-CLOSEOUT-002 C3: the dying-part form stays SEM202 (Production, shadow-assert '
+                           'and oracle builds; valid twins run 42)')
+                          for name in ('swap-dying-part', 'swap-read-a', 'array-part-dying',
+                                       'nested-part-dying', 'same-type-dying', 'via-id-dying')]
+                        + [('tests/corpus/fail/relation-completion/parametric-tuple-swap-part-outlived.buk',
+                            'BORROW-CLOSEOUT-002 C3: the outlived twin of the row stays SEM202'),
+                           ('tests/borrow-matrix/closeout-c3/sf-swap-read-a',
+                            'BORROW-CLOSEOUT-002 C3: the source-free dying form stays SEM202 in both library modes'),
+                           ('tests/borrow-matrix/closeout-c3/sf-array-part-dying',
+                            'BORROW-CLOSEOUT-002 C3: the source-free dying form stays SEM202 in both library modes'),
+                           ('tests/borrow-matrix/closeout-c3/sf-nested-part-dying',
+                            'BORROW-CLOSEOUT-002 C3: the source-free dying form stays SEM202 in both library modes')],
+                'close': ['carried-BORROW-CLOSEOUT-002', 'unsafe-twin', 'retriage-6b12fb819-still-reproduces'],
+                'note': ('Implemented (NEW) by BORROW-CLOSEOUT-002 C3 (merge of fe15085aa; rev-c3-2 r2 CLEAR): '
+                         'MirTemplateResultFlow.partFlows/narrow splits an application\'s EL1 completion per '
+                         'top-level product part (BodylessReading.partBound widens within each part, rev-c3-2 F1); '
+                         'the row, the c3-v valid pins (incl. the F1 array3/nested shapes, MIR062 on c92327055) '
+                         'and the sf valid pairs run 42 in Production, shadow-assert and oracle builds, both '
+                         'library modes; the dying twins stay SEM202. The named precision limits stay rejected '
+                         'by design (c3-x-callable-forward, c3-x-outer-coarse, c3-x-sum-unsplit; C3 matrix).')},
+            'precision/tests/corpus/fail/relation-completion/parametric-tuple-swap-fresh-part-coarse.buk': {
+                'retarget': {
+                    'tests/corpus/fail/relation-completion/parametric-tuple-swap-fresh-part-coarse.buk':
+                        'tests/corpus/run/relation-completion/parametric-tuple-swap-fresh-part-coarse.buk'},
+                'refs': ['tests/corpus/run/borrow-closeout/c3-v-swap-fresh-valid.buk',
+                         'tests/borrow-matrix/closeout-c3/sf-swap-fresh-valid'],
+                'twins': [('tests/corpus/fail/borrow-closeout/c3-x-swap-dying-part.buk',
+                           'BORROW-CLOSEOUT-002 C3: the dying-part form of the swap stays SEM202 (the fresh-part '
+                           'twin runs 42)')],
+                'close': ['carried-BORROW-CLOSEOUT-002', 'unsafe-twin', 'retriage-6b12fb819-still-reproduces'],
+                'note': ('Implemented (NEW) by BORROW-CLOSEOUT-002 C3 (merge of fe15085aa), the same per-part '
+                         'split: the row and its c3-v/sf twins run 42 in Production, shadow-assert and oracle '
+                         'builds, both library modes (C3 matrix).')},
+            'precision/tests/corpus/fail/relation-completion/parametric-method-part-coarse.buk': {
+                'retarget': {
+                    'tests/corpus/fail/relation-completion/parametric-method-part-coarse.buk':
+                        'tests/corpus/run/relation-completion/parametric-method-part-coarse.buk'},
+                'refs': ['tests/corpus/run/borrow-closeout/c3-v-method-part-valid.buk',
+                         'tests/borrow-matrix/closeout-c3/sf-method-part-valid'],
+                'twins': [('tests/corpus/fail/borrow-closeout/c3-x-method-dying.buk',
+                           'BORROW-CLOSEOUT-002 C3: the method form with a dying part stays SEM202 (valid twin '
+                           'runs 42)'),
+                          ('tests/corpus/fail/relation-completion/parametric-method-part-outlived.buk',
+                           'BORROW-CLOSEOUT-002 C3: the outlived twin of the row stays SEM202'),
+                          ('tests/borrow-matrix/closeout-c3/sf-method-dying',
+                           'BORROW-CLOSEOUT-002 C3: the source-free dying form stays SEM202 in both library modes')],
+                'close': ['carried-BORROW-CLOSEOUT-002', 'unsafe-twin', 'retriage-6b12fb819-still-reproduces'],
+                'note': ('Implemented (NEW) by BORROW-CLOSEOUT-002 C3 (merge of fe15085aa), the same per-part '
+                         'split through a method receiver: the row and its c3-v/sf twins run 42 in Production, '
+                         'shadow-assert and oracle builds, both library modes; the dying twins stay SEM202 '
+                         '(C3 matrix).')}}},
     # FIX-1 round 4 (CO-R126 + defect #15, CO-R133/CO-R150, merge of c27482912; rev-fix-1-3 r1 CLEAR):
     # members/fix-1-matrix.md Census. The five rev-fix-1-3 P3 pins (p01, p02, p03, p23, p24) were added by
     # CO-INT at this merge (SEM351, native and poison-quarantine oracle builds on 98fcaeb24).
