@@ -16,7 +16,7 @@ open Buk.Base
 // ProjectionCohort pins the wire/compiler compatibility identity used at admission.
 [<RequireQualifiedAccess>]
 module ProjectionCohort =
-    let current = "buk-0.1|projection-21|generic-ir-9|relation-3|async-abi-1"
+    let current = "buk-0.1|projection-22|generic-ir-9|relation-3|async-abi-1"
 
 type ParameterContract =
     { Name: string
@@ -240,7 +240,9 @@ type FunctionContract =
       Accesses: BoundaryAccess list
       OpaqueAccess: OpaqueAccessContract option
       LockOrder: LockOrderSummary
-      TakeFailureDispositions: (int * TakeFailureDispositionContract list) list }
+      TakeFailureDispositions: (int * TakeFailureDispositionContract list) list
+      // The Take retention summaries (C6 B2, CLOSEOUT-C6-RETENTION1): positions only, no semantic IDs.
+      TakeRetentions: (int * TakeRetention) list }
 
 type TypeAliasContract =
     { GenericParameters: (string * StableKey) list
@@ -334,6 +336,8 @@ type GenericDefinition =
       OpaqueAccess: OpaqueAccessContract option
       LockOrder: LockOrderSummary
       TakeFailureDispositions: (int * TakeFailureDispositionContract list) list
+      // Re-derived from the body by MirTakeRetention and reported as BKI253 when not covered.
+      TakeRetentions: (int * TakeRetention) list
       Body: GenericHirNode list }
 
 type GenericFunctionApplication =

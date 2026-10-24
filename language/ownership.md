@@ -116,11 +116,25 @@ the owner's disposition. The local alone is still no disposition: a failure
 edge while it is live, including one after a branch that consumed it on one
 path only, publishes nothing (SEM174). A store of the owner into a place
 reached through a parameter keeps it in the caller's storage, as a
-parameter-reached container insertion does. Beside a `change` argument or
-write authority reachable from any argument (the owner's own included),
-caller-local or reached through a parameter, a callee that may hand the owner
-back may divert it there and hand back a fresh value, so none of these is a
-disposition there until a callee summary proves that it keeps nothing (decision CLOSEOUT-C6-HANDBACK1).
+parameter-reached container insertion does.
+Beside a `change` argument or write authority reachable from any argument (the
+owner's own included), the callee's Take retention summary decides (decision
+CLOSEOUT-C6-RETENTION1, tightening CLOSEOUT-C6-HANDBACK1). For each non-Copy
+Take parameter it states whether the callee may hand the value back (in its
+result or failure payload) and which argument positions' storage may receive
+it, over every exit. A callee that retains the owner nowhere is its
+disposition, or a carrier when it may hand it back; one that retains it only
+in storage reached through the caller's parameters commits it there
+(Committed). One that may both hand it back and retain it, or that retains it
+in a caller-local argument (one rooted at a caller local, a view or token held
+in a caller local included, failing closed), is no disposition (SEM174). The
+compiler derives the summary from the body; MIR re-derives it and refuses a
+summary that does not cover the body (MIR057), and a generic capsule's
+published summary as an invalid imported fact (BKI253). A well-formed summary
+of a source-free function without a capsule is trusted as its producer's
+claim, like BackedBy facts. Compiler and concurrency primitives publish none,
+so their callers keep the type-based rule: the value may come back when the
+result can hold storage, and every write-capable argument may keep it.
 
 A value of an unproven generic type `T` in Look storage (a Look parameter, a
 field reached through Look `self` or another Look place, or a local bound to

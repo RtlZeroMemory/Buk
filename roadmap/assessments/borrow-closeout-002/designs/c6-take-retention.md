@@ -10,25 +10,25 @@ TakeFailureDispositions (where the owner is at a failure edge of this body), nev
 storage behind write authority reached from it). A call with no summary (inexact interface, callable, scope call) keeps
 the type-based fallback: hands back iff the result can hold storage, retains in each write-capable argument.
 **Who computes it (one owner).** `Binding/TakeRetention.fs`, run before the disposition walk over every non-Copy Take
-parameter: a flow-insensitive may-flow, a least fixpoint over the call graph (recursion converges soundly). Locals
-initialized or assigned from a value mentioning the owner are tainted; a returned tainted value sets `HandsBack`; a
-tainted value stored into a place rooted at parameter k, or through write authority derived from k, adds k; a tainted
-`take` argument to g at j follows g's summary (`HandsBack` taints the call value; each m in g's `RetainedIn` adds
-argument m's root: a parameter adds its position, a local is tainted, anything else is top). A whole new value of a
-write-capable parameter adds its position; a primitive store (view or span `Set`) roots at its write-authority operand.
-Top (`HandsBack`, every write-capable position): a tainted value captured by a closure, passed by `change`, stored
-through a view of unknown root, sent to a task, or used by an unsafe or FFI operation. A Copy value or place holds no
-owner, so a Copy place passed by `change` is no top, and top hands back only where the result or the failure payload is
-not Copy (CO-R105; Std's `FinishFileFailure`). Imported functions' summaries come from their `.bki`.
-**Readers (binder, HIR, MIR identical).** One predicate keyed by (callee, owner position) replaces the
-`retainsLocally`/`writeCapable` gates and the type-based `handsBack` in FunctionSummaries, HirCallContracts and
-MirCallContracts. With W = write-capable arguments at `RetainedIn` positions:
+parameter: a flow-insensitive may-flow, a least fixpoint over the call graph . Locals initialized or assigned from a
+value mentioning the owner are tainted; a returned tainted value sets `HandsBack`; a tainted value stored into a place
+rooted at parameter k, or through write authority derived from k, adds k; a tainted `take` argument to g at j follows
+g's summary (`HandsBack` taints the call value; each m in g's `RetainedIn` adds argument m's root: a parameter adds its
+position, a local is tainted, anything else is top). A whole new value of a write-capable parameter adds its position; a
+primitive store (view or span `Set`) roots at its write-authority operand. Top (`HandsBack`, every write-capable
+position): a tainted value captured by a closure, passed by `change`, stored through a view of unknown root, sent to a
+task, or used by an unsafe or FFI operation. A Copy value or place holds no owner, so a Copy place passed by `change` is
+no top, and top hands back only where the result or the failure payload is not Copy (CO-R105; Std's
+`FinishFileFailure`). A lent or `change` argument does not move the owner; a stored value is not its own destination;
+compiler and concurrency primitives publish no summary (callers keep the fallback; CO-R118).
+**Readers (binder, HIR, MIR identical).** One predicate keyed by (callee, owner position) replaces the type-based gates.
+With W = write-capable arguments at `RetainedIn` positions:
 - not `HandsBack`, W empty or only parameter-reached: the callee's direct disposition (Committed/Discharged);
 - `HandsBack`, W empty: a carrier (CLOSEOUT-C6-CARRIER1);
 - `HandsBack`, W non-empty (parameter-reached included): SEM174, the holder is not one place (mixed twin);
-- not `HandsBack`, a caller-local argument in W: SEM174 (B3, Keep3). An argument is classified by its referent root: a
-  caller-local token or view whose referent is parameter-reached storage counts as parameter-reached; an unknown
-  referent root counts as caller-local (SEM174, fail closed).
+- not `HandsBack`, a caller-local argument in W: SEM174 (B3, Keep3). An argument is parameter-reached only when its root
+  local is a parameter; a view or token held in a caller local counts as caller-local (SEM174, fail closed;
+  referent-root precision is an OPEN REPAIR row, CO-R125).
 **Verifier.** HIR and MIR read the summary carried on the program (HirModel/MirFacts, beside TakeFailureDispositions);
 HIR049 keeps re-deriving dispositions with it. MIR re-derives every local summary from MIR bodies (MirCallContracts) and
 checks coverage: MIR057 "invalid take retention" only when MIR's may-flow is not covered by the binder's summary (a more
@@ -36,9 +36,9 @@ conservative binder summary is fine). One verifier, not a third producer (CO-R64
 **`.bki`.** Projected beside `TakeFailureDispositions` in the sprint's one format step (projection-22, CO-R98); a bundle
 without the field is refused. The importer refuses a malformed summary (position out of range; a `RetainedIn` position
 that cannot receive storage: not `change` non-Copy and no write authority, the Take position only with its own write
-authority; a missing summary). A capsule's summary is re-derived by the one capsule cross-check (BKI253,
-MirSummaryScheduler). Named limit: a well-formed summary of a source-free non-capsule function is trusted, like BackedBy
-facts.
+authority; a missing summary). A capsule's summary is re-derived by MirTakeRetention (where type facts exist; C10b's
+relation-only CapsuleFactArm list runs before them) and reported as BKI253 (CO-R119). Named limit: a well-formed summary
+of a source-free non-capsule function is trusted, like BackedBy facts.
 **Re-admitted, with true facts (native, oracle).** bb1-u2, bb1-u3, hand-back-param-change, handed-back-owner (RetainedIn
 = []): carrier, `Discharged(Close)`. bb1-u7, bb1-u8, hand-back-param-change-store (`Keep` stores the owner in `stash`,
 returns a fresh Holder: HandsBack = false, RetainedIn = [0], parameter-reached): `Committed(Keep)`, replacing the base's
@@ -52,9 +52,9 @@ argument. Owner-itself route (d01: the Take value holds a MutView, `Keep` stores
 [own], `Committed(Keep)` if not handed back, else SEM174. Storing twins of u1/u6 (SEM174): u1-store, u1-store-closure
 (top), u6-store, u6-store-helper (through the call graph). Recursion through a retaining callee, a closure or task
 capture of the owner (top), a forged `.bki` summary refused at import, a forged local summary refused by MIR (MIR057).
-**Item 2.** ClosureInvoke: REPAIR (answering rev-c6-1 P3): `let g = [take l] || ...;` is a named carrier, and `g()` of a
-Take callable is a consuming site whose disposition `invokedBy` resolves. Keep3: a correct rejection under BB1 (CO-R64):
-it retains the owner in caller-local `arr`, which only the compiler reclaims. Generic `use` of a policy-discharged List
-(SEM165): item 2b after B2, with its own REPAIR-versus-NEW paragraph (CO-R64). Item 3 builds on MIR's site
-classification after B2.
-**Rulings.** CO-R64, CO-R105, CO-R106 (journal); decision row CLOSEOUT-C6-RETENTION1; ownership.md hand-back section.
+**Item 2.** ClosureInvoke: REPAIR : `let g = [take l] || ...;` is a named carrier, and `g()` of a Take callable is a
+consuming site whose disposition `invokedBy` resolves. Keep3: a correct rejection under BB1 (CO-R64): it retains the
+owner in caller-local `arr`, which only the compiler reclaims. Generic `use` of a policy-discharged List (SEM165): item
+2b after B2, with its own REPAIR-versus-NEW paragraph (CO-R64).
+**Rulings.** CO-R64, CO-R105/106, CO-R118/119, CO-R125; decision row CLOSEOUT-C6-RETENTION1; ownership.md hand-back
+section.

@@ -378,3 +378,38 @@ module internal MirTakeRetention =
                 else
                     Some(function'.FunctionId, position, published, Some derived)
             | _ -> Some(function'.FunctionId, position, published, None))
+
+    /// The report of a coverage failure. A capsule template (or an application of one) shipped its summary in a
+    /// dependency's `.bki`: an invalid imported fact (BKI253, CO-R119). A local function's summary is the
+    /// binder's own (MIR057).
+    let report
+        (importedTemplates: Set<FunctionId>)
+        (templateOf: FunctionId -> FunctionId option)
+        (templateKey: FunctionId -> string option)
+        (origin: FunctionId -> int option)
+        (moduleName: string)
+        (functionId, position: int, published: TakeRetention, derived: TakeRetention option)
+        =
+        let show (summary: TakeRetention) =
+            $"handsBack={summary.HandsBack} retainedIn={summary.RetainedIn}"
+
+        let summaries =
+            $"position {position}, published {show published}, derived {derived |> Option.map show}"
+
+        let capsule =
+            if importedTemplates.Contains functionId then
+                Some functionId
+            else
+                templateOf functionId |> Option.filter importedTemplates.Contains
+
+        match capsule with
+        | Some template ->
+            let key =
+                templateKey template
+                |> Option.defaultValue $"function#{FunctionId.value template}"
+
+            $"BKI253 published take retention of capsule template {key} does not cover its body: {summaries}"
+        | None ->
+            let offset = origin functionId |> Option.map string |> Option.defaultValue "?"
+
+            $"MIR057 invalid take retention in {moduleName}, function#{FunctionId.value functionId}, source offset {offset}: {summaries}"

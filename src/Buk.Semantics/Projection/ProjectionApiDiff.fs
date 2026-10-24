@@ -50,7 +50,9 @@ module ProjectionApiDiff =
                     | TypeDeclaration value ->
                         box (value.MoveOnlyRoot, value.MustDropRoot, value.NoSendRoot, value.NoSuspendRoot)
                     | TypeAliasDeclaration _ -> box "transparent"
-                    | FunctionDeclaration value -> box (value.Parameters |> List.map (fun parameter -> parameter.Mode))
+                    // A changed Take retention summary changes what a caller's `take` argument proves (C6 B2).
+                    | FunctionDeclaration value ->
+                        box (value.Parameters |> List.map (fun parameter -> parameter.Mode), value.TakeRetentions)
                     | InterfaceDeclaration _ -> box "nominal-static"
 
                 let failure =

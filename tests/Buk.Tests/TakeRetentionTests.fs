@@ -131,3 +131,146 @@ type TakeRetentionTests() =
         | true, Ok _ -> failwith "MIR admitted a forged retention summary"
         | false, Ok _ -> ()
         | false, Error problem -> failwith problem
+
+    // CO-R98: the summary rides in the function declaration row (projection-22). A row decodes with its
+    // summary; a projection-21 row without the field, and noncanonical retaining positions, are refused.
+    [<Fact; Trait("Category", "TakeRetention")>]
+    member _.``a declaration row carries its take retention summary and a row without it is refused``() =
+        let input = ProjectionFixture.input ()
+
+        let declaration =
+            input.Declarations
+            |> List.find (fun candidate ->
+                match candidate.Shape with
+                | FunctionDeclaration _ -> true
+                | _ -> false)
+
+        let function' =
+            match declaration.Shape with
+            | FunctionDeclaration value -> value
+            | _ -> failwith "unreachable"
+
+        let summary =
+            [ 0,
+              { HandsBack = true
+                RetainedIn = [ 1; 2 ] } ]
+
+        let encoded =
+            ProjectionCodec.encodeDeclarations
+                [ { declaration with
+                      Shape =
+                          FunctionDeclaration
+                              { function' with
+                                  TakeRetentions = summary } } ]
+            |> System.Text.Encoding.UTF8.GetString
+
+        let fields = encoded.TrimEnd('\n').Split('\t')
+
+        let shape =
+            fields[5]
+            |> System.Convert.FromBase64String
+            |> System.Text.Encoding.UTF8.GetString
+
+        let withShape (text: string) =
+            let copy = Array.copy fields
+            copy[5] <- System.Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes text)
+            System.Text.Encoding.UTF8.GetBytes(System.String.Join("\t", copy) + "\n")
+
+        Assert.EndsWith("|0=1:1.2", shape)
+
+        match ProjectionCodec.decodeDeclarations (withShape shape) with
+        | Ok [ decoded ] ->
+            match decoded.Shape with
+            | FunctionDeclaration value -> Assert.Equal<(int * TakeRetention) list>(summary, value.TakeRetentions)
+            | other -> failwithf "unexpected declaration %A" other
+        | other -> failwithf "a canonical take retention summary was refused: %A" other
+
+        let withoutField = shape.Substring(0, shape.LastIndexOf '|')
+
+        for forged in
+            [ withoutField
+              shape.Replace("|0=1:1.2", "|0=1:2.1")
+              shape.Replace("|0=1:1.2", "|0=2:1") ] do
+            match ProjectionCodec.decodeDeclarations (withShape forged) with
+            | Error(Malformed _) -> ()
+            | other -> failwithf "a malformed take retention row was decoded: %A" other
+
+    // CO-R119: generic templates and their instances are re-derived on the same path as plain functions (a
+    // forged local template is MIR057), and a coverage failure on an imported capsule template or an instance
+    // of one is reported as an invalid imported fact (BKI253), on a local function as MIR057.
+    [<Fact; Trait("Category", "TakeRetention")>]
+    member _.``a forged template summary is refused and a capsule's is reported as an invalid imported fact``() =
+        let source =
+            (corpusSource "run/fallible-take-routes/bb1-u7-change-param-divert.buk")
+                .Replace(
+                    "func Head(s: Span[i32]): i32 { return match s.GetChecked(0) { .None => 9, .Some(x) => x, }; }",
+                    "func Head(s: Span[i32]): i32 { return 1; }"
+                )
+                .Replace(
+                    "func Keep(change stash: Plain, take l: List[i32], in storage: Allocator): Holder",
+                    "func Keep[T](change stash: Plain, take l: List[i32], tag: T, in storage: Allocator): Holder"
+                )
+                .Replace("use h = Keep(change p, take l);", "use h = Keep(change p, take l, 1);")
+
+        let bound = source |> Helpers.bind |> Helpers.get
+
+        let keep =
+            (bound.Module.FunctionTemplates
+             |> List.map _.Function
+             |> List.find (_.Name >> (=) "Keep"))
+                .FunctionId
+
+        let builtins = Helpers.builtins bound.Module.Context
+
+        let generic =
+            bound
+            |> Hir.lower
+            |> Hir.verify builtins
+            |> Helpers.get
+            |> Pipeline.lower builtins
+
+        let result =
+            Pipeline.tryAdmitSemanticGenericUnchecked
+                (fun program ->
+                    { program with
+                        FunctionTemplates =
+                            program.FunctionTemplates
+                            |> List.map (fun template ->
+                                if template.Function.FunctionId = keep then
+                                    { template with
+                                        Function =
+                                            { template.Function with
+                                                TakeRetentions =
+                                                    template.Function.TakeRetentions
+                                                    |> List.map (fun (position, _) ->
+                                                        position, { HandsBack = false; RetainedIn = [] }) } }
+                                else
+                                    template) })
+                generic
+
+        match result with
+        | Error problem -> Assert.Contains("MIR057 invalid take retention", problem)
+        | Ok _ -> failwith "MIR admitted a forged template retention summary"
+
+        let template = FunctionId.create 7
+        let instance = FunctionId.create 8
+        let local = FunctionId.create 9
+        let published = { HandsBack = false; RetainedIn = [] }
+
+        let derived =
+            Some
+                { HandsBack = false
+                  RetainedIn = [ 0 ] }
+
+        let report functionId =
+            MirTakeRetention.report
+                (Set.singleton template)
+                (fun candidate -> if candidate = instance then Some template else None)
+                (fun _ -> Some "picks/Keep")
+                (fun _ -> Some 12)
+                "Main"
+                (functionId, 1, published, derived)
+
+        Assert.StartsWith("BKI253 published take retention of capsule template picks/Keep", report template)
+        Assert.StartsWith("BKI253 published take retention of capsule template picks/Keep", report instance)
+        Assert.StartsWith("MIR057 invalid take retention in Main", report local)

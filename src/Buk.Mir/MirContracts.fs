@@ -3844,19 +3844,24 @@ module internal MirContracts =
             Error "MIR086 failure-set narrowing is not selected by its membership test"
         // The retention summaries come first: the dispositions are read through them.
         elif calls.InvalidTakeRetentions.IsSome then
-            let functionId, position, published, derived = calls.InvalidTakeRetentions.Value
-
-            let show (summary: TakeRetention) =
-                $"handsBack={summary.HandsBack} retainedIn={summary.RetainedIn}"
-
-            let name =
-                body.FunctionOrigins
-                |> List.tryFind (fun row -> row.FunctionId = functionId)
-                |> Option.map (fun row -> $"source offset {row.Origin.Start}")
-                |> Option.defaultValue ""
-
-            Error
-                $"MIR057 invalid take retention in {body.ModuleName}, function#{FunctionId.value functionId} {name}, position {position}: published {show published}, derived {derived |> Option.map show}"
+            Error(
+                MirTakeRetention.report
+                    body.ImportedFunctionTemplateIds
+                    (fun functionId ->
+                        body.FunctionApplications
+                        |> List.tryFind (fun application -> application.FunctionId = functionId)
+                        |> Option.map _.TemplateFunctionId)
+                    (fun template ->
+                        body.FunctionTemplates
+                        |> List.tryFind (fun candidate -> candidate.Function.FunctionId = template)
+                        |> Option.map (fun candidate -> StableKey.value candidate.Function.StableKey.Declaration))
+                    (fun functionId ->
+                        body.FunctionOrigins
+                        |> List.tryFind (fun row -> row.FunctionId = functionId)
+                        |> Option.map (fun row -> row.Origin.Start))
+                    body.ModuleName
+                    calls.InvalidTakeRetentions.Value
+            )
         elif invalidTakeDispositions then
             Error "MIR057 invalid fallible Take disposition"
         elif invalidGenericMetadata then

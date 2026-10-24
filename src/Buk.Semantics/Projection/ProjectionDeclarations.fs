@@ -1029,7 +1029,8 @@ module internal ProjectionDeclarations =
                                           LockOrder =
                                             Map.tryFind function'.FunctionId lockOrder
                                             |> Option.defaultValue LockOrderSummary.empty
-                                          TakeFailureDispositions = takeFailureDispositions }
+                                          TakeFailureDispositions = takeFailureDispositions
+                                          TakeRetentions = function'.TakeRetentions }
                                   Relations =
                                     if RelationDescriptor.relations function'.Relations |> List.isEmpty then
                                         []
@@ -1305,7 +1306,8 @@ module internal ProjectionDeclarations =
                               Accesses = function'.AccessSummary |> AccessSummary.accesses
                               OpaqueAccess = None
                               LockOrder = function'.LockOrder
-                              TakeFailureDispositions = [] }
+                              TakeFailureDispositions = []
+                              TakeRetentions = [] }
                       Relations = []
                       GenericCapsule = None
                       CodeSymbol = Some function'.LinkName })))

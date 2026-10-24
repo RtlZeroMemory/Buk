@@ -41,8 +41,8 @@
     <Compile Include="BorrowSolve.fs" />
     <Compile Include="BorrowDiagnostics.fs" />
     <Compile Include="MirBorrow.fs" />
-    <Compile Include="MirContracts.fs" />
     <Compile Include="MirTakeRetention.fs" />
+    <Compile Include="MirContracts.fs" />
     <Compile Include="MirCallContracts.fs" />
     <Compile Include="MirCleanupVerification.fs" />
     <Compile Include="MirValueVerification.fs" />

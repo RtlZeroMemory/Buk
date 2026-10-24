@@ -2376,6 +2376,30 @@ module internal ProjectionIndexVerify =
                         function'.Parameters
                         function'.TakeFailureDispositions
 
+                // The Take retention rows (C6 B2): one per non-Copy Take position (none on a compiler or
+                // concurrency primitive, whose callers keep the type-based fallback), each retaining position
+                // a parameter. A well-formed row is trusted as the producer's claim (named limit); a capsule's
+                // rows are re-derived from its body (MirTakeRetention, BKI253).
+                let retentionsValid =
+                    let copyBound =
+                        declarationCopyBound declaration.DeclarationKey function'.Constraints
+
+                    let expected =
+                        if function'.CompilerPrimitive.IsSome || function'.ConcurrencyPrimitive.IsSome then
+                            []
+                        else
+                            function'.Parameters
+                            |> List.indexed
+                            |> List.filter (fun (_, parameter) ->
+                                parameter.Mode = Take && not (dispositionCopyUnder copyBound parameter.TypeKey))
+                            |> List.map fst
+
+                    (function'.TakeRetentions |> List.map fst) = expected
+                    && function'.TakeRetentions
+                       |> List.forall (fun (_, retention) ->
+                           retention.RetainedIn
+                           |> List.forall (fun position -> position >= 0 && position < function'.Parameters.Length))
+
                 let cleanupValid =
                     not function'.IsCleanup
                     || (function'.HasReceiver
@@ -2628,6 +2652,7 @@ module internal ProjectionIndexVerify =
                             function'.LockOrder
                     )
                     || not dispositionsValid
+                    || not retentionsValid
                     || not cleanupValid
                     || not primitiveValid
                     || not concurrencyPrimitiveValid

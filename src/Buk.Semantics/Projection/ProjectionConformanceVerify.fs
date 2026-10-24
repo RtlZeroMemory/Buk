@@ -891,7 +891,8 @@ module internal ProjectionConformanceVerify =
                                        Accesses = definition.Accesses
                                        OpaqueAccess = definition.OpaqueAccess
                                        LockOrder = definition.LockOrder
-                                       TakeFailureDispositions = definition.TakeFailureDispositions },
+                                       TakeFailureDispositions = definition.TakeFailureDispositions
+                                       TakeRetentions = definition.TakeRetentions },
                                      definition.Relations)))
                         |> Option.bind (fun (bound, relations) ->
                             match recipe with
