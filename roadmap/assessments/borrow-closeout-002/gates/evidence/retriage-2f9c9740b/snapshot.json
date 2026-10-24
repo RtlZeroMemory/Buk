@@ -1,0 +1,389 @@
+{
+  "schemaVersion": "buk.borrow-verdict-snapshot.v2",
+  "sources": [
+    "tests/corpus/fail/memory-safety/carried-loan-look-list-element-stored-set-before-iter-scratch.buk",
+    "tests/corpus/fail/memory-safety/carried-loan-look-list-element-stored-index-store-before-iter.buk",
+    "tests/corpus/fail/memory-safety/carried-loan-look-list-element-stored-set-before-iter.buk",
+    "tests/corpus/fail/memory-safety/carried-loan-look-list-element-stored-set-before-getchecked.buk",
+    "tests/corpus/fail/memory-safety/carried-loan-look-list-element-stored-set-before-mutable-span-iter.buk"
+  ],
+  "cases": [
+    {
+      "id": "tests/corpus/fail/memory-safety/carried-loan-look-list-element-stored-index-store-before-iter.buk",
+      "inputSha256": "8f058e1da39b368b54fd90166eb506d77881021b0bb2e7f088c7d879274667bc",
+      "mode": "source-path",
+      "stage": "package",
+      "execution": null,
+      "outcome": "rejected",
+      "runExit": null,
+      "failure": null,
+      "diagnostics": [
+        {
+          "id": "SEM202",
+          "position": {
+            "path": "pkg/src/main.buk",
+            "line": 27,
+            "column": 5
+          },
+          "message": "'b' is changed here while 'l', which borrows from it, is still live",
+          "related": [
+            {
+              "position": {
+                "path": "pkg/src/main.buk",
+                "line": 28,
+                "column": 18
+              },
+              "label": "'l' is used later here"
+            },
+            {
+              "position": {
+                "path": "pkg/src/main.buk",
+                "line": 20,
+                "column": 5
+              },
+              "label": "'b' is declared here"
+            },
+            {
+              "position": {
+                "path": "pkg/src/main.buk",
+                "line": 25,
+                "column": 5
+              },
+              "label": "'l' is declared here"
+            }
+          ],
+          "notes": [
+            "'l' holds a shared borrow of 'b'",
+            "help: end that use of 'l' before 'b' is changed, or borrow from 'b' again after it",
+            "no automatic fix: the two repairs compile and observe different values (the value before the change, or after it)"
+          ]
+        }
+      ],
+      "explain": null,
+      "class": "no-verdict",
+      "knownFailure": null,
+      "expected": null,
+      "expectedStage": null,
+      "twinOf": null,
+      "rewrite": null
+    },
+    {
+      "id": "tests/corpus/fail/memory-safety/carried-loan-look-list-element-stored-set-before-getchecked.buk",
+      "inputSha256": "24dc3a94a2168134e3b909d0f38dc8ec0155295ac8b393e4265d896487819327",
+      "mode": "source-path",
+      "stage": "package",
+      "execution": null,
+      "outcome": "rejected",
+      "runExit": null,
+      "failure": null,
+      "diagnostics": [
+        {
+          "id": "SEM202",
+          "position": {
+            "path": "pkg/src/main.buk",
+            "line": 27,
+            "column": 5
+          },
+          "message": "'b' is changed here while 'l', which borrows from it, is still live",
+          "related": [
+            {
+              "position": {
+                "path": "pkg/src/main.buk",
+                "line": 28,
+                "column": 18
+              },
+              "label": "'l' is used later here"
+            },
+            {
+              "position": {
+                "path": "pkg/src/main.buk",
+                "line": 20,
+                "column": 5
+              },
+              "label": "'b' is declared here"
+            },
+            {
+              "position": {
+                "path": "pkg/src/main.buk",
+                "line": 25,
+                "column": 5
+              },
+              "label": "'l' is declared here"
+            }
+          ],
+          "notes": [
+            "'l' holds a shared borrow of 'b'",
+            "help: end that use of 'l' before 'b' is changed, or borrow from 'b' again after it",
+            "no automatic fix: the two repairs compile and observe different values (the value before the change, or after it)"
+          ]
+        }
+      ],
+      "explain": null,
+      "class": "no-verdict",
+      "knownFailure": null,
+      "expected": null,
+      "expectedStage": null,
+      "twinOf": null,
+      "rewrite": null
+    },
+    {
+      "id": "tests/corpus/fail/memory-safety/carried-loan-look-list-element-stored-set-before-iter-scratch.buk",
+      "inputSha256": "a6df265ee7f7b1170cacef88f4b956c7ea6ece082df8c751bff834532348cd6f",
+      "mode": "source-path",
+      "stage": "package",
+      "execution": null,
+      "outcome": "rejected",
+      "runExit": null,
+      "failure": null,
+      "diagnostics": [
+        {
+          "id": "SEM202",
+          "position": {
+            "path": "pkg/src/main.buk",
+            "line": 21,
+            "column": 5
+          },
+          "message": "'t' is moved here while 'l', which borrows from it, is still live",
+          "related": [
+            {
+              "position": {
+                "path": "pkg/src/main.buk",
+                "line": 30,
+                "column": 18
+              },
+              "label": "'l' is used later here"
+            },
+            {
+              "position": {
+                "path": "pkg/src/main.buk",
+                "line": 25,
+                "column": 9
+              },
+              "label": "'t' is declared here"
+            },
+            {
+              "position": {
+                "path": "pkg/src/main.buk",
+                "line": 20,
+                "column": 5
+              },
+              "label": "'l' is declared here"
+            },
+            {
+              "position": {
+                "path": "pkg/src/main.buk",
+                "line": 21,
+                "column": 5
+              },
+              "label": "'temp' holds the storage 'l' borrows"
+            }
+          ],
+          "notes": [
+            "'l' holds a shared borrow of 't'",
+            "help: end that use of 'l' before 't' is moved"
+          ]
+        },
+        {
+          "id": "SEM329",
+          "position": {
+            "path": "pkg/src/main.buk",
+            "line": 21,
+            "column": 5
+          },
+          "message": "'temp' goes out of scope here while 'l', which borrows from it, is still live",
+          "related": [
+            {
+              "position": {
+                "path": "pkg/src/main.buk",
+                "line": 21,
+                "column": 5
+              },
+              "label": "'temp' is borrowed here"
+            },
+            {
+              "position": {
+                "path": "pkg/src/main.buk",
+                "line": 30,
+                "column": 18
+              },
+              "label": "'l' is used later here"
+            },
+            {
+              "position": {
+                "path": "pkg/src/main.buk",
+                "line": 20,
+                "column": 5
+              },
+              "label": "'l' is declared here"
+            },
+            {
+              "position": {
+                "path": "pkg/src/main.buk",
+                "line": 25,
+                "column": 9
+              },
+              "label": "'l' also borrows 'temp' here"
+            }
+          ],
+          "notes": [
+            "'l' borrows the storage of 'temp'",
+            "help: end that use of 'l' inside the scratch block, or allocate what it holds outside the scratch region"
+          ]
+        }
+      ],
+      "explain": null,
+      "class": "no-verdict",
+      "knownFailure": null,
+      "expected": null,
+      "expectedStage": null,
+      "twinOf": null,
+      "rewrite": null
+    },
+    {
+      "id": "tests/corpus/fail/memory-safety/carried-loan-look-list-element-stored-set-before-iter.buk",
+      "inputSha256": "60ec66f264a2fa2839a97aa3e8c43f5fe06e67a1fd85330a88d59bb98ca88618",
+      "mode": "source-path",
+      "stage": "package",
+      "execution": null,
+      "outcome": "rejected",
+      "runExit": null,
+      "failure": null,
+      "diagnostics": [
+        {
+          "id": "SEM202",
+          "position": {
+            "path": "pkg/src/main.buk",
+            "line": 27,
+            "column": 5
+          },
+          "message": "'b' is changed here while 'l', which borrows from it, is still live",
+          "related": [
+            {
+              "position": {
+                "path": "pkg/src/main.buk",
+                "line": 28,
+                "column": 18
+              },
+              "label": "'l' is used later here"
+            },
+            {
+              "position": {
+                "path": "pkg/src/main.buk",
+                "line": 20,
+                "column": 5
+              },
+              "label": "'b' is declared here"
+            },
+            {
+              "position": {
+                "path": "pkg/src/main.buk",
+                "line": 25,
+                "column": 5
+              },
+              "label": "'l' is declared here"
+            }
+          ],
+          "notes": [
+            "'l' holds a shared borrow of 'b'",
+            "help: end that use of 'l' before 'b' is changed, or borrow from 'b' again after it",
+            "no automatic fix: the two repairs compile and observe different values (the value before the change, or after it)"
+          ]
+        }
+      ],
+      "explain": null,
+      "class": "no-verdict",
+      "knownFailure": null,
+      "expected": null,
+      "expectedStage": null,
+      "twinOf": null,
+      "rewrite": null
+    },
+    {
+      "id": "tests/corpus/fail/memory-safety/carried-loan-look-list-element-stored-set-before-mutable-span-iter.buk",
+      "inputSha256": "aab5536fdf8f00725a21f57ab64781fb3b4f8cd3a05aceab2016025d69b29000",
+      "mode": "source-path",
+      "stage": "package",
+      "execution": null,
+      "outcome": "rejected",
+      "runExit": null,
+      "failure": null,
+      "diagnostics": [
+        {
+          "id": "SEM202",
+          "position": {
+            "path": "pkg/src/main.buk",
+            "line": 27,
+            "column": 5
+          },
+          "message": "'b' is changed here while 'l', which borrows from it, is still live",
+          "related": [
+            {
+              "position": {
+                "path": "pkg/src/main.buk",
+                "line": 28,
+                "column": 18
+              },
+              "label": "'l' is used later here"
+            },
+            {
+              "position": {
+                "path": "pkg/src/main.buk",
+                "line": 20,
+                "column": 5
+              },
+              "label": "'b' is declared here"
+            },
+            {
+              "position": {
+                "path": "pkg/src/main.buk",
+                "line": 25,
+                "column": 5
+              },
+              "label": "'l' is declared here"
+            }
+          ],
+          "notes": [
+            "'l' holds a shared borrow of 'b'",
+            "help: end that use of 'l' before 'b' is changed, or borrow from 'b' again after it",
+            "no automatic fix: the two repairs compile and observe different values (the value before the change, or after it)"
+          ]
+        }
+      ],
+      "explain": null,
+      "class": "no-verdict",
+      "knownFailure": null,
+      "expected": null,
+      "expectedStage": null,
+      "twinOf": null,
+      "rewrite": null
+    }
+  ],
+  "compiler": {
+    "engine": "in-process",
+    "compiler": "F:\\Buk-worktrees\\borrow-closeout-002-integration-001\\tests\\Buk.Tests\\bin\\Release\\net10.0\\win-x64",
+    "compilerSha256": "977189d42f2099f5c45d1a84efdf065480ba408d9b91abe5f65c070734265a87",
+    "assemblies": [
+      "Buk.Backend.Llvm.dll 4f90253d2aa9c59d93070c75383fedb495bf6254c775abe09e8e1ac37f2194f2",
+      "Buk.Base.dll bb9180c66a4be172352d7bb2e9c2284b8f0bcc7d2981f4abbf3d530a6ac1cbc8",
+      "Buk.Codegen.dll 8a96a25b3951518d6e238487e4fb4f7ff31f786754fd6573d95a3f606426df10",
+      "bukc-host.dll 10a87aa7637e1a428c689a609a12b7920688785361bfe97e8538842a80aa6305",
+      "Buk.Mir.dll 444867638abfa8d980d45cb701a5f8c8ee8033a66b09742ac91c11b087a7d698",
+      "Buk.Project.dll ce2698d2790dcd9f017ad95992385396d8c1b5081634e9a91a66d5cd50a4c208",
+      "Buk.Semantics.dll 93d20baf19cc1da29f6cdb8b096d80df3ac7a761c4f832116536ec85ba1f19d9",
+      "Buk.SourceSyntax.dll 4bf02042c4fb8d2e8531a16dc1ce0d9568333d06591deef5389e5eb2dd935167"
+    ],
+    "commit": "2f9c9740b6e3ca3ab23c0a3d8ee9f7d222473f90",
+    "sourceChanges": false
+  },
+  "engineBinary": {
+    "path": "F:\\Buk-worktrees\\borrow-closeout-002-integration-001\\tests\\Buk.Tests\\bin\\Release\\net10.0\\win-x64\\Buk.Tests.dll",
+    "sha256": "b7e6b89e165d8dbe19ce4925cec00a766ba513e81c11c9db253ee16983657d33"
+  },
+  "libraryInputSha256": "387cef52b879ca873f5897c32dab79f3df3d1a1989f95d6997321ae841ed0fce",
+  "driverSources": {
+    "tests/Buk.Tests/BorrowMatrixArtifact.fs": "e674c0d44e9ac3f5dfab8f0d5004d4b1c4d6856886f47d41a0ef26b9c6d7ce86",
+    "tests/Buk.Tests/BorrowMatrixToolTests.fs": "2c45b9ab5d6364358561873a9e0753a1f85874cffe875b904f6a88f59151314e"
+  },
+  "runnerRevision": "3e36edfa955a57fde2d8d0e5dd091c0d92182d3b8ac1ca45b689755a69ab6777",
+  "generatorRevision": "a3cebb33d2ff6c7db5398dc9411642569d42f740a54762b5279ddb96609da881"
+}

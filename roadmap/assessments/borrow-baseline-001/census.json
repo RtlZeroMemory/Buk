@@ -116390,13 +116390,125 @@
       "owner": "BORROW-PRECISION-001 RESIDUALS (Sprint 4), decision CRS1",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "REPAIR (BP-R252): an element read of a parameter's storage keeps the parameter's carried (entry) dependencies only when the body writes nothing into that storage's elements (no write through a token derived from it: index store, token Set/Replace/Swap, GetMutChecked token, MutView or MutableSpan passed to a call; no Change pass of it; read flow-insensitively, so loop back edges count); otherwise the read is unresolved and fails closed (BorrowRecovery.parameterElementsWritten in recoverPayloadRead, over BP-R211's derivedWriteSites). All five pins are SEM351 in Copy, located as on base 97be3c294 (13:40, 14:29, 14:29, 14:65, 14:40); the FR-04 valid twins stay 42. Flipped pins: none. Record: roadmap/assessments/borrow-precision-001/members/residuals.md. Earlier reason: Accepted wrong code introduced inside the programme by FR-04. Final re-triage evidence (FINAL-INT-12): contract-repair-review-pending: cleared by rev-residuals r6/r7 (.buk/orchestration/borrow-programme/sprint4-precision/reviews/rev-residuals-r6-fr04.md, rev-residuals-r7-bpr252.md, clear). Re-triage executor (FINAL-INT-12, final commit 6b12fb819, anchor final-int-retriage-6b12fb819): 5 anchored observation(s), defect no longer reproduces. Re-pinned by BORROW-CLOSEOUT-002 C4b (merge of fae683520): the stored value now reaches the contract (the element-write join, item 1), so the five carried-loan pins' rejection moves to the caller (SEM202, or SEM202+SEM329 for the scratch pin); kept rejected.",
+        "reason": "REPAIR (BP-R252): an element read of a parameter's storage keeps the parameter's carried (entry) dependencies only when the body writes nothing into that storage's elements (no write through a token derived from it: index store, token Set/Replace/Swap, GetMutChecked token, MutView or MutableSpan passed to a call; no Change pass of it; read flow-insensitively, so loop back edges count); otherwise the read is unresolved and fails closed (BorrowRecovery.parameterElementsWritten in recoverPayloadRead, over BP-R211's derivedWriteSites). All five pins are SEM351 in Copy, located as on base 97be3c294 (13:40, 14:29, 14:29, 14:65, 14:40); the FR-04 valid twins stay 42. Flipped pins: none. Record: roadmap/assessments/borrow-precision-001/members/residuals.md. Earlier reason: Accepted wrong code introduced inside the programme by FR-04. Final re-triage evidence (FINAL-INT-12): contract-repair-review-pending: cleared by rev-residuals r6/r7 (.buk/orchestration/borrow-programme/sprint4-precision/reviews/rev-residuals-r6-fr04.md, rev-residuals-r7-bpr252.md, clear). Re-triage executor (FINAL-INT-12, final commit 6b12fb819, anchor final-int-retriage-6b12fb819): 5 anchored observation(s), defect no longer reproduces. Re-pinned by BORROW-CLOSEOUT-002 C4b (merge of fae683520): the stored value now reaches the contract (the element-write join, item 1), so the five carried-loan pins' rejection moves to the caller (SEM202, or SEM202+SEM329 for the scratch pin); kept rejected. Re-observed by CO-INT after the C4b re-pin (commit 2f9c9740b, anchor closeout-retriage-2f9c9740b): 5 anchored observation(s), every case still rejected at the caller.",
         "trigger": "BORROW-PRECISION-001 RESIDUALS (Sprint 4), decision CRS1",
         "stdImpact": "none"
       },
       "status": "adjudicated",
       "openGaps": [],
-      "observations": [],
+      "observations": [
+        {
+          "phase": "post-performance",
+          "anchorId": "closeout-retriage-2f9c9740b",
+          "caseId": "tests/corpus/fail/memory-safety/carried-loan-look-list-element-stored-set-before-iter-scratch.buk",
+          "inputSha256": "a6df265ee7f7b1170cacef88f4b956c7ea6ece082df8c751bff834532348cd6f",
+          "sourceCommit": "2f9c9740b6e3ca3ab23c0a3d8ee9f7d222473f90",
+          "tree": "85d1490833649d053d6689d648414647ddf07884",
+          "compilerSha256": "977189d42f2099f5c45d1a84efdf065480ba408d9b91abe5f65c070734265a87",
+          "assemblySha256": "b7e6b89e165d8dbe19ce4925cec00a766ba513e81c11c9db253ee16983657d33",
+          "driverSha256": "3e36edfa955a57fde2d8d0e5dd091c0d92182d3b8ac1ca45b689755a69ab6777",
+          "verificationPolicy": "shadow-assert",
+          "route": "source",
+          "command": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path <the five fr04 case paths> -Output .buk/retriage/fr04-snap (BUK_VERIFY=shadow-assert, BUK_RUNTIME_ORACLE=poison-quarantine-v1)",
+          "outcome": "rejected",
+          "diagnosticIds": [
+            "SEM202",
+            "SEM329"
+          ],
+          "stage": null,
+          "exitCode": null,
+          "evidencePath": "roadmap/assessments/borrow-closeout-002/gates/evidence/retriage-2f9c9740b/snapshot.json",
+          "classificationArgument": "judged ok against the case header (corpus:fail)"
+        },
+        {
+          "phase": "post-performance",
+          "anchorId": "closeout-retriage-2f9c9740b",
+          "caseId": "tests/corpus/fail/memory-safety/carried-loan-look-list-element-stored-index-store-before-iter.buk",
+          "inputSha256": "8f058e1da39b368b54fd90166eb506d77881021b0bb2e7f088c7d879274667bc",
+          "sourceCommit": "2f9c9740b6e3ca3ab23c0a3d8ee9f7d222473f90",
+          "tree": "85d1490833649d053d6689d648414647ddf07884",
+          "compilerSha256": "977189d42f2099f5c45d1a84efdf065480ba408d9b91abe5f65c070734265a87",
+          "assemblySha256": "b7e6b89e165d8dbe19ce4925cec00a766ba513e81c11c9db253ee16983657d33",
+          "driverSha256": "3e36edfa955a57fde2d8d0e5dd091c0d92182d3b8ac1ca45b689755a69ab6777",
+          "verificationPolicy": "shadow-assert",
+          "route": "source",
+          "command": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path <the five fr04 case paths> -Output .buk/retriage/fr04-snap (BUK_VERIFY=shadow-assert, BUK_RUNTIME_ORACLE=poison-quarantine-v1)",
+          "outcome": "rejected",
+          "diagnosticIds": [
+            "SEM202"
+          ],
+          "stage": null,
+          "exitCode": null,
+          "evidencePath": "roadmap/assessments/borrow-closeout-002/gates/evidence/retriage-2f9c9740b/snapshot.json",
+          "classificationArgument": "judged ok against the case header (corpus:fail)"
+        },
+        {
+          "phase": "post-performance",
+          "anchorId": "closeout-retriage-2f9c9740b",
+          "caseId": "tests/corpus/fail/memory-safety/carried-loan-look-list-element-stored-set-before-iter.buk",
+          "inputSha256": "60ec66f264a2fa2839a97aa3e8c43f5fe06e67a1fd85330a88d59bb98ca88618",
+          "sourceCommit": "2f9c9740b6e3ca3ab23c0a3d8ee9f7d222473f90",
+          "tree": "85d1490833649d053d6689d648414647ddf07884",
+          "compilerSha256": "977189d42f2099f5c45d1a84efdf065480ba408d9b91abe5f65c070734265a87",
+          "assemblySha256": "b7e6b89e165d8dbe19ce4925cec00a766ba513e81c11c9db253ee16983657d33",
+          "driverSha256": "3e36edfa955a57fde2d8d0e5dd091c0d92182d3b8ac1ca45b689755a69ab6777",
+          "verificationPolicy": "shadow-assert",
+          "route": "source",
+          "command": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path <the five fr04 case paths> -Output .buk/retriage/fr04-snap (BUK_VERIFY=shadow-assert, BUK_RUNTIME_ORACLE=poison-quarantine-v1)",
+          "outcome": "rejected",
+          "diagnosticIds": [
+            "SEM202"
+          ],
+          "stage": null,
+          "exitCode": null,
+          "evidencePath": "roadmap/assessments/borrow-closeout-002/gates/evidence/retriage-2f9c9740b/snapshot.json",
+          "classificationArgument": "judged ok against the case header (corpus:fail)"
+        },
+        {
+          "phase": "post-performance",
+          "anchorId": "closeout-retriage-2f9c9740b",
+          "caseId": "tests/corpus/fail/memory-safety/carried-loan-look-list-element-stored-set-before-getchecked.buk",
+          "inputSha256": "24dc3a94a2168134e3b909d0f38dc8ec0155295ac8b393e4265d896487819327",
+          "sourceCommit": "2f9c9740b6e3ca3ab23c0a3d8ee9f7d222473f90",
+          "tree": "85d1490833649d053d6689d648414647ddf07884",
+          "compilerSha256": "977189d42f2099f5c45d1a84efdf065480ba408d9b91abe5f65c070734265a87",
+          "assemblySha256": "b7e6b89e165d8dbe19ce4925cec00a766ba513e81c11c9db253ee16983657d33",
+          "driverSha256": "3e36edfa955a57fde2d8d0e5dd091c0d92182d3b8ac1ca45b689755a69ab6777",
+          "verificationPolicy": "shadow-assert",
+          "route": "source",
+          "command": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path <the five fr04 case paths> -Output .buk/retriage/fr04-snap (BUK_VERIFY=shadow-assert, BUK_RUNTIME_ORACLE=poison-quarantine-v1)",
+          "outcome": "rejected",
+          "diagnosticIds": [
+            "SEM202"
+          ],
+          "stage": null,
+          "exitCode": null,
+          "evidencePath": "roadmap/assessments/borrow-closeout-002/gates/evidence/retriage-2f9c9740b/snapshot.json",
+          "classificationArgument": "judged ok against the case header (corpus:fail)"
+        },
+        {
+          "phase": "post-performance",
+          "anchorId": "closeout-retriage-2f9c9740b",
+          "caseId": "tests/corpus/fail/memory-safety/carried-loan-look-list-element-stored-set-before-mutable-span-iter.buk",
+          "inputSha256": "aab5536fdf8f00725a21f57ab64781fb3b4f8cd3a05aceab2016025d69b29000",
+          "sourceCommit": "2f9c9740b6e3ca3ab23c0a3d8ee9f7d222473f90",
+          "tree": "85d1490833649d053d6689d648414647ddf07884",
+          "compilerSha256": "977189d42f2099f5c45d1a84efdf065480ba408d9b91abe5f65c070734265a87",
+          "assemblySha256": "b7e6b89e165d8dbe19ce4925cec00a766ba513e81c11c9db253ee16983657d33",
+          "driverSha256": "3e36edfa955a57fde2d8d0e5dd091c0d92182d3b8ac1ca45b689755a69ab6777",
+          "verificationPolicy": "shadow-assert",
+          "route": "source",
+          "command": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path <the five fr04 case paths> -Output .buk/retriage/fr04-snap (BUK_VERIFY=shadow-assert, BUK_RUNTIME_ORACLE=poison-quarantine-v1)",
+          "outcome": "rejected",
+          "diagnosticIds": [
+            "SEM202"
+          ],
+          "stage": null,
+          "exitCode": null,
+          "evidencePath": "roadmap/assessments/borrow-closeout-002/gates/evidence/retriage-2f9c9740b/snapshot.json",
+          "classificationArgument": "judged ok against the case header (corpus:fail)"
+        }
+      ],
       "shrinkage": null,
       "sourceInspection": {
         "tree": null,
@@ -124363,6 +124475,50 @@
         "physicalRoute": "service-source",
         "identitySource": "request",
         "qualification": "in-process engine build and native execution of the frozen commit"
+      }
+    },
+    {
+      "id": "closeout-retriage-2f9c9740b",
+      "sourceCommit": "2f9c9740b6e3ca3ab23c0a3d8ee9f7d222473f90",
+      "tree": "85d1490833649d053d6689d648414647ddf07884",
+      "compilerSha256": "977189d42f2099f5c45d1a84efdf065480ba408d9b91abe5f65c070734265a87",
+      "assemblySha256": "b7e6b89e165d8dbe19ce4925cec00a766ba513e81c11c9db253ee16983657d33",
+      "driverSha256": "3e36edfa955a57fde2d8d0e5dd091c0d92182d3b8ac1ca45b689755a69ab6777",
+      "verificationPolicy": "shadow-assert",
+      "route": "source",
+      "command": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path <the five fr04 case paths> -Output .buk/retriage/fr04-snap (BUK_VERIFY=shadow-assert, BUK_RUNTIME_ORACLE=poison-quarantine-v1)",
+      "evidencePath": "roadmap/assessments/borrow-closeout-002/gates/evidence/retriage-2f9c9740b/snapshot.json",
+      "evidenceSha256": "fbf52faacce56e19c4ef942ede72cf95260c9bc3160b2c64f32092fc570abf3e",
+      "resultCounts": {
+        "attempted": 5,
+        "passed": 5,
+        "failed": 0
+      },
+      "identityBefore": {
+        "sourceCommit": "2f9c9740b6e3ca3ab23c0a3d8ee9f7d222473f90",
+        "tree": "85d1490833649d053d6689d648414647ddf07884",
+        "compilerSha256": "977189d42f2099f5c45d1a84efdf065480ba408d9b91abe5f65c070734265a87",
+        "assemblySha256": "b7e6b89e165d8dbe19ce4925cec00a766ba513e81c11c9db253ee16983657d33",
+        "driverSha256": "3e36edfa955a57fde2d8d0e5dd091c0d92182d3b8ac1ca45b689755a69ab6777",
+        "verificationPolicy": "shadow-assert",
+        "route": "source"
+      },
+      "identityAfter": {
+        "sourceCommit": "2f9c9740b6e3ca3ab23c0a3d8ee9f7d222473f90",
+        "tree": "85d1490833649d053d6689d648414647ddf07884",
+        "compilerSha256": "977189d42f2099f5c45d1a84efdf065480ba408d9b91abe5f65c070734265a87",
+        "assemblySha256": "b7e6b89e165d8dbe19ce4925cec00a766ba513e81c11c9db253ee16983657d33",
+        "driverSha256": "3e36edfa955a57fde2d8d0e5dd091c0d92182d3b8ac1ca45b689755a69ab6777",
+        "verificationPolicy": "shadow-assert",
+        "route": "source"
+      },
+      "evidenceKind": "member-evidence",
+      "limitation": "BORROW-CLOSEOUT-002 CO-INT re-observation of soundness/fr04-element-read-after-in-body-write after C4b (fae683520) re-pinned its cases: one in-process borrow-matrix snapshot of the row's five cases on the merged tree, shadow-assert verification, native runs as oracle builds (poison-quarantine-v1); judged against the corpus headers. The row keeps the adjudicated status the FINAL-INT re-triage wrote; only its observations refresh.",
+      "routeProvenance": {
+        "state": "captured-source",
+        "physicalRoute": "service-source",
+        "identitySource": "request",
+        "qualification": "in-process engine build and native execution of the merged commit"
       }
     }
   ],
