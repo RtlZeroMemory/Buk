@@ -1,0 +1,30 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// BORROW-CLOSEOUT-002 C78 (CO-R66): the valid twin of fail/memory-safety/nested-token-store-direct-box;
+// the stored value outlives the referent it lands in. Native 42 and oracle-build 42.
+module Main;
+struct Holder { O: Option[Box[i32]]; }
+view struct VW { B: MutView[Holder]; D: MutView[Holder]; }
+func Clob(in storage: Allocator): i32 { var q = List[i32].Create(64) catch { _ => trap, }; var i = 0; while i < 64 { q.AddReserved(7); i = i + 1; } return i32.Truncate(q.Count()); }
+export func Main(in storage: Allocator): i32
+{
+    var arr: [Holder; 1] = [Holder { O: .None }];
+    scratch 512 as temp
+    {
+        let b = Box[i32].Create(41, in: storage) catch { _ => trap, };
+        var ins: [Holder; 1] = [Holder { O: .Some(take b) }];
+        var m = arr.AsMutableSpan();
+        var n = ins.AsMutableSpan();
+        let w = match m.GetMutChecked(0) { .Some(x) => x, .None => trap, };
+        let w2 = match n.GetMutChecked(0) { .Some(x) => x, .None => trap, };
+        var vws: [VW; 1] = [VW { B: w, D: w2 }];
+        var vs = vws.AsMutableSpan();
+        let mv = match vs.GetMutChecked(0) { .Some(x) => x, .None => trap, };
+        let bx = Box[i32].Create(41, in: storage) catch { _ => trap, };
+        mv.B.Set(Holder { O: .Some(take bx) });
+    }
+    let c = Clob();
+    let v = match arr[0].O { .None => 9, .Some(x) => x.Get() + 0, };
+    return v + 1 + c - 64;
+}

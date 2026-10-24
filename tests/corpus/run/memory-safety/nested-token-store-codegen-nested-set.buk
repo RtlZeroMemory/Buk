@@ -1,0 +1,23 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// BORROW-CLOSEOUT-002 C78 (CO-R99), census internal-error/nested-token-store-codegenready-divergence: a
+// store through a token held in the referent of a token moved out of an Option payload. Before the fix
+// Production accepted it and CodegenReady rejected it (SEM202 at the shell drop): an internal error under
+// shadow-assert.
+module Main;
+struct Holder { O: Option[Box[i32]]; }
+view struct VW { B: MutView[Holder]; }
+export func Main(in storage: Allocator): i32
+{
+    var arr: [Holder; 1] = [Holder { O: .None }];
+    var m = arr.AsMutableSpan();
+    let w = match m.GetMutChecked(0) { .Some(x) => x, .None => trap, };
+    var vws: [VW; 1] = [VW { B: w }];
+    var vs = vws.AsMutableSpan();
+    let mv = match vs.GetMutChecked(0) { .Some(x) => x, .None => trap, };
+    let bx = Box[i32].Create(41, in: storage) catch { _ => trap, };
+    mv.B.Set(Holder { O: .Some(take bx) });
+    let v = match arr[0].O { .None => 9, .Some(x) => x.Get() + 0, };
+    return v + 1;
+}

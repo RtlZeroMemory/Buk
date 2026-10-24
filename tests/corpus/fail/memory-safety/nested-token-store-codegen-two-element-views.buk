@@ -1,0 +1,22 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 17:5
+// expect-error: SEM202 @ 17:14
+// expect-error: SEM202 @ 18:5
+// expect-error: SEM202 @ 20:5
+// BORROW-CLOSEOUT-002 C78 (CO-R99), census internal-error/nested-token-store-codegenready-divergence: two
+// independent exclusive element views of one token-holding element stay a conflict after the fix.
+module Main;
+view struct VW { S: MutableSpan[i32]; }
+export func Main(in storage: Allocator): i32
+{
+    var a: [i32; 1] = [1];
+    var b: [i32; 1] = [41];
+    var vws: [VW; 1] = [VW { S: a.AsMutableSpan() }];
+    var vs = vws.AsMutableSpan();
+    let mv = match vs.GetMutChecked(0) { .Some(x) => x, .None => trap, };
+    let mv2 = match vs.GetMutChecked(0) { .Some(x) => x, .None => trap, };
+    mv.Set(VW { S: b.AsMutableSpan() });
+    mv2.Set(VW { S: a.AsMutableSpan() });
+    return b[0] + 1;
+}

@@ -1,0 +1,26 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// BORROW-CLOSEOUT-002 C78 (CO-R66): the valid twin of fail/memory-safety/nested-token-store-frame-view;
+// the stored value outlives the referent it lands in. Native 42 and oracle-build 42.
+module Main;
+view struct HV { S: Span[i32]; }
+view struct VW { B: MutView[HV]; D: MutView[HV]; }
+export func Main(): i32
+{
+    let g: [i32; 1] = [42];
+    var arr: [HV; 1] = [HV { S: g.AsSpan() }];
+    var other: [HV; 1] = [HV { S: g.AsSpan() }];
+    {
+        let loc: [i32; 1] = [7];
+        var m = arr.AsMutableSpan();
+        var n = other.AsMutableSpan();
+        let w = match m.GetMutChecked(0) { .Some(x) => x, .None => trap, };
+        let w2 = match n.GetMutChecked(0) { .Some(x) => x, .None => trap, };
+        var vws: [VW; 1] = [VW { B: w, D: w2 }];
+        var vs = vws.AsMutableSpan();
+        let mv = match vs.GetMutChecked(0) { .Some(x) => x, .None => trap, };
+        mv.B.Set(HV { S: g.AsSpan() });
+    }
+    return match arr[0].S.GetChecked(0) { .Some(x) => x, .None => 9, };
+}

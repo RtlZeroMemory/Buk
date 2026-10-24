@@ -361,8 +361,14 @@ module internal BorrowRecovery =
 
         issues.Clear()
 
+        // Each imported loan's loans per expanded source (its own for the first one).
+        let expansions = Dictionary<LoanId, ResizeArray<Place * LoanId>>()
+        let originalAuthorities = sameAuthority |> Seq.toList
+
         for issue, carriers in imported do
             let carriers = carriers |> Seq.toList
+            let expanded = ResizeArray()
+            expansions[issue.Loan] <- expanded
 
             let sources, dependencies, _ =
                 originalSources expansion (Set.singleton issue.Loan) issue carriers issue.Place
@@ -432,7 +438,20 @@ module internal BorrowRecovery =
                 for guard in guardOf source @ parents do
                     sameAuthority.Add(guard, issue.Loan)
 
+                expanded.Add(source, issue.Loan)
                 issues.Add(issue, ResizeArray carriers)
+
+        // Two loans of one authority split by source stay one authority per source: an
+        // alias's loan and its origin's loan expanded to the same place (a token-holding
+        // view moved out of an Option payload, whose shell a later drop still reads, C78).
+        for left, right in originalAuthorities do
+            match expansions.TryGetValue left, expansions.TryGetValue right with
+            | (true, lefts), (true, rights) ->
+                for leftSource, leftLoan in lefts do
+                    for rightSource, rightLoan in rights do
+                        if leftSource = rightSource && (leftLoan <> left || rightLoan <> right) then
+                            sameAuthority.Add(leftLoan, rightLoan)
+            | _ -> ()
 
         for issue, carriers in guards do
             issues.Add(issue, ResizeArray carriers)

@@ -832,8 +832,13 @@ module internal BorrowIssue =
         | NotNested
         // The referent places of the innermost held token (each with its view aliases).
         | Lands of Place list
-        // A held token whose referent this body cannot name: the write is not admitted.
-        | Unresolved
+        // A held token whose referent this body cannot name (in the local `holder`): the
+        // write is not admitted (a located SEM351, landedPlaces). No well-typed program is
+        // known to reach it: a token local is defined by a parameter (NotNested), a view of
+        // storage, a call result whose relation names an input (SEM357 otherwise) or a
+        // capture (an environment parameter); it stays a fail-closed user rejection, never an
+        // assertion, so a gap in that argument cannot become an internal error.
+        | Unresolved of holder: LocalId
 
     // A store through a write token lands at that token's referent, following every token
     // step to its referent (a referent of a referent). A value reached through a token held
@@ -882,7 +887,7 @@ module internal BorrowIssue =
                 |> List.filter landing
                 |> List.distinct
             with
-            | [] -> NestedLanding.Unresolved
+            | [] -> NestedLanding.Unresolved (List.head held).Root
             | places -> NestedLanding.Lands places
 
     // Whether a call may write through its argument at `index` (writeTokenRetentions): its
@@ -1143,7 +1148,7 @@ module internal BorrowIssue =
                               match landing repoints with
                               | NestedLanding.Lands places -> places
                               | NestedLanding.NotNested
-                              | NestedLanding.Unresolved -> []
+                              | NestedLanding.Unresolved _ -> []
 
                           for alias in viewedAliasesWith repoints origins targetPlace @ landed |> List.distinct do
                               yield
@@ -1153,7 +1158,7 @@ module internal BorrowIssue =
                                     Value = value
                                     Keeps = kept
                                     WriteToken = Some targetPlace.Root }
-                  | Some _, NestedLanding.Unresolved
+                  | Some _, NestedLanding.Unresolved _
                   | None, _ when not sources.IsEmpty ->
                       RecoveryProblem.setRule
                           recovery.Problem
@@ -1162,7 +1167,7 @@ module internal BorrowIssue =
                               (BorrowedResultEscape BorrowEscapeWitness.unnamed)
                               (BorrowRecoveryFacts.locationOf recovery point))
                           "MIR061 a store through an unnamed write token is not admitted"
-                  | Some _, NestedLanding.Unresolved
+                  | Some _, NestedLanding.Unresolved _
                   | None, _ -> ()
               | Some _
               | None -> () ]
@@ -1212,12 +1217,16 @@ module internal BorrowIssue =
         match nestedLanding repoints origins parameters value with
         | NestedLanding.Lands places -> places
         | NestedLanding.NotNested -> []
-        | NestedLanding.Unresolved ->
+        | NestedLanding.Unresolved holder ->
+            // The user's SEM351 at the store, naming the local that holds the token: the
+            // stored value escapes into a referent no place of this body names.
             RecoveryProblem.setRule
                 recovery.Problem
                 (BorrowRecoveryFacts.violation
                     recovery
-                    (BorrowedResultEscape BorrowEscapeWitness.unnamed)
+                    (BorrowedResultEscape
+                        { Value = None
+                          Destination = EscapesIntoPlace holder })
                     (BorrowRecoveryFacts.locationOf recovery point))
                 "MIR061 a store through a write token held in an unnamed referent is not admitted"
 

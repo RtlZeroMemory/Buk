@@ -1,0 +1,18 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// BORROW-CLOSEOUT-002 C78 (CO-R99), census internal-error/nested-token-store-codegenready-divergence: a
+// write through a view whose payload holds a MutableSpan, moved out of an Option payload; the same
+// divergence.
+module Main;
+view struct VW { S: MutableSpan[i32]; }
+export func Main(in storage: Allocator): i32
+{
+    var a: [i32; 1] = [1];
+    var b: [i32; 1] = [41];
+    var vws: [VW; 1] = [VW { S: a.AsMutableSpan() }];
+    var vs = vws.AsMutableSpan();
+    let mv = match vs.GetMutChecked(0) { .Some(x) => x, .None => trap, };
+    mv.Set(VW { S: b.AsMutableSpan() });
+    return b[0] + 1;
+}

@@ -1,0 +1,24 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 10
+// BORROW-CLOSEOUT-002 C78 (CO-R99), census internal-error/nested-token-store-codegenready-divergence: a Set
+// of the whole token-holding payload through the moved view; the same divergence (arr keeps None: 9 + 1).
+module Main;
+struct Holder { O: Option[Box[i32]]; }
+view struct VW { B: MutView[Holder]; }
+export func Main(in storage: Allocator): i32
+{
+    var arr: [Holder; 1] = [Holder { O: .None }];
+    var m = arr.AsMutableSpan();
+    let w = match m.GetMutChecked(0) { .Some(x) => x, .None => trap, };
+    var vws: [VW; 1] = [VW { B: w }];
+    var vs = vws.AsMutableSpan();
+    let mv = match vs.GetMutChecked(0) { .Some(x) => x, .None => trap, };
+    let bx = Box[i32].Create(41, in: storage) catch { _ => trap, };
+    var arr2: [Holder; 1] = [Holder { O: .Some(take bx) }];
+    var m2 = arr2.AsMutableSpan();
+    let w9 = match m2.GetMutChecked(0) { .Some(x) => x, .None => trap, };
+    mv.Set(VW { B: w9 });
+    let v = match arr[0].O { .None => 9, .Some(x) => x.Get() + 0, };
+    return v + 1;
+}
