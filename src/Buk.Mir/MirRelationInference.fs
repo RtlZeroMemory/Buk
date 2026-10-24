@@ -3024,11 +3024,7 @@ module internal MirRelationInference =
                     |> List.choose (fun (source, mode) ->
                         match mode with
                         | AccessOrigin Take -> None
-                        | _ ->
-                            Some(
-                                readSource source boundary.Path,
-                                InferredBorrowOrigin.through kind mode
-                            ))
+                        | _ -> Some(readSource source boundary.Path, InferredBorrowOrigin.through kind mode))
 
                 if origins.IsEmpty then None else Some origins)
 

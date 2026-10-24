@@ -73,6 +73,19 @@ a List escaped (native 0xC0000005). Now a source that does not lend from a borro
 store arm, CO-R102) whose place is frame storage (no step through a view) backs the result.
 `FirstOf(arr)` stays a fail-closed limit (CENV2).
 
+## 5. A forwarded call result drops its parameter-storage origin (defect #15, CO-R133)
+
+Invariant: a forwarded call result's stated origins are every parameter storage reachable along
+the argument's source path, at any projection depth, on both exits; `Owned` only when none
+exists. Exit inference read a lending call's argument through store recovery, which selects only
+relation-carrying entry fields; projecting that read onto a callee path into storage (`p0.A`, an
+inline array beside a span field) yielded nothing, so `Arr2(v) { return Arr(v); }` stated `Owned`
+and every consumer (return, store, capture) read the result as independent. Pre-existing on
+`origin/main 3cf422e1c`. The stated-vs-body check (`verifyResultContract`) repeats the same
+inference, so no verifier fired under shadow-assert; a fail-closed guard (undescribed exit) landed
+first, then the producer fix: `MirRelationInference.entryStorageOrigins` names the argument's
+entry place extended by the callee path (Take entries excluded, BA1).
+
 ## Limits and notes
 
 - `take` of a field (C6's partial moves) is not a write of the remaining parts; CO-INT re-checks
