@@ -469,6 +469,79 @@ module internal ProjectionCodec =
         else
             Ok rows
 
+    /// The one spelling of Take retention rows (C6 B2, CLOSEOUT-C6-RETENTION1): `index=h:p.p` per Take
+    /// position, positions increasing, `h` 1 when the value may be handed back, the retaining positions
+    /// increasing. Producers publish them in this order, so in-memory and decoded contracts agree.
+    let encodeTakeRetentions (values: (int * TakeRetention) list) =
+        values
+        |> List.sortBy fst
+        |> List.map (fun (index, retention) ->
+            let positions =
+                retention.RetainedIn |> List.sort |> List.map string |> String.concat "."
+
+            $"{index}={(if retention.HandsBack then 1 else 0)}:{positions}")
+        |> String.concat ","
+
+    /// Decoded Take retention rows, refused unless canonical (BKI154): positions increasing and distinct,
+    /// each row's retaining positions increasing and distinct.
+    let decodeTakeRetentions (value: string) =
+        let malformed () =
+            Error(Malformed "BKI154 noncanonical take-retention rows")
+
+        let increasing (values: int list) =
+            values |> List.pairwise |> List.forall (fun (left, right) -> left < right)
+
+        let number (text: string) =
+            match
+                System.Int32.TryParse(
+                    text,
+                    System.Globalization.NumberStyles.None,
+                    System.Globalization.CultureInfo.InvariantCulture
+                )
+            with
+            | true, parsed -> Some parsed
+            | _ -> None
+
+        let row (text: string) =
+            match text.Split('=') with
+            | [| index; summary |] ->
+                match summary.Split(':'), number index with
+                | [| handsBack; positions |], Some index when handsBack = "0" || handsBack = "1" ->
+                    let retained =
+                        if positions = "" then
+                            Some []
+                        else
+                            positions.Split('.')
+                            |> Array.toList
+                            |> List.map number
+                            |> List.fold
+                                (fun state item -> Option.map2 (fun items item -> items @ [ item ]) state item)
+                                (Some [])
+
+                    retained
+                    |> Option.filter increasing
+                    |> Option.map (fun retained ->
+                        index,
+                        { HandsBack = handsBack = "1"
+                          RetainedIn = retained })
+                | _ -> None
+            | _ -> None
+
+        if value = "" then
+            Ok []
+        else
+            let rows = value.Split(',') |> Array.toList |> List.map row
+
+            if rows |> List.forall Option.isSome then
+                let rows = rows |> List.choose id
+
+                if increasing (rows |> List.map fst) then
+                    Ok rows
+                else
+                    malformed ()
+            else
+                malformed ()
+
     let encodeConstraint (value: ConstraintContract) =
         String.concat
             ":"
@@ -966,7 +1039,8 @@ module internal ProjectionCodec =
                       opaqueAccess value.OpaqueAccess
                       encodeLockOrder value.LockOrder
                       takeFailures value.TakeFailureDispositions
-                      boolean value.StatedRelations ]
+                      boolean value.StatedRelations
+                      encodeTakeRetentions value.TakeRetentions ]
             | InterfaceDeclaration value ->
                 String.concat
                     "|"
@@ -1585,7 +1659,7 @@ module internal ProjectionCodec =
             | _ -> invalid ()
 
         let parseShape value =
-            splitDelimited '|' 29 "BKI143 declaration shape field count exceeds limit" value
+            splitDelimited '|' 30 "BKI143 declaration shape field count exceeds limit" value
             |> Result.bind (function
                 | [| "c"; typeKey; value |] ->
                     key typeKey
@@ -1687,7 +1761,8 @@ module internal ProjectionCodec =
                      opaqueAccess
                      lockOrder
                      takeFailures
-                     statedRelations |] ->
+                     statedRelations
+                     takeRetentions |] ->
                     parseItems parseGeneric genericParameters
                     |> Result.bind (fun genericParameters ->
                         parseOptionKey generativeParameter
@@ -1758,19 +1833,26 @@ module internal ProjectionCodec =
                                                                                                                                     lockOrder ->
                                                                                                                                     parseTakeFailures
                                                                                                                                         takeFailures
-                                                                                                                                    |> Result.map
+                                                                                                                                    |> Result.bind
                                                                                                                                         (fun
                                                                                                                                             takeFailures ->
-                                                                                                                                            accesses,
-                                                                                                                                            opaqueAccess,
-                                                                                                                                            lockOrder,
-                                                                                                                                            takeFailures))))
+                                                                                                                                            decodeTakeRetentions
+                                                                                                                                                takeRetentions
+                                                                                                                                            |> Result.map
+                                                                                                                                                (fun
+                                                                                                                                                    takeRetentions ->
+                                                                                                                                                    accesses,
+                                                                                                                                                    opaqueAccess,
+                                                                                                                                                    lockOrder,
+                                                                                                                                                    takeFailures,
+                                                                                                                                                    takeRetentions)))))
                                                                                                             |> Result.bind
                                                                                                                 (fun
                                                                                                                     (accesses,
                                                                                                                      opaqueAccess,
                                                                                                                      lockOrder,
-                                                                                                                     takeFailures) ->
+                                                                                                                     takeFailures,
+                                                                                                                     takeRetentions) ->
                                                                                                                     parseBool
                                                                                                                         statedRelations
                                                                                                                     |> Result.map
@@ -1832,7 +1914,9 @@ module internal ProjectionCodec =
                                                                                                                                   TakeFailureDispositions =
                                                                                                                                     takeFailures
                                                                                                                                   StatedRelations =
-                                                                                                                                    statedRelations }))))))))))))))))))))
+                                                                                                                                    statedRelations
+                                                                                                                                  TakeRetentions =
+                                                                                                                                    takeRetentions }))))))))))))))))))))
                 | [| "i"
                      selfType
                      defaultNoop
@@ -2552,6 +2636,7 @@ module internal ProjectionCodec =
                   + "="
                   + (dispositions |> List.map encodeTakeFailureDisposition |> String.concat ";"))
               |> String.concat ","
+              encodeTakeRetentions value.TakeRetentions
               value.Body |> encodeGenericHir |> encodeText ]
 
     let decodeGenericDefinition (value: string) =
@@ -2750,7 +2835,7 @@ module internal ProjectionCodec =
                                           Operations = operations })))
                     | _ -> Error(Malformed "BKI156 invalid opaque access row"))
 
-        match splitTabs 27 value with
+        match splitTabs 28 value with
         | Ok [| definition
                 genericParameters
                 generativeParameter
@@ -2777,6 +2862,7 @@ module internal ProjectionCodec =
                 opaqueAccessText
                 lockOrder
                 takeFailures
+                takeRetentions
                 body |] ->
             key definition
             |> Result.bind (fun definition ->
@@ -2851,19 +2937,26 @@ module internal ProjectionCodec =
                                                                                                 )
                                                                                             |> Result.bind
                                                                                                 canonicalTakeFailureRows
-                                                                                            |> Result.map
+                                                                                            |> Result.bind
                                                                                                 (fun
                                                                                                     takeFailures ->
-                                                                                                    accesses,
-                                                                                                    opaqueAccess,
-                                                                                                    lockOrder,
-                                                                                                    takeFailures))))
+                                                                                                    decodeTakeRetentions
+                                                                                                        takeRetentions
+                                                                                                    |> Result.map
+                                                                                                        (fun
+                                                                                                            takeRetentions ->
+                                                                                                            accesses,
+                                                                                                            opaqueAccess,
+                                                                                                            lockOrder,
+                                                                                                            takeFailures,
+                                                                                                            takeRetentions)))))
                                                                         |> Result.bind
                                                                             (fun
                                                                                 (accesses,
                                                                                  opaqueAccess,
                                                                                  lockOrder,
-                                                                                 takeFailures) ->
+                                                                                 takeFailures,
+                                                                                 takeRetentions) ->
                                                                                 decodeText body
                                                                                 |> Result.bind
                                                                                     decodeGenericHir
@@ -2921,6 +3014,8 @@ module internal ProjectionCodec =
                                                                                             lockOrder
                                                                                           TakeFailureDispositions =
                                                                                             takeFailures
+                                                                                          TakeRetentions =
+                                                                                            takeRetentions
                                                                                           Body = body })))))))))))))))))
         | _ -> Error(Malformed "BKI151 invalid generic definition")
 

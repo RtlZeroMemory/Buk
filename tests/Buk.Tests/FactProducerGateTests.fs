@@ -417,6 +417,7 @@ type FactProducerGateTests() =
           "src/Buk.Mir/MirAuthority.fs"
           "src/Buk.Mir/MirMaterialization.fs"
           "src/Buk.Semantics/Binding/FunctionSummaries.fs"
+          "src/Buk.Semantics/Binding/TakeRetention.fs"
           "src/Buk.Semantics/Binding/BoundFlow.fs"
           "src/Buk.Semantics/Binding/BodyBinding.fs"
           "src/Buk.Semantics/Binding/ClosureBinding.fs"

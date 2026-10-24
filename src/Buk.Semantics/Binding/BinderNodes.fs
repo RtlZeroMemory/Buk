@@ -1795,6 +1795,22 @@ module internal BinderNodes =
         let summaryCopyBound =
             FunctionSummaries.summaryCopyBounds inputs.Templates inputs.Conformances
 
+        // Take retention summaries first (C6 B2): the disposition walk reads them at each call.
+        let retentionCopy =
+            FunctionSummaries.dispositionCopyUnder state.Builtins inputs.Definitions inputs.FixedArrays summaryCopyBound
+
+        let retentions =
+            TakeRetentions.compute
+                { Functions = allBoundFunctions
+                  Imported = FunctionSummaries.retentionImports effectSummary
+                  Template = FunctionSummaries.applicationTemplate effectSummary
+                  Copy = retentionCopy
+                  WriteAuthority =
+                    OwnershipObligations.carriesWriteAuthority
+                        (OwnershipObligations.isCopyScalar state.Builtins)
+                        (TypeDefinitions.writeAuthorityShape inputs.Definitions inputs.FixedArrays)
+                  FailureHolds = FunctionSummaries.failureHolds effectSummary retentionCopy }
+
         let analyses, summaries =
             FunctionSummaries.analyzeTake
                 effectSummary
@@ -1804,6 +1820,7 @@ module internal BinderNodes =
                 summaryCopyBound
                 allBoundFunctions
                 inputs.Conformances
+                retentions
 
         let publication: FunctionSummaries.PublicationInputs =
             { Effects = effectSummary
@@ -1815,7 +1832,8 @@ module internal BinderNodes =
               CopyBound = summaryCopyBound
               Ceilings = exitCeilings
               Analyses = analyses
-              Summaries = summaries }
+              Summaries = summaries
+              Retentions = retentions }
 
         let finalizeFunction = FunctionSummaries.finalizeFunction publication
         let effectFinalizedFunctions = inputs.Functions |> List.map finalizeFunction

@@ -1,10 +1,10 @@
-// corpus: fail
+// corpus: run
 // deps: Std.Kernel
-// expect-error: SEM174
-// BORROW-CLOSEOUT-002 C6 B (BP-R233): rev-gates-3 probe bb1-u7-change-param-divert.buk (accepted on the base; reviewer verdict: reject SEM174 or accept 42).
-// CLOSEOUT-C6-HANDBACK1 (C6 review F3): a hands-back callee beside a write-capable argument, parameter-reached
-// included, may divert the owner there; no disposition until the carried TakeConsumption summary (C6 B2).
+// expect-exit: 42
+// BORROW-CLOSEOUT-002 C6 B (BP-R233): rev-gates-3 probe bb1-u7-change-param-divert.buk (accepted on the base: the owner stays in parameter-reached storage, sound; reviewer verdict: reject SEM174 or accept 42).
 // Reviewer probe: worst case of bb1-u2: the hand-back callee DIVERTS the owner into Use's change parameter and returns a fresh Holder.
+// CLOSEOUT-C6-RETENTION1 (C6 B2, CO-R64): the callee's Take retention summary decides it.
+// `Keep` diverts the owner into `stash` (parameter-reached `p`) and returns a fresh Holder (HandsBack = false, RetainedIn = [0]): Committed(Keep), not the base's false Discharged(Close).
 module Main;
 enum A { X }
 @must_drop struct Holder

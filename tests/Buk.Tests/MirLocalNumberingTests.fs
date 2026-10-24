@@ -862,6 +862,7 @@ type MirFunctionKeyTransportTests() =
           ParameterModes = []
           ParameterTypes = []
           TakeFailureDispositions = []
+          TakeRetentions = []
           ResultType = prototype.ResultType
           FailureType = prototype.FailureType
           Pure = prototype.Pure

@@ -239,6 +239,7 @@ type SummaryProductionTests() =
               ParameterModes = prototype.Parameters |> List.map _.Mode
               ParameterTypes = prototype.Parameters |> List.map _.Type
               TakeFailureDispositions = prototype.TakeFailureDispositions
+              TakeRetentions = prototype.TakeRetentions
               ResultType = prototype.ResultType
               FailureType = prototype.FailureType
               Pure = prototype.Pure

@@ -1031,7 +1031,8 @@ module internal ProjectionDeclarations =
                                             Map.tryFind function'.FunctionId lockOrder
                                             |> Option.defaultValue LockOrderSummary.empty
                                           TakeFailureDispositions = takeFailureDispositions
-                                          StatedRelations = statedRelations.Contains function'.FunctionId }
+                                          StatedRelations = statedRelations.Contains function'.FunctionId
+                                          TakeRetentions = function'.TakeRetentions }
                                   Relations =
                                     if RelationDescriptor.relations function'.Relations |> List.isEmpty then
                                         []
@@ -1309,7 +1310,8 @@ module internal ProjectionDeclarations =
                               LockOrder = function'.LockOrder
                               TakeFailureDispositions = []
                               // A foreign function's contract is its declaration's.
-                              StatedRelations = true }
+                              StatedRelations = true
+                              TakeRetentions = [] }
                       Relations = []
                       GenericCapsule = None
                       CodeSymbol = Some function'.LinkName })))

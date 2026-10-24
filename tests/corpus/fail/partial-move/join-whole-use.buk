@@ -1,7 +1,9 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM422 @ 12:81
+// expect-error: SEM117 @ 14:81
 // PARTIAL-MOVE-RECLAIM-001 (BB2; C6 A) unsafe twin: a split on one arm of an is joined with the whole arm, then a whole use.
+// C6 review rev-c6-2 q13 (CO-R93): the split holds on the matching edge only, so at the join `n` is retired, not split
+// (SEM117; its remaining fields are not usable there either).
 module Main;
 struct Node { Data: List[u8]; Next: Option[Box[Node]]; }
 func Mk(in storage: Allocator): Option[Box[Node]] { return .None; }

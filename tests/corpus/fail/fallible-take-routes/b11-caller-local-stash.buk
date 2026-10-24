@@ -1,0 +1,21 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM174
+// CLOSEOUT-C6-RETENTION1 twin of b11 (CO-R64): `Keep` retains the owner in `stash`, here the caller-local `p`, which
+// the compiler reclaims at the failure edge: no disposition (BB1).
+module Main;
+enum A { X }
+@must_drop struct Holder
+{
+    L: List[i32];
+    @cleanup func Close(take self) { return; }
+}
+struct Plain { L: List[i32]; }
+struct Box1 { L: List[i32]; }
+func FA(v: i32): i32 fails A { if v == 1 { fail A.X; } return v; }
+func Make(in storage: Allocator): List[i32] { var xs = List[i32].Create(2) catch { _ => trap, }; xs.AddReserved(1); return xs; }
+func Wrap(take l: List[i32]): Box1 { return Box1 { L: take l }; }
+func Keep(change stash: Plain, take b: Box1, in storage: Allocator): Holder { stash = match b { Box1 { L: l } => Plain { L: take l }, }; let m = Make(); return Holder { L: take m }; }
+func Use(v: i32, take l: List[i32], in storage: Allocator): i32 fails A { var p = Plain { L: Make() }; use h = Keep(change p, Wrap(take l)); return try FA(v); }
+func Head(s: Span[i32]): i32 { return match s.GetChecked(0) { .None => 9, .Some(x) => x, }; }
+export func Main(in storage: Allocator): i32 { return Use(1, Make()) catch { _ => 42, }; }

@@ -1032,7 +1032,8 @@ module internal ProjectionConformanceVerify =
                                        LockOrder = definition.LockOrder
                                        TakeFailureDispositions = definition.TakeFailureDispositions
                                        // A capsule's relations are re-derived at instantiation.
-                                       StatedRelations = false },
+                                       StatedRelations = false
+                                       TakeRetentions = definition.TakeRetentions },
                                      definition.Relations)))
                         |> Option.bind (fun (bound, relations) ->
                             match recipe with

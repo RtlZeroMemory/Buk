@@ -548,6 +548,7 @@ module internal FunctionSignatures =
               ParameterModes = header.ParameterModes
               ParameterTypes = header.ParameterTypes
               TakeFailureDispositions = []
+              TakeRetentions = []
               ResultType = header.ResultType
               FailureType = None
               Pure = false

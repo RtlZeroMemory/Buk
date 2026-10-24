@@ -1929,9 +1929,8 @@ type MustDropUseTests() =
     // in a caller local; the call-site rule, since owner types carry no retention fact.
     [<InlineData("var hh = Holder { L: Make() }; Stash(change hh, take l);")>]
     [<InlineData("var items = List[List[i32]].Create(2) catch { _ => trap, }; Push(change items, take l);")>]
-    // BP-R61: only a disposition-Copy `change` argument is exempt; a non-Copy local one stays a
-    // possible retention site even when the callee keeps nothing.
-    [<InlineData("var hh = Holder { L: Make() }; Touch(change hh, take l);")>]
+    // BP-R61's non-Copy twin (`Touch(change hh, take l)` where Touch keeps nothing) is re-admitted
+    // by its retention summary (CLOSEOUT-C6-RETENTION1, u6): pinned as TouchLocal below.
     member _.``a fallible Take owner stored into an aggregate local on one path is SEM174``(stored: string) =
         let source =
             "module Main; enum A { X } struct Holder { L: List[i32]; } func FA(v: i32): i32 fails A { if v == 1 { fail A.X; } return v; } "
@@ -1975,6 +1974,8 @@ type MustDropUseTests() =
             + "func CountI(change n: i32, take l: List[i32]) { n = n + 1; Eat(take l); } "
             + "func CounterLocal(v: i32, take l: List[i32]): i32 fails A { if v == 0 { Eat(take l); return try FA(v); } var n = 0; CountI(change n, take l); return try FA(v) + n; } "
             + "func FieldMove(v: i32, take h: Holder): i32 fails A { if v == 0 { EatH(take h); return try FA(v); } Eat(take h.L); return try FA(v); } "
+            + "func Touch(change h: Holder, take l: List[i32]) { Eat(take l); } "
+            + "func TouchLocal(v: i32, take l: List[i32], in storage: Allocator): i32 fails A { if v == 0 { Eat(take l); return try FA(v); } var hh = Holder { L: Make() }; Touch(change hh, take l); return try FA(v); } "
             + "export func Main(): i32 { return 42; }"
 
         let bound = Helpers.bind source |> Helpers.get
@@ -1993,7 +1994,9 @@ type MustDropUseTests() =
             Assert.Equal<(int * Set<TakeFailureDisposition>) list>(expected, published name)
 
         expect [ 1, set [ Committed eat ] ] "Committed"
-        expect [ 1, set [ Returned; Committed eat ] ] "ReturnedInPayload"
+        // CO-R76: the Eat path returns before any failure edge, so only the payload disposition
+        // (at this function's own failure edge) is published.
+        expect [ 1, set [ Returned ] ] "ReturnedInPayload"
         expect [ 1, set [ Committed eat ] ] "ReturnedAggregate"
         expect [ 1, set [ Committed eat ] ] "UnrelatedLocal"
         // A callee that hands the owner back is never the disposition (BP-R43 J3); one whose result
@@ -2008,8 +2011,10 @@ type MustDropUseTests() =
         // call that consumes it is recorded (BP-R57 N5, join-r2 fieldmove2).
         expect [ 2, set [ Committed eat; Committed (functionNamed "Stash").FunctionId ] ] "StashIntoParameter"
         expect [ 1, set [ Committed eat; Committed (functionNamed "EatH").FunctionId ] ] "FieldMove"
-        // A disposition-Copy local `change` argument cannot hold the owner (BP-R61).
+        // A disposition-Copy local `change` argument cannot hold the owner (BP-R61); a non-Copy
+        // one is discharged by a callee whose retention summary keeps nothing (CLOSEOUT-C6-RETENTION1).
         expect [ 1, set [ Committed eat; Committed (functionNamed "CountI").FunctionId ] ] "CounterLocal"
+        expect [ 1, set [ Committed eat; Committed (functionNamed "Touch").FunctionId ] ] "TouchLocal"
         bound |> Hir.lower |> Hir.verify builtins |> Helpers.get |> ignore
 
     // MIR authenticates an imported Committed disposition against its target (BP-R57 N4): a callee
@@ -2060,6 +2065,7 @@ type MustDropUseTests() =
                   ParameterModes = prototype.Parameters |> List.map _.Mode
                   ParameterTypes = prototype.Parameters |> List.map _.Type
                   TakeFailureDispositions = [ 1, [ Committed committed ] ]
+                  TakeRetentions = []
                   ResultType = prototype.ResultType
                   FailureType = prototype.FailureType
                   Pure = prototype.Pure
@@ -2322,7 +2328,9 @@ type MustDropUseTests() =
         expect [ 1, set [ Reclaimed list ] ] "Discard"
         expect [ 1, set [ Reclaimed(parameterType "DiscardStruct" 1) ] ] "DiscardStruct"
         expect [ 1, set [ Committed eat; Reclaimed list ] ] "Mixed"
-        expect [ 1, set [ Committed eat; Reclaimed list ] ] "NoEdge"
+        // CO-R76: only the disposition a failure edge follows is published; NoEdge's discard path
+        // returns before any edge, so its Reclaimed is not in the fact.
+        expect [ 1, set [ Committed eat ] ] "NoEdge"
         expect [ 1, set [ Discharged close.FunctionId ] ] "Use"
         expect [ 1, set [ Reclaimed list ] ] "Forward"
 
@@ -2401,6 +2409,7 @@ type MustDropUseTests() =
                   ParameterModes = prototype.Parameters |> List.map _.Mode
                   ParameterTypes = prototype.Parameters |> List.map _.Type
                   TakeFailureDispositions = [ 1, [ Reclaimed(reclaimedType prototype) ] ]
+                  TakeRetentions = []
                   ResultType = prototype.ResultType
                   FailureType = prototype.FailureType
                   Pure = prototype.Pure

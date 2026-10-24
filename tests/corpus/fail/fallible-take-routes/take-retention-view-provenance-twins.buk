@@ -1,0 +1,28 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM174 @ 23:47
+// expect-error: SEM174 @ 24:48
+// expect-error: SEM174 @ 25:50
+// expect-error: SEM174 @ 26:49
+// expect-error: SEM174 @ 27:24
+// CO-R125 unsafe twins of take-retention-local-view-over-parameter: view provenance is lost at every source that is
+// not a referent-preserving derivation from a parameter, so each retaining call beside one of these views stays
+// caller-local (SEM174): a reassigned `var` view, a view returned by a call, a view local passed by `change` (the
+// callee may rewrite the place), an aggregate mixing a parameter-reached token with a caller-local one, and nested
+// derivations rooted at a caller-local list.
+module Main;
+enum A { X }
+struct Holder { L: List[i32]; }
+struct TwoViews { A: MutView[Holder]; B: MutView[Holder]; }
+func FA(v: i32): i32 fails A { if v == 1 { fail A.X; } return v; }
+func Make(in storage: Allocator): List[i32] { var xs = List[i32].Create(2) catch { _ => trap, }; xs.AddReserved(1); return xs; }
+func First(sp: MutableSpan[Holder]): MutView[Holder] { return match sp.GetMutChecked(0) { .Some(x) => x, .None => trap, }; }
+func Keep(w: MutView[Holder], take l: List[i32]) { w.Set(take Holder { L: take l }); }
+func KeepC(change w: MutView[Holder], take l: List[i32]) { w.Set(take Holder { L: take l }); }
+func KeepA(take t: TwoViews, take l: List[i32]) { t.B.Set(take Holder { L: take l }); }
+func SaveVar(sp: MutableSpan[Holder], v: i32, take l: List[i32], in storage: Allocator): i32 fails A { var arr: [Holder; 1] = [Holder { L: Make() }]; var m = arr.AsMutableSpan(); var w = match sp.GetMutChecked(0) { .Some(x) => x, .None => trap, }; w = match m.GetMutChecked(0) { .Some(x) => x, .None => trap, }; Keep(w, take l); return try FA(v); }
+func SaveCall(sp: MutableSpan[Holder], v: i32, take l: List[i32]): i32 fails A { let w = First(sp); Keep(w, take l); return try FA(v); }
+func SaveChange(sp: MutableSpan[Holder], v: i32, take l: List[i32]): i32 fails A { var w = match sp.GetMutChecked(0) { .Some(x) => x, .None => trap, }; KeepC(change w, take l); return try FA(v); }
+func SaveMixed(sp: MutableSpan[Holder], v: i32, take l: List[i32], in storage: Allocator): i32 fails A { var arr: [Holder; 1] = [Holder { L: Make() }]; var m = arr.AsMutableSpan(); let a = match sp.GetMutChecked(0) { .Some(x) => x, .None => trap, }; let b = match m.GetMutChecked(0) { .Some(x) => x, .None => trap, }; let t = TwoViews { A: a, B: b }; KeepA(take t, take l); return try FA(v); }
+func SaveLocal(v: i32, take l: List[i32], in storage: Allocator): i32 fails A { var xs = List[Holder].Create(1) catch { _ => trap, }; xs.AddReserved(Holder { L: Make() }); let ms = xs.AsMutableSpan(); let w = match ms.GetMutChecked(0) { .Some(x) => x, .None => trap, }; Keep(w, take l); return try FA(v); }
+export func Main(in storage: Allocator): i32 { return 0; }

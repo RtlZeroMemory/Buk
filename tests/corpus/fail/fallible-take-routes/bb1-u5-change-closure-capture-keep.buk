@@ -1,8 +1,10 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM174 @ 18:18
+// expect-error: SEM359 @ 20:117
 // BORROW-CLOSEOUT-002 C6 B (BP-R233): rev-gates-3 probe bb1-u5-change-closure-capture-keep.buk (reviewer verdict: reject SEM174).
 // Reviewer probe: closure capture: the hand-back callee receives a callable that changes a caller local (it may store the owner through it).
+// CLOSEOUT-C6-RETENTION1 (C6 B2, CO-R106): `Keep` never invokes `sink` (RetainedIn = []), so SEM174 no longer applies;
+// the closure still retains `p` beyond its contract (SEM359).
 module Main;
 enum A { X }
 @must_drop struct Holder

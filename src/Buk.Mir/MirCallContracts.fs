@@ -161,15 +161,6 @@ module internal MirCallContracts =
                     Map.tryFind typeId fixedArrays
                     |> Option.map (fun array -> OwnershipObligations.WriteAuthorityMembers [ array.ElementTypeId ]))
 
-        // The local an argument is rooted at: its place, or the local it moves out.
-        let rec passedRoot (value: MirValue) =
-            MirValue.argumentWindowRoot value
-            |> Option.orElseWith (fun () -> BorrowForms.movedLocal value)
-            |> Option.orElseWith (fun () ->
-                match BorrowForms.passing value with
-                | ValuePassing.PassedArgument(_, _, _, _, nested) -> passedRoot nested
-                | ValuePassing.NoPassingForm -> None)
-
         let importedCleanup = MirFacts.importedCleanup builtins importedFunctionsById
 
         let functionRelations =
@@ -240,6 +231,35 @@ module internal MirCallContracts =
             | Some function' -> Some function'.ResultType
             | None -> Map.tryFind semanticTarget importedFunctionsById |> Option.map _.ResultType
             |> Option.forall (dispositionCopy >> not)
+
+        // A callee's Take retention summary at a position, as the binder published it (C6 B2,
+        // CLOSEOUT-C6-RETENTION1), on its function or its import.
+        let takeRetentions target =
+            let semanticTarget = dispositionFunction target
+
+            match Map.tryFind semanticTarget functionsById with
+            | Some function' -> function'.TakeRetentions
+            | None ->
+                Map.tryFind semanticTarget importedFunctionsById
+                |> Option.map _.TakeRetentions
+                |> Option.defaultValue []
+
+        let takeRetention target position =
+            takeRetentions target |> List.tryFind (fst >> (=) position) |> Option.map snd
+
+        // Whether a callee may hand back the Take argument at a position: its summary, or the
+        // type-based fallback without one.
+        let takeHandsBackAt target position =
+            match takeRetention target position with
+            | Some summary -> summary.HandsBack
+            | None -> takeHandsBack target
+
+        // Whether a callee hands back every Take argument it takes (a Committed fact names a callee
+        // that keeps one): with summaries, all of them hand back; otherwise the type-based fallback.
+        let takeHandsBackAll target =
+            match takeRetentions target with
+            | [] -> takeHandsBack target
+            | summaries -> summaries |> List.forall (fun (_, summary) -> summary.HandsBack)
 
         let directTakeDisposition target =
             let semanticTarget = dispositionFunction target
@@ -338,8 +358,134 @@ module internal MirCallContracts =
                 | MirAwait _
                 | MirScratchAllocator _ -> false
 
-            let retainedLocally (values: MirValue list) =
-                values
+            // The arguments a callee may keep the owner taken at `positions` in: those at its
+            // summaries' RetainedIn positions (C6 B2, FunctionSummaries.receivers), or every argument
+            // when a position has no summary or the owner's position is unknown.
+            let receivers target positions (values: MirValue list) =
+                let retained = positions |> List.map (takeRetention target)
+
+                match positions with
+                | _ :: _ when List.forall Option.isSome retained ->
+                    let kept =
+                        retained
+                        |> List.choose id
+                        |> List.collect (fun summary -> summary.RetainedIn)
+                        |> Set.ofList
+
+                    values |> List.indexed |> List.filter (fst >> kept.Contains) |> List.map snd
+                | _ -> values
+
+            // Referent-root provenance (CO-R125, FunctionSummaries.viewProvenanced): the locals
+            // whose write authority reaches only parameter storage - the parameters, and every
+            // local that is never declared mutable, field-stored or otherwise rewritten and all
+            // of whose whole definitions are provenanced, to a fixpoint. A definition is
+            // provenanced through the derivations that preserve the referent (a pass or
+            // transfer, a field or case payload, a primitive view derivation or the success
+            // value of a checked one, an aggregate whose write-capable parts all carry it).
+            let checkedDerivations =
+                function'.Blocks
+                |> List.choose (fun block ->
+                    block.Terminator
+                    |> Option.bind MirTerminator.checkedBinary
+                    |> Option.map (fun operation -> block.Id, operation))
+                |> Map.ofList
+
+            let rec viewProvenanced (views: Set<LocalId>) (value: MirValue) =
+                let provenanced = viewProvenanced views
+
+                match MirOperation.derivationSources value with
+                | Some sources -> not sources.IsEmpty && List.forall provenanced sources
+                | None ->
+                    match value.Kind with
+                    | MirLoadLocal local -> views.Contains local
+                    | MirPass(_, _, _, _, nested)
+                    | MirTransfer(_, _, nested)
+                    | MirField(nested, _)
+                    | MirCasePayload(nested, _, _, _)
+                    | MirOpaquePack(_, nested)
+                    | MirErasedPack(_, _, nested) -> provenanced nested
+                    | MirProduct(_, fields) ->
+                        let parts = List.map snd fields
+
+                        parts |> List.exists (fun part -> writeAuthority part.Type)
+                        && parts
+                           |> List.forall (fun part -> not (writeAuthority part.Type) || provenanced part)
+                    | MirSumCase(_, _, values)
+                    | MirFixedArrayValue values ->
+                        values |> List.exists (fun part -> writeAuthority part.Type)
+                        && values
+                           |> List.forall (fun part -> not (writeAuthority part.Type) || provenanced part)
+                    | MirFixedArrayRepeat(repeated, _) -> provenanced repeated
+                    | MirInvokeSuccess predecessor ->
+                        Map.tryFind predecessor checkedDerivations
+                        |> Option.exists (fun (receiver, operation, _) ->
+                            MirOperation.binaryDerivesFromReceiver operation && provenanced receiver)
+                    | MirConstantParameter _
+                    | MirScalarConstantRecipe _
+                    | MirFloatConstant _
+                    | MirInt32Constant _
+                    | MirInt64Constant _
+                    | MirUnsignedConstant _
+                    | MirStringConstant _
+                    | MirBooleanConstant _
+                    | MirUnitConstant
+                    | MirFunctionAddress _
+                    | MirInterfaceMethodAddress _
+                    | MirCall _
+                    | MirCallableCall _
+                    | MirClosedThunk _
+                    | MirInterfaceCall _
+                    | MirUnary _
+                    | MirBinary _
+                    | MirAtomicOperation _
+                    | MirFloatOperation _
+                    | MirIntegerNamed _
+                    | MirStructuredCallbackScope _
+                    | MirCaseTest _
+                    | MirInvokeFailure _
+                    | MirAwait _
+                    | MirScratchAllocator _ -> false
+
+            let parameterViews =
+                let definitions =
+                    function'.Blocks
+                    |> List.collect (fun block -> block.Instructions |> List.choose MirInstruction.wholeDefinition)
+                    |> List.groupBy fst
+                    |> Map.ofList
+
+                let poisoned =
+                    function'.Blocks
+                    |> List.collect (fun block ->
+                        block.Instructions
+                        |> List.collect (fun instruction ->
+                            [ MirInstruction.declaration instruction
+                              |> Option.bind (fun (local, isMutable, _) -> if isMutable then Some local else None)
+                              MirInstruction.fieldStore instruction |> Option.map (fun (local, _, _) -> local) ]
+                            |> List.choose id))
+                    |> Set.ofList
+
+                let mutable views = parameterLocals
+                let mutable growing = true
+
+                while growing do
+                    growing <- false
+
+                    for KeyValue(local, values) in definitions do
+                        if
+                            not (views.Contains local)
+                            && not (poisoned.Contains local)
+                            && values |> List.forall (snd >> viewProvenanced views)
+                        then
+                            views <- Set.add local views
+                            growing <- true
+
+                views
+
+            // A write-capable argument is parameter-reached by its referent root (CO-R125): a
+            // view held in an immutable caller local counts when its provenance reaches a
+            // parameter. A `change` argument stays a place reading (its root local).
+            let retainedLocally target positions (values: MirValue list) =
+                receivers target positions values
                 |> List.exists (fun value ->
                     match MirValue.changePassRoot value with
                     | Some root ->
@@ -348,13 +494,13 @@ module internal MirCallContracts =
                     | None ->
                         writeAuthority value.Type
                         && not (carriesParameter value)
-                        && not (passedRoot value |> Option.exists parameterLocals.Contains))
+                        && not (viewProvenanced parameterViews value))
 
             // An argument the callee may keep a taken argument in, wherever it is rooted
             // (CLOSEOUT-C6-HANDBACK1, FunctionSummaries.writeCapable): a callee that may hand the
             // owner back beside one is no disposition, since it may divert the owner there.
-            let writeCapable (values: MirValue list) =
-                values
+            let writeCapable target positions (values: MirValue list) =
+                receivers target positions values
                 |> List.exists (fun value ->
                     match MirValue.changePassRoot value with
                     | Some _ -> not (dispositionCopy value.Type)
@@ -366,12 +512,13 @@ module internal MirCallContracts =
             // owner is consumed by it or travels in the payload (Returned), as
             // FunctionSummaries.consumedBy reads it (BORROW-CLOSEOUT-002 C6 B1).
             let takenBy inFailurePayload target values (dispositions, dependencies) index =
-                if retainedLocally values then
+                if retainedLocally target [ index ] values then
                     dispositions, dependencies
                 else
                     match directTakeDisposition target with
-                    | Some disposition when not (takeHandsBack target) -> Set.add disposition dispositions, dependencies
-                    | Some _ when inFailurePayload && not (writeCapable values) ->
+                    | Some disposition when not (takeHandsBackAt target index) ->
+                        Set.add disposition dispositions, dependencies
+                    | Some _ when inFailurePayload && not (writeCapable target [ index ] values) ->
                         Set.add Returned dispositions, dependencies
                     | Some _ -> dispositions, dependencies
                     | None -> dispositions, Set.add (target, index) dependencies
@@ -400,10 +547,15 @@ module internal MirCallContracts =
             // A carrier call: an infallible callee with a direct disposition that may hand the owner
             // back, beside no argument it may keep it in.
             let rec carrierCall target values =
-                takeHandsBack target
+                let positions = ownerPositions values
+
+                List.exists (takeHandsBackAt target) positions
                 && (directTakeDisposition target).IsSome
-                && not (writeCapable values)
-                && List.exists carriesOwner values
+                && not (writeCapable target positions values)
+
+            // The argument positions of a call that carry the owner (FunctionSummaries.ownerPositions).
+            and ownerPositions (values: MirValue list) =
+                values |> List.indexed |> List.filter (snd >> carriesOwner) |> List.map fst
 
             and handsBackCarrier (value: MirValue) =
                 match BorrowForms.passing value with
@@ -506,13 +658,13 @@ module internal MirCallContracts =
                 for value in values do
                     match value.Kind with
                     | MirPass(index, Take, _, _, { Kind = MirClosedThunk(thunk, captures, _, _, _) }) when
-                        not (retainedLocally values)
+                        not (retainedLocally target [ index ] values)
                         ->
                         for _, capture in captures do
                             match dispositionTakenLocal capture with
                             | Some(captureIndex, local) when ownerLocal local ->
                                 match directTakeDisposition target with
-                                | Some disposition when not (takeHandsBack target) ->
+                                | Some disposition when not (takeHandsBackAt target index) ->
                                     dispositions <- Set.add disposition dispositions
                                 | Some _ -> ()
                                 | None ->
@@ -810,10 +962,11 @@ module internal MirCallContracts =
 
             let handBackDischarge local (value: MirValue) =
                 let handsBackOwner target values =
-                    takeHandsBack target
+                    let positions = ownerPositions values
+
+                    List.exists (takeHandsBackAt target) positions
                     && (directTakeDisposition target).IsSome
-                    && List.exists carriesOwner values
-                    && not (writeCapable values)
+                    && not (writeCapable target positions values)
 
                 match BorrowForms.call value with
                 | ValueCall.DirectCall(target, values) when handsBackOwner target values -> registeredDischarge local
@@ -999,37 +1152,111 @@ module internal MirCallContracts =
                         (Set.empty, Set.empty)
                 | _ -> Set.empty, Set.empty
 
-            function'.Blocks
-            |> List.collect (fun block ->
-                let failurePayloadLocal =
-                    match block.Terminator with
-                    | Some(MirFail { Kind = MirLoadLocal local }) -> Some local
-                    | _ -> None
+            let unionPair (dispositions, dependencies) (nextDispositions, nextDependencies) =
+                Set.union dispositions nextDispositions, Set.union dependencies nextDependencies
 
-                let tryDisposition =
-                    match block.Terminator with
-                    | Some(MirTryResult({ Kind = MirLoadLocal resultLocal }, _, _, _, failure)) when
-                        failurePropagatingBlocks.Contains failure
-                        && (block.Instructions
-                            |> Seq.exists (function
-                                | (MirInitializeLocal(local,
-                                                      { Kind = MirTransfer(true, _, { Kind = MirLoadLocal source }) }) | MirStoreLocal(local,
-                                                                                                                                       { Kind = MirTransfer(true,
-                                                                                                                                                            _,
-                                                                                                                                                            { Kind = MirLoadLocal source }) })) ->
-                                    local = resultLocal && ownerLocal source
-                                | _ -> false))
-                        ->
-                        Set.singleton Returned, Set.empty
-                    | _ -> Set.empty, Set.empty
+            let perBlock =
+                function'.Blocks
+                |> List.map (fun block ->
+                    let failurePayloadLocal =
+                        match block.Terminator with
+                        | Some(MirFail { Kind = MirLoadLocal local }) -> Some local
+                        | _ -> None
 
-                (block.Instructions
-                 |> List.mapi (fun index -> instruction failurePayloadLocal (endsAfter block.Instructions index)))
-                @ [ terminator block.Terminator; tryDisposition ])
-            |> List.fold
-                (fun (dispositions, dependencies) (nextDispositions, nextDependencies) ->
-                    Set.union dispositions nextDispositions, Set.union dependencies nextDependencies)
-                (Set.empty, Set.empty)
+                    let tryDisposition =
+                        match block.Terminator with
+                        | Some(MirTryResult({ Kind = MirLoadLocal resultLocal }, _, _, _, failure)) when
+                            failurePropagatingBlocks.Contains failure
+                            && (block.Instructions
+                                |> Seq.exists (function
+                                    | (MirInitializeLocal(local,
+                                                          { Kind = MirTransfer(true, _, { Kind = MirLoadLocal source }) }) | MirStoreLocal(local,
+                                                                                                                                           { Kind = MirTransfer(true,
+                                                                                                                                                                _,
+                                                                                                                                                                { Kind = MirLoadLocal source }) })) ->
+                                        local = resultLocal && ownerLocal source
+                                    | _ -> false))
+                            ->
+                            Set.singleton Returned, Set.empty
+                        | _ -> Set.empty, Set.empty
+
+                    (block.Instructions
+                     |> List.mapi (fun index -> instruction failurePayloadLocal (endsAfter block.Instructions index)))
+                    @ [ terminator block.Terminator; tryDisposition ]
+                    |> List.fold unionPair (Set.empty, Set.empty))
+
+            // Only a disposition in a block that can reach a failure exit is published (CO-R76):
+            // the backward may-reach set of the `MirFail` blocks over the propagation targets. A
+            // function with no failure exit publishes where the owner ends.
+            let failExit terminator =
+                match terminator with
+                | MirFail _ -> true
+                | MirReturn _
+                | MirInvoke _
+                | MirInvokeNoPanic _
+                | MirInvokePanic _
+                | MirInvokeFailurePanic _
+                | MirCallableInvoke _
+                | MirInterfaceInvokeNoPanic _
+                | MirInterfaceInvoke _
+                | MirInterfaceInvokePanic _
+                | MirInterfaceInvokeFailurePanic _
+                | MirBoxCreate _
+                | MirSystemBoxAllocate _
+                | MirListReserve _
+                | MirSystemListReserve _
+                | MirSmallListAdd _
+                | MirSmallListSet _
+                | MirCheckedBinary _
+                | MirCheckedBinaryFailure _
+                | MirCheckedRefCount _
+                | MirTryResult _
+                | MirPanic
+                | MirTrap
+                | MirGoto _
+                | MirBranch _
+                | MirUnreachable -> false
+
+            let exits =
+                function'.Blocks
+                |> List.filter (fun block -> block.Terminator |> Option.exists failExit)
+                |> List.map _.Id
+                |> Set.ofList
+
+            let reaching =
+                if exits.IsEmpty then
+                    function'.Blocks |> List.map _.Id |> Set.ofList
+                else
+                    let parents = System.Collections.Generic.Dictionary<_, ResizeArray<_>>()
+
+                    for block in function'.Blocks do
+                        for target in propagationTargets block.Terminator |> Option.defaultValue [] do
+                            match parents.TryGetValue target with
+                            | true, list -> list.Add block.Id
+                            | _ ->
+                                let list = ResizeArray<_>()
+                                list.Add block.Id
+                                parents[target] <- list
+
+                    let reached = System.Collections.Generic.HashSet<_>(exits)
+                    let pending = System.Collections.Generic.Queue<_>(exits)
+
+                    while pending.Count > 0 do
+                        let target = pending.Dequeue()
+
+                        match parents.TryGetValue target with
+                        | true, list ->
+                            for parent in list do
+                                if reached.Add parent then
+                                    pending.Enqueue parent
+                        | _ -> ()
+
+                    Set.ofSeq reached
+
+            List.zip function'.Blocks perBlock
+            |> List.filter (fun (block, _) -> reaching.Contains block.Id)
+            |> List.map snd
+            |> List.fold unionPair (Set.empty, Set.empty)
 
         let requiredDispositionIndices (function': MirFunction) =
             function'.Parameters
@@ -1097,7 +1324,7 @@ module internal MirCallContracts =
                                             | _ -> true
                                         | Committed target ->
                                             directTakeDisposition target <> Some(Committed target)
-                                            || takeHandsBack target
+                                            || takeHandsBackAll target
                                         | Invoked typeId ->
                                             match Map.tryFind typeId typeDefinitions with
                                             | Some { Kind = MirCallable contract } ->
@@ -1159,7 +1386,7 @@ module internal MirCallContracts =
                                                 | _ -> true
                                             | Committed target ->
                                                 directTakeDisposition target <> Some(Committed target)
-                                                || takeHandsBack target
+                                                || takeHandsBackAll target
                                             | Invoked typeId ->
                                                 match Map.tryFind typeId typeDefinitions with
                                                 | Some { Kind = MirCallable contract } ->
@@ -1811,6 +2038,28 @@ module internal MirCallContracts =
           EffectSafe = freeze effectFunctionSafeCache
           NonBlocking = freeze functionNonBlockingCache
           InvalidTakeDispositions = invalidTakeDispositions
+          // MIR re-derives each published Take retention summary from the body and checks the binder's
+          // covers it (C6 B2, CO-R64), once, at SemanticGeneric.
+          InvalidTakeRetentions =
+            if expectedPhase <> SemanticGeneric then
+                None
+            else
+                let inputs: MirTakeRetention.Inputs =
+                    { Copy = dispositionCopy
+                      WriteAuthority = writeAuthority
+                      Summary = takeRetention
+                      FailureHolds =
+                        fun target ->
+                            let semanticTarget = dispositionFunction target
+
+                            match Map.tryFind semanticTarget functionsById with
+                            | Some function' -> function'.FailureType |> Option.exists (dispositionCopy >> not)
+                            | None ->
+                                match Map.tryFind semanticTarget importedFunctionsById with
+                                | Some imported -> imported.FailureType |> Option.exists (dispositionCopy >> not)
+                                | None -> true }
+
+                effectiveFunctions |> List.tryPick (MirTakeRetention.invalid inputs)
           FunctionRelations = functionRelations
           FunctionAccessSummaries = functionAccessSummaries
           FunctionRoles = functionRoles

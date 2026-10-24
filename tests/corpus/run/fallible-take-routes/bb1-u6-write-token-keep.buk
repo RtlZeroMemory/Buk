@@ -1,8 +1,10 @@
-// corpus: fail
+// corpus: run
 // deps: Std.Kernel
-// expect-error: SEM174 @ 17:18
+// expect-exit: 42
 // BORROW-CLOSEOUT-002 C6 B (BP-R233): rev-gates-3 probe bb1-u6-write-token-keep.buk (reviewer verdict: reject SEM174 or accept 42).
 // Reviewer probe: the hand-back callee receives a write token (MutableSpan) over a caller-local array beside the owner.
+// CLOSEOUT-C6-RETENTION1 (C6 B2, CO-R106): `Keep` never writes through the token (RetainedIn = []): the `use` is
+// Discharged(Close). Storing twins: fail bb1-u6-store, bb1-u6-store-helper.
 module Main;
 enum A { X }
 @must_drop struct Holder

@@ -678,6 +678,61 @@ module internal BoundFlow =
             members |> List.tryHead |> Option.map patternLocals |> Option.defaultValue []
         | _ -> []
 
+    // The locals a match or `is` binds from its subject's payload, each paired with the
+    // subject it is bound from (CO-R125 view provenance reads the payload's source). Every
+    // other form binds no pattern local from a subject.
+    let patternPayloadDefinitions (value: BoundExpression) =
+        match value.Kind with
+        | BoundMatch(subject, _, arms, _) ->
+            arms
+            |> List.collect (fun arm -> patternLocals arm.Pattern |> List.map (fun local -> local, subject))
+        | BoundIs(subject, _, pattern, _, _) -> patternLocals pattern |> List.map (fun local -> local, subject)
+        | BoundConstantParameter _
+        | BoundAssociatedConstant _
+        | BoundInt32Constant _
+        | BoundFloatConstant _
+        | BoundInt64Constant _
+        | BoundUnsignedConstant _
+        | BoundStringConstant _
+        | BoundBooleanConstant _
+        | BoundUnitConstant
+        | BoundLocal _
+        | BoundFunctionAddress _
+        | BoundInterfaceMethodAddress _
+        | BoundTransfer _
+        | BoundPass _
+        | BoundCall _
+        | BoundCallableCall _
+        | BoundClosedThunk _
+        | BoundBoxCreate _
+        | BoundListReserve _
+        | BoundListAdd _
+        | BoundSmallListSet _
+        | BoundInterfaceCall _
+        | BoundOpaquePack _
+        | BoundErasedPack _
+        | BoundUnary _
+        | BoundBinary _
+        | BoundAtomicOperation _
+        | BoundStructuredCallbackScope _
+        | BoundMutableSpanGetDisjointMutChecked _
+        | BoundProduct _
+        | BoundFixedArray _
+        | BoundFixedArrayRepeat _
+        | BoundIntegerNamed _
+        | BoundFloatOperation _
+        | BoundField _
+        | BoundSumCase _
+        | BoundBlockValue _
+        | BoundFail _
+        | BoundCatch _
+        | BoundAttempt _
+        | BoundTryResult _
+        | BoundAwait _
+        | BoundScratchAllocator _
+        | BoundPanic
+        | BoundTrap -> []
+
     // Every local an application body must rename: the locals each form defines
     // (pattern, subject, result, error and scratch locals) plus every local it
     // reads, through every operand. Operands, including argument passes and

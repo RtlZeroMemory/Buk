@@ -3677,6 +3677,14 @@ module internal MirMaterialization =
                                   Role = parameter.Role
                                   Mode = parameter.Mode
                                   Type = substituteType substitution parameter.Type })
+                          TakeRetentions =
+                            template.Function.TakeRetentions
+                            |> List.filter (fun (index, _) ->
+                                template.Function.Parameters
+                                |> List.tryItem index
+                                |> Option.exists (fun parameter ->
+                                    parameter.Mode = Take
+                                    && not (rowDispositionCopy (substituteType substitution parameter.Type))))
                           TakeFailureDispositions =
                             template.Function.TakeFailureDispositions
                             |> List.filter (fun (index, _) ->

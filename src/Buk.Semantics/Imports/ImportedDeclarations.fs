@@ -741,6 +741,7 @@ module ImportedDeclarations =
                                   ParameterModes = definition.Parameters |> List.map _.Mode
                                   ParameterTypes = parameterTypes
                                   TakeFailureDispositions = takeFailureDispositions
+                                  TakeRetentions = definition.TakeRetentions
                                   ResultType = resultType
                                   FailureType = failureType
                                   Pure = definition.Pure
@@ -924,6 +925,7 @@ module ImportedDeclarations =
                                           AccessSummary = header.Function.AccessSummary
                                           Parameters = parameters
                                           TakeFailureDispositions = takeFailureDispositions
+                                          TakeRetentions = definition.TakeRetentions
                                           ResultType = header.Function.ResultType
                                           FailureType = header.Function.FailureType
                                           UnsafeCalls = unsafeCalls
@@ -1112,6 +1114,7 @@ module ImportedDeclarations =
                                     dispositions
                                     |> List.choose id
                                     |> OwnershipObligations.canonicalTakeFailureDispositions
+                                  TakeRetentions = callable.TakeRetentions
                                   ResultType = resolveType callable.ResultType
                                   FailureType = callable.FailureType |> Option.map resolveType
                                   Pure = callable.Pure

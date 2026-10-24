@@ -346,6 +346,7 @@ module internal ConcurrencyBinding =
               AccessSummary = header.AccessSummary
               Parameters = parameters
               TakeFailureDispositions = []
+              TakeRetentions = []
               ResultType = header.ResultType
               FailureType = header.FailureType
               Body =

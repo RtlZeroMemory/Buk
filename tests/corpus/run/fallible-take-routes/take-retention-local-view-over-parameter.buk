@@ -1,0 +1,16 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+// CO-R125 (the referent-root REPAIR of CO-R64(b), CLOSEOUT-C6-RETENTION1): `Keep` retains the owner through its
+// MutView (RetainedIn = [0]); the caller passes a view held in a local `w` derived from its PARAMETER span `sp`, so the
+// owner stays in parameter-reached storage and the call is Committed(Keep) on the `try FA(1)` failure edge after it.
+// A write-capable argument is classified by its referent root (view provenance through immutable locals), not by the
+// local that holds the view. Twins whose referent is caller-local stay SEM174 (take-retention-view-provenance-twins).
+module Main;
+enum A { X }
+struct Holder { L: List[i32]; }
+func FA(v: i32): i32 fails A { if v == 1 { fail A.X; } return v; }
+func Make(in storage: Allocator): List[i32] { var xs = List[i32].Create(2) catch { _ => trap, }; xs.AddReserved(1); return xs; }
+func Keep(w: MutView[Holder], take l: List[i32]) { w.Set(take Holder { L: take l }); }
+func Save(sp: MutableSpan[Holder], v: i32, take l: List[i32]): i32 fails A { let w = match sp.GetMutChecked(0) { .Some(x) => x, .None => trap, }; Keep(w, take l); return try FA(v); }
+export func Main(in storage: Allocator): i32 { var arr: [Holder; 1] = [Holder { L: Make() }]; var m = arr.AsMutableSpan(); let a = Save(m, 1, Make()) catch { _ => 42, }; return a; }
