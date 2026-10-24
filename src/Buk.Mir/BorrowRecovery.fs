@@ -3435,25 +3435,7 @@ module internal BorrowRecovery =
                         (prefix, selection, at, fallback, visiting)
                         mutationPoint
 
-            // The backing recovery joins a local's derived (token) writes always. The
-            // borrow recovery joins them where the read selects the local's elements (or
-            // the local whole, when its type holds elements): a write through an
-            // iterator-yielded element token is no store instruction on the local, so no
-            // reaching definition names it, and an element read (or a returned local's
-            // contract) would miss the written value's origins entirely (CO-R128,
-            // CO-R135: `s.AsMutableSpan().Mut()` + `v.Replace(x)`, then `return s`).
-            let elementHeaded =
-                match selection with
-                | (RangeProjection _ | IndexProjection _ | AffineIndexProjection _ | AffineRangeProjection _) :: _ ->
-                    true
-                | _ -> false
-
-            let holdsElements =
-                typeAtPlace value.Type selection
-                |> Option.exists (fun selected ->
-                    (elementType typeDefinitions context.Boundary.FixedArrays selected).IsSome)
-
-            if recovery.AllocationBackingOnly || elementHeaded || holdsElements then
+            if recovery.AllocationBackingOnly then
                 recoverDerivedWrites recovery local fallback
         // A revisit of the same load along a definition cycle (a loop that narrows the
         // local) adds no origin: the first visit already follows every reaching

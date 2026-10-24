@@ -1,0 +1,24 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM351 @ 17:5
+// soundness #16 (CO-R135, rev-c3-2 F2 n1): the concrete form of the iterator-token write into a local fixed array returned to the caller; SEM351 (was run 1).
+module Main;
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Clob(): i32 { let q: [u8; 64] = [7; 64]; return i32.From(q[3]); }
+func PutC(x: Span[u8], z: Span[u8]): [Span[u8]; 1] {
+    var s: [Span[u8]; 1] = [z];
+    var m = s.AsMutableSpan();
+    var it = m.Mut();
+    while it.Next() is .Some(v) { v.Replace(x); }
+    return s;
+}
+func Make(z: Span[u8]): [Span[u8]; 1] {
+    let a: [u8; 4] = [1; 4];
+    return PutC(a.AsSpan(), z);
+}
+export func Main(in storage: Allocator): i32 {
+    let zz: [u8; 1] = [42; 1];
+    let t = Make(zz.AsSpan());
+    let c = Clob();
+    return i32.From(Head(t[0])) + c - 7;
+}

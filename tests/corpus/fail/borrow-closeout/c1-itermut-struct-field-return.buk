@@ -1,0 +1,26 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM351 @ 19:5
+// soundness #16 (CO-R135, rev-c3-2 F2 r11): a frame view written through a mutable-span iterator token into a fixed array held in a struct field escapes by returning the struct; SEM351 (was run 1).
+module Main;
+struct Bag { A: [Span[u8]; 1]; }
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Clob(): i32 { let q: [u8; 64] = [7; 64]; return i32.From(q[3]); }
+func PutS[B](take x: Span[u8], take z: Span[u8], take y: B): (Bag, B) {
+    var a: [Span[u8]; 1] = [z];
+    var bag = Bag { A: a };
+    var m = bag.A.AsMutableSpan();
+    var it = m.Mut();
+    while it.Next() is .Some(v) { v.Replace(x); }
+    return (take bag, take y);
+}
+func Make(z: Span[u8]): (Bag, i32) {
+    let a: [u8; 4] = [1; 4];
+    return PutS(a.AsSpan(), z, 7);
+}
+export func Main(in storage: Allocator): i32 {
+    let zz: [u8; 1] = [42; 1];
+    let t = Make(zz.AsSpan());
+    let c = Clob();
+    return i32.From(Head(t.0.A[0])) + c - 7;
+}

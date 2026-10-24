@@ -1,0 +1,8 @@
+module Lib;
+export func PutC(x: Span[u8], z: Span[u8]): [Span[u8]; 1] {
+    var s: [Span[u8]; 1] = [z];
+    var m = s.AsMutableSpan();
+    var it = m.Mut();
+    while it.Next() is .Some(v) { v.Replace(x); }
+    return s;
+}

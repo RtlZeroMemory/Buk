@@ -1,0 +1,19 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// soundness #16 (CO-R135) twin: an iterator-token Replace writes a caller-lived view into a local fixed array that is returned and read while both inputs live; runs 42.
+module Main;
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func PutC(x: Span[u8], z: Span[u8]): [Span[u8]; 1] {
+    var s: [Span[u8]; 1] = [z];
+    var m = s.AsMutableSpan();
+    var it = m.Mut();
+    while it.Next() is .Some(v) { v.Replace(x); }
+    return s;
+}
+export func Main(in storage: Allocator): i32 {
+    let aa: [u8; 1] = [42; 1];
+    let zz: [u8; 1] = [9; 1];
+    let t = PutC(aa.AsSpan(), zz.AsSpan());
+    return i32.From(Head(t[0]));
+}

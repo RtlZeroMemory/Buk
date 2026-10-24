@@ -1,0 +1,24 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM351 @ 17:5
+// soundness #16 (CO-R135) twin: a frame view written through an iterator token into a local fixed array, then the element read s[0] is returned; SEM351.
+module Main;
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Clob(): i32 { let q: [u8; 64] = [7; 64]; return i32.From(q[3]); }
+func PutC(x: Span[u8], z: Span[u8]): Span[u8] {
+    var s: [Span[u8]; 1] = [z];
+    var m = s.AsMutableSpan();
+    var it = m.Mut();
+    while it.Next() is .Some(v) { v.Replace(x); }
+    return s[0];
+}
+func Make(z: Span[u8]): Span[u8] {
+    let a: [u8; 4] = [1; 4];
+    return PutC(a.AsSpan(), z);
+}
+export func Main(in storage: Allocator): i32 {
+    let zz: [u8; 1] = [42; 1];
+    let t = Make(zz.AsSpan());
+    let c = Clob();
+    return i32.From(Head(t)) + c - 7;
+}

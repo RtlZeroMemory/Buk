@@ -1,0 +1,11 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+module Main;
+import Lib.{PutC};
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+export func Main(in storage: Allocator): i32 {
+    let aa: [u8; 1] = [42; 1];
+    let zz: [u8; 1] = [9; 1];
+    let t = PutC(aa.AsSpan(), zz.AsSpan());
+    return i32.From(Head(t[0]));
+}

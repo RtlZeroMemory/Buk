@@ -167,19 +167,11 @@ module internal MirRelationInference =
                           // of it and a token bound out of such a local's case payload
                           // (`match alias.GetMutChecked(0) { .Some(x) => x, ... }`) write
                           // into that local, as the borrow check's viewed chain names them
-                          // (BorrowIssue.viewedStep).
+                          // (BorrowIssue.viewedStep). A span iterator and each Next result
+                          // hold the same storage, so an iterator-yielded token's write
+                          // lands there too (CO-R135).
                           | { Kind = MirBinary(operand, (MirFixedArrayGetMutChecked | MirMutableSpanGetMutChecked), _) }
-                          | { Kind = MirUnary((MirFixedArrayAsMutableSpan | MirListAsMutableSpan | MirSmallListAsMutableSpan),
-                                              operand) } ->
-                              match rootLocal (unwrapped operand) with
-                              | Some root -> yield local, root
-                              | None -> ()
-                          // A span iterator views its span's storage and each Next result
-                          // holds an element token of that storage (its case payload is
-                          // bound by the arm below), so a write through an
-                          // iterator-yielded token lands in the span's root local, as a
-                          // checked element token's write does (CO-R135).
-                          | { Kind = MirUnary((MirSpanIter | MirMutableSpanMut | MirSpanNext | MirMutableSpanNext),
+                          | { Kind = MirUnary((MirFixedArrayAsMutableSpan | MirListAsMutableSpan | MirSmallListAsMutableSpan | MirSpanIter | MirMutableSpanMut | MirSpanNext | MirMutableSpanNext),
                                               operand) } ->
                               match rootLocal (unwrapped operand) with
                               | Some root -> yield local, root
