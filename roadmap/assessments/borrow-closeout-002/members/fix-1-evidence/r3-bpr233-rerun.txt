@@ -1,0 +1,46 @@
+pins    shadow-assert cases=137 oracle=0 internal=0 moved=0 new=11
+   NEW tests/corpus/fail/borrow-closeout-fix1/return-owner-element-through-call-limit.buk ('rejected', None, 'SEM351@12:72')
+   NEW tests/corpus/fail/borrow-closeout-fix1/return-owner-storage-view-direct.buk ('rejected', None, 'SEM351@17:78')
+   NEW tests/corpus/fail/borrow-closeout-fix1/return-owner-storage-view-fail-payload.buk ('rejected', None, 'SEM351@18:88')
+   NEW tests/corpus/fail/borrow-closeout-fix1/return-owner-storage-view-generic.buk ('rejected', None, 'SEM351@18:78')
+   NEW tests/corpus/fail/borrow-closeout-fix1/return-owner-storage-view-list-owner.buk ('rejected', None, 'SEM351@18:149')
+   NEW tests/corpus/fail/borrow-closeout-fix1/return-owner-storage-view-struct-owner.buk ('rejected', None, 'SEM351@19:70')
+   NEW tests/corpus/fail/borrow-closeout-fix1/return-owner-storage-view-take-parameter.buk ('rejected', None, 'SEM351@12:54')
+   NEW tests/corpus/fail/borrow-closeout-fix1/return-owner-storage-view-through-call.buk ('rejected', None, 'SEM351@18:78')
+   NEW tests/corpus/run/borrow-closeout-fix1/return-parameter-list-view-through-call-valid.buk ('accepted', 42, '')
+   NEW tests/corpus/run/borrow-closeout-fix1/return-parameter-owner-view-direct-valid.buk ('accepted', 42, '')
+   NEW tests/corpus/run/borrow-closeout-fix1/return-parameter-owner-view-through-call-valid.buk ('accepted', 42, '')
+pins    production    cases=137 oracle=0 internal=0 moved=0 new=11
+   NEW tests/corpus/fail/borrow-closeout-fix1/return-owner-element-through-call-limit.buk ('rejected', None, 'SEM351@12:72')
+   NEW tests/corpus/fail/borrow-closeout-fix1/return-owner-storage-view-direct.buk ('rejected', None, 'SEM351@17:78')
+   NEW tests/corpus/fail/borrow-closeout-fix1/return-owner-storage-view-fail-payload.buk ('rejected', None, 'SEM351@18:88')
+   NEW tests/corpus/fail/borrow-closeout-fix1/return-owner-storage-view-generic.buk ('rejected', None, 'SEM351@18:78')
+   NEW tests/corpus/fail/borrow-closeout-fix1/return-owner-storage-view-list-owner.buk ('rejected', None, 'SEM351@18:149')
+   NEW tests/corpus/fail/borrow-closeout-fix1/return-owner-storage-view-struct-owner.buk ('rejected', None, 'SEM351@19:70')
+   NEW tests/corpus/fail/borrow-closeout-fix1/return-owner-storage-view-take-parameter.buk ('rejected', None, 'SEM351@12:54')
+   NEW tests/corpus/fail/borrow-closeout-fix1/return-owner-storage-view-through-call.buk ('rejected', None, 'SEM351@18:78')
+   NEW tests/corpus/run/borrow-closeout-fix1/return-parameter-list-view-through-call-valid.buk ('accepted', 42, '')
+   NEW tests/corpus/run/borrow-closeout-fix1/return-parameter-owner-view-direct-valid.buk ('accepted', 42, '')
+   NEW tests/corpus/run/borrow-closeout-fix1/return-parameter-owner-view-through-call-valid.buk ('accepted', 42, '')
+pins-pa shadow-assert cases=4 oracle=0 internal=0 moved=0 new=0
+pins-pa production    cases=4 oracle=0 internal=0 moved=0 new=0
+own2    shadow-assert cases=19 oracle=0 internal=0 moved=0 new=0
+own2    production    cases=19 oracle=0 internal=0 moved=0 new=0
+s1      shadow-assert cases=119 oracle=0 internal=0 moved=0 new=0
+s1      production    cases=119 oracle=0 internal=0 moved=0 new=0
+s2-pa   shadow-assert cases=5 oracle=0 internal=0 moved=0 new=0
+s2-pa   production    cases=5 oracle=0 internal=0 moved=0 new=0
+s3      shadow-assert cases=3 oracle=0 internal=0 moved=0 new=0
+s3      production    cases=3 oracle=0 internal=0 moved=0 new=0
+s4      shadow-assert cases=2 oracle=0 internal=0 moved=0 new=0
+s4      production    cases=2 oracle=0 internal=0 moved=0 new=0
+sr2     shadow-assert cases=61 oracle=0 internal=0 moved=0 new=0
+sr2     production    cases=61 oracle=0 internal=0 moved=0 new=0
+sr5     shadow-assert cases=38 oracle=0 internal=0 moved=0 new=0
+sr5     production    cases=38 oracle=0 internal=0 moved=0 new=0
+sr5-pa  shadow-assert cases=3 oracle=0 internal=0 moved=0 new=0
+sr5-pa  production    cases=3 oracle=0 internal=0 moved=0 new=0
+sr6     shadow-assert cases=4 oracle=0 internal=0 moved=0 new=0
+sr6     production    cases=4 oracle=0 internal=0 moved=0 new=0
+sr7     shadow-assert cases=7 oracle=0 internal=0 moved=0 new=0
+sr7     production    cases=7 oracle=0 internal=0 moved=0 new=0

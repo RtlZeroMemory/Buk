@@ -61,6 +61,18 @@ shared loans of `hs[0].Right` and raised MIR061 on valid programs, with or witho
 call. `BorrowForwarding.borrowsSlot` now names a view struct that holds no write token
 (`holdsWriteToken`); a view struct holding a MutView or MutableSpan keeps the reborrow path.
 
+## 4. A view of an owner's storage escapes by return (defect #14, CO-R92)
+
+Invariant: a by-reference access to an owner's storage borrows that storage, not only what the
+owner holds; at the return and failure exits the storage itself is checked. The local-backing
+scan (`BorrowExports.scanLocalBacking`) followed a compiler-known view (`arr.AsSpan()`) or a
+borrowing call's source (`View2(arr)`) into what a borrow-capable owner holds and never asked
+whose storage the view points into, so a frame-local `[Span[i32]; 2]`, a struct holding one or
+a List escaped (native 0xC0000005). Now a source that does not lend from a borrow leaf
+(`BorrowCalls.lendsFromBorrowLeaf`: a span or view at, or on, the source path; shared with C5's
+store arm, CO-R102) whose place is frame storage (no step through a view) backs the result.
+`FirstOf(arr)` stays a fail-closed limit (CENV2).
+
 ## Limits and notes
 
 - `take` of a field (C6's partial moves) is not a write of the remaining parts; CO-INT re-checks
