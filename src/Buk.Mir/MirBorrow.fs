@@ -397,9 +397,7 @@ module internal MirBorrow =
                 fun target ->
                     match Map.tryFind target program.ContractStates with
                     | Some states -> states.RelationState = Explicit
-                    | None ->
-                        Map.tryFind target program.ImportedFunctions
-                        |> Option.forall _.StatedRelations }
+                    | None -> Map.tryFind target program.ImportedFunctions |> Option.forall _.StatedRelations }
 
         let boundaryFacts: BorrowBoundaryFacts =
             { Calls = callFacts

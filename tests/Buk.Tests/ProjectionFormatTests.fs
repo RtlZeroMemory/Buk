@@ -63,7 +63,11 @@ type ProjectionFormatTests() =
         let encoded = ProjectionCodec.encodeDeclarations input.Declarations
 
         match ProjectionCodec.decodeDeclarations encoded with
-        | Ok decoded -> Assert.Equal<DeclarationContract list>(input.Declarations |> List.sortBy _.DeclarationKey, decoded |> List.sortBy _.DeclarationKey)
+        | Ok decoded ->
+            Assert.Equal<DeclarationContract list>(
+                input.Declarations |> List.sortBy _.DeclarationKey,
+                decoded |> List.sortBy _.DeclarationKey
+            )
         | Error problem -> failwithf "expected the declarations to round-trip, got %A" problem
 
         // The same rows with the last field of every function shape removed (a projection-21 row).

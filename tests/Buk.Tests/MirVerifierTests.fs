@@ -1732,7 +1732,10 @@ type MirVerifierTests() =
             |> Helpers.get
 
         let builtins = Helpers.builtins bound.Module.Context
-        let generic = Hir.lower bound |> Hir.verify builtins |> Helpers.get |> Pipeline.lower builtins
+
+        let generic =
+            Hir.lower bound |> Hir.verify builtins |> Helpers.get |> Pipeline.lower builtins
+
         let mutable sourceBody: UncheckedMir option = None
 
         Pipeline.tryAdmitSemanticGenericUnchecked
@@ -1748,7 +1751,8 @@ type MirVerifierTests() =
         let authority = MirAuthority.captureEventEffectAuthority builtins Map.empty body
         MirAuthority.verifyEventEffectAuthority authority body |> Helpers.get |> ignore
 
-        let main = body.Functions |> List.find (fun function' -> not function'.Blocks.IsEmpty)
+        let main =
+            body.Functions |> List.find (fun function' -> not function'.Blocks.IsEmpty)
 
         let spilled =
             main.Blocks
@@ -1761,7 +1765,8 @@ type MirVerifierTests() =
                     body.Functions
                     |> List.map (fun function' ->
                         if function'.FunctionId = main.FunctionId then
-                            { function' with ExitSpills = [ spilled ] }
+                            { function' with
+                                ExitSpills = [ spilled ] }
                         else
                             function') }
 

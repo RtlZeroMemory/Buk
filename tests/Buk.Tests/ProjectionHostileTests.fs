@@ -2158,7 +2158,8 @@ type ProjectionHostileTests() =
                     generic.PrivateDeclarations
                     |> List.map (fun declaration ->
                         if declaration.DeclarationKey = hiddenOwner then
-                            { declaration with ModuleKey = otherModule }
+                            { declaration with
+                                ModuleKey = otherModule }
                         else
                             declaration) }
             |> Projection.rehashGenericCapsule
