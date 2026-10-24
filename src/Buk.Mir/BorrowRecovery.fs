@@ -518,7 +518,8 @@ module internal BorrowRecovery =
                   Shape = shape
                   AffineFact = lazy (affineScope context.Calls structure.BlocksById body shape.PointIds)
                   EnvironmentFact = environments
-                  PointChanges = Dictionary() }
+                  PointChanges = Dictionary()
+                  FlowCycles = Dictionary() }
 
             recoveryGraphs.Add(body.FunctionId, graph)
             graph
@@ -2331,9 +2332,13 @@ module internal BorrowRecovery =
     // BP-R252, C4b).
     // The retaining calls at one point whose target names `local`'s own storage (a container
     // mutator on it, `src.AddReserved(other)`, or a call whose contract retains an argument
-    // into it): each keeps its retained argument there (RetainedValue, CO-R85). The same
-    // retentions MirRelationInference reads as partial retention flows into the local, so an
-    // element read and the inferred retention inputs name the same stored values.
+    // into it): each keeps its retained argument there (RetainedValue, CO-R85). These sites
+    // and MirRelationInference's partial retention flows into the local are two scanners over
+    // the same retention pair sources (RelationDescriptor.retentions,
+    // MirFacts.mutatorRetention, MirOperation.payloadWrites), each separately conservative
+    // (inference also flows field stores and closure captures in; recovery has no field-store
+    // site and follows the store graph), so an element read and the inferred retention
+    // inputs over-approximate the same stored values, not always by the same set.
     let private retainedSites (recovery: BorrowValueRecovery) local point instruction roots terminator =
         let context = recovery.Facts
 
@@ -2525,29 +2530,36 @@ module internal BorrowRecovery =
                 written
         | _ -> Some []
 
-    // Whether a flow point reaches itself again (a loop back edge passes it).
+    // Whether a flow point reaches itself again (a loop back edge passes it). The
+    // answer is a function of the point, so the walk's result is kept in the graph's
+    // FlowCycles table (as PointChanges): each point is walked once per graph however
+    // many exempt reads ask for it, and a point never asked costs nothing.
     let private onFlowCycle (graph: BorrowStoreGraph) point =
-        let seen = HashSet<PointId>()
-        let pending = Stack<PointId>()
+        match graph.FlowCycles.TryGetValue point with
+        | true, found -> found
+        | _ ->
+            let seen = HashSet<PointId>()
+            let pending = Stack<PointId>()
 
-        let successors at =
-            DenseMap.tryFind at graph.FlowSuccessors |> Option.defaultValue []
+            let successors at =
+                DenseMap.tryFind at graph.FlowSuccessors |> Option.defaultValue []
 
-        for next in successors point do
-            pending.Push next
+            for next in successors point do
+                pending.Push next
 
-        let mutable found = false
+            let mutable found = false
 
-        while not found && pending.Count > 0 do
-            let at = pending.Pop()
+            while not found && pending.Count > 0 do
+                let at = pending.Pop()
 
-            if at = point then
-                found <- true
-            elif seen.Add at then
-                for next in successors at do
-                    pending.Push next
+                if at = point then
+                    found <- true
+                elif seen.Add at then
+                    for next in successors at do
+                        pending.Push next
 
-        found
+            graph.FlowCycles[point] <- found
+            found
 
     let private recoveredAt fallback at =
         match fallback, at with

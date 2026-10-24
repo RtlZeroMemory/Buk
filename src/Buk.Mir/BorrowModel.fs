@@ -277,7 +277,11 @@ module internal BorrowModel =
           // Per point, whether it changes unknown captures and the roots it changes
           // (BorrowRecovery.storeChangedAt). A graph serves one recovery context (its
           // Graphs table), so the answer is a function of the point.
-          PointChanges: Dictionary<PointId, struct (bool * HashSet<LocalId>)> }
+          PointChanges: Dictionary<PointId, struct (bool * HashSet<LocalId>)>
+          // Per point, whether it reaches itself again (BorrowRecovery.onFlowCycle):
+          // likewise a function of the point, so each point's walk runs once per graph
+          // however many exempt reads ask for it.
+          FlowCycles: Dictionary<PointId, bool> }
 
         member graph.BlocksById = graph.Structure.BlocksById
         member graph.LocalTypes = graph.Structure.LocalTypes

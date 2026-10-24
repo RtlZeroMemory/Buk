@@ -643,7 +643,9 @@ module internal MirRelationInference =
                         // of what a value read from it may carry (an element read of a written
                         // parameter storage, BorrowRecovery.recoverPayloadRead). `derived` holds
                         // the partial flows into it, its container mutators and retaining calls
-                        // included: the RetainedValue sites that read joins (CO-R85, defect #13).
+                        // included: the same retention pair sources BorrowRecovery's
+                        // RetainedValue sites read (CO-R85, defect #13), by a second scanner
+                        // over them, each separately conservative.
                         Set.add root (Map.tryFind local derived |> Option.defaultValue Set.empty)
                     | Some _ -> Set.empty
                     | None -> Map.tryFind local derived |> Option.defaultValue Set.empty

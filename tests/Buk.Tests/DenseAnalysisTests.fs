@@ -210,7 +210,8 @@ type DenseAnalysisTests() =
               Shape = forged
               AffineFact = lazy (failwith "not read")
               EnvironmentFact = lazy (failwith "not read")
-              PointChanges = Dictionary() }
+              PointChanges = Dictionary()
+              FlowCycles = Dictionary() }
 
         let scanned =
             exits
