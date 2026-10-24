@@ -1,0 +1,28 @@
+// BORROW-CLOSEOUT-002 C2 (CO-R78, CO-R132; rev-c2-2 r2 R2-F1): escape twin of run/borrow-closeout/conformance-caller-default-receiver-valid: the box lives in the scratch region, so once the conformance is admitted the escape is rejected where it leaves the region.
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM329 @ 19:5
+module Main;
+func Head[T](change it: List[T]): T { return match it.Next() { .Some(b) => b, .None => trap, }; }
+interface Maker { func Make(change self): Box[i32]; }
+struct Popper { Src: List[Box[i32]]; }
+conform Popper to Maker { func Make(change self): Box[i32] { return Head[Box[i32]](change self.Src); } }
+func MixI[M](change m: M, flag: bool, in storage: Allocator): Box[i32]
+    requires M: Maker
+{
+    if flag { return Box[i32].Create(1, in: storage) catch { _ => trap, }; }
+    return M.Make(change m);
+}
+export func Main(in storage: Allocator): i32
+{
+    var keep = List[Box[i32]].Create(1, in: storage) catch { _ => trap, };
+    scratch 256 as temp
+    {
+        var src = List[Box[i32]].Create(1, in: temp) catch { _ => trap, };
+        src.AddReserved(Box[i32].Create(1, in: temp) catch { _ => trap, });
+        var h = Popper { Src: take src };
+        keep.AddReserved(MixI[Popper](change h, false));
+    }
+    let s = keep.AsSpan();
+    return s[0].Get() + 41;
+}

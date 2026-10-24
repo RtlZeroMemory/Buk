@@ -1,0 +1,24 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// CO-R143 acceptance cell: a Take-receiver member returning an element moved out of its
+// own list refines a slot stating no result fact (42 on base too; pinned so the
+// unstated-slot reading keeps it).
+module Main;
+func Head[T](change it: List[T]): T { return match it.Next() { .Some(b) => b, .None => trap, }; }
+interface Maker { func Make(take self): Box[i32]; }
+struct Popper { Src: List[Box[i32]]; }
+conform Popper to Maker { func Make(take self): Box[i32] { return Head[Box[i32]](change self.Src); } }
+export func Main(in storage: Allocator): i32
+{
+    var keep = List[Box[i32]].Create(1, in: storage) catch { _ => trap, };
+    scratch 256 as temp
+    {
+        var src = List[Box[i32]].Create(1, in: storage) catch { _ => trap, };
+        src.AddReserved(Box[i32].Create(1, in: storage) catch { _ => trap, });
+        var h = Popper { Src: take src };
+        keep.AddReserved(h.Make());
+    }
+    let s = keep.AsSpan();
+    return s[0].Get() + 41;
+}

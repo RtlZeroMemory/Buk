@@ -1219,19 +1219,49 @@ module internal MirSummaryScheduler =
     /// (MirParameterPassing.holdsNoViewType). A generic parameter's type is not known to
     /// `classifier`, so its transfer is compared. `completed` is the slot's BA11 completion
     /// (memberSlotContract); the published reading alone is `refinesContract`.
-    let private refinesCompleted (classifier: BorrowClassifier) (function': MirFunction) expected completed =
+    // The one caller-default source predicate (MirRelationCatalog.callerDefaultSource,
+    // CO-R78) over the program's catalog: what a slot stating no result fact already
+    // lets its callers follow the result into (refinesConformanceSlot).
+    let private callerDefaultOf (program: RelationProgram) =
+        MirRelationCatalog.callerDefaultSource program.Catalog program.Builtins
+
+    // Whether a slot states no result fact (CO-R143: no result-targeted atom among
+    // its direct relations and no associated-relation application; a slot stating
+    // only a retention is unstated): only then is its result read through the caller
+    // default (refinesConformanceSlot). A stated associated relation that expands to
+    // no atom (`.Independent`) is stated, through its application.
+    let private slotUnstated (method': MirInterfaceMethod) =
+        not (RelationDescriptor.describesResult (RelationDescriptor.relations method'.Relations))
+        && method'.RelationApplications.IsEmpty
+
+    let private refinesCompleted
+        (classifier: BorrowClassifier)
+        (callerDefault: TypeId -> bool)
+        slotUnstated
+        (function': MirFunction)
+        expected
+        completed
+        =
         RelationDescriptor.refinesConformanceSlot
             (MirFacts.functionSignature function')
             function'.HasReceiver
             (function'.Parameters |> List.map _.Type)
             classifier.HoldsNoView
+            callerDefault
+            slotUnstated
             (BodylessReading.writableResultPlace classifier.BorrowShape function'.ResultType)
             expected
             completed
             function'.Relations
 
-    let private refinesContract (classifier: BorrowClassifier) (function': MirFunction) expected =
-        refinesCompleted classifier function' expected expected
+    let private refinesContract
+        (classifier: BorrowClassifier)
+        (callerDefault: TypeId -> bool)
+        slotUnstated
+        (function': MirFunction)
+        expected
+        =
+        refinesCompleted classifier callerDefault slotUnstated function' expected expected
 
     /// A member's slot contract completed at the conformance (BA11, T4.1): a slot whose
     /// published descriptor describes no result path takes BA11's transfer reading over the
@@ -1275,6 +1305,7 @@ module internal MirSummaryScheduler =
     /// every member.
     let private associatedRelations
         (classifier: BorrowClassifier)
+        (callerDefault: TypeId -> bool)
         (interfaces: Map<InterfaceId, MirInterface>)
         (targets: Map<FunctionId, MirFunction>)
         (forwards: MirFunction -> bool)
@@ -1297,7 +1328,7 @@ module internal MirSummaryScheduler =
                             RelationDescriptor.receiverAsFirstParameter expected |> Result.toOption
                         else
                             Some expected)
-                    |> Option.exists (fun expected -> refinesContract classifier member' expected)
+                    |> Option.exists (fun expected -> refinesContract classifier callerDefault false member' expected)
                 | _ -> false)
 
         let selected = conformance.AssociatedRelations |> Map.ofList
@@ -2335,7 +2366,13 @@ module internal MirSummaryScheduler =
                                    not (ownedIds.Contains target) || finalized.Contains target)
                         then
                             let relations =
-                                associatedRelations program.Classifier interfaces functions forwards conformance
+                                associatedRelations
+                                    program.Classifier
+                                    (callerDefaultOf program)
+                                    interfaces
+                                    functions
+                                    forwards
+                                    conformance
 
                             if relations <> conformance.AssociatedRelations then
                                 changed <- true
@@ -3336,8 +3373,23 @@ module internal MirSummaryScheduler =
                                 (inMemberForm published)
                                 (inMemberForm (memberSlotContract program.Classifier method' member' published)))
                         |> Option.filter (fun (expected, completed) ->
-                            not (refinesContract program.Classifier member' expected)
-                            && not (refinesCompleted program.Classifier member' expected completed))
+                            not (
+                                refinesContract
+                                    program.Classifier
+                                    (callerDefaultOf program)
+                                    (slotUnstated method')
+                                    member'
+                                    expected
+                            )
+                            && not (
+                                refinesCompleted
+                                    program.Classifier
+                                    (callerDefaultOf program)
+                                    (slotUnstated method')
+                                    member'
+                                    expected
+                                    completed
+                            ))
                         |> Option.map (fst >> memberMismatch program.Classifier member')
                         |> Option.orElseWith (fun () ->
                             if
@@ -3381,7 +3433,15 @@ module internal MirSummaryScheduler =
             |> List.choose (fun (_, (_, method')) ->
                 method'.DefaultImplementation
                 |> Option.bind (fun templateId -> Map.tryFind templateId functions)
-                |> Option.filter (fun template -> not (refinesContract program.Classifier template method'.Relations))
+                |> Option.filter (fun template ->
+                    not (
+                        refinesContract
+                            program.Classifier
+                            (callerDefaultOf program)
+                            (slotUnstated method')
+                            template
+                            method'.Relations
+                    ))
                 |> Option.map (fun template ->
                     refinementViolation
                         (ConformanceRelationNotRefined(

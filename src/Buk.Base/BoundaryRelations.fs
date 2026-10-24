@@ -615,6 +615,23 @@ module RelationDescriptor =
         | BackedBy(target, _) -> target.Root <> ResultRoot
         | _ -> false
 
+    /// Whether relations state a result fact: an atom describing the result, an owned
+    /// result included. A contract or slot stating none (at most retention, failure or
+    /// access facts) is unstated and leaves its result to the caller default (CO-R143);
+    /// this one test is read by every conformance-refinement reader.
+    let describesResult (relations: BoundaryRelation list) =
+        relations
+        |> List.exists (function
+            | Owned { Root = ResultRoot }
+            | SharedBorrow({ Root = ResultRoot }, _)
+            | ExclusiveBorrow({ Root = ResultRoot }, _)
+            | BackedBy({ Root = ResultRoot }, _)
+            | InvalidatedBy({ Root = ResultRoot }, _)
+            | RetainedUntil({ Root = ResultRoot }, _)
+            | GenerationBound({ Root = ResultRoot }, _)
+            | PriorBackedBy({ Root = ResultRoot }, _) -> true
+            | _ -> false)
+
     // Whether the contract `actual` may stand where `expected` is required, both in the
     // coordinates of `signature`; `comparesBacking` selects how allocation backing reads
     // (refines, refinesConformance). A transfer from an input that `holdsNoView` (its type
@@ -898,25 +915,54 @@ module RelationDescriptor =
     /// member's types (BorrowClassifier.instantiatedSlotReading), as every caller through the
     /// slot reads it; the member refines the slot when it refines either reading. `writable`
     /// is the kind-for-kind writability of a result place (FN3 stage 2, `refinesWith`).
+    /// An unstated slot (`slotUnstated`: the slot states no result fact, CO-R143: no
+    /// result-targeted atom among its direct relations (`describesResult`; a retention
+    /// or failure fact alone states none) and no associated-relation application, so
+    /// its published reading states no result fact) leaves its result to the caller
+    /// default (G10B): every caller
+    /// through it already follows the result into each caller-default source, so a member
+    /// `BackedBy` of a result path whose sources are all caller-default sources of the
+    /// slot signature (`callerDefaultType`, the one caller-default source predicate of
+    /// CO-R78, as the export check's TV-11 reading admits for a stated contract) refines
+    /// it. A stated slot whose reading expands to no result atom (an `.Independent`
+    /// associated relation applied at a result path) is not unstated: it states its
+    /// result fact, and is compared exactly throughout, as is every borrow and retention.
     let refinesConformanceSlot
         signature
         hasReceiver
         (parameterTypes: 'Type list)
         (holdsNoViewType: 'Type -> bool)
+        (callerDefaultType: 'Type -> bool)
+        (slotUnstated: bool)
         writable
         published
         completed
         actual
         =
+        let describesResult = describesResult (relations published)
+
+        let callerDefaultBacking =
+            function
+            | BackedBy({ Root = ResultRoot }, sources) ->
+                sources
+                |> List.forall (fun source ->
+                    BoundarySignature.item hasReceiver source parameterTypes
+                    |> Option.exists callerDefaultType)
+            | _ -> false
+
         let actual =
-            match published, actual with
-            | RelationDescriptor [], RelationDescriptor members ->
-                members
-                |> List.filter (function
-                    | Owned _ -> false
-                    | _ -> true)
-                |> create
-                |> Result.defaultValue actual
+            match actual with
+            | RelationDescriptor members when published = RelationDescriptor [] || not describesResult ->
+                let admitted relation =
+                    (published = RelationDescriptor []
+                     && (match relation with
+                         | Owned _ -> true
+                         | _ -> false))
+                    || (slotUnstated && not describesResult && callerDefaultBacking relation)
+
+                match members |> List.filter (admitted >> not) with
+                | kept when kept.Length = members.Length -> actual
+                | kept -> create kept |> Result.defaultValue actual
             | _ -> actual
 
         let refines contract =

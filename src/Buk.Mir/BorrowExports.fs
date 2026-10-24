@@ -482,21 +482,23 @@ module internal BorrowExports =
     // covers a returned backing whose source is such a parameter, a view or token included:
     // the caller's backing recovery follows a token (a MutView passed to a generic Replace,
     // BP-R158) to what its referent holds, as it follows any view argument.
-    // An allocator parameter is the caller's region by construction, EL1 never names it
-    // a backing source, and a stated access fact says nothing about where the result
-    // lives, so backing by it is the caller default beside stated access facts too
-    // (a generic Box result whose payload borrow its application states, E3): callers
-    // follow that same argument (BorrowRecovery.undescribedBacking). Exact comparison
+    // One rule (CO-R143, unifying C11's E3 with CO-R78's predicate): a source backs by
+    // the caller default when its type is a caller-default source (the one predicate,
+    // an allocator included as a member of it) and the contract leaves that backing
+    // to the default: either it states no result fact at all, or the source is the
+    // allocator parameter. An allocator is the caller's region by construction and
+    // EL1 never names it a backing source, so no contract states it and a stated
+    // access fact says nothing about where the result lives (a generic Box result
+    // whose payload borrow its application states, E3); callers follow that same
+    // argument (BorrowRecovery.undescribedBacking, the same gate). Exact comparison
     // of a stated contract (SEM358) is verifyResultContract's, through
-    // callerDefaultCovers, which keeps the no-result-fact gate. (CO-R145 merge: C2's one
-    // source predicate under that gate, C11's allocator beside it; C2-5 unifies them
-    // into one rule under CO-R143.)
+    // callerDefaultCovers, which keeps the no-result-fact gate for whole contracts.
     let private callerDefaultBacks (recovery: BorrowRecoveryFacts) (function': MirFunction) (source: BoundaryPlace) =
         BoundarySignature.item function'.HasReceiver source function'.Parameters
         |> Option.exists (fun parameter ->
-            parameter.Type = recovery.Builtins.Allocator
-            || not (statesResultFact function'.Relations)
-               && callerDefaultFollows recovery parameter.Type)
+            callerDefaultFollows recovery parameter.Type
+            && (parameter.Type = recovery.Builtins.Allocator
+                || not (statesResultFact function'.Relations)))
 
     let private callerDefaultCovers (recovery: BorrowRecoveryFacts) (function': MirFunction) (inferred: Lazy<_>) =
         not (statesResultFact function'.Relations)
@@ -524,10 +526,7 @@ module internal BorrowExports =
             inferred
             |> List.choose (function
                 | BackedBy(target, sources) ->
-                    match
-                        sources
-                        |> List.filter (callerDefaultBacks recovery function' >> not)
-                    with
+                    match sources |> List.filter (callerDefaultBacks recovery function' >> not) with
                     | [] -> None
                     | kept -> Some(BackedBy(target, kept))
                 | relation -> Some relation)

@@ -273,6 +273,145 @@ module internal ProjectionConformanceVerify =
     let private projectedHoldsNoView byKey applications fixedArrays (root: StableKey) =
         (projectedClassifier byKey applications fixedArrays).HoldsNoView(Map.empty, root)
 
+    /// The caller-default reading of a projected type: CO-R78's one caller-default source
+    /// predicate over stable keys, with the same roots and edges the source side's catalog
+    /// walks for `MirRelationCatalog.callerDefaultSourceOf` (MirFacts' typesHolding): a
+    /// type is a caller-default source when a string view, an allocator, a view descriptor
+    /// or view struct, a raw pointer, an allocation-backed owner (Box, List, OwnedArray,
+    /// Shared, Weak) or a callable is reachable through fields, cases, an opaque type's
+    /// representation, fixed-array elements and held payloads (a raw pointer only through
+    /// fields, cases, fixed arrays and owned arrays, as on the source side). A state is a
+    /// key under the generic substitution of the declarations entered on its path. Every
+    /// key this reader cannot place, and a walk past its work budget, is no caller-default
+    /// source: the backing is then compared (fail-closed).
+    let private projectedCallerDefault
+        (byKey: Map<StableKey, DeclarationContract>)
+        (applications: Map<StableKey, TypeApplicationContract>)
+        (fixedArrays: Map<StableKey, FixedArrayContract>)
+        (root: StableKey)
+        =
+        let resolve (substitutions: Map<StableKey, StableKey>) key =
+            let rec follow seen key =
+                match Map.tryFind key substitutions with
+                | Some replacement when not (Set.contains replacement seen) ->
+                    follow (Set.add replacement seen) replacement
+                | _ -> key
+
+            follow (Set.singleton key) key
+
+        let builtin key =
+            BuiltinTypeIdentity.tryParseStableKey (StableKey.value key)
+
+        // One declaration read under a substitution: whether it is itself a root, and the
+        // states it holds, in the held-payload reading (the raw-pointer reading shares
+        // them; only an application's payload edge differs, below).
+        let declaration substitutions (type': TypeDeclarationContract) =
+            let at key = substitutions, key
+
+            let fields =
+                (type'.Fields |> List.map (_.TypeKey >> at))
+                @ (type'.Cases
+                   |> List.collect (fun case -> case.Fields |> List.map (_.TypeKey >> at)))
+
+            let children =
+                match type'.Kind with
+                | OpaqueContract representation when not type'.InlineOpaque -> [ at representation ]
+                | TupleContract elements -> (elements |> List.map at) @ fields
+                | _ -> fields
+
+            let isRoot =
+                match type'.Kind with
+                | ViewStructContract
+                | CallableTypeContract _ -> true
+                | _ -> false
+
+            isRoot, children
+
+        // The root test and the held states of one state. `raw` selects the raw-pointer
+        // reading, whose only roots are the raw pointers themselves.
+        let step raw (substitutions, key) =
+            let key = resolve substitutions key
+            let at value = substitutions, value
+
+            match builtin key with
+            | Some(BuiltinTypeIdentity.StringView | BuiltinTypeIdentity.Allocator) -> not raw, []
+            | Some _ -> false, []
+            | None ->
+                match Map.tryFind key fixedArrays with
+                | Some array when array.Length <> KnownExtentContract 0UL -> false, [ at array.ElementTypeKey ]
+                | Some _ -> false, []
+                | None ->
+                    match Map.tryFind key applications with
+                    | Some application when not application.HoleIndexes.IsEmpty -> false, []
+                    | Some application ->
+                        let payload =
+                            match application.ArgumentKeys with
+                            | first :: _ -> [ at first ]
+                            | [] -> []
+
+                        match builtin application.TemplateKey with
+                        | Some(View | MutView | Span | MutableSpan) -> not raw, (if raw then [] else payload)
+                        | Some(Ptr | MutPtr | NullablePtr | NullableMutPtr) -> raw, []
+                        | Some((Box | List | OwnedArray | Shared | Weak) as identity) ->
+                            not raw, (if not raw || identity = OwnedArray then payload else [])
+                        | Some(SmallList | SmallListIterator | Atomic) -> false, (if raw then [] else payload)
+                        | Some _ -> false, []
+                        | None ->
+                            match Map.tryFind application.TemplateKey byKey with
+                            | Some { Shape = TypeDeclaration type' } when
+                                type'.GenericParameters.Length = application.ArgumentKeys.Length
+                                ->
+                                let bindings =
+                                    List.zip
+                                        (type'.GenericParameters |> List.map snd)
+                                        (application.ArgumentKeys |> List.map (resolve substitutions))
+
+                                let conflicting =
+                                    bindings
+                                    |> List.exists (fun (parameter, argument) ->
+                                        Map.tryFind parameter substitutions
+                                        |> Option.exists (fun bound -> resolve substitutions bound <> argument))
+
+                                if conflicting then
+                                    false, []
+                                else
+                                    let entered =
+                                        bindings
+                                        |> List.fold (fun state (name, value) -> Map.add name value state) substitutions
+
+                                    let isRoot, children = declaration entered type'
+                                    (not raw && isRoot), children
+                            | _ -> false, []
+                    | None ->
+                        match Map.tryFind key byKey with
+                        | Some { Shape = TypeDeclaration type' } when type'.GenericParameters.IsEmpty ->
+                            let isRoot, children = declaration substitutions type'
+                            (not raw && isRoot), children
+                        | _ -> false, []
+
+        let reaches raw =
+            let mutable work = 0
+            let mutable visited = Set.empty
+            let mutable pending = [ (Map.empty, root) ]
+            let mutable found = false
+
+            while not found && not pending.IsEmpty && work <= 4096 do
+                match pending with
+                | state :: rest ->
+                    pending <- rest
+
+                    if not (Set.contains state visited) then
+                        visited <- Set.add state visited
+                        work <- work + 1
+                        let isRoot, children = step raw state
+                        found <- isRoot
+                        pending <- children @ pending
+                | [] -> ()
+
+            found && work <= 4096
+
+        reaches false || reaches true
+
     let private verifyConformanceInContextCore (context: ConformanceVerificationContext) conformance =
         let relation = context.Relation
         let byKey = context.ByKey
@@ -1246,6 +1385,15 @@ module internal ProjectionConformanceVerify =
                                                 bound.HasReceiver
                                                 (actualParameters |> List.map _.TypeKey)
                                                 (projectedHoldsNoView byKey applications fixedArrays)
+                                                (projectedCallerDefault byKey applications fixedArrays)
+                                                // Unstated: the slot states no result fact
+                                                // (CO-R143), as P6 reads it.
+                                                (not (
+                                                    RelationDescriptor.describesResult (
+                                                        RelationDescriptor.relations direct
+                                                    )
+                                                 )
+                                                 && method'.RelationApplications.IsEmpty)
                                                 // A projected slot satisfies RE5, so its shared
                                                 // borrow of a writable place is always paired:
                                                 // the required exclusive partner witnesses

@@ -2163,8 +2163,8 @@ module internal BorrowRecovery =
 
                 arguments @ callee
                 |> List.filter (fun argument ->
-                    argument.Type = facts.Builtins.Allocator
-                    || undescribed && callerDefaultFollows facts argument.Type)
+                    callerDefaultFollows facts argument.Type
+                    && (argument.Type = facts.Builtins.Allocator || undescribed))
                 |> List.map (fun argument -> [], argument, [])
             | Some _
             | None -> []

@@ -317,6 +317,18 @@ transfer and backing of an allocation-backed result (SEM358). A contract that
 states no such result fact leaves the result to the caller default, like a
 missing one.
 
+A slot that states no result fact refines the same way (CONFREF1 as amended by
+CONFREF1-U): it has no result-targeted atom among its direct relations and no
+associated-relation application — a retention alone states none — so a member's
+allocation backing of a result path is covered when every source is a
+caller-default source, because every caller through the slot already follows
+the result into those sources. Only backing is covered this way; borrows and
+transfers still compare exactly. A slot stating any result relation, a
+stated-empty and `.Independent` included, is exact: the member's backing must
+be stated, on the slot or through a forwarded associated relation. The same
+reading serves conformance admission (SEM356), the MIR verifier's conformance
+invariant and the imported check (BKI202).
+
 A callable type's contract is an upper bound (FN3 stage 2, class A): a value
 coerced to a callable type may borrow on fewer result paths, or on narrower
 paths from fewer sources, than the type's reading, because callers through the
