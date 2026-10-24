@@ -2479,20 +2479,46 @@ module internal BodyBinding =
             let splitPlan (place: ExpressionSyntax) =
                 // Only a representation visible here is split: a module-private type of another
                 // module keeps its fields behind SEM369 (C6 review F2), reported by the ordinary path.
+                // An imported type's representation is visible here only when the type (or its
+                // template) is imported by name in this module: a non-exported type reached through
+                // an exported function has no name here, so it never splits (CO-R87).
+                let importedVisible typeId (definition: SemanticTypeDefinition) =
+                    let range = expressionRange place
+
+                    let template =
+                        match
+                            (DeclarationIndex.applicationsById declarationState.SourceApplications).TryGetValue typeId
+                        with
+                        | true, application ->
+                            match application.Template with
+                            | DeclaredTemplate header ->
+                                tryDefinition header
+                                |> Option.map (fun headerDefinition -> headerDefinition.Name, header)
+                            | _ -> None
+                        | _ -> None
+
+                    (definition.Name, typeId) :: Option.toList template
+                    |> List.exists (fun (name, candidate) ->
+                        ModuleScope.importsType declarationState.Scope range name candidate)
+
                 let splittable typeId =
                     let hasCleanup, _ = DeclarationContracts.tryCleanup completedCleanupHeaders typeId
 
                     tryDefinition typeId
                     |> Option.filter (fun definition ->
                         (definition.Kind.IsStructType || definition.Kind.IsTupleType)
-                        // A struct declared in this package only (rev-c6-2 F2): the representation
-                        // check knows only local headers, so an imported type never splits.
+                        // A struct of this package, or an exported imported struct whose
+                        // representation is not module-owned (CO-R87, refining rev-c6-2 F2): a
+                        // non-exported or opaque imported type never splits.
                         && (definition.Kind.IsTupleType
                             || (DeclarationIndex.localTypeHeader
                                     declarationState.Names
                                     declarationState.SourceApplications
                                     typeId)
-                                .IsSome)
+                                .IsSome
+                            || (definition.Exported
+                                && not definition.ModuleOwned
+                                && importedVisible typeId definition))
                         && (bodyPrivateRepresentation typeId (expressionRange place)).IsNone
                         && not hasCleanup
                         && not definition.MustDropRoot

@@ -2,15 +2,17 @@
 // Tests of BORROW-CLOSEOUT-002 member C6 (ownership precision) that a corpus header cannot state.
 // What it does:
 // (A) Builds a library with an exported plain struct and a non-exported one (reached through an
-// exported constructor), and checks that a consumer package never splits either: moving one field
-// out of an imported value while the other stays (`let x = o.F;` SEM124, `o.F is P` SEM207) is rejected from source
-// and source-free against the `.bki` (rev-c6-2 F2). (C) Checks SEM170's advice text: it offers `use`
-// only for a type `use` can register.
+// exported constructor), and checks that a consumer package splits only the exported one: moving one
+// field out of the exported struct while the other stays runs in both spellings, and the same move
+// out of the non-exported struct (`let x = o.F;` SEM124) is rejected, from source and source-free
+// against the `.bki` (rev-c6-2 F2, refined by CO-R87). (C) Checks SEM170's advice text: it offers
+// `use` only for a type `use` can register.
 // Why and how:
-// A split needs the owner type's representation to be visible here, and the representation check
-// knows only this package's declarations, so every imported type fails closed (PARTIAL-MOVE-RECLAIM-001,
-// BB2; CO-R71). A valid consumer first builds the library and its `.bki`; each splitting consumer then
-// fails in both library modes. A generic `List[T]` whose payload is in MustDrop scope has no exact
+// A split needs the owner type's representation to be visible here: a package-local type, or an
+// exported imported type whose representation is not module-owned (CO-R87); a non-exported imported
+// type fails closed (PARTIAL-MOVE-RECLAIM-001, BB2; CO-R71). A valid consumer first builds the
+// library and its `.bki`; each consumer then splits or fails in both library modes. A generic
+// `List[T]` whose payload is in MustDrop scope has no exact
 // @cleanup (SEM165), so the advice for it asks for a transfer (rev-final-s2 r2 N3).
 namespace Buk.Tests
 
@@ -45,22 +47,24 @@ func Eat(take d: List[u8]): i32 { return Count(d); }
         prelude
         + "export func Main(in storage: Allocator): i32 { let n = NodeOf(); return Count(n.Data) + 41; }"
 
+    // CO-R87: the exported struct splits again in both spellings (`let next = n.Next;` and the `is`
+    // take pattern), running 42 from source and compiling source-free.
     let splitting =
         [ "exported-let",
-          "SEM124",
           prelude
-          + "export func Main(in storage: Allocator): i32 { let n = NodeOf(); let next = n.Next; return Count(n.Data) + match next { .Some(take b) => Count(b.IntoInner().Data), .None => 0, } + 28; }"
+          + "export func Main(in storage: Allocator): i32 { let n = NodeOf(); let next = n.Next; return Count(n.Data) + match next { .Some(take b) => Count(b.IntoInner().Data), .None => 0, } + 40; }"
           "exported-is",
-          "SEM207",
           prelude
-          + "export func Main(in storage: Allocator): i32 { let n = NodeOf(); if n.Next is .Some(take b) { return Count(n.Data) + Count(b.IntoInner().Data) + 28; } return 0; }"
-          "hidden-let",
+          + "export func Main(in storage: Allocator): i32 { let n = NodeOf(); if n.Next is .Some(take b) { return Count(n.Data) + Count(b.IntoInner().Data) + 40; } return 0; }" ]
+
+    let notSplitting =
+        [ "hidden-let",
           "SEM124",
           prelude
           + "export func Main(in storage: Allocator): i32 { let o = MakeHidden(); let a = o.A; return Eat(take a) + Eat(take o.B) + 28; }" ]
 
     [<Fact; Trait("Category", "Native"); Trait("Category", "Projection"); Trait("Category", "OwnershipPrecision")>]
-    member _.``an imported struct never splits, from source and source free``() =
+    member _.``an imported struct splits only when exported, from source and source free``() =
         let root = Helpers.tempKernelSourcePackage valid
         let dependency = Path.Combine(root, "probe-lib")
         Directory.CreateDirectory(Path.Combine(dependency, "src")) |> ignore
@@ -83,8 +87,8 @@ func Eat(take d: List[u8]): i32 { return Count(d); }
         let artifact = Service.build manifest output |> Helpers.get
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
 
-        // The whole-owner rule of each spelling: a field move out of an unsplit owner (SEM124), a
-        // `take` pattern of a field of an unsplit owner (SEM207).
+        // The whole-owner rule for the non-exported struct: a field move out of an unsplit owner
+        // (SEM124).
         let expectSplitRejected (name, code) (diagnostics: Diagnostic list) =
             let ids = diagnostics |> List.map _.Id
             Assert.True(List.contains code ids, sprintf "%s: %A" name ids)
@@ -103,7 +107,15 @@ func Eat(take d: List[u8]): i32 { return Count(d); }
 
         let mainSource = Path.Combine(root, "src", "main.buk")
 
-        for name, code, consumer in splitting do
+        for name, consumer in splitting do
+            File.WriteAllText(mainSource, consumer)
+
+            let built =
+                Service.build manifest (Path.Combine(root, "out-" + name)) |> Helpers.get
+
+            Assert.Equal(42, Helpers.run built.ExecutablePath)
+
+        for name, code, consumer in notSplitting do
             File.WriteAllText(mainSource, consumer)
             rejected (name, code) (Service.build manifest (Path.Combine(root, "out-" + name)))
 
@@ -113,14 +125,21 @@ func Eat(take d: List[u8]): i32 { return Count(d); }
         for kernelSource in Helpers.packageSourceFiles (Path.Combine(Path.GetDirectoryName root, "Std.Kernel")) do
             File.Delete kernelSource
 
-        for name, code, consumer in splitting do
+        let sourceFree (consumer: string) =
             Service.compilePublishedSourceFree
                 (Target.admittedHost () |> Helpers.get)
                 (SourceFileId.create 1)
                 (Encoding.UTF8.GetBytes consumer)
                 [ StableKey.create "partial-move-lib" |> Helpers.get, Path.Combine(output, "partial-move-lib.bki"), true
                   StableKey.create "Buk.Std.Kernel" |> Helpers.get, Path.Combine(output, "Buk.Std.Kernel.bki"), true ]
-            |> rejectedSourceFree (name, code)
+
+        for name, consumer in splitting do
+            match sourceFree consumer with
+            | Ok _ -> ()
+            | Error problem -> failwithf "%s: an exported imported struct did not split source-free: %A" name problem
+
+        for name, code, consumer in notSplitting do
+            sourceFree consumer |> rejectedSourceFree (name, code)
 
     [<Fact; Trait("Category", "OwnershipPrecision")>]
     member _.``SEM170 advice offers use only for a registrable type``() =
