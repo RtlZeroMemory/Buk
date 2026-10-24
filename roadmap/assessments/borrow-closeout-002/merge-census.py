@@ -148,19 +148,14 @@ MERGES = {
                          'pinned by CompilerCliTests; attributed pin move: "trusted declarations require authority while '
                          'builtin protocol spellings do not" is PRJ032 + SEM230.')},
             'diagnostic/bp-r211-retention-token-and-call-unnamed': {
-                'refs': [], 'close': [], 'carried': True,
-                'note': ('BORROW-CLOSEOUT-002 C9 (merge of 8e12c54bb): carried NEW; the scratch loan reaches the return '
-                         'through the derived-write join (BorrowRecovery.recoverDerivedWrites), so naming the token and '
-                         'call needs that join to keep its origin (C9 matrix).')},
+                'refs': [], 'close': [],
+                'note': ('BORROW-CLOSEOUT-002 C9 (merge of 8e12c54bb; CO-R107/R108): open, not carried: C9-2 implements it as follow-up commits on its branch, merged in a later wave (the scratch loan reaches the return through the derived-write join, BorrowRecovery.recoverDerivedWrites).')},
             'diagnostic/io-1-inline-call-origins': {
-                'refs': [], 'close': [], 'carried': True,
-                'note': ('BORROW-CLOSEOUT-002 C9 (merge of 8e12c54bb): design designs/c9-io1-operand-origins.md (GO, '
-                         'CO-R82); implementation follows as later C9 commits (CO-R97).')},
+                'refs': [], 'close': [],
+                'note': ('BORROW-CLOSEOUT-002 C9 (merge of 8e12c54bb; CO-R107/R108): open, not carried: C9-2 implements the design designs/c9-io1-operand-origins.md (GO, CO-R82) as follow-up commits on its branch, merged in a later wave (CO-R97).')},
             'residual/explain-e13-pricing': {
-                'refs': [], 'close': [], 'carried': True,
-                'note': ('BORROW-CLOSEOUT-002 C9 (merge of 8e12c54bb): the pricing command members/c9-e13.ps1 is '
-                         'committed with an indicative pass; the quiet gate run is CO-INT\'s, once, at code freeze '
-                         '(CO-R61).')}}},
+                'refs': [], 'close': [],
+                'note': ("BORROW-CLOSEOUT-002 C9 (merge of 8e12c54bb; CO-R107/R108): open, owner CO-INT at the freeze: measured once in the freeze quiet window with C9's committed command members/c9-e13.ps1 -Rounds 7 -Out <json> (CO-R61); C9's indicative pass is in members/c9-matrix.md.")}}},
     # The observations the pin-only stale predicate of 8c73d9d08 moved to history wrongly (base: its parent).
     'restore-observations': {'restore': '395fa68b9'},
     'c11-hir023': {

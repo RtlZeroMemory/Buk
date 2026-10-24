@@ -112403,10 +112403,10 @@
       "contractArgument": null,
       "unsafeTwinRefs": [],
       "partition": "residual",
-      "owner": "BORROW-CLOSEOUT-002 C9",
+      "owner": "BORROW-CLOSEOUT-002 CO-INT (freeze quiet window, CO-R61)",
       "mechanism": {
         "verdict": "NEW",
-        "reason": "EXPLAIN E13 (BP-R141): the timed like-route N>=5 window (fresh versus build-then-explain) needs the quiet gate protocol; its counters are done (E8: equal work, zero accepted recomputes). A measurement, carried. Carried to BORROW-CLOSEOUT-002 C9 (owner instruction BP-R242). Record: roadmap/assessments/borrow-final-integration-001/integration-record.md. BORROW-CLOSEOUT-002 C9 (merge of 8e12c54bb): the pricing command members/c9-e13.ps1 is committed with an indicative pass; the quiet gate run is CO-INT's, once, at code freeze (CO-R61).",
+        "reason": "EXPLAIN E13 (BP-R141): the timed like-route N>=5 window (fresh versus build-then-explain) needs the quiet gate protocol; its counters are done (E8: equal work, zero accepted recomputes). A measurement, carried. Carried to BORROW-CLOSEOUT-002 C9 (owner instruction BP-R242). Record: roadmap/assessments/borrow-final-integration-001/integration-record.md. BORROW-CLOSEOUT-002 C9 (merge of 8e12c54bb; CO-R107/R108): open, owner CO-INT at the freeze: measured once in the freeze quiet window with C9's committed command members/c9-e13.ps1 -Rounds 7 -Out <json> (CO-R61); C9's indicative pass is in members/c9-matrix.md.",
         "trigger": "BORROW-FINAL-INTEGRATION-001 final-review surface 3 F6 (BP-R221, BP-R242)",
         "stdImpact": "none"
       },
@@ -112585,7 +112585,7 @@
       "owner": "BORROW-CLOSEOUT-002 C9 (BORROW-DIAG-REPORT-SPANS-001)",
       "mechanism": {
         "verdict": "NEW",
-        "reason": "BP-R211: since the derived-write join, the SEM351 report on scratch-claim-container-token-claim-call no longer names the write token and the Move call that carried the retention (BorrowDiagnosticTests pins the reduced report). Diagnostic quality only (the verdict is right); carried under BP-R221. Carried to BORROW-CLOSEOUT-002 C9 (BORROW-DIAG-REPORT-SPANS-001) (owner instruction BP-R242). Record: roadmap/assessments/borrow-final-integration-001/integration-record.md. BORROW-CLOSEOUT-002 C9 (merge of 8e12c54bb): carried NEW; the scratch loan reaches the return through the derived-write join (BorrowRecovery.recoverDerivedWrites), so naming the token and call needs that join to keep its origin (C9 matrix).",
+        "reason": "BP-R211: since the derived-write join, the SEM351 report on scratch-claim-container-token-claim-call no longer names the write token and the Move call that carried the retention (BorrowDiagnosticTests pins the reduced report). Diagnostic quality only (the verdict is right); carried under BP-R221. Carried to BORROW-CLOSEOUT-002 C9 (BORROW-DIAG-REPORT-SPANS-001) (owner instruction BP-R242). Record: roadmap/assessments/borrow-final-integration-001/integration-record.md. BORROW-CLOSEOUT-002 C9 (merge of 8e12c54bb; CO-R107/R108): open, not carried: C9-2 implements it as follow-up commits on its branch, merged in a later wave (the scratch loan reaches the return through the derived-write join, BorrowRecovery.recoverDerivedWrites).",
         "trigger": "BORROW-FINAL-INTEGRATION-001 final-review surface 3 F6 (BP-R221, BP-R242)",
         "stdImpact": "none"
       },
@@ -112757,7 +112757,7 @@
       "owner": "BORROW-CLOSEOUT-002 C9 (DIAG-INLINE-ORIGIN-001)",
       "mechanism": {
         "verdict": "NEW",
-        "reason": "DIAG IO-1/IO-A: per-value origins of inline calls and BA13 panic-free operations need an origin record; the original columns of the BA13 relabelled fixtures are not restored. Diagnostic quality only (the verdict is right); carried under BP-R221. Carried to BORROW-CLOSEOUT-002 C9 (DIAG-INLINE-ORIGIN-001) (owner instruction BP-R242). Record: roadmap/assessments/borrow-final-integration-001/integration-record.md. BORROW-CLOSEOUT-002 C9 (merge of 8e12c54bb): design designs/c9-io1-operand-origins.md (GO, CO-R82); implementation follows as later C9 commits (CO-R97).",
+        "reason": "DIAG IO-1/IO-A: per-value origins of inline calls and BA13 panic-free operations need an origin record; the original columns of the BA13 relabelled fixtures are not restored. Diagnostic quality only (the verdict is right); carried under BP-R221. Carried to BORROW-CLOSEOUT-002 C9 (DIAG-INLINE-ORIGIN-001) (owner instruction BP-R242). Record: roadmap/assessments/borrow-final-integration-001/integration-record.md. BORROW-CLOSEOUT-002 C9 (merge of 8e12c54bb; CO-R107/R108): open, not carried: C9-2 implements the design designs/c9-io1-operand-origins.md (GO, CO-R82) as follow-up commits on its branch, merged in a later wave (CO-R97).",
         "trigger": "BORROW-FINAL-INTEGRATION-001 final-review surface 3 F6 (BP-R221, BP-R242)",
         "stdImpact": "none"
       },
