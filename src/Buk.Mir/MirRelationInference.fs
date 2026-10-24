@@ -2609,6 +2609,9 @@ module internal MirRelationInference =
                     BorrowRecovery.recoverBoundaryValues recovery reportsCall active graph (Some at) (Some at) value
                     |> List.distinct
 
+                if System.Environment.GetEnvironmentVariable "BUK_C11_DEBUG" = "1" then
+                    eprintfn "C11DBG recovered fn#%d %A -> %A" (FunctionId.value function'.FunctionId) value recovered
+
                 let found =
                     if recovered.IsEmpty || recovery.Problem.Problem.IsSome then
                         None
@@ -3296,6 +3299,9 @@ module internal MirRelationInference =
                     current |> Option.orElseWith (fun () -> facts result value)
 
             let resolved = returned |> List.map (fun (block, value) -> atReturn block value)
+
+            if System.Environment.GetEnvironmentVariable "BUK_C11_DEBUG" = "1" then
+                eprintfn "C11DBG exit fn#%d returned=%A resolved=%A" (FunctionId.value function'.FunctionId) returned resolved
 
             // An exit whose reading depends on an interface slot applying an associated relation no
             // exact conformance selects (a default body returning `self.Get()` through `Self.R`) is
