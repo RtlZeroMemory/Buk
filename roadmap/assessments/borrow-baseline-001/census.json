@@ -120938,25 +120938,25 @@
       "unsafeTwinRefs": [
         {
           "caseId": "tests/corpus/fail/borrow-closeout/c1-f1a-pour-fixed-generic-temp.buk",
-          "mechanism": "BORROW-CLOSEOUT-002 C4b",
+          "mechanism": "BORROW-CLOSEOUT-002 C1",
           "distinction": "C1-3: the generic PourFixedG into temp storage escapes its element (SEM329)",
           "reviewed": false
         },
         {
           "caseId": "tests/corpus/fail/borrow-closeout/c1-f6-template-fixed-array-addreserved-write.buk",
-          "mechanism": "BORROW-CLOSEOUT-002 C4b",
+          "mechanism": "BORROW-CLOSEOUT-002 C1",
           "distinction": "C1-3: a write while the retained fixed-array element lives (SEM202)",
           "reviewed": false
         },
         {
           "caseId": "tests/borrow-matrix/c1/sf-s9-keep-fixed-array-T",
-          "mechanism": "BORROW-CLOSEOUT-002 C4b",
+          "mechanism": "BORROW-CLOSEOUT-002 C1",
           "distinction": "C1-3 source-free: the published fixed-array-over-T keep (both library modes)",
           "reviewed": false
         },
         {
           "caseId": "tests/borrow-matrix/c1/sf-s9w-keep-fixed-array-T-write",
-          "mechanism": "BORROW-CLOSEOUT-002 C4b",
+          "mechanism": "BORROW-CLOSEOUT-002 C1",
           "distinction": "C1-3 source-free: write while the retained element lives (both library modes)",
           "reviewed": false
         }

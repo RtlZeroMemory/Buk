@@ -1469,6 +1469,12 @@ def main():
         if entry.get('owner') and row['owner'] != entry['owner']:
             row['owner'] = entry['owner']
             report.append('owner ' + row_id + ' ' + entry['owner'])
+        if entry.get('owner'):
+            # A twin's mechanism names the row's owner (the ledger checks it); a re-owned row's twins follow.
+            for twin in row['unsafeTwinRefs']:
+                if twin.get('mechanism') != entry['owner']:
+                    twin['mechanism'] = entry['owner']
+                    report.append('twin mechanism ' + row_id + ' ' + twin['caseId'])
         closed = [gap for gap in entry['close'] if gap in row['openGaps']]
         if closed:
             row['openGaps'] = [gap for gap in row['openGaps'] if gap not in closed]
