@@ -1,0 +1,23 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM329 @ 14:5
+// Scratch twin of run/closeout-c11/list-intoiter-next-return-change-helper-generic
+// (census internal-error/generic-next-application-empty-contract-MIR062, C2): the Box the
+// generic NextOf application moves out keeps the scratch backing of its creation region
+// (its access through the Change iterator reads as backing, BP-R202), so storing it
+// outside the region stays rejected.
+module Main;
+func NextOf[T](change it: List[T]): Option[T] { return it.Next(); }
+export func Main(in storage: Allocator): i32
+{
+    var keep = List[Box[i32]].Create(1, in: storage) catch { _ => trap, };
+    scratch 256 as temp
+    {
+        var xs = List[Box[i32]].Create(1, in: temp) catch { _ => trap, };
+        xs.AddReserved(Box[i32].Create(42, in: temp) catch { _ => trap, });
+        var it = xs.IntoIter();
+        match NextOf[Box[i32]](change it) { .Some(b) => keep.AddReserved(take b), .None => trap, };
+    }
+    let s = keep.AsSpan();
+    return s[0].Get();
+}

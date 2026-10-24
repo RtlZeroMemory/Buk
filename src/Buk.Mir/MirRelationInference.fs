@@ -3744,6 +3744,23 @@ module internal MirRelationInference =
                              target),
                         origin)
                     |> allocatorBacking builtins function'
+                    // A view-free owner at an exit path borrows nothing (BP-R202, as
+                    // accessAsBacking reads its recovery): an access reached through a
+                    // Change or Look source (an element owner moved out of a Change
+                    // container, `NextOf[T]` at `Box[i32]`) is that owner's backing, never
+                    // a borrow of the source, which no application contract can state for
+                    // a path whose substituted type holds no borrow (BP-R236i). At a
+                    // template the path's type is open, not a view-free owner, so the
+                    // access form stands for its applications to read.
+                    |> List.map (fun ((target, (source, origin)) as fact) ->
+                        match origin with
+                        | AccessOrigin(Look | Change) when
+                            target.Root = ResultRoot
+                            && (boundaryType exitType target.Path |> Option.exists viewFreeOwner)
+                            ->
+                            target, (source, BackingOrigin)
+                        | _ -> fact)
+                    |> List.distinct
 
                 // A type holds an address when it is a view, a pointer or an owner, or any
                 // of its fields or cases holds one (a tuple of split halves, a view struct).
