@@ -481,9 +481,20 @@ module HirOperation =
     /// not a primitive operation.
     let derivationSources (expression: HirExpression) =
         match expression.Kind with
-        | HirUnary(operation, operand) -> Some(if unaryDerivesFromOperand operation then [ operand ] else [])
+        | HirUnary(operation, operand) ->
+            Some(
+                if unaryDerivesFromOperand operation then
+                    [ operand ]
+                else
+                    []
+            )
         | HirBinary(receiver, operation, _) ->
-            Some(if binaryDerivesFromReceiver operation then [ receiver ] else [])
+            Some(
+                if binaryDerivesFromReceiver operation then
+                    [ receiver ]
+                else
+                    []
+            )
         | HirMutableSpanGetDisjointMutChecked(receiver, _, _, _, _, _) -> Some [ receiver ]
         | (HirConstantParameter _ | HirAssociatedConstant _)
         | (HirInt32Constant _ | HirFloatConstant _ | HirInt64Constant _ | HirUnsignedConstant _)
