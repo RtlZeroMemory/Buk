@@ -491,6 +491,8 @@ module internal ProjectionCodec =
         let increasing (values: int list) =
             values |> List.pairwise |> List.forall (fun (left, right) -> left < right)
 
+        // Only the canonical decimal spelling of a value: no leading zero, sign or padding, so
+        // every accepted row is exactly what the encoder emits for it (rev-c6-3 R1-2).
         let number (text: string) =
             match
                 System.Int32.TryParse(
@@ -499,7 +501,7 @@ module internal ProjectionCodec =
                     System.Globalization.CultureInfo.InvariantCulture
                 )
             with
-            | true, parsed -> Some parsed
+            | true, parsed when text = string parsed -> Some parsed
             | _ -> None
 
         let row (text: string) =

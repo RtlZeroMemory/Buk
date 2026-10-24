@@ -1469,15 +1469,15 @@ module BoundOperation =
     /// Whether a binary operator's result is a view (or an element place) of its receiver's
     /// (the left operand's) storage, so write authority in the result reaches the receiver's
     /// referent (CO-R125; MirOperation's loan and partition rows, without the raw
-    /// reconstructions). Exhaustive (BA3).
+    /// reconstructions). An element read (the GetChecked rows) is not a derivation: its result
+    /// is the element value, and write authority carried by a token element reaches that
+    /// token's own referent, not the receiver's storage, so a token read out of a parameter
+    /// span stays caller-local (fail closed; rev-c6-3 R1-5, the element-read precision row).
+    /// Exhaustive (BA3).
     let binaryDerivesFromReceiver =
         function
-        | BoundSpanGetChecked
-        | BoundMutableSpanGetChecked
         | BoundMutableSpanGetMutChecked
-        | BoundFixedArrayGetChecked
         | BoundFixedArrayGetMutChecked
-        | BoundListGetChecked
         | BoundSpanPrefix
         | BoundSpanSuffix
         | BoundMutableSpanSplitAt
@@ -1501,6 +1501,10 @@ module BoundOperation =
         | BoundPointerWrite
         | BoundPointerOffset
         | BoundStringGetByteChecked
+        | BoundSpanGetChecked
+        | BoundMutableSpanGetChecked
+        | BoundFixedArrayGetChecked
+        | BoundListGetChecked
         | BoundSpanFromRaw _
         | BoundMutableSpanFromRaw _
         | BoundFixedArrayIntoIter

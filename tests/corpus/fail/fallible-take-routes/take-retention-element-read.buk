@@ -1,0 +1,17 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM174 @ 16:57
+// CO-R125 boundary (rev-c6-3 R1-5): an element read is not a referent-preserving derivation. `SaveElem` reads a
+// MutView token out of its parameter span `vs`; write authority carried by that token reaches the token's own
+// referent, not `vs`'s storage, so the token is caller-local for the retaining `Keep` (RetainedIn = [0]) and the
+// call beside the `try FA(1)` failure edge is SEM174. Admitting it needs a stored-value provenance fact for places
+// (carried NEW, `residual/element-read-view-provenance`); deriving the view from a parameter directly
+// (GetMutChecked) is the admitted spelling (run/fallible-take-routes/take-retention-local-view-over-parameter).
+module Main;
+enum A { X }
+struct Holder { L: List[i32]; }
+func FA(v: i32): i32 fails A { if v == 1 { fail A.X; } return v; }
+func Make(in storage: Allocator): List[i32] { var xs = List[i32].Create(2) catch { _ => trap, }; xs.AddReserved(1); return xs; }
+func Keep(w: MutView[Holder], take l: List[i32]) { w.Set(take Holder { L: take l }); }
+func SaveElem(vs: MutableSpan[MutView[Holder]], v: i32, take l: List[i32]): i32 fails A { let w = match vs.AsSpan().GetChecked(0) { .Some(x) => x, .None => trap, }; Keep(w, take l); return try FA(v); }
+export func Main(in storage: Allocator): i32 { var arr: [Holder; 1] = [Holder { L: Make() }]; var m = arr.AsMutableSpan(); let w0 = match m.GetMutChecked(0) { .Some(x) => x, .None => trap, }; var cells: [MutView[Holder]; 1] = [w0]; var vs = cells.AsMutableSpan(); let a = SaveElem(vs, 1, Make()) catch { _ => 42, }; return a; }

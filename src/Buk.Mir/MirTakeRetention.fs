@@ -372,21 +372,46 @@ module internal MirTakeRetention =
         (published.HandsBack || not derived.HandsBack)
         && Set.isSubset (Set.ofList derived.RetainedIn) (Set.ofList published.RetainedIn)
 
-    /// The first published summary of a function its MIR body does not support, with the derived summary: a
-    /// position that is not a non-Copy Take parameter (derived None), or a summary that does not cover the body's
-    /// derived may-flow.
+    /// The first Take retention row of a function its MIR body does not support, with the derived summary: a
+    /// position that is not a non-Copy Take parameter (derived None), a published summary that does not cover
+    /// the body's derived may-flow, or a missing row (published None). Every non-Copy Take position of a
+    /// non-primitive function must publish a row - the producer's and the importer's expected set - so a
+    /// dropped capsule row is refused here instead of silently degrading its callers to the fallback
+    /// (rev-c6-3 R1-4).
     let invalid (inputs: Inputs) (function': MirFunction) =
-        function'.TakeRetentions
-        |> List.tryPick (fun (position, published) ->
-            match List.tryItem position function'.Parameters with
-            | Some parameter when parameter.Mode = Take && not (inputs.Copy parameter.Type) ->
-                let derived = derive inputs function' position
+        let uncovered =
+            function'.TakeRetentions
+            |> List.tryPick (fun (position, published) ->
+                match List.tryItem position function'.Parameters with
+                | Some parameter when parameter.Mode = Take && not (inputs.Copy parameter.Type) ->
+                    let derived = derive inputs function' position
 
-                if covers published derived then
-                    None
-                else
-                    Some(function'.FunctionId, position, published, Some derived)
-            | _ -> Some(function'.FunctionId, position, published, None))
+                    if covers published derived then
+                        None
+                    else
+                        Some(function'.FunctionId, position, Some published, Some derived)
+                | _ -> Some(function'.FunctionId, position, Some published, None))
+
+        let missing =
+            if function'.CompilerPrimitive.IsSome || function'.ConcurrencyPrimitive.IsSome then
+                None
+            else
+                function'.Parameters
+                |> List.indexed
+                |> List.tryPick (fun (position, parameter) ->
+                    if
+                        parameter.Mode = Take
+                        && not (inputs.Copy parameter.Type)
+                        && not (
+                            function'.TakeRetentions
+                            |> List.exists (fun (published, _) -> published = position)
+                        )
+                    then
+                        Some(function'.FunctionId, position, None, Some(derive inputs function' position))
+                    else
+                        None)
+
+        uncovered |> Option.orElse missing
 
     /// The report of a coverage failure. A capsule template (or an application of one) shipped its summary in a
     /// dependency's `.bki`: an invalid imported fact (BKI253, CO-R119). A local function's summary is the
@@ -397,13 +422,13 @@ module internal MirTakeRetention =
         (templateKey: FunctionId -> string option)
         (origin: FunctionId -> int option)
         (moduleName: string)
-        (functionId, position: int, published: TakeRetention, derived: TakeRetention option)
+        (functionId, position: int, published: TakeRetention option, derived: TakeRetention option)
         =
         let show (summary: TakeRetention) =
             $"handsBack={summary.HandsBack} retainedIn={summary.RetainedIn}"
 
         let summaries =
-            $"position {position}, published {show published}, derived {derived |> Option.map show}"
+            $"position {position}, published {published |> Option.map show}, derived {derived |> Option.map show}"
 
         let capsule =
             if importedTemplates.Contains functionId then

@@ -443,6 +443,23 @@ module internal FuzzBki =
             "module Main; import Faults.Fault.{Fault}; export func Main(): i32 { var a: [u8; 4] = [42; 4]; let e = Fault[i32](a.AsSpan(), 0) catch { s => s, }; a[0] = 1; return i32.Truncate(e.Count()) + 38; }"
             request
 
+    /// The C6 TakeRetention capsule twin (rev-c6-3 R1-4): `Keep[T]` replaces its `change`
+    /// stash with a holder of its `take` list, so its capsule's published retention row is
+    /// `[1 = retained in 0]`, re-derivable from the shipped body (BKI253). Its consumer
+    /// runs 42, the reclaimed stash included.
+    let takeRetentionTwin () =
+        let consumer =
+            "module Main; import Saves.Save.{Holder, Keep, Plain}; func Make(in storage: Allocator): List[i32] { var xs = List[i32].Create(2) catch { _ => trap, }; xs.AddReserved(1); return xs; } export func Main(in storage: Allocator): i32 { var p = Plain { Held: Holder { L: Make() } }; Keep[i32](change p, take Make(), 7); return 42; }"
+
+        twinOf
+            "saves"
+            "save"
+            true
+            "module Saves.Save; export struct Holder { L: List[i32]; } export struct Plain { Held: Holder; } export func Keep[T](change stash: Plain, take l: List[i32], tag: T) { stash = Plain { Held: Holder { L: take l } }; }"
+            consumer
+            consumer
+            None
+
     let genuineTwin () = genuineTwinWith None
 
     // ---- The re-sealed descriptor route (P2-1 of the FUZZ member review) ----
@@ -564,6 +581,56 @@ module internal FuzzBki =
         |> Result.bind sealWith
         |> Result.mapError (sprintf "%A")
 
+    // A generic capsule nests its definitions' relation lists in encoded text, so it is
+    // rewritten structurally: decoded, its relation identities renamed, and re-encoded.
+    let private renameCapsule (name: string) (bytes: byte array) (renames: (string * string) list) =
+        let rename hash =
+            renames
+            |> List.tryFind (fst >> (=) (ContentHash.value hash))
+            |> Option.bind (snd >> ContentHash.tryParse)
+            |> Option.defaultValue hash
+
+        match addressOf name |> Option.bind ContentHash.tryParse with
+        | Some hash when name.StartsWith("generics/", StringComparison.Ordinal) ->
+            match ProjectionCodec.decodeGeneric hash bytes with
+            | Ok capsule ->
+                { capsule with
+                    RelationInputs = capsule.RelationInputs |> List.map rename
+                    Definitions =
+                        capsule.Definitions
+                        |> List.map (fun definition ->
+                            { definition with
+                                Relations = definition.Relations |> List.map rename }) }
+                |> ProjectionCodec.encodeGeneric
+            | Error problem -> failwithf "genuine capsule %s refused: %A" name problem
+        | _ -> bytes
+
+    // Applies identity renames until no section changes: a renamed address is itself a rename.
+    let rec private settle (renames: (string * string) list) (current: (string * byte array) list) =
+        let step =
+            current
+            |> List.map (fun (name, bytes) ->
+                let rewritten =
+                    renames
+                    |> List.fold
+                        (fun bytes (before, after) -> replaceText bytes before after |> Option.defaultValue bytes)
+                        (renameCapsule name bytes renames)
+
+                if rewritten = bytes then
+                    (name, bytes), None
+                else
+                    match addressOf name with
+                    | Some address ->
+                        let renamed = ContentHash.value (ContentHash.ofBytes rewritten)
+
+                        (name.Substring(0, name.Length - address.Length) + renamed, rewritten), Some(address, renamed)
+                    | None -> (name, rewritten), None)
+
+        let next = step |> List.map fst
+        let cascaded = step |> List.choose snd
+
+        if cascaded.IsEmpty then next else settle cascaded next
+
     /// `image` with relation section `relationName` replaced by `replacement` and re-sealed by
     /// `signer`, as its producer would emit it: every section that names the old relation
     /// identity is rewritten, and a rewritten content-addressed section (a generic capsule whose
@@ -580,57 +647,6 @@ module internal FuzzBki =
             sections
             |> List.filter (fun (name, _) -> name <> "manifest" && name <> relationName)
 
-        // A generic capsule nests its definitions' relation lists in encoded text, so it is
-        // rewritten structurally: decoded, its relation identities renamed, and re-encoded.
-        let renameCapsule (name: string) (bytes: byte array) (renames: (string * string) list) =
-            let rename hash =
-                renames
-                |> List.tryFind (fst >> (=) (ContentHash.value hash))
-                |> Option.bind (snd >> ContentHash.tryParse)
-                |> Option.defaultValue hash
-
-            match addressOf name |> Option.bind ContentHash.tryParse with
-            | Some hash when name.StartsWith("generics/", StringComparison.Ordinal) ->
-                match ProjectionCodec.decodeGeneric hash bytes with
-                | Ok capsule ->
-                    { capsule with
-                        RelationInputs = capsule.RelationInputs |> List.map rename
-                        Definitions =
-                            capsule.Definitions
-                            |> List.map (fun definition ->
-                                { definition with
-                                    Relations = definition.Relations |> List.map rename }) }
-                    |> ProjectionCodec.encodeGeneric
-                | Error problem -> failwithf "genuine capsule %s refused: %A" name problem
-            | _ -> bytes
-
-        // Applies identity renames until no section changes: a renamed address is itself a rename.
-        let rec settle (renames: (string * string) list) (current: (string * byte array) list) =
-            let step =
-                current
-                |> List.map (fun (name, bytes) ->
-                    let rewritten =
-                        renames
-                        |> List.fold
-                            (fun bytes (before, after) -> replaceText bytes before after |> Option.defaultValue bytes)
-                            (renameCapsule name bytes renames)
-
-                    if rewritten = bytes then
-                        (name, bytes), None
-                    else
-                        match addressOf name with
-                        | Some address ->
-                            let renamed = ContentHash.value (ContentHash.ofBytes rewritten)
-
-                            (name.Substring(0, name.Length - address.Length) + renamed, rewritten),
-                            Some(address, renamed)
-                        | None -> (name, rewritten), None)
-
-            let next = step |> List.map fst
-            let cascaded = step |> List.choose snd
-
-            if cascaded.IsEmpty then next else settle cascaded next
-
         let body =
             (if others |> List.exists (fst >> (=) newName) then
                  []
@@ -642,6 +658,46 @@ module internal FuzzBki =
             Error "the replacement is the genuine section"
         else
             sealSections signer image body
+
+    /// `image` with every generic capsule's definitions rewritten by `edit` and re-sealed by
+    /// `signer`: a changed capsule is renamed by its new content hash and the rename cascades
+    /// into the sections that name it (as `reseal`). A capsule `edit` leaves unchanged keeps
+    /// its genuine bytes.
+    let resealGeneric (signer: ProjectionSigner) (image: byte array) (edit: GenericDefinition -> GenericDefinition) =
+        let sections = archiveSections image
+
+        let edited =
+            sections
+            |> List.filter (fun (name, _) -> name <> "manifest")
+            |> List.map (fun (name, bytes) ->
+                match addressOf name |> Option.bind ContentHash.tryParse with
+                | Some hash when name.StartsWith("generics/", StringComparison.Ordinal) ->
+                    match ProjectionCodec.decodeGeneric hash bytes with
+                    | Ok capsule ->
+                        let definitions = capsule.Definitions |> List.map edit
+
+                        if definitions = capsule.Definitions then
+                            (name, bytes), None
+                        else
+                            let replacement =
+                                { capsule with
+                                    Definitions = definitions }
+                                |> ProjectionCodec.encodeGeneric
+
+                            let renamed = ContentHash.value (ContentHash.ofBytes replacement)
+                            let address = name.Substring(name.LastIndexOf '/' + 1)
+
+                            (name.Substring(0, name.Length - address.Length) + renamed, replacement),
+                            Some(address, renamed)
+                    | Error problem -> failwithf "genuine capsule %s refused: %A" name problem
+                | _ -> (name, bytes), None)
+
+        let renames = edited |> List.choose snd
+
+        if renames.IsEmpty then
+            Error "the edit changed no generic capsule"
+        else
+            sealSections signer image (settle renames (edited |> List.map fst))
 
     /// `image` with its named (not content-addressed) section `name` rewritten by `edit` and
     /// re-sealed by `signer`.
