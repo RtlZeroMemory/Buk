@@ -1,0 +1,51 @@
+rr23-token-var-reassigned-old-reborrow: REJECT SEM202 16:5: -> ACCEPT run=42
+u01-write-a-while-r-lives: REJECT SEM202 12:5: -> REJECT SEM202 13:5:
+u03b-change-result-write-a: REJECT SEM202 13:5: -> REJECT SEM202 14:5:
+u06-alias-write-while-r-lives: REJECT SEM202 12:5: -> REJECT SEM202 13:5:
+u15-cond-overwrite-write-through-m: REJECT SEM202 13:25: -> REJECT SEM202 14:5:
+u20-list-source-consumed-while-r-lives: REJECT SEM202 13:5: -> REJECT SEM202 15:5:
+u24-two-level-derivation-write-a: REJECT SEM202 13:5: -> REJECT SEM202 14:5:
+u25-two-reborrows-write-a: REJECT SEM202 13:5: -> REJECT SEM202 15:5:
+v01-shared-reborrow-overwrite-write: REJECT SEM202 12:5: -> ACCEPT run=42
+v02b-change-result-overwrite-write: REJECT SEM202 13:5: -> ACCEPT run=42
+v03-overwrite-in-branch: REJECT SEM202 12:25: -> ACCEPT run=42
+v04-overwrite-in-loop: REJECT SEM202 13:19: -> ACCEPT run=42
+v05-read-a-after-overwrite: REJECT SEM202 12:5: -> REJECT SEM202 14:5:
+v06-write-a-after-r-dead: REJECT SEM202 12:5: -> ACCEPT run=42
+v07-passed-by-change-then-overwrite: REJECT SEM202 17:5: -> ACCEPT run=42
+v20-list-source-overwrite: REJECT SEM202 13:5: -> ACCEPT run=42
+v23-let-list-span-retained: REJECT SEM202 14:5: -> ACCEPT run=42
+v24-two-level-derivation: REJECT SEM202 13:5: -> ACCEPT run=42
+v25-two-reborrows-one-overwrite: REJECT SEM202 13:5: -> ACCEPT run=42
+v26-affine-prefix-overwrite: REJECT SEM202 14:5: -> ACCEPT run=42
+w05-moved-token-into-m-write-a-while-m-lives: REJECT SEM202 13:5: -> REJECT SEM202 15:5:
+x01-cond-reassign-before-reborrow-write-a: REJECT SEM202 15:5: -> REJECT SEM202 17:5:
+x01v-cond-reassign-before-reborrow-valid: REJECT SEM202 15:5: -> ACCEPT run=42
+x02-loop-reassign-before-reborrow-write-a: REJECT SEM202 16:5: -> REJECT SEM202 17:5:
+x03-helper-reborrow-write-a: REJECT SEM202 13:5: -> REJECT SEM202 14:5:
+x03v-helper-reborrow-valid: REJECT SEM202 13:5: -> ACCEPT run=42
+x04-change-helper-reborrow-write-a: REJECT SEM202 13:5: -> REJECT SEM202 14:5:
+x04v-change-helper-reborrow-valid: REJECT SEM202 13:5: -> ACCEPT run=42
+x05-view-struct-carrier-write-a: REJECT SEM202 13:5: -> REJECT SEM202 14:5:
+x05v-view-struct-carrier-valid: REJECT SEM202 13:5: -> ACCEPT run=42
+x08b-list-backing-reserve-while-r-lives: REJECT SEM202 13:5: -> REJECT SEM202 15:5:
+x21-loop-overwrite-backedge-write-a-after: REJECT SEM202 13:19: -> REJECT SEM202 14:5:
+x21v-loop-overwrite-backedge-valid: REJECT SEM202 13:19: -> ACCEPT run=42
+x22-branch-both-overwrite-write-a-after: REJECT SEM202 14:15: -> REJECT SEM202 16:5:
+x36-token-from-change-call-write-source: REJECT SEM202 14:5: -> REJECT SEM202 15:5:
+x37b-value-if-token-write-a: REJECT SEM202 14:5: -> REJECT SEM202 15:5:
+x38-cond-reborrow-write-a: REJECT SEM202 15:5: -> REJECT SEM202 16:5:
+x39-r-stored-into-struct-field-write-a: REJECT SEM202 15:5: -> REJECT SEM202 16:5:
+x40-r-copied-into-var-write-a: REJECT SEM202 15:5: -> REJECT SEM202 16:5:
+y04-nested-token-mutview-of-span-write-holder: REJECT SEM202 17:5: -> REJECT SEM202 18:5:
+y04v-nested-token-mutview-of-span-valid: REJECT SEM202 16:5: -> ACCEPT run=42
+y06-mutview-element-of-old-span-write-a: REJECT SEM202 13:5: -> REJECT SEM202 15:5:
+y06v-mutview-element-of-old-span-valid: REJECT SEM202 13:5: -> ACCEPT run=42
+y09-overwrite-then-move-old-referent-owner: REJECT SEM202 15:5: -> REJECT SEM202 16:5:
+y15-overwrite-after-move-then-write-a: REJECT SEM202 17:5: -> REJECT SEM202 19:5:
+y15v-overwrite-after-move-valid: REJECT SEM202 17:5: -> ACCEPT run=42
+z08-double-overwrite-write-a: REJECT SEM202 15:5: -> REJECT SEM202 19:5:
+z09-overwrite-then-reborrow-new-then-write-a: REJECT SEM202 15:5: -> REJECT SEM202 19:5:
+z09v-overwrite-then-reborrow-new-valid: REJECT SEM202 15:5: -> ACCEPT run=42
+z10-overwrite-then-write-c-while-r2-lives: REJECT SEM202 15:5: -> REJECT SEM202 19:5:
+unchanged 92

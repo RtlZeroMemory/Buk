@@ -1,7 +1,8 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202 @ 18:5
-// BA16b twin: a copy of r made after the overwrite keeps a restricted.
+// expect-error: SEM202 @ 17:5
+// expect-error: SEM202 @ 19:5
+// BA16b twin (rev-c4-1 F1): a copy of r made after the overwrite blocks the retirement, so the overwrite keeps its conflict (fail closed); the copy also keeps a restricted.
 module Main;
 func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
 func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }

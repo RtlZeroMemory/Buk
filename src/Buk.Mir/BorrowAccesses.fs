@@ -374,6 +374,33 @@ module internal BorrowAccesses =
         && not (state.CaptureLoans.Contains issue.Loan)
         && Seq.contains issue.Place carriers
 
+    let private valueCallArguments call =
+        match call with
+        | ValueCall.DirectCall(_, arguments)
+        | ValueCall.InterfaceCall(_, _, _, arguments, _)
+        | ValueCall.ScopeCall(_, arguments) -> arguments
+        | ValueCall.CallableCall(callable, arguments) -> callable :: arguments
+        | ValueCall.InvokedCall _
+        | ValueCall.NotACall -> []
+
+    // Whether a value reads the local, an invoked call's result through its invoke
+    // terminator's operands (rev-c4-1 P3-2: `m = Same(m)` lowered to an invoke).
+    let rec private valueReadsLocal blocks local (value: MirValue) =
+        value.Kind = MirLoadLocal local
+        || MirValue.children value |> List.exists (valueReadsLocal blocks local)
+        || match BorrowForms.call value with
+           | ValueCall.InvokedCall predecessor ->
+               Map.tryFind predecessor blocks
+               |> Option.bind _.Terminator
+               |> Option.map (BorrowForms.terminatorCall >> valueCallArguments)
+               |> Option.defaultValue []
+               |> List.exists (valueReadsLocal blocks local)
+           | ValueCall.DirectCall _
+           | ValueCall.InterfaceCall _
+           | ValueCall.CallableCall _
+           | ValueCall.ScopeCall _
+           | ValueCall.NotACall -> false
+
     // BA16b (BP-R167, BP-R184, BP-R221): a whole store to a write-token local `m` retires
     // the loans of `m` that only describe its old referent. Such a loan (`let r =
     // m.AsSpan()`) is carried by values that cannot hold a view of a value of `m`'s type, so none of
@@ -397,32 +424,7 @@ module internal BorrowAccesses =
 
         let structured = state.StructuredReservations |> Seq.map _.Loan |> Set.ofSeq
 
-        let callArguments call =
-            match call with
-            | ValueCall.DirectCall(_, arguments)
-            | ValueCall.InterfaceCall(_, _, _, arguments, _)
-            | ValueCall.ScopeCall(_, arguments) -> arguments
-            | ValueCall.CallableCall(callable, arguments) -> callable :: arguments
-            | ValueCall.InvokedCall _
-            | ValueCall.NotACall -> []
-
-        // Whether a value reads the local, an invoked call's result through its invoke
-        // terminator's operands (rev-c4-1 P3-2: `m = Same(m)` lowered to an invoke).
-        let rec readsLocal local (value: MirValue) =
-            value.Kind = MirLoadLocal local
-            || MirValue.children value |> List.exists (readsLocal local)
-            || match BorrowForms.call value with
-               | ValueCall.InvokedCall predecessor ->
-                   Map.tryFind predecessor accessPass.Origins.Blocks
-                   |> Option.bind _.Terminator
-                   |> Option.map (BorrowForms.terminatorCall >> callArguments)
-                   |> Option.defaultValue []
-                   |> List.exists (readsLocal local)
-               | ValueCall.DirectCall _
-               | ValueCall.InterfaceCall _
-               | ValueCall.CallableCall _
-               | ValueCall.ScopeCall _
-               | ValueCall.NotACall -> false
+        let readsLocal = valueReadsLocal accessPass.Origins.Blocks
 
         // The stores of each token local whose stored value does not read the local.
         let freshStores =

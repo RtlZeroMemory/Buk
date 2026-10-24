@@ -22,7 +22,7 @@ retired at the store when no copy of it is made after the store, and the old ref
    from them, use-carriers of every loan `m` held for its referent, from `L`'s issue on, whatever `m` holds later.
    Those loans keep their own kind: a shared reborrow of an exclusive token keeps the exclusive restriction of
    `a` (reading `a` while `r` lives stays SEM202; a shared downgrade is outside BA16b, CO-R83).
-3. No copy after the store (rev-c4-1 F1): a copy of `r` made after the store (`r3 = r`, `h.S = r`, `Id(r)`)
+3. No copy after the store (rev-c4-1 F1): a copy of `r` made after the store (`let r2 = r`, `r3 = r`, `h.S = r`, `Id(r)`)
    re-issues `r`'s loans by resolving the place `m`, which then names the new referent, so the copy would not keep
    the old referent restricted. `L` is therefore not retired at a store from which a point that reads one of the
    use-carriers of `L` issues a loan of any other place; such a program keeps today's conflict at the store.
