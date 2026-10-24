@@ -1642,7 +1642,8 @@ module internal BorrowRecovery =
                         boundary.Calls.Definitions
                         resultType
                         (fields |> List.map FieldProjection)
-                        call)
+                        call
+                    |> List.map snd)
                 |> Option.filter (List.isEmpty >> not)
 
     // FR-04: whether a mutation of a local only advances it as a span iterator: every read of

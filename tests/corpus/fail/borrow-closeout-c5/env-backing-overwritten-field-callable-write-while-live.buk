@@ -1,0 +1,27 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 24:5
+// C5 (a) CO-R36 twin: a callable read from an overwritten product field keeps the new closure's backing.
+module Main;
+func Clobber(): i32
+{
+    var junk: [i32; 64] = [7; 64];
+    var k: usize = 0;
+    while k < 64 { junk[k] = 7; k = k + 1; }
+    return junk[3];
+}
+func Id(s: Span[i32]): Span[i32] { return s; }
+func Get(s: Span[i32]): i32 { return match s.GetChecked(0) { .None => 8, .Some(v) => v, }; }
+struct CallHolder { F: func(): Span[i32]; }
+export func Main(): i32
+{
+    var a: [i32; 4] = [42; 4];
+    var b: [i32; 4] = [42; 4];
+    let s = a.AsSpan();
+    let t = b.AsSpan();
+    var k = CallHolder { F: || Id(s) }; k.F = || Id(t); let h = k.F;
+    let r = h();
+    b[0] = 7;
+    let c = Clobber();
+    return Get(r) + c - 7;
+}

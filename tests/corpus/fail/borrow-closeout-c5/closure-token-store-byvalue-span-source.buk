@@ -1,0 +1,23 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM351 @ 13:93
+// C5 defect #11 twin: a by-value captured view of a frame-local array stored through the token escapes.
+module Main;
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Clobber(seed: u8): u8 { var junk: [u8; 256] = [seed; 256]; junk[3] = seed + 1; return junk[3] - junk[60]; }
+func Invoke(change f: func change ()) { f(); }
+func Put(change src: List[Span[u8]])
+{
+    var c: [u8; 4] = [7; 4];
+    let v = c.AsSpan();
+    var ws = src.AsMutableSpan(); var f: (func change ()) = [copy v, ws] || { ws[0] = v; }; f();
+}
+export func Main(in storage: Allocator): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var m = List[Span[u8]].Create(4) catch { _ => trap, };
+    m.AddReserved(a.AsSpan());
+    Put(change m);
+    let k = Clobber(3);
+    return match m.AsSpan().GetChecked(0) { .None => 9, .Some(s) => i32.From(Head(s)) + i32.From(k) - 1, };
+}

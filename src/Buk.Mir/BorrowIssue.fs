@@ -1173,20 +1173,23 @@ module internal BorrowIssue =
             | Some(signature, _) -> List.truncate signature.ParameterModes.Length inputs
             | None -> inputs
 
-        // A closure's captures (no call) are all written and hold no Take aggregate.
+        // A closure's captures (no call) are all written.
         let writes index =
             call
             |> Option.forall (fun (signature, summary) -> callWrites signature summary index)
 
-        let takeInput index =
-            call
-            |> Option.exists (fun (signature, _) -> List.tryItem index signature.ParameterModes = Some Take)
+        // A closure body writes through a token a captured aggregate holds (`w.S[0] = v`)
+        // as through a captured token (defect #11, CO-R92): each such token is a target.
+        let heldInput index =
+            match call with
+            | Some(signature, _) -> List.tryItem index signature.ParameterModes = Some Take
+            | None -> true
 
         let capacity = tokenCapacity recovery definitions unknownHolders allocatorHolders
         let keeps = keptDependencies origins recovery capacity
 
         let heldTokens index (input: MirValue) =
-            if takeInput index && (capacity input).IsNone then
+            if heldInput index && (capacity input).IsNone then
                 plainHeldTokens origins unknownHolders input
             else
                 []
@@ -1216,10 +1219,40 @@ module internal BorrowIssue =
                       yield token
                       yield! held[index] ]
 
+        // A closure body may store a view of a by-reference capture's own storage (a Look or
+        // Change capture of an owner: an array, a collection, an aggregate) through a captured
+        // token, as if inlined at the invocation (defect #11, CO-R70). `keeps` names only the
+        // loans the capture carries, so a referent that can hold a view also keeps the
+        // capture's storage, under the capture's authority (InputStorage). A call's callee
+        // checks its own stores of an input's storage (BorrowForwarding.storesBorrowedResult).
+        let storageModes =
+            inputs
+            |> List.map (fun (value: MirValue) ->
+                if call.IsSome then
+                    None
+                else
+                    match BorrowForms.passing value with
+                    | ValuePassing.PassedArgument(mode = ((Look | Change) as mode)) when
+                        not (BorrowCalls.borrowLeaf definitions value.Type)
+                        && not (holdsWriteToken origins value.Type)
+                        ->
+                        Some mode
+                    | ValuePassing.PassedArgument _
+                    | ValuePassing.NoPassingForm -> None)
+
         [ for token in targets do
               match capacity token with
-              | Some capacity' when capacity' <> (false, false) ->
-                  let sources = sourcesOf capacity' token
+              | Some((views, _) as capacity') when capacity' <> (false, false) ->
+                  let sources =
+                      sourcesOf capacity' token
+                      @ (if views then
+                             List.zip inputs storageModes
+                             |> List.choose (fun (value, mode) ->
+                                 match mode with
+                                 | Some mode when value <> token -> Some(value, RetainedDependencies.InputStorage mode)
+                                 | _ -> None)
+                         else
+                             [])
 
                   let parameters = recovery.Function.Parameters |> List.map _.LocalId |> Set.ofList
 
@@ -1268,6 +1301,35 @@ module internal BorrowIssue =
             RetainedDependencies.AllocationBacking
         else
             RetainedDependencies.Everything
+
+    // What a contract's retention keeps (retentionKeeps). A callable retained where it cannot
+    // be held keeps only what invoking it returns: its known creation's captures (C5, CENV1),
+    // not its frame environment. A creation that is not known keeps the callable's own loans,
+    // its frame environment included (CO-R36).
+    let private contractKeeps
+        (origins: BorrowOriginFacts)
+        (recovery: BorrowRecoveryFacts)
+        (signature: BoundarySignature)
+        (arguments: MirValue list)
+        target
+        source
+        (value: MirValue)
+        =
+        match retentionKeeps signature source with
+        | RetainedDependencies.Everything when
+            recovery.CallableTypes.Contains value.Type
+            && BoundarySignature.item signature.HasReceiver target arguments
+               |> Option.exists (fun (targetArgument: MirValue) ->
+                   not (recovery.CanHoldCallable targetArgument.Type value.Type))
+            && (closureEnvironmentCaptures
+                    origins.Boundary.Calls.Definitions
+                    origins.ImmutableLocals
+                    origins.Initializers
+                    value)
+                .IsSome
+            ->
+            RetainedDependencies.EnvironmentCaptures
+        | keeps -> keeps
 
     // A closure invoked at a point that stores a captured value into one of its Change
     // captures keeps that value's allocation backing in the destination, as a call's
@@ -1362,6 +1424,7 @@ module internal BorrowIssue =
                         | _ -> true)
 
                 let repoints = not (holdsWriteToken origins value.Type)
+                let keeps = contractKeeps origins recovery signature arguments target source value
 
                 let landed =
                     argument
@@ -1381,7 +1444,7 @@ module internal BorrowIssue =
                       IssuePoint = issuePoint
                       Target = alias
                       Value = value
-                      Keeps = retentionKeeps signature source
+                      Keeps = keeps
                       WriteToken = None })
             | _ -> [])
 
@@ -2123,7 +2186,14 @@ module internal BorrowIssue =
 
         LoanCarrier.kill target |> Option.iter (fun point -> loanKills.Add(loan, point))
 
-    let private issueCaptureDependencies (context: LoanIssueContext) readPoint issuePoint target value =
+    let private issueCaptureDependencies
+        (context: LoanIssueContext)
+        withFrameEnvironment
+        readPoint
+        issuePoint
+        target
+        value
+        =
         let issueCaptureLoan = issueCaptureLoan context true
         let copiedCallables = context.CopiedCallables
 
@@ -2139,7 +2209,9 @@ module internal BorrowIssue =
             | CapturedPlace(source, Change) ->
                 loaned closure
                 issueCaptureLoan issuePoint target source ExclusiveLoan
-            | FrameEnvironment -> issueCaptureLoan issuePoint target frameEnvironmentPlace SharedLoan
+            | FrameEnvironment when withFrameEnvironment ->
+                issueCaptureLoan issuePoint target frameEnvironmentPlace SharedLoan
+            | FrameEnvironment
             | CapturedPlace(_, Take)
             | SnapshotPlace _ -> ()
             | CopiedCallablePlace source -> copiedCallables.Add(issuePoint, at, target, source)
@@ -3769,6 +3841,7 @@ module internal BorrowIssue =
     // With `withBacking` false, only what the value lends: no scratch backing loan.
     let private issueStoredLoansWith
         withBacking
+        withFrameEnvironment
         (context: LoanIssueContext)
         pointId
         afterPoint
@@ -3784,7 +3857,8 @@ module internal BorrowIssue =
             checkedPredecessorValue origins.Blocks value |> Option.defaultValue value
 
         afterPoint
-        |> Option.iter (fun issuePoint -> issueCaptureDependencies context pointId issuePoint storedIn loanValue)
+        |> Option.iter (fun issuePoint ->
+            issueCaptureDependencies context withFrameEnvironment pointId issuePoint storedIn loanValue)
 
         if withBacking then
             issueScratchBackingLoans context pointId afterPoint storedIn value
@@ -3817,10 +3891,10 @@ module internal BorrowIssue =
             issueCallResultLoans context pointId afterPoint storedIn recoveredValue
 
     let private issueStoredLoans context pointId afterPoint movesDescriptor storedIn value =
-        issueStoredLoansWith true context pointId afterPoint movesDescriptor storedIn value
+        issueStoredLoansWith true true context pointId afterPoint movesDescriptor storedIn value
 
     let private issueStoredViewLoans context pointId afterPoint movesDescriptor storedIn value =
-        issueStoredLoansWith false context pointId afterPoint movesDescriptor storedIn value
+        issueStoredLoansWith false true context pointId afterPoint movesDescriptor storedIn value
 
     // A closure invoked here that stores a compiler-known view of one capture into a
     // Change capture (`chosen = (change right)[0..1]`) takes that view for the
@@ -4051,6 +4125,25 @@ module internal BorrowIssue =
             | RetainedDependencies.AllocationBacking ->
                 issueScratchBackingLoans context retention.Point (Some retention.IssuePoint) carrier retention.Value
             | RetainedDependencies.ReferentBacking -> ()
+            // C5 (CENV1): the creation's capture loans, each under its capture's authority, and
+            // the loans the captured places carry (forwardClosureSources); no frame environment.
+            | RetainedDependencies.EnvironmentCaptures ->
+                issueStoredLoansWith
+                    true
+                    false
+                    context
+                    retention.Point
+                    (Some retention.IssuePoint)
+                    false
+                    carrier
+                    retention.Value
+            // C5 (defect #11): the input's own place, under the capture's authority.
+            | RetainedDependencies.InputStorage mode ->
+                match place context.Origins.Boundary.Calls.Definitions [] retention.Value, mode with
+                | Some source, Look -> issueCaptureLoan context false retention.IssuePoint carrier source SharedLoan
+                | Some source, Change ->
+                    issueCaptureLoan context false retention.IssuePoint carrier source ExclusiveLoan
+                | _ -> ()
 
         issueCopiedCaptureLoans context
 

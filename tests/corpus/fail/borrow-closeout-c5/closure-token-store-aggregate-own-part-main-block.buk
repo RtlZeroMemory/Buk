@@ -1,0 +1,20 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM351 @ 16:40
+// C5 defect #11 (CO-R92): the same in a Main block whose aggregate dies before the list is read (refused).
+module Main;
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Clobber(seed: u8): u8 { var junk: [u8; 256] = [seed; 256]; junk[3] = seed + 1; return junk[3] - junk[60]; }
+struct W { S: MutableSpan[Span[u8]]; C: [u8; 4]; }
+export func Main(in storage: Allocator): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var m = List[Span[u8]].Create(4) catch { _ => trap, };
+    m.AddReserved(a.AsSpan());
+    {
+        var w = W { S: m.AsMutableSpan(), C: [7; 4] };
+        var f: (func change ()) = || { w.S[0] = w.C.AsSpan(); }; f();
+    }
+    let k = Clobber(3);
+    return match m.AsSpan().GetChecked(0) { .None => 9, .Some(s) => i32.From(Head(s)) + i32.From(k) - 1, };
+}
