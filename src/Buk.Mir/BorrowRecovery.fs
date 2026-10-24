@@ -1042,6 +1042,14 @@ module internal BorrowRecovery =
 
         reachingVariant recovery graph false supplemental at local selection
 
+    // storesReachingWithEntries read through the local's moves (reachingVariant with moves
+    // followed): a local consumed by a Take pass before `at` (`slot = First(take vs)`) still
+    // holds, for a value derived from that pass, what reached it before the move.
+    let internal storesReachingWithEntriesThroughMoves recovery (graph: BorrowStoreGraph) entered at local selection =
+        let supplemental = entriesSupplemental graph entered local
+
+        reachingVariant recovery graph true supplemental at local selection
+
     // The same reaching question asked at several points at once (PERF-IDENTITY-001
     // T4.11(d)): one walk from every start, whose stores and mutations are the union of
     // storesReachingWithEntries' at each start. Uncached: its caller asks once per store.
@@ -3595,9 +3603,34 @@ module internal BorrowRecovery =
 
                         let wholeValue = destinationType = Some value.Type
 
+                        // A value added as one element of the destination (`outer.AddReserved(take
+                        // inner)`) is that element: the selection past the element projection
+                        // selects inside it (rev-c1-2 F2), so a nested collection keeps EB(C)'s
+                        // element reading instead of its whole value.
+                        let elementValue =
+                            match storeSelection, destinationType with
+                            | (RangeProjection _ | IndexProjection _ | AffineIndexProjection _ | AffineRangeProjection _) :: _,
+                              Some container ->
+                                let element =
+                                    match Map.tryFind container context.Boundary.FixedArrays with
+                                    | Some array -> Some array.ElementTypeId
+                                    | None ->
+                                        match
+                                            Map.tryFind container context.Boundary.Calls.Definitions
+                                            |> Option.map _.Kind
+                                        with
+                                        | Some(MirList element | MirOwnedArray element | MirSmallList(element, _, _)) ->
+                                            Some element
+                                        | _ -> None
+
+                                element = Some value.Type
+                            | _ -> false
+
                         let storeSelection =
                             if target.Path.IsEmpty && source.Path.IsEmpty && wholeValue then
                                 storeSelection
+                            elif target.Path.IsEmpty && source.Path.IsEmpty && elementValue then
+                                List.tail storeSelection
                             else
                                 []
 
