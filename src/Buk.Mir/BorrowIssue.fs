@@ -281,7 +281,7 @@ module internal BorrowIssue =
     // walk's places keep Box payloads transparent). A type the path already passed ends
     // it: a recursive type's deeper tokens collapse onto the shallower place
     // (collapsedPlace).
-    let private writeTokenPaths (origins: BorrowOriginFacts) typeId =
+    let internal writeTokenPaths (origins: BorrowOriginFacts) typeId =
         let typeDefinitions = origins.Boundary.Calls.Definitions
 
         let rec paths visited typeId =
@@ -851,13 +851,15 @@ module internal BorrowIssue =
     // walk too. A token parameter's held token stays the parameter's place, which the
     // boundary checks (BorrowForwarding.tokenStore). A walk that reaches no storage makes
     // the landing Unresolved (fail closed).
-    let internal nestedLanding repoints (origins: BorrowOriginFacts) (parameters: Set<LocalId>) (value: MirValue) =
+    // The held-token places a value stands for: its own, or those of every whole
+    // definition of the local it loads (a `let t = mv.B` copy, the receiver local a
+    // view Set is lowered through). Parameter-rooted places stay in the list; each
+    // caller decides what they mean (nestedLanding leaves them to the boundary checks;
+    // BorrowForwarding.tokenStore classifies stores by them).
+    let internal heldTokenPlacesOf (origins: BorrowOriginFacts) (value: MirValue) =
         let typeDefinitions = origins.Boundary.Calls.Definitions
         let fixedArrays = origins.Boundary.FixedArrays
 
-        // The held-token places a value stands for: its own, or those of every whole
-        // definition of the local it loads (a `let t = mv.B` copy, the receiver local a
-        // view Set is lowered through).
         let rec heldPlaces visited (value: MirValue) =
             match heldTokenPlace typeDefinitions fixedArrays value, place typeDefinitions [] value with
             | Some held, _ -> [ held ]
@@ -871,8 +873,14 @@ module internal BorrowIssue =
                         [])
             | None, _ -> []
 
+        heldPlaces Set.empty value
+
+    let internal nestedLanding repoints (origins: BorrowOriginFacts) (parameters: Set<LocalId>) (value: MirValue) =
+        let typeDefinitions = origins.Boundary.Calls.Definitions
+        let fixedArrays = origins.Boundary.FixedArrays
+
         match
-            heldPlaces Set.empty value
+            heldTokenPlacesOf origins value
             |> List.filter (fun held -> not (parameters.Contains held.Root))
         with
         | [] -> NestedLanding.NotNested

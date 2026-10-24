@@ -1,6 +1,6 @@
 # C78 phase 3: nested-token referent retention (C7 class D + C8 z1/z2/z4 + vB2) — PLANNED
 
-Status: design only (order c78-3-001 part 2). This relaxes today's fail-closed rejections, so it is a NEW mechanism, not a REPAIR: implementation waits for a coordinator ruling on this note (CO-R155). Rows: `residual/joins-class-d-retention-into-token-referent` (C7-D), `residual/token-inside-aggregate-callee-store` remaining refs z1/z2/z4 (C8, U3), vB2 (CO-R63). Designs joined: joins-d-b0.md, token-residuals.md.
+Status: approved by CO-R158 with the additions below (order c78-3-001 part 2 wrote the note; CO-R155 required the ruling first). This relaxes today's fail-closed rejections, so it is a NEW mechanism, not a REPAIR. Rows: `residual/joins-class-d-retention-into-token-referent` (C7-D), `residual/token-inside-aggregate-callee-store` remaining refs z1/z2/z4 (C8, U3), vB2 (CO-R63). Designs joined: joins-d-b0.md, token-residuals.md.
 
 ## Invariant P (BP-R236: provenance, not a shape list)
 
@@ -18,7 +18,7 @@ Admission is keyed on resolution by the one walk (`heldTokenPlace` + `referentSt
 - `retainedHeldToken` (~1227): generalize from one plain token prefix to a token chain: every token prefix   of the destination is typed by `tokenPrefixes`, each intermediate referent type is known (payload in   `holders`, not open/erased), and the kept-step place comes from `BorrowIssue.heldTokenPlace` (~357,   keeps the view step) instead of the dropping walk. `throughNestedToken` (~1210) stops being a blanket   disqualifier and becomes the per-step known-referent test above.
 - `tokenStore` (~1343): a destination whose chain satisfies the generalized `retainedHeldToken` is   `CallerRetained` (the caller check below is then the only gate), exactly as a top-level token today.
 - `ownStoreRoot` (~1318): the "own referent needs no retention" test compares against the innermost   token prefix of the chain, not the single prefix.
-- Root modes: today Take only. vB2's holder is `change p: P`, so the chain root must also admit Change;   Look stays excluded (class D through a Look holder is SEM202 by contract, closed). **Ruling asked.**
+- Root modes: today Take only. vB2's holder is `change p: P`, so the chain root must also admit Change;   Look stays excluded (class D through a Look holder is SEM202 by contract, closed). Ruled: Change   admitted (CO-R158 addition 1).
 
 ## Caller changes (BorrowIssue.fs)
 
@@ -42,6 +42,14 @@ Extend `retainedHeldToken.rebound` from the one prefix to every strict prefix of
 ## Evidence plan (CO-R5, BP-R233)
 
 Regression-first: the z/vB2 cells above fail today with SEM351. Then: BP-R233 sets rerun — pall probe set (native + oracle) and `tests/borrow-matrix/closeout-c` in both library modes — plus the cross product {top-level, plain-held, nested target} x {other-input, sibling-token-backing, holder-part source} x {rebound, not rebound}; focused pins once under `BUK_VERIFY=shadow-assert`; ONE corpus shadow run; the borrow-matrix sample (heavy) before READY, since many verdicts can move. Oracle builds (`BUK_RUNTIME_ORACLE=poison-quarantine-v1`) for every runtime claim. Implementation lands with the decision-log row and `language/` update BP-R236 requires.
+
+## CO-R158 additions (approved; this note is the rationale)
+
+- **Change roots admitted.** The retention target is the token's referent (caller storage), not the holder, so a Take holder and a Change holder have the same target class; the caller owns both holder and referent after the call; Change is exclusive during it; BA8 already names Change inputs as retention targets. Look holders stay excluded (SEM202 by contract). The rebinding guard treats a write to any prefix field of a Change holder in the callee (`p.tok = other`, then a store through it) exactly like a Take-holder rebind: reject (probe in the cells).
+- **Published fact for Change holders (settled before code; no format change).** The callee already publishes BA8's whole-Change form `backed_by(p, x)`: `MirRelationInference.inferRetentions` groups partial retention flows by Change parameter root into `BackedBy(root, sources)`, and a store through a token held in `p` is such a flow — payload writes (`MirViewReplace`) and field stores land at `elementRootOf`'s root local, which follows checked element tokens, case-payload tokens and token locals back to `p`. The caller reads the pair through the existing `RelationDescriptor.retentions`/`contractRetained` path, extended conservatively: onto `p` and onto every token referent reachable in `p`, resolved by the one landing walk (more retention, never less). Take holders keep the access-summary-gated `writeTokenRetentions` target mechanism, extended to nested chains. A path-qualified descriptor fact would be a relation-format change (CO-R98, C6's projection-22): not taken; if a cell proves the whole-Change form insufficient, stop with QUESTION.
+- **Fail exits.** Two cells, both library modes: store through the nested token then `fail` with the source still live (accept, 42); twin where the caller catches the failure and reads the referent after the source is dead (reject).
+- **One walk, tested.** For every admitted chain in the acceptance cells, a test asserts the place `tokenStore` resolves equals the target `writeTokenRetentions` places, in Production and shadow-assert, both library modes. A second walk anywhere is a QUESTION stop.
+- **Records.** Decision-log row (public semantics: callers retain into nested token referents, Change roots included) and a `language/borrowing.md` paragraph land with the code.
 
 ## Risks
 
