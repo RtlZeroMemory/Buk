@@ -28,6 +28,9 @@ with constraints 1-6). Design: `closeout/designs/places-survivors.md` (S2).
   application). Test `SummaryProductionTests.an application splits a product result per part and
   a mis-split contract is rejected` asserts the narrowed parts and that a contract with the parts'
   sources swapped is rejected with MIR062.
+- Cache (CO-R67 3, architecture): one result per template body in a module-level `ConditionalWeakTable` keyed
+  weakly on the immutable block list; the value is a pure function of (body, catalog by reference, result type), so
+  no product outlives its body; the key omits Parameters/HasReceiver because only template functions are read.
 - Determinism (CO-R67 3): the fixed point walks blocks and instructions in body order and exposed
   locals in LocalId order; every fact is a set union (order-independent).
 
@@ -43,7 +46,8 @@ with constraints 1-6). Design: `closeout/designs/places-survivors.md` (S2).
   `tests/corpus/run/borrow-closeout/c3-v-{swap-part,swap-fresh,method-part,same-type,via-id,via-local}-valid.buk`
   and the three moved rows.
 - Fail pins (SEM202 before and after): `tests/corpus/fail/borrow-closeout/c3-x-{swap-dying-part,swap-read-a,
-  same-type-dying,method-dying,cross-call,store-then,via-id-dying,loop-dying}.buk`; named precision limits
+  same-type-dying,method-dying,cross-call,callable-part,store-then,via-id-dying,loop-dying}.buk` (`callable-part`: the
+  design's callable twin `f(take a, take b)` inside a split product); named precision limits `c3-x-callable-forward.buk`,
   `c3-x-outer-coarse.buk` (a template forwarding another application's result) and `c3-x-sum-unsplit.buk`
   (a sum result). The six `fail/relation-completion/parametric-*-outlived` twins stay SEM202.
 - Source-free pairs `tests/borrow-matrix/closeout-c3/` (lib.buk templates imported by main.buk):
@@ -90,3 +94,10 @@ with constraints 1-6). Design: `closeout/designs/places-survivors.md` (S2).
 - Census: the three rows move from `tests/corpus/fail/relation-completion/` to `tests/corpus/run/relation-completion/`
   (same file names), verdict NEW implemented; apply by script.
 - Golden re-capture adds the four C3 rows above (attributed by the pass-off A/B).
+- After the callable twins (prelude grew, pins regenerated): c3 corpus pins + `relation-completion/parametric*`
+  under shadow-assert 29/29, TRX `.buk/test-results/c7ec166cf85b48fa94d3f8cde35f4edb/k3nig_NULLPTRXDE_2026-10-24_06_43_31_net10.0.trx`;
+  every valid cell and the three rows run 42 in an oracle build.
+- `check`: every step PASS except `git diff --check 3cf422e1c HEAD`, which fails only on
+  `roadmap/assessments/borrow-closeout-002/gates/batch-{1,2,3}.md` (blank line at EOF), integration records
+  inherited through the MERGE-BASE; no C3 path fails it.
+

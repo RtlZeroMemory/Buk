@@ -1,7 +1,7 @@
 // BORROW-CLOSEOUT-002 C3 unsafe twin (PLACES S2, BP-R222): a loop that keeps a part fed by a per-iteration holder.
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202 @ 31:20
+// expect-error: SEM202 @ 33:20
 module Main;
 struct Holder { S: Span[u8]; }
 struct Pair[T] { L: T; R: T; }
@@ -10,6 +10,8 @@ func Give2[A, B](take a: A, take b: B): (B, A) { return (take b, take a); }
 func First[T](take p: Pair[T]): T { return match p { Pair { L: l, R: r } => l, }; }
 func SwapC(take a: Holder, take b: Span[u8]): (Span[u8], Holder) { return (take b, take a); }
 func GiveO[A, B](take a: A, take b: B): Option[Two[B, A]] { return .Some(Two[B, A] { A: take b, B: take a }); }
+func CallPart[A, B](take a: A, take b: B, f: func(take A, take B): A): (A, i32) { return (f(take a, take b), 0); }
+func CallForward[A, B](take a: A, take b: B, f: func(take A, take B): (B, A)): (B, A) { return f(take a, take b); }
 func Id[T](take v: T): T { return take v; }
 func ViaId[A, B](take a: A, take b: B): (B, A) { let x = Id(take b); return (take x, take a); }
 func Cross[T](take a: T, take b: T): (T, i32) { return (First(Pair[T] { L: take a, R: take b }), 0); }

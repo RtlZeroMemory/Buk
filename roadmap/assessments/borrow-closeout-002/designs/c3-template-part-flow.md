@@ -33,6 +33,13 @@ table).
 - `applicationRelations` passes `narrow` into `completedReading`; a split reading is bounded by
   `BodylessReading.partBound` (bodyBound without the whole-result widening, which would join
   the parts again).
+- One result per template body: a module-level `ConditionalWeakTable` keyed weakly on the
+  immutable block list; the value is a pure function of (body, type catalog, result type), the
+  catalog is compared by reference and the result type by value, and the entry dies with the
+  body, so no product outlives its request. The key omits `Parameters`/`HasReceiver` because it
+  is only read for a template function, whose block list fixes its parameter locals.
+- The return test also admits a product literal returned through one once-defined, never
+  field-stored, never lent local (a deliberate extension of S2 point 4; pinned by `v-via-local`).
 - The instance's export check (`BorrowExports.verifyResultContract`, Instantiated verifier)
   compares each materialized application with its narrowed contract; a mis-split contract is
   MIR062 (`SummaryProductionTests`, forged swap).
