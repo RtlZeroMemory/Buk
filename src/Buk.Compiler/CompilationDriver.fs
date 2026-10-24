@@ -94,6 +94,10 @@ type internal DriverImports =
     /// R21: no DependencyImports.select runs for it).
     | LeafImports
 
+/// A counterfactual binding of a failed package under the given authorities (DriverImportProduct.PresentBind).
+type internal DriverRebind =
+    RawFfiAuthority option * TrustedAuthority option * CanonicalStdAuthority option -> Diagnostic list
+
 /// The Imports product: what the package binds against, under which captured authority.
 type internal DriverImportProduct =
     {
@@ -101,9 +105,12 @@ type internal DriverImportProduct =
         RawFfi: RawFfiAuthority option
         Trusted: TrustedAuthority option
         Canonical: CanonicalStdAuthority option
-        /// How the route presents a binding rejection: the session explains it by missing captured
-        /// authority, a leaf library orders it, the consumer routes keep it as bound.
-        PresentBind: Diagnostic list -> Diagnostic list
+        /// How the route presents a binding rejection: the session and the library routes explain it
+        /// by missing captured authority (a leaf library orders it first), the source-free consumer
+        /// route keeps it as bound. Its first argument binds the same tree once more under other
+        /// authorities and returns that binding's diagnostics, [] when it binds (a counterfactual for
+        /// the explanation only: no body reuse, no product, no store write).
+        PresentBind: DriverRebind -> Diagnostic list -> Diagnostic list
         /// The stable identity of these imports and authorities; every later phase key binds it.
         Identity: string
     }
@@ -332,7 +339,7 @@ module internal DriverImportProduct =
            RawFfi = raw
            Trusted = trusted
            Canonical = canonical
-           PresentBind = id
+           PresentBind = fun _ diagnostics -> diagnostics
            Identity = DriverImportIdentity.ofAuthorities "consumer" raw trusted canonical }
         : DriverImportProduct)
 
@@ -600,6 +607,21 @@ type internal CompilationDriver
         else
             None
 
+    let bindWith reuse (product: DriverImportProduct) (raw, trusted, canonical) tree =
+        match product.Imports with
+        | ConsumerImports consumer ->
+            ConsumerBinding.bind reuse inputs.Work.Execution consumer.Prepared inputs.Package raw trusted canonical tree
+        | LeafImports ->
+            Binding.bindPackageModuleWithWork
+                reuse
+                inputs.Work.Execution
+                inputs.Package
+                raw
+                trusted
+                canonical
+                (SemanticContext.create ())
+                tree
+
     let bound () =
         phase "Bind" [] (fun product ->
             match parse () with
@@ -607,30 +629,17 @@ type internal CompilationDriver
             | Ok tree ->
                 let bound =
                     measure route.Spans.Bind (fun () ->
-                        match product.Imports with
-                        | ConsumerImports consumer ->
-                            ConsumerBinding.bind
-                                (bodyReuse product)
-                                inputs.Work.Execution
-                                consumer.Prepared
-                                inputs.Package
-                                product.RawFfi
-                                product.Trusted
-                                product.Canonical
-                                tree
-                        | LeafImports ->
-                            Binding.bindPackageModuleWithWork
-                                (bodyReuse product)
-                                inputs.Work.Execution
-                                inputs.Package
-                                product.RawFfi
-                                product.Trusted
-                                product.Canonical
-                                (SemanticContext.create ())
-                                tree)
+                        bindWith (bodyReuse product) product (product.RawFfi, product.Trusted, product.Canonical) tree)
+
+                // The counterfactual binding PresentBind may ask for: without body reuse it stores
+                // no product; only its diagnostics leave.
+                let rebind authorities =
+                    match bindWith None product authorities tree with
+                    | Ok _ -> []
+                    | Error diagnostics -> diagnostics
 
                 match bound, route.Treaties with
-                | Error diagnostics, _ -> Error(DriverBindFailure.classify product.PresentBind diagnostics)
+                | Error diagnostics, _ -> Error(DriverBindFailure.classify (product.PresentBind rebind) diagnostics)
                 | Ok module', None -> Ok module'
                 | Ok module', Some snapshot ->
                     TreatyVerifier.authenticateModule snapshot module'

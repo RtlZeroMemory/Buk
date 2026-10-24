@@ -1,0 +1,38 @@
+diff --git a/src/Buk.Mir/MirFacts.fs b/src/Buk.Mir/MirFacts.fs
+index 8eb20a019..ce89050bf 100644
+--- a/src/Buk.Mir/MirFacts.fs
++++ b/src/Buk.Mir/MirFacts.fs
+@@ -2089,7 +2089,9 @@ module internal MirFacts =
+             | Some(MirView _ | MirMutView _) -> true
+             | _ -> false
+ 
+-        view
++        // FUZZ CONTROL stack-copy-local: a Copy element read is an element address again (the
++        // BP-R248 root cause), so a copy local reads through to the array's storage.
++        (view || true)
+         && (match (checkedPredecessorValue blocks value |> Option.defaultValue value).Kind with
+             | MirBinary(_, operation, _) -> operation = MirFixedArrayIndex
+             | MirUnary _
+diff --git a/src/Buk.Semantics/Binding/BodyBinding.fs b/src/Buk.Semantics/Binding/BodyBinding.fs
+index 37d4c8e5b..f0f69dcde 100644
+--- a/src/Buk.Semantics/Binding/BodyBinding.fs
++++ b/src/Buk.Semantics/Binding/BodyBinding.fs
+@@ -5029,7 +5029,9 @@ module internal BodyBinding =
+                                     // place, as the in-place form and a non-indexed field are.
+                                     let value =
+                                         match mode with
+-                                        | Look ->
++                                        // FUZZ CONTROL stack-copy-local: the BP-R248 repair is reverted, so a
++                                        // Look pass of a Copy indexed element lends a copy in the callee frame.
++                                        | Look when false ->
+                                             PlaceBinding.lookElementPlace
+                                                 isCopy
+                                                 (fun typeId ->
+@@ -5043,6 +5045,7 @@ module internal BodyBinding =
+                                                 (bodyRequestBuiltinApplication BuiltinView)
+                                                 value
+                                             |> Option.defaultValue value
++                                        | Look
+                                         | Change
+                                         | Take -> value
+ 

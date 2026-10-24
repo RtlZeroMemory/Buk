@@ -1,0 +1,22 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// C3 (PLACES S2, BP-R222): the span part created at the call holds only `b`
+module Main;
+import Lib.{Give2, ViaId, Box1, StoreThen};
+struct Holder { S: Span[u8]; }
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Clob(): i32 { let q: [u8; 64] = [7; 64]; return i32.From(q[3]); }
+export func Main(in storage: Allocator): i32
+{
+    let z: [u8; 1] = [42; 1];
+    var keep = Holder { S: z.AsSpan() };
+    var ks = z.AsSpan();
+    {
+        let a: [u8; 4] = [1; 4];
+        let h = Holder { S: a.AsSpan() };
+        let lz = Holder { S: z.AsSpan() };
+        let t = Give2(take h, take z.AsSpan()); ks = t.0;
+    }
+    let c = Clob();
+    return i32.From(Head(ks)) + i32.From(Head(keep.S)) - 42 + c - 7;
+}

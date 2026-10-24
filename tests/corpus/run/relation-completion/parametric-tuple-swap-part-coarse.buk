@@ -1,0 +1,35 @@
+// BORROW-CLOSEOUT-002 C3 (PLACES S2, BP-R222): runs 42; the template body's per-part flow (MirTemplateResultFlow)
+// narrows the EL1 completion of each part to the inputs that reach it. History below.
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// FR1 B4-P1, precision limitation, sound (s5 g1ok; the PR69 tip accepted it and ran 42): Give2[A, B](take a: A,
+// take b: B): (B, A) completes its application contract by the EL1 reading, which backs the whole tuple by
+// both inputs, so the long-lived span read back from `.0` also keeps the dying `a` of the `A` part (B4's
+// coarse transfer). The parametric reading (the `B` part holds only `b`) is BORROW-PRECISION-SURVIVORS-001's
+// survivor 2; this cell then becomes a run cell with exit 42.
+module Main;
+struct Holder { S: Span[u8]; }
+struct Pair[T] { L: T; R: T; }
+struct Two[A, B] { A: A; B: B; }
+func Give2[A, B](take a: A, take b: B): (B, A) { return (take b, take a); }
+func First[T](take p: Pair[T]): T { return match p { Pair { L: l, R: r } => l, }; }
+func Left[A, B](take t: Two[A, B]): A { return match t { Two { A: x, B: y } => x, }; }
+func Right[A, B](take t: Two[A, B]): B { return match t { Two { A: x, B: y } => y, }; }
+struct Box1[T] { V: T; func Into(take self): Option[T] { return .Some(self.V); } func Map[U](take self, take u: U): Two[U, T] { return Two[U, T] { A: take u, B: self.V }; } }
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Clob(): i32 { let q: [u8; 64] = [7; 64]; return i32.From(q[3]); }
+export func Main(in storage: Allocator): i32
+{
+    let z: [u8; 1] = [42; 1];
+    var keep = Holder { S: z.AsSpan() };
+    var ks = z.AsSpan();
+    var kn = 0;
+    {
+        let a: [u8; 4] = [1; 4];
+        let h = Holder { S: a.AsSpan() };
+        let t = Give2(take h, take ks); kn = 0; ks = t.0;
+    }
+    let c = Clob();
+    return i32.From(Head(ks)) + c - 7 + kn;
+}

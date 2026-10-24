@@ -1,0 +1,29 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// BORROW-CLOSEOUT-002 C2 (CO-R72, CO-R78; row soundness/described-exit-beside-callable-result-unbacked), source-free: a Std-rewrite-shaped generic container (element views,
+// two borrowed fields, insert-or-get through a callable) and generic callers instantiated with a non-view V (CO-R65 (1)).
+module Main;
+import Lib.{Bag, Hit, Entry, PeekFirst, PeekHit, PullVia};
+
+func Forty(): i32 { return 40; }
+func One(): i32 { return 1; }
+
+func Run(in storage: Allocator): i32 fails AllocError
+{
+    var items = try List[i32].Create(2);
+    items.AddReserved(0);
+    var label = try List[u8].Create(2);
+    label.AddReserved(7);
+    var bag = Bag[i32].Create(take items, take label);
+    let a = match PeekFirst[i32](bag) { .None => 50, .Some(v) => v, };
+    let b = match PeekHit[i32](bag) { .None => 50, .Some(h) => h.Item + i32.Truncate(h.Label.Count()), };
+    let c = try bag.GetOrAdd(Forty);
+    let cv: i32 = c;
+    let d = PullVia[i32](bag, One);
+    return a + b + cv + d.Value + i32.Truncate(d.Label.Count()) - 1;
+}
+
+export func Main(in storage: Allocator): i32
+{
+    return await Run() catch { _ => 0, };
+}

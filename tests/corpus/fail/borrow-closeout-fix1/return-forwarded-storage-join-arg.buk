@@ -1,0 +1,27 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM351 @ 19:46
+// rev-fix-1-3 r1 F2 (defect #15, CO-R133): a match join of two view-struct arguments is forwarded to the array-view helper; the joined parameter storage escapes.
+// Probe note: p24-join-arg.buk
+module Main;
+func Clobber(): i32
+{
+    var junk: [i32; 64] = [7; 64];
+    var k: usize = 0;
+    while k < 64 { junk[k] = 7; k = k + 1; }
+    return junk[3];
+}
+func Get(s: Span[i32]): i32 { return match s.GetChecked(0) { .None => 8, .Some(v) => v, }; }
+view struct VA { S: Span[i32]; A: [i32; 4]; }
+func Arr(v: VA): Span[i32] { return v.A.AsSpan(); }
+func FieldS(v: VA): Span[i32] { return v.S; }
+
+func Fwd(a: VA, b: VA, c: bool): Span[i32] { return Arr(match c { true => a, false => b, }); }
+func Make(s: Span[i32]): Span[i32] { let x = VA { S: s, A: [9; 4] }; let y = VA { S: s, A: [5; 4] }; return Fwd(x, y, false); }
+export func Main(): i32
+{
+    var a: [i32; 4] = [42; 4];
+    let r = Make(a.AsSpan());
+    let c = Clobber();
+    return Get(r) + c - 7 + 37;
+}

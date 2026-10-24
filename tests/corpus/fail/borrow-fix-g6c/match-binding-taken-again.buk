@@ -1,8 +1,8 @@
 // Mirror of tests/borrow-matrix/g6c/match-binding-taken-again.buk.
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM117
-// Negative: a binding arm of a `use` owner passed on by `take` twice (SEM117); one `take` is valid.
+// expect-error: SEM125
+// Negative: a binding arm of a `use` owner passed on by `take` twice in one call (SEM125, decision CLOSEOUT-C9-ARGRETIRE1); one `take` is valid.
 module Main;
 @must_drop struct Handle { N: i32; @cleanup func Close(take self) {} }
 func Both(take a: Handle, take b: Handle): Handle { use k = take b; return take a; }

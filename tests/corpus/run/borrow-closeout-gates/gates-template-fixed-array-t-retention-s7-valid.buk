@@ -1,0 +1,18 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// BORROW-CLOSEOUT-002 T5.6 gate case (CO-R20), reconstructed from F:/Buk-worktrees/rev-gates-2/.buk/rev/probes/bp/s7-template-fixed-array-T-addreserved-valid.buk (reviewer rev-gates-2 r1 F6).
+// Flipped to a run case in wave 6 (CO-R91): the merged C1-3 REPAIR (af07b7157: MirFacts.typesHoldingWith treats a fixed array over a type parameter as a retention holder) admits it; 42 native and in an oracle build on 7b8e683bc. Earlier: a KNOWN FALSE REJECTION (SEM351) of row false-rejection/template-fixed-array-T-retention-not-inferred.
+module Main;
+func Keep[T](change l: List[[T; 1]], take v: [T; 1]) requires T: Copy
+{
+    l.AddReserved(v);
+}
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+export func Main(in storage: Allocator): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var l = List[[Span[u8]; 1]].Create(1) catch { _ => trap, };
+    Keep[Span[u8]](change l, [a.AsSpan()]);
+    return match l.AsSpan().GetChecked(0) { .None => 9, .Some(s) => i32.From(Head(s[0])), };
+}

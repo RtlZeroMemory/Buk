@@ -230,7 +230,10 @@ module internal MirSummaryScheduler =
                   CarriesBacking =
                     fun typeId ->
                         catalog.AllocationBackedTypes.Contains typeId
-                        || catalog.CallableTypes.Contains typeId }
+                        || catalog.CallableTypes.Contains typeId
+                  // The scheduler issues no call-result loans; a local callee's state is still
+                  // being produced here, so it reads as stated (exact).
+                  RelationsStated = fun target -> Map.tryFind target imports |> Option.forall _.StatedRelations }
               StructureFor = structureFor
               Constructors = constructors
               TypeApplications = typeApplications
@@ -317,6 +320,7 @@ module internal MirSummaryScheduler =
         { Boundary = boundary
           Blocks = blocks
           Initializers = Map.empty
+          ImmutableLocals = Set.empty
           Affine =
             { Initializers = Map.empty
               Ineligible = Set.empty
@@ -405,6 +409,7 @@ module internal MirSummaryScheduler =
         (classifier: BorrowClassifier)
         (function': MirFunction)
         bound
+        (narrow: BoundaryRelation list -> BoundaryRelation list)
         (forwarded: BodylessSource -> BodylessSource list)
         (parameterTypes: TypeId list)
         resultType
@@ -440,7 +445,10 @@ module internal MirSummaryScheduler =
                 parameterTypes
             |> Option.map (withFieldPaths >> List.collect forwarded >> List.distinct)
 
-        match BorrowClassifier.conservativeReading classifier sources stated resultType with
+        match
+            BorrowClassifier.conservativeReading classifier sources stated resultType
+            |> narrow
+        with
         | [] -> Ok None
         | added ->
             match bound (sources |> Option.defaultValue []) added with
@@ -457,6 +465,7 @@ module internal MirSummaryScheduler =
             program.Classifier
             function'
             bound
+            id
             List.singleton
             (function'.Parameters |> List.map _.Type)
             function'.ResultType
@@ -998,10 +1007,39 @@ module internal MirSummaryScheduler =
 
             let stated = keptAsBacking holdsBorrow mayBack stated
 
+            // PLACES S2 (BP-R222): the EL1 completion of a part of a product result keeps
+            // only the parameters whose values the template's body can carry into that part
+            // (MirTemplateResultFlow); a result the body does not return as a product
+            // literal keeps the whole reading.
+            let parts = lazy (MirTemplateResultFlow.partFlows typeDefinitions function')
+
+            let narrowParts atoms =
+                match atoms, parts.Force() with
+                | [], _
+                | _, None -> atoms
+                | _, Some parts -> MirTemplateResultFlow.narrow parts atoms
+
+            // A split reading keeps its parts' own sources: widening it to the whole result
+            // would join them again, so partBound widens within each part instead.
+            let partBound sources added =
+                match parts.Force() with
+                | Some _ -> BodylessReading.partBound sources added
+                | None -> BodylessReading.bodyBound sources added
+
             let templateRelations =
                 RelationDescriptor.create stated
                 |> Result.defaultValue (RelationDescriptor.withoutFailure function'.Relations)
 
+            // The application's result reading is bounded by its body (resultBound). Where the
+            // body bound would split one shared borrow of a read-only path into the
+            // mixed-authority pair (an exclusive-capable and a shared source, such as a Change
+            // list and a Look callable whose result reads it, C11 E2), the application keeps
+            // the plain EL1 reading of its substituted signature, as a body without a return
+            // exit does (NORETURN-CEIL1): it is what callers apply to that signature's bodyless
+            // boundary, a shared loan of every source, and the application's body is checked
+            // against it (BorrowExports.verifyResultContract, SEM358 at the template's return).
+            // The template's own relations, which describe no result path, are never the
+            // fallback: they hid the body's borrows from its callers.
             // The result and input facts; the failure facts are completed below.
             let result =
                 if
@@ -1010,14 +1048,32 @@ module internal MirSummaryScheduler =
                 then
                     Ok templateRelations
                 else
-                    completedReading
-                        classifier
-                        function'
-                        (resultBound function')
-                        forwarded
-                        parameterTypes
-                        substitutedResult
-                        stated
+                    let reading bound narrow =
+                        completedReading classifier function' bound narrow forwarded parameterTypes substitutedResult stated
+
+                    // C2 (BORROW-CLOSEOUT-002): where the body bound refuses the reading (a
+                    // shared result borrow of an exclusive-capable and a shared source would
+                    // split into the mixed-authority pair, FN3 stage 2: `InvokeT[S, I, E]`
+                    // returning `transform(item)` at a view type), the application takes the
+                    // plain conservative reading of its substituted signature, the EL1 reading
+                    // every bodyless boundary of that signature gets, which its body is then
+                    // checked against like any application contract. Its template's empty
+                    // relations were no reading of the result at all (MIR062 at the body check).
+                    // C11's E2 precise fix is the same fallback stated as a per-source bound
+                    // (applicationBound); the CO-R145 merge keeps this whole-reading form.
+                    // The primary reading is C3's: partBound with the per-part narrowing
+                    // (PLACES S2); the fallback stays the whole plain reading (bound and
+                    // narrowing both plain), as signatureCeiling reads a bodyless boundary.
+                    match
+                        reading
+                            (if hasReturnExit function' then
+                                 partBound
+                             else
+                                 resultBound function')
+                            narrowParts
+                    with
+                    | Error _ -> reading (fun _ added -> Some added) id
+                    | read -> read
                     |> Result.map (Option.defaultValue templateRelations)
 
             // Decision FR1: the failure payload is completed the same way, by the EL1 reading
@@ -1034,6 +1090,7 @@ module internal MirSummaryScheduler =
                     classifier
                     function'
                     BodylessReading.bodyBound
+                    id
                     forwarded
                     parameterTypes
                     (substituted failureType)
@@ -2899,15 +2956,52 @@ module internal MirSummaryScheduler =
     let internal verifyRederivationWithWork checkWork builtins states body =
         checkContractsWithWork true checkWork builtins states body
 
+    /// One kind of fact the FN7 capsule cross-check compares (capsuleContractProblem): its name in
+    /// the BKI253 text and its facts in a descriptor, compared by BorrowExports.statedCovers (each
+    /// re-derived fact listed by a published one of the same kind). This list is the cross-check's
+    /// one extension point: a new re-derivable summary kind adds an arm here (BORROW-CLOSEOUT-002
+    /// C10b; C6's TakeRetention summaries, CO-R64).
+    type private CapsuleFactArm =
+        { Kind: string
+          Facts: RelationDescriptor -> BoundaryRelation list }
+
+    let private capsuleFactArms =
+        [ { Kind = "result"
+            Facts =
+              fun descriptor ->
+                  RelationDescriptor.relations descriptor
+                  |> List.filter (fun relation ->
+                      not (RelationDescriptor.isRetention relation)
+                      && (match relation with
+                          | FailureRelation _ -> false
+                          | _ -> true)) }
+          { Kind = "retention"
+            Facts =
+              fun descriptor ->
+                  RelationDescriptor.relations descriptor
+                  |> List.filter RelationDescriptor.isRetention }
+          // FR1: the failure payload's facts are result-shaped inner relations; they are compared
+          // only with published failure facts, never with result facts (BP-R244a).
+          { Kind = "failure"
+            Facts =
+              fun descriptor ->
+                  RelationDescriptor.relations descriptor
+                  |> List.choose (function
+                      | FailureRelation inner -> Some inner
+                      | _ -> None) } ]
+
     /// The FN7 capsule cross-check (BP-R170) at SemanticGeneric, in every policy: an imported
-    /// capsule template's published relation contract must cover the result facts (not retention
-    /// or FR1 failure facts, BP-R244) the consumer
+    /// capsule template's published relation contract must cover, kind by kind
+    /// (capsuleFactArms: result, retention and FR1 failure facts), the facts the consumer
     /// re-derives from the shipped body (BorrowExports.statedCovers, RE1 upper bounds) under the
-    /// template's own reading or its conformance slot reading. Some names the first template
-    /// whose published contract omits a fact its body produces: an invalid imported fact (BKI253,
-    /// owner decision 9), refused before the borrow verifier, which would report it as the
-    /// consumer's own SEM358. A reading inference cannot describe leaves the template to the
-    /// verifier, which still fails closed.
+    /// template's own reading or its conformance slot reading; one reading must cover every kind.
+    /// Some names the first template whose published contract omits a fact its body produces: an
+    /// invalid imported fact (BKI253, owner decision 9), refused before the borrow verifier, which
+    /// would report it as the consumer's own diagnostic (SEM358, SEM351). A reading inference
+    /// cannot describe leaves the template to the verifier, which still fails closed. A published
+    /// Disjoint is not re-derived here: inference never produces one, and only the borrow solve
+    /// authenticates it (distinct exclusive loans, MIR061 in BorrowExports.authenticateReturn at
+    /// the consumer's verification of the capsule body).
     let internal capsuleContractProblem
         checkWork
         builtins
@@ -2957,43 +3051,40 @@ module internal MirSummaryScheduler =
                      |> Map.ofList)
                     body.Conformances
 
-            // Result facts only (BP-R244): retention and FR1 failure facts are left to the
-            // verifier's store and fail-exit checks, which fail closed on a dropped one.
-            let results descriptor =
-                RelationDescriptor.relations descriptor
-                |> List.filter (fun relation ->
-                    not (RelationDescriptor.isRetention relation)
-                    && (match relation with
-                        | FailureRelation _ -> false
-                        | _ -> true))
-
             imported
             |> List.tryPick (fun function' ->
-                let declared = results function'.Relations
-
                 let readings =
                     [ slots; Map.empty ]
                     |> List.map (fun slots ->
                         inferContract ignoreRead checkWork program slots functions body.Conformances function')
 
+                // The first arm whose published facts omit a re-derived fact of its kind.
+                let uncovered inferred =
+                    capsuleFactArms
+                    |> List.tryFind (fun arm ->
+                        not (
+                            BorrowExports.statedCovers
+                                program.TypeDefinitions
+                                function'
+                                (arm.Facts function'.Relations)
+                                (arm.Facts inferred)
+                        ))
+
                 let covered =
                     function
-                    | Some inferred ->
-                        BorrowExports.statedCovers program.TypeDefinitions function' declared (results inferred)
+                    | Some inferred -> (uncovered inferred).IsNone
                     | None -> true
 
                 if readings |> List.exists covered then
                     None
                 else
-                    let inferred =
-                        readings
-                        |> List.choose id
-                        |> List.tryHead
-                        |> Option.map results
-                        |> Option.defaultValue []
-
-                    Some
-                        $"BKI253 published relation contract of capsule template {StableKey.value function'.StableKey.Declaration} omits a fact its body produces: inferred={inferred}; declared={declared}")
+                    readings
+                    |> List.choose id
+                    |> List.tryHead
+                    |> Option.bind (fun inferred ->
+                        uncovered inferred
+                        |> Option.map (fun arm ->
+                            $"BKI253 published relation contract of capsule template {StableKey.value function'.StableKey.Declaration} omits a {arm.Kind} fact its body produces: inferred={arm.Facts inferred}; declared={arm.Facts function'.Relations}")))
 
     // Presentation reads the same canonical refinement predicate as admission.
     // Removing retention atoms isolates the result contract; it does not change

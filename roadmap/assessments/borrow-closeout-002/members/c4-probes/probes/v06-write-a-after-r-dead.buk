@@ -1,0 +1,17 @@
+// deps: Std.Kernel
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func ReadM(s: MutableSpan[u8]): u8 { return match s.AsSpan().GetChecked(0) { .None => 9, .Some(v) => v, }; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var b: [u8; 4] = [1; 4];
+    var m = a.AsMutableSpan();
+    let r = m.AsSpan();
+    m = b.AsMutableSpan();
+    let v = ReadS(r);
+    W(m);
+    a[1] = 3;
+    return i32.From(v);
+}

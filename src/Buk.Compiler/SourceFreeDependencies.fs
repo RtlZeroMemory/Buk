@@ -1805,15 +1805,35 @@ module internal SourceFreeDependencies =
                                                         |> Result.map (fun relation ->
                                                             relation :: accumulated)))
                                                 (Ok [])
-                                            |> Result.map (fun loadedRelations ->
-                                                { Contracts = contracts
-                                                  TypeApplications = typeApplications
-                                                  FixedArrays = fixedArrays
-                                                  Conformances = conformances
-                                                  Relations = loadedRelations |> List.distinctBy _.Hash
-                                                  Generics = generics
-                                                  GenericAuthorities = List.rev genericAuthorities
-                                                  PublicContract = Projection.publicContract dependency.Bundle })))))))))
+                                            |> Result.bind (fun loadedRelations ->
+                                                let loadedDescriptors =
+                                                    loadedRelations
+                                                    |> List.map (fun value -> value.Hash, value.Descriptor)
+                                                    |> Map.ofList
+
+                                                // A selected capsule's private declarations obey the same relation/signature
+                                                // rules as the bundle's (BKI223, C5 F6): a forged callable fact is refused here too.
+                                                if
+                                                    Projection.relationSignatureMismatch
+                                                        (fun hash -> Map.tryFind hash loadedDescriptors)
+                                                        allTypeApplications
+                                                        privateContracts
+                                                then
+                                                    Error(
+                                                        VerificationFailed
+                                                            "BKI223 imported relation/signature mismatch"
+                                                    )
+                                                else
+                                                    Ok
+                                                        { Contracts = contracts
+                                                          TypeApplications = typeApplications
+                                                          FixedArrays = fixedArrays
+                                                          Conformances = conformances
+                                                          Relations = loadedRelations |> List.distinctBy _.Hash
+                                                          Generics = generics
+                                                          GenericAuthorities = List.rev genericAuthorities
+                                                          PublicContract =
+                                                            Projection.publicContract dependency.Bundle })))))))))
 
     // Dispatch inside a selected capsule resolves through the capsule's closure, not the
     // consumer's imports (decision CP1). Each round selects every dependency's closure for

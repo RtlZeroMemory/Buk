@@ -1,0 +1,21 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM351 @ 16:5
+// Unsafe twin of the view-free call-result rule (C11, CO-R59a) - the payload is a struct holding a callable
+// that captures a local array; a callable is never view-free, so the capture escape stays.
+module Main;
+struct Holder { F: func(): i32; }
+func NextOf(change it: List[Holder]): Option[Holder] { return it.Next(); }
+func Bad(in storage: Allocator): Option[Holder]
+{
+    var a: [i32; 1] = [41; 1];
+    var l = List[Holder].Create(1, in: storage) catch { _ => trap, };
+    l.AddReserved(Holder { F: || match a.GetChecked(0) { .None => 9, .Some(v) => v, } });
+    var it = l.IntoIter();
+    let r = NextOf(change it);
+    return r;
+}
+export func Main(in storage: Allocator): i32
+{
+    match Bad() { .Some(h) => { let f = h.F; return f() + 1; }, .None => { return 0; }, };
+}

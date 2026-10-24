@@ -1,0 +1,22 @@
+u20-list-source-consumed-while-r-lives [n] REJECT SEM202 :: 15:5: SEM202 [borrow] 'xs' is moved here while 'r', which borrows from it, is still live | note 11:5 'xs' is borrowed here
+u20-list-source-consumed-while-r-lives [o] REJECT SEM202 :: 15:5: SEM202 [borrow] 'xs' is moved here while 'r', which borrows from it, is still live | note 11:5 'xs' is borrowed here
+u21-list-source-scope-ends-while-r-lives [n] REJECT SEM202 :: 10:5: SEM202 [borrow] 'xs' is moved here while 'r', which borrows from it, is still live | note 13:9 'xs' is borrowed here
+u21-list-source-scope-ends-while-r-lives [o] REJECT SEM202 :: 10:5: SEM202 [borrow] 'xs' is moved here while 'r', which borrows from it, is still live | note 13:9 'xs' is borrowed here
+u22-scratch-source-escapes [n] REJECT SEM202,SEM329 :: 11:5: SEM202 [borrow] 'xs' is moved here while 'r', which borrows from it, is still live | note 14:9 'xs' is borrowed here
+u22-scratch-source-escapes [o] REJECT SEM202,SEM329 :: 11:5: SEM202 [borrow] 'xs' is moved here while 'r', which borrows from it, is still live | note 14:9 'xs' is borrowed here
+u24-two-level-derivation-write-a [n] REJECT SEM202 :: 14:5: SEM202 [borrow] 'a' is changed here while 'r2', which borrows from it, is still live | note 10:5 'a' is borrowed here
+u24-two-level-derivation-write-a [o] REJECT SEM202 :: 14:5: SEM202 [borrow] 'a' is changed here while 'r2', which borrows from it, is still live | note 10:5 'a' is borrowed here
+u24b-two-level-write-through-before [n] REJECT SEM202 :: 13:5: SEM202 [borrow] 'm' is changed here while 'r2', which borrows from it, is still live | note 12:5 'm' is borrowed here
+u24b-two-level-write-through-before [o] REJECT SEM202 :: 13:5: SEM202 [borrow] 'm' is changed here while 'r2', which borrows from it, is still live | note 12:5 'm' is borrowed here
+u25-two-reborrows-write-a [n] REJECT SEM202 :: 15:5: SEM202 [borrow] 'a' is changed here while 'q', which borrows from it, is still live | note 10:5 'a' is borrowed here
+u25-two-reborrows-write-a [o] REJECT SEM202 :: 15:5: SEM202 [borrow] 'a' is changed here while 'q', which borrows from it, is still live | note 10:5 'a' is borrowed here
+v20-list-source-overwrite [n] ACCEPT run=42
+v20-list-source-overwrite [o] ACCEPT run=42
+v23-let-list-span-retained [n] ACCEPT run=42
+v23-let-list-span-retained [o] ACCEPT run=42
+v24-two-level-derivation [n] ACCEPT run=42
+v24-two-level-derivation [o] ACCEPT run=42
+v25-two-reborrows-one-overwrite [n] ACCEPT run=42
+v25-two-reborrows-one-overwrite [o] ACCEPT run=42
+v26-affine-prefix-overwrite [n] ACCEPT run=42
+v26-affine-prefix-overwrite [o] ACCEPT run=42

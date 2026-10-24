@@ -1,0 +1,3 @@
+module Lib;
+opaque G[T]: MutView[T];
+export func Put[T](take v: MutView[T], take x: T): T { var w = G[T] { Value: v }; return w.Value.Replace(take x); }

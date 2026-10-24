@@ -1,0 +1,21 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM351 @ 15:9
+// Unsafe twin of the view-free call-result rule (C11, CO-R59a) - the owned Box returned out of a scratch-
+// allocated List keeps that List's scratch backing, which the access atom now carries as backing.
+module Main;
+func NextOf(change it: List[Box[i32]]): Option[Box[i32]] { return it.Next(); }
+func Bad(in storage: Allocator): Option[Box[i32]]
+{
+    scratch 256 as temp
+    {
+        var it = List[Box[i32]].Create(1, in: temp) catch { _ => trap, };
+        it.AddReserved(Box[i32].Create(42, in: temp) catch { _ => trap, });
+        let r = NextOf(change it);
+        return r;
+    }
+}
+export func Main(in storage: Allocator): i32
+{
+    match Bad(in: storage) { .Some(b) => { return b.Get(); }, .None => { return 0; }, };
+}

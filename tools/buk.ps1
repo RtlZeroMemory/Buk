@@ -995,7 +995,26 @@ function Assert-TestSelection([string] $TestFilter, [switch] $FullSuite, [switch
 # the test, stops the test host and its child processes, and the run fails,
 # instead of hanging and holding the machine's test capacity.
 $script:TestHangTimeout = '20m'
-function Invoke-Tests([string] $TestFilter, [switch] $FullSuite, [string] $EvidencePath) {
+# The one owner of a run's blame-hang timeout. A fuzz soak is one test that runs up to its seconds
+# budget and then its native twin phase (the bki-relation genuine, exchange and reclaim twins took
+# ~19 min on a quiet machine, BORROW-CLOSEOUT-002 C10b), so a soak's timeout is its seconds budget
+# plus 10 minutes, never below the ordinary $script:TestHangTimeout. A selection that may include
+# a long-running category (one test per shard: the borrow-matrix sample shards ran 34-35 min under
+# load, CO-R123) gets that category's minutes: a full suite, a selection without a filter, a filter
+# that names the category, or a negated filter (which may keep it). Every other run keeps 20m.
+$script:LongRunningTestCategories = [ordered]@{ BorrowMatrixSample = 90 }
+function Get-TestHangTimeout([int] $SecondsBudget = 0, [string] $Filter = '', [switch] $FullSuite) {
+    $minutes = [int]($script:TestHangTimeout -replace 'm$', '')
+    if ($SecondsBudget -gt 0) { $minutes = [Math]::Max($minutes, [int][Math]::Ceiling($SecondsBudget / 60.0) + 10) }
+    foreach ($category in $script:LongRunningTestCategories.Keys) {
+        if ($FullSuite -or -not $Filter -or $Filter.Contains($category) -or $Filter.Contains('!=') -or $Filter.Contains('!~')) {
+            $minutes = [Math]::Max($minutes, $script:LongRunningTestCategories[$category])
+        }
+    }
+    return "$($minutes)m"
+}
+function Invoke-Tests([string] $TestFilter, [switch] $FullSuite, [string] $EvidencePath, [string] $HangTimeout = '') {
+    if (-not $HangTimeout) { $HangTimeout = Get-TestHangTimeout -Filter $TestFilter -FullSuite:$FullSuite }
     Assert-TestSelection $TestFilter -FullSuite:$FullSuite
     Ensure-ReleaseBuild
     # Only subprocess tests select this image; the xUnit host still loads the IL
@@ -1004,7 +1023,7 @@ function Invoke-Tests([string] $TestFilter, [switch] $FullSuite, [string] $Evide
     $before = Get-TestRunIdentity
     $directory = Join-Path $script:RepositoryRoot ('.buk/test-results/' + [guid]::NewGuid().ToString('N'))
     New-Item -ItemType Directory -Path $directory | Out-Null
-    $arguments = @('test', (Get-Workspace), '--configuration', 'Release', '--no-build', '--logger', 'trx', '--results-directory', $directory, '--blame-hang-timeout', $script:TestHangTimeout, '--blame-hang-dump-type', 'none') + @(if ($TestFilter) { '--filter', $TestFilter })
+    $arguments = @('test', (Get-Workspace), '--configuration', 'Release', '--no-build', '--logger', 'trx', '--results-directory', $directory, '--blame-hang-timeout', $HangTimeout, '--blame-hang-dump-type', 'none') + @(if ($TestFilter) { '--filter', $TestFilter })
     $priorCompiler = $env:BUK_COMPILER_PATH
     try {
         $env:BUK_COMPILER_PATH = $compiler
@@ -1754,13 +1773,15 @@ function Get-FuzzControlImage($Control) {
 function Invoke-FuzzTests([string] $Filter, [hashtable] $Environment, $Image, [string] $ResultsDirectory) {
     $prior = @{}
     foreach ($name in $Environment.Keys) { $prior[$name] = [Environment]::GetEnvironmentVariable($name); [Environment]::SetEnvironmentVariable($name, $Environment[$name]) }
+    # A soak's own budget sets its hang timeout (Get-TestHangTimeout); a test control has none.
+    $hangTimeout = Get-TestHangTimeout ([int]("0$($Environment['BUK_FUZZ_SECONDS'])")) -Filter $Filter
     try {
-        if (-not $Image) { Invoke-Tests $Filter; return }
+        if (-not $Image) { Invoke-Tests $Filter -HangTimeout $hangTimeout; return }
         $priorCompiler = $env:BUK_COMPILER_PATH
         try {
             $env:BUK_COMPILER_PATH = $Image.compiler
             $project = Join-Path $Image.directory 'tests/Buk.Tests/Buk.Tests.fsproj'
-            $exit = Invoke-Dotnet @('test', $project, '--configuration', 'Release', '--no-build', '--logger', 'trx', '--results-directory', $ResultsDirectory, '--blame-hang-timeout', $script:TestHangTimeout, '--blame-hang-dump-type', 'none', '--filter', $Filter) "control image $($Image.patch) tests"
+            $exit = Invoke-Dotnet @('test', $project, '--configuration', 'Release', '--no-build', '--logger', 'trx', '--results-directory', $ResultsDirectory, '--blame-hang-timeout', $hangTimeout, '--blame-hang-dump-type', 'none', '--filter', $Filter) "control image $($Image.patch) tests"
         } finally { $env:BUK_COMPILER_PATH = $priorCompiler }
         if ($exit -ne 0) { throw "control image $($Image.patch): the selection failed" }
         if ((Get-FileSha256 $Image.compiler) -cne $Image.compilerSha256 -or (Get-FuzzImageOutputsIdentity @($Image.outputDirectories) $Image.directory) -cne $Image.outputsSha256) { throw "control image $($Image.patch) changed during its run" }
@@ -4391,6 +4412,26 @@ function Test-UserCompilerImages {
 # The fuzz command refuses ambiguous or unbudgeted runs before building anything, and the
 # tracked control manifest parses with every patch present.
 function Test-FuzzCommand {
+    # The soak hang timeout (Get-TestHangTimeout): ordinary runs keep 20m; a soak gets its budget + 10m.
+    foreach ($case in @(@(0, '20m'), @(60, '20m'), @(600, '20m'), @(601, '21m'), @(1800, '40m'), @(5400, '100m'))) {
+        $actual = Get-TestHangTimeout $case[0] 'Category=Corpus'
+        if ($actual -cne $case[1]) { throw "soak hang timeout for $($case[0]) s is $actual, not $($case[1])" }
+    }
+    # A selection that may include the borrow-matrix sample shards gets 90m (CO-R123).
+    foreach ($case in @(@('', $false, '90m'), @('Category=Corpus', $true, '90m'), @('Category=BorrowMatrixSample', $false, '90m'), @('Category=BorrowMatrix|Category=BorrowMatrixSample', $false, '90m'), @('Category!=Corpus', $false, '90m'), @('Category=Corpus', $false, '20m'), @('FullyQualifiedName~FuzzTests', $false, '20m'))) {
+        $actual = Get-TestHangTimeout 0 $case[0] -FullSuite:$case[1]
+        if ($actual -cne $case[2]) { throw "hang timeout for filter '$($case[0])' (full suite $($case[1])) is $actual, not $($case[2])" }
+    }
+    if ((Get-TestHangTimeout 7200 'Category=BorrowMatrixSample') -cne '130m') { throw 'a soak budget above the long-running minimum does not win' }
+    # Invoke-FuzzTests hands a soak's budget to the test run and a control's absent budget as 20m.
+    & {
+        $capturedHang = [ref] $null
+        function Invoke-Tests([string] $TestFilter, [switch] $FullSuite, [string] $EvidencePath, [string] $HangTimeout) { $capturedHang.Value = $HangTimeout }
+        Invoke-FuzzTests 'FullyQualifiedName~FuzzSoakTests.soak' @{ BUK_FUZZ_SECONDS = '1800' } $null 'unused'
+        if ($capturedHang.Value -cne '40m') { throw "a 1800 s soak ran with hang timeout $($capturedHang.Value), not 40m" }
+        Invoke-FuzzTests 'FullyQualifiedName~RuntimeOracleTests' @{ BUK_ORACLE_CONTROL_EXPECTED = '1' } $null 'unused'
+        if ($capturedHang.Value -cne '20m') { throw "a test control ran with hang timeout $($capturedHang.Value), not 20m" }
+    }
     foreach ($control in Get-FuzzControls) {
         if (-not (Test-Path -LiteralPath (Join-Path $script:RepositoryRoot "tests/fuzz/controls/$($control.patch)") -PathType Leaf)) { throw "fuzz control $($control.name) has no patch" }
     }

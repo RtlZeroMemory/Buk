@@ -256,4 +256,3 @@ Executed evidence identity: head `f4344de2bf37b4a23768273dacbdea87fbc8fedc`; tre
 - Safety argument (for review):
 
   h is a local, so storing a view of `list` in h.S escapes nothing; the stored span is read through Pass(h.S) before the next reallocating Add and overwritten before any later read, so no use follows an invalidation (the read-first program exits 89 as written). Its twin bp-r53-x-field reads h.S AFTER the reallocating Add and must stay rejected. Closed by FIELD-STORE-LOAN-001 (BP-R133 re-owned it to PLACES); its open gap `owning-repair-PLACES` is answered by that landed repair.
-

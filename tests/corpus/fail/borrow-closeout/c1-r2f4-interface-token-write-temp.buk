@@ -1,0 +1,24 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM329 @ 12:5
+// rev-c1-2 F4 write-route pin (C=temp, E=temp): an interface method writing through a token over a temp list's element.
+module Main;
+interface Putter { func Put(self, a: MutView[Box[i32]], take t: Box[i32]); }
+struct P1 { V: i32; }
+conform P1 to Putter { func Put(self, a: MutView[Box[i32]], take t: Box[i32]) { let o = a.Replace(take t); } }
+export func Main(in storage: Allocator): i32
+{
+    var keep = List[Box[i32]].Create(2, in: storage) catch { _ => trap, };
+    scratch 256 as temp
+    {
+        var xs = List[Box[i32]].Create(1, in: temp) catch { _ => trap, };
+        xs.AddReserved(Box[i32].Create(1, in: storage) catch { _ => trap, });
+        var hx = xs.AsMutableSpan();
+        let a = match hx.GetMutChecked(0) { .Some(x) => x, .None => trap, };
+        let p = P1 { V: 1 };
+        p.Put(a, Box[i32].Create(1, in: temp) catch { _ => trap, });
+        for b in take xs { keep.AddReserved(take b); }
+    }
+    let s = keep.AsSpan();
+    return s[0].Get() + 41;
+}

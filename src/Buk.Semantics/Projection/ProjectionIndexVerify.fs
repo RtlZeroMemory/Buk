@@ -2055,6 +2055,23 @@ module internal ProjectionIndexVerify =
 
                 Set.ofList (fieldKeysFor owner)
 
+            // A capsule may construct or open an opaque type its package keeps private: the type
+            // is in the capsule's private closure, not in this public index. The capsule check
+            // authenticates every row of such an owner: its private-index re-run of this same
+            // check (ProjectionGenericVerify `privateIndex`, over declarations that include the
+            // capsule's private ones) applies the owner's same-module and field conditions to
+            // every row, and invalidDefinitionOpaqueAccess binds the rows to the capsule body.
+            // Only an owner this package declares and this index lacks is left to it.
+            let privateOwner key =
+                declaration.GenericCapsule.IsSome
+                && owned key
+                && not (Map.containsKey key byKey)
+
+            let ownerField owner field =
+                privateOwner owner
+                || ownerType owner
+                   |> Option.exists (fun type' -> Set.contains (StableKey.value field) (fieldKeys owner type'))
+
             function
             | None -> true
             | Some access ->
@@ -2062,18 +2079,14 @@ module internal ProjectionIndexVerify =
                     access.Construction |> List.distinct = access.Construction
                     && access.Fields |> List.distinct = access.Fields
                     && access.Operations |> List.distinct = access.Operations
-                    && access.Construction |> List.forall (ownerType >> Option.isSome)
-                    && access.Fields
-                       |> List.forall (fun (owner, field) ->
-                           ownerType owner
-                           |> Option.exists (fun type' -> Set.contains (StableKey.value field) (fieldKeys owner type')))
+                    && access.Construction
+                       |> List.forall (fun owner -> privateOwner owner || (ownerType owner).IsSome)
+                    && access.Fields |> List.forall (fun (owner, field) -> ownerField owner field)
                     && access.Operations
                        |> List.forall (fun (owner, field, mode, operation) ->
                            (mode = OpaqueDirect || mode = OpaqueView || mode = OpaqueMutView)
                            && (operation = AccessLook || operation = AccessChange || operation = AccessTake)
-                           && (ownerType owner
-                               |> Option.exists (fun type' ->
-                                   Set.contains (StableKey.value field) (fieldKeys owner type'))))
+                           && ownerField owner field)
 
                 valid
 

@@ -350,6 +350,16 @@ module internal MirCallContracts =
                         && not (carriesParameter value)
                         && not (passedRoot value |> Option.exists parameterLocals.Contains))
 
+            // An argument the callee may keep a taken argument in, wherever it is rooted
+            // (CLOSEOUT-C6-HANDBACK1, FunctionSummaries.writeCapable): a callee that may hand the
+            // owner back beside one is no disposition, since it may divert the owner there.
+            let writeCapable (values: MirValue list) =
+                values
+                |> List.exists (fun value ->
+                    match MirValue.changePassRoot value with
+                    | Some _ -> not (dispositionCopy value.Type)
+                    | None -> writeAuthority value.Type && not (carriesParameter value))
+
             // The owner passed as a direct `take` argument at `index`: the callee's disposition, or its
             // published failure dispositions, unless it may hand the owner back or keep it locally. An
             // infallible callee that may hand the owner back inside a propagated failure payload: the
@@ -361,7 +371,8 @@ module internal MirCallContracts =
                 else
                     match directTakeDisposition target with
                     | Some disposition when not (takeHandsBack target) -> Set.add disposition dispositions, dependencies
-                    | Some _ when inFailurePayload -> Set.add Returned dispositions, dependencies
+                    | Some _ when inFailurePayload && not (writeCapable values) ->
+                        Set.add Returned dispositions, dependencies
                     | Some _ -> dispositions, dependencies
                     | None -> dispositions, Set.add (target, index) dependencies
 
@@ -391,7 +402,7 @@ module internal MirCallContracts =
             let rec carrierCall target values =
                 takeHandsBack target
                 && (directTakeDisposition target).IsSome
-                && not (retainedLocally values)
+                && not (writeCapable values)
                 && List.exists carriesOwner values
 
             and handsBackCarrier (value: MirValue) =
@@ -802,7 +813,7 @@ module internal MirCallContracts =
                     takeHandsBack target
                     && (directTakeDisposition target).IsSome
                     && List.exists carriesOwner values
-                    && not (retainedLocally values)
+                    && not (writeCapable values)
 
                 match BorrowForms.call value with
                 | ValueCall.DirectCall(target, values) when handsBackOwner target values -> registeredDischarge local

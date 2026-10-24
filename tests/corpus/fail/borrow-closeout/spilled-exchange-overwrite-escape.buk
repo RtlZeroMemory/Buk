@@ -1,0 +1,38 @@
+// BORROW-CLOSEOUT-002 C2 (CO-R72, CO-R78; row soundness/described-exit-beside-callable-result-unbacked): guard pin of the spilled Replace exchange (8b269e72e): `old` is stored once but overwritten through
+// a `change` argument, so it is no single-use spill and keeps the store recovery reading (rev-c2-1 s4).
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM351 @ 28:9
+module Main;
+func PutC(change dst: OwnedArray[u8], take src: OwnedArray[u8]) { dst = src; }
+func SwapC(slot: MutView[OwnedArray[u8]], take next: OwnedArray[u8], take other: OwnedArray[u8]): OwnedArray[u8]
+{
+    var old = slot.Replace(take next);
+    PutC(change old, take other);
+    return take old;
+}
+func Make(count: usize, in storage: Allocator): OwnedArray[u8] fails AllocError {
+    var values = try List[u8].Create(count);
+    while values.Count() < count { values.AddReserved(7); }
+    return OwnedArray[u8].FromList(take values);
+}
+func Escape(in storage: Allocator): OwnedArray[u8] fails AllocError {
+    let first = try Make(2);
+    var items: [OwnedArray[u8]; 1] = [take first];
+    scratch 256 as temp
+    {
+        let slot = match items.GetMutChecked(0) { .Some(value) => value, .None => panic, };
+        let next = try Make(3);
+        let other = try Make(5, in: temp);
+        let old = SwapC(slot, take next, take other);
+        return take old;
+    }
+}
+func Run(in storage: Allocator): i32 fails AllocError {
+    let old = try Escape();
+    let s = old.AsSpan();
+    if old.Count() == 5 and s[4] == 7 { return 42; }
+    if old.Count() == 3 { return 3; }
+    return 0;
+}
+export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }

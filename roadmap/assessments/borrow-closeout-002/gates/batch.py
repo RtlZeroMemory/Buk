@@ -300,7 +300,7 @@ def main():
             lines.append('- Recorded contract argument: ' + recorded)
         lines += ['- Safety argument (for review):', '', '  ' + argument, '']
     with open(os.path.join(HERE, 'batch-%d.md' % number), 'w', encoding='utf-8', newline='\n') as handle:
-        handle.write('\n'.join(lines) + '\n')
+        handle.write('\n'.join(lines).rstrip('\n') + '\n')
     print('batch-%d.md: %d rows' % (number, len(batch['rows'])))
 
 

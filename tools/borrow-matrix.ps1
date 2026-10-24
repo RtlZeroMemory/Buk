@@ -312,10 +312,13 @@ function Get-LibraryInputHash {
 # case keys on the whole library tree as before.
 function Get-CaseLibraryPackages([string] $Kind, [string] $Full, $Header) {
     $libraryRoot = [IO.Path]::GetFullPath((Join-Path $RepositoryRoot 'lib'))
+    # A package case's manifest declares no dependencies of its own: the runner appends the entry
+    # header's `deps` as path dependencies (tests/corpus/README.md), so its closure is the header's,
+    # as for a file case. A manifest that declares its own dependencies or target-specific sources
+    # cannot be read exactly and falls back to the whole tree.
     if ($Kind -ceq 'package') {
         $manifest = [IO.File]::ReadAllText((Join-Path $Full 'buk.toml'))
         if ($manifest -match '(?m)^\s*\[(dependencies|source\.targets)') { return $null }
-        return , @()
     }
     $closure = [Collections.Generic.SortedSet[string]]::new([StringComparer]::Ordinal)
     $pending = [Collections.Generic.Stack[string]]::new()

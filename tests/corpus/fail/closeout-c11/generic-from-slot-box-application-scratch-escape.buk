@@ -1,0 +1,19 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM329 @ 17:5
+// Unsafe twin of run/closeout-c11/generic-from-slot-box-application (C11 E3): a caller follows a
+// Box application's allocator argument as its backing beside the stated access fact, so a Box
+// allocated in a scratch region kept past the region stays a located rejection at the scope end.
+module Main;
+import Std.Kernel.{From, Rejected};
+struct SV { S: Span[i32]; }
+conform SV to From[Span[i32]] { func From(take value: Span[i32]): SV { return SV { S: value }; } }
+func Wrapper[T](change l: List[i32], in storage: Allocator): Box[T] requires T: From[Span[i32]] { return Box[T].Create(T.From(take l.AsSpan()), in: storage) catch { _ => trap, }; }
+export func Main(in storage: Allocator): i32
+{
+    var l = List[i32].Create(1, in: storage) catch { _ => trap, };
+    l.AddReserved(41);
+    var slot: Option[Box[SV]] = .None;
+    scratch 256 as temp { slot = Option[Box[SV]].Some(Wrapper[SV](change l, in: temp)); }
+    return match slot { .Some(w) => w.Get().S[0] + 1, .None => 7, };
+}

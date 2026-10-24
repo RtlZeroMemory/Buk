@@ -1,7 +1,7 @@
 // What this file is:
 // BorrowRecovery owns current-context loan-origin recovery, reaching stores and stable owners.
 // What it does:
-// Consumes MirFacts' immutable point/CFG products, derives current affine and captured-environment facts, finds the stores that reach a use, expands loan sources along forwarded relations and recovers stable owner paths and carried borrow values.
+// Consumes MirFacts' immutable point/CFG products, derives current affine and captured-environment facts, finds the stores that reach a use, expands loan sources along forwarded relations and recovers stable owner paths and carried borrow values. Names the roots a point changes opaquely (opaqueChangedRootsAt) and whether a type holds a write token (holdsBoundaryWriteToken).
 // Why and how:
 // Loan issue, forwarding, exports and accesses all start from the values a local's reaching stores recover (D3 module 5). The work is bounded by the recovery problem, and caches live in the per-function fact records.
 // Each root owns fresh callee readings, affine/environment lazies and mutable recovery
@@ -695,16 +695,18 @@ module internal BorrowRecovery =
 
     // Computed once per point of the graph (BorrowStoreGraph.PointChanges): reaching
     // walks ask it for every point they visit.
-    let private storeChangedAt (context: BorrowRecoveryFacts) (graph: BorrowStoreGraph) local at =
-        let struct (unknownCaptures, changed) =
-            match graph.PointChanges.TryGetValue at with
-            | true, known -> known
-            | _ ->
-                let known = pointChanges context graph at
-                graph.PointChanges[at] <- known
-                known
+    let private pointChangesAt (context: BorrowRecoveryFacts) (graph: BorrowStoreGraph) at =
+        match graph.PointChanges.TryGetValue at with
+        | true, known -> known
+        | _ ->
+            let known = pointChanges context graph at
+            graph.PointChanges[at] <- known
+            known
 
+    let private storeChangedAt (context: BorrowRecoveryFacts) (graph: BorrowStoreGraph) local at =
+        let struct (unknownCaptures, changed) = pointChangesAt context graph at
         unknownCaptures || changed.Contains local
+
 
 
     let private invokedClosure (context: BorrowRecoveryFacts) (graph: BorrowStoreGraph) at =
@@ -749,9 +751,113 @@ module internal BorrowRecovery =
 
         callable |> Option.bind (literal 0 at)
 
+    // Whether values of a type hold a write token: the type is one, or a field, case
+    // payload or element of it holds one.
+    let internal holdsBoundaryWriteToken (boundary: BorrowBoundaryFacts) typeId =
+        let typeDefinitions = boundary.Calls.Definitions
+
+        let rec holds visited typeId =
+            MirParameterPassing.writeToken typeDefinitions typeId
+            || (not (Set.contains typeId visited)
+                && (Map.tryFind typeId typeDefinitions
+                    |> Option.map (fun definition ->
+                        (definition.Fields |> List.map _.Type)
+                        @ (definition.Cases |> List.collect (fun case -> case.Fields |> List.map _.Type)))
+                    |> Option.orElse (
+                        Map.tryFind typeId boundary.FixedArrays
+                        |> Option.map (fun array -> [ array.ElementTypeId ])
+                    )
+                    |> Option.defaultValue []
+                    |> List.exists (holds (Set.add typeId visited))))
+
+        holds Set.empty typeId
+
+    // Whether a body registers a deferred action that captures a local by `change`
+    // (BorrowAffine.deferredChangedRoots). The action writes when the cleanup runs, after the
+    // stores the body's store recovery shows, so those stores are not the body's last word.
+    let private defersChange (graph: BorrowStoreGraph) =
+        graph.Entries
+        |> DenseMap.toSeq
+        |> Seq.exists (fun (_, (instruction, _)) ->
+            instruction
+            |> Option.exists (fun instruction -> not (deferredChangedRoots instruction).IsEmpty))
+
+    /// The locals a point changes in place through an effect the body does not model store by
+    /// store: a call's Change argument or receiver, a mutator terminator, and the Change
+    /// captures of an environment passed to a call. A directly invoked closure literal's
+    /// Change captures are left out only when its body makes no opaque change at all
+    /// (bodyChangesCaptures): then callbackReplaces and callbackStoredCaptures follow its
+    /// body's stores exactly. Otherwise they are changed here, as a passed environment's are.
+    let rec private opaqueRoots (context: BorrowRecoveryFacts) (graph: BorrowStoreGraph) visiting at =
+        let _, roots = graph.Entries[at]
+        let direct = invokedClosure context graph at
+
+        let exempt environment =
+            Some environment = direct
+            && not (bodyChangesCaptures context visiting environment)
+
+        (roots |> List.collect (changedCallRootsInValue context.Boundary.Calls))
+        @ (DenseMap.tryFind at graph.Terminators
+           |> Option.map (fun terminator ->
+               changedRootsAfterTerminator context.Boundary.Calls terminator
+               @ mutatorChangedRoots terminator)
+           |> Option.defaultValue [])
+        @ (graph.Environments[at]
+           |> List.filter (exempt >> not)
+           |> List.collect (changedCapturePlaces context)
+           |> List.map _.Root)
+        |> List.distinct
+
+    // Whether a closure body may change its captures where its stores do not show it. Its
+    // stores are exact only when no point of the body changes any root opaquely (opaqueRoots,
+    // through nested closures: a body local changed opaquely may be stored back into a
+    // capture), registers no deferred action with a Change capture (deferredChangedRoots: it
+    // writes after the stores the body shows) and passes no write token to a call (the token
+    // may view a capture). A body that cannot be read, or a recursive literal chain, counts
+    // as a change.
+    and private bodyChangesCaptures (context: BorrowRecoveryFacts) visiting (target, captures: MirValue list) =
+        if Set.contains target visiting then
+            true
+        else
+            match context.Boundary.Calls.BodyAt target with
+            | Some callee when captures.Length <= callee.Parameters.Length ->
+                let calleeGraph = graphFor context.Boundary context.Graphs callee
+                let visiting = Set.add target visiting
+
+                let passesToken (value: MirValue) =
+                    let pending = Stack<MirValue>([ value ])
+                    let mutable found = false
+
+                    while pending.Count > 0 && not found do
+                        let current = pending.Pop()
+
+                        match BorrowForms.passing current with
+                        | ValuePassing.PassedArgument(value = nested) ->
+                            if holdsBoundaryWriteToken context.Boundary nested.Type then
+                                found <- true
+                        | ValuePassing.NoPassingForm -> ()
+
+                        MirValue.children current |> List.iter pending.Push
+
+                    found
+
+                defersChange calleeGraph
+                || calleeGraph.Entries
+                   |> DenseMap.toSeq
+                   |> Seq.exists (fun (point, (_, values)) ->
+                       not (opaqueRoots context calleeGraph visiting point).IsEmpty
+                       || values |> List.exists passesToken)
+            | Some _
+            | None -> true
+
+    let internal opaqueChangedRootsAt (context: BorrowRecoveryFacts) (graph: BorrowStoreGraph) at =
+        opaqueRoots context graph Set.empty at
+
     // A directly invoked literal can replace a captured descriptor. Prove the
     // selected store on every normal callee exit and apply it only after success;
-    // unknown callbacks, helpers, failure and Panic edges retain the old ceiling.
+    // unknown callbacks, helpers, failure and Panic edges retain the old ceiling, and so
+    // does a body that defers a change (defersChange: the deferred write follows the
+    // stores its exits show).
     let private callbackReplaces (context: BorrowRecoveryFacts) (graph: BorrowStoreGraph) local selection at next =
         let isParameter (graph: BorrowStoreGraph) local =
             graph.FunctionBody.Parameters
@@ -777,6 +883,7 @@ module internal BorrowRecovery =
                             | _ -> None)
 
                     not normalExits.IsEmpty
+                    && not (defersChange calleeGraph)
                     && List.zip (List.take captures.Length callee.Parameters) captures
                        |> List.exists (fun (parameter, capture) ->
                            match capture.Kind, place context.Boundary.Calls.Definitions [] capture with
@@ -934,6 +1041,14 @@ module internal BorrowRecovery =
         let supplemental = entriesSupplemental graph entered local
 
         reachingVariant recovery graph false supplemental at local selection
+
+    // storesReachingWithEntries read through the local's moves (reachingVariant with moves
+    // followed): a local consumed by a Take pass before `at` (`slot = First(take vs)`) still
+    // holds, for a value derived from that pass, what reached it before the move.
+    let internal storesReachingWithEntriesThroughMoves recovery (graph: BorrowStoreGraph) entered at local selection =
+        let supplemental = entriesSupplemental graph entered local
+
+        reachingVariant recovery graph true supplemental at local selection
 
     // The same reaching question asked at several points at once (PERF-IDENTITY-001
     // T4.11(d)): one walk from every start, whose stores and mutations are the union of
@@ -1558,7 +1673,8 @@ module internal BorrowRecovery =
                         boundary.Calls.Definitions
                         resultType
                         (fields |> List.map FieldProjection)
-                        call)
+                        call
+                    |> List.map snd)
                 |> Option.filter (List.isEmpty >> not)
 
     // FR-04: whether a mutation of a local only advances it as a span iterator: every read of
@@ -1960,6 +2076,16 @@ module internal BorrowRecovery =
     // that can carry backing, an invoked callable's captures included (a claim retained
     // from a scratch-backed Change input, moved into `fail`). The backing recovery follows
     // a caught or propagated failure into each of them; the borrow recovery does not.
+    /// The arguments the caller default (G10B) follows: MirRelationCatalog.callerDefaultSource
+    /// over this body's catalog sets (one predicate, CO-R78).
+    let internal callerDefaultFollows (context: BorrowRecoveryFacts) typeId =
+        MirRelationCatalog.callerDefaultSourceOf
+            context.Builtins
+            context.BorrowTypes
+            context.AllocationBackedTypes
+            context.CallableTypes
+            typeId
+
     let private failureBacking (recovery: BorrowValueRecovery) (value: MirValue) =
         match BorrowForms.invokeFailure value with
         | Some predecessor when
@@ -1972,7 +2098,7 @@ module internal BorrowRecovery =
             match terminatorCall recovery.Facts.Boundary terminator with
             | Some(_, _, _, _, arguments) ->
                 arguments @ invokedCallable recovery predecessor
-                |> List.filter (fun argument -> carriesBacking recovery argument.Type)
+                |> List.filter (fun argument -> callerDefaultFollows recovery.Facts argument.Type)
                 |> List.map (fun argument -> [], argument, [])
             | None -> []
         | Some _
@@ -2025,17 +2151,20 @@ module internal BorrowRecovery =
             match resultCall recovery.Facts.Boundary recovery.Graph value with
             // A required contract (a callable type's or a slot's) never states its
             // implementations' allocation backing, described result or not (BP-R105).
-            | Some(_, resultType, relations, _, arguments) when
-                facts.AllocationBackedTypes.Contains resultType
-                && (not (statesResultFact relations)
-                    || readsContract (fun block -> Map.tryFind block recovery.Graph.BlocksById) value)
-                ->
+            // The allocator the call allocates in (`in storage`) is followed beside
+            // stated access facts too: EL1 never names it a backing source, so a
+            // contract (a template application's completed one included) that states
+            // the result's borrows still leaves where it lives to this default, as
+            // the callee's own check reads it (BorrowExports.callerDefaultBacks).
+            | Some(_, resultType, relations, _, arguments) when facts.AllocationBackedTypes.Contains resultType ->
+                let undescribed =
+                    not (statesResultFact relations)
+                    || readsContract (fun block -> Map.tryFind block recovery.Graph.BlocksById) value
+
                 arguments @ callee
                 |> List.filter (fun argument ->
-                    carriesBacking recovery argument.Type
-                    // The allocator the call allocates in (`in storage`): an undescribed
-                    // result may live there (BP-R236b, BorrowExports.callerDefaultBacks).
-                    || argument.Type = facts.Builtins.Allocator)
+                    argument.Type = facts.Builtins.Allocator
+                    || undescribed && callerDefaultFollows facts argument.Type)
                 |> List.map (fun argument -> [], argument, [])
             | Some _
             | None -> []
@@ -2235,9 +2364,35 @@ module internal BorrowRecovery =
             graph.FunctionBody.Parameters
             |> List.exists (fun parameter -> parameter.LocalId = local)
 
+        // A token held inside a holder (a callable's captures, an aggregate field) can
+        // write only storage the holder could already name: a parameter's storage (the
+        // caller's, which a token captured before the call may view), or storage this
+        // body itself hands out by Change or addresses with a write token. A fresh
+        // body local that is never handed out has no token into it outside the direct
+        // token steps below, so a holder beside it joins nothing there (CO-R124: a
+        // let-bound call result beside a callable argument gained the Change input as
+        // a whole-result origin from this join).
+        let localExposed =
+            isParameterOf graph local
+            || graph.FunctionBody.Blocks
+               |> List.exists (fun block ->
+                   (block.Instructions |> List.collect MirInstruction.values)
+                   @ MirTerminator.blockValues block.Terminator
+                   |> List.collect values
+                   |> List.exists (fun value ->
+                       match place typeDefinitions [] value with
+                       | Some stored when stored.Root = local ->
+                           MirParameterPassing.writeToken typeDefinitions value.Type
+                           || (match BorrowForms.passing value with
+                               | ValuePassing.PassedArgument(_, Change, _, _, _) -> true
+                               | ValuePassing.PassedArgument _
+                               | ValuePassing.NoPassingForm -> false)
+                       | Some _
+                       | None -> false))
+
         let reaches point (token: MirValue) =
             if not (MirParameterPassing.writeToken typeDefinitions token.Type) then
-                true
+                localExposed
             else
                 match elementStorage recovery Set.empty (Some point) token with
                 | Some storages ->
@@ -2863,14 +3018,16 @@ module internal BorrowRecovery =
     // EB(C) (C1, change A): a selection inside a created collection's elements does not
     // reach the allocator that backs its buffer (BorrowCalls.collectionStorageDestination);
     // what reached the elements (initializer results, retentions, derived writes) still does.
-    // The allocator argument of such a creation, when `selection` selects its elements.
+    // The allocator argument of such a creation, when the backing recovery's `selection`
+    // selects its elements. Only the backing recovery: in the borrow recovery the reported
+    // creation carries its initializer's loans to every element.
     let private creationBufferAllocator (recovery: BorrowValueRecovery) (value: MirValue) selection =
         let elementSelection =
             match selection with
             | (RangeProjection _ | IndexProjection _ | AffineIndexProjection _) :: _ -> true
             | _ -> false
 
-        if not elementSelection then
+        if not elementSelection || not recovery.AllocationBackingOnly then
             None
         else
             match BorrowForms.call value with
@@ -3211,8 +3368,10 @@ module internal BorrowRecovery =
         | Some(operand, _, path), _ ->
             recoverCompilerKnownView recovery value operand path (prefix, selection, at, fallback, visiting)
         | _, MirBinary(_, MirMutableSpanSplitAt, _) -> found.Add(value, prefix, selection, recoveredAt fallback at)
-        | _ when not transfers.IsEmpty || not priorPayloads.IsEmpty ->
-            if reportsCall value then
+        // EB(C) (C1, change A): a creation is no origin of its elements (bufferOnly): they hold
+        // only what its sources (an initializer's results) and later writes put there.
+        | _ when not transfers.IsEmpty || not priorPayloads.IsEmpty || bufferOnly.IsSome ->
+            if reportsCall value && bufferOnly.IsNone then
                 found.Add(value, prefix, selection, recoveredAt fallback at)
 
             recoverCallSources recovery value transfers priorPayloads (prefix, selection, at, fallback, visiting)
@@ -3409,7 +3568,7 @@ module internal BorrowRecovery =
         let storesReaching = storesReaching context
         let typeAtPlace = typeAtPlace typeDefinitions context.Boundary.FixedArrays
 
-        let storedViewPaths = storedViewPaths (carriesBacking recovery) typeDefinitions
+        let storedViewPaths = storedViewPaths (carriesBacking recovery) typeDefinitions None
 
         let pending = recovery.Pending
         let found = recovery.Found
@@ -3657,9 +3816,34 @@ module internal BorrowRecovery =
 
                         let wholeValue = destinationType = Some value.Type
 
+                        // A value added as one element of the destination (`outer.AddReserved(take
+                        // inner)`) is that element: the selection past the element projection
+                        // selects inside it (rev-c1-2 F2), so a nested collection keeps EB(C)'s
+                        // element reading instead of its whole value.
+                        let elementValue =
+                            match storeSelection, destinationType with
+                            | (RangeProjection _ | IndexProjection _ | AffineIndexProjection _ | AffineRangeProjection _) :: _,
+                              Some container ->
+                                let element =
+                                    match Map.tryFind container context.Boundary.FixedArrays with
+                                    | Some array -> Some array.ElementTypeId
+                                    | None ->
+                                        match
+                                            Map.tryFind container context.Boundary.Calls.Definitions
+                                            |> Option.map _.Kind
+                                        with
+                                        | Some(MirList element | MirOwnedArray element | MirSmallList(element, _, _)) ->
+                                            Some element
+                                        | _ -> None
+
+                                element = Some value.Type
+                            | _ -> false
+
                         let storeSelection =
                             if target.Path.IsEmpty && source.Path.IsEmpty && wholeValue then
                                 storeSelection
+                            elif target.Path.IsEmpty && source.Path.IsEmpty && elementValue then
+                                List.tail storeSelection
                             else
                                 []
 

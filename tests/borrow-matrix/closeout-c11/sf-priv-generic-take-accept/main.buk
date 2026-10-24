@@ -1,0 +1,13 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// BKI201 (C11, review rev-c11-2 F2) - an exported generic builds and opens its package's PRIVATE opaque
+// Cell[T] over T; before the fix the library failed with BKI201 in both library modes. A take round trip
+// of a Box runs 42.
+module Main;
+import Lib.{Roundtrip};
+export func Main(in storage: Allocator): i32
+{
+    let b = Box[i32].Create(42, in: storage) catch { _ => trap, };
+    let r = Roundtrip(take b);
+    return r.Get();
+}

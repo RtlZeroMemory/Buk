@@ -1,0 +1,31 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM202
+// BORROW-CLOSEOUT-002 C2 (internal-error/user-map-view-transform-MIR062), source-free: an imported Map template whose
+// transform returns its view item; the list changes while the mapped view item is live.
+module Main;
+import Lib.{MapOf, MyMap};
+import Std.Kernel.{Iterator};
+// A container-borrowing iterator: each item is a view of the list the cursor views.
+struct Cursor
+{
+    Items: Span[i32];
+    Done: bool;
+    func Next(change self): Option[Span[i32]]
+    {
+        if self.Done { return .None; }
+        self.Done = true;
+        return .Some(self.Items);
+    }
+}
+conform Cursor to Iterator { relation ItemRelation = .StableShared; }
+func First(s: Span[i32]): i32 { return match s.GetChecked(0) { .None => 0, .Some(v) => v, }; }
+func Run(in storage: Allocator): i32 fails AllocError
+{
+    var list = try List[i32].Create(4);
+    list.AddReserved(41);
+    var mapped = MapOf(take Cursor { Items: list.AsSpan(), Done: false }, |s| s);
+    let item = match mapped.Next() { .Some(s) => s, .None => trap, };
+    list.AddReserved(1);
+    return First(item) + 1;
+}
+export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }

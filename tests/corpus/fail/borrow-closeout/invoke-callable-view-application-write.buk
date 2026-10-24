@@ -1,0 +1,22 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 19:5
+// BORROW-CLOSEOUT-002 C2: unsafe twin of run/borrow-closeout/invoke-callable-view-application: the list changes while the
+// result of InvokeT (its plain EL1 reading: a shared borrow of the item) is live.
+module Main;
+func InvokeT[SourceItem, Item, Error](change transform: (func change(SourceItem): Item fails Error), item: SourceItem): Item fails Error
+    requires Item: MustDrop
+{
+    return try transform(item);
+}
+func First(s: Span[i32]): i32 { return match s.GetChecked(0) { .None => 0, .Some(v) => v, }; }
+func Run(in storage: Allocator): i32 fails AllocError
+{
+    var list = try List[i32].Create(4);
+    list.AddReserved(41);
+    var f: (func change(Span[i32]): Span[i32]) = |s| s;
+    let r = InvokeT(change f, list.AsSpan());
+    list.AddReserved(1);
+    return First(r) + 1;
+}
+export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }

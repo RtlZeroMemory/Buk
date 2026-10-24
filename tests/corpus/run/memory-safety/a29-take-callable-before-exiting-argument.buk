@@ -1,0 +1,18 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// ERA1 A29, re-pinned fail -> run by the CO-R156 triage (CO-INT-8): the C11 SEM173 REPAIR
+// (CO-R110, merge cf79a4265) counts a retiring take for the transfer-before-exit order
+// only with an owned disposition. An unmarked `func take` callee has none in that query:
+// its environment is obligation-free (CE1) and its storage reclaim runs through the
+// callable cleanup word on every controlled exit, so a later argument that fails makes
+// the caller reclaim the un-invoked callee exactly once (language/callables.md CE1;
+// verified in the emitted LLVM panic edge of the capture-List variant, native and
+// poison-quarantine oracle builds both 42/101 as the native ones). The SEM173 fail pins
+// that remain are fail/closeout-c11/take-owned-list-before-exiting-argument (storage
+// reclaim) and fail/memory-safety/a29-mustdrop-callable-before-exiting-argument
+// (obligation-class callable). The sequenced control is
+// run/memory-safety/k38-comparison-owned-operands-sequenced.
+module Main;
+func Run(take job: func take(v: i32): i32, x: i32): i32 { return job(x + 1); }
+export func Main(): i32 { return Run(|v| v + 1, 40); }

@@ -869,12 +869,22 @@ module internal NativeBuild =
                                                     imports
                                         )
                                         |> Result.mapError sourceFreeFailure
-                                        |> Result.map (
-                                            DriverImportProduct.consumer
-                                                rawAuthority
-                                                trustedAuthority
-                                                canonicalAuthority
-                                        )),
+                                        |> Result.map (fun consumer ->
+                                            { DriverImportProduct.consumer
+                                                  rawAuthority
+                                                  trustedAuthority
+                                                  canonicalAuthority
+                                                  consumer with
+                                                PresentBind =
+                                                    fun rebind diagnostics ->
+                                                        match authorities with
+                                                        | Ok authority ->
+                                                            FfiBindgen.explainWithCaptured
+                                                                authority
+                                                                session.Snapshot
+                                                                (Some rebind)
+                                                                diagnostics
+                                                        | Error _ -> diagnostics })),
                             DriverRoute.consumer
                         )
 
@@ -894,7 +904,8 @@ module internal NativeBuild =
                     |> Result.bind (fun (authority, imports) ->
                         // Capture authority and admitted imports while staging exists. Inspection
                         // later uses these exact inputs, with its own work accounting, never files.
-                        let explainAuthority = FfiBindgen.explainWithCaptured authority session.Snapshot
+                        let explainAuthority =
+                            FfiBindgen.explainWithCaptured authority session.Snapshot None
 
                         let prepare (driver: CompilationDriver) =
                             driver.Imports()

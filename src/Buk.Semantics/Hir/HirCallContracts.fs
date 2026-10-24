@@ -267,6 +267,7 @@ module internal HirCallContracts =
         | HirListReserve(_, _, failure)
         | HirListAdd(_, _, _, _, _, _, failure)
         | HirSmallListSet(_, _, _, _, _, _, failure)
+        | HirMutableSpanGetDisjointMutChecked(_, _, _, _, _, failure)
         | HirFail(_, _, _, failure)
         | HirTryResult(_, _, _, _, _, _, _, failure) -> propagates failure
         | HirAwait _ -> true
@@ -370,10 +371,26 @@ module internal HirCallContracts =
             | Closure(_, captures) when List.exists (moved walk) captures -> false
             | _ -> walk.Sites.WriteAuthority argument.Type && not (reachesParameter walk argument))
 
+    // Whether a call's arguments include one the callee may keep a taken argument in, wherever it
+    // is rooted: a `change` argument that is not disposition-Copy or an argument of any mode that
+    // carries write authority (not a thunk capturing the owner itself). A callee that may hand the
+    // owner back beside one is no disposition (CLOSEOUT-C6-HANDBACK1): it may divert the owner into
+    // that storage, even parameter-reached, and hand back a fresh value; only a callee
+    // non-retention summary (the carried TakeConsumption row) could prove otherwise.
+    let private writeCapable (walk: OwnerWalk) values =
+        values
+        |> List.exists (fun (argument: HirExpression) ->
+            match ownerStep argument with
+            | Changed _ -> not (walk.Sites.Copy argument.Type)
+            | TakenThunk(_, _, captures)
+            | Closure(_, captures) when List.exists (moved walk) captures -> false
+            | _ -> walk.Sites.WriteAuthority argument.Type)
+
     // A hands-back carrier (BORROW-CLOSEOUT-002 C6 B1): the owner moved by `take` into an infallible
     // callee that may hand it back (`Wrap(take owner)`, `Holder.Create(take owner)`, a generic
     // `Keep`), directly or through another such call's result passed by `take`, beside no argument
-    // the callee may keep it in (retainsLocally). The owner is then consumed by that callee or
+    // the callee may keep it in, wherever it is rooted (writeCapable, CLOSEOUT-C6-HANDBACK1). The owner
+    // is then consumed by that callee or
     // inside the call's value, so the site the value reaches is the owner's disposition site.
     // MirCallContracts.handsBackCarrier reads the same nested call values.
     let rec private carriesOwner (walk: OwnerWalk) (value: HirExpression) =
@@ -386,7 +403,7 @@ module internal HirCallContracts =
         | HirCall(target, _, _, values) ->
             walk.Sites.HandsBack target
             && (walk.Sites.Direct target).IsSome
-            && not (retainsLocally walk values)
+            && not (writeCapable walk values)
             && List.exists (carriesOwner walk) values
             && not (List.exists hasFailurePoint values)
         | HirProduct(_, fields) ->
@@ -514,7 +531,16 @@ module internal HirCallContracts =
     // arguments it survives the caller's failure edges as a parameter-reached insertion does, and the
     // callee's disposition stands.
     and private ownerArguments (walk: OwnerWalk) site target values =
-        let retainedLocally = retainsLocally walk values
+        // A callee that may hand the owner back is no disposition beside a write-capable argument at
+        // a failure payload either (CLOSEOUT-C6-HANDBACK1): the payload may not hold the owner.
+        let retainedLocally =
+            retainsLocally walk values
+            || (walk.Sites.HandsBack target
+                && writeCapable walk values
+                && (match site with
+                    | PayloadSite -> true
+                    | ReturnedSite
+                    | StoredSite -> false))
 
         for argument in values do
             match ownerStep argument with
@@ -671,8 +697,8 @@ module internal HirCallContracts =
         // `use x = Keep(take owner)` or `use x = T.Create(take owner)` (BB1 priority shape, BP-R87):
         // an infallible callee that may hand the owner back either consumed it or returns it inside
         // the value `use` registers, whose cleanup then discharges it on every later edge. Beside a
-        // caller-local `change` argument the callee may keep it elsewhere, so the path stays
-        // incomplete there (ownerArguments).
+        // write-capable argument, parameter-reached included (writeCapable, CLOSEOUT-C6-HANDBACK1),
+        // the callee may keep it elsewhere, so this is no disposition (ownerArguments).
         | Called(callee, values) when
             (match target with
              | StaticCleanupTarget _ -> true
@@ -680,7 +706,7 @@ module internal HirCallContracts =
             && walk.Sites.HandsBack callee
             && (walk.Sites.Direct callee).IsSome
             && List.exists (carriesOwner walk) values
-            && not (retainsLocally walk values)
+            && not (writeCapable walk values)
             ->
             match target with
             | StaticCleanupTarget cleanup -> dispose walk (Discharged cleanup)

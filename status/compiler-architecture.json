@@ -1024,6 +1024,7 @@
         "src/Buk.Mir/MirVerification.fs",
         "src/Buk.Mir/MirLowering.fs",
         "src/Buk.Mir/MirTransforms.fs",
+        "src/Buk.Mir/MirTemplateResultFlow.fs",
         "src/Buk.Mir/MirSummaryScheduler.fs",
         "src/Buk.Mir/MirPhaseChain.fs",
         "src/Buk.Mir/MirAdmission.fsi",

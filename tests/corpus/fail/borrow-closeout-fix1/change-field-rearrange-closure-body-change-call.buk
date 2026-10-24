@@ -1,0 +1,21 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 19:5
+// rev-fix-1 F1: a directly invoked closure literal whose body makes a Change call on its capture; accepted on base and on c13c3483e (exit 7).
+// Probe note: rev-gates-1 recheck: a directly invoked closure literal whose body makes an opaque Change call (Shift) on its capture
+module Main;
+view struct H { Left: Span[u8]; Right: Span[u8]; }
+func Shift(change h: H) { h.Left = h.Right; }
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let c: [u8; 4] = [1; 4];
+    var h = H { Left: c.AsSpan(), Right: a.AsSpan() };
+    var f: scoped func change() = [change h] || { Shift(change h); };
+    f();
+    h.Right = c.AsSpan();
+    a[0] = 7;
+    return i32.From(Head(h.Left));
+}

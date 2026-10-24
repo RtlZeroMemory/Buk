@@ -1,0 +1,20 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// BA16b: a nested token (a mutable view of a span element) overwritten while an older view lives.
+module Main;
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func ReadM(s: MutableSpan[u8]): u8 { return match s.AsSpan().GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func PeekV(v: MutView[i32]): i32 { return v.Get(); }
+func UseV(v: MutView[MutableSpan[u8]]): i32 { return 42; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var o: [u8; 4] = [2; 4];
+    var inner: [MutableSpan[u8]; 1] = [a.AsMutableSpan()];
+    var other: [MutableSpan[u8]; 1] = [o.AsMutableSpan()];
+    var m = inner.AsMutableSpan();
+    let r = match m.GetMutChecked(0) { .Some(v) => v, .None => trap, };
+    m = other.AsMutableSpan();
+    return UseV(r);
+}

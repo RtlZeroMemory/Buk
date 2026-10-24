@@ -2843,7 +2843,9 @@ type BorrowBaselineLedgerTests() =
 
     // CO-R14: an edit of a Std package outside a case's closure keeps its pin; an edit inside
     // changes it; a deps-free case keeps its pin under any Std edit; and a closure that cannot be
-    // read exactly (a target-specific source list) falls back to the whole library tree.
+    // read exactly (a target-specific source list) falls back to the whole library tree. A
+    // package-directory case (C10b item 6) is first-class: its closure is its entry header's `deps`,
+    // which the runner appends to its manifest, so a Std edit inside it moves its pin.
     [<Fact>]
     member _.``case pins change only with their own Std closure``() =
         let root = Helpers.testArtifactRoot "borrow-baseline-closure-pins"
@@ -2867,6 +2869,26 @@ type BorrowBaselineLedgerTests() =
         )
 
         File.WriteAllText(Path.Combine(cases, "plain.buk"), "module Main; export func Main(): i32 { return 42; }\n")
+
+        // A two-module package case whose manifest declares no dependencies; its entry header names them.
+        let package = Path.Combine(cases, "package")
+        Directory.CreateDirectory(Path.Combine(package, "src")) |> ignore
+
+        File.WriteAllText(
+            Path.Combine(package, "buk.toml"),
+            "[package]\nname = \"probe\"\nkind = \"executable\"\nroot = \"src\"\nentry = \"src/main.buk\"\n"
+        )
+
+        File.Copy(
+            Path.Combine(BorrowBaselineLedger.root, "tests/borrow-matrix/box-take/assign-field-valid.buk"),
+            Path.Combine(package, "src", "main.buk")
+        )
+
+        File.WriteAllText(
+            Path.Combine(package, "src", "util.buk"),
+            "module Main.Util;\nfunc One(): i32 { return 1; }\n"
+        )
+
         let output = Path.Combine(root, "projection.json")
 
         let pins () =
@@ -2904,12 +2926,14 @@ type BorrowBaselineLedgerTests() =
 
         let initial = pins ()
         Assert.Equal(Some [ "Std.Kernel"; "Std.Memory" ], snd initial.["memory.buk"])
+        Assert.Equal(Some [ "Std.Kernel"; "Std.Memory" ], snd initial.["package"])
         Assert.Equal(Some [], snd initial.["plain.buk"])
         edit "Std.IO"
         Assert.Equal<Map<string, string * string list option>>(initial, pins ())
         edit "Std.Memory"
         let afterMemory = pins ()
         Assert.NotEqual<string>(fst initial.["memory.buk"], fst afterMemory.["memory.buk"])
+        Assert.NotEqual<string>(fst initial.["package"], fst afterMemory.["package"])
         Assert.Equal(fst initial.["plain.buk"], fst afterMemory.["plain.buk"])
 
         File.AppendAllText(

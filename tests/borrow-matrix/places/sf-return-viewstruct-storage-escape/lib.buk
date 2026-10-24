@@ -1,0 +1,4 @@
+module Lib;
+export view struct VA { S: Span[i32]; A: [i32; 4]; }
+export func View2(x: [Span[i32]; 2]): Span[Span[i32]] { return x.AsSpan(); }
+export func Arr(v: VA): Span[i32] { return v.A.AsSpan(); }

@@ -1,0 +1,26 @@
+// BORROW-CLOSEOUT-002 C2 (CO-R72, CO-R78; row soundness/described-exit-beside-callable-result-unbacked): `return f();` beside a described storage exit: an invoked callable is argument zero of its call, so its
+// captures are a caller-default source (G10B2); before the fix native 42, oracle -572662266.
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM329 @ 17:5
+module Main;
+func Head[T](change it: List[T]): T { return match it.Next() { .Some(b) => b, .None => trap, }; }
+func CallC[T](change f: func change(): T): T { return f(); }
+func MixC(change f: func change(): Box[i32], flag: bool, in storage: Allocator): Box[i32]
+{
+    if flag { return Box[i32].Create(1, in: storage) catch { _ => trap, }; }
+    return f();
+}
+export func Main(in storage: Allocator): i32
+{
+    var keep = List[Box[i32]].Create(1, in: storage) catch { _ => trap, };
+    scratch 256 as temp
+    {
+        var src = List[Box[i32]].Create(1, in: storage) catch { _ => trap, };
+        src.AddReserved(Box[i32].Create(1, in: temp) catch { _ => trap, });
+        var f: func change(): Box[i32] = || { return Head[Box[i32]](change src); };
+        keep.AddReserved(MixC(change f, false));
+    }
+    let s = keep.AsSpan();
+    return s[0].Get() + 41;
+}

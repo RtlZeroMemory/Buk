@@ -1,0 +1,11 @@
+module Lib;
+
+export struct Pair[V] { Item: V; Buf: List[u8]; }
+
+// Deferred (BP-R236 part 2): an own-facts exit whose open Item comes from an invoked callable.
+export func MakePair[V](make: (scoped func(): V), in storage: Allocator): Pair[V] fails AllocError
+{
+    var buf = try List[u8].Create(1);
+    buf.AddReserved(2);
+    return Pair[V] { Item: make(), Buf: take buf };
+}

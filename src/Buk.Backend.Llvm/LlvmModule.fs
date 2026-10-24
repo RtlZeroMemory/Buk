@@ -963,11 +963,20 @@ module internal LlvmModule =
                             let act () =
                                 action llvmModule machine rawLlvmText renderText (fun () -> renderCount)
 
+                            // An oracle build poisons dead stack frames after the pipeline
+                            // (LlvmStorage.poisonDeadFrames); a Production build never runs it.
+                            let oracle = LlvmStorage.oracleEnabled facts
+
                             match pipeline with
                             // No pass ran: the module is exactly the one verified above.
-                            | None -> act ()
-                            | Some value ->
-                                optimize verifyEachPass llvmModule machine value
+                            | None when not oracle -> act ()
+                            | _ ->
+                                (match pipeline with
+                                 | Some value -> optimize verifyEachPass llvmModule machine value
+                                 | None -> Ok())
+                                |> Result.map (fun () ->
+                                    if oracle then
+                                        LlvmStorage.poisonDeadFrames llvmModule)
                                 |> Result.bind (fun () ->
                                     let mutable postVerificationError = ""
 

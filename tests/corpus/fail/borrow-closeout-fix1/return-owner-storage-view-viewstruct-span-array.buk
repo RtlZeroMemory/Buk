@@ -1,0 +1,26 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM351 @ 19:76
+// rev-fix-1-2 r3 F1 v3 (CO-R126): ViewB(v) of a frame-local view struct's inline [Span[i32]; 2] returned; accepted on d3de10ae8 (native and oracle garbage).
+// Probe note: v3-viewstruct-span-array-call.buk
+module Main;
+func Clobber(): i32
+{
+    var junk: [i32; 64] = [7; 64];
+    var k: usize = 0;
+    while k < 64 { junk[k] = 7; k = k + 1; }
+    return junk[3];
+}
+func Get(s: Span[i32]): i32 { return match s.GetChecked(0) { .None => 8, .Some(v) => v, }; }
+func GetS(s: Span[Span[i32]]): i32 { return match s.GetChecked(0) { .None => 8, .Some(v) => Get(v), }; }
+func View2(x: [Span[i32]; 2]): Span[Span[i32]] { return x.AsSpan(); }
+view struct VB { A: [Span[i32]; 2]; N: i32; }
+func ViewB(v: VB): Span[Span[i32]] { return v.A.AsSpan(); }
+func Make(s: Span[i32]): Span[Span[i32]] { let v = VB { A: [s; 2], N: 1 }; return ViewB(v); }
+export func Main(): i32
+{
+    var a: [i32; 4] = [42; 4];
+    let r = Make(a.AsSpan());
+    let c = Clobber();
+    return GetS(r) + c - 7;
+}
