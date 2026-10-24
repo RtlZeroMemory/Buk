@@ -1,0 +1,161 @@
+{
+  "schemaVersion": "buk.fuzz-record.v1",
+  "command": "pwsh ./tools/buk.ps1 fuzz -Control bki-relation-boundary-admission -Seed 1 -Cases 20000 -Seconds 1800",
+  "head": "963d78160b69310a8ef2baac791d41f067ed8336",
+  "tree": "cb7d9b3b550e5ca7643dc7d69ef02e1162f20005",
+  "trackedContentDigest": "f55e769ab2740e36f5074bd9da2949aeaf82d1d7c4d307658ad6afd007e3dfad",
+  "startedUtc": "2026-10-24T11:31:23.4771385Z",
+  "budgets": {
+    "seed": 1,
+    "cases": 20000,
+    "seconds": 1800
+  },
+  "control": {
+    "name": "bki-relation-boundary-admission",
+    "kind": "fuzz",
+    "removes": "the RelationDescriptor.create admission that decodeRelation reports as BKI201",
+    "image": {
+      "patch": "tests/fuzz/controls/bki-relation-boundary-admission.patch",
+      "patchSha256": "3f6291a4220c5c80d5230fb7de2181c2d3203e7ba924c0fb4efe6292767652c2",
+      "sourceTree": "cb7d9b3b550e5ca7643dc7d69ef02e1162f20005",
+      "directory": "F:\\Buk-worktrees\\borrow-closeout-002-c10b-001\\.buk\\fuzz\\images\\bki-relation-boundary-admission-343fe7aae4e99419",
+      "compiler": "F:\\Buk-worktrees\\borrow-closeout-002-c10b-001\\.buk\\fuzz\\images\\bki-relation-boundary-admission-343fe7aae4e99419\\src\\Buk.Compiler\\bin\\Release\\net10.0\\win-x64\\bukc-host.exe",
+      "compilerSha256": "f4e92359320c6901c8529bb6a8ab50dc6b7923ab6ce4e54dedfa02b1a10b3f4d",
+      "testAssemblySha256": "cc75f26bda94fff1cd5f00f42ded26e75c22cf6be511af3bdb283841211849ba",
+      "outputDirectories": [
+        "F:\\Buk-worktrees\\borrow-closeout-002-c10b-001\\.buk\\fuzz\\images\\bki-relation-boundary-admission-343fe7aae4e99419\\src\\Buk.Compiler\\bin\\Release\\net10.0\\win-x64",
+        "F:\\Buk-worktrees\\borrow-closeout-002-c10b-001\\.buk\\fuzz\\images\\bki-relation-boundary-admission-343fe7aae4e99419\\tests\\Buk.Tests\\bin\\Release\\net10.0\\win-x64"
+      ],
+      "outputsSha256": "7851d6d1f1b9d1a5972644d929841a9a69d4deb67e91b3741128adaab40f7f93"
+    }
+  },
+  "target": "bki-relation",
+  "run": {
+    "casesBudget": 20000,
+    "completed": 1,
+    "control": "bki-relation-boundary-admission",
+    "coverage": {
+      "atom=backed": 1,
+      "atom=exclusive": 1,
+      "atom=shared": 1,
+      "hostile=exclusive-beside-shared": 1
+    },
+    "findings": [
+      {
+        "case": 0,
+        "detail": "exclusive fact over e overlaps a shared fact",
+        "kind": "admitted-invalid"
+      }
+    ],
+    "firstFinding": 0,
+    "schemaVersion": "buk.fuzz-run.v1",
+    "seconds": 0.0480103,
+    "secondsBudget": 1800,
+    "seed": 1,
+    "target": "bki-relation"
+  },
+  "production": {
+    "casesBudget": 1,
+    "completed": 1,
+    "control": null,
+    "coverage": {
+      "atom=backed": 1,
+      "atom=exclusive": 1,
+      "atom=shared": 1,
+      "hostile=exclusive-beside-shared": 1
+    },
+    "findings": [],
+    "firstFinding": null,
+    "schemaVersion": "buk.fuzz-run.v1",
+    "seconds": 0.0274871,
+    "secondsBudget": 1800,
+    "seed": 1,
+    "target": "bki-relation",
+    "genuineTwin": {
+      "counts": {
+        "damaged/refused/BKI104": 1,
+        "damaged/refused/BKI132": 2,
+        "damaged/refused/BKI201": 2,
+        "damaged/refused/BKI301": 6,
+        "damaged/refused/BKI302": 1,
+        "genuine/native-runs": 1,
+        "genuine/oracle-runs": 1,
+        "resealed/admitted": 2,
+        "resealed/family/add-row": 1,
+        "resealed/family/add-source": 3,
+        "resealed/family/drawn": 2,
+        "resealed/family/drop-row": 1,
+        "resealed/family/drop-source": 2,
+        "resealed/family/section-flip": 3,
+        "resealed/native-runs": 2,
+        "resealed/oracle-runs": 2,
+        "resealed/refused/BKI201": 6,
+        "resealed/refused/BKI223": 3,
+        "resealed/refused/SEM354": 1,
+        "resealed/violation-refused/BKI201": 6,
+        "resealed/violation-refused/BKI223": 2,
+        "resealed/violation-refused/SEM202": 3,
+        "resealed/violation-refused/SEM354": 1
+      },
+      "damagedCopies": 12,
+      "exchangeCounts": {
+        "damaged/refused/BKI104": 2,
+        "damaged/refused/BKI131": 2,
+        "damaged/refused/BKI301": 8,
+        "genuine/native-runs": 1,
+        "genuine/oracle-runs": 1,
+        "resealed/admitted": 1,
+        "resealed/family/add-row": 2,
+        "resealed/family/add-source": 1,
+        "resealed/family/crs1-target-itself": 2,
+        "resealed/family/crs1-token-path-source": 2,
+        "resealed/family/drop-source": 1,
+        "resealed/family/prior-drop": 2,
+        "resealed/family/prior-look-source": 1,
+        "resealed/family/section-flip": 1,
+        "resealed/native-runs": 1,
+        "resealed/oracle-runs": 1,
+        "resealed/refused/BKI201": 6,
+        "resealed/refused/BKI223": 3,
+        "resealed/refused/MIR061": 2,
+        "resealed/violation-refused/BKI201": 6,
+        "resealed/violation-refused/BKI223": 3,
+        "resealed/violation-refused/MIR061": 2,
+        "resealed/violation-refused/SEM202": 1
+      },
+      "problems": [],
+      "reclaimCounts": {
+        "damaged/refused/BKI104": 2,
+        "damaged/refused/BKI131": 1,
+        "damaged/refused/BKI301": 8,
+        "damaged/refused/BKI302": 1,
+        "genuine/native-runs": 1,
+        "genuine/oracle-runs": 1,
+        "resealed/admitted": 2,
+        "resealed/family/disposition-drop": 1,
+        "resealed/family/disposition-moved-to-look": 1,
+        "resealed/family/reclaimed-added": 3,
+        "resealed/family/reclaimed-other-type": 2,
+        "resealed/family/reclaimed-own-mustdrop": 3,
+        "resealed/family/returned-forged": 2,
+        "resealed/native-runs": 2,
+        "resealed/oracle-runs": 2,
+        "resealed/refused/BKI201": 4,
+        "resealed/refused/HIR052": 6,
+        "resealed/violation-refused/BKI201": 4,
+        "resealed/violation-refused/SEM117": 8
+      },
+      "resealedVariants": 12,
+      "schemaVersion": "buk.fuzz-genuine-twin.v1",
+      "seed": 1
+    }
+  },
+  "detection": {
+    "case": 0,
+    "kind": "admitted-invalid",
+    "detail": "exclusive fact over e overlaps a shared fact",
+    "casesBudget": 20000
+  },
+  "verdict": "detected",
+  "finishedUtc": "2026-10-24T11:34:19.5359536Z"
+}
