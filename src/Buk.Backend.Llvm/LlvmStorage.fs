@@ -921,6 +921,186 @@ module internal LlvmStorage =
     let oracleEnabled (unit: CodegenUnit) =
         unit.Policy.Instrumentation = RuntimeInstrumentation.poisonQuarantine
 
+    /// The byte the stack-lifetime oracle writes over a dead stack slot (the heap oracle's is 0xDD).
+    let stackPoisonByte = 0xDBUL
+
+    /// The stack-lifetime oracle (BORROW-CLOSEOUT-002 C10b; the heap-only limit of T5.6): in an
+    /// oracle build, after the pass pipeline, every stack slot that survived optimization and whose
+    /// address escapes its in-place uses (`escapes`) is overwritten with stackPoisonByte when its
+    /// frame dies, so a view that outlives its stack
+    /// slot reads poison and its program's exit diverges, as a dangling heap view does. A frame
+    /// dies at each `ret` of its function (every function exit the backend emits, success and
+    /// failure returns alike, is a `ret`; traps and process exits end the process) and, for a
+    /// callee inlined by the pipeline, at each `llvm.lifetime.end` of its slots (a slot under a
+    /// lifetime marker is poisoned only there, so its live range, and stack colouring, are kept). The markers stay,
+    /// so the oracle frame keeps the Production frame's size and stack colouring (removing them
+    /// overflows deep recursions that Production runs, CO-R104). The stores are volatile, so no
+    /// later code-generation pass removes them as dead. Production builds never run this pass.
+    /// Limits: a stack slot the code generator reuses after a lifetime end may overwrite its
+    /// poison, and a dangling read is then detected only if the reused value diverges; a view of
+    /// a block-scoped local read later in the same (not inlined) function is not poisoned (no
+    /// scope-end marker exists before inlining); reads are detected only by value divergence.
+    let poisonDeadFrames (llvmModule: LLVMModuleRef) =
+        let context = llvmModule.Context
+        let pointerType = LLVMTypeRef.CreatePointer(context.Int8Type, 0u)
+
+        let memsetType =
+            LLVMTypeRef.CreateFunction(
+                context.VoidType,
+                [| pointerType; context.Int8Type; context.Int64Type; context.Int1Type |],
+                false
+            )
+
+        let memset =
+            match llvmModule.GetNamedFunction "llvm.memset.p0.i64" with
+            | existing when existing.Handle <> IntPtr.Zero -> existing
+            | _ -> llvmModule.AddFunction("llvm.memset.p0.i64", memsetType)
+
+        let targetData = LLVMTargetDataRef.FromStringRepresentation llvmModule.DataLayout
+        use builder = context.CreateBuilder()
+        let poison = LLVMValueRef.CreateConstInt(context.Int8Type, stackPoisonByte, false)
+        let isVolatile = LLVMValueRef.CreateConstInt(context.Int1Type, 1UL, false)
+
+        let fill (before: LLVMValueRef) (address: LLVMValueRef) (bytes: uint64) =
+            if bytes > 0UL then
+                builder.PositionBefore before
+
+                builder.BuildCall2(
+                    memsetType,
+                    memset,
+                    [| address
+                       poison
+                       LLVMValueRef.CreateConstInt(context.Int64Type, bytes, false)
+                       isVolatile |],
+                    ""
+                )
+                |> ignore
+
+        // The bytes of a static slot (a constant element count), or None for a dynamic one.
+        let slotBytes (slot: LLVMValueRef) =
+            let count = slot.GetOperand 0u
+
+            if count.IsAConstantInt.Handle = IntPtr.Zero then
+                None
+            else
+                let allocated: LLVMTypeRef =
+                    LLVMTypeRef.op_Implicit (LLVM.GetAllocatedType(LLVMValueRef.op_Implicit slot))
+
+                Some(targetData.ABISizeOfType allocated * count.ConstIntZExt)
+
+        let lifetimeEnd (instruction: LLVMValueRef) =
+            if instruction.IsACallInst.Handle = IntPtr.Zero then
+                false
+            else
+                let callee: LLVMValueRef =
+                    LLVMValueRef.op_Implicit (LLVM.GetCalledValue(LLVMValueRef.op_Implicit instruction))
+
+                let name =
+                    if callee.IsAFunction.Handle = IntPtr.Zero then
+                        ""
+                    else
+                        callee.Name
+
+                name.StartsWith("llvm.lifetime.end", StringComparison.Ordinal)
+
+        // A slot under a lifetime marker (an inlined callee's) dies at its lifetime end; poisoning
+        // it again at `ret` would extend its live range and defeat stack colouring.
+        let lifetimeMarked (instruction: LLVMValueRef) =
+            if instruction.IsACallInst.Handle = IntPtr.Zero then
+                None
+            else
+                let callee: LLVMValueRef =
+                    LLVMValueRef.op_Implicit (LLVM.GetCalledValue(LLVMValueRef.op_Implicit instruction))
+
+                if
+                    callee.IsAFunction.Handle <> IntPtr.Zero
+                    && callee.Name.StartsWith("llvm.lifetime.", StringComparison.Ordinal)
+                then
+                    Some (instruction.GetOperand 1u).Handle
+                else
+                    None
+
+        let users (value: LLVMValueRef) =
+            let result = ResizeArray<LLVMValueRef>()
+            let mutable used = value.FirstUse
+
+            while used.Handle <> IntPtr.Zero do
+                result.Add(LLVMValueRef.op_Implicit (LLVM.GetUser(LLVMUseRef.op_Implicit used)))
+                used <- LLVMUseRef.op_Implicit (LLVM.GetNextUse(LLVMUseRef.op_Implicit used))
+
+            result
+
+        // Whether a slot's address can outlive the instructions that use it in place: only a
+        // pointer that leaves load, store-address, address-arithmetic and memory-intrinsic
+        // operands (passed, stored, returned, merged) can be read after the frame dies, so a slot
+        // used only in place needs no poison and keeps the instrumented frame close to Production.
+        let rec escapes (pointer: LLVMValueRef) =
+            users pointer
+            |> Seq.exists (fun user ->
+                if user.IsALoadInst.Handle <> IntPtr.Zero then
+                    false
+                elif user.IsAStoreInst.Handle <> IntPtr.Zero then
+                    (user.GetOperand 0u).Handle = pointer.Handle
+                elif user.IsAGetElementPtrInst.Handle <> IntPtr.Zero then
+                    escapes user
+                elif user.IsAMemIntrinsic.Handle <> IntPtr.Zero then
+                    false
+                else
+                    (lifetimeMarked user).IsNone)
+
+        try
+            let mutable function' = llvmModule.FirstFunction
+
+            while function'.Handle <> IntPtr.Zero do
+                if function'.BasicBlocksCount > 0u then
+                    let instructions = ResizeArray<LLVMValueRef>()
+                    let mutable block = function'.FirstBasicBlock
+
+                    while block.Handle <> IntPtr.Zero do
+                        let mutable instruction = block.FirstInstruction
+
+                        while instruction.Handle <> IntPtr.Zero do
+                            instructions.Add instruction
+                            instruction <- instruction.NextInstruction
+
+                        block <- block.Next
+
+                    // Entry-block slots dominate every return; a slot elsewhere is dynamic.
+                    let entry = function'.EntryBasicBlock
+
+                    let marked = instructions |> Seq.choose lifetimeMarked |> HashSet
+
+                    let slots =
+                        instructions
+                        |> Seq.filter (fun instruction ->
+                            instruction.IsAAllocaInst.Handle <> IntPtr.Zero
+                            && instruction.InstructionParent.Handle = entry.Handle
+                            && not (marked.Contains instruction.Handle)
+                            && escapes instruction)
+                        |> Seq.choose (fun slot -> slotBytes slot |> Option.map (fun bytes -> slot, bytes))
+                        |> Seq.toList
+
+                    for instruction in instructions do
+                        if instruction.IsAReturnInst.Handle <> IntPtr.Zero then
+                            for slot, bytes in slots do
+                                fill instruction slot bytes
+                        elif lifetimeEnd instruction then
+                            let size = instruction.GetOperand 0u
+                            let address = instruction.GetOperand 1u
+
+                            let bytes =
+                                match size.ConstIntSExt with
+                                | known when known >= 0L -> Some(uint64 known)
+                                | _ when address.IsAAllocaInst.Handle <> IntPtr.Zero -> slotBytes address
+                                | _ -> None
+
+                            if address.IsAAllocaInst.Handle = IntPtr.Zero || escapes address then
+                                bytes |> Option.iter (fill instruction address)
+
+                function' <- function'.NextFunction
+        finally
+            LLVM.DisposeTargetData targetData
+
     /// The startup's logical-leak trap: the leak verdict takes precedence over a canary verdict,
     /// so under the oracle it exits with the trap status without the handler's sweep.
     let leakTrap (context: LLVMContextRef) (builder: LLVMBuilderRef) (unit: CodegenUnit) trapType trapFunction =

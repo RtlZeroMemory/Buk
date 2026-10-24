@@ -1,11 +1,8 @@
 diff --git a/src/Buk.Base/BoundaryRelations.fs b/src/Buk.Base/BoundaryRelations.fs
-index 60d8d57e3..88d4148e2 100644
+index 627d525c3..f142f159a 100644
 --- a/src/Buk.Base/BoundaryRelations.fs
 +++ b/src/Buk.Base/BoundaryRelations.fs
-@@ -370,13 +370,14 @@ module RelationDescriptor =
-                       | _ -> ()
- 
-               ]
+@@ -457,7 +457,8 @@ module RelationDescriptor =
              |> List.distinct
              |> List.sort
  
@@ -15,6 +12,3 @@ index 60d8d57e3..88d4148e2 100644
              Ok(RelationDescriptor normalized)
          else
              Error errors
- 
-     let relations descriptor =
-         match descriptor with

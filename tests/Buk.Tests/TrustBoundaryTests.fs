@@ -7,9 +7,9 @@
 // with its named code while the unmodified twin runs: a generic template's contract weaker than
 // the facts its capsule re-derives (BKI253), structural Disjoint places outside the signature
 // (row F3s), and a contract swapped onto another function (BKI302 under the original signature,
-// BKI404 under any other signer). BKI253 compares result facts only (BP-R244); a dropped
-// retention atom or FR1 failure fact fails closed in the consumer's verification of the capsule
-// body, with the codes its cells pin.
+// BKI404 under any other signer). BKI253 compares result, retention and FR1 failure facts
+// (BORROW-CLOSEOUT-002 C10b); a forged Disjoint fails closed in the consumer's verification of the
+// capsule body (MIR061), the only owner that can authenticate one.
 // Why and how:
 // A party holding the producer key can ship arbitrary native code, so a native-only body's
 // contract is as trusted as that code (compiler/trusted-base.md, decision FN7). Where the bundle
@@ -182,24 +182,20 @@ type CapsuleContractTrustTests() =
 
         Assert.True(problems.Count = 0, String.concat "\n" problems)
 
-    // rev-final-s3 F1: BKI253 compares result facts only. A re-signed capsule contract that drops
-    // a retention atom (Keep[T] stores its view into its Change slot) or an FR1 failure fact
-    // (Fault[T] fails with a view of its input) still fails closed at the consumer, which lowers
-    // the capsule and verifies the template's body against the published contract: retention by
-    // the store check (BorrowForwarding.rejectUnretainedStore), a failure fact by the fail-exit
-    // checks (BorrowExports.verifyStatedFailureExit, authenticateReturn). The consumer and the
-    // violation are refused with the codes pinned here (every code in the refusal): for retention,
-    // SEM351 is the escape the dropped fact leaves in the capsule body; for a failure fact, SEM358
-    // is the fail exit outside the stated failure relation (BP-R245 2bd025cbb made the stated FR1
-    // check report it); both are reported as the consumer's own
-    // diagnostic, not as an invalid imported fact (owner decision 9); extending BKI253 to these
-    // kinds is BORROW-CLOSEOUT-002 C10. Each genuine twin runs 42 source-free, natively and in a
-    // poison-quarantine-v1 build, and its violation stays SEM202. The failure twin is also the
-    // regression of BP-R244a: BKI253 refused it (CompilerInvariantFailure) while it compared
-    // FR1 failure facts it cannot cover.
+    // rev-final-s3 F1, BORROW-CLOSEOUT-002 C10b: a re-signed capsule contract that drops a
+    // retention atom (Keep[T] stores its view into its Change slot) or an FR1 failure fact
+    // (Fault[T] fails with a view of its input) is an invalid imported fact (owner decision 9):
+    // the capsule cross-check (MirSummaryScheduler.capsuleContractProblem, its retention and
+    // failure arms) refuses both the consumer and the violation with BKI253 before the borrow
+    // verifier runs (every code in the refusal is pinned). Before C10b the cross-check compared
+    // result facts only, and the consumer's own verification of the capsule body refused them as
+    // its own SEM351 (retention) and SEM358 / SEM202 (failure). Each genuine twin runs 42
+    // source-free, natively and in a poison-quarantine-v1 build, and its violation stays SEM202.
+    // The failure twin is also the regression of BP-R244a: BKI253 refused it
+    // (CompilerInvariantFailure) while it compared FR1 failure facts as result facts.
     [<Theory; Trait("Category", "BorrowCore"); Trait("Category", "Native"); Trait("Category", "Projection")>]
-    [<InlineData("retention", "SEM351", "SEM351")>]
-    [<InlineData("failure", "SEM358", "SEM202")>]
+    [<InlineData("retention", "BKI253", "BKI253")>]
+    [<InlineData("failure", "BKI253", "BKI253")>]
     member _.``a re-signed capsule contract that drops a non-result fact fails closed while its twin runs``
         (kind: string, consumer: string, violation: string)
         =
