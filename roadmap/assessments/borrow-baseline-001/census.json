@@ -124488,7 +124488,7 @@
       "route": "source",
       "command": "pwsh ./tools/borrow-matrix.ps1 snapshot -Path <the five fr04 case paths> -Output .buk/retriage/fr04-snap (BUK_VERIFY=shadow-assert, BUK_RUNTIME_ORACLE=poison-quarantine-v1)",
       "evidencePath": "roadmap/assessments/borrow-closeout-002/gates/evidence/retriage-2f9c9740b/snapshot.json",
-      "evidenceSha256": "fbf52faacce56e19c4ef942ede72cf95260c9bc3160b2c64f32092fc570abf3e",
+      "evidenceSha256": "36bce52f5c431836e829a748c3b4c7c3829932146464a56cf5cfc3d237c4a54c",
       "resultCounts": {
         "attempted": 5,
         "passed": 5,

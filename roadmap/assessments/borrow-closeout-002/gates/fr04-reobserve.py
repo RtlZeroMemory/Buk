@@ -9,7 +9,8 @@ soundness/fr04-element-read-after-in-body-write was adjudicated by the FINAL-INT
 re-pinned its five cases (the rejection moved to the caller), so merge-census.py sent the row's observations to
 history as stale and the ledger refuses an adjudicated row with no executed observation. This script writes fresh
 observations for the row from the scoped snapshot, in the re-triage executor's own format (one evidence anchor,
-the snapshot copied byte for byte into the evidence directory). It never sets `adjudicated` (BP-R90): the row
+the snapshot written LF-normalized into the evidence directory and hashed over those bytes). It never sets
+`adjudicated` (BP-R90): the row
 already holds that status; only its observations are refreshed, and only if every case still rejects with its
 header's diagnostics. Dry run unless --apply. Idempotent.
 """
@@ -76,8 +77,11 @@ def main():
                     **identity, 'command': COMMAND, 'outcome': 'rejected', 'diagnosticIds': got,
                     'stage': None, 'exitCode': s.get('runExit'), 'evidencePath': evidence,
                     'classificationArgument': 'judged ok against the case header (corpus:fail)'})
+    # The evidence file is committed with eol=lf; hash and write the LF-normalized bytes so the anchor
+    # matches the committed blob on any checkout.
+    ev_bytes = open(SNAPSHOT, 'rb').read().replace(b'\r\n', b'\n')
     anchor = {'id': anchor_id, **identity, 'command': COMMAND, 'evidencePath': evidence,
-              'evidenceSha256': sha(SNAPSHOT),
+              'evidenceSha256': hashlib.sha256(ev_bytes).hexdigest(),
               'resultCounts': {'attempted': len(obs), 'passed': len(obs), 'failed': 0},
               'identityBefore': dict(identity), 'identityAfter': dict(identity),
               'evidenceKind': 'member-evidence',
@@ -98,7 +102,8 @@ def main():
     print('row', ROW_ID, 'observations', len(obs), 'anchor', anchor_id)
     if a.apply:
         os.makedirs(evidence_dir, exist_ok=True)
-        shutil.copyfile(SNAPSHOT, evidence)
+        with open(evidence, 'wb') as handle:
+            handle.write(ev_bytes)
         with open(CENSUS, 'w', encoding='utf-8', newline='\n') as handle:
             json.dump(census, handle, indent=2, ensure_ascii=False)
             handle.write('\n')
