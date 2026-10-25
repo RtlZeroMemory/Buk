@@ -125,6 +125,68 @@ def c11_closed_row(row_id, kind, refs, history, reason, diag=None):
 
 
 MERGES = {
+    # C6 phase 2 (B2 TakeRetention + projection-22 + CO-R76/87/93/125; rev-c6-3 r1 CLEAR with five P3,
+    # merge of 90ff6da3c on its own abb4c2a57; CO-R159): members/c6-matrix.md rows B2/E6/E7. The merged
+    # projection-22 carries C11's stated/inferred bit (CO-R96) and C6's retention rows together (the
+    # sprint's one format step, CO-R98). SEM164/SEM120/SEM095 precision rows were censused at 'c6';
+    # Keep3 stays carried NEW (CO-R30), untouched here.
+    'c6-8': {
+        'update': {
+            'false-rejection/BB1/fallible-take-sound-false-rejections': {
+                'refs': ['tests/corpus/run/control/fallible-take-retained-parameter-twins.buk',
+                         'tests/corpus/run/control/fallible-take-use-handed-back-owner.buk',
+                         'tests/corpus/run/control/fallible-take-use-hand-back-param-change.buk',
+                         'tests/corpus/run/control/fallible-take-use-hand-back-param-change-store.buk',
+                         'tests/corpus/run/control/fallible-take-use-hand-back-local-change.buk']
+                        + ['tests/corpus/run/fallible-take-routes/%s.buk' % name for name in (
+                            'take-retention-payload-callee', 'take-retention-local-view-over-parameter',
+                            'take-retention-view-provenance', 'take-retention-summaries',
+                            'take-retention-top-copy-result', 'b11-carrier-divert-into-change-param',
+                            'bb1-u1-receiver-change-keep', 'bb1-u2-change-param-keep',
+                            'bb1-u3-change-receiver-param-keep', 'bb1-u6-write-token-keep',
+                            'bb1-u7-change-param-divert', 'bb1-u8-receiver-param-divert')],
+                'twins': [('tests/corpus/fail/fallible-take-routes/%s.buk' % name, why) for name, why in (
+                    ('take-retention-view-provenance-twins', 'a view whose derivation the tables cannot follow stays caller-local (SEM174)'),
+                    ('take-retention-result-discard', 'a handed-back owner discarded before a failure edge (SEM174)'),
+                    ('take-retention-mixed-callee', 'a callee handing back and retaining (SEM174)'),
+                    ('bb1-u1-store', 'the owner stored through a caller-local place (SEM174)'),
+                    ('bb1-u1-store-closure', 'the owner stored through a closure (SEM174)'),
+                    ('bb1-u6-store', 'the owner kept behind a write token into caller-local storage (SEM174)'),
+                    ('bb1-u6-store-helper', 'the same through a helper (SEM174)'))],
+                'close': [],
+                'note': ('B2 completes the row but ClosureInvoke (BORROW-CLOSEOUT-002 C6 phase 2, merge of 90ff6da3c, '
+                         'decision CLOSEOUT-C6-RETENTION1, rev-c6-3 r1 CLEAR): the TakeRetention summary '
+                         '{ HandsBack; RetainedIn } (Binding/TakeRetention.fs, one fixpoint; MIR057 coverage at '
+                         'SemanticGeneric, BKI253 for capsules; projection-22 rows) re-admits bb1-u1/u2/u3 '
+                         '(Discharged), bb1-u6/u7/u8 and b11 (Committed) and the hand-back controls with true facts; '
+                         'CO-R125 reads a retaining argument by its referent root. The storing twins stay SEM174. '
+                         'ClosureInvoke stays carried NEW as residual/BB1/closure-invoke-capture-disposition, so '
+                         'this row keeps its safety gaps for the final review (C6 matrix B1/B2; integration focused '
+                         'selection shadow-assert on 52532d753: take-retention + fallible-take corpus, '
+                         'TakeRetentionTests and MustDropUseTests green).')},
+            'residual/BB1/take-consumption-summary': {
+                'refs': ['tests/corpus/run/control/fallible-take-retained-parameter-twins.buk']
+                        + ['tests/corpus/run/fallible-take-routes/%s.buk' % name for name in (
+                            'take-retention-payload-callee', 'take-retention-local-view-over-parameter',
+                            'take-retention-view-provenance', 'take-retention-summaries',
+                            'take-retention-top-copy-result')]
+                        + ['tests/corpus/fail/fallible-take-routes/%s.buk' % name for name in (
+                            'take-retention-view-provenance-twins', 'take-retention-result-discard',
+                            'take-retention-mixed-callee', 'bb1-u1-store', 'bb1-u6-store')],
+                'close': ['carried-phase-2'],
+                'note': ('Implemented by BORROW-CLOSEOUT-002 C6 phase 2 (merge of 90ff6da3c, decision '
+                         'CLOSEOUT-C6-RETENTION1, CO-R64/CO-R98/CO-R118/CO-R119; rev-c6-3 r1 CLEAR): the summary this '
+                         'row asked for exists as TakeRetention { HandsBack; RetainedIn } per non-Copy Take parameter, '
+                         'computed once in Binding/TakeRetention.fs, projected in projection-22 function and '
+                         'generic-definition rows (missing or malformed rows refused, BKI154/IndexVerify), re-derived '
+                         'and coverage-checked by MIR (MIR057; a capsule row as BKI253). CO-R125 (the referent-root '
+                         'REPAIR of CO-R64(b)) is closed in the same delta: viewProvenanced/parameterViewLocals '
+                         'fixpoints with one operator derivation table per IR, cross-IR agreement asserted in '
+                         'OwnershipAgreementTests; the verbatim shape runs 42 native and oracle '
+                         '(take-retention-local-view-over-parameter). ChangeLocalConsume and ThunkIntoResultCallee '
+                         'are decided by the summary at the call site (the retained-parameter twins run 42); a '
+                         'well-formed source-free non-capsule summary stays trusted like BackedBy (named limit). '
+                         'Std-rewrite impact of the old row is discharged.')}}},
     # C2 second fix round (CO-R143 + NextOf MIR062; rev-c2-3 r3 CLEAR, merge of 84f90d71b on MERGE-BASE
     # e24d98547; CO-R157): members/c2-matrix.md (fix round rows). The CONFREF1-U decision row arrives in
     # development/decision-log.md with the merge.
