@@ -1163,6 +1163,26 @@ MERGES = {
                          'digest or backend input", MirWorkTests "operand origins leave the lowering work trace and '
                          'declaration digest exact". Open REPAIR (same mechanism, owner C9): panic-free index operations '
                          '(BA13) and rule-violation points (SEM351/SEM358) as operand nodes.')}}},
+    # C6 P3 round (rev-c6-3 r1 R1-1..R1-5, merge of 34ba561d0; rev-c6-4 r2 CLEAR): members/c6-matrix.md residual record
+    # residual/element-read-view-provenance (R1-5, carried NEW, stub ELEMENT-READ-VIEW-PROVENANCE-001).
+    'c6-p3': {
+        'add': {
+            'residual/element-read-view-provenance': {
+                'refs': ['tests/corpus/fail/fallible-take-routes/take-retention-element-read.buk'],
+                'row': lambda refs: (lambda row: dict(row, mechanism=dict(
+                    row['mechanism'], trigger='BORROW-CLOSEOUT-002 C6 P3 round (merge of 34ba561d0, rev-c6-3 r1 R1-5, '
+                                              'CO-R159), carried NEW')))(residual_row(
+                    'residual/element-read-view-provenance', refs,
+                    'rev-c6-3 r1 R1-5: a retaining call beside a write token read out of a parameter span (or fixed array '
+                    'or list) of views, `let w = match vs.AsSpan().GetChecked(0) {...}; Keep(w, take l);`, is SEM174 even '
+                    'when every caller fills `vs` with views of its own parameter storage (fail-closed false rejection, '
+                    'no accepted wrong code).',
+                    'NEW (not a REPAIR): CO-R125 provenance is read by the argument\'s referent root, and write authority '
+                    'carried by a token element reaches that token\'s own referent, not the receiver\'s storage; admitting '
+                    'the shape needs a stored-value provenance fact for places in all three readers, summary-projected for '
+                    'imported bodies (stub roadmap/slices/ELEMENT-READ-VIEW-PROVENANCE-001.md). Admitted spelling meanwhile: '
+                    'derive the view from the parameter directly. Std-rewrite impact: pass the view (or the span) instead '
+                    'of a table of tokens.'))}}},
     # The observations the pin-only stale predicate of 8c73d9d08 moved to history wrongly (base: its parent).
     'restore-observations': {'restore': '395fa68b9'},
     'c11-hir023': {
