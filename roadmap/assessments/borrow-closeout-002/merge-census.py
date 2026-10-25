@@ -1138,6 +1138,31 @@ MERGES = {
             'residual/explain-e13-pricing': {
                 'refs': [], 'close': [],
                 'note': ("BORROW-CLOSEOUT-002 C9 (merge of 8e12c54bb; CO-R107/R108): open, owner CO-INT at the freeze: measured once in the freeze quiet window with C9's committed command members/c9-e13.ps1 -Rounds 7 -Out <json> (CO-R61); C9's indicative pass is in members/c9-matrix.md.")}}},
+    # C9-4 (diagnostics only, CO-R161, merge of 02ac335fa; no member review, final surface 2): members/c9-matrix.md
+    # rows bp-r211, io-1 and the C1 wording row (the last has no census row).
+    'c9-4': {
+        'update': {
+            'diagnostic/bp-r211-retention-token-and-call-unnamed': {
+                'refs': [], 'close': ['carried-BORROW-CLOSEOUT-002'],
+                'note': ('Implemented by BORROW-CLOSEOUT-002 C9-4 (merge of 02ac335fa, CO-R107/CO-R108 REPAIR): a '
+                         'diagnostics-only side table (DerivedWriteJoins.OriginSites, BorrowCollectedLoans.'
+                         'ScratchRetentionSites) names the write token and the call that retain a scratch value; no step, '
+                         'work charge or origin reads it. Pins: BorrowDiagnosticTests "a scratch escape retained through a '
+                         'write token names the token and the call" and the readers pin MirVerifierTests "scratch '
+                         'retention sites are read only to name the escape".')},
+            'diagnostic/io-1-inline-call-origins': {
+                'refs': ['tests/corpus/fail/diagnostics/io1-nested-call-origins.buk'],
+                'close': ['carried-BORROW-CLOSEOUT-002'],
+                'add_gaps': ['repair-owner-BORROW-CLOSEOUT-002-C9'],
+                'note': ('Implemented for calls by BORROW-CLOSEOUT-002 C9-4 (merge of 02ac335fa, design '
+                         'designs/c9-io1-operand-origins.md, CO-R82/CO-R108): MirOperandOrigins locates a conflict at the '
+                         'deepest inline call holding every load of the place; codes, counts and verdicts unchanged (38 '
+                         'corpus headers re-pinned position-only by members/c9-io1-repin.py, 9 explain goldens '
+                         're-captured location-only). Pins: BorrowDiagnosticTests "inline calls locate the borrow and the '
+                         'later use at the calls", MirVerifierTests "operand origins change no verdict input, declaration '
+                         'digest or backend input", MirWorkTests "operand origins leave the lowering work trace and '
+                         'declaration digest exact". Open REPAIR (same mechanism, owner C9): panic-free index operations '
+                         '(BA13) and rule-violation points (SEM351/SEM358) as operand nodes.')}}},
     # The observations the pin-only stale predicate of 8c73d9d08 moved to history wrongly (base: its parent).
     'restore-observations': {'restore': '395fa68b9'},
     'c11-hir023': {
