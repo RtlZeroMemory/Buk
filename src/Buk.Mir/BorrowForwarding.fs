@@ -2217,16 +2217,20 @@ module internal BorrowForwarding =
 
         // The place a plainly borrowed stored value borrows from: the first issued loan
         // (in issue order) whose carrier reaches the stored value (DIAG-003 item 10).
+        // An allocation backing loan is no borrow: naming it would name the allocator
+        // where the value borrows from the local stored through it (C9, C1's element
+        // route); allocation backing escapes name their source above instead.
         let borrowedSource () =
             check.Context.State.Issues
             |> Seq.tryPick (fun (issue, carriers) ->
                 if
-                    carriers
-                    |> Seq.exists (fun carrier ->
-                        stored
-                        |> List.exists (fun source ->
-                            carries carrier source
-                            && carrierReaches recovery check.Context.State.CarrierOrigins issue source pointId))
+                    not (check.Context.State.AllocationBackingLoans.Contains issue.Loan)
+                    && carriers
+                       |> Seq.exists (fun carrier ->
+                           stored
+                           |> List.exists (fun source ->
+                               carries carrier source
+                               && carrierReaches recovery check.Context.State.CarrierOrigins issue source pointId))
                 then
                     Some issue.Place.Root
                 else

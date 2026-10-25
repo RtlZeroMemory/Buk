@@ -1,5 +1,5 @@
 // corpus: fail
-// expect-error: SEM202 @ 42:5
+// expect-error: SEM202 @ 42:17
 // T4.5: the inferred reset reaches Outer through Work's inferred contract (fixed point over
 // the call graph), so the view live across Outer is rejected.
 module Main;

@@ -1,6 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202 @ 26:5
+// expect-error: SEM202 @ 26:17
 // Creating an exclusive element view of a `change self` field is a change of that
 // field in the method's access summary.
 module Main;

@@ -1,6 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202 @ 13:5
+// expect-error: SEM202 @ 13:13
 // Negative twin of take-inline-view-beside-view: taking an inline shared view of
 // `a` reads `a`, which conflicts with a live exclusive loan of `a` (BORROW-OWNERS-002).
 module Main;

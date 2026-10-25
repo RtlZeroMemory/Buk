@@ -1,5 +1,5 @@
 // corpus: fail
-// expect-error: SEM202 @ 33:5
+// expect-error: SEM202 @ 33:20
 // EL1 per path: consuming b while the read-only field of a Pair from
 // (change a, b) lives is rejected. The Take retires `other` explicitly: an implicit
 // Take of the Copy Buffer is a read (BORROW-OWNERS-002 D-2), see

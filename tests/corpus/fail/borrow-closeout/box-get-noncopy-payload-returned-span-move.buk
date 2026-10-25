@@ -2,7 +2,7 @@
 // Look Box's List payload through Get(); the caller moves the Box while that span is live.
 // corpus: fail
 // deps: Std.Kernel, Std.Memory
-// expect-error: SEM202 @ 15:5
+// expect-error: SEM202 @ 15:13
 module Main;
 func Id(take value: Box[List[Span[u8]]]): Box[List[Span[u8]]] { return value; }
 func Leak(r: Box[List[Span[u8]]]): Span[Span[u8]] { return r.Get().AsSpan(); }

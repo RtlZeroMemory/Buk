@@ -60,7 +60,7 @@ module internal MirAdmission =
     // native backend never reads (binder context, source coordinates/maps,
     // origins, unsafe evidence). A body-only edit therefore leaves it
     // unchanged; the emission planner reads it in O(1) per sealed body.
-    let private declarationDigest (body: UncheckedMir) =
+    let declarationDigest (body: UncheckedMir) =
         let declaration (function': MirFunction) =
             { function' with
                 Blocks = []

@@ -21,12 +21,12 @@
       "unsupportedReason": "The public contract does not retain the private operation that introduced an inferred fact."
     },
     {
-      "subjectIdentity": "<snapshot>:borrow:activation:src/main.buk:425:5,borrow-issued:src/main.buk:391:29,later-use:src/main.buk:435:8,source-place:src/main.buk:336:50,borrowed-item:src/main.buk:391:29",
+      "subjectIdentity": "<snapshot>:borrow:activation:src/main.buk:425:4,borrow-issued:src/main.buk:391:29,later-use:src/main.buk:435:8,source-place:src/main.buk:336:50,borrowed-item:src/main.buk:391:29",
       "name": "conflicting borrow activation",
       "truth": [
         {
           "kind": "borrow-conflict",
-          "subject": "<snapshot>:borrow:activation:src/main.buk:425:5,borrow-issued:src/main.buk:391:29,later-use:src/main.buk:435:8,source-place:src/main.buk:336:50,borrowed-item:src/main.buk:391:29",
+          "subject": "<snapshot>:borrow:activation:src/main.buk:425:4,borrow-issued:src/main.buk:391:29,later-use:src/main.buk:435:8,source-place:src/main.buk:336:50,borrowed-item:src/main.buk:391:29",
           "properties": [
             {
               "item1": "relations",
@@ -46,7 +46,7 @@
           "file": "src/main.buk",
           "range": {
             "start": 425,
-            "length": 5
+            "length": 4
           }
         },
         {
@@ -95,7 +95,7 @@
       "stage": "borrow",
       "range": {
         "start": 425,
-        "length": 5
+        "length": 4
       },
       "message": "\u0027s\u0027 is changed here while \u0027writer\u0027, which borrows from it, is still live",
       "related": [

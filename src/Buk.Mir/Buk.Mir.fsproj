@@ -16,6 +16,7 @@
     <Compile Include="MirParameterPassing.fs" />
     <Compile Include="MirFacts.fs" />
     <Compile Include="BorrowForms.fs" />
+    <Compile Include="MirOperandOrigins.fs" />
     <Compile Include="Provenance.fs" />
     <Compile Include="MirClosureEnvironments.fs" />
     <Compile Include="MirAsync.fs" />

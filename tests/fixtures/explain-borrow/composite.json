@@ -21,12 +21,12 @@
       "unsupportedReason": "The public contract does not retain the private operation that introduced an inferred fact."
     },
     {
-      "subjectIdentity": "<snapshot>:borrow:activation:src/bad.buk:389:19,borrow-issued:src/bad.buk:360:28,later-use:src/bad.buk:409:22,source-place:src/bad.buk:330:29,borrowed-item:src/bad.buk:360:28",
+      "subjectIdentity": "<snapshot>:borrow:activation:src/bad.buk:389:18,borrow-issued:src/bad.buk:375:12,later-use:src/bad.buk:409:22,source-place:src/bad.buk:330:29,borrowed-item:src/bad.buk:360:28",
       "name": "conflicting borrow activation",
       "truth": [
         {
           "kind": "borrow-conflict",
-          "subject": "<snapshot>:borrow:activation:src/bad.buk:389:19,borrow-issued:src/bad.buk:360:28,later-use:src/bad.buk:409:22,source-place:src/bad.buk:330:29,borrowed-item:src/bad.buk:360:28",
+          "subject": "<snapshot>:borrow:activation:src/bad.buk:389:18,borrow-issued:src/bad.buk:375:12,later-use:src/bad.buk:409:22,source-place:src/bad.buk:330:29,borrowed-item:src/bad.buk:360:28",
           "properties": [
             {
               "item1": "relations",
@@ -46,15 +46,15 @@
           "file": "src/bad.buk",
           "range": {
             "start": 389,
-            "length": 19
+            "length": 18
           }
         },
         {
           "role": "borrow-issued",
           "file": "src/bad.buk",
           "range": {
-            "start": 360,
-            "length": 28
+            "start": 375,
+            "length": 12
           }
         },
         {
@@ -95,13 +95,13 @@
       "stage": "borrow",
       "range": {
         "start": 389,
-        "length": 19
+        "length": 18
       },
       "message": "\u0027cell\u0027 is reset here while \u0027borrowed\u0027, which borrows from it, is still live",
       "related": [
         {
-          "start": 360,
-          "length": 28,
+          "start": 375,
+          "length": 12,
           "label": "\u0027cell\u0027 is borrowed here"
         },
         {
@@ -113,6 +113,11 @@
           "start": 330,
           "length": 29,
           "label": "\u0027cell\u0027 is declared here"
+        },
+        {
+          "start": 360,
+          "length": 28,
+          "label": "\u0027borrowed\u0027 is declared here"
         }
       ],
       "notes": [

@@ -267,6 +267,22 @@ module internal BorrowDiagnostics =
 
         render place.Projections |> String.concat ""
 
+    // IO-1: the deepest call at `location` whose operands hold every load of `local` there
+    // (MirOperandOrigins.resolve), read in the source function (a generic instance's template,
+    // through its local map); None keeps the statement's point.
+    let private operandOrigin (body: UncheckedMir) functionId sourceFunction location local =
+        let sourceLocal =
+            body.FunctionApplications
+            |> List.tryFind (fun application -> application.FunctionId = functionId)
+            |> Option.map (fun application ->
+                MirApplicationLocals.templateOf functionId (MirApplicationLocals.templates application.LocalIds) local)
+            |> Option.defaultValue local
+
+        Seq.append body.Functions (body.FunctionTemplates |> Seq.map _.Function)
+        |> Seq.tryFind (fun function' -> function'.FunctionId = sourceFunction)
+        |> Option.bind (fun function' -> MirOperandOrigins.resolve body.OperandOrigins function' location sourceLocal)
+        |> Option.filter (SyntheticOrigin.isSynthetic >> not)
+
     let borrowConflictOrigins (body: UncheckedMir) (conflict: BorrowConflict) =
         let sourceFunction, localOrigin, sourcePoint, statementTemporary, instantiation =
             sourceOrigins body conflict.FunctionId
@@ -388,9 +404,23 @@ module internal BorrowDiagnostics =
             localOrigin conflict.Item.Root
             |> Option.filter (fun origin -> Some origin <> functionOrigin)
             |> Option.orElseWith (fun () -> sourcePoint false conflict.IssuedLocation)
-          IssuedOrigin = sourcePoint false conflict.IssuedLocation
-          WitnessUseOrigin = conflict.WitnessUseLocation |> Option.bind (sourcePoint true)
-          ConflictOrigin = sourcePoint true conflict.ConflictLocation |> Option.orElse instantiation
+          // A loan is issued at the point after the instruction that issues it, so that
+          // instruction is the one before the location.
+          IssuedOrigin =
+            (match conflict.IssuedLocation with
+             | blockId, index when index > 0 ->
+                 operandOrigin body conflict.FunctionId sourceFunction (blockId, index - 1) conflict.Source.Root
+             | _ -> None)
+            |> Option.orElseWith (fun () -> sourcePoint false conflict.IssuedLocation)
+          WitnessUseOrigin =
+            conflict.WitnessUseLocation
+            |> Option.bind (fun location ->
+                operandOrigin body conflict.FunctionId sourceFunction location conflict.Item.Root
+                |> Option.orElseWith (fun () -> sourcePoint true location))
+          ConflictOrigin =
+            operandOrigin body conflict.FunctionId sourceFunction conflict.ConflictLocation conflict.Source.Root
+            |> Option.orElseWith (fun () -> sourcePoint true conflict.ConflictLocation)
+            |> Option.orElse instantiation
           TemporaryOrigin = temporary |> Option.map fst
           TemporaryCleanupIsStorageOnly = temporary |> Option.exists (snd >> storageOnly)
           ActivatedOrigin = conflict.ActivatedLocation |> Option.bind (sourcePoint true)

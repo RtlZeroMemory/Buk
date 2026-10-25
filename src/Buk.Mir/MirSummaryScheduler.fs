@@ -1049,7 +1049,15 @@ module internal MirSummaryScheduler =
                     Ok templateRelations
                 else
                     let reading bound narrow =
-                        completedReading classifier function' bound narrow forwarded parameterTypes substitutedResult stated
+                        completedReading
+                            classifier
+                            function'
+                            bound
+                            narrow
+                            forwarded
+                            parameterTypes
+                            substitutedResult
+                            stated
 
                     // C2 (BORROW-CLOSEOUT-002): where the body bound refuses the reading (a
                     // shared result borrow of an exclusive-capable and a shared source would

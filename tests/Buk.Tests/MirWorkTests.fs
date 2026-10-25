@@ -281,6 +281,44 @@ type MirWorkTests() =
         Assert.Equal(Pipeline.workTrace fresh, Pipeline.workTrace reused)
         Assert.Equal(Pipeline.fingerprint fresh, Pipeline.fingerprint reused)
 
+    // BORROW-CLOSEOUT-002 C9 IO-1 (CO-R82 (2), mirWork-exact): operand origins are
+    // recorded by this lowering (non-empty below), yet the phase's work trace is
+    // exactly what a retained reuse replays and the declaration digest is the same
+    // with the origins stripped: no work charge and no digest input reads them.
+    // MirVerifierTests pins that no fact producer names them at all.
+    [<Fact>]
+    member _.``operand origins leave the lowering work trace and declaration digest exact``() =
+        let source =
+            "module Main; func Keep(v: i32): i32 { return v; } func Level(flag: i32): i32 { return match flag { 0 => 7, other => other, }; } func Add(a: i32, b: i32): i32 { return a + b; } export func Main(): i32 { return Add(Keep(Level(40)), Keep(2)); }"
+
+        let builtins, hir, seed = MirWorkCheck.seeded source
+
+        let fresh, freshWork =
+            MirWorkCheck.lowering MirWorkCheck.maximum 0L None builtins hir |> Helpers.get
+
+        let reused, reusedWork =
+            MirWorkCheck.lowering MirWorkCheck.maximum 0L seed builtins hir |> Helpers.get
+
+        let mutable lowered: UncheckedMir option = None
+
+        Pipeline.tryAdmitSemanticGenericUnchecked
+            (fun body ->
+                lowered <- Some body
+                body)
+            fresh
+        |> Helpers.get
+
+        let lowered = lowered.Value
+        Assert.NotEmpty(lowered.OperandOrigins)
+        Assert.True(freshWork > 0L)
+        Assert.Equal(freshWork, reusedWork)
+        Assert.Equal(Pipeline.workTrace fresh, Pipeline.workTrace reused)
+
+        Assert.Equal(
+            MirAdmission.declarationDigest { lowered with OperandOrigins = [] },
+            MirAdmission.declarationDigest lowered
+        )
+
     [<Fact>]
     member _.``a capacity crossing in lowering is the same fresh and reused``() =
         let builtins, hir, seed = MirWorkCheck.seeded patterns

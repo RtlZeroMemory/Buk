@@ -1,6 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202 @ 17:5
+// expect-error: SEM202 @ 17:13
 // H-07's in-source twin: F's only access to p is the change pass nested inside
 // Outer's argument. The caller's live view of a conflicts with F(change a).
 module Main;

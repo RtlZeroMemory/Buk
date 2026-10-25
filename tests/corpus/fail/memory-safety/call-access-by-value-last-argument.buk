@@ -1,6 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202 @ 14:5
+// expect-error: SEM202 @ 14:13
 // The last argument keeps its place (it is not snapshotted), and passing it by value
 // still reads h.A under the live exclusive view m.
 module Main;

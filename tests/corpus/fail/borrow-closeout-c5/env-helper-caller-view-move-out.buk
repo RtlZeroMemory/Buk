@@ -1,6 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202 @ 25:5
+// expect-error: SEM202 @ 25:13
 // C5 fix F1: moving the array while the list lives (was accepted).
 module Main;
 func Clobber(): i32

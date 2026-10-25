@@ -1,6 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202 @ 12:5
+// expect-error: SEM202 @ 12:13
 // A Look receiver passed by value is read at the call like any other argument.
 module Main;
 struct H { A: [u8; 4]; N: u8; func Zero(self): i32 { return 0; } }

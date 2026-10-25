@@ -1,5 +1,5 @@
 // corpus: fail
-// expect-error: SEM202 @ 37:5
+// expect-error: SEM202 @ 37:17
 // T4.5 unsafe caller twin: Work's contract infers the reset of its Change parameter from its
 // Reset call (DG2, DIAG-003 item 12), so 'borrowed', live across the call, is rejected.
 module Main;

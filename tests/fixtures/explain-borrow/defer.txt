@@ -5,12 +5,12 @@ Main (test/Main/function/Main)
   cause: verified public declaration contract
   consequence: Consumers must satisfy this normalized public contract.
   unknown: The public contract does not retain the private operation that introduced an inferred fact.
-conflicting borrow activation (<snapshot>:borrow:activation:src/main.buk:381:29,borrow-issued:src/main.buk:350:28,later-use:src/main.buk:413:22,source-place:src/main.buk:320:29,borrowed-item:src/main.buk:350:28)
+conflicting borrow activation (<snapshot>:borrow:activation:src/main.buk:381:29,borrow-issued:src/main.buk:365:12,later-use:src/main.buk:413:22,source-place:src/main.buk:320:29,borrowed-item:src/main.buk:350:28)
   borrow-conflict.relations: ResetInvalidationLoan
   borrow-conflict.witness-use: reachable after activation
   cause: Conflicting reset while the borrowed item remains live.
   activation: src/main.buk:381:29
-  borrow-issued: src/main.buk:350:28
+  borrow-issued: src/main.buk:365:12
   later-use: src/main.buk:413:22
   source-place: src/main.buk:320:29
   borrowed-item: src/main.buk:350:28
@@ -18,9 +18,10 @@ conflicting borrow activation (<snapshot>:borrow:activation:src/main.buk:381:29,
   unknown: No semantics-preserving repair has been proven for this conflict.
 SEM202: 'cell' is reset here while 'borrowed', which borrows from it, is still live
   primary: src/main.buk:381:29
-  related: src/main.buk:350:28: 'cell' is borrowed here
+  related: src/main.buk:365:12: 'cell' is borrowed here
   related: src/main.buk:413:22: 'borrowed' is used later here
   related: src/main.buk:320:29: 'cell' is declared here
+  related: src/main.buk:350:28: 'borrowed' is declared here
   note: 'borrowed' borrows from 'cell' until 'cell' is reset
   note: help: end that use of 'borrowed' before 'cell' is reset, or borrow from 'cell' again after it
   note: no automatic fix: the two repairs compile and observe different values (the value before the change, or after it)

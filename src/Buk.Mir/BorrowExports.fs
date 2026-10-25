@@ -1252,7 +1252,15 @@ module internal BorrowExports =
                 | Some _
                 | None -> None)
 
-        retainedThrough
+        // A scratch backing that reached the carrier through a derived write (not a
+        // retention of the loan itself) names the write-token site recorded beside
+        // its loan when it was issued (C9 bp-r211, diagnostics only).
+        match retainedThrough with
+        | Some _ -> retainedThrough
+        | None ->
+            match context.State.ScratchRetentionSites.TryGetValue issue.Loan with
+            | true, site -> Some site
+            | false, _ -> None
 
     // A returned value's loans: no callee-local backing, every declared Disjoint
     // produced by distinct exclusive loans, and every carried loan authenticated

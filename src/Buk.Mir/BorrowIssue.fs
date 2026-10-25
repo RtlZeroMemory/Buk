@@ -3657,8 +3657,8 @@ module internal BorrowIssue =
                 (scratchStorageResultPaths context value call).IsSome
                 || not (ordinaryAllocatorArguments value call).IsEmpty)
 
-        let recovered =
-            recoverAllocationBacking
+        let recovered, originSites =
+            recoverAllocationBackingWithSites
                 recovery
                 scratchCall
                 (Set.singleton recovery.Function.FunctionId)
@@ -3667,19 +3667,37 @@ module internal BorrowIssue =
                 (Some pointId)
                 root
 
-        let found = ResizeArray<PlaceProjection list * LocalId>()
+        // Beside each (carrier path, owner), the diagnostics-only write-token site
+        // whose derived write contributed the backing (C9 bp-r211, first contributor).
+        let found =
+            ResizeArray<PlaceProjection list * LocalId * (PointId * LocalId) option>()
 
-        let issueOwners carrierPath at argument =
+        let addFound carrierPath owner site =
+            if
+                not (
+                    found
+                    |> Seq.exists (fun (path, foundOwner, _) -> path = carrierPath && foundOwner = owner)
+                )
+            then
+                found.Add(carrierPath, owner, site)
+
+        let issueOwners carrierPath at argument site =
             match scratchAllocatorOwners context at argument with
             | None ->
                 RecoveryProblem.set recovery.Problem
                 <| Some "MIR061 scratch backing source is not resolved at this result"
             | Some owners ->
                 for owner in owners do
-                    if not (found.Contains(carrierPath, owner)) then
-                        found.Add(carrierPath, owner)
+                    addFound carrierPath owner site
 
-        for value, prefix, selection, _ in recovered do
+        for entry in recovered do
+            let value, prefix, selection, _ = entry
+
+            let site =
+                match originSites.TryGetValue entry with
+                | true, site -> Some site
+                | false, _ -> None
+
             match resolvedCall origins value with
             | Some call ->
                 match scratchStorageResultPaths context value call with
@@ -3691,7 +3709,7 @@ module internal BorrowIssue =
                             let at = scratchEvaluationPoint context pointId value
 
                             for argument in storageArguments do
-                                issueOwners carrierPath at argument
+                                issueOwners carrierPath at argument site
                 | None -> ()
 
                 match selectedCarrier prefix selection [] with
@@ -3702,8 +3720,7 @@ module internal BorrowIssue =
                         match scratchAllocatorOwners context at argument with
                         | Some owners ->
                             for owner in owners do
-                                if not (found.Contains(carrierPath, owner)) then
-                                    found.Add(carrierPath, owner)
+                                addFound carrierPath owner site
                         | None -> ()
                 | None -> ()
             // An allocator the recovery reached (a closure's captured scratch
@@ -3717,7 +3734,7 @@ module internal BorrowIssue =
                     |> List.exists (fun parameter -> parameter.LocalId = source.Root && parameter.Mode = Look)
 
                 if not (place origins.Boundary.Calls.Definitions [] value |> Option.exists lookParameter) then
-                    issueOwners prefix pointId value
+                    issueOwners prefix pointId value site
             | None -> ()
 
         List.ofSeq found
@@ -3734,7 +3751,7 @@ module internal BorrowIssue =
         match afterPoint with
         | None -> ()
         | Some issuePoint ->
-            for carrierPath, owner in scratchBackingOwners context pointId root do
+            for carrierPath, owner, site in scratchBackingOwners context pointId root do
                 let loan = LoanId.create context.State.NextLoan
                 context.State.NextLoan <- context.State.NextLoan + 1
 
@@ -3747,6 +3764,13 @@ module internal BorrowIssue =
                 )
 
                 context.State.AllocationBackingLoans.Add loan |> ignore
+
+                // Diagnostics only (C9 bp-r211): the loan keeps its contributing
+                // write-token site so the escape can name the token and the call.
+                site
+                |> Option.iter (fun (point, token) ->
+                    BorrowRecoveryFacts.locationOf context.Recovery point
+                    |> Option.iter (fun location -> context.State.ScratchRetentionSites[loan] <- (token, location)))
 
                 LoanCarrier.kill storedIn
                 |> Option.iter (fun point -> context.State.LoanKills.Add(loan, point))
@@ -3766,7 +3790,7 @@ module internal BorrowIssue =
                 match recovery.PointIds.TryGetValue((block.Id, block.Instructions.Length)) with
                 | true, point ->
                     match scratchBackingOwners context point value with
-                    | (_, owner) :: _ ->
+                    | (_, owner, _) :: _ ->
                         RecoveryProblem.setRule
                             recovery.Problem
                             { BorrowRecoveryFacts.violation

@@ -1,6 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202 @ 13:5
+// expect-error: SEM202 @ 13:13
 // Taking an inline write token transfers exclusive authority over the array: it
 // is a write of `a`, so a live shared view of `a` conflicts (BORROW-OWNERS-002
 // negative boundary of the inline-view Take fix).

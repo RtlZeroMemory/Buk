@@ -683,12 +683,11 @@ func Work(take owner: Cell, change holder: Holder, value: Span[u8]) { return; }
 
     // C33 round 3 (BP-R75): a scratch backing retained through a write token into the
     // referent that leaves names the token and the storing call in related notes.
+    // BORROW-CLOSEOUT-002 C9 (bp-r211): the backing reaches the return through the
+    // derived-write join, so the site is the diagnostics-only record the join keeps
+    // beside the issued loan (OriginSites / ScratchRetentionSites, first contributor).
     [<Fact>]
-    // EXITS BP-R211 (recoverDerivedWrites) joins the element backing through the derived write
-    // token at the escaping return, so the report no longer carries the "retained through write
-    // token 'slot'" note at the Move call: it names the region and the function (a diagnostic
-    // precision loss recorded in the integration record, not a verdict change).
-    member _.``a scratch escape retained through a write token names the region and the function``() =
+    member _.``a scratch escape retained through a write token names the token and the call``() =
         let source =
             read "tests/corpus/fail/memory-safety/scratch-claim-container-token-claim-call.buk"
 
@@ -700,11 +699,53 @@ func Work(take owner: Cell, change holder: Holder, value: Span[u8]) { return; }
         )
 
         Assert.Equal<string list>(
-            [ "'temp' is declared here"; "'Run' is declared here" ],
+            [ "'temp' is declared here"
+              "'slot' is declared here"
+              "the value is retained through write token 'slot' here"
+              "'Run' is declared here" ],
             value.Related |> List.map _.Label
         )
 
         Assert.StartsWith("scratch 256 as temp", span source value.Related.Head.Span)
+
+        let retained =
+            value.Related
+            |> List.find (fun related -> related.Label = "the value is retained through write token 'slot' here")
+
+        Assert.StartsWith("Move", span source retained.Span)
+
+    // BORROW-CLOSEOUT-002 C9 (C1 wording, CO-R107): the element route's SEM351 names
+    // the local the escaping view borrows from ('bytes'), not the allocator backing
+    // the inner list ('storage'): an allocation backing loan is no borrow source
+    // (BorrowForwarding.borrowedSource).
+    [<Fact>]
+    member _.``an element escape names the borrowed local, not the allocator``() =
+        let source =
+            read "tests/corpus/fail/borrow-closeout/c1-r2f1-closure-inner-list-view-store-write.buk"
+
+        let value = rejected source |> diagnostic "SEM351"
+
+        Assert.Equal("'v' in a closure escapes into 'slot', which outlives 'bytes'", value.Message)
+        Assert.Contains(value.Related, fun related -> related.Label = "'bytes' is declared here")
+        Assert.DoesNotContain("storage", value.Message)
+
+    // BORROW-CLOSEOUT-002 C9 IO-1: a loan issued by an inline call and a later use inside an inline
+    // call are located at those calls (MirOperandOrigins), not at the statements holding them; the
+    // change itself is the `Touch(change arr)` call. Before: borrowed @ the `let v` statement, used
+    // @ the `return` statement.
+    [<Fact>]
+    member _.``inline calls locate the borrow and the later use at the calls``() =
+        let source = read "tests/corpus/fail/diagnostics/io1-nested-call-origins.buk"
+        let value = rejected source |> diagnostic "SEM202"
+        Assert.StartsWith("Touch(change arr)", primary source value)
+
+        let at label =
+            value.Related
+            |> List.find (fun related -> related.Label = label)
+            |> fun related -> span source related.Span
+
+        Assert.StartsWith("Keep(arr.AsSpan())", at "'arr' is borrowed here")
+        Assert.StartsWith("First(v)", at "'v' is used later here")
 
     // A violation in a closure inside a local generic keeps the closure subject (round-1 P2).
     [<Fact>]
@@ -741,7 +782,7 @@ func Work(take owner: Cell, change holder: Holder, value: Span[u8]) { return; }
       InlineData("tests/corpus/fail/borrow-core/bp-r271-closure-heap-span-escape.buk",
                  "'t' in 'Fill' escapes into 'l', which outlives what it borrows from");
       InlineData("tests/corpus/fail/memory-safety/carried-loan-look-list-element-stored-callee-local.buk",
-                 "'m' in 'Build' escapes into 'l', which outlives what it borrows from")>]
+                 "'m' in 'Build' escapes into 'l', which outlives 'a'")>]
     member _.``a heap-owned local's escape does not name its allocator as the source``(path: string, text: string) =
         let source = read path
         let value = rejected source |> diagnostic "SEM351"

@@ -1,6 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202 @ 13:5
+// expect-error: SEM202 @ 13:16
 // The exclusive sibling: a MutableSpan of an overwritten Change parameter borrows the
 // parameter's place exclusively, so the caller cannot read `outer` while it lives.
 module Main;

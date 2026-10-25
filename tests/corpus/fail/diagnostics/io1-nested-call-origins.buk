@@ -1,0 +1,17 @@
+// corpus: fail
+// expect-error: SEM202 @ 15:27
+// BORROW-CLOSEOUT-002 C9 IO-1: the borrow is issued by the inline call `Keep(arr.AsSpan())` and
+// used later by the inline call `First(v)`; both related spans name the call (MirOperandOrigins),
+// not the statement that holds it (before: 'arr' is borrowed here @ 14:5, 'v' is used later @ 16:12).
+module Main;
+func Keep(s: Span[i32]): Span[i32] [relation result = .SharedFrom(s)] { return s; }
+func First(s: Span[i32]): i32 { return 1; }
+func Touch(change a: [i32; 3]): i32 { a[0] = 1; return 0; }
+func Add(a: i32, b: i32): i32 { return a + b; }
+export func Main(): i32
+{
+    var arr: [i32; 3] = [1, 2, 3];
+    let v = Keep(arr.AsSpan());
+    let r = Add(First(v), Touch(change arr));
+    return r + First(v);
+}

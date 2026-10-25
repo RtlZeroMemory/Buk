@@ -1,6 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202 @ 18:13
+// expect-error: SEM202 @ 18:21
 // A stored field-lending callable result projected by GetS keeps the capture loan: SEM202.
 module Main;
 struct B { Bytes: [u8; 4]; }

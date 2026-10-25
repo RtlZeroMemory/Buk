@@ -88,6 +88,9 @@ module internal MirAdmission =
     val verifiedFingerprint: VerifiedCodegenReady -> ContentHash
     val declarationFingerprint: MirBody<'phase> -> ContentHash
     val verifiedDeclarationFingerprint: VerifiedCodegenReady -> ContentHash
+    /// The declaration digest of an unsealed body (the value `declarationFingerprint` seals); for
+    /// the IO-1 identity evidence that presentation facts stay outside it.
+    val declarationDigest: UncheckedMir -> ContentHash
     val reuseCounts: MirBody<'phase> -> (string * int64) list
 
     /// The work of the transition that produced this body: its whole trace and its segments by
