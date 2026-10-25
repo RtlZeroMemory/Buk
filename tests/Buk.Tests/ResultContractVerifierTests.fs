@@ -20,7 +20,6 @@ open System.IO
 open Buk.Base
 open Buk.Mir
 open Buk.Semantics
-open Buk.SourceSyntax
 open Xunit
 
 module internal ResultContractProbes =
@@ -54,6 +53,32 @@ module internal ResultContractProbes =
         + "func Make(s: Span[i32]): Span[i32] { let v = PA { S: s, A: [5; 4] }; return Arr2(v); } "
         + "export func Main(): i32 { var a: [i32; 4] = [42; 4]; let r = Make(a.AsSpan()); return Get(r); }"
 
+    // A generic whole-value return: Same's contract states the two field-precision
+    // origins, so the verifier must leaf-expand the whole-parameter origin under the
+    // applied type id the template body uses (its definition lives under the
+    // template id). Corpus twin: run/borrow-closeout-fix1/change-field-rearrange-generic-direct-valid.
+    let genericWholeReturn =
+        "module Main; "
+        + "view struct H[T] { Left: Span[T]; Right: Span[T]; } "
+        + "func Same[T](h: H[T]): H[T] { return h; } "
+        + "func GetLeft[T](h: H[T]): Span[T] { return h.Left; } "
+        + "func Get(s: Span[i32]): i32 { return 42; } "
+        + "export func Main(): i32 { var a: [i32; 4] = [42; 4]; let h = H { Left: a.AsSpan(), Right: a.AsSpan() }; return Get(GetLeft(Same(h))); }"
+
+    // The Std.Sync Lock shape: a guard built from a Change input's places. The shared
+    // components state SharedBorrow (a Change seed must not make them exclusive); the
+    // mutable-view component states ExclusiveBorrow and keeps the exclusive reading.
+    let lockGuard =
+        "module Main; "
+        + "view struct NM { Addr: Span[i32]; } "
+        + "struct Storage { Native: NM; Value: [i32; 4]; } "
+        + "view struct Guard { Native: NM; Protected: Span[i32]; } "
+        + "view struct MutGuard { Protected: MutView[[i32; 4]]; } "
+        + "func Lock(change s: Storage): Guard { return Guard { Native: s.Native, Protected: s.Value.AsSpan() }; } "
+        + "func LockMut(change s: Storage): MutGuard { return MutGuard { Protected: s.Value }; } "
+        + "func Get(g: Guard): i32 { return 42; } "
+        + "export func Main(): i32 { var a: [i32; 4] = [42; 4]; var s = Storage { Native: NM { Addr: a.AsSpan() }, Value: [42; 4] }; let g = Lock(change s); let m = LockMut(change s); return Get(g); }"
+
     let descriptor relations =
         match RelationDescriptor.create relations with
         | Ok descriptor -> descriptor
@@ -79,27 +104,42 @@ type ResultContractVerifierTests() =
 
         // A whole-input source covers a field origin; a field source does not cover the whole.
         Assert.True(
-            covers sharedFromWhole MirResultOrigins.ResultSink [] (ResultContractProbes.origin (ParameterRoot 0) [ "A" ] MirResultOrigins.SharedKind)
+            covers
+                sharedFromWhole
+                MirResultOrigins.ResultSink
+                []
+                (ResultContractProbes.origin (ParameterRoot 0) [ "A" ] MirResultOrigins.SharedKind)
         )
 
         let sharedFromField =
             ResultContractProbes.descriptor [ SharedBorrow(result, [ param0A ]) ]
 
         Assert.False(
-            covers sharedFromField MirResultOrigins.ResultSink [] (ResultContractProbes.origin (ParameterRoot 0) [] MirResultOrigins.SharedKind)
+            covers
+                sharedFromField
+                MirResultOrigins.ResultSink
+                []
+                (ResultContractProbes.origin (ParameterRoot 0) [] MirResultOrigins.SharedKind)
         )
 
         // A fact on the whole result covers a result-field origin; the reverse does not.
         Assert.True(
-            covers sharedFromWhole MirResultOrigins.ResultSink [ "F" ] (ResultContractProbes.origin (ParameterRoot 0) [] MirResultOrigins.SharedKind)
+            covers
+                sharedFromWhole
+                MirResultOrigins.ResultSink
+                [ "F" ]
+                (ResultContractProbes.origin (ParameterRoot 0) [] MirResultOrigins.SharedKind)
         )
 
         let sharedFieldTarget =
-            ResultContractProbes.descriptor
-                [ SharedBorrow(ResultContractProbes.place ResultRoot [ "F" ], [ param0 ]) ]
+            ResultContractProbes.descriptor [ SharedBorrow(ResultContractProbes.place ResultRoot [ "F" ], [ param0 ]) ]
 
         Assert.False(
-            covers sharedFieldTarget MirResultOrigins.ResultSink [] (ResultContractProbes.origin (ParameterRoot 0) [] MirResultOrigins.SharedKind)
+            covers
+                sharedFieldTarget
+                MirResultOrigins.ResultSink
+                []
+                (ResultContractProbes.origin (ParameterRoot 0) [] MirResultOrigins.SharedKind)
         )
 
         // Kinds: an exclusive fact covers a shared origin, never the reverse; a borrow origin
@@ -108,36 +148,64 @@ type ResultContractVerifierTests() =
             ResultContractProbes.descriptor [ ExclusiveBorrow(result, [ param0 ]) ]
 
         Assert.True(
-            covers exclusive MirResultOrigins.ResultSink [] (ResultContractProbes.origin (ParameterRoot 0) [] MirResultOrigins.SharedKind)
+            covers
+                exclusive
+                MirResultOrigins.ResultSink
+                []
+                (ResultContractProbes.origin (ParameterRoot 0) [] MirResultOrigins.SharedKind)
         )
 
         Assert.False(
-            covers sharedFromWhole MirResultOrigins.ResultSink [] (ResultContractProbes.origin (ParameterRoot 0) [] MirResultOrigins.ExclusiveKind)
+            covers
+                sharedFromWhole
+                MirResultOrigins.ResultSink
+                []
+                (ResultContractProbes.origin (ParameterRoot 0) [] MirResultOrigins.ExclusiveKind)
         )
 
         let backed = ResultContractProbes.descriptor [ BackedBy(result, [ param0 ]) ]
 
         Assert.False(
-            covers backed MirResultOrigins.ResultSink [] (ResultContractProbes.origin (ParameterRoot 0) [] MirResultOrigins.SharedKind)
+            covers
+                backed
+                MirResultOrigins.ResultSink
+                []
+                (ResultContractProbes.origin (ParameterRoot 0) [] MirResultOrigins.SharedKind)
         )
 
         Assert.True(
-            covers backed MirResultOrigins.ResultSink [] (ResultContractProbes.origin (ParameterRoot 0) [] MirResultOrigins.BackingKind)
+            covers
+                backed
+                MirResultOrigins.ResultSink
+                []
+                (ResultContractProbes.origin (ParameterRoot 0) [] MirResultOrigins.BackingKind)
         )
 
         Assert.True(
-            covers backed MirResultOrigins.ResultSink [] (ResultContractProbes.origin (ParameterRoot 0) [] MirResultOrigins.TransferKind)
+            covers
+                backed
+                MirResultOrigins.ResultSink
+                []
+                (ResultContractProbes.origin (ParameterRoot 0) [] MirResultOrigins.TransferKind)
         )
 
         // Owned and stated-empty cover no origin: the defect #15 shape.
         let owned = ResultContractProbes.descriptor [ Owned result ]
 
         Assert.False(
-            covers owned MirResultOrigins.ResultSink [] (ResultContractProbes.origin (ParameterRoot 0) [ "A" ] MirResultOrigins.SharedKind)
+            covers
+                owned
+                MirResultOrigins.ResultSink
+                []
+                (ResultContractProbes.origin (ParameterRoot 0) [ "A" ] MirResultOrigins.SharedKind)
         )
 
         Assert.False(
-            covers (ResultContractProbes.descriptor []) MirResultOrigins.ResultSink [] (ResultContractProbes.origin (ParameterRoot 0) [] MirResultOrigins.BackingKind)
+            covers
+                (ResultContractProbes.descriptor [])
+                MirResultOrigins.ResultSink
+                []
+                (ResultContractProbes.origin (ParameterRoot 0) [] MirResultOrigins.BackingKind)
         )
 
     [<Fact; Trait("Category", "ResultContractVerifier"); Trait("Category", "MIR")>]
@@ -146,7 +214,11 @@ type ResultContractVerifierTests() =
         let unspecified = RelationDescriptor.unspecified
 
         Assert.True(
-            covers unspecified MirResultOrigins.ResultSink [] (ResultContractProbes.origin (ParameterRoot 0) [ "A" ] MirResultOrigins.SharedKind)
+            covers
+                unspecified
+                MirResultOrigins.ResultSink
+                []
+                (ResultContractProbes.origin (ParameterRoot 0) [ "A" ] MirResultOrigins.SharedKind)
         )
 
         let frameLocal: MirResultOrigins.Origin =
@@ -166,7 +238,11 @@ type ResultContractVerifierTests() =
                   ) ]
 
         Assert.False(
-            covers stated MirResultOrigins.FailureSink [] (ResultContractProbes.origin (ParameterRoot 0) [] MirResultOrigins.SharedKind)
+            covers
+                stated
+                MirResultOrigins.FailureSink
+                []
+                (ResultContractProbes.origin (ParameterRoot 0) [] MirResultOrigins.SharedKind)
         )
 
         let statedFailure =
@@ -179,7 +255,11 @@ type ResultContractVerifierTests() =
                   ) ]
 
         Assert.True(
-            covers statedFailure MirResultOrigins.FailureSink [] (ResultContractProbes.origin (ParameterRoot 0) [] MirResultOrigins.BackingKind)
+            covers
+                statedFailure
+                MirResultOrigins.FailureSink
+                []
+                (ResultContractProbes.origin (ParameterRoot 0) [] MirResultOrigins.BackingKind)
         )
 
         // Retention: a Change-target BackedBy covers a retained origin at or under its place.
@@ -204,6 +284,65 @@ type ResultContractVerifierTests() =
                 (MirResultOrigins.RetentionSink(ResultContractProbes.place (ParameterRoot 1) []))
                 []
                 (ResultContractProbes.origin (ParameterRoot 2) [] MirResultOrigins.SharedKind)
+        )
+
+    [<Fact; Trait("Category", "ResultContractVerifier"); Trait("Category", "MIR")>]
+    member _.``coverage: a field transfer is owned, a top origin takes any borrow or backing fact``() =
+        let covers = MirResultOrigins.covers Set.empty false Verified
+
+        let owned =
+            ResultContractProbes.descriptor [ Owned(ResultContractProbes.place ResultRoot []) ]
+
+        // A value moved out of a consumed input's field is owned data (StringBuilder.Build:
+        // String { Value: take self.Value }); a view into that field's storage is backing
+        // and still needs a fact. Retention keeps the narrower whole-input reading.
+        Assert.True(
+            covers
+                owned
+                MirResultOrigins.ResultSink
+                []
+                (ResultContractProbes.origin (ParameterRoot 0) [ "Value" ] MirResultOrigins.TransferKind)
+        )
+
+        Assert.False(
+            covers
+                owned
+                MirResultOrigins.ResultSink
+                []
+                (ResultContractProbes.origin (ParameterRoot 0) [ "Value" ] MirResultOrigins.BackingKind)
+        )
+
+        Assert.False(
+            covers
+                owned
+                (MirResultOrigins.RetentionSink(ResultContractProbes.place (ParameterRoot 1) []))
+                []
+                (ResultContractProbes.origin (ParameterRoot 0) [ "Value" ] MirResultOrigins.TransferKind)
+        )
+
+        // The caller-default top of an undescribed callee: a BackedBy fact covers it (a
+        // List built in captured storage), and so does a borrow fact; Owned does not.
+        let backed =
+            ResultContractProbes.descriptor
+                [ BackedBy(
+                      ResultContractProbes.place ResultRoot [ "Bytes" ],
+                      [ ResultContractProbes.place (ParameterRoot 0) [] ]
+                  ) ]
+
+        Assert.True(
+            covers
+                backed
+                MirResultOrigins.ResultSink
+                [ "Bytes" ]
+                (ResultContractProbes.origin (ParameterRoot 0) [] MirResultOrigins.TopKind)
+        )
+
+        Assert.False(
+            covers
+                owned
+                MirResultOrigins.ResultSink
+                [ "Bytes" ]
+                (ResultContractProbes.origin (ParameterRoot 0) [] MirResultOrigins.TopKind)
         )
 
     [<Fact; Trait("Category", "ResultContractVerifier"); Trait("Category", "MIR")>]
@@ -279,6 +418,69 @@ type ResultContractVerifierTests() =
             | Error rejection -> failwithf "%A rejected the valid twin: %s" policy (MirRejection.message rejection)
 
     [<Fact; Trait("Category", "ResultContractVerifier"); Trait("Category", "MIR")>]
+    member _.``a guard built from change places reads shared except its mutable view``() =
+        let generic = ResultContractProbes.genericOf ResultContractProbes.lockGuard
+
+        match Pipeline.resultOriginsProblems id generic with
+        | [] -> ()
+        | problems -> failwithf "lock guard findings:\n%s" (String.concat "\n" problems)
+
+        // Negative neighbor: forge SharedBorrow alone over both guards; the mutable
+        // view's exclusive origin must still fire.
+        let forge (body: UncheckedMir) =
+            let shared =
+                ResultContractProbes.descriptor
+                    [ SharedBorrow(
+                          ResultContractProbes.place ResultRoot [],
+                          [ ResultContractProbes.place (ParameterRoot 0) [] ]
+                      ) ]
+
+            { body with
+                Functions =
+                    body.Functions
+                    |> List.map (fun function' ->
+                        if RelationDescriptor.isUnspecified function'.Relations then
+                            function'
+                        else
+                            { function' with Relations = shared }) }
+
+        let problems = Pipeline.resultOriginsProblems forge generic
+        Assert.False(List.isEmpty problems, "the verifier accepted a shared-only summary over a mutable view")
+        Assert.True(problems |> List.exists (fun problem -> problem.Contains "exclusive"), $"%A{problems}")
+
+    [<Fact; Trait("Category", "ResultContractVerifier"); Trait("Category", "MIR")>]
+    member _.``a generic whole-value return expands to its field origins under the applied id``() =
+        let generic = ResultContractProbes.genericOf ResultContractProbes.genericWholeReturn
+
+        match Pipeline.resultOriginsProblems id generic with
+        | [] -> ()
+        | problems -> failwithf "generic whole-return findings:\n%s" (String.concat "\n" problems)
+
+        // Negative neighbor: forge Owned over functions and templates alike; the leaf
+        // origins must still fire (the expansion must not become an exemption).
+        let forge (body: UncheckedMir) =
+            let owned =
+                ResultContractProbes.descriptor [ Owned(ResultContractProbes.place ResultRoot []) ]
+
+            let forgeFunction (function': MirFunction) =
+                if RelationDescriptor.isUnspecified function'.Relations then
+                    function'
+                else
+                    { function' with Relations = owned }
+
+            { body with
+                Functions = body.Functions |> List.map forgeFunction
+                FunctionTemplates =
+                    body.FunctionTemplates
+                    |> List.map (fun template ->
+                        { template with
+                            Function = forgeFunction template.Function }) }
+
+        let problems = Pipeline.resultOriginsProblems forge generic
+        Assert.False(List.isEmpty problems, "the verifier accepted Owned over a borrowing generic return")
+        Assert.True(problems |> List.exists (fun problem -> problem.Contains "Left"), $"%A{problems}")
+
+    [<Fact; Trait("Category", "ResultContractVerifier"); Trait("Category", "MIR")>]
     member _.``MIR090 fires unseeded on defect #15's witness (pre-FIX-1 base)``() =
         // On this member's base the FIX-1 producer fix is not merged, so Production admits the
         // witness and only the independent verifier sees the understated summary. After the
@@ -333,86 +535,9 @@ type ResultContractVerifierTests() =
             List.isEmpty problems,
             $"the verifier accepted a forged understating summary; unforged problems: %A{Pipeline.resultOriginsProblems id generic}"
         )
+
         Assert.True(problems |> List.exists (fun problem -> problem.Contains ".A"), $"%A{problems}")
 
-
-    // TEMP TRIAGE (strip before commit): compile the alarming corpus cases through package
-    // sessions, dump MIR090 problems with each alarming function's key and contract.
-    [<Fact; Trait("Category", "ResultContractTriage")>]
-    member _.``TEMP triage corpus cases``() : unit =
-        let root = Corpus.directory () |> Path.GetDirectoryName |> Path.GetDirectoryName
-        let outFile = Path.Combine(root, ".buk", "c12", "triage-cases.txt")
-        File.WriteAllText(outFile, "")
-
-        let dump (text: string) = File.AppendAllText(outFile, text + "\n")
-
-        let cases =
-            [ "run/borrow-closeout-fix1/change-field-rearrange-generic-direct-valid.buk"
-              "run/borrow-fix-g1c/thread-spawn-copy-and-take-captures.buk"
-              "run/memory-safety/g3c-loc-user-generic-map-plain-control.buk"
-              "run/memory-safety/scratch-claim-container-token-callable-param-valid.buk"
-              "run/memory-safety/scratch-claim-container-token-claim-call-valid.buk"
-              "run/recursive-storage/derive-depth-150-padded.buk"
-              "run/relation-completion/recursive-copy.buk"
-              "run/borrow-core/view-replace-result-inline-local-close.buk"
-              "run/borrow-fix-g6a/hir004-scratch-use-catch-interface-claim-valid.buk"
-              "run/memory-safety/generic-callable-result-escape.buk" ]
-
-        for path in cases do
-            let casePath = Path.Combine(Corpus.directory (), path)
-
-            let source =
-                Text.admit (SourceFileId.create 1) (File.ReadAllBytes(Corpus.headerFile casePath))
-                |> Helpers.get
-
-            match Corpus.parse (Text.content source) with
-            | Error problem -> dump $"{path}: HEADER ERROR {problem}"
-            | Ok case ->
-                let name =
-                    "c12-triage-" + Path.GetFileNameWithoutExtension(path).ToLowerInvariant()
-
-                Helpers.withArtifactRoot name (fun artifact ->
-                    let manifest = Corpus.writePackage artifact casePath case
-
-                    match Buk.Compiler.PackageCompilation.createSession manifest with
-                    | Error error -> dump $"{path}: SESSION ERROR %A{error}"
-                    | Ok(session, _) ->
-                        match session.MirGeneric() with
-                        | Error error -> dump $"{path}: GENERIC ERROR %A{error}"
-                        | Ok generic ->
-                            let contracts = (Pipeline.contracts generic).Functions
-                            let mutable seen: (FunctionId * string) list = []
-
-                            let observe (body: UncheckedMir) =
-                                for function' in
-                                    body.Functions @ (body.FunctionTemplates |> List.map _.Function) do
-                                    let id = function'.FunctionId
-
-                                    let state =
-                                        contracts
-                                        |> Map.tryFind id
-                                        |> Option.map (fun c -> $"%A{c.RelationState}")
-                                        |> Option.defaultValue "?"
-
-                                    seen <-
-                                        (id,
-                                         $"key=%A{function'.StableKey} state={state} prim=%A{function'.CompilerPrimitive} relations=%A{RelationDescriptor.relations function'.Relations}")
-                                        :: seen
-
-                                body
-
-                            let problems = Pipeline.resultOriginsProblems observe generic
-                            dump $"{path}: {problems.Length} problem(s)"
-
-                            for problem in problems do
-                                dump ("  " + problem)
-
-                            for id, text in seen |> List.rev |> List.distinctBy fst do
-                                if
-                                    problems
-                                    |> List.exists (fun p -> p.StartsWith($"function#{FunctionId.value id} "))
-                                then
-                                    dump $"  FN fn#{FunctionId.value id} {text}")
 
     [<Fact; Trait("Category", "ResultContractVerifier"); Trait("Category", "MIR")>]
     member _.``the verifier shares no origin computation with inference or recovery``() =
@@ -440,3 +565,72 @@ type ResultContractVerifierTests() =
                 File.ReadAllText(relative).Contains "resultOriginsProblems",
                 $"a production compiler file reaches the probe: {relative}"
             )
+
+    // TEMP TRIAGE2 (strip before commit): dump MIR090 findings per corpus case.
+    [<Fact; Trait("Category", "ResultContractTriage")>]
+    member _.``TEMP triage2 corpus cases``() : unit =
+        let directory = Corpus.directory ()
+        let root = Directory.GetParent(directory).Parent.FullName
+        let out = File.CreateText(Path.Combine(root, ".buk/c12/triage2.txt"))
+
+        let dump line =
+            out.WriteLine(line: string)
+            out.Flush()
+
+        let cases =
+            File.ReadAllLines(Path.Combine(root, ".buk/c12/cases73.txt"))
+            |> Array.filter (fun line -> line.Trim().Length > 0)
+
+        for case in cases do
+            let relative = case.Replace("corpus/", "")
+            let casePath = Path.Combine(directory, relative.Replace('/', Path.DirectorySeparatorChar))
+
+            let packageRoot =
+                Directory
+                    .CreateDirectory(Path.Combine(root, ".buk", "c12", $"tpkg-{System.Guid.NewGuid():N}"))
+                    .FullName
+
+            try
+                let parsed = File.ReadAllText casePath |> Corpus.parse |> Helpers.get
+                let manifest = Corpus.writePackage packageRoot casePath parsed
+
+                match Buk.Compiler.PackageCompilation.createSession manifest with
+                | Error error -> dump $"{case}: SESSION ERROR %A{error}"
+                | Ok(session, _) ->
+                    match session.MirGeneric() with
+                    | Error error -> dump $"{case}: GENERIC ERROR %A{error}"
+                    | Ok generic ->
+                        let contracts = (Pipeline.contracts generic).Functions
+                        let mutable seen: (FunctionId * string) list = []
+
+                        let observe (body: UncheckedMir) =
+                            for function' in body.Functions @ (body.FunctionTemplates |> List.map _.Function) do
+                                let id = function'.FunctionId
+
+                                let state =
+                                    contracts
+                                    |> Map.tryFind id
+                                    |> Option.map (fun c -> $"%A{c.RelationState}")
+                                    |> Option.defaultValue "?"
+
+                                seen <-
+                                    (id,
+                                     $"key=%A{function'.StableKey} state={state} prim=%A{function'.CompilerPrimitive} relations=%A{RelationDescriptor.relations function'.Relations}")
+                                    :: seen
+
+                            body
+
+                        let problems = Pipeline.resultOriginsProblems observe generic
+                        dump $"{case}: {problems.Length} problem(s)"
+
+                        for problem in problems do
+                            dump ("  " + problem)
+
+                        for id, text in seen |> List.rev |> List.distinctBy fst do
+                            if problems |> List.exists (fun p -> p.StartsWith($"function#{FunctionId.value id} ")) then
+                                dump $"  FN fn#{FunctionId.value id} {text}"
+            with error ->
+                dump $"{case}: ERROR {error.Message}"
+
+        out.Dispose()
+

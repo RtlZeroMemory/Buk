@@ -289,7 +289,8 @@ SemanticGeneric in Production and trusts the admitted transforms after it
 full suite with `BUK_VERIFY=shadow-assert` (decision CORPUS1): every in-process
 and subprocess compilation takes Production's route and also runs, fresh, the
 checks Production skips (the Specialized, Primitive and CodegenReady
-verifiers and P6 re-derivation, VC1-R, and the Instantiated verifier; Production
+verifiers, result-contracts (MIR090, SemanticGeneric station), P6
+re-derivation, VC1-R, and the Instantiated verifier; Production
 keeps, at Specialized, the functions Selectable at SemanticGeneric that resolved
 Suspending, VC1 as amended by ruling R70). A rejection only those
 checks make fails the test that compiled it with `CompilerInvariantFailure`

@@ -523,8 +523,7 @@ module internal MirAdmission =
                     "SemanticGeneric-result-contracts"
                     (fun () -> verifyResultOrigins work.CheckVerify builtins authority body)
                     body
-                |> Result.map (fun (_, resultContractRejections) ->
-                    derivationRejections @ resultContractRejections))
+                |> Result.map (fun (_, resultContractRejections) -> derivationRejections @ resultContractRejections))
             |> Result.bind (fun derivationRejections ->
 
                 MirWork.segment recorder (ProgramWork "instantiate") (fun () ->
