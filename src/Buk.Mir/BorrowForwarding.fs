@@ -1696,7 +1696,14 @@ module internal BorrowForwarding =
             && carriers |> Seq.exists (fun carrier -> storedRoots.Contains carrier.Root))
 
     // A place under the held token itself, through no nested token: its own referent.
-    let private ownTokenReferentPlace context holders target (heldToken: PlaceProjection list option option) heldDestination (source: Place) =
+    let private ownTokenReferentPlace
+        context
+        holders
+        target
+        (heldToken: PlaceProjection list option option)
+        heldDestination
+        (source: Place)
+        =
         source.Root = target
         && heldToken
            |> Option.flatten
@@ -1914,11 +1921,19 @@ module internal BorrowForwarding =
     // closure-holding place carries its closures' capture loans, unless it is a
     // retained source's value (a Take callable parameter); another parameter's
     // callable is incomingDependencies'.
-    let private storesCaptureLoan (check: RetentionCheck) target closureCapturesOfThis issues carrierGuardIds (value: MirValue) =
+    let private storesCaptureLoan
+        (check: RetentionCheck)
+        target
+        closureCapturesOfThis
+        issues
+        carrierGuardIds
+        (value: MirValue)
+        =
         let context = check.Context
 
         let capturedTogether (source: Place) =
-            closureCapturesOfThis |> Set.contains target && closureCapturesOfThis |> Set.contains source.Root
+            closureCapturesOfThis |> Set.contains target
+            && closureCapturesOfThis |> Set.contains source.Root
 
         captureDependencies context.Recovery context.Origins value
         |> List.exists (function
@@ -2850,13 +2865,7 @@ module internal BorrowForwarding =
                     // retention carrier. The borrow solve checks its lifetime and later escapes.
                     []
                 else
-                    [ local,
-                      written,
-                      heldWrittenPlace context written,
-                      throughToken,
-                      pointId,
-                      value,
-                      "field storage" ]
+                    [ local, written, heldWrittenPlace context written, throughToken, pointId, value, "field storage" ]
         | Some((MirInitializeLocal(local, value) | MirStoreLocal(local, value))) when writableParameter local ->
             [ local,
               { Root = local; Projections = [] },
@@ -2948,8 +2957,7 @@ module internal BorrowForwarding =
                 retention.Point,
                 retention.Value,
                 "Change storage"))
-        |> List.distinctBy (fun (target, written, heldWritten, _, _, value, _) ->
-            target, written, heldWritten, value)
+        |> List.distinctBy (fun (target, written, heldWritten, _, _, value, _) -> target, written, heldWritten, value)
 
 
     let private rejectEscapingStores (check: RetentionCheck) pointId (instruction: MirInstruction option) =
