@@ -10,13 +10,16 @@ main `3cf422e1c`, `[int]` `c02c84907`, `[c1]` `11692067a`, `[c12]` `53972e580`. 
 
 1. All 22 CLOSEOUT-002 soundness defects are on origin/main today (run, 41 witnesses x 3 trees x 2 modes); the
    integration fixes #1-#15 and still accepts #16-#22, whose fixes sit only on C1's branch, itself based on main.
-2. The dominant structural cause is that borrow *questions* have no owner: of 14 questions the checker asks, 2 have
-   one producer, 5 have two, 7 have three or more (read, W3); the inference layer and the loan layer answer
-   "which storage does this value view" with different models at fsproj slots 27 and 28, and 10 of the 22 defects
-   (plus the hidden #15) are two producers disagreeing.
-3. The second cause is that rules are enumerations over IR forms, not provenance rules over one catalog: 88
-   functions enumerate operator names and 6 of them consult the one classifier; eight hand lists differ from it by
-   1-22 operations each; 314 fail-open catch-all arms are allowlisted; the gate counts arms, never owners.
+2. The structural cause behind the latest class is that borrow *questions* have no owner: of 14 questions the
+   checker asks, 2 have one producer, 5 have two, 7 have three or more (read, W3); the inference layer and the loan
+   layer answer "which storage does this value view" with different models at fsproj slots 27 and 28. By mechanism
+   (W4) 6 of the 22 defects are two producers disagreeing; by the counterfactual "one owner would have prevented
+   it" (W3) 10 of 22; #15 was hidden because every verifier re-ran the producer.
+3. The largest class by mechanism (8 of 22) is a single producer's hand-written list of IR forms missing the next
+   form: rules are enumerations, not provenance rules over one catalog; 88 functions enumerate operator names and 6
+   of them consult the one classifier; eight hand lists differ from it by 1-22 operations each; 314 allowlist
+   entries (432 arms) are fail-open by their authors' labels; the gate counts arms, never owners. A further 7 of 22
+   are facts no producer carried, and 1 is a phase-order bug.
 4. The third cause is that no test layer *produces* programs over the escape lattice (backing x view producer x
    multiplicity x holder x route x exit x contract state): the generated matrix enumerates loan overlap in one
    frame; every one of the 22 was found by a human-written adversarial probe (writer 11, reviewer 11, tests 0).
@@ -34,7 +37,7 @@ wave run a bisecting exercise. None of the 22 was caused by a merge; none was ca
 Ranking is by the number of the 22 defects each cause explains or would have prevented, then by how directly it
 blocks the stated goal (a checker whose defects are found by gates, not reviewers).
 
-### RC1. Borrow questions have several producers with different models (explains 12 of 22; hid 1)
+### RC1. Borrow questions have several producers with different models (6 of 22 by mechanism, 10 by the counterfactual criterion; the structure hid #15)
 
 - **Statement.** The checker answers one semantic question in several places, each with its own model of the IR,
   and nothing requires them to agree. Where they disagree, the permissive answer wins at the boundary.
@@ -50,9 +53,12 @@ blocks the stated goal (a checker whose defects are found by gates, not reviewer
   Q9 type-carry predicates: five or more, one name (`canCarryBorrow`) bound to two meanings. Q10 partition children:
   classified once in `MirModel`, named in four lists beside it, consulted by neither viewed-storage reader on main
   (W7 §3.2: `valueViews` roots no partition half either, `BorrowIssue.fs:498-499`).
-- **Defects explained.** Two producers disagree: #2, #7, #8, #12, #14, #16, #19, #20, #21, #22 (W3 class A, 10);
-  the same arm missing from both: #17, #18 (W3 class B2, 2). Hidden by the same structure: #15 (`Owned` published
-  over a borrowing body; every verifier re-ran the producer, W3 Q5).
+- **Defects explained.** By mechanism (W4): #16, #17, #18, #20, #21, #22 (6; #17 and #18 lacked the arm on both
+  sides, so one owner alone would not have prevented them: RC2's pattern inside RC1's structure). By the
+  counterfactual criterion (W3 class A, one owner would have prevented it): #2, #7, #8, #12, #14, #16, #19, #20,
+  #21, #22 (10); agreed by both criteria: #16, #20, #21, #22. #15 (`Owned` published over a borrowing body) was
+  hidden because every verifier re-ran the producer (RC4); its cause was a missing projection arm (RC2). The two
+  criteria are kept apart because the re-check (R1 F2) found the first draft's mixed count of 13 double-counted.
 - **Run evidence.** `PutS`'s contract on main names only `z` (`SharedBorrow/BackedBy(result,[param 1])`) while the
   body writes `x` through a token into the returned array; C1 names `x` and `z`; the a01/a02 twins get one contract
   on main and differ on the first C1 head, the signature of a last-store-wins map (W3 Q1, `probes/W3`).
@@ -66,7 +72,7 @@ blocks the stated goal (a checker whose defects are found by gates, not reviewer
   (element roots, token writes, caller default) were then added on both sides of the P3/P6 seam by different
   members, each ruling (CO-R78, CO-R164, CO-R171, CO-R174) reactive to a reviewer's witness (W3 history, W6 D3).
 
-### RC2. Rules are shape lists over IR forms, not provenance rules over one catalog (explains 8; co-explains RC1's)
+### RC2. Rules are shape lists over IR forms, not provenance rules over one catalog (8 of 22 by mechanism, the largest class)
 
 - **Statement.** A borrow rule is written as "these operations do X", with a `| _ ->` default for the rest, instead
   of "a value derived by an operation with loan semantics L views what its operand views". The next operation
@@ -79,7 +85,7 @@ blocks the stated goal (a checker whose defects are found by gates, not reviewer
   classifier itself lacks the columns the lists encode (element effect, stores, consumption, hand-back, result
   views, origin transparency) and does not see terminator operations (`MirSmallListSet/Add`, `MirListReserve`,
   `MirBoxCreate`, `MirCheckedBinary`). The FactProducerGate allowlist carries 533 catch-all entries, 314 open by
-  the authors' own labels, identical on main and [int] after 30 merges (W2 B3.1); the two `absent` arms of
+  the authors' own labels (432 open arms when counted per arm, W3), identical on main and [int] after 30 merges (W2 B3.1); the two `absent` arms of
   `elementRootOf/elementRoots` (`FactProducerGateAllowlist.fs:216,223`) are the #16/#20/#21 hole and passed the gate
   on the ratchet (W5 §5).
 - **Defects explained.** Single producer, missing arm: #2, #4, #7, #9, #12, #13, #14, #15 (W4 class a, 8); and the
@@ -145,8 +151,9 @@ blocks the stated goal (a checker whose defects are found by gates, not reviewer
 - **Evidence (W1, W7).** No document states, per MIR operation, what it views, loans, writes, stores, hands back or
   consumes; the pointer family, `MirSpanUtf8View`, `MirStringAsBytes`, `MirRangeIter*`, the scope/callback
   operations and the `Discharge*`/`Release` family have no owner-doc paragraph at all (W7 §2). No sentence in
-  `language/*.md` states the soundness promise; W1 assembles it from five documents and the plan (D-13). Four
-  atoms are dead vocabulary (no producer; a stated `generation_bound` is accepted vacuously, run p18, D-09); the
+  `language/*.md` states the soundness promise; W1 assembles it from five documents and the plan (D-13). Two
+  atoms (`RetainedUntil`, `GenerationBound`) are dead vocabulary and two (`NoSuspendWhileLive`, stated only;
+  `CrossingRequirement`, type-derived) are never body-inferred (no producer; a stated `generation_bound` is accepted vacuously, run p18, D-09); the
   `.ExclusivePartition` preset is admitted without the proof `iteration.md:70-74` demands (run p19h/p19i, D-10).
   W1 lists 25 discrepancies: 6 doc-versus-code, 5 doc-versus-doc, the rest gaps and bookkeeping; the ledger row
   `lang.borrow-core = validated` overstates the state (D-05). The sprint changed `language/borrowing.md` 52 times
@@ -178,7 +185,7 @@ blocks the stated goal (a checker whose defects are found by gates, not reviewer
 
 | # | Hypothesis | Verdict | Evidence (workstream) |
 | --- | --- | --- | --- |
-| H1 | Several analyses answer one question with different models; dominant defect source | **Confirmed as the largest cause, not a majority.** 10 of 22 two-producer disagreements + 2 same-arm-missing-in-both + #15 hidden by the same structure = 13 of 22 touched; 12 of 14 questions have 2+ producers | W3 (table, run probes), W4 (class counts), W2 (slot 27/28) |
+| H1 | Several analyses answer one question with different models; dominant defect source | **Partial.** The largest class by the counterfactual criterion (10 of 22 one owner would have prevented, W3), the second by mechanism (6 of 22, behind the 8 missing-arm defects, W4); agreed by both: #16, #20, #21, #22; 12 of 14 questions have 2+ producers; the re-check (R1 F2, F8) corrected the first draft's mixed count | W3 (table, run probes), W4 (class counts), W2 (slot 27/28) |
 | H2 | Rules are shape lists, not provenance invariants (against BP-R236) | **Confirmed on main; partially repaired on C1.** 88 enumerating functions, 6 consult the classifier; 8 lists differ by 1-22 ops; C1's `elementWriteSources` is classifier-driven and fail-closed, three lists untouched | W7 §3, W3 H2 |
 | H3 | Semantics underspecified; writers decide locally, reviewers disagree | **Partial.** Refuted for the boundary algebra (one text, one module, 14/15 probes agree, no reviewer-vs-spec dispute in 37 reports); confirmed for in-body construct semantics (no normative construct table, D-03; shape rules until BP-R236/CO-R164/CO-R174) | W1 (run p04-p20), W7 §2 |
 | H4 | Boundary summaries cannot express needed facts, forcing fail-open or over-conservative workarounds | **Partial.** Confirmed for over-conservative (five atoms added in four weeks, nine named fail-closed limits, the carried NEW rows); refuted for fail-open (every fail-open defect came from body-side scanners or a missing access read, never from an atom that could not say something; the one algebra-level hole is D-10) | W1 H4, W3 Q6/Q11, W4 §2.5 |
@@ -196,7 +203,7 @@ blocks the stated goal (a checker whose defects are found by gates, not reviewer
 
 | Class (W4) | Count | Mechanism | Artefact or gate that removes recurrence | Where in the plan |
 | --- | --- | --- | --- | --- |
-| Two producers disagree (incl. same-arm-in-both and the hidden #15) | 13 | two models of one question | one owner module per catalogued question placed before every reader in the fsproj; an architecture test that names the owner of each question and fails on a second definition; MIR090 as an independent gate in Production | 12 §2 layers 1-2, §3 D-ARCH-1/2/3; tasks M4, M6, M7 |
+| Two producers disagree | 6 by mechanism (10 by the counterfactual criterion) | two models of one question | one owner module per catalogued judgment placed before every reader in the fsproj; the one-owner architecture test; the escape family with value twins and the `wrong-contract` judge as the detector (MIR090 reads the same shared map, so it is not the detector for this class: re-check R2 F2/F14) | 12 §2 layers 1-2, §3 D-ARCH-1/2/7; VIEWED-STORAGE, GATES A-1, GENERATOR |
 | Single producer, missing arm | 8 | hand list over IR forms | the operation catalog as the only source of per-operation borrow behavior, exhaustive by F# match in one place; a gate forbidding operator-name arms outside `MirModel`/the catalog; the eight lists deleted with set-difference evidence | 11 §2, 12 §3 D-ARCH-4; tasks M2 |
 | Missing fact | 7 | no fact carried the information | the contract's fact vocabulary (11 §1) with the semantics-change checklist (11 §6): a construct enters the generator lattice and the catalog before the checker; the carried NEW rows (callable environment facts, EB at the boundary) become facts, not fail-closed refusals | 11 §1, §6; tasks M1, M8 |
 | Not enumerated by any test layer | 22 | overlap-only generator | the spec-derived `escape` family with contract-derived expected verdicts and a `wrong-contract` judge; value twins; forwarding-chain and callable-contract families; S3 sample | 13 §2-3; tasks M3 |

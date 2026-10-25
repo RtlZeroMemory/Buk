@@ -46,8 +46,9 @@ the sprint (QUESTION with the row and the owner it needs). **Done when.** The re
 ### Q-2: census closure
 Owner: integration writer. Every row of `roadmap/assessments/borrow-baseline-001/census.json` ends in one
 partition with an anchor on the dated tree; the residual register and the ledger agree; the 425 `unassigned` rows
-of the audit's count are each given an owner slice or dropped with a one-line record (a triage script, run in a
-clean checkout, its output committed); the ledger in both modes. **Size** L. **Review** C.
+of the audit's count are triaged by the architect in wave 1 (Q-0: a triage script assigning an owner slice or a
+one-line drop reason per row, run in a clean checkout, its output committed and reviewed at tier A), so this card
+only verifies their anchors; the ledger in both modes. **Size** L (Q-0 is M, wave 1). **Review** C.
 
 ### Q-3: the Std-readiness facilities and the hand-over
 Owner: architect. The dated record's Std-rewrite readiness table: place lending as a view, views as places, owner

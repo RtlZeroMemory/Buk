@@ -67,11 +67,15 @@ forwarding-chain axis (G-3). (4) Step 5: measure the Std numeric-policy mirWork 
 untriaged alarms over corpus, matrix store (all families), Std and dogfood, enable Production; otherwise keep
 Shadow and make the S3 `tests` step (shadow-assert, CORPUS1) the gate, recorded as a decision row. (5) Every alarm
 is closed as a verifier precision rule with a pin or as a true inference defect (BLOCKED, census row); never an
-exemption.
+exemption. (6) The C12 design's open question is ruled here: an imported-capsule template miss surfaces as MIR090
+with provenance text, not as a BKI253 arm (absorption ledger A30).
 
-**Acceptance cells.** Unseeded: MIR090 fires on the #15 witnesses with inference's fix reverted in a test seam
-(G-5 `DropForwardedProjection`) and on the #16-#22 witnesses with the scanner arm seeded out (G-5
-`DropScannerArm`, `LastStoreWins`, `DropAggregateParts`, `SingleExclusiveRoot`); silent on the valid twins; zero
+**Acceptance cells.** Seeded: MIR090 fires on the #15 witnesses with inference's fix reverted in a test seam (G-5
+`DropForwardedProjection`), on #14's (`DropStorageBacking`), #12's (`StatedEmptyForUndescribed`) and #8/#13's
+(`DropRetention`); it is NOT the detector for the #16-#22 class (re-check R2 F2: a seed in the shared viewed-storage
+map is invisible to a reader of that map), so for `DropScannerArm`, `LastStoreWins`, `DropAggregateParts` and
+`SingleExclusiveRoot` the suite asserts that the escape family and the `wrong-contract` judge fire and records
+MIR090's silence; silent on the valid twins; zero
 alarms on the Stage-0 corpus, the matrix store, Std and dogfood in Shadow; the `wrong-contract` judge and MIR090
 agree on every generated cell (a disagreement is a finding, recorded). **Evidence.** E-B plus the Std shadow
 run; the mirWork measurement under the gate protocol. **Stop conditions.** An alarm class that needs a shape
@@ -98,6 +102,17 @@ Owner: writer. `compiler/trusted-base.md` §2's VC1 table and `development/valid
 checks-Production-skips list state, per verifier (MIR057 consumer check, MIR061, MIR062 per X-3, MIR090, BKI253,
 BKI255, MIR066/SEM125 adapters), which modes run it and whether it is independent of inference; `ModeParity`'s
 sampled rotation (G-4) covers the generated families. **Size** S. **Review** C (controlling policy).
+
+### X-6: delete the dead atoms (CONTRACT-2's code)
+Owner: writer, after CONTRACT-2 is ratified. `RetainedUntil` and `GenerationBound` leave the algebra: the type and
+its 23 sites in `src/Buk.Base/BoundaryRelations.fs`, the stated attributes in `src/Buk.Semantics/SignatureBinding.fs:354-361`
+(`.RetainedBy`, `generation_bound` become located refusals, SEM201 family), the `.bki` decoder arms in
+`src/Buk.Semantics/Projection/ProjectionEncoding.fs:329-333` (one relation-cohort format step, CO-R98, shared with
+any other format change of the wave), `src/Buk.Compiler/CanonicalFixes.fs:202,589`, `src/Buk.Compiler/MirSourceDiagnostics.fs`,
+the `BorrowCalls`/`BorrowExports` arms that treat them as describing a result; the FFI treaty property
+`retained-until` (`Ffi.fs`, `FfiTreaty.fs`) is a different thing and stays. **Acceptance.** No producer, decoder or
+validator mentions them; an old `.bki` with one is refused with the format diagnostic; zero verdict moves (the
+atoms were never produced); corpus and Std unchanged. **Size** M. **Review** C.
 
 ## Done when
 

@@ -32,7 +32,7 @@ arm outside the catalog, an open fail-open arm in a core producer, or an oversiz
 call that owner; a deleted duplicate never reappears; a known duplicate shape outside the owner fails.
 
 **Design.** The test holds a table: judgment, owner (`file:function`), required readers (modules that must call the
-owner: for viewed storage `MirRelationInference`, `BorrowIssue`, `BorrowExports`, `BorrowDiagnostics`,
+owner: for viewed storage `MirRelationInference`, `BorrowIssue`, `BorrowForwarding`, `BorrowAccesses`,
 `MirResultOrigins`), denied names (functions deleted by the sprint: `valueViews`, `elementWriteSources`, the
 private `elementRootOf` walk, `TransparentBorrow`, `storageView`, `derivedMode`, `elementStorageCore`,
 `undescribedIndependent`, `canCarryBorrow`, the second `describesResult`s, the binder `TakeRetention` producer, the

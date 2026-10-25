@@ -12,10 +12,11 @@ the plan is [BORROW-FOUNDATION-001](../../slices/BORROW-FOUNDATION-001.md).
 1. All 22 accepted-wrong-code defects CLOSEOUT-002 found are on origin/main today (run: 41 witnesses, three trees,
    two modes); the integration fixes #1-#15 and still accepts #16-#22, whose fixes sit only on C1's main-based branch.
 2. Borrow questions have no owner: of 14 the checker asks, 2 have one producer, 5 have two, 7 have three or more;
-   the inference and loan layers answer "which storage does this value view" with different models; 13 of 22 defects
-   are two producers disagreeing, the same arm missing from both, or hidden by every verifier re-running the producer.
+   the inference and loan layers answer "which storage does this value view" with different models; by mechanism 6 of 22
+   defects are two producers disagreeing (10 by the counterfactual "one owner would have prevented it"), 8 a single
+   producer's missing arm, 7 a missing fact, 1 a phase-order bug.
 3. Rules are enumerations over IR forms: 88 functions enumerate operator names, 6 consult the one classifier;
-   eight hand lists differ from it by 1-22 operations; 314 fail-open arms are allowlisted; the gate counts arms.
+   eight hand lists differ from it by 1-22 operations; 314 allowlist entries (432 arms) are fail-open by their authors' labels; the gate counts arms, never owners.
 4. No layer produces programs over the escape lattice: the generator enumerates loan overlap in one frame; every
    defect was found by a human adversarial probe (writers 11, reviewers 11, tests 0).
 5. No verifier is independent of inference (modes cannot disagree by construction); MIR090 is Shadow-only and does

@@ -105,7 +105,8 @@ backing at the boundary as public semantics (CO-R68: decision row and `language/
 only if a twin needs `ElementBackedBy(result, input)`, then one format step), the derived-write capacity rows
 (an N=50 refusal row; the capacity edge near ten closures capturing one token; the uncharged scan row),
 `precision/is-bound-payload-reborrow-backing`, `precision/element-backing-container-upper-bound`'s remaining cells
-(pv r01..r21 etc. as the C1 matrix records). **Acceptance.** The C1 matrix's EB cells; the escape family's
+(pv r01..r21 etc. as the C1 matrix records), and FIX-1's carried `precision/token-from-span-local-field-read-escape-SEM351`
+(q14v, an element route). **Acceptance.** The C1 matrix's EB cells; the escape family's
 move-out and region-end cells; no new atom without its forged-input refusal. **Size** M-L.
 
 ### R-6: C4 and C4b leftovers
@@ -125,12 +126,18 @@ and SEM351/SEM358 rule-violation points as operand nodes of `MirOperandOrigins`)
 `bp-r144-per-arm-forged-input-pins`, SEM100 names the unmet contract part (D-24), the `bounded-template`
 wording if any. The `buk-source-ergonomics` lens applies; verdicts never change in this card. **Size** M.
 
-### R-8: C11 leftovers and the trust rows
-Owner: writer. Whatever L-7 carried (the Replace-exchange template-part MIR062 if unfinished, the c1-f4 experiment's
-verdict, receiver ordering), `residual/bki253-extension-non-result-facts`'s forged `Disjoint` arm (C10b carried it:
-MIR061 at the consumer today), `residual/stable-shared-conformance-admits-reallocating-next` (rev-gates-3 P3-2),
-the parity sample ceiling (PARITY-CEIL3, C10b-3's order), BORROW-REPLAY-VERSIONED-001 (a library-versioned replay
-collection), `integration-census-repin.py`'s Theory-id misread. **Size** M.
+### R-8a: C11 leftovers
+Owner: writer (internal errors). Whatever L-7 carried: the Replace-exchange template-part MIR062 if unfinished, the
+c1-f4 experiment's verdict, receiver ordering (CO-R162). **Size** M. **Review** C.
+
+### R-8b: the trust rows
+Owner: writer (projection and trust). `residual/bki253-extension-non-result-facts`'s forged `Disjoint` arm (C10b
+carried it: MIR061 at the consumer today) and `residual/stable-shared-conformance-admits-reallocating-next`
+(rev-gates-3 P3-2). **Size** M. **Review** C.
+
+### R-8c: harness rows
+Owner: writer (harness, tier A). BORROW-REPLAY-VERSIONED-001 (a library-versioned replay collection, BP-R234a) and
+`integration-census-repin.py`'s Theory-id misread; the parity sample ceiling moved to Stage 0 (L-11 (i)). **Size** M.
 
 ### R-9: Std-scoped rows (BP-R267)
 Owner: architect. `residual/std-runtime-scope-spawn-contract-revisit` (Std.Runtime Scope.Spawn's contract relies on

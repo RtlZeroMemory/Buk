@@ -4,7 +4,7 @@
 | --- | --- |
 | Lane | C |
 | Minimum review tier | C (three surfaces at the final review) |
-| Depends on | the branches as recorded on 25 October 2026: integration `c02c84907` (`slice/borrow-closeout-002-integration-001`), C1 `11692067a`, C3 `191cbf712`, C4b `693184606`, C11 `56d0e9862` (branch `c11-002`), C12 `53972e580`, C78 `23701a3e0`, C5 `50869e1fa` (branch `c5-fix-001`) |
+| Depends on | the branches as recorded on 25 October 2026: integration `c02c84907` (`slice/borrow-closeout-002-integration-001`), C1 `11692067a`, C3 `191cbf712`, C4b `693184606`, C11 `56d0e9862` (branch `c11-002`), C12 `53972e580`, C78 `23701a3e0`, C5 `50869e1fa` (branch `c5-fix-001`; its code `212faaeec` is already merged, integration row 18, so no card merges it) |
 | Decisions | FOUNDATION-1; the CLOSEOUT-002 rulings CO-R1..CO-R176 stay binding where they concern this branch |
 | Status | ready for the coordinator at the Claude weekly reset (2026-10-27 20:00 UTC); one medium writer at a time plus xhigh reviewers (CO-R169); Muse stopped |
 
@@ -40,7 +40,7 @@ integration writer) and detached review copies; build the integration and run `B
 | Depends on | L-0 |
 | Size | M (L if the stop condition fires) |
 | Review tier / surface | C / soundness (the merged element-write rooting), reviewed by L-2 |
-| Files and functions | `src/Buk.Mir/MirRelationInference.fs` (`elementWriteSources`, `elementRootOf`, `tokenWriteFlows`, `partialRetentionFlowsAt`), `src/Buk.Mir/BorrowIssue.fs` (`valueViews`, `partitionOperand`, `writeTokenRetentions`), `src/Buk.Mir/BorrowModel.fs` (`callWrites`, `InferenceCallFacts`), `src/Buk.Mir/BorrowForms.fs` (`constructedParts`), `src/Buk.Mir/BorrowCalls.fs` (`inferenceCall`), `src/Buk.Mir/MirFacts.fs` (`typesHoldingWith`), `src/Buk.Mir/MirModel.fs` (`MirOperationElements`), the `c1-*` corpus pins and `tests/borrow-matrix/c1` |
+| Files and functions | `src/Buk.Mir/MirRelationInference.fs` (`elementWriteSources`, `elementRootOf`, `tokenWriteFlows`, `partialRetentionFlowsAt`), `src/Buk.Mir/BorrowIssue.fs` (`valueViews`, `partitionOperand`, `writeTokenRetentions`), `src/Buk.Mir/BorrowModel.fs` (`callWrites`, `InferenceCallFacts`), `src/Buk.Mir/BorrowForms.fs` (`constructedParts`), `src/Buk.Mir/BorrowCalls.fs` (`inferenceCall`), `src/Buk.Mir/MirFacts.fs` (`typesHoldingWith`), `src/Buk.Mir/MirModel.fs` (`MirOperationElements`), `src/Buk.Mir/BorrowForwarding.fs` (103 lines of C1's delta), `src/Buk.Mir/Pipeline.fs`, the `c1-*` corpus pins (183 files) and `tests/borrow-matrix/c1` (22 entries) |
 
 **Invariant.** Every value a MIR operation produces as a mutable view or write token into a receiver's element
 storage roots at that receiver, set-valued over every reaching definition and aggregate part, by the operation's
@@ -56,12 +56,12 @@ element-copy arms stay; C1's scanner and `valueViews` arms join them). Keep the 
 
 | Program | Expected |
 | --- | --- |
-| audit `probes/W4/d16-itermut-m6.buk`, `d17-splitat-p01`, `d18-disjoint-p02d`, `d19-tokenwrite-call`, `d20 a01`, `d21 c06`, `d22 b04`, `d22b a11` (copies of the reviewers' witnesses) | rejected: SEM351 (d16, d17, d20, d21, d22b), SEM329 (d18, d19, d22) |
+| audit `probes/W4/d16-itermut-m6.buk`, `d17-splitat-p01`, `d18-disjoint-p02d`, `d19-tokenwrite-call`, `d20 a01`, `d21 c06`, `d22 b04` (copies of the reviewers' witnesses) | rejected: SEM351 (d16, d17, d20, d21), SEM329 (d18, d19, d22); `d22b a11` stays a MIR057 internal error until L-3 (its cell is L-3's) |
 | audit `probes/W4/d20b a02`, `d21b a07` and the rev-c1-5 valid twins `v00`, rev-c1-4 `v05` | a02/a07 rejected; v00/v05 run 42 |
 | the 56 rev-c1-5 probes (`F:/Buk-worktrees/rev-c1-5/.buk/rev/`) and 38 rev-c1-4 probes, both library modes | as rev-c1-5-r1 recorded for the C1 head (every unsafe cell rejected, every valid twin 42) |
 | `tests/borrow-matrix/c1` (22 x 2 x both library modes), the `c1-*` corpus pins | green |
 | every integration pin for #1-#15 (`tests/corpus/fail/**` rows named in the integration record rows 2-24) | unchanged |
-| `run/borrow-closeout-gates/gates-c1-i01-small-list-intoiter-direct-return-valid` | runs 42 (C11's exit-reclaim fix is on the integration; MIR057 is L-3) |
+| `run/borrow-closeout-gates/gates-c1-i01-small-list-intoiter-direct-return-valid` | still the MIR057 internal error after this merge (expected: L-3 owns it; C11's exit-reclaim fix is on the integration, so L-3 turns it into 42) |
 
 **Evidence commands.** E-A on the merge commit; then `test -Affected` under shadow-assert for the wave run (E-C).
 Record the merge as row 31 with conflicts, the census step (L-10) and the TRX paths.
@@ -169,7 +169,11 @@ store, Std and dogfood in Shadow; `ResultContractVerifierTests` green; the unsee
 
 ### L-9: C78 phase 3 is not merged
 Owner: integration writer. The branch `23701a3e0` is WIP, unbuilt, and accepts `u-z1` (wrong code) mid-flight;
-its merged part (#9 fix `c4f8f3d06`, the CodegenReady divergence CO-R99, the CompilerCli REPAIR `fba1fa4b5`) stays.
+its merged part (#9 fix `c4f8f3d06`, the CodegenReady divergence CO-R99) stays. The CompilerCli REPAIR `fba1fa4b5` is
+NOT on the integration (re-check R2 F3: `git merge-base --is-ancestor fba1fa4b5 c02c84907` is false; the `when
+isElementStep first` guard is still there and the `CompilerCliTests` embedded-path red of wave 8 stands): apply it as
+its own commit (complete the or-pattern match without a guard; fallthrough behavior exactly as today) and rerun
+`CompilerCliTests`.
 Record the carry to RESIDUALS R-2: head, the `.buk/c78/p12` probe set (11/13 cells), the design
 `c78-phase3.md`, the one-walk agreement test requirement. Confirm `internal-error/nested-token-store-codegenready-divergence`'s
 state. **Size** S.
@@ -193,7 +197,10 @@ updated (landed state) and the census re-pinned by its owning script, ledger as 
 header: "code landed; gates open; BORROW-FOUNDATION-001 QUALIFY closes them". (f) Decision-log rows owed by
 members present on the integration (CONFREF1-U, BA16b, TEMPLATE-PART1, CLOSEOUT-C6-RETENTION1, PARITY-CEIL3 if
 C10b's ceiling change merged). (g) `format`, `check`, `git diff --check` on `gates/batch-{1,2,3}.md`, the ledger in
-a clean checkout. (h) E13 timing in a QUIET window (CO-R61) or carried to QUALIFY Q-4 with a record. **Size** L.
+a clean checkout. (h) E13 timing in a QUIET window (CO-R61) or carried to QUALIFY Q-4 with a record. (i) The `BorrowParitySampleTests`
+ceiling: the sample grew past `SampleCeiling = 240` with the merged members' cases (wave-8 red (8)); raise it to the
+measured count rounded to 20 with decision row PARITY-CEIL3 (C10b-3's order, CO-R166) when the parity run grows by at
+most about two minutes, else QUESTION. **Size** L.
 
 ### L-12: the pre-check
 Owner: integration writer, one authorized run (orchestration Phase 4): full suite under shadow-assert (counted

@@ -42,7 +42,13 @@ operand), R3 partition (`result_views = set`), R4 project, R5 construct (`Borrow
 and transfer, R7 payload-preserving (`preserves_place`), R8 consuming iteration, R9 calls (`ExclusiveBorrow` sources
 viewed, `BackedBy` sources continued), R10 unnamed token UNRESOLVED, R11 set union over every reaching definition.
 Memoized per inputs; work charged to `checkWork` (mirWork stays exact unless a ruling changes it). No reader is
-moved in this card.
+moved in this card. Three items the C1 note leaves open are settled by the architect in the design note before
+this card starts (re-check R2 F6): the result carries a tag (`Views of Place | DerivedFrom of LocalId`) so
+inference's fixed point keeps its derivation edges; `payloadTypeAt` and `unboxedType` move from
+`BorrowRecovery.fs:1173-1180` (slot 26) to `BorrowPlaces` (type helpers, slot 17); one call-reader record
+(`ViewedCallFacts`: signature, result relations, arguments, transfers) is built by `BorrowCalls.resolvedCall` for the
+loan check and from `InferenceCallFacts` for inference; the repoint facts (`Affine.Ineligible`, whose type
+`AffineScope` is in `BorrowModel`, `tokenRetentions`, `writeTokenPaths`) are inputs.
 
 **Acceptance cells.** Unit tests per rule over hand-built MIR (one per R-rule, plus the catch-all-free
 exhaustiveness: the module matches `operationOf`'s classification, never an operator constructor); the W3 and
@@ -61,7 +67,7 @@ Tests green, parity equal on every C1 pin.
 | Depends on | V-1 |
 | Size | L (the highest-risk loan-check edit of the sprint) |
 | Review tier / surface | C / loan issue |
-| Files and functions | `src/Buk.Mir/BorrowIssue.fs` (`valueViews`, `viewed`, `viewedSteps`, `viewedAliases`, `standingPlace`, `transferredViews`, `callSteps`, `partitionOperand`, `collapsedPlace` leave; `viewedSteps`/`viewedAliases` keep their memo and walk the returned places; `viewedPlace`, `elementStoreOwners`, `writeTokenRetentions`, `heldTokenPlace` read the module), the BorrowIssue split (CO-R4/CO-R55: `BorrowIssue` loses the viewed-storage family; a second pure-move split by GATES A-5 later), `src/Buk.Mir/BorrowExports.fs` and `BorrowDiagnostics.fs` readers of `viewedPlace` |
+| Files and functions | `src/Buk.Mir/BorrowIssue.fs` (`valueViews`, `viewed`, `viewedSteps`, `viewedAliases`, `standingPlace`, `transferredViews`, `callSteps`, `partitionOperand`, `collapsedPlace` leave; `viewedSteps`/`viewedAliases` keep their memo and walk the returned places; `viewedPlace`, `elementStoreOwners`, `writeTokenRetentions`, `heldTokenPlace` read the module), the BorrowIssue split (CO-R4/CO-R55: `BorrowIssue` loses the viewed-storage family; a second pure-move split by GATES A-5 later), `src/Buk.Mir/BorrowForwarding.fs` (5 reader sites) and `src/Buk.Mir/BorrowAccesses.fs` (3), the external readers of `viewedPlace`/`viewedAliases`/`elementStoreOwners` (re-check R2 F5: `BorrowExports.fs` and `BorrowDiagnostics.fs` have none) |
 
 **Design.** Replace `valueViews` by `viewedPlaces` with the origin-facts inputs (place definitions from
 `BorrowOriginFacts`, the repoint facts as explicit inputs). Measure the valid halves first: run the escape family's
@@ -69,7 +75,9 @@ Tests green, parity equal on every C1 pin.
 valid verdict is a unification defect fixed in the shared module, never a reader-side exception.
 
 **Acceptance cells.** Zero moved verdicts over: the full borrow-matrix snapshot against the Stage-0 tree, the corpus
-(shadow and Production), the BP-R233 sets rev-c1-1..rev-c1-5 (169 + 139 + 118 + 38 + 56 + 9 twins), the C78 p12
+(shadow and Production), the BP-R233 sets rev-c1-1..rev-c1-5 (169 + 139 + 118 + 38 + 56 + 9 twins; rev-c1-1..3 live under
+`F:/Buk/.buk/orchestration/borrow-closeout-002/archive/review-probes/<name>/.buk/rev/`, rev-c1-4/5 under the live
+`F:/Buk-worktrees/rev-c1-4/.buk/rev/` and `rev-c1-5/.buk/rev/`; all pinned by GENERATOR G-6), the C78 p12
 set, the escape family (`escape:full`), the #16-#22 pins and every other Stage-0 pin; `wrong-contract` count zero;
 mirWork within the ruled bound.
 

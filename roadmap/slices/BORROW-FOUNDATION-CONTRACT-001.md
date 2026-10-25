@@ -31,7 +31,9 @@ one of CONTRACT-1..5; no statement contradicts the Stage-0 code without a named 
 
 **Design.** Resolve the routine D-items in place (D-01 contract states, D-02 retention targets with the CO-R9 text
 or the narrowed predicate, D-04 after one `Box.Get` probe, D-06, D-08, D-14, D-16, D-22, D-23, D-24, D-25, D-26);
-fill §2's rules where the audit left a bracket; mark the status cemented. Rules stay provenance invariants: a
+fill §2's rules where the audit left a bracket; add D-27 (the compiler-known `Mut()` iterator, CONTRACT-6) and D-28
+(the FFI result default) from the re-check; mark the status cemented. CONTRACT-2's code (the deletion of the two
+atoms and its `.bki` step) is VERIFIERS X-6; this member owns only the text. Rules stay provenance invariants: a
 reviewer who finds a shape list in the contract blocks.
 
 **Acceptance cells.** Each D-item has a resolution line and a pointer; each §2 rule names the catalog column it

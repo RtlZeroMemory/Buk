@@ -47,15 +47,20 @@ The target moves the access phase before P3 for local callees (FOUNDATION-6).
 - **D-ARCH-4 (FOUNDATION-3).** The operation catalog is exhaustive over `MirOperation` by F# match in one place and
   the only source of per-operation borrow behavior; an operator-name arm outside it fails the gate.
 - **D-ARCH-5 (FOUNDATION-6).** A callee-first access phase runs before relation inference. Feasible without a
-  cycle today because the access phase reads parameter modes and token-copy paths only (W2 B3.3); it becomes a
-  cycle only if access ever reads relations, which the design forbids.
+  cycle today because the access phase reads parameter modes, token-copy paths, callable types' stated
+  `AccessSummary` and the classifier's `BorrowShape` (type facts), never a relation fact (W2 B3.3; re-check R2 F18);
+  access is body-local, so no callee-first SCC order is needed: the phase simply runs before P3; it becomes a cycle
+  only if access ever reads relations, which the design forbids.
 - **D-ARCH-6.** The file split (CO-R4) is done per mechanism as each owner module lands, as pure moves with the
   pure-move verification, never once at the end.
 - **D-ARCH-7 (FOUNDATION-7).** Where independence lives: MIR090's independence is its origin dataflow, which calls
   no inference, recovery or loan-issue code; the operation catalog and the one viewed-storage map are shared data,
   like `MirModel`'s types. MIR090 gains the token-write sink by reading the shared map, never by a third model of
   it. Honest residual (C12 design §2): a defect in the shared data or in lowering hides from every reader; the
-  generated cells' runtime witnesses (native value twins, heap and stack oracles) remain the cover for that class.
+  generated cells' runtime witnesses (native value twins, heap and stack oracles) remain the cover for that class. Stated plainly (re-check R2 F14): for the viewed-storage class MIR090 is not
+  independent after unification; that class is covered by the one owner, the enumerated escape lattice with value
+  twins and the `wrong-contract` judge; MIR090 is the independent gate for the forwarding, storage-backing, retention
+  and stated-empty classes.
 - **Stale reason, corrected.** The module map's deferral "needs `BorrowPlaces` moved above `MirRelationInference`"
   no longer holds on main: `BorrowPlaces` is slot 17, `MirRelationInference` slot 27, and the latter already calls
   `BorrowPlaces` at 10 sites (W2). The private walks remain because nobody replaced them. The one real order
@@ -72,6 +77,7 @@ The target moves the access phase before P3 for local callees (FOUNDATION-6).
 | 3 `BorrowViewedStorage` before inference; both readers moved; BorrowIssue split; `BorrowPlaces` the only walk | VIEWED-STORAGE V-1..V-4 | zero moves over step 0's set plus the escape family |
 | 4 access before relations; one caller default; one predicate per type-carry meaning; one environment walk; one element-backing owner; one reaching-definitions model | PROVENANCE P-1..P-7 | zero moves; the CO-R172 REPAIR closes |
 | 5 take retention one owner; MIR090 with the token-write sink, Production by criterion; MIR062 disposition | VERIFIERS X-1..X-3 | the seeded suite fires; zero alarms |
+| 5b the dead atoms `RetainedUntil` and `GenerationBound` deleted from the algebra and `.bki` (CONTRACT-2; one format step, CO-R98) | VERIFIERS X-6 | the decoder refuses them; zero verdict moves |
 | 6 the hand lists deleted with set-difference evidence; the gates' floors lowered | CATALOG K-3, GATES A-2, A-4 | each list's differing operations decided and probed |
 | 7 the carried rows implemented on the foundation | RESIDUALS | each row's cells and twins; its generator cells |
 | 8 per-mechanism pure-move splits; `inferFrom` decomposed | GATES A-3, A-5 | `--color-moved`, concatenation checks, snapshot identity |
@@ -80,7 +86,7 @@ The target moves the access phase before P3 for local callees (FOUNDATION-6).
 ## 5. What is deleted (greenfield)
 
 The viewed-storage duplicates (`elementWriteSources`, the private `elementRootOf` walk, the `valueViews` family
-inside `BorrowIssue`), the eight hand lists and the four partition name lists (W7 §3), `undescribedIndependent`,
+inside `BorrowIssue`), the nine lists CATALOG K-3 names (the eight hand lists and the partition name lists, W7 §3), `undescribedIndependent`,
 the three readings of the caller default where any survive, the duplicate `describesResult`/`statesResultFact`
 predicates (one question each), the five `writeToken` definitions and the three meanings of `canCarryBorrow`
 (one rule, named predicates), the four closure walks, the three element-storage readings, the private place walks

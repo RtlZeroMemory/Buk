@@ -60,11 +60,19 @@ verification systematic; the alternative placement is §12's first question.
   the Claude weekly reset. Muse stays stopped unless a decision row says otherwise.
 - **Wave 1:** CONTRACT, CATALOG, GENERATOR, and GATES' rule tasks (A-1, A-2, written as tests that fail today and
   are allowlisted to today's counts). Three to four writers.
-- **Wave 2:** VIEWED-STORAGE, PROVENANCE, VERIFIERS, each on wave 1's catalog and generator. Three writers; one
-  writer per owner module (VIEWED-STORAGE owns `BorrowIssue.fs`, `MirRelationInference.fs`'s element code and the
-  new module; PROVENANCE owns `BorrowRecovery.fs`, `MirRelationCatalog.fs`, `MirClosureEnvironments.fs` and the
-  scheduler's access phase; VERIFIERS owns `MirResultOrigins.fs`, `MirTakeRetention.fs`, `TakeRetention.fs`,
-  `MirCallContracts.fs`). Edits outside a member's owner files go through a QUESTION.
+- **Wave 2 runs in two halves, because its cards are not file-disjoint** (the re-check's F1: `MirRelationInference.fs`
+  is edited by eight cards of two members, `MirSummaryScheduler.fs` by four, `BorrowExports.fs` and
+  `BorrowForwarding.fs` by two members each). **Wave 2a:** VIEWED-STORAGE (V-1..V-5) and the VERIFIERS cards that
+  touch only their own files (X-2 on `MirResultOrigins.fs`, X-4, X-5); **wave 2b**, after 2a merges: PROVENANCE
+  (P-1..P-7), X-1 (take retention: `MirTakeRetention.fs`, `TakeRetention.fs`, `MirCallContracts.fs`, and the
+  scheduler's publishing edit, serialized after P-1) and X-3. File ownership per half: in 2a VIEWED-STORAGE owns
+  `BorrowViewedStorage.fs` (new), `BorrowIssue.fs`, `MirRelationInference.fs`, `BorrowForwarding.fs`,
+  `BorrowAccesses.fs`, `MirFlowVerification.fs` (its place walk) and `BorrowExports.fs`; VERIFIERS owns
+  `MirResultOrigins.fs`, `MirAdmission.fs`'s station table and the mode documents. In 2b PROVENANCE owns
+  `MirSummaryScheduler.fs` (P-1 first), `BorrowRecovery.fs`, `MirRelationCatalog.fs`, `MirClosureEnvironments.fs`,
+  `MirStoreRecovery.fs`, `MirRelationInference.fs` (its reader edits), `BorrowExports.fs` and `BorrowForwarding.fs`;
+  VERIFIERS X-1 owns the take-retention files and takes the scheduler after P-1 lands. An edit outside a member's
+  files in its half is a QUESTION; two members never hold one file in one half.
 - **Wave 3:** RESIDUALS (one member design at a time per owner file; R-1 and R-2 first) and GATES' splits (A-4,
   A-5, pure moves after wave 2's merges).
 - **Wave 4:** QUALIFY.
@@ -81,10 +89,13 @@ Standard evidence sets, named by the task cards:
   `BUK_RUNTIME_ORACLE=poison-quarantine-v1` in the probe's build environment; the focused test selection once
   under `BUK_VERIFY=shadow-assert` and once in Production; `check`.
 - **E-B (member heavy):** the member's generator lattice slice (its families' cells, both library modes, with the
-  `wrong-contract` judge) and the stack-oracle leg on cross-frame cells; the borrow-matrix sample; one corpus
-  shadow run with StdCore and dogfood; the BP-R233 rerun of every earlier probe set of the area (named in the
-  card) when a check is replaced or relaxed; zero moved verdicts outside the card's cells, every moved verdict
-  explained in the matrix.
+  `wrong-contract` judge) and the stack-oracle leg on cross-frame cells; the borrow-matrix sample in both library
+  modes (the corpus shadow run is source-path only, so the library-mode cells are the member-level cover for a
+  source-free-only move); one corpus shadow run with StdCore and dogfood; the BP-R233 rerun of every earlier probe
+  set of the area (named in the card; the retired review worktrees' sets live under
+  `F:/Buk/.buk/orchestration/borrow-closeout-002/archive/review-probes/<name>/.buk/rev/`, the live ones under
+  `F:/Buk-worktrees/rev-*/.buk/rev/`, and GENERATOR G-6 pins them all) when a check is replaced or relaxed; zero
+  moved verdicts outside the card's cells, every moved verdict explained in the matrix.
 - **E-C (integration):** the wave run, the ledger in both modes, the goldens re-captured and classified, the full
   matrix snapshot against the Stage-0 tree with every move attributed, the architecture gates.
 
@@ -111,13 +122,21 @@ G1-G9 are the Final Borrow Checker plan's nine ([plan §2](../borrow-final-plan.
 | --- | --- | --- |
 | G10 | one owner per catalogued judgment: the architecture test names the owner of every §1.2 judgment of the contract and fails on a second definition; exception list empty | GATES A-1 |
 | G11 | the operation catalog is exhaustive and the only source: every operator case has every column; no operator-name arm outside `MirModel.fs`; the eight hand lists are deleted | CATALOG K-1..K-4 |
-| G12 | the escape, forwarding-chain and callable-contract lattices are green with the `wrong-contract` judge in both library modes, sampled in S3; every audit witness is a pin with its twin | GENERATOR |
-| G13 | MIR090 runs in Production (or in Shadow as an S3 gate, by ruling FOUNDATION-7) with zero untriaged alarms over corpus, matrix store, Std and dogfood; a seeded-defect proof exists for every class of the audit's `defects.md` | VERIFIERS X-2, GENERATOR G-5 |
-| G14 | zero open fail-open arms in the core borrow producers (`Borrow*`, `MirBorrow`, `MirRelationInference`, `MirFlowVerification`'s borrow checks); the size gate covers the inference and verification files | GATES A-2, A-3 |
-| G15 | the contract is cemented: every D-item resolved, the `language/` paragraphs landed, the checklist in the agent workflow, the reviewer surface in the review policy | CONTRACT |
+| G12 | the escape, forwarding-chain and callable-contract lattices are green with the `wrong-contract` judge in both library modes, sampled in S3; every audit witness is a pin with its twin | GENERATOR G-1..G-4, G-6 |
+| G13 | MIR090 runs in Production (or in Shadow as an S3 gate, by ruling FOUNDATION-7) with zero untriaged alarms over corpus, matrix store, Std and dogfood; a seeded-defect proof exists for every class of the audit's `defects.md`, each detected by its named gate: the viewed-storage class (#16-#22) by the escape family and the `wrong-contract` judge (MIR090 reads the same shared map and cannot see a seed in it); the forwarded-projection, storage-backing, stated-empty and retention classes by MIR090; reintroduced duplicates by the one-owner gate | VERIFIERS X-2, GENERATOR G-5 |
+| G14 | zero open entries in the allowlist for the core borrow producers (`Borrow*`, `MirBorrow`, `MirRelationInference`, `MirFlowVerification`'s borrow checks) and zero hits of the denied shapes of the one-owner gate (omitted flows, predicate defaults and map defaults are invisible to the syntactic allowlist, so the gate names them by shape: `undescribedIndependent`-style `Some []` defaults, single-root `Map.ofList` tables); the size gate covers the inference and verification files | GATES A-1, A-2, A-3 |
+| G15 | the contract is cemented: every routine D-item resolved, every owner-ratification row (CONTRACT-1, CONTRACT-2, CONTRACT-4) either ratified or recorded as pending by the owner, the `language/` paragraphs landed, the checklist in the agent workflow, the reviewer surface in the review policy | CONTRACT |
 
 The Std rewrite: STD-REWRITE-OWNERS-001 (E0b, documents) may start after Stage 0 lands; the Std code sprints start
-when G1-G15 are closed on the dated tree (FOUNDATION-8; amends CLOSEOUT-NEXT2's "after BORROW-CLOSEOUT-002").
+when G1-G15 are closed on the dated tree (FOUNDATION-8; amends CLOSEOUT-NEXT2's "after BORROW-CLOSEOUT-002"). The
+Std plan's readiness slices that edit borrow owner files (VIEW-PLACES-001, PLACE-LOAN-001, RELATION-SOURCE-001,
+OWNER-INDEX-001; `roadmap/stdlib-rewrite-plan.md` §4) start after wave 2b has merged, each as a member of this
+sprint's wave 3 or later under the one-owner gate and the contract's checklist, never beside wave 2 (QUALIFY Q-3
+updates the Std plan's §4 table accordingly).
+
+Honest limit of the gates (the re-check's F14): for the viewed-storage class, the cover after unification is one
+owner plus the enumerated escape lattice with value twins and the `wrong-contract` judge; MIR090 shares that map by
+design and is independent for the other classes (forwarding, storage backing, retention, stated-empty contracts).
 
 ## 7. Absorption (CO-R56)
 
@@ -154,7 +173,9 @@ ceiling), the reviews' P3s, the before-freeze list, and the seven defects #16-#2
   `language/callables.md` and `language/failure.md` (with RESIDUALS R-1), `development/agent-workflow.md` (the
   checklist), `development/slice-review-policy.md` (the contract as the reviewer surface), `development/decision-log.md`.
 - QUALIFY: `roadmap/borrow-final-plan.md` and `roadmap/slices/BORROW-PRECISION-001.md` (re-pinned),
-  `roadmap/assessments/borrow-qualify-001/README.md`, `status/language-capabilities.json` (D-05).
+  `roadmap/assessments/borrow-qualify-001/README.md`, `status/language-capabilities.json` (D-05),
+  `roadmap/stdlib-rewrite-plan.md` §4 (the entry gate and the readiness slices' start, FOUNDATION-8).
+- VERIFIERS X-6: the `.bki` relation cohort (CONTRACT-2's deletion is one format step, CO-R98).
 - Every member: its matrix under `roadmap/assessments/borrow-foundation-001/members/`.
 
 ## 10. Cost and time (estimates; basis stated)
@@ -167,12 +188,12 @@ min.
 
 | Stage / wave | Writers | Wall clock | Model budget (order of magnitude) |
 | --- | --- | --- | --- |
-| Stage 0 | 1 medium writer serial + xhigh reviewers | 3-5 working days (the C1 re-merge is the variable; L-1's threshold decides) | 25-35% of one Claude weekly: the writer rounds, two member rechecks, three Tier C surfaces, S3 and pre-check compute |
+| Stage 0 | 1 medium writer serial + xhigh reviewers | 5-8 working days (L-7's six WIP items, L-8's nine alarms, L-11's 512 golden re-captures with classification, four reviewer rechecks, the pre-check and three Tier C surfaces; the C1 re-merge itself is one conflict hunk by the re-check's merge simulation) | 30-45% of one Claude weekly |
 | Wave 1 | 3-4 | 5-7 days | 40-60% of one weekly |
-| Wave 2 | 3 | 7-10 days (VIEWED-STORAGE is the critical path: the C1 writer priced the unification alone at about one day plus the highest-risk loan-check review) | 60-80% of one weekly |
+| Wave 2a + 2b | 3 then 3 | 10-14 days (the serial chain K-1 -> V-1 -> V-2 -> V-3 -> P-5/X-2 is the critical path; the C1 writer's "about one day" priced the unification alone, before the BorrowIssue split, the reader moves and the loan-check review) | 60-90% of one weekly |
 | Wave 3 | 4-6 | 10-14 days | one weekly |
 | Wave 4 | 2 | 3-5 days | 20-30% of one weekly |
-| Total | - | 5-7 weeks of calendar time at the cap | about 3 Claude weekly quotas; Muse, if re-enabled by ruling, shifts writer hours off Claude at the cost the audit measured (compaction churn above 200k) |
+| Total | - | 33-48 working days: 7-10 weeks of calendar time at the cap | 3-4 Claude weekly quotas at the measured rate (about 1.5% per hour for seven writers and two to three xhigh reviewers, at 60-80% duty); Muse, if re-enabled by ruling, shifts writer hours off Claude at the cost the audit measured (compaction churn above 200k) |
 
 ## 11. Risks and stop rules
 

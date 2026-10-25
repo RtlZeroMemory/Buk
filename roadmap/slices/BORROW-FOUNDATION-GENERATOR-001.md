@@ -49,14 +49,20 @@ names it (the cell's expectation is a contract, G-2 judges it); otherwise `accep
 do not settle makes the cell `unmodeled` (BP-R14): measured, never guessed. The term interpreter *is* the family's
 `Get-Expectation` (W5: a few dozen lines over the term language; it shares no code with the compiler).
 
+**Design note first (G-0).** The architect writes and rules a design note before this card starts (re-check R2
+F9): the term language (backing, producer, holder, multiplicity, route, exit, contract state), one Buk program
+template per producer x backing with its value twin, the interpreter's rules (the test strategy's §4) and the
+`unmodeled` policy; a medium writer implements from it.
+
 **Acceptance cells.** The family generates deterministically (seed 1 twice, byte-identical); its admissible count
 is recorded; the 15 defects W5 maps to cells (#1, #3, #4, #8, #9, #10, #11, #14, #16-#22) each appear as a named
 cell with the recorded reviewer witness as its reference; on the Stage-0 tree every cell is `ok`, a located
 rejection as expected, or an attributed class (wrong-code 0; wrong-contract listed by G-2; `unmodeled` counted);
 the a01/a02 twin pair is the generated form of #20's cell.
 
-**Evidence.** `tools/borrow-matrix.ps1 -Selection escape:full` once (heavy; expected 10-15 min at the measured
-3,005 cases per 240 s), both library modes, native and oracle; `BorrowMatrixToolTests` green; `check`.
+**Evidence.** `tools/borrow-matrix.ps1 -Selection escape:full` once (heavy: 1,500-2,000 cells x up to nine twins x
+two library modes x native and oracle is 30,000-60,000 builds, 40-80 minutes at the measured 3,005 cases per 240 s;
+run in a quiet window; the S3 sample stays bounded by G-4); `BorrowMatrixToolTests` green; `check`.
 **Stop conditions.** The term interpreter needs a rule the contract lacks: QUESTION naming the rule and the cell,
 mark `unmodeled`, continue. More than 5% of cells `unmodeled`: stop and report (the contract has a gap, not the
 generator). **Done when.** The family is in the store with its README section and its tool tests.
@@ -117,9 +123,9 @@ Production versus Paranoid joins S3 (W5 H9: real disagreements were found only b
 **Invariant.** For every mechanism class in the audit's `defects.md`, a seed re-introduces one representative defect
 and exactly one named gate detects it in the same run; a seed nobody detects fails the suite.
 
-**Design.** Seeds, one per class: `DropScannerArm` (an operation removed from the viewed-storage rooting: detected
-by the escape family cell and MIR090), `LastStoreWins` (#20), `DropAggregateParts` (#21), `SingleExclusiveRoot`
-(#22), `DropForwardedProjection` (#15), `DropStorageBacking` (#14), `StatedEmptyForUndescribed` (#12),
+**Design.** Seeds, one per class: `DropScannerArm` (an operation removed from the viewed-storage rooting), `LastStoreWins` (#20),
+`DropAggregateParts` (#21), `SingleExclusiveRoot` (#22): all four detected by the escape family cell and the
+`wrong-contract` judge, never by MIR090, which reads the same shared map (re-check R2 F2), `DropForwardedProjection` (#15), `DropStorageBacking` (#14), `StatedEmptyForUndescribed` (#12),
 `DropRetention` (#8/#13), `ClosureStoreNotApplied` (#11), `NestedTokenOuterLanding` (#9), `ElementMoveOutBacking`
 (#2), `ConstructionBacking` (#1), `ExitReclaimOrder` (#3), `EmptyAccessAsNoAccess` (#19). Method per C10b:
 introduce, observe the gate fire, revert, observe pass. Each seed names its gate (MIR090 / escape cell id /
@@ -133,7 +139,9 @@ without a production code path: QUESTION. **Done when.** Every class has a seed 
 ### G-6: pins of every audit witness
 Owner: writer. Every probe program the audit ran becomes a tracked regression with its header and twin: W4's 41
 (`probes/W4`), W1's 32 (`probes/W1`), W2's 9, W3's 16 plus the six exported twins, W5's 7 (de-duplicated against
-each other and against the Stage-0 pins); the rev-c1-4 (38) and rev-c1-5 (56 + 9 twins) probe sets into
+each other and against the Stage-0 pins); the five C1 reviewer sets, rev-c1-1 (169), rev-c1-2 (139) and rev-c1-3 (118) from
+`F:/Buk/.buk/orchestration/borrow-closeout-002/archive/review-probes/<name>/.buk/rev/` and rev-c1-4 (38), rev-c1-5
+(56 + 9 twins) from the live `F:/Buk-worktrees/rev-c1-4/.buk/rev/` and `rev-c1-5/.buk/rev/`, into
 `tests/borrow-matrix/c1` or the corpus; a valid-program crash witness (#3, #8, #14) is a `run` pin whose exit code
 discriminates. Headers follow `tests/corpus/README.md`; fail pins name their id set. **Acceptance.** All pins
 green on the Stage-0 tree in both modes and both library modes where applicable; the W4 table's "run 1" programs

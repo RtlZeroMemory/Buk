@@ -24,21 +24,23 @@ and CO-R172 by running a callee-first access phase before relation inference.
 | Depends on | none |
 | Size | M |
 | Review tier / surface | C / summary scheduler phases |
-| Files and functions | `src/Buk.Mir/MirSummaryScheduler.fs` (`inferAccess` :1318-1323 and the phase order; today P5 after P3, no fixed point), `src/Buk.Mir/BorrowCalls.fs` (`inferenceCall`'s `Access` field: `Some summary` for local callees once their access exists), `src/Buk.Mir/BorrowModel.fs` (`callWrites` reads the summary), `tests/Buk.Tests/ContractScheduleTests.fs`, `SummaryProductionTests.fs` |
+| Files and functions | `src/Buk.Mir/MirSummaryScheduler.fs` (`inferAccess` (:1743 on main, :1879 on the integration; the P5 comment is :1318-1323) and the phase order; today P5 after P3, no fixed point), `src/Buk.Mir/BorrowCalls.fs` (`inferenceCall`'s `Access` field: `Some summary` for local callees once their access exists), `src/Buk.Mir/BorrowModel.fs` (`callWrites` reads the summary), `tests/Buk.Tests/ContractScheduleTests.fs`, `SummaryProductionTests.fs` |
 
 **Invariant.** A callee's access summary exists before any caller's relation inference reads it; the access phase
-reads parameter modes and token-copy paths only (never relations), so the order is well-founded without a cycle;
+reads parameter modes, token-copy paths, callable types' stated `AccessSummary` and the classifier's `BorrowShape`
+(type facts), never a relation fact, so the order is well-founded without a cycle;
 an absent summary (foreign, erased, bodyless) stays "written" (CO-R171).
 
-**Design.** Compute access per SCC, callees first, before P3 relation contracts (W2 B3.3: feasible today because
-P5 reads modes only). The design's "transitive narrowing through callee summaries" stays out of scope (a Change
+**Design.** Run the access phase before P3 relation contracts; access is body-local, so no SCC order is needed (W2 B3.3;
+re-check R2 F18: feasible today because it reads no relation fact). The design's "transitive narrowing through callee summaries" stays out of scope (a Change
 pass stays a write) unless a ruling adds it; this card only moves the phase. CO-R172's REPAIR
 `repair/local-callee-access-in-relation-phase` closes.
 
 **Acceptance cells.** C1's r2 probe (same-package read-only token helper `PeekB(a: MutView[Pair], take t)`, local
 array returned, scratch Box) runs 42 natively and under the oracle in both modes; every `tokenWriteFlows` cell
-(#19 pins, rev-c1-5 b-set) unchanged; `ContractScheduleTests` work charges re-pinned once with contracts, states
-and digest unchanged (a changed contract is a stop); `SummaryProductionTests` unchanged. **Evidence.** E-A; the
+(#19 pins, rev-c1-5 b-set) unchanged; `ContractScheduleTests` work charges re-pinned once; a relation contract may change only where a local callee's
+Look parameter stops reading as written (each such move recorded with its program; any other contract change is a
+stop); `SummaryProductionTests` unchanged. **Evidence.** E-A; the
 matrix sample. **Stop conditions.** Access needs a relation fact to be precise (cycle): keep the mode rule, record
 the limit, QUESTION. **Done when.** The REPAIR row closes; the phase table in the solver doc is updated (CONTRACT C-3).
 
