@@ -5811,12 +5811,12 @@ export func Main(): i32 {{
             |> Option.defaultWith (fun () -> failwith "Allocate has no initialized owner terminator")
 
         match initializedCreation with
-        | Some(signature, resultType, relations, descriptorArguments, isForeign), ownerType, arguments ->
+        | Some(signature, resultType, relations, descriptorArguments, reading), ownerType, arguments ->
             Assert.Equal(4, arguments.Length)
             Assert.Equal(4, signature.ParameterModes.Length)
             Assert.Equal(ownerType, resultType)
             Assert.Equal<MirValue list>(arguments, descriptorArguments)
-            Assert.False(isForeign)
+            Assert.False(reading.IsForeign)
 
             Assert.Contains(
                 // C1 soundness F1: the elements are the initializer's results, so the initializer

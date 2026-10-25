@@ -525,8 +525,8 @@ module internal BorrowCalls =
             |> Option.bind (fun block ->
                 terminatorCallReadings context.Boundary block.Terminator
                 |> snd
-                |> Option.map (fun (signature, resultType, relations, _, arguments) ->
-                    signature, resultType, relations, arguments, false))
+                |> Option.map (fun (signature, resultType, relations, access, arguments) ->
+                    signature, resultType, relations, arguments, { IsForeign = false; Access = access }))
         | ValueCall.DirectCall _
         | ValueCall.InterfaceCall _
         | ValueCall.CallableCall _
@@ -1233,40 +1233,58 @@ module internal BorrowCalls =
     let internal inferenceCall (context: BorrowOriginFacts) (value: MirValue) =
         let imports = context.Boundary.Calls.Imports
 
-        let foreignTarget target =
-            Map.tryFind target imports |> Option.exists (fun callee -> callee.Ffi.IsSome)
+        // The function a direct call, a callback scope or an invoke names; interface methods
+        // and callables name their contract instead.
+        let target =
+            match BorrowForms.call value with
+            | ValueCall.DirectCall(target, _)
+            | ValueCall.ScopeCall(target, _) -> Some target
+            | ValueCall.InvokedCall predecessor ->
+                Map.tryFind predecessor context.Blocks
+                |> Option.bind (fun block ->
+                    match block.Terminator with
+                    | Some(MirInvoke(target, _, _, _))
+                    | Some(MirInvokeNoPanic(target, _, _))
+                    | Some(MirInvokePanic(target, _, _, _))
+                    | Some(MirInvokeFailurePanic(target, _, _, _, _)) -> Some target
+                    | _ -> None)
+            | ValueCall.InterfaceCall _
+            | ValueCall.CallableCall _
+            | ValueCall.NotACall -> None
 
         // Only an import's target can be foreign. Interface methods, callables (whose contract
         // is their type's) and the trusted callback-scope function are Buk contracts: false
         // keeps their declared relations, the conservative reading.
         let isForeign =
-            match BorrowForms.call value with
-            | ValueCall.DirectCall(target, _) -> foreignTarget target
-            | ValueCall.InvokedCall predecessor ->
-                Map.tryFind predecessor context.Blocks
-                |> Option.exists (fun block ->
-                    match block.Terminator with
-                    | Some(MirInvoke(target, _, _, _))
-                    | Some(MirInvokeNoPanic(target, _, _))
-                    | Some(MirInvokePanic(target, _, _, _))
-                    | Some(MirInvokeFailurePanic(target, _, _, _, _)) -> foreignTarget target
-                    | _ -> false)
-            | ValueCall.ScopeCall _
-            | ValueCall.InterfaceCall _
-            | ValueCall.CallableCall _
-            | ValueCall.NotACall -> false
+            match BorrowForms.call value, target with
+            | ValueCall.ScopeCall _, _ -> false
+            | _, Some target -> Map.tryFind target imports |> Option.exists (fun callee -> callee.Ffi.IsSome)
+            | _, None -> false
+
+        // A body of this program has no access summary while relations are inferred (the
+        // scheduler derives it after them), and a re-derivation must read what inference
+        // read: its accesses are unavailable (written, BorrowModel.callWrites) in both
+        // (CO-R171). An import's, slot's or callable's summary is its published contract.
+        let localBody =
+            target
+            |> Option.exists (fun target -> (context.Boundary.Calls.FunctionAt target).IsSome)
 
         let contract = readsContract (fun block -> Map.tryFind block context.Blocks) value
 
         resolvedCall context value
-        |> Option.map (fun ((signature: BoundarySignature), resultType, relations, _, arguments) ->
+        |> Option.map (fun ((signature: BoundarySignature), resultType, relations, access, arguments) ->
             let relations =
                 if contract then
                     contractBacking context.Boundary.Calls signature resultType relations arguments
                 else
                     relations
 
-            signature, resultType, relations, arguments, isForeign)
+            signature,
+            resultType,
+            relations,
+            arguments,
+            { IsForeign = isForeign
+              Access = if localBody then None else access })
 
     let borrowsResult ((signature: BoundarySignature), _, relations, _, _) =
         RelationDescriptor.lending signature relations

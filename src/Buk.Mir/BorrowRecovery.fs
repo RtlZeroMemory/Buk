@@ -3729,12 +3729,6 @@ module internal BorrowRecovery =
                 derivedWriteSites recovery local
                 |> List.collect (fun (point, incoming) -> incoming |> List.map (fun value -> point, value))
 
-            if System.Environment.GetEnvironmentVariable "C17DBG" = "1" then
-                System.IO.File.AppendAllText(
-                    "F:/Buk-worktrees/borrow-closeout-002-c1-001/.buk/c1/roots-dbg.txt",
-                    sprintf "C17DBG dwi fn=%A local=%A inputs=%d\n" graph.FunctionBody.FunctionId local inputs.Length
-                )
-
             recovery.DerivedJoins.Inputs[key] <- inputs
             inputs
 

@@ -495,8 +495,15 @@ module internal BorrowIssue =
                     match payloadOperand value, compilerKnownLoan typeDefinitions value with
                     | Some operand, _ -> viewed projections operand
                     | None, Some(operand, kinds, _) when List.contains ExclusiveLoan kinds -> placeOf operand
-                    | None, Some _
-                    | None, None -> []
+                    | None, Some _ -> []
+                    // A partition's parts (a split's halves, a disjoint token array) view the
+                    // partitioned operand's storage, as its exclusive view would (CO-R164).
+                    | None, None ->
+                        match MirOperation.valueClassification typeDefinitions value with
+                        | Some usage when usage.Classification.ExclusiveUse = ExclusivePartitionUse ->
+                            placeOf usage.Operand
+                        | Some _
+                        | None -> []
                 // Every other form forms no exclusive view of a place: the view local itself
                 // is what a store into it writes.
                 | (MirLoadLocal _ | MirConstantParameter _ | MirScalarConstantRecipe _ | MirInt32Constant _ | MirFloatConstant _ | MirInt64Constant _ | MirUnsignedConstant _ | MirStringConstant _ | MirBooleanConstant _ | MirUnitConstant | MirFunctionAddress _ | MirInterfaceMethodAddress _ | MirClosedThunk _ | MirOpaquePack _ | MirErasedPack _ | MirAtomicOperation _ | MirIntegerNamed _ | MirFloatOperation _ | MirStructuredCallbackScope _ | MirCaseTest _ | MirInvokeFailure _ | MirScratchAllocator _) ->
@@ -655,17 +662,6 @@ module internal BorrowIssue =
             found
 
     let internal viewedAliases origins target = viewedAliasesWith true origins target
-
-    // Whether a call may write through its argument at `index` (writeTokenRetentions): its
-    // applied access summary has a non-Look access of that parameter, or it has none.
-    let private callWrites (signature: BoundarySignature) (summary: AccessSummary option) index =
-        match summary with
-        | None -> true
-        | Some summary ->
-            let root = BoundarySignature.indexRoot signature.HasReceiver index
-
-            AccessSummary.accesses summary
-            |> List.exists (fun access -> access.Target.Root = root && access.AccessKind <> AccessLook)
 
     // What a write token's referent can hold (view loans, allocation backing), for
     // writeTokenRetentions; None for a value that is not a token.
@@ -853,7 +849,7 @@ module internal BorrowIssue =
         // A closure's captures (no call) are all written and hold no Take aggregate.
         let writes index =
             call
-            |> Option.forall (fun (signature, summary) -> callWrites signature summary index)
+            |> Option.forall (fun (signature, summary) -> BorrowModel.callWrites signature summary index)
 
         let takeInput index =
             call

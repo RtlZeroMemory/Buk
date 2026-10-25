@@ -64,6 +64,12 @@ type internal BoundaryWitnesses =
 
 type internal BorrowCallReading = BoundarySignature * TypeId * RelationDescriptor * AccessSummary option * MirValue list
 
+// What relation inference reads of a call beside its relations (BorrowCalls.inferenceCall):
+// whether its target is foreign, and its applied access summary (None: unavailable).
+type InferenceCallFacts =
+    { IsForeign: bool
+      Access: AccessSummary option }
+
 type internal BorrowCallReadings =
     { Values: Dictionary<MirValue, BorrowCallReading option>
       Terminators: Dictionary<MirTerminator, BorrowCallReading option * BorrowCallReading option> }
@@ -195,6 +201,19 @@ module internal BorrowModel =
         let row = Map.tryFind target functions
         observe target row
         row
+
+    // Whether a call may write through its argument at `index`: its applied access summary
+    // has a non-Look access of that parameter, or it has none (fail closed). The one rule
+    // the loan check's token retentions (BorrowIssue.writeTokenRetentions) and relation
+    // inference's token writes (MirRelationInference.partialRetentionFlowsAt) read (CO-R171).
+    let callWrites (signature: BoundarySignature) (summary: AccessSummary option) index =
+        match summary with
+        | None -> true
+        | Some summary ->
+            let root = BoundarySignature.indexRoot signature.HasReceiver index
+
+            AccessSummary.accesses summary
+            |> List.exists (fun access -> access.Target.Root = root && access.AccessKind <> AccessLook)
 
     let callReadings () =
         { Values = Dictionary<MirValue, BorrowCallReading option>(HashIdentity.Reference)

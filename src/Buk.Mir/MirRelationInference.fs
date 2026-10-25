@@ -126,67 +126,29 @@ module internal MirRelationInference =
         | MirAwait _
         | MirScratchAllocator _ -> None
 
-    // Whether a value of the type can hold a write token (a MutView or a MutableSpan):
-    // the token itself, or one held through fields, case fields, tuple elements, an
-    // opaque representation or a held payload. A type with no definition here (a scalar,
-    // a fixed array, a type parameter) holds none for this read: a fixed array of tokens
-    // reaches the scanner through the operation that produced it, not its element type.
-    let private holdsWriteToken (typeDefinitions: Map<TypeId, MirTypeDefinition>) typeId =
-        let payloads (definition: MirTypeDefinition) =
-            match definition.Kind with
-            | MirTuple elements -> elements
-            | MirOpaque representation when not definition.InlineOpaque -> [ representation ]
-            | MirBox payload
-            | MirView payload
-            | MirMutView payload
-            | MirSpan payload
-            | MirMutableSpan payload
-            | MirList payload
-            | MirSmallList(payload, _, _)
-            | MirSmallListIterator payload
-            | MirOwnedArray payload
-            | MirShared payload
-            | MirWeak payload
-            | MirAtomic payload -> [ payload ]
-            | MirStruct
-            | MirViewStruct
-            | MirEnum
-            | MirFlagsEnum
-            | MirUnion
-            | MirFailureSet _
-            | MirOpaque _
-            | MirErasedInterface _
-            | MirRawPointer _
-            | MirCFunctionPointer _
-            | MirCallable _ -> []
+    // How a stored value reaches another local's element storage (elementWriteRoot).
+    type private ElementWriteSource =
+        // The value views the local's storage by its own provenance: a write token or
+        // view the producing operation or call lends from that local.
+        | ViewsStorageOf of LocalId
+        // The value is copied, projected or viewed out of the local: it views element
+        // storage only where that local itself does.
+        | DerivedFrom of LocalId
 
-        let rec holds visited typeId =
-            match Map.tryFind typeId typeDefinitions with
-            | Some definition when not (Set.contains typeId visited) ->
-                let visited = Set.add typeId visited
-
-                MirParameterPassing.writeTokenDefinition definition
-                || (definition.Fields |> List.exists (fun field -> holds visited field.Type))
-                || (definition.Cases
-                    |> List.exists (fun case -> case.Fields |> List.exists (fun field -> holds visited field.Type)))
-                || (payloads definition |> List.exists (holds visited))
-            | Some _
-            | None -> false
-
-        holds Set.empty typeId
-
-    // The root local a stored value writes into, when the value is a mutable view or
-    // write token over another local's element storage. The provenance is the producing
-    // operation's own classification (MirOperation.valueClassification): an exclusive
-    // loan or an exclusive partition of the operand's storage roots at the operand, and
-    // a shared place-preserving operation roots when its result can hold a write token
-    // (a mutable span iterator). A receiver mutation's result is the payload it moved
-    // out, never a view of the receiver, so it does not root. A token copied from
-    // another local, bound out of a case payload, or projected out of an aggregate (a
-    // split's tuple destructure) roots at that local or aggregate's root (CO-R164).
+    // The local whose element storage a stored value writes into, when the value is a
+    // mutable view or write token over it (BP-R236 provenance, CO-R164). The producing
+    // operation's own classification (MirOperation.valueClassification) states it: an
+    // exclusive loan or an exclusive partition (a split, a disjoint token array) of an
+    // operand, or a place-preserving loan of it (a span iterator), views the operand's
+    // storage; a receiver mutation's result is the payload it moved out, never a view.
+    // A call result views the argument its exclusive result relation lends from (a
+    // span's GetDisjointMut tokens). A write token copied from a local or bound out of
+    // a case payload views what that local holds; any other copy, projection (a split's
+    // tuple destructure) or snapshot view of a local derives from it.
     let private elementWriteRoot
         (typeDefinitions: Map<TypeId, MirTypeDefinition>)
         (blocks: Map<BlockId, MirBlock>)
+        resolveCall
         (stored: MirValue)
         =
         let rec unwrapped (value: MirValue) =
@@ -200,26 +162,44 @@ module internal MirRelationInference =
             |> Option.defaultValue stored
             |> unwrapped
 
+        let token = MirParameterPassing.writeToken typeDefinitions followed.Type
+
+        let lent () =
+            match resolveCall followed with
+            | Some(signature: BoundarySignature, _, relations, arguments, _) ->
+                match
+                    RelationDescriptor.relations relations
+                    |> List.collect (function
+                        | ExclusiveBorrow({ Root = ResultRoot }, sources) ->
+                            sources
+                            |> List.choose (fun source ->
+                                BoundarySignature.item signature.HasReceiver source arguments
+                                |> Option.bind rootLocal)
+                        | _ -> [])
+                    |> List.distinct
+                with
+                | [ root ] -> Some(ViewsStorageOf root)
+                | _ -> None
+            | None -> None
+
         match MirOperation.valueClassification typeDefinitions followed with
         | Some usage when
             usage.Classification.ExclusiveUse = ExclusiveLoanUse
             || usage.Classification.ExclusiveUse = ExclusivePartitionUse
-            || (usage.Classification.PreservesPlace
-                && usage.Classification.Loan.IsSome
-                && holdsWriteToken typeDefinitions followed.Type)
+            || (usage.Classification.PreservesPlace && usage.Classification.Loan.IsSome)
             ->
-            rootLocal (unwrapped usage.Operand)
+            rootLocal (unwrapped usage.Operand) |> Option.map ViewsStorageOf
         | Some _
         | None ->
-            match followed with
-            | { Kind = MirLoadLocal other } as token when MirParameterPassing.writeToken typeDefinitions token.Type ->
-                Some other
-            | { Kind = MirCasePayload(operand, _, _, _) } as payload when
-                MirParameterPassing.writeToken typeDefinitions payload.Type
-                ->
-                rootLocal (unwrapped operand)
-            | { Kind = MirField(operand, _) } as projection when holdsWriteToken typeDefinitions projection.Type ->
-                rootLocal (unwrapped operand)
+            match followed.Kind with
+            | MirLoadLocal other -> Some(if token then ViewsStorageOf other else DerivedFrom other)
+            | MirCasePayload(operand, _, _, _) when token -> rootLocal (unwrapped operand) |> Option.map ViewsStorageOf
+            | MirCasePayload(operand, _, _, _)
+            | MirField(operand, _) -> rootLocal (unwrapped operand) |> Option.map DerivedFrom
+            | MirInvokeSuccess _
+            | MirCall _
+            | MirInterfaceCall _
+            | MirCallableCall _ -> lent ()
             | _ -> None
 
     // The root local of a store or a Change pass through an element address: an element
@@ -227,40 +207,48 @@ module internal MirRelationInference =
     // (MirLowering, field assignment), so the store lands in the array's root local, as
     // HIR's element assignment named it. A nested element's address derives from its
     // enclosing element's address local.
-    let private elementRootOf (typeDefinitions: Map<TypeId, MirTypeDefinition>) (function': MirFunction) =
+    let private elementRootOf (typeDefinitions: Map<TypeId, MirTypeDefinition>) resolveCall (function': MirFunction) =
         let blocks =
             function'.Blocks |> List.map (fun block -> block.Id, block) |> Map.ofList
 
-        let elementRoots =
+        let sources =
             [ for block in function'.Blocks do
                   for instruction in block.Instructions do
                       match instruction with
-                      | MirSnapshotLocal(local, stored) when MirParameterPassing.writeToken typeDefinitions stored.Type ->
+                      | MirSnapshotLocal(local, stored) ->
                           match rootLocal stored with
-                          | Some root -> yield local, root
+                          | Some root when MirParameterPassing.writeToken typeDefinitions stored.Type ->
+                              yield local, ViewsStorageOf root
+                          | Some root -> yield local, DerivedFrom root
                           | None -> ()
                       | (MirInitializeLocal(local, stored) | MirStoreLocal(local, stored)) ->
-                          match elementWriteRoot typeDefinitions blocks stored with
-                          | Some root -> yield local, root
+                          match elementWriteRoot typeDefinitions blocks resolveCall stored with
+                          | Some source -> yield local, source
                           | None -> ()
                       | _ -> () ]
+
+        // A derived value views element storage only through a local that does: the
+        // views, then every derivation from a viewing local, to a fixed point.
+        let rec close (roots: Map<LocalId, LocalId>) =
+            let added =
+                sources
+                |> List.choose (function
+                    | local, DerivedFrom root when roots.ContainsKey root && not (roots.ContainsKey local) ->
+                        Some(local, root)
+                    | _ -> None)
+
+            if added.IsEmpty then
+                roots
+            else
+                close (added |> List.fold (fun roots (local, root) -> Map.add local root roots) roots)
+
+        let elementRoots =
+            sources
+            |> List.choose (function
+                | local, ViewsStorageOf root -> Some(local, root)
+                | _, DerivedFrom _ -> None)
             |> Map.ofList
-
-        if System.Environment.GetEnvironmentVariable "C17DBG" = "1" then
-            System.IO.File.AppendAllText(
-                "F:/Buk-worktrees/borrow-closeout-002-c1-001/.buk/c1/roots-dbg.txt",
-                sprintf "C17DBG roots fn=%A %A\n" function'.FunctionId (Map.toList elementRoots)
-            )
-
-            if (sprintf "%A" function'.FunctionId) = "FunctionId 316" then
-                for block in function'.Blocks do
-                    for instruction in block.Instructions do
-                        let text = sprintf "%A" instruction
-
-                        System.IO.File.AppendAllText(
-                            "F:/Buk-worktrees/borrow-closeout-002-c1-001/.buk/c1/roots-dbg.txt",
-                            sprintf "C17DBG instr fn=%A %s\n" function'.FunctionId (text.Substring(0, min 500 text.Length))
-                        )
+            |> close
 
         let rec elementRoot visited local =
             match Map.tryFind local elementRoots with
@@ -299,9 +287,10 @@ module internal MirRelationInference =
     let private changeWriteFlowsWith
         includeClosureCaptures
         (typeDefinitions: Map<TypeId, MirTypeDefinition>)
+        resolveCall
         (function': MirFunction)
         =
-        let elementRoot = elementRootOf typeDefinitions function'
+        let elementRoot = elementRootOf typeDefinitions resolveCall function'
 
         let rec passed (value: MirValue) =
             match value.Kind with
@@ -334,8 +323,8 @@ module internal MirRelationInference =
               yield! MirTerminator.blockValues block.Terminator |> List.collect passed ]
         |> List.distinct
 
-    let private changeWriteFlows typeDefinitions function' =
-        changeWriteFlowsWith true typeDefinitions function'
+    let private changeWriteFlows typeDefinitions resolveCall function' =
+        changeWriteFlowsWith true typeDefinitions resolveCall function'
 
     // A call's retentions as flows (root local of the target argument, source argument),
     // of those whose source `keeps` admits.
@@ -537,7 +526,7 @@ module internal MirRelationInference =
         resolveCall
         (function': MirFunction)
         =
-        let elementRoot = elementRootOf typeDefinitions function'
+        let elementRoot = elementRootOf typeDefinitions resolveCall function'
         let uncalled = uncalledClosures function'
         let backingOnlyCalls = selection = RetentionFlowSelection.BackingOnlyCalls
         let hiddenOnly = selection <> RetentionFlowSelection.All
@@ -553,6 +542,39 @@ module internal MirRelationInference =
                 callFlowsWhere BoundarySignature.isBackingOnlyRetentionSource call
             else
                 callFlows call
+
+        // CO-R171: a call that may write through a write token argument (BorrowModel.callWrites,
+        // the loan check's rule) may store any of its other inputs into the token's referent,
+        // an element write of the storage the token views (elementRoot), as a payload write
+        // through the token is. A Look token is no retention target, so no relation states it.
+        // Under the backing-only selection only a Change input is a source (CRS1).
+        let tokenWriteFlows (signature: BoundarySignature) (reading: InferenceCallFacts) (arguments: MirValue list) =
+            let inputs = List.truncate signature.ParameterModes.Length arguments
+
+            // A referent whose type carries no relation (`MutableSpan[u8]`) keeps nothing.
+            let referentHolds (token: MirValue) =
+                match Map.tryFind token.Type typeDefinitions with
+                | Some { Kind = MirMutView referent }
+                | Some { Kind = MirMutableSpan referent } -> canHold referent
+                | Some _
+                | None -> false
+
+            [ for index, token in List.indexed inputs do
+                  if
+                      MirParameterPassing.writeToken typeDefinitions token.Type
+                      && referentHolds token
+                      && BorrowModel.callWrites signature reading.Access index
+                  then
+                      match rootLocal token with
+                      | Some local ->
+                          for other, input in List.indexed inputs do
+                              if
+                                  other <> index
+                                  && canHold input.Type
+                                  && (not backingOnlyCalls || BorrowForms.passingMode input = Change)
+                              then
+                                  yield elementRoot local, input
+                      | None -> () ]
 
         let payloadFlows roots =
             [ if not backingOnlyCalls then
@@ -608,13 +630,10 @@ module internal MirRelationInference =
                                 yield! closureFlows value
 
                             match resolveCall value with
-                            | Some(signature, _, relations, arguments, _) ->
-                                yield!
-                                    callFlows (
-                                        signature,
-                                        relations,
-                                        MirOperation.callbackArguments callbacks value arguments
-                                    )
+                            | Some(signature, _, relations, arguments, reading) ->
+                                let arguments = MirOperation.callbackArguments callbacks value arguments
+                                yield! callFlows (signature, relations, arguments)
+                                yield! tokenWriteFlows signature reading arguments
                             | None -> () ]
 
                   yield! flows |> List.map (fun (local, value) -> point, local, value)
@@ -644,13 +663,10 @@ module internal MirRelationInference =
                         | ValueCall.InterfaceCall _
                         | ValueCall.CallableCall _ ->
                             match resolveCall value with
-                            | Some(signature, _, relations, arguments, _) ->
-                                yield!
-                                    callFlows (
-                                        signature,
-                                        relations,
-                                        MirOperation.callbackArguments callbacks value arguments
-                                    )
+                            | Some(signature, _, relations, arguments, reading) ->
+                                let arguments = MirOperation.callbackArguments callbacks value arguments
+                                yield! callFlows (signature, relations, arguments)
+                                yield! tokenWriteFlows signature reading arguments
                             | None -> ()
 
                     match MirFacts.mutatorRetention block.Terminator with
@@ -663,8 +679,9 @@ module internal MirRelationInference =
                         match block.Terminator with
                         | Some(MirInvoke _ | MirInvokeNoPanic _ | MirInvokePanic _ | MirInvokeFailurePanic _ | MirInterfaceInvoke _ | MirInterfaceInvokeNoPanic _ | MirInterfaceInvokePanic _ | MirInterfaceInvokeFailurePanic _ | MirCallableInvoke _) ->
                             match resolveCall success with
-                            | Some(signature, _, relations, arguments, _) ->
+                            | Some(signature, _, relations, arguments, reading) ->
                                 yield! callFlows (signature, relations, arguments)
+                                yield! tokenWriteFlows signature reading arguments
                             | None -> ()
                         | Some(MirReturn _ | MirFail _ | MirBoxCreate _ | MirSystemBoxAllocate _ | MirListReserve _ | MirSystemListReserve _ | MirSmallListAdd _ | MirSmallListSet _ | MirCheckedBinary _ | MirCheckedBinaryFailure _ | MirCheckedRefCount _ | MirTryResult _ | MirPanic | MirTrap | MirGoto _ | MirBranch _ | MirUnreachable)
                         | None -> () ]
@@ -1983,7 +2000,7 @@ module internal MirRelationInference =
         // rearrange a borrow into (`change self.Value.Poisoned`).
         let inPlaceFlows =
             partialFlows
-            @ (changeWriteFlows typeDefinitions function'
+            @ (changeWriteFlows typeDefinitions resolveCall function'
                |> List.filter (fun (_, place) -> mayCarryRelation Set.empty place.Type))
 
         // A Change write only rearranges what its place held, so it never makes an owned
@@ -2049,7 +2066,7 @@ module internal MirRelationInference =
                 resolveCall
                 function'
             |> List.map (fun (_, local, value) -> local, value)
-            |> List.append (changeWriteFlowsWith false typeDefinitions function')
+            |> List.append (changeWriteFlowsWith false typeDefinitions resolveCall function')
             |> Set.ofList
 
         let hiddenFlow local (value: MirValue) = hiddenFlows.Contains(local, value)
@@ -3131,11 +3148,11 @@ module internal MirRelationInference =
         and callFacts
             at
             target
-            ((signature: BoundarySignature), resultType, relations, arguments, isForeign, additional)
+            ((signature: BoundarySignature), resultType, relations, arguments, reading, additional)
             =
             checkWork ()
 
-            let calls = (signature, resultType, relations, arguments, isForeign) :: additional
+            let calls = (signature, resultType, relations, arguments, reading) :: additional
 
             let resultRelations =
                 calls
@@ -3144,7 +3161,7 @@ module internal MirRelationInference =
                     |> List.map (fun (result, origin) -> signature, arguments, result, origin))
 
             if resultRelations.IsEmpty then
-                if isForeign || undescribedIndependent resultType then
+                if reading.IsForeign || undescribedIndependent resultType then
                     Some []
                 else
                     None
