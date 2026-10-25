@@ -66,7 +66,7 @@ type internal BorrowCallReading = BoundarySignature * TypeId * RelationDescripto
 
 // What relation inference reads of a call beside its relations (BorrowCalls.inferenceCall):
 // whether its target is foreign, and its applied access summary (None: unavailable).
-type InferenceCallFacts =
+type internal InferenceCallFacts =
     { IsForeign: bool
       Access: AccessSummary option }
 

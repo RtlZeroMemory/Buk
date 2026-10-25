@@ -255,6 +255,102 @@ module internal BorrowForms =
         | MirAwait _
         | MirScratchAllocator _ -> ValueParts.NoParts
 
+    /// The parts of a constructed value (a struct or tuple product, a fixed-array literal or
+    /// repeat, a sum case) a place path selects, each with the rest of the path; None for a
+    /// value that is no constructed aggregate. `Some path` selects as a write token at that
+    /// path reads it (BorrowIssue.valueViews: a field, an element, every element for an index
+    /// it cannot name, a case payload; a whole constructed value is its own storage); None
+    /// selects every part, as relation inference's element roots read an aggregate holding
+    /// tokens (MirRelationInference.elementWriteSources, CO-R174). The one part selection.
+    let constructedParts
+        (typeDefinitions: Map<TypeId, MirTypeDefinition>)
+        (projections: PlaceProjection list option)
+        (value: MirValue)
+        =
+        let every parts =
+            parts |> List.map (fun part -> [], part)
+
+        match value.Kind with
+        | MirProduct(_, fields) ->
+            let selected =
+                match projections with
+                | None -> every (List.map snd fields)
+                | Some(FieldProjection field :: rest) ->
+                    fields
+                    |> List.filter (fst >> (=) field)
+                    |> List.map (fun (_, part) -> rest, part)
+                | Some _ -> []
+
+            Some selected
+        | MirFixedArrayValue elements ->
+            let selected =
+                match projections with
+                | None -> every elements
+                | Some [] -> []
+                | Some(IndexProjection index :: rest) ->
+                    List.tryItem index elements
+                    |> Option.toList
+                    |> List.map (fun part -> rest, part)
+                | Some(_ :: rest) -> elements |> List.map (fun part -> rest, part)
+
+            Some selected
+        // Every element of a repeat literal is its one element.
+        | MirFixedArrayRepeat(element, _) ->
+            let selected =
+                match projections with
+                | None -> every [ element ]
+                | Some [] -> []
+                | Some(_ :: rest) -> [ rest, element ]
+
+            Some selected
+        | MirSumCase(typeId, caseId, values) ->
+            let selected =
+                match projections with
+                | None -> every values
+                | Some(CaseFieldProjection(case, field) :: rest) when case = caseId ->
+                    Map.tryFind typeId typeDefinitions
+                    |> Option.bind (fun definition -> definition.Cases |> List.tryFind (_.CaseId >> (=) caseId))
+                    |> Option.bind (fun case -> case.Fields |> List.tryFindIndex (_.FieldId >> (=) field))
+                    |> Option.bind (fun index -> List.tryItem index values)
+                    |> Option.toList
+                    |> List.map (fun part -> rest, part)
+                | Some _ -> []
+
+            Some selected
+        | MirConstantParameter _
+        | MirScalarConstantRecipe _
+        | MirFloatConstant _
+        | MirInt32Constant _
+        | MirInt64Constant _
+        | MirUnsignedConstant _
+        | MirStringConstant _
+        | MirBooleanConstant _
+        | MirUnitConstant
+        | MirLoadLocal _
+        | MirFunctionAddress _
+        | MirInterfaceMethodAddress _
+        | MirTransfer _
+        | MirPass _
+        | MirCall _
+        | MirCallableCall _
+        | MirClosedThunk _
+        | MirInterfaceCall _
+        | MirOpaquePack _
+        | MirErasedPack _
+        | MirUnary _
+        | MirBinary _
+        | MirAtomicOperation _
+        | MirFloatOperation _
+        | MirIntegerNamed _
+        | MirStructuredCallbackScope _
+        | MirField _
+        | MirCaseTest _
+        | MirCasePayload _
+        | MirInvokeSuccess _
+        | MirInvokeFailure _
+        | MirAwait _
+        | MirScratchAllocator _ -> None
+
     /// The passing mode of an argument; a value without a passing form is read (Look).
     let passingMode (value: MirValue) =
         match passing value with

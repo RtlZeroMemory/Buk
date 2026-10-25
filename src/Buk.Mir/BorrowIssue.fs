@@ -419,37 +419,6 @@ module internal BorrowIssue =
                     && backing.ResultPath = DirectOperationResult))
             |> Option.map _.Operand
 
-        // The parts of a constructed value a path selects, each with the rest of the path:
-        // a struct or tuple field, an array element (every element for an index it cannot
-        // name), a case payload. A whole constructed value is its own storage.
-        let fieldParts projections (fields: (FieldId * MirValue) list) =
-            match projections with
-            | FieldProjection field :: rest ->
-                fields
-                |> List.filter (fst >> (=) field)
-                |> List.map (fun (_, part) -> rest, part)
-            | _ -> []
-
-        let elementParts projections (elements: MirValue list) =
-            match projections with
-            | [] -> []
-            | IndexProjection index :: rest ->
-                List.tryItem index elements
-                |> Option.toList
-                |> List.map (fun part -> rest, part)
-            | _ :: rest -> elements |> List.map (fun part -> rest, part)
-
-        let payloadParts projections typeId caseId (values: MirValue list) =
-            match projections with
-            | CaseFieldProjection(case, field) :: rest when case = caseId ->
-                Map.tryFind typeId typeDefinitions
-                |> Option.bind (fun definition -> definition.Cases |> List.tryFind (_.CaseId >> (=) caseId))
-                |> Option.bind (fun case -> case.Fields |> List.tryFindIndex (_.FieldId >> (=) field))
-                |> Option.bind (fun index -> List.tryItem index values)
-                |> Option.toList
-                |> List.map (fun part -> rest, part)
-            | _ -> []
-
         let rec viewed projections (value: MirValue) =
             let value =
                 checkedPredecessorValue origins.Blocks value |> Option.defaultValue value
@@ -468,47 +437,47 @@ module internal BorrowIssue =
                 else
                     Option.toList placed
             | None ->
-                match value.Kind with
-                | MirProduct(_, fields) -> fieldParts projections fields |> parts
-                | MirFixedArrayValue elements -> elementParts projections elements |> parts
-                // Every element of a repeat literal is its one element.
-                | MirFixedArrayRepeat(element, _) ->
-                    match projections with
-                    | [] -> []
-                    | _ :: rest -> viewed rest element
-                | MirSumCase(typeId, caseId, values) -> payloadParts projections typeId caseId values |> parts
-                | MirPass(_, _, _, _, nested)
-                | MirTransfer(_, _, nested) -> viewed projections nested
-                | MirField(receiver, field) -> viewed (FieldProjection field :: projections) receiver
-                | MirCasePayload(receiver, caseId, field, _) ->
-                    viewed (CaseFieldProjection(caseId, field) :: projections) receiver
-                | MirBinary(operand, (MirFixedArrayGetChecked | MirFixedArrayGetMutChecked | MirFixedArrayIndex), _) ->
-                    placeOf operand
-                | MirInvokeSuccess predecessor ->
-                    match Map.tryFind predecessor origins.Blocks |> Option.bind _.Terminator with
-                    | Some(MirCheckedBinary(operand, MirFixedArrayIndex, _, _, _, _)) -> placeOf operand
-                    | _ -> results projections value
-                | MirCall _
-                | MirInterfaceCall _
-                | MirCallableCall _ -> results projections value
-                // A consuming iterator holds its source's elements (a List's or SmallList's
-                // IntoIter takes over the container), so its element places are the source's.
-                | MirBinary(operand, MirFixedArrayIntoIter, _)
-                | MirUnary((MirListIntoIter | MirSmallListIntoIter), operand) -> viewed projections operand
-                | MirBinary(receiver, MirSmallListRemove, _)
-                | MirUnary(MirListNext, receiver) -> consumed projections receiver
-                | MirUnary _
-                | MirBinary _ ->
-                    match payloadOperand value, compilerKnownLoan typeDefinitions value with
-                    | Some operand, _ -> viewed projections operand
-                    | None, Some(operand, kinds, _) when List.contains ExclusiveLoan kinds -> placeOf operand
-                    | None, Some _ -> []
-                    | None, None -> partitionOperand typeDefinitions value |> Option.toList |> List.collect placeOf
-                // Every other form forms no exclusive view of a place: the view local itself
-                // is what a store into it writes.
-                | (MirLoadLocal _ | MirConstantParameter _ | MirScalarConstantRecipe _ | MirInt32Constant _ | MirFloatConstant _ | MirInt64Constant _ | MirUnsignedConstant _ | MirStringConstant _ | MirBooleanConstant _ | MirUnitConstant | MirFunctionAddress _ | MirInterfaceMethodAddress _ | MirClosedThunk _ | MirOpaquePack _ | MirErasedPack _ | MirAtomicOperation _ | MirIntegerNamed _ | MirFloatOperation _ | MirStructuredCallbackScope _ | MirCaseTest _ | MirInvokeFailure _ | MirScratchAllocator _) ->
-                    []
-                | MirAwait _ -> MirAsync.unstrippedAwait value
+                // A constructed struct, tuple, array or case value selects its part.
+                match BorrowForms.constructedParts typeDefinitions (Some projections) value with
+                | Some selected -> parts selected
+                | None ->
+                    match value.Kind with
+                    | MirProduct _
+                    | MirFixedArrayValue _
+                    | MirFixedArrayRepeat _
+                    | MirSumCase _ -> []
+                    | MirPass(_, _, _, _, nested)
+                    | MirTransfer(_, _, nested) -> viewed projections nested
+                    | MirField(receiver, field) -> viewed (FieldProjection field :: projections) receiver
+                    | MirCasePayload(receiver, caseId, field, _) ->
+                        viewed (CaseFieldProjection(caseId, field) :: projections) receiver
+                    | MirBinary(operand, (MirFixedArrayGetChecked | MirFixedArrayGetMutChecked | MirFixedArrayIndex), _) ->
+                        placeOf operand
+                    | MirInvokeSuccess predecessor ->
+                        match Map.tryFind predecessor origins.Blocks |> Option.bind _.Terminator with
+                        | Some(MirCheckedBinary(operand, MirFixedArrayIndex, _, _, _, _)) -> placeOf operand
+                        | _ -> results projections value
+                    | MirCall _
+                    | MirInterfaceCall _
+                    | MirCallableCall _ -> results projections value
+                    // A consuming iterator holds its source's elements (a List's or SmallList's
+                    // IntoIter takes over the container), so its element places are the source's.
+                    | MirBinary(operand, MirFixedArrayIntoIter, _)
+                    | MirUnary((MirListIntoIter | MirSmallListIntoIter), operand) -> viewed projections operand
+                    | MirBinary(receiver, MirSmallListRemove, _)
+                    | MirUnary(MirListNext, receiver) -> consumed projections receiver
+                    | MirUnary _
+                    | MirBinary _ ->
+                        match payloadOperand value, compilerKnownLoan typeDefinitions value with
+                        | Some operand, _ -> viewed projections operand
+                        | None, Some(operand, kinds, _) when List.contains ExclusiveLoan kinds -> placeOf operand
+                        | None, Some _ -> []
+                        | None, None -> partitionOperand typeDefinitions value |> Option.toList |> List.collect placeOf
+                    // Every other form forms no exclusive view of a place: the view local itself
+                    // is what a store into it writes.
+                    | (MirLoadLocal _ | MirConstantParameter _ | MirScalarConstantRecipe _ | MirInt32Constant _ | MirFloatConstant _ | MirInt64Constant _ | MirUnsignedConstant _ | MirStringConstant _ | MirBooleanConstant _ | MirUnitConstant | MirFunctionAddress _ | MirInterfaceMethodAddress _ | MirClosedThunk _ | MirOpaquePack _ | MirErasedPack _ | MirAtomicOperation _ | MirIntegerNamed _ | MirFloatOperation _ | MirStructuredCallbackScope _ | MirCaseTest _ | MirInvokeFailure _ | MirScratchAllocator _) ->
+                        []
+                    | MirAwait _ -> MirAsync.unstrippedAwait value
 
         // An element a consuming iteration moves out of `receiver` (`for x in take` over a
         // fixed array removes the front element of its iterator, which holds that array's
