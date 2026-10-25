@@ -1718,6 +1718,23 @@ module internal BodyBinding =
                                 | _ -> OwnershipObligations.semanticCleanupShape definition))
                     typeId
 
+            // The SEM173 transfer question over the same catalog: a retiring take of an
+            // owned value (OwnershipObligations.ownedValueShape), whatever disposal it
+            // needs; HirTypes.containsTransfer and MIR's transfersOwnedValue read it alike.
+            let transfersOwnedValue typeId =
+                OwnershipObligations.requiresCleanup
+                    UnknownHasNoCleanup
+                    (OwnershipObligations.isCopyScalar builtins)
+                    (fun reached ->
+                        match bodyTryFixedArray reached with
+                        | _ when inMustDropScope reached -> Some OwnershipObligations.mustDropParameterShape
+                        | Some array ->
+                            Some(OwnershipObligations.fixedArrayCleanupShape array.Length array.ElementTypeId)
+                        | None ->
+                            tryDefinition reached
+                            |> Option.map OwnershipObligations.semanticOwnedValueShape)
+                    typeId
+
             let requiresOwnedDisposition includeStorage typeId =
                 ownedDispositionQuery includeStorage true typeId
 
@@ -3254,7 +3271,8 @@ module internal BodyBinding =
                 |> Seq.exists (function
                     | BoundFlow.AlwaysTransfers -> true
                     | BoundFlow.RequiresMustDrop typeId -> isMustDrop typeId
-                    | BoundFlow.RequiresOwnedStorage typeId -> requiresOwnedDisposition true typeId)
+                    | BoundFlow.RequiresOwnedStorage typeId -> requiresOwnedDisposition true typeId
+                    | BoundFlow.RequiresOwnedValue typeId -> transfersOwnedValue typeId)
 
             let transferPrecedesExit values =
                 OwnershipObligations.transferPrecedesExit

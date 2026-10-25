@@ -332,6 +332,29 @@ module OwnershipObligations =
     let policyDischargedShape<'typeId> : CleanupShape<'typeId> =
         CleanupAggregate(false, [])
 
+    /// Whether a value of this type is itself an owned value whose retiring take
+    /// transfers ownership (the SEM173 transfer-before-exit question, CO-R162): a
+    /// declared, erased, opaque or move-only value and every storage or claim owner
+    /// count; a scalar, a view and a write token are descriptors over another
+    /// owner's storage and do not. Distinct from owned disposition below: a plain
+    /// struct needs no disposal, but taking it still retires its local.
+    let ownedValueShape mustDropRoot (storedMembers: 'typeId list) representation =
+        match representation with
+        | BuiltinRepresentation(identity, _) ->
+            match builtinOwnership identity with
+            | BuiltinOwnership.CopyScalar
+            | BuiltinOwnership.CopyView
+            | BuiltinOwnership.WriteToken -> CleanupAggregate(mustDropRoot, [])
+            | BuiltinOwnership.InlineCollection
+            | BuiltinOwnership.InlineIterator
+            | BuiltinOwnership.StorageOwner
+            | BuiltinOwnership.SharedClaim
+            | BuiltinOwnership.MoveOnlyValue
+            | BuiltinOwnership.ErasedInterface -> CleanupAggregate(true, [])
+        | ErasedRepresentation -> CleanupAggregate(true, storedMembers)
+        | OpaqueRepresentation representation -> CleanupAggregate(true, representation :: storedMembers)
+        | DeclaredRepresentation -> CleanupAggregate(true, storedMembers)
+
     /// Owned disposition, a distinct question from MustDrop: a storage owner (Box, List,
     /// OwnedArray) also needs disposal, by StorageReclaim.
     let ownedDispositionShape mustDropRoot (storedMembers: 'typeId list) representation =
@@ -405,6 +428,11 @@ module OwnershipObligations =
     let semanticCleanupShape (definition: SemanticTypeDefinition) =
         semanticRepresentation definition.Kind definition.InlineOpaque
         |> cleanupShape definition.MustDropRoot (semanticStoredMembers definition)
+
+    /// The owned-value shape of a binder definition (ownedValueShape).
+    let semanticOwnedValueShape (definition: SemanticTypeDefinition) =
+        semanticRepresentation definition.Kind definition.InlineOpaque
+        |> ownedValueShape definition.MustDropRoot (semanticStoredMembers definition)
 
     /// The owned-disposition shape of a binder definition.
     let semanticOwnedDispositionShape (definition: SemanticTypeDefinition) =

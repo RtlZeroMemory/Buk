@@ -780,16 +780,16 @@ module internal MirCleanupVerification =
 
         hasRawOwnerConstituent
 
-    // Owned disposition (MustDrop or StorageReclaim) as the binder and HIR read it
-    // (BoundFlow.transferRequirements); a type parameter's obligation is checked at
-    // instantiation.
-    let ownsDisposition (facts: MirRetirementFacts) typeId =
+    // Whether a retiring take transfers an owned value (SEM173), as the binder and
+    // HIR read it (BoundFlow.transferRequirements); a type parameter's obligation
+    // is checked at instantiation.
+    let transfersOwnedValue (facts: MirRetirementFacts) typeId =
         OwnershipObligations.requiresCleanup
             UnknownHasNoCleanup
             (OwnershipObligations.isCopyScalar facts.Builtins)
             (fun typeId ->
                 match Map.tryFind typeId facts.Definitions with
-                | Some definition -> Some(MirFacts.ownedDispositionShape definition)
+                | Some definition -> Some(MirFacts.ownedValueShape definition)
                 | None ->
                     Map.tryFind typeId facts.FixedArrays
                     |> Option.map (fun array ->
@@ -798,13 +798,13 @@ module internal MirCleanupVerification =
 
     let rec validTransferValue
         arrayLength
-        (ownsDisposition: TypeId -> bool)
+        (transfersOwnedValue: TypeId -> bool)
         hasRawOwnerConstituent
         allowTransfer
         (value: MirValue)
         =
         let validTransferValue =
-            validTransferValue arrayLength ownsDisposition hasRawOwnerConstituent
+            validTransferValue arrayLength transfersOwnedValue hasRawOwnerConstituent
 
         let owned value =
             not (hasRawOwnerConstituent value) && validTransferValue true value
@@ -819,7 +819,7 @@ module internal MirCleanupVerification =
                 | MirTransfer _ -> true
                 // The binder's rule (BoundFlow.transferRequirements): a retiring take
                 // strands its value at a later exit only when it has an owned disposition.
-                | MirPass(_, Take, true, _, passed) -> ownsDisposition passed.Type
+                | MirPass(_, Take, true, _, passed) -> transfersOwnedValue passed.Type
                 | _ -> false)
 
         let mayExit value =
@@ -1257,7 +1257,7 @@ module internal MirCleanupVerification =
             |> Option.bind (fun array -> ConstantExtent.tryValue array.Length)
 
         let validTransferValue =
-            validTransferValue arrayLength (ownsDisposition retirementFacts) hasRawOwnerConstituent
+            validTransferValue arrayLength (transfersOwnedValue retirementFacts) hasRawOwnerConstituent
 
         let aggregateRetirementShape = aggregateRetirementShape retirementFacts
         let projectionPair = projectionPair retirementFacts

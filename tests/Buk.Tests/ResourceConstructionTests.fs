@@ -362,6 +362,9 @@ type ResourceConstructionTests() =
                 | BoundFlow.RequiresOwnedStorage _ ->
                     demands.Add "storage"
                     false
+                | BoundFlow.RequiresOwnedValue _ ->
+                    demands.Add "value"
+                    false
                 | BoundFlow.RequiresMustDrop _ ->
                     demands.Add "drop"
                     mustDrop

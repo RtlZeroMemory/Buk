@@ -1045,6 +1045,7 @@ module internal BoundFlow =
         | AlwaysTransfers
         | RequiresMustDrop of TypeId
         | RequiresOwnedStorage of TypeId
+        | RequiresOwnedValue of TypeId
 
     // Enumerate the original transfer walk lazily: the driver's first successful
     // ownership query stops traversal before later declaration demands. A call's
@@ -1057,10 +1058,11 @@ module internal BoundFlow =
             // view passed onward transfers nothing (the rule HirTypes.containsTransfer shares).
             | BoundUnary(BoundBorrowPlace, _) -> ()
             | BoundTransfer _ -> yield AlwaysTransfers
-            // A retiring take moves its local's value into the call, so a later argument
-            // that exits strands it only when it has an owned disposition (cleanup or a
-            // storage reclaim); a taken write token or view has none (C11, CO-R110).
-            | BoundPass(_, Take, true, _, value) -> yield RequiresOwnedStorage value.Type
+            // A retiring take moves its local's owned value into the call, so a later
+            // argument that exits strands that retirement (C11, CO-R110/CO-R162); a
+            // taken write token or view is a descriptor over another owner's storage
+            // and retires no owned value.
+            | BoundPass(_, Take, true, _, value) -> yield RequiresOwnedValue value.Type
             | _ ->
                 match expression.Kind with
                 | BoundPass(_, Take, false, _, value) -> yield RequiresMustDrop value.Type

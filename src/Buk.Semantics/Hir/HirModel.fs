@@ -806,6 +806,10 @@ module HirTypeDefinition =
         representation definition
         |> OwnershipObligations.cleanupShape definition.MustDropRoot (storedMembers definition)
 
+    let ownedValueShape (definition: HirTypeDefinition) =
+        representation definition
+        |> OwnershipObligations.ownedValueShape definition.MustDropRoot (storedMembers definition)
+
     let ownedDispositionShape (definition: HirTypeDefinition) =
         representation definition
         |> OwnershipObligations.ownedDispositionShape definition.MustDropRoot (storedMembers definition)

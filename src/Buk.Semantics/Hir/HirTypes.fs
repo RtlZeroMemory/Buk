@@ -1240,6 +1240,29 @@ module internal HirTypes =
                 | Some definition -> Some(HirTypeDefinition.cleanupShape definition))
             typeId
 
+    /// Whether a retiring take of this type transfers an owned value (SEM173), over
+    /// the owned-value shape (OwnershipObligations.ownedValueShape); the binder's
+    /// transfersOwnedValue and MIR's twin read it alike.
+    let transfersOwnedValueWithFacts
+        (
+            builtins: BuiltinTypes,
+            fixedArrays: Map<TypeId, HirFixedArray>,
+            typeDefinitions: Map<TypeId, HirTypeDefinition>
+        )
+        typeId
+        =
+        OwnershipObligations.requiresCleanup
+            UnknownHasNoCleanup
+            (OwnershipObligations.isCopyScalar builtins)
+            (fun typeId ->
+                match Map.tryFind typeId typeDefinitions with
+                | None ->
+                    Map.tryFind typeId fixedArrays
+                    |> Option.map (fun array ->
+                        OwnershipObligations.fixedArrayCleanupShape array.Length array.ElementTypeId)
+                | Some definition -> Some(HirTypeDefinition.ownedValueShape definition))
+            typeId
+
 
     let isMustDropWithFacts
         (
@@ -1857,6 +1880,9 @@ module internal HirTypes =
         let requiresOwnedDisposition =
             requiresOwnedDispositionWithFacts (builtins, fixedArrays, typeDefinitions)
 
+        let transfersOwnedValue =
+            transfersOwnedValueWithFacts (builtins, fixedArrays, typeDefinitions)
+
         let validTransferExpression =
             validTransferExpressionWithFacts (
                 builtins,
@@ -1881,8 +1907,8 @@ module internal HirTypes =
             | HirUnary(HirBorrowPlace, _) -> false
             | HirTransfer _ -> true
             // The binder's rule (BoundFlow.transferRequirements): a retiring take strands
-            // its value at a later exit only when that value has an owned disposition.
-            | HirPass(_, Take, true, _, passed) -> requiresOwnedDisposition true passed.Type
+            // its retirement at a later exit only when it transfers an owned value.
+            | HirPass(_, Take, true, _, passed) -> transfersOwnedValue passed.Type
             | HirPass(_, Take, false, _, passed) when isMustDrop passed.Type -> true
             | HirCall _
             | HirCallableCall _
