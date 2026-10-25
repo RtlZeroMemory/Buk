@@ -25238,8 +25238,8 @@
       "kind": "test-method",
       "path": "tests/Buk.Tests/MirVerifierTests.fs",
       "variant": "an allocator parameter relabelled Ordinary is refused by the authority seal",
-      "inputSha256": "df474b1eec68ab7872378b4b4ad4dec00034842c59257f4b402f2367c9edc316",
-      "sourceSha256": "df474b1eec68ab7872378b4b4ad4dec00034842c59257f4b402f2367c9edc316",
+      "inputSha256": "64a3f3533b64d574befe82e60c430bf1108d4b402f872188d9787ccfea0c4b9c",
+      "sourceSha256": "64a3f3533b64d574befe82e60c430bf1108d4b402f872188d9787ccfea0c4b9c",
       "header": null,
       "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~MirVerifierTests.an allocator parameter relabelled Ordinary is refused by the authority seal\"",
       "route": "source",
@@ -25925,8 +25925,8 @@
       "kind": "file",
       "path": "tests/corpus/fail/borrow-closeout/box-get-noncopy-payload-move-while-viewed.buk",
       "variant": "retained",
-      "inputSha256": "9cb15cc8f97b673867407f4cf546504e0b8b1eb9c627f6f0915719572a7c0f10",
-      "sourceSha256": "d47257959e35e0b2c6d9b7c18d23dd3f1afc7365019a8117cfd8893922d4ae18",
+      "inputSha256": "7896402602471189e7d8d53be6030054755cb080c4f0f0cb2885578bf293e1ce",
+      "sourceSha256": "6a68138f88684e346265049954b23b88002a2aef5470cdd54af06c3f21ebaf9d",
       "header": {
         "stage": null,
         "deps": [
@@ -25950,8 +25950,8 @@
       "kind": "file",
       "path": "tests/corpus/fail/borrow-closeout/box-get-noncopy-payload-returned-span-move.buk",
       "variant": "retained",
-      "inputSha256": "afc2f1893d95d2dfe5eb885f30dd2b2871c5e9a0f6080ebd400b270d36c3a05e",
-      "sourceSha256": "707cd32c4b4dcdc04d62627fb1818ec541bfdb8351d35f49edad23de7c964748",
+      "inputSha256": "8800ece6d8159105a1cd133e205c8c2454f39312bf00ad85e7ce55fa4e0fbf47",
+      "sourceSha256": "55f4559dd091b8c20e2b4436806ecaa657a1f45325cfecc87bde64145e4d727b",
       "header": {
         "stage": null,
         "deps": [
@@ -37618,8 +37618,8 @@
       "kind": "test-method",
       "path": "tests/Buk.Tests/MirVerifierTests.fs",
       "variant": "MIR conformance invariant compares an empty slot reading with the Owned carve-out (scenario=backed)",
-      "inputSha256": "df474b1eec68ab7872378b4b4ad4dec00034842c59257f4b402f2367c9edc316",
-      "sourceSha256": "df474b1eec68ab7872378b4b4ad4dec00034842c59257f4b402f2367c9edc316",
+      "inputSha256": "64a3f3533b64d574befe82e60c430bf1108d4b402f872188d9787ccfea0c4b9c",
+      "sourceSha256": "64a3f3533b64d574befe82e60c430bf1108d4b402f872188d9787ccfea0c4b9c",
       "header": null,
       "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~MirVerifierTests.MIR conformance invariant compares an empty slot reading with the Owned carve-out\"",
       "route": "source",
@@ -37630,8 +37630,8 @@
       "kind": "test-method",
       "path": "tests/Buk.Tests/MirVerifierTests.fs",
       "variant": "MIR conformance invariant compares an empty slot reading with the Owned carve-out (scenario=genuine)",
-      "inputSha256": "df474b1eec68ab7872378b4b4ad4dec00034842c59257f4b402f2367c9edc316",
-      "sourceSha256": "df474b1eec68ab7872378b4b4ad4dec00034842c59257f4b402f2367c9edc316",
+      "inputSha256": "64a3f3533b64d574befe82e60c430bf1108d4b402f872188d9787ccfea0c4b9c",
+      "sourceSha256": "64a3f3533b64d574befe82e60c430bf1108d4b402f872188d9787ccfea0c4b9c",
       "header": null,
       "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~MirVerifierTests.MIR conformance invariant compares an empty slot reading with the Owned carve-out\"",
       "route": "source",
@@ -37642,8 +37642,8 @@
       "kind": "test-method",
       "path": "tests/Buk.Tests/MirVerifierTests.fs",
       "variant": "MIR conformance invariant compares an empty slot reading with the Owned carve-out (scenario=owned)",
-      "inputSha256": "df474b1eec68ab7872378b4b4ad4dec00034842c59257f4b402f2367c9edc316",
-      "sourceSha256": "df474b1eec68ab7872378b4b4ad4dec00034842c59257f4b402f2367c9edc316",
+      "inputSha256": "64a3f3533b64d574befe82e60c430bf1108d4b402f872188d9787ccfea0c4b9c",
+      "sourceSha256": "64a3f3533b64d574befe82e60c430bf1108d4b402f872188d9787ccfea0c4b9c",
       "header": null,
       "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~MirVerifierTests.MIR conformance invariant compares an empty slot reading with the Owned carve-out\"",
       "route": "source",
@@ -51178,8 +51178,8 @@
       "kind": "file",
       "path": "tests/corpus/fail/closeout-c4/token-overwrite-store-reads-local.buk",
       "variant": "retained",
-      "inputSha256": "1938b43a8d79deae8a9cb048bb50fbb145a8b245493211908697fa1690fb89c9",
-      "sourceSha256": "69d534db28702cd9f085c26718155011838642c5683e14bcea8df2c3e470946f",
+      "inputSha256": "2bec30c39c084b0d35cddd4c9e8c7174fa8711c592571e8656df7aa7c9227b3a",
+      "sourceSha256": "5279e907497d5686cc7fb6a3940f62f63a801e002c058d02f4ca7bc8c0cfbac8",
       "header": {
         "stage": null,
         "deps": [
@@ -55127,6 +55127,28 @@
         "problems": []
       },
       "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~take-retention-view-provenance\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/diagnostics/io1-nested-call-origins.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/diagnostics/io1-nested-call-origins.buk",
+      "variant": "retained",
+      "inputSha256": "ef53ff2e2215dd139d05e1aa1035905ce1f766446bbcf7be8e7508d9f83f666a",
+      "sourceSha256": "74627110fa7d0d6dcb4bf422bfa90ce9141808228a5581827211494e414057b8",
+      "header": {
+        "stage": null,
+        "deps": [],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~io1-nested-call-origins\"",
       "route": "source",
       "execution": null
     }
@@ -120692,13 +120714,13 @@
       "owner": "BORROW-CLOSEOUT-002 C9 (BORROW-DIAG-REPORT-SPANS-001)",
       "mechanism": {
         "verdict": "NEW",
-        "reason": "BP-R211: since the derived-write join, the SEM351 report on scratch-claim-container-token-claim-call no longer names the write token and the Move call that carried the retention (BorrowDiagnosticTests pins the reduced report). Diagnostic quality only (the verdict is right); carried under BP-R221. Carried to BORROW-CLOSEOUT-002 C9 (BORROW-DIAG-REPORT-SPANS-001) (owner instruction BP-R242). Record: roadmap/assessments/borrow-final-integration-001/integration-record.md. BORROW-CLOSEOUT-002 C9 (merge of 8e12c54bb; CO-R107/R108): open, not carried: C9-2 implements it as follow-up commits on its branch, merged in a later wave (the scratch loan reaches the return through the derived-write join, BorrowRecovery.recoverDerivedWrites).",
+        "reason": "BP-R211: since the derived-write join, the SEM351 report on scratch-claim-container-token-claim-call no longer names the write token and the Move call that carried the retention (BorrowDiagnosticTests pins the reduced report). Diagnostic quality only (the verdict is right); carried under BP-R221. Carried to BORROW-CLOSEOUT-002 C9 (BORROW-DIAG-REPORT-SPANS-001) (owner instruction BP-R242). Record: roadmap/assessments/borrow-final-integration-001/integration-record.md. BORROW-CLOSEOUT-002 C9 (merge of 8e12c54bb; CO-R107/R108): open, not carried: C9-2 implements it as follow-up commits on its branch, merged in a later wave (the scratch loan reaches the return through the derived-write join, BorrowRecovery.recoverDerivedWrites). Implemented by BORROW-CLOSEOUT-002 C9-4 (merge of 02ac335fa, CO-R107/CO-R108 REPAIR): a diagnostics-only side table (DerivedWriteJoins.OriginSites, BorrowCollectedLoans.ScratchRetentionSites) names the write token and the call that retain a scratch value; no step, work charge or origin reads it. Pins: BorrowDiagnosticTests \"a scratch escape retained through a write token names the token and the call\" and the readers pin MirVerifierTests \"scratch retention sites are read only to name the escape\".",
         "trigger": "BORROW-FINAL-INTEGRATION-001 final-review surface 3 F6 (BP-R221, BP-R242)",
         "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "carried-BORROW-CLOSEOUT-002"
+        "integration-executed-observation"
       ],
       "observations": [],
       "shrinkage": null,
@@ -120856,7 +120878,9 @@
       },
       "censusKind": "diagnostic-stage",
       "rowKind": "production",
-      "caseRefs": [],
+      "caseRefs": [
+        "tests/corpus/fail/diagnostics/io1-nested-call-origins.buk"
+      ],
       "historicalPins": [],
       "contractArgument": null,
       "unsafeTwinRefs": [],
@@ -120864,13 +120888,14 @@
       "owner": "BORROW-CLOSEOUT-002 C9 (DIAG-INLINE-ORIGIN-001)",
       "mechanism": {
         "verdict": "NEW",
-        "reason": "DIAG IO-1/IO-A: per-value origins of inline calls and BA13 panic-free operations need an origin record; the original columns of the BA13 relabelled fixtures are not restored. Diagnostic quality only (the verdict is right); carried under BP-R221. Carried to BORROW-CLOSEOUT-002 C9 (DIAG-INLINE-ORIGIN-001) (owner instruction BP-R242). Record: roadmap/assessments/borrow-final-integration-001/integration-record.md. BORROW-CLOSEOUT-002 C9 (merge of 8e12c54bb; CO-R107/R108): open, not carried: C9-2 implements the design designs/c9-io1-operand-origins.md (GO, CO-R82) as follow-up commits on its branch, merged in a later wave (CO-R97).",
+        "reason": "DIAG IO-1/IO-A: per-value origins of inline calls and BA13 panic-free operations need an origin record; the original columns of the BA13 relabelled fixtures are not restored. Diagnostic quality only (the verdict is right); carried under BP-R221. Carried to BORROW-CLOSEOUT-002 C9 (DIAG-INLINE-ORIGIN-001) (owner instruction BP-R242). Record: roadmap/assessments/borrow-final-integration-001/integration-record.md. BORROW-CLOSEOUT-002 C9 (merge of 8e12c54bb; CO-R107/R108): open, not carried: C9-2 implements the design designs/c9-io1-operand-origins.md (GO, CO-R82) as follow-up commits on its branch, merged in a later wave (CO-R97). Implemented for calls by BORROW-CLOSEOUT-002 C9-4 (merge of 02ac335fa, design designs/c9-io1-operand-origins.md, CO-R82/CO-R108): MirOperandOrigins locates a conflict at the deepest inline call holding every load of the place; codes, counts and verdicts unchanged (38 corpus headers re-pinned position-only by members/c9-io1-repin.py, 9 explain goldens re-captured location-only). Pins: BorrowDiagnosticTests \"inline calls locate the borrow and the later use at the calls\", MirVerifierTests \"operand origins change no verdict input, declaration digest or backend input\", MirWorkTests \"operand origins leave the lowering work trace and declaration digest exact\". Open REPAIR (same mechanism, owner C9): panic-free index operations (BA13) and rule-violation points (SEM351/SEM358) as operand nodes.",
         "trigger": "BORROW-FINAL-INTEGRATION-001 final-review surface 3 F6 (BP-R221, BP-R242)",
         "stdImpact": "none"
       },
       "status": "open",
       "openGaps": [
-        "carried-BORROW-CLOSEOUT-002"
+        "repair-owner-BORROW-CLOSEOUT-002-C9",
+        "integration-executed-observation"
       ],
       "observations": [],
       "shrinkage": null,
@@ -129961,7 +129986,7 @@
   "provisionalAccounting": {
     "meaning": "Post-performance census counters, recomputed by the ledger test on every run (the block keeps its schema name). Counts are source rows, canonical cases and open links; they are not executed diagnoses. Every row stays open unless adjudicated, and open links may later converge through reviewed canonical reconciliation.",
     "sourceRows": 726,
-    "canonicalCases": 2149,
+    "canonicalCases": 2150,
     "applicableOpenSourceRows": 444,
     "linkedOpenObligationIds": 444,
     "nonCensusSourceRows": 164,
