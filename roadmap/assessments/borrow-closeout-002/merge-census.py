@@ -20,6 +20,7 @@ CENSUS = 'roadmap/assessments/borrow-baseline-001/census.json'
 EXEC_GAP = 'integration-executed-observation'
 
 C11 = 'tests/corpus/%s/closeout-c11/%s.buk'
+FT = 'tests/corpus/%s/%s/%s.buk'
 C1F = 'tests/corpus/fail/borrow-closeout/%s.buk'
 C1R = 'tests/corpus/run/borrow-closeout/%s.buk'
 
@@ -153,6 +154,8 @@ MERGES = {
                     ('bb1-u1-store-closure', 'the owner stored through a closure (SEM174)'),
                     ('bb1-u6-store', 'the owner kept behind a write token into caller-local storage (SEM174)'),
                     ('bb1-u6-store-helper', 'the same through a helper (SEM174)'))],
+                'twin_to_ref': {FT % ('fail', 'fallible-take-routes', name): FT % ('run', 'fallible-take-routes', name)
+                                for name in ('bb1-u1-receiver-change-keep', 'bb1-u6-write-token-keep')},
                 'close': [],
                 'note': ('B2 completes the row but ClosureInvoke (BORROW-CLOSEOUT-002 C6 phase 2, merge of 90ff6da3c, '
                          'decision CLOSEOUT-C6-RETENTION1, rev-c6-3 r1 CLEAR): the TakeRetention summary '
@@ -186,7 +189,67 @@ MERGES = {
                          '(take-retention-local-view-over-parameter). ChangeLocalConsume and ThunkIntoResultCallee '
                          'are decided by the summary at the call site (the retained-parameter twins run 42); a '
                          'well-formed source-free non-capsule summary stays trusted like BackedBy (named limit). '
-                         'Std-rewrite impact of the old row is discharged.')}}},
+                         'Std-rewrite impact of the old row is discharged.'),
+                'retarget': {FT % ('fail', 'control', 'fallible-take-use-handed-back-owner'):
+                             FT % ('run', 'control', 'fallible-take-use-handed-back-owner'),
+                             FT % ('fail', 'control', 'fallible-take-use-hand-back-param-change'):
+                             FT % ('run', 'control', 'fallible-take-use-hand-back-param-change'),
+                             FT % ('fail', 'control', 'fallible-take-use-hand-back-param-change-store'):
+                             FT % ('run', 'control', 'fallible-take-use-hand-back-param-change-store'),
+                             **{FT % ('fail', 'fallible-take-routes', name): FT % ('run', 'fallible-take-routes', name)
+                                for name in ('bb1-u2-change-param-keep', 'bb1-u3-change-receiver-param-keep',
+                                             'bb1-u7-change-param-divert', 'bb1-u8-receiver-param-divert')}}},
+            # CO-INT-9: rows whose pins C6 B2 moved fail -> run (git renames; CO-R105, CO-R106, CO-R173).
+            'false-rejection/BB1/fallible-take-use-handed-back-owner': {
+                'refs': [],
+                'retarget': {FT % ('fail', 'control', 'fallible-take-use-handed-back-owner'):
+                             FT % ('run', 'control', 'fallible-take-use-handed-back-owner')},
+                'twin_to_ref': {FT % ('fail', 'control', 'fallible-take-use-hand-back-local-change'):
+                                FT % ('run', 'control', 'fallible-take-use-hand-back-local-change'),
+                                FT % ('fail', 'borrow-closeout-gates', 'gates-bb1-u1-receiver-change-keep'):
+                                FT % ('run', 'fallible-take-routes', 'bb1-u1-receiver-change-keep'),
+                                FT % ('fail', 'borrow-closeout-gates', 'gates-bb1-u6-write-token-keep'):
+                                FT % ('run', 'fallible-take-routes', 'bb1-u6-write-token-keep')},
+                'twins': [(FT % ('fail', 'fallible-take-routes', name), why) for name, why in (
+                    ('bb1-u1-store', 'the owner stored through a caller-local place (SEM174)'),
+                    ('bb1-u6-store', 'the owner kept behind a write token into caller-local storage (SEM174)'))],
+                'close': [],
+                'note': ('BORROW-CLOSEOUT-002 C6 phase 2 (merge of 90ff6da3c, CLOSEOUT-C6-RETENTION1, CO-R106): the '
+                         'TakeRetention summary re-admits handed-back-owner (Discharged, RetainedIn = []) and the former '
+                         'reviewed twins hand-back-local-change, bb1-u1-receiver-change-keep and bb1-u6-write-token-keep '
+                         '(the callee retains the owner nowhere, so the caller-local change argument cannot hold it); '
+                         'their pins moved fail -> run (42 native and oracle, C6 matrix B2) and the storing twins '
+                         'bb1-u1-store and bb1-u6-store replace them. The two CO-INT gate fail pins of the u1/u6 shapes '
+                         '(code byte-identical to the run pins) left the tree (CO-R173).')},
+            'soundness/hands-back-carrier-false-discharged': {
+                'refs': [],
+                'retarget': {FT % ('fail', 'fallible-take-routes', name): FT % ('run', 'fallible-take-routes', name)
+                             for name in ('b11-carrier-divert-into-change-param', 'bb1-u7-change-param-divert',
+                                          'bb1-u8-receiver-param-divert')},
+                'twins': [(FT % ('fail', 'fallible-take-routes', 'take-retention-mixed-callee'),
+                           'a callee handing back and retaining stays SEM174')],
+                'close': [],
+                'note': ('BORROW-CLOSEOUT-002 C6 phase 2 (merge of 90ff6da3c, CLOSEOUT-C6-RETENTION1): the false '
+                         'Discharged fact stays repaired; b11, bb1-u7 and bb1-u8 are re-admitted with their true fact '
+                         '(Committed: the TakeRetention summary names where the diverting callee keeps the owner) and run '
+                         '42 native and oracle (C6 matrix B2), so their pins moved fail -> run; a callee that hands back '
+                         'and retains stays SEM174 (take-retention-mixed-callee).')}},
+        'add': {
+            'internal-error/take-retention-element-of-take-result-MIR057': {
+                'refs': ['tests/corpus/run/borrow-closeout-gates/gates-c1-i01-small-list-intoiter-direct-return-valid.buk'],
+                'row': lambda refs: (lambda row: dict(row, caseRefs=list(refs)))(member_open_row(
+                    'internal-error/take-retention-element-of-take-result-MIR057', 'internal-error',
+                    'roadmap/assessments/borrow-closeout-002/README.md',
+                    'Found by CO-INT-9 at the C6 merge (52532d753): the valid integration pin gates-c1-i01 '
+                    '(`FirstSmall(take s: SmallList[Box[i32], 2]): Option[Box[i32]] { var it = s.IntoIter(); return '
+                    'it.Next(); }`, 42 before the merge) is CompilerInvariantFailure MIR057 in Production and '
+                    'shadow-assert: published handsBack=False retainedIn=[], derived handsBack=True retainedIn=[] at '
+                    'position 0. The binder TakeRetention and the MIR re-derivation disagree on an element moved out '
+                    'of a Take parameter (C1/C11 element backing, absent from the C6 branch).',
+                    'REPAIR (owner C6, CO-R173): MIR\'s derivation is the reference (an element moved out of a taken '
+                    'container keeps that container\'s backing, C1 element facts); the binder TakeRetention must reach '
+                    'the same answer for element-of-take results. Never carried.',
+                    'BORROW-CLOSEOUT-002 CO-INT-9 at the C6 merge (CO-R173)', 'BORROW-CLOSEOUT-002 C6'))}}},
     # C2 second fix round (CO-R143 + NextOf MIR062; rev-c2-3 r3 CLEAR, merge of 84f90d71b on MERGE-BASE
     # e24d98547; CO-R157): members/c2-matrix.md (fix round rows). The CONFREF1-U decision row arrives in
     # development/decision-log.md with the merge.
@@ -1855,7 +1918,8 @@ def main():
 
     wanted = sorted({ref for entry in list(plan.get('update', {}).values()) + list(plan.get('add', {}).values())
                      for ref in list(entry['refs']) + [twin for twin, _ in entry.get('twins', [])]
-                     + list(entry.get('retarget', {}).values()) if ref not in cases})
+                     + list(entry.get('retarget', {}).values())
+                     + list(entry.get('twin_to_ref', {}).values()) if ref not in cases})
     if wanted:
         projected = project(wanted, args.merge)
         for path in wanted:
@@ -1885,6 +1949,23 @@ def main():
                 row['observations'] = [obs for obs in row.get('observations') or [] if obs['caseId'] != old]
                 row.setdefault('historicalObservations', []).extend(moved)
                 report.append('retarget ' + row_id + ' ' + old + ' -> ' + new)
+            if old in cases and not any(old in r['caseRefs'] or any(t['caseId'] == old for t in r['unsafeTwinRefs'])
+                                        for r in census['rows']):
+                census['cases'] = [case for case in census['cases'] if case['id'] != old]
+                del cases[old]
+                report.append('case removed ' + old)
+        # twin_to_ref: a member re-admitted a reviewed twin's shape (its pin moved fail -> run); the twin leaves the
+        # row, the run pin becomes a ref, and the twin's observations become history.
+        for old, new in entry.get('twin_to_ref', {}).items():
+            if any(t['caseId'] == old for t in row['unsafeTwinRefs']):
+                row['unsafeTwinRefs'] = [t for t in row['unsafeTwinRefs'] if t['caseId'] != old]
+                moved = [obs for obs in row.get('observations') or [] if obs['caseId'] == old]
+                row['observations'] = [obs for obs in row.get('observations') or [] if obs['caseId'] != old]
+                row.setdefault('historicalObservations', []).extend(moved)
+                report.append('twin to ref ' + row_id + ' ' + old + ' -> ' + new)
+            if new not in row['caseRefs']:
+                row['caseRefs'].append(new)
+                report.append('ref ' + row_id + ' ' + new)
             if old in cases and not any(old in r['caseRefs'] or any(t['caseId'] == old for t in r['unsafeTwinRefs'])
                                         for r in census['rows']):
                 census['cases'] = [case for case in census['cases'] if case['id'] != old]
