@@ -34,19 +34,31 @@ With W = write-capable arguments at `RetainedIn` positions:
   (`viewProvenanced`/`parameterViewLocals` in FunctionSummaries and HirCallContracts; whole definitions and
   checked-binary success values in MirCallContracts), with one operator table per IR
   (`BoundOperation`/`HirOperation`/`MirOperation` `unaryDerivesFromOperand`/`binaryDerivesFromReceiver`: the loan
-  rows, without raw reconstructions or pointer escapes). A `var` or assigned local, a call result and an ambiguous
+  rows, without raw reconstructions or pointer escapes). An element read is not a derivation: write authority carried
+  by a token element reaches that token's own referent, not the receiver's storage, so a token read out of a parameter
+  span (or fixed array or list) stays caller-local (fail closed; precision row
+  `residual/element-read-view-provenance`, NEW). A `var` or assigned local, a call result and an ambiguous
   join lose provenance (fail closed); a `change` argument keeps the place reading (its root local), since the callee
   may rewrite the place itself.
 **Verifier.** HIR and MIR read the summary carried on the program (HirModel/MirFacts, beside TakeFailureDispositions);
 HIR049 keeps re-deriving dispositions with it. MIR re-derives every local summary from MIR bodies (MirCallContracts) and
 checks coverage: MIR057 "invalid take retention" only when MIR's may-flow is not covered by the binder's summary (a more
-conservative binder summary is fine). One verifier, not a third producer (CO-R64).
+conservative binder summary is fine); a required row that is missing altogether is refused the same way (BKI253 on a
+capsule template), since every non-Copy Take position of a non-primitive function publishes exactly one row. One
+verifier, not a third producer (CO-R64).
 **`.bki`.** Projected beside `TakeFailureDispositions` in the sprint's one format step (projection-22, CO-R98); a bundle
-without the field is refused. The importer refuses a malformed summary (position out of range; a `RetainedIn` position
-that cannot receive storage: not `change` non-Copy and no write authority, the Take position only with its own write
-authority; a missing summary). A capsule's summary is re-derived by MirTakeRetention (where type facts exist; C10b's
-relation-only CapsuleFactArm list runs before them) and reported as BKI253 (CO-R119). Named limit: a well-formed summary
-of a source-free non-capsule function is trusted, like BackedBy facts.
+without the field is refused. Exactly one encoding per row is accepted: the decoder refuses a non-canonical retention
+spelling as BKI154 (positions not increasing or repeated, a hands-back flag other than `0`/`1`, a number that is not its
+canonical decimal spelling, e.g. a leading zero; a declaration row truncated before the field is an invalid declaration,
+BKI113), so every accepted byte string is what the encoder emits for its value. At import, IndexVerify refuses a row set that is not exactly one row per non-Copy Take
+position (none on a compiler or concurrency primitive) and any retaining position outside the parameter range; FFI
+declarations carry their function's rows like the ordinary path, empty exactly when there is no such position. A
+retaining position that cannot receive storage is not refused: the over-claim only adds receiver checks at call sites.
+A capsule's summary is re-derived by MirTakeRetention (where type facts exist; C10b's relation-only CapsuleFactArm list
+runs before them) and reported as BKI253 (CO-R119). Named limit: a well-formed summary of a source-free non-capsule
+function is trusted, like BackedBy facts. End to end in tests: a re-signed capsule whose row is weakened or dropped is
+BKI253 while its twin runs, and a bundle with a missing, extra, out-of-range or truncated row is refused at admission
+(TakeRetentionTests).
 **Verification verdicts (WIP follow-ups).** A failure payload is not a hand-back: an imported fallible callee
 that returns the owner only in its payload (Std `StringMap.Add`) made the binder (type fallback) and HIR (summary)
 disagree (HIR049 on the retained-parameter twins). The producers set HandsBack only for the result and taint a

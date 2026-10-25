@@ -1311,7 +1311,7 @@ module internal ProjectionDeclarations =
                               TakeFailureDispositions = []
                               // A foreign function's contract is its declaration's.
                               StatedRelations = true
-                              TakeRetentions = [] }
+                              TakeRetentions = function'.TakeRetentions }
                       Relations = []
                       GenericCapsule = None
                       CodeSymbol = Some function'.LinkName })))

@@ -517,3 +517,250 @@ type CleanupExportTrustTests() =
             |> Helpers.get
 
         Assert.Equal(42, Helpers.run instrumented.ExecutablePath)
+
+// rev-c6-3 R1-4 (C6): the Take retention trust cells live here, after FuzzBki in compile
+// order, under Category TakeRetention: a re-signed capsule whose published retention row
+// is weaker than its body is BKI253 at a source-free consumer, and a bundle whose row set
+// is missing, extra, out of range or truncated is refused at admission (IndexVerify).
+[<Trait("Category", "TakeRetention")>]
+type TakeRetentionImportTrustTests() =
+    // rev-c6-3 R1-4: the same refusal through the real import path. `Keep[T]` of the genuine
+    // twin (FuzzBki.takeRetentionTwin) retains its `take` list in its `change` stash; a
+    // re-signed capsule whose published row drops that retaining position, or drops the row,
+    // is refused by the consumer's re-derivation (BKI253) while the genuine twin compiles
+    // source-free and runs 42.
+    [<Fact; Trait("Category", "TakeRetention"); Trait("Category", "Native"); Trait("Category", "Projection")>]
+    member _.``an imported capsule retention weaker than its body is refused as BKI253 while its twin runs``() =
+        let twin = FuzzBki.takeRetentionTwin ()
+
+        match twin.Compile twin.Bki twin.Consumer with
+        | Ok compiled ->
+            let executable =
+                NativeSupport.linkPublishedConsumer
+                    twin.Artifact
+                    compiled.Artifact.Objects
+                    []
+                    (Path.Combine(twin.Root, "source-free"))
+
+            Assert.Equal(42, Helpers.run executable)
+        | Error failure -> failwithf "the genuine take-retention twin was refused: %A" failure
+
+        let forged name edit =
+            let image =
+                FuzzBki.resealGeneric (CompilationHost.projectionSigner ()) (File.ReadAllBytes twin.Bki) edit
+                |> Helpers.get
+
+            let directory = Path.Combine(twin.Root, "forged-" + name)
+            Directory.CreateDirectory directory |> ignore
+            let path = Path.Combine(directory, Path.GetFileName twin.Bki)
+            File.WriteAllBytes(path, (image: byte array))
+            path
+
+        let weaken (definition: GenericDefinition) =
+            { definition with
+                TakeRetentions =
+                    definition.TakeRetentions
+                    |> List.map (fun (position, _) -> position, { HandsBack = false; RetainedIn = [] }) }
+
+        let drop (definition: GenericDefinition) = { definition with TakeRetentions = [] }
+
+        for name, edit in [ "weakened", weaken; "dropped", drop ] do
+            match twin.Compile (forged name edit) twin.Consumer with
+            | Ok _ -> failwith $"a capsule retention {name} below its body was admitted"
+            | Error failure -> Assert.Contains("BKI253", sprintf "%A" failure)
+
+    // rev-c6-3 R1-4: the bundle-level refusal through the real import path
+    // (Projection.readImage -> admissionInputs -> admit, which runs IndexVerify). The fixture
+    // bundle gains a `Stash(change stash, take owner)` function over a move-only Cell, so its
+    // expected retention set is exactly [1]: the genuine row admits; a missing row, an extra
+    // row and an out-of-range retaining position are refused, and so is a re-signed bundle
+    // whose declaration row is textually truncated behind a valid seal (BKI113).
+    [<Fact; Trait("Category", "TakeRetention"); Trait("Category", "Projection")>]
+    member _.``a bundle with a missing, extra, out-of-range or truncated retention row is refused at import``() =
+        let fixture = ProjectionFixture.input ()
+        let cellKey = ProjectionFixture.key "model/core/type/cell"
+        let stashKey = ProjectionFixture.key "model/core/function/stash"
+
+        let parameter name mode =
+            { Name = name
+              Role = Ordinary
+              Mode = mode
+              TypeKey = cellKey }
+
+        let stash retentions =
+            let next = fixture.Declarations |> List.find (fun row -> row.Name = "Next")
+
+            match next.Shape with
+            | FunctionDeclaration function' ->
+                { next with
+                    DeclarationKey = stashKey
+                    Name = "Stash"
+                    Shape =
+                        FunctionDeclaration
+                            { function' with
+                                HasReceiver = false
+                                Parameters = [ parameter "stash" Change; parameter "owner" Take ]
+                                TakeRetentions = retentions }
+                    Relations = []
+                    CodeSymbol = Some(Projection.codeSymbol stashKey) }
+            | _ -> failwith "unreachable"
+
+        let input retentions =
+            let declarations =
+                fixture.Declarations
+                |> List.map (fun row ->
+                    match row.Shape with
+                    | TypeDeclaration shape when row.Name = "Cell" ->
+                        { row with
+                            Shape = TypeDeclaration { shape with MoveOnlyRoot = true } }
+                    | _ -> row)
+
+            { fixture with
+                Declarations = declarations @ [ stash retentions ] }
+
+        let root =
+            Path.Combine(Path.GetTempPath(), "buk-retention-import-" + System.Guid.NewGuid().ToString("N"))
+
+        Directory.CreateDirectory root |> ignore
+
+        let admitBytes name (bytes: byte array) =
+            let path = Path.Combine(root, name + ".bki")
+            File.WriteAllBytes(path, bytes)
+
+            Projection.readImage path
+            |> Result.bind (
+                Projection.admissionInputs ProjectionFixture.verifier ProjectionFixture.package ProjectionFixture.cohort
+                >> Projection.admit
+            )
+
+        let admit name retentions =
+            let path = Path.Combine(root, name + ".bki")
+
+            Projection.emit ProjectionFixture.trust path (input retentions)
+            |> ProjectionFixture.get
+            |> ignore
+
+            Projection.readImage path
+            |> Result.bind (
+                Projection.admissionInputs ProjectionFixture.verifier ProjectionFixture.package ProjectionFixture.cohort
+                >> Projection.admit
+            )
+
+        let genuine =
+            [ 1,
+              { HandsBack = false
+                RetainedIn = [ 0 ] } ]
+
+        admit "genuine" genuine |> ProjectionFixture.get |> ignore
+
+        // The producer's emit verifies the same index, so a forged bundle is made the way a
+        // hostile producer would: emit the genuine bundle, rewrite Stash's retention rows in
+        // its declarations section, and re-seal it under the fixture signer (resealNamed).
+        let forged name retentions =
+            let edit (bytes: byte array) =
+                bytes
+                |> ProjectionCodec.decodeDeclarations
+                |> ProjectionFixture.get
+                |> List.map (fun row ->
+                    match row.Shape with
+                    | FunctionDeclaration function' when row.Name = "Stash" ->
+                        { row with
+                            Shape =
+                                FunctionDeclaration
+                                    { function' with
+                                        TakeRetentions = retentions } }
+                    | _ -> row)
+                |> ProjectionCodec.encodeDeclarations
+
+            FuzzBki.resealNamed
+                ProjectionFixture.trust
+                (File.ReadAllBytes(Path.Combine(root, "genuine.bki")))
+                "declarations"
+                edit
+            |> Helpers.get
+            |> admitBytes name
+
+        let refused name retentions =
+            match forged name retentions with
+            | Error(VerificationFailed message) -> Assert.Contains("invalid callable contract", message)
+            | other -> failwithf "%s: a forged retention row was admitted: %A" name other
+
+        refused "missing" []
+
+        refused
+            "extra"
+            [ 0, { HandsBack = false; RetainedIn = [] }
+              1,
+              { HandsBack = false
+                RetainedIn = [ 0 ] } ]
+
+        refused
+            "range"
+            [ 1,
+              { HandsBack = false
+                RetainedIn = [ 2 ] } ]
+
+        // Truncated: the genuine bundle re-sealed over a declarations section whose Stash row
+        // ends before its retention field (the seal and signature stay the producer's).
+        let genuineBytes = File.ReadAllBytes(Path.Combine(root, "genuine.bki"))
+        let sections = FuzzBki.archiveSections genuineBytes
+
+        let manifest =
+            sections
+            |> List.find (fst >> (=) "manifest")
+            |> snd
+            |> ProjectionCodec.decodeManifest
+            |> ProjectionFixture.get
+
+        let truncated (bytes: byte array) =
+            let lines = (System.Text.Encoding.UTF8.GetString bytes).Split('\n')
+
+            lines
+            |> Array.map (fun line ->
+                if line.Contains(StableKey.value stashKey) then
+                    let fields = line.Split('\t')
+
+                    let shape =
+                        fields[5]
+                        |> System.Convert.FromBase64String
+                        |> System.Text.Encoding.UTF8.GetString
+
+                    Assert.Contains("|1=0:0", shape)
+
+                    fields[5] <-
+                        System.Convert.ToBase64String(
+                            System.Text.Encoding.UTF8.GetBytes(shape.Substring(0, shape.LastIndexOf '|'))
+                        )
+
+                    System.String.Join("\t", fields)
+                else
+                    line)
+            |> String.concat "\n"
+            |> System.Text.Encoding.UTF8.GetBytes
+
+        let body =
+            sections
+            |> List.filter (fst >> (<>) "manifest")
+            |> List.map (fun (name, bytes) ->
+                if name = "declarations" then
+                    name, truncated bytes
+                else
+                    name, bytes)
+
+        let manifestBytes =
+            ProjectionCodec.encodeManifest
+                ProjectionFixture.trust
+                manifest.Package
+                manifest.Cohort
+                manifest.PublicContract
+                (body |> List.map (fun (name, bytes) -> name, ContentHash.ofBytes bytes))
+
+        let forgedImage =
+            ProjectionCodec.encodeArchive (("manifest", manifestBytes) :: body)
+            |> ProjectionFixture.get
+
+        match admitBytes "truncated" forgedImage with
+        | Error(Malformed message) -> Assert.Contains("BKI113 invalid declaration", message)
+        | other -> failwithf "a truncated retention row was admitted: %A" other
+
+        Directory.Delete(root, true)

@@ -210,7 +210,13 @@ type TakeRetentionTests() =
         for forged in
             [ withoutField
               shape.Replace("|0=1:1.2", "|0=1:2.1")
-              shape.Replace("|0=1:1.2", "|0=2:1") ] do
+              shape.Replace("|0=1:1.2", "|0=2:1")
+              // Non-canonical spellings of the same values (R1-2): a leading zero in the row
+              // index, in a retaining position, or a padded hands-back flag.
+              shape.Replace("|0=1:1.2", "|00=1:1.2")
+              shape.Replace("|0=1:1.2", "|0=1:01.2")
+              shape.Replace("|0=1:1.2", "|0=1:1.02")
+              shape.Replace("|0=1:1.2", "|0=01:1.2") ] do
             match ProjectionCodec.decodeDeclarations (withShape forged) with
             | Error(Malformed _) -> ()
             | other -> failwithf "a malformed take retention row was decoded: %A" other
@@ -289,7 +295,7 @@ type TakeRetentionTests() =
                 (fun _ -> Some "picks/Keep")
                 (fun _ -> Some 12)
                 "Main"
-                (functionId, 1, published, derived)
+                (functionId, 1, Some published, derived)
 
         Assert.StartsWith("BKI253 published take retention of capsule template picks/Keep", report template)
         Assert.StartsWith("BKI253 published take retention of capsule template picks/Keep", report instance)

@@ -1895,16 +1895,12 @@ module MirOperation =
 
     /// Whether a binary operator's result is a view of its receiver's storage, so write
     /// authority in the result reaches the receiver's referent (CO-R125; the loan and
-    /// partition rows above, without the raw reconstructions; BoundOperation's table).
-    /// Exhaustive (BA3).
+    /// partition rows above, without the raw reconstructions; BoundOperation's table;
+    /// element reads are not derivations, rev-c6-3 R1-5). Exhaustive (BA3).
     let binaryDerivesFromReceiver =
         function
-        | MirSpanGetChecked
-        | MirMutableSpanGetChecked
         | MirMutableSpanGetMutChecked
-        | MirFixedArrayGetChecked
         | MirFixedArrayGetMutChecked
-        | MirListGetChecked
         | MirSpanPrefix
         | MirSpanSuffix
         | MirMutableSpanSplitAt
@@ -1934,6 +1930,10 @@ module MirOperation =
         | MirRetainedCallbackStart _
         | MirScopeSpawn _
         | MirStructuredChildStart _
+        | MirSpanGetChecked
+        | MirMutableSpanGetChecked
+        | MirFixedArrayGetChecked
+        | MirListGetChecked
         | MirRangeContains
         | MirAdd
         | MirSubtract

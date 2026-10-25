@@ -425,15 +425,11 @@ module HirOperation =
 
     /// Whether a binary operator's result is a view of its receiver's storage, so write
     /// authority in the result reaches the receiver's referent (CO-R125; BoundOperation's
-    /// table). Exhaustive (BA3).
+    /// table; element reads are not derivations, rev-c6-3 R1-5). Exhaustive (BA3).
     let binaryDerivesFromReceiver =
         function
-        | HirSpanGetChecked
-        | HirMutableSpanGetChecked
         | HirMutableSpanGetMutChecked
-        | HirFixedArrayGetChecked
         | HirFixedArrayGetMutChecked
-        | HirListGetChecked
         | HirSpanPrefix
         | HirSpanSuffix
         | HirMutableSpanSplitAt
@@ -465,6 +461,10 @@ module HirOperation =
         | HirRetainedCallbackStart _
         | HirScopeSpawn _
         | HirStructuredChildStart _
+        | HirSpanGetChecked
+        | HirMutableSpanGetChecked
+        | HirFixedArrayGetChecked
+        | HirListGetChecked
         | HirRangeContains
         | HirAdd
         | HirSubtract
