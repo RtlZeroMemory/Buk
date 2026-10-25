@@ -100,5 +100,5 @@ atoms (CONTRACT-2).
 Precision loss when both readers move onto one model (measured with the valid halves first; a moved valid verdict
 is fixed in the shared module); mirWork exactness and the GT gates when memoized shared analyses replace local
 scans (charged, measured, ruled); merge conflicts with unlanded Stage-0 members (the migration starts after Stage
-0 lands, and wave 2's three members own disjoint files); the binder-to-MIR move of take-retention diagnostics
+0 lands, and wave 2 runs in two file-disjoint halves, 2a and 2b); the binder-to-MIR move of take-retention diagnostics
 changing locations (re-pinned where they move, never silently).

@@ -37,7 +37,8 @@ the correct value under an understated contract is `wrong-contract`, never `ok`.
 **Design.** Axes and values (W5 C3): backing 4 {frame array of spans, scratch List/Box in `temp`, heap Box in
 `storage`, closure capture}; producer 8 {`AsMutableSpan`, `SplitAtMut` half, `GetDisjointMut` token, `GetMutChecked`
 payload, iterator `Next` token, helper-returned token (`ExclusiveBorrow` / `BackedBy` / two-source contract),
-struct-field holder, Option-payload holder}; multiplicity 2 {one store, two-path store (value `if`, `match`,
+struct-field holder, Option-payload holder, Change-callee store (the caller's field written by a Change callee: #5,
+WC-15)}; multiplicity 2 {one store, two-path store (value `if`, `match`,
 reassignment, loop)}; route 4 {same function, helper Look/Change/Take parameter, generic `T`, library}; exit 5
 {return the aggregate, fail with it, store into a Change input, read after the region ends, move-out}; library
 mode 2. About 2,560 base cells, 1,500-2,000 admissible, each with one value twin (return the other aggregate, or
@@ -94,7 +95,8 @@ E-A; the escape family's sample. **Stop.** `explain borrow` output lacks a fact 
 ### G-3: the forwarding-chain and callable-contract families
 Owner: writer. Forwarding chain (C12 design §6): helper depth 1-3 x projection {field, nested field, index,
 generic payload} x Look/Change/Take x return/fail exit x library mode; the expected verdict is the composed contract
-(the chain's facts substituted), judged by G-2; covers #13 and #15. Callable contract: callable types with {no
+(the chain's facts substituted), judged by G-2; covers #13 and #15, and with a mixed-exit template (a described exit
+beside a template-application exit) #7. Callable contract: callable types with {no
 facts, stated `backed_by(self, x)`, `.Independent`, stated transfer} x invocation mode {func, func change, func
 take} x captures {by value owner, by reference, token} x {retain into capture, return a view of a capture, fail
 with a borrow}; expected verdicts from the contract R13 and CO-R9's design (cells whose semantics wait on RESIDUALS
@@ -141,7 +143,7 @@ Owner: writer. Every probe program the audit ran becomes a tracked regression wi
 (`probes/W4`), W1's 32 (`probes/W1`), W2's 9, W3's 16 plus the six exported twins, W5's 7 (de-duplicated against
 each other and against the Stage-0 pins); the five C1 reviewer sets, rev-c1-1 (169), rev-c1-2 (139) and rev-c1-3 (118) from
 `F:/Buk/.buk/orchestration/borrow-closeout-002/archive/review-probes/<name>/.buk/rev/` and rev-c1-4 (38), rev-c1-5
-(56 + 9 twins) from the live `F:/Buk-worktrees/rev-c1-4/.buk/rev/` and `rev-c1-5/.buk/rev/`, into
+(56 + 9 twins) from `F:/Buk/.buk/orchestration/borrow-closeout-002/archive/review-probes/rev-c1-4/.buk/rev/` and `rev-c1-5/.buk/rev/` (copied there from the live review worktrees on 25 October 2026), into
 `tests/borrow-matrix/c1` or the corpus; a valid-program crash witness (#3, #8, #14) is a `run` pin whose exit code
 discriminates. Headers follow `tests/corpus/README.md`; fail pins name their id set. **Acceptance.** All pins
 green on the Stage-0 tree in both modes and both library modes where applicable; the W4 table's "run 1" programs

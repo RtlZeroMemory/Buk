@@ -4,7 +4,7 @@
 | --- | --- |
 | Lane | C |
 | Minimum review tier | C |
-| Depends on | Stage 0 landed; CATALOG K-1/K-2; runs beside VIEWED-STORAGE (disjoint owner files: this member owns `BorrowRecovery.fs`, `MirRelationCatalog.fs`, `MirClosureEnvironments.fs`, the scheduler's access phase and `MirStoreRecovery.fs`; VIEWED-STORAGE owns `BorrowIssue.fs`, the new module and the element code of `MirRelationInference.fs`; edits across the line go through a QUESTION) |
+| Depends on | Stage 0 landed; CATALOG K-1/K-2; runs in wave 2b, after VIEWED-STORAGE (wave 2a) has merged; owns the sprint §4 wave-2b file set (`MirSummaryScheduler.fs` with P-1 first, `BorrowRecovery.fs`, `MirRelationCatalog.fs`, `MirClosureEnvironments.fs`, `MirStoreRecovery.fs`, the reader edits of `MirRelationInference.fs`, `BorrowExports.fs`, `BorrowForwarding.fs`); an edit outside it is a QUESTION |
 | Decisions | FOUNDATION-6 |
 | Status | wave 2 of [BORROW-FOUNDATION-001](BORROW-FOUNDATION-001.md) |
 
@@ -70,7 +70,7 @@ in `MirClosureEnvironments.fs` or a new file at its slot) that yields each captu
 environment place; this is the carrier RESIDUALS R-1 (CO-R9 (b)) needs. **Invariant.** A callable value's
 environment is one input of its invocation; every analysis reads its captures from one walk. **Acceptance.**
 Zero moved verdicts; the C5 probe sets (rev-c5-1 r1-r3, 78 + the P3 pins) unchanged; #6/#11 pins stay rejected.
-**Size** M. **Review** C. **Coordinate** with VIEWED-STORAGE on `BorrowIssue.fs` edits (QUESTION; V-2 may take them).
+**Size** M. **Review** C. V-2 has merged before this card (wave 2a); P-4 owns the `BorrowIssue.fs` capture readers in wave 2b.
 
 ### P-5: one element-backing owner
 Owner: writer. One element-storage reading for recovery (`BorrowRecovery.elementStorage` :1709, `derivedWriteSites`

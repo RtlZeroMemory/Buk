@@ -1,7 +1,8 @@
 # Borrow checker and language-semantics audit, October 2026 (BORROW-AUDIT-002)
 
 Written 25 October 2026 by Claude Fable 5.1 (lead auditor and planner) at the owner's instruction, with seven
-Fable 5.1 investigation workstreams at high effort and an Opus 5.5 adversarial re-check at xhigh. Trees: origin/main
+Fable 5.1 investigation workstreams at high effort and a two-reviewer adversarial re-check on Fable 5.1 at high effort
+(the Opus 5.5 budget fallback of `00-orientation.md`, recorded in `20-reconciliation.md`). Trees: origin/main
 `3cf422e1c`; the BORROW-CLOSEOUT-002 integration `c02c84907`; C1 `11692067a`; C12 `53972e580`; C78 `23701a3e0`.
 Every executed claim names its probe (program, command, exit codes); every read claim names `file:line`, a
 decision or ruling id, a commit or a review report. Delivered by [BORROW-FINISH-PLAN-001](../../slices/BORROW-FINISH-PLAN-001.md);
@@ -33,7 +34,7 @@ the plan is [BORROW-FOUNDATION-001](../../slices/BORROW-FOUNDATION-001.md).
 | [14-process](14-process.md) | design-first per mechanism, the reviewer surface, the FIXED definition, wave size, task cards versus the architect |
 | [15-plan-outline](15-plan-outline.md) | the decision (b) and the sprint shape before the task cards were written |
 | [absorption-ledger](absorption-ledger.md) | every open item of 25 October 2026 and its disposition (CO-R56) |
-| [20-reconciliation](20-reconciliation.md) | the Opus 5.5 re-check objections: accepted, rejected with evidence, or changed |
+| [20-reconciliation](20-reconciliation.md) | the adversarial re-check's objections: accepted, rejected with evidence, or changed |
 | `compiler/borrow-contract.md` ([link](../../../compiler/borrow-contract.md)) | the draft checker contract this audit produced |
 
 ## Findings (Phase 1 workstreams; each ends with its confidence and gaps)
@@ -52,6 +53,6 @@ Probe programs, scripts and raw results stay in the ignored orchestration folder
 `F:/Buk/.buk/orchestration/borrow-audit-2026-10/probes/` (W1 32 programs, W2 9, W3 16 + 6 twins, W4 41, W5 7, W7 2;
 `probe.ps1` is the shared runner); GENERATOR task G-6 turns them into tracked pins.
 
-## Opus 5.5 re-check (Phase 3)
+## Adversarial re-check (Phase 3)
 
 Reports verbatim under [opus-recheck](opus-recheck/); the reconciliation is [20-reconciliation](20-reconciliation.md).

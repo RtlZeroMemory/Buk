@@ -5,7 +5,7 @@
 | Status | **draft**, written by the borrow audit of 25 October 2026 ([assessment](../roadmap/assessments/borrow-audit-2026-10/README.md)); cemented, cross-linked from `language/` and made the reviewers' surface by BORROW-FOUNDATION-001 member CONTRACT ([sprint](../roadmap/slices/BORROW-FOUNDATION-001.md)) |
 | Owns | the contract between the type system and the borrow checker: the fact vocabulary, the judgments the checker computes, the transfer rule of every operation class, summary semantics, the soundness statement, the operation and type-property catalogs and the semantics-change checklist |
 | Does not own | user-facing semantics (the `language/` owners, [borrowing](../language/borrowing.md) first) and the solver's internals ([borrow solver](borrow-solver.md)); where this document and a `language/` owner disagree, the discrepancy list in §8 names the resolution and the sprint lands it |
-| Decisions | the proposed rows FOUNDATION-1..FOUNDATION-8 and CONTRACT-1..CONTRACT-5 in the [decision log](../development/decision-log.md) (25 October 2026) |
+| Decisions | the proposed rows FOUNDATION-1..FOUNDATION-8 and CONTRACT-1..CONTRACT-6 in the [decision log](../development/decision-log.md) (25 October 2026) |
 
 ## 0. Why this document exists
 
@@ -254,8 +254,8 @@ doc's table), D-02 retention target set (land CO-R9's text or narrow the predica
 (§2 and [w1-constructs](../roadmap/assessments/borrow-audit-2026-10/findings/w1-constructs.md) become normative:
 CONTRACT-3), D-04 `Box.Get` backing (probe, then document or add the loan), D-05 the `lang.borrow-core` ledger row
 (downgrade with the census as blocker), D-06 the CALLER-DEFAULT1 note wording, D-07 one held-payload walk, D-08
-CO-R171/CO-R172 text, D-09 dead atoms (CONTRACT-2: delete `RetainedUntil` and `GenerationBound`; keep the two
-type-derived atoms and say so), D-10 `.ExclusivePartition` (CONTRACT-4: refuse the preset at a conformance until
+CO-R171/CO-R172 text, D-09 dead atoms (CONTRACT-2: delete `RetainedUntil` and `GenerationBound`; keep `NoSuspendWhileLive`,
+stated only, and `CrossingRequirement`, type-derived, and say so), D-10 `.ExclusivePartition` (CONTRACT-4: refuse the preset at a conformance until
 the partition proof exists), D-11/D-12 decision-log hygiene, D-13 the soundness paragraph (CONTRACT-1), D-14 unsafe
 wording, D-15/D-17 amendment notes, D-16 `ownership.md` defers to EL1, D-18 a row for CO-R59a/CO-R96 (CONTRACT-5),
 D-19 the compiler-owned mutator list (`List.AddReserved` retention confirmed by the re-check's probe d19; still to

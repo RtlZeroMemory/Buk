@@ -5,7 +5,7 @@
 | Lane | C |
 | Minimum review tier | C (`language/`, `compiler/`, controlling policies) |
 | Depends on | BORROW-FINISH-PLAN-001 landed (the draft [borrow contract](../../compiler/borrow-contract.md) and the audit findings) |
-| Decisions | CONTRACT-1..CONTRACT-5 (proposed by the plan; ratified here), the amendment notes of D-15/D-17 |
+| Decisions | CONTRACT-1..CONTRACT-6 (proposed by the plan; ratified here), the amendment notes of D-15/D-17 |
 | Status | wave 1 of [BORROW-FOUNDATION-001](BORROW-FOUNDATION-001.md); runs in parallel with CATALOG and GENERATOR; its text is the review surface of every later member |
 
 ## Goal
@@ -27,7 +27,7 @@ code and so reviewers judge against the contract.
 | Files and functions | `compiler/borrow-contract.md` |
 
 **Invariant.** Every statement in the contract is either traceable to an owner document and a decision id or is
-one of CONTRACT-1..5; no statement contradicts the Stage-0 code without a named task that changes the code.
+one of CONTRACT-1..6; no statement contradicts the Stage-0 code without a named task that changes the code.
 
 **Design.** Resolve the routine D-items in place (D-01 contract states, D-02 retention targets with the CO-R9 text
 or the narrowed predicate, D-04 after one `Box.Get` probe, D-06, D-08, D-14, D-16, D-22, D-23, D-24, D-25, D-26);
@@ -41,7 +41,7 @@ reads; the W1 probe programs (`probes/W1/`, 32 programs) agree with the stated v
 (rerun natively and under the oracle: a disagreement is either a code task or a contract correction, recorded).
 
 **Evidence commands.** `pwsh ./tools/buk.ps1 check`; the probe rerun through `probes/probe.ps1` against the
-Stage-0 compiler. **Stop conditions.** A D-item whose resolution changes public semantics beyond CONTRACT-1..5:
+Stage-0 compiler. **Stop conditions.** A D-item whose resolution changes public semantics beyond CONTRACT-1..6:
 new proposed row, continue. **Done when.** Three clear reviews; status cemented.
 
 ### C-2: the `language/` paragraphs

@@ -58,7 +58,7 @@ element-copy arms stay; C1's scanner and `valueViews` arms join them). Keep the 
 | --- | --- |
 | audit `probes/W4/d16-itermut-m6.buk`, `d17-splitat-p01`, `d18-disjoint-p02d`, `d19-tokenwrite-call`, `d20 a01`, `d21 c06`, `d22 b04` (copies of the reviewers' witnesses) | rejected: SEM351 (d16, d17, d20, d21), SEM329 (d18, d19, d22); `d22b a11` stays a MIR057 internal error until L-3 (its cell is L-3's) |
 | audit `probes/W4/d20b a02`, `d21b a07` and the rev-c1-5 valid twins `v00`, rev-c1-4 `v05` | a02/a07 rejected; v00/v05 run 42 |
-| the 56 rev-c1-5 probes (`F:/Buk-worktrees/rev-c1-5/.buk/rev/`) and 38 rev-c1-4 probes, both library modes | as rev-c1-5-r1 recorded for the C1 head (every unsafe cell rejected, every valid twin 42) |
+| the 56 rev-c1-5 probes and 38 rev-c1-4 probes (`F:/Buk/.buk/orchestration/borrow-closeout-002/archive/review-probes/rev-c1-4|5/.buk/rev/`, copied from the live review worktrees), both library modes | as rev-c1-5-r1 recorded for the C1 head (every unsafe cell rejected, every valid twin 42) |
 | `tests/borrow-matrix/c1` (22 x 2 x both library modes), the `c1-*` corpus pins | green |
 | every integration pin for #1-#15 (`tests/corpus/fail/**` rows named in the integration record rows 2-24) | unchanged |
 | `run/borrow-closeout-gates/gates-c1-i01-small-list-intoiter-direct-return-valid` | still the MIR057 internal error after this merge (expected: L-3 owns it; C11's exit-reclaim fix is on the integration, so L-3 turns it into 42) |

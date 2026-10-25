@@ -46,7 +46,10 @@ verdict derives from the contract's §2 rules; a cell the contract does not sett
 
 W5 maps 15 of the 22 defects to cells of the `escape` family (#1, #3, #4, #8, #9, #10, #11, #14, #16-#22), #13 and
 #15 to the forwarding-chain family, #6 and #12 to the callable-contract family; #2 (an `IntoIter` reclaim crash)
-is a cleanup cell the generator's exit axis `move-out` covers with a run pin.
+is a cleanup cell the generator's exit axis `move-out` covers with a run pin. #5 (a Change callee storing into the
+caller's field, WC-15) needs a `Change-callee store` producer value, added to the escape family's producer axis; #7
+(a described exit beside a template-application exit) is a forwarding-chain cell with a mixed-exit template; until
+those cells exist both are covered by G-6's pins only.
 
 ## 4. The executable reference model
 

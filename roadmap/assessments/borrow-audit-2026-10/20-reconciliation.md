@@ -65,3 +65,17 @@ and V-3 landed beside P-2..P-7; the wave split (F1) removes that.
 Not run: the budget (the all-models weekly at 96% with a 98% stop) does not allow another reviewer pass in this
 session. Every change above is a text correction of the kind both reviewers called sentence- or card-level; the
 Tier A docs review of the slice (R3) re-reads the corrected documents and this table.
+
+## R3 (the Tier A docs review, round 1): 1 P1, 4 P2, 3 P3, all accepted and changed
+
+F1 (the record and the slice spec still named an Opus 5.5 review): the README's first paragraph, index row and
+section heading and the slice's deliverable and acceptance lines now name Fable 5.1 under the recorded fallback and
+require the Opus re-check on the PR before merge. F2 (CONTRACT-6 missing from the enumerations): added to G15, the
+decision-log preamble, the sprint §8 table and the six headers; the row reordered after CONTRACT-5 (F8). F3
+(CONTRACT-2's two summaries): corrected. F4 (the wave split not carried into 14, 12 §6 and the PROVENANCE card):
+corrected. F5 (the diagnosis table's stale document and task ids): corrected to the contract sections and card ids.
+F6 (#5 and #7 without a named cell): a `Change-callee store` producer value added to the escape family for #5, a
+mixed-exit template cell in the forwarding family for #7, stated in 13 §3. F7 (ledger rows still naming R-8):
+corrected to R-8a/R-8b. F8 (the live reviewer worktrees as the regression base): the rev-c1-4 and rev-c1-5 probe
+sets (1,196 programs) were copied into `F:/Buk/.buk/orchestration/borrow-closeout-002/archive/review-probes/` and the
+three cards name that path. Delta recheck: the same reviewer, on the re-frozen identity.

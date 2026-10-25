@@ -18,7 +18,7 @@ the durable rules move into `development/orchestration.md`, `development/slice-r
   modes with the `wrong-contract` judge, the seeded proof firing, MIR090 silent, BP-R233 sets rerun.
 - **The second P1 of one class ends route fixes.** The member returns QUESTION with data; the architect re-designs
   (W6's first-ranked bottleneck: six rounds of widening lists before "not a name list" was ruled).
-- **One writer per owner module per wave.** Members own disjoint files (the sprint spec §4 names them); an edit
+- **One writer per owner module per wave.** Members own disjoint files within each half of a wave (the sprint spec §4's file table; wave 2 runs as 2a and 2b); an edit
   across the line is a QUESTION; the integration writer merges in dependency order after each wave.
 - **The architect decides ambiguities and journals them**; medium writers execute task cards with no design work;
   what a card does not say is a QUESTION with a recommendation, applied after about 20 minutes without a ruling
@@ -27,7 +27,7 @@ the durable rules move into `development/orchestration.md`, `development/slice-r
 ## 2. Wave size and cap
 
 Cap 6 writers + 2 reviewers live (owner). Wave 1 three to four writers (CONTRACT, CATALOG, GENERATOR, GATES rules);
-wave 2 three (VIEWED-STORAGE, PROVENANCE, VERIFIERS); wave 3 four to six (RESIDUALS one design at a time per owner
+wave 2a three (VIEWED-STORAGE, VERIFIERS X-2/X-4/X-5) then wave 2b three (PROVENANCE, VERIFIERS X-1/X-3); wave 3 four to six (RESIDUALS one design at a time per owner
 file, GATES splits); wave 4 two. Concurrency is sized to the quota's 5-hour window, not the quota to the sprint:
 W6 measured four quota-driven mode switches and 31 rotations in 48 hours. Writers run at medium with fully specified
 cards (CO-R155); reviewers at xhigh (CO-R2). A writer above about 200k context gets a fresh successor for a new

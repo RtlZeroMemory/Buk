@@ -5,7 +5,7 @@
 | Lane | C (documents only) |
 | Minimum review tier | A (ordinary Markdown: roadmap, assessments, `compiler/`, the decision log, `CONTEXT.md`; no `language/`, `std/`, `status/`, `tests/` or code path) |
 | Depends on | nothing to land; it records the state of origin/main `3cf422e1c`, the integration branch `c02c84907` and the member branches of BORROW-CLOSEOUT-002 on 25 October 2026 |
-| Decisions | proposes FOUNDATION-1..FOUNDATION-8 and CONTRACT-1..CONTRACT-5 (decision log, 25 October 2026) |
+| Decisions | proposes FOUNDATION-1..FOUNDATION-8 and CONTRACT-1..CONTRACT-6 (decision log, 25 October 2026) |
 | Status | delivered by the Fable 5.1 audit session of 25 October 2026 (owner instruction: `fable-audit-prompt.md`); lands through `validate -Profile docs` and `slice-pr`; the owner merges |
 
 ## Goal
@@ -19,7 +19,8 @@ that removes the causes of the recurring accepted-wrong-code class rather than i
 - The audit record [roadmap/assessments/borrow-audit-2026-10](../assessments/borrow-audit-2026-10/README.md): the
   seven workstream findings (semantics, architecture, fact ownership, defects, testing, process, operation
   catalog) with their executed probe results, the diagnosis, the target architecture, the test strategy, the
-  process, the Opus 5.5 re-check reports and their reconciliation.
+  process, the adversarial re-check reports (Fable 5.1 at high effort under the recorded budget fallback) and their
+  reconciliation.
 - The draft checker contract [compiler/borrow-contract.md](../../compiler/borrow-contract.md): fact vocabulary,
   body judgments, transfer rules per operation class, summary semantics, the soundness statement, the operation
   and type-property catalogs and the semantics-change checklist.
@@ -31,8 +32,10 @@ that removes the causes of the recurring accepted-wrong-code class rather than i
 
 - `pwsh ./tools/buk.ps1 check` passes (truth, links, anchors, diff-check); every changed path is docs-eligible
   ([docs profile](../../development/validation-policy.md#docs-profile)).
-- One Tier A review (Opus 5.5 `buk-reviewer`, xhigh) on the "plan and docs" surface, clear; `validate -Profile docs`
-  receipt; `slice-pr` opened. The owner lands.
+- One Tier A review (`buk-reviewer`; Fable 5.1 at high effort under the recorded budget fallback: the shared weekly
+  limit stood at 96% against the audit's 98% stop) on the "plan and docs" surface, clear; the Opus 5.5 xhigh re-check
+  `20-reconciliation.md` recommends is posted on the PR before the owner merges; `validate -Profile docs` receipt;
+  `slice-pr` opened. The owner lands.
 - Every open item of BORROW-CLOSEOUT-002 (spec rows, census rows, the coordinator handoff queue, the open rows on
   every branch, the reviews' P3s, C12, C78 phase 3, the viewed-storage unification) appears in the sprint's
   absorption ledger as a task, merged into a task, or dropped with a recorded reason (CO-R56).

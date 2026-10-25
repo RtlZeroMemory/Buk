@@ -5,7 +5,7 @@
 | Lane | C |
 | Minimum review tier | C (borrow semantics, verifiers, projection) |
 | Depends on | the audit record [borrow-audit-2026-10](../assessments/borrow-audit-2026-10/README.md) and the draft [borrow contract](../../compiler/borrow-contract.md) (landed by BORROW-FINISH-PLAN-001); Stage 0 depends on the BORROW-CLOSEOUT-002 branches as they stood on 25 October 2026 (integration `c02c84907`, C1 `11692067a`, C3 `191cbf712`, C4b `693184606`, C11 `56d0e9862`, C12 `53972e580`, C78 `23701a3e0`) |
-| Decisions | proposed FOUNDATION-1..FOUNDATION-8 and CONTRACT-1..CONTRACT-5 ([decision log](../../development/decision-log.md), 25 October 2026); the owner-only questions are §12 |
+| Decisions | proposed FOUNDATION-1..FOUNDATION-8 and CONTRACT-1..CONTRACT-6 ([decision log](../../development/decision-log.md), 25 October 2026); the owner-only questions are §12 |
 | Status | specified 2026-10-25 by the borrow audit; Stage 0 starts at the next Claude weekly reset (2026-10-27 20:00 UTC) under one coordinator; the Std rewrite's code sprints wait on §6 (CLOSEOUT-NEXT2 amended by FOUNDATION-8) |
 
 Members (one spec each, with task cards a medium writer executes without design work):
@@ -93,8 +93,7 @@ Standard evidence sets, named by the task cards:
   modes (the corpus shadow run is source-path only, so the library-mode cells are the member-level cover for a
   source-free-only move); one corpus shadow run with StdCore and dogfood; the BP-R233 rerun of every earlier probe
   set of the area (named in the card; the retired review worktrees' sets live under
-  `F:/Buk/.buk/orchestration/borrow-closeout-002/archive/review-probes/<name>/.buk/rev/`, the live ones under
-  `F:/Buk-worktrees/rev-*/.buk/rev/`, and GENERATOR G-6 pins them all) when a check is replaced or relaxed; zero
+  `F:/Buk/.buk/orchestration/borrow-closeout-002/archive/review-probes/<name>/.buk/rev/`, the rev-c1-4 and rev-c1-5 sets copied there on 25 October 2026, and GENERATOR G-6 pins them all) when a check is replaced or relaxed; zero
   moved verdicts outside the card's cells, every moved verdict explained in the matrix.
 - **E-C (integration):** the wave run, the ledger in both modes, the goldens re-captured and classified, the full
   matrix snapshot against the Stage-0 tree with every move attributed, the architecture gates.
@@ -125,7 +124,7 @@ G1-G9 are the Final Borrow Checker plan's nine ([plan §2](../borrow-final-plan.
 | G12 | the escape, forwarding-chain and callable-contract lattices are green with the `wrong-contract` judge in both library modes, sampled in S3; every audit witness is a pin with its twin | GENERATOR G-1..G-4, G-6 |
 | G13 | MIR090 runs in Production (or in Shadow as an S3 gate, by ruling FOUNDATION-7) with zero untriaged alarms over corpus, matrix store, Std and dogfood; a seeded-defect proof exists for every class of the audit's `defects.md`, each detected by its named gate: the viewed-storage class (#16-#22) by the escape family and the `wrong-contract` judge (MIR090 reads the same shared map and cannot see a seed in it); the forwarded-projection, storage-backing, stated-empty and retention classes by MIR090; reintroduced duplicates by the one-owner gate | VERIFIERS X-2, GENERATOR G-5 |
 | G14 | zero open entries in the allowlist for the core borrow producers (`Borrow*`, `MirBorrow`, `MirRelationInference`, `MirFlowVerification`'s borrow checks) and zero hits of the denied shapes of the one-owner gate (omitted flows, predicate defaults and map defaults are invisible to the syntactic allowlist, so the gate names them by shape: `undescribedIndependent`-style `Some []` defaults, single-root `Map.ofList` tables); the size gate covers the inference and verification files | GATES A-1, A-2, A-3 |
-| G15 | the contract is cemented: every routine D-item resolved, every owner-ratification row (CONTRACT-1, CONTRACT-2, CONTRACT-4) either ratified or recorded as pending by the owner, the `language/` paragraphs landed, the checklist in the agent workflow, the reviewer surface in the review policy | CONTRACT |
+| G15 | the contract is cemented: every routine D-item resolved, every owner-ratification row (CONTRACT-1, CONTRACT-2, CONTRACT-4, CONTRACT-6) either ratified or recorded as pending by the owner, the `language/` paragraphs landed, the checklist in the agent workflow, the reviewer surface in the review policy | CONTRACT |
 
 The Std rewrite: STD-REWRITE-OWNERS-001 (E0b, documents) may start after Stage 0 lands; the Std code sprints start
 when G1-G15 are closed on the dated tree (FOUNDATION-8; amends CLOSEOUT-NEXT2's "after BORROW-CLOSEOUT-002"). The
@@ -159,10 +158,11 @@ ceiling), the reviews' P3s, the before-freeze list, and the seven defects #16-#2
 | FOUNDATION-7 | MIR090 runs in Production when its mirWork delta is at most 5% and alarms are zero; otherwise Shadow with S3 as the gate; independence is the origin dataflow, the catalog and the viewed-storage map are shared data |
 | FOUNDATION-8 | the Std rewrite: E0b after Stage 0; code sprints at G15 |
 | CONTRACT-1 | the soundness paragraph (contract §4) enters `language/constitution.md` (owner ratification) |
-| CONTRACT-2 | delete `RetainedUntil` and `GenerationBound`; keep `NoSuspendWhileLive` and `CrossingRequirement` as type-derived atoms |
+| CONTRACT-2 | delete `RetainedUntil` and `GenerationBound`; keep `NoSuspendWhileLive` (stated only) and `CrossingRequirement` (type-derived) and say so |
 | CONTRACT-3 | the construct table (contract §2, w1-constructs) is normative in `language/borrowing.md` |
 | CONTRACT-4 | the `.ExclusivePartition` preset is refused at a conformance until the partition proof exists |
 | CONTRACT-5 | CO-R59a/CO-R96 (view-free access atoms as backing loans; stated borrows exact; the `.bki` bit) recorded as a row |
+| CONTRACT-6 | the compiler-known mutable-span iterator is a compiler-owned partition in the catalog (today an exclusive loan whose items are accepted two at a time without a proof, D-27), documented beside CONTRACT-4, replaced by the partition proof |
 
 ## 9. Documents that change (by member)
 

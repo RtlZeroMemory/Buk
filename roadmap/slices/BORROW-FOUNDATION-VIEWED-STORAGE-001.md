@@ -76,8 +76,8 @@ valid verdict is a unification defect fixed in the shared module, never a reader
 
 **Acceptance cells.** Zero moved verdicts over: the full borrow-matrix snapshot against the Stage-0 tree, the corpus
 (shadow and Production), the BP-R233 sets rev-c1-1..rev-c1-5 (169 + 139 + 118 + 38 + 56 + 9 twins; rev-c1-1..3 live under
-`F:/Buk/.buk/orchestration/borrow-closeout-002/archive/review-probes/<name>/.buk/rev/`, rev-c1-4/5 under the live
-`F:/Buk-worktrees/rev-c1-4/.buk/rev/` and `rev-c1-5/.buk/rev/`; all pinned by GENERATOR G-6), the C78 p12
+`F:/Buk/.buk/orchestration/borrow-closeout-002/archive/review-probes/<name>/.buk/rev/`, rev-c1-4/5 under the same archive path (`rev-c1-4/.buk/rev/`, `rev-c1-5/.buk/rev/`, copied from the live review
+worktrees on 25 October 2026); all pinned by GENERATOR G-6), the C78 p12
 set, the escape family (`escape:full`), the #16-#22 pins and every other Stage-0 pin; `wrong-contract` count zero;
 mirWork within the ruled bound.
 
