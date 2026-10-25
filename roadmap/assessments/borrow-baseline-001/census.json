@@ -34229,8 +34229,8 @@
       "kind": "test-method",
       "path": "tests/Buk.Tests/TrustBoundaryTests.fs",
       "variant": "a re-signed capsule contract that drops a non-result fact fails closed while its twin runs (kind=retention)",
-      "inputSha256": "50272997eb00b5e82c5e23e278837fe3d9780aeea0c794596fdb97113f0859e6",
-      "sourceSha256": "50272997eb00b5e82c5e23e278837fe3d9780aeea0c794596fdb97113f0859e6",
+      "inputSha256": "d8e2a6137fff7748949c816f6deb26fd9cdd9399c384e8148ccefa4cae204e3c",
+      "sourceSha256": "d8e2a6137fff7748949c816f6deb26fd9cdd9399c384e8148ccefa4cae204e3c",
       "header": null,
       "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~CapsuleContractTrustTests.a re-signed capsule contract that drops\"",
       "route": "native",
@@ -34241,8 +34241,8 @@
       "kind": "test-method",
       "path": "tests/Buk.Tests/TrustBoundaryTests.fs",
       "variant": "a re-signed capsule contract that drops a non-result fact fails closed while its twin runs (kind=failure)",
-      "inputSha256": "50272997eb00b5e82c5e23e278837fe3d9780aeea0c794596fdb97113f0859e6",
-      "sourceSha256": "50272997eb00b5e82c5e23e278837fe3d9780aeea0c794596fdb97113f0859e6",
+      "inputSha256": "d8e2a6137fff7748949c816f6deb26fd9cdd9399c384e8148ccefa4cae204e3c",
+      "sourceSha256": "d8e2a6137fff7748949c816f6deb26fd9cdd9399c384e8148ccefa4cae204e3c",
       "header": null,
       "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"FullyQualifiedName~CapsuleContractTrustTests.a re-signed capsule contract that drops\"",
       "route": "native",
@@ -55149,6 +55149,31 @@
         "problems": []
       },
       "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~io1-nested-call-origins\"",
+      "route": "source",
+      "execution": null
+    },
+    {
+      "id": "tests/corpus/fail/fallible-take-routes/take-retention-element-read.buk",
+      "kind": "file",
+      "path": "tests/corpus/fail/fallible-take-routes/take-retention-element-read.buk",
+      "variant": "retained",
+      "inputSha256": "a1f2ee476415754985a3d68be5fb1e2d0c8bc34d1a3978d14702ea40bc2e4cf2",
+      "sourceSha256": "44fb39ef0f59530de0283068ccc2df1a4b16a97f5cb503cafd60bf91b6e6a875",
+      "header": {
+        "stage": null,
+        "deps": [
+          "Std.Kernel",
+          "Std.Memory"
+        ],
+        "verdict": null,
+        "holes": [],
+        "knownFailure": null,
+        "matrix": null,
+        "twinOf": null,
+        "rewrite": null,
+        "problems": []
+      },
+      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~take-retention-element-read\"",
       "route": "source",
       "execution": null
     }
@@ -129107,6 +129132,57 @@
         "reviewEvidence": null
       },
       "historicalObservations": []
+    },
+    {
+      "id": "residual/element-read-view-provenance",
+      "sourceKey": "residual/element-read-view-provenance",
+      "sourceRecord": {
+        "sourceKey": "residual/element-read-view-provenance",
+        "sourcePath": "roadmap/assessments/borrow-closeout-002/members/c6-matrix.md",
+        "historicalDescription": "rev-c6-3 r1 R1-5: a retaining call beside a write token read out of a parameter span (or fixed array or list) of views, `let w = match vs.AsSpan().GetChecked(0) {...}; Keep(w, take l);`, is SEM174 even when every caller fills `vs` with views of its own parameter storage (fail-closed false rejection, no accepted wrong code).",
+        "historicalTree": null,
+        "historicalDiagnosticIds": []
+      },
+      "censusKind": "false-rejection",
+      "rowKind": "production",
+      "caseRefs": [
+        "tests/corpus/fail/fallible-take-routes/take-retention-element-read.buk"
+      ],
+      "historicalPins": [],
+      "contractArgument": null,
+      "unsafeTwinRefs": [],
+      "partition": "residual",
+      "owner": "BORROW phase 2 (carried NEW from BORROW-CLOSEOUT-002 C6)",
+      "mechanism": {
+        "verdict": "NEW",
+        "reason": "NEW (not a REPAIR): CO-R125 provenance is read by the argument's referent root, and write authority carried by a token element reaches that token's own referent, not the receiver's storage; admitting the shape needs a stored-value provenance fact for places in all three readers, summary-projected for imported bodies (stub roadmap/slices/ELEMENT-READ-VIEW-PROVENANCE-001.md). Admitted spelling meanwhile: derive the view from the parameter directly. Std-rewrite impact: pass the view (or the span) instead of a table of tokens.",
+        "trigger": "BORROW-CLOSEOUT-002 C6 P3 round (merge of 34ba561d0, rev-c6-3 r1 R1-5, CO-R159), carried NEW",
+        "stdImpact": "none"
+      },
+      "status": "open",
+      "openGaps": [
+        "carried-phase-2"
+      ],
+      "observations": [],
+      "shrinkage": null,
+      "sourceInspection": {
+        "tree": null,
+        "kind": "source-inspection",
+        "actualExecution": null,
+        "baseCommit": "3cf422e1c",
+        "sourceChanges": true,
+        "baseTree": "44546c1957bfb5ddbbff06d8ad28e2ac44a0c4a6"
+      },
+      "applicability": {
+        "state": "pending",
+        "candidateKind": "false-rejection",
+        "censusRefs": [
+          "residual/element-read-view-provenance"
+        ],
+        "reason": "Member record row (BORROW-CLOSEOUT-002), open until the integration observes it.",
+        "reviewEvidence": null
+      },
+      "historicalObservations": []
     }
   ],
   "evidenceAnchors": [
@@ -129985,16 +130061,16 @@
   "baselineCommit": "687f1f3037a2a1b83632aedea38258c6294467be",
   "provisionalAccounting": {
     "meaning": "Post-performance census counters, recomputed by the ledger test on every run (the block keeps its schema name). Counts are source rows, canonical cases and open links; they are not executed diagnoses. Every row stays open unless adjudicated, and open links may later converge through reviewed canonical reconciliation.",
-    "sourceRows": 726,
-    "canonicalCases": 2150,
-    "applicableOpenSourceRows": 444,
-    "linkedOpenObligationIds": 444,
+    "sourceRows": 727,
+    "canonicalCases": 2151,
+    "applicableOpenSourceRows": 445,
+    "linkedOpenObligationIds": 445,
     "nonCensusSourceRows": 164,
     "candidateSourceRowsByKind": {
       "control": 32,
       "diagnostic-stage": 61,
       "experiment": 2,
-      "false-rejection": 166,
+      "false-rejection": 167,
       "historical": 164,
       "internal-error": 103,
       "soundness": 88,
@@ -130002,7 +130078,7 @@
     },
     "partitionCounts": {
       "programme-owned": 243,
-      "residual": 62,
+      "residual": 63,
       "shrinkage": 0,
       "unassigned": 421
     }
