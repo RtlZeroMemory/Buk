@@ -213,14 +213,15 @@ module internal FactProducerGateAllowlist =
               "inferFrom/priorPayloadTokens/count", 1, selects
               "inferFrom/priorPayloadTokens/stored", 1, selects
               "changeWriteFlowsWith/passed", 1, fallsBack
-              "elementRootOf/elementRoots/unwrapped", 1, fallsBack
+              "elementWriteRoot/unwrapped", 1, fallsBack
+              "elementWriteRoot", 1, absent
               "inferFrom/allocationFactsAt", 1, delegates
               "inferFrom/payloadObservation", 1, selects
               "retentionChangedAt", 1, selects
               "retentionConstantIndex/immutable", 1, selects
               "retentionInputsAt", 2, all [ fallsBack; delegates ]
               "mayChangeLocal", 2, selects
-              "elementRootOf/elementRoots", 2, absent
+              "elementRootOf/elementRoots", 1, absent
               "storageView", 1, absent
               "inferFrom/derivedMode", 2, fallsBack
               "inferRetentions/wholeStores", 1, selects

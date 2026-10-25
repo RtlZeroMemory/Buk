@@ -126,6 +126,102 @@ module internal MirRelationInference =
         | MirAwait _
         | MirScratchAllocator _ -> None
 
+    // Whether a value of the type can hold a write token (a MutView or a MutableSpan):
+    // the token itself, or one held through fields, case fields, tuple elements, an
+    // opaque representation or a held payload. A type with no definition here (a scalar,
+    // a fixed array, a type parameter) holds none for this read: a fixed array of tokens
+    // reaches the scanner through the operation that produced it, not its element type.
+    let private holdsWriteToken (typeDefinitions: Map<TypeId, MirTypeDefinition>) typeId =
+        let payloads (definition: MirTypeDefinition) =
+            match definition.Kind with
+            | MirTuple elements -> elements
+            | MirOpaque representation when not definition.InlineOpaque -> [ representation ]
+            | MirBox payload
+            | MirView payload
+            | MirMutView payload
+            | MirSpan payload
+            | MirMutableSpan payload
+            | MirList payload
+            | MirSmallList(payload, _, _)
+            | MirSmallListIterator payload
+            | MirOwnedArray payload
+            | MirShared payload
+            | MirWeak payload
+            | MirAtomic payload -> [ payload ]
+            | MirStruct
+            | MirViewStruct
+            | MirEnum
+            | MirFlagsEnum
+            | MirUnion
+            | MirFailureSet _
+            | MirOpaque _
+            | MirErasedInterface _
+            | MirRawPointer _
+            | MirCFunctionPointer _
+            | MirCallable _ -> []
+
+        let rec holds visited typeId =
+            match Map.tryFind typeId typeDefinitions with
+            | Some definition when not (Set.contains typeId visited) ->
+                let visited = Set.add typeId visited
+
+                MirParameterPassing.writeTokenDefinition definition
+                || (definition.Fields |> List.exists (fun field -> holds visited field.Type))
+                || (definition.Cases
+                    |> List.exists (fun case -> case.Fields |> List.exists (fun field -> holds visited field.Type)))
+                || (payloads definition |> List.exists (holds visited))
+            | Some _
+            | None -> false
+
+        holds Set.empty typeId
+
+    // The root local a stored value writes into, when the value is a mutable view or
+    // write token over another local's element storage. The provenance is the producing
+    // operation's own classification (MirOperation.valueClassification): an exclusive
+    // loan or an exclusive partition of the operand's storage roots at the operand, and
+    // a shared place-preserving operation roots when its result can hold a write token
+    // (a mutable span iterator). A receiver mutation's result is the payload it moved
+    // out, never a view of the receiver, so it does not root. A token copied from
+    // another local, bound out of a case payload, or projected out of an aggregate (a
+    // split's tuple destructure) roots at that local or aggregate's root (CO-R164).
+    let private elementWriteRoot
+        (typeDefinitions: Map<TypeId, MirTypeDefinition>)
+        (blocks: Map<BlockId, MirBlock>)
+        (stored: MirValue)
+        =
+        let rec unwrapped (value: MirValue) =
+            match value.Kind with
+            | MirTransfer(_, _, nested)
+            | MirPass(_, _, _, _, nested) -> unwrapped nested
+            | _ -> value
+
+        let followed =
+            MirFacts.checkedPredecessorValue blocks stored
+            |> Option.defaultValue stored
+            |> unwrapped
+
+        match MirOperation.valueClassification typeDefinitions followed with
+        | Some usage when
+            usage.Classification.ExclusiveUse = ExclusiveLoanUse
+            || usage.Classification.ExclusiveUse = ExclusivePartitionUse
+            || (usage.Classification.PreservesPlace
+                && usage.Classification.Loan.IsSome
+                && holdsWriteToken typeDefinitions followed.Type)
+            ->
+            rootLocal (unwrapped usage.Operand)
+        | Some _
+        | None ->
+            match followed with
+            | { Kind = MirLoadLocal other } as token when MirParameterPassing.writeToken typeDefinitions token.Type ->
+                Some other
+            | { Kind = MirCasePayload(operand, _, _, _) } as payload when
+                MirParameterPassing.writeToken typeDefinitions payload.Type
+                ->
+                rootLocal (unwrapped operand)
+            | { Kind = MirField(operand, _) } as projection when holdsWriteToken typeDefinitions projection.Type ->
+                rootLocal (unwrapped operand)
+            | _ -> None
+
     // The root local of a store or a Change pass through an element address: an element
     // assignment lowers the element's address into a MutView local and stores through it
     // (MirLowering, field assignment), so the store lands in the array's root local, as
@@ -144,51 +240,27 @@ module internal MirRelationInference =
                           | Some root -> yield local, root
                           | None -> ()
                       | (MirInitializeLocal(local, stored) | MirStoreLocal(local, stored)) ->
-                          let rec unwrapped (value: MirValue) =
-                              match value.Kind with
-                              | MirTransfer(_, _, nested)
-                              | MirPass(_, _, _, _, nested) -> unwrapped nested
-                              | _ -> value
-
-                          match
-                              MirFacts.checkedPredecessorValue blocks stored
-                              |> Option.defaultValue stored
-                              |> unwrapped
-                          with
-                          | { Kind = MirBinary(_, MirFixedArrayIndex, _) } as address when
-                              (match Map.tryFind address.Type typeDefinitions with
-                               | Some { Kind = MirMutView _ } -> true
-                               | _ -> false)
-                              ->
-                              match rootLocal address with
-                              | Some root -> yield local, root
-                              | None -> ()
-                          // An exclusive view of a local's storage, a checked element token
-                          // of it and a token bound out of such a local's case payload
-                          // (`match alias.GetMutChecked(0) { .Some(x) => x, ... }`) write
-                          // into that local, as the borrow check's viewed chain names them
-                          // (BorrowIssue.viewedStep). A span iterator and each Next result
-                          // hold the same storage, so an iterator-yielded token's write
-                          // lands there too (CO-R135).
-                          | { Kind = MirBinary(operand, (MirFixedArrayGetMutChecked | MirMutableSpanGetMutChecked), _) }
-                          | { Kind = MirUnary((MirFixedArrayAsMutableSpan | MirListAsMutableSpan | MirSmallListAsMutableSpan | MirSpanIter | MirMutableSpanMut | MirSpanNext | MirMutableSpanNext),
-                                              operand) } ->
-                              match rootLocal (unwrapped operand) with
-                              | Some root -> yield local, root
-                              | None -> ()
-                          | { Kind = MirLoadLocal other } as token when
-                              MirParameterPassing.writeToken typeDefinitions token.Type
-                              ->
-                              yield local, other
-                          | { Kind = MirCasePayload(operand, _, _, _) } as payload when
-                              MirParameterPassing.writeToken typeDefinitions payload.Type
-                              ->
-                              match rootLocal (unwrapped operand) with
-                              | Some root -> yield local, root
-                              | None -> ()
-                          | _ -> ()
+                          match elementWriteRoot typeDefinitions blocks stored with
+                          | Some root -> yield local, root
+                          | None -> ()
                       | _ -> () ]
             |> Map.ofList
+
+        if System.Environment.GetEnvironmentVariable "C17DBG" = "1" then
+            System.IO.File.AppendAllText(
+                "F:/Buk-worktrees/borrow-closeout-002-c1-001/.buk/c1/roots-dbg.txt",
+                sprintf "C17DBG roots fn=%A %A\n" function'.FunctionId (Map.toList elementRoots)
+            )
+
+            if (sprintf "%A" function'.FunctionId) = "FunctionId 316" then
+                for block in function'.Blocks do
+                    for instruction in block.Instructions do
+                        let text = sprintf "%A" instruction
+
+                        System.IO.File.AppendAllText(
+                            "F:/Buk-worktrees/borrow-closeout-002-c1-001/.buk/c1/roots-dbg.txt",
+                            sprintf "C17DBG instr fn=%A %s\n" function'.FunctionId (text.Substring(0, min 500 text.Length))
+                        )
 
         let rec elementRoot visited local =
             match Map.tryFind local elementRoots with
