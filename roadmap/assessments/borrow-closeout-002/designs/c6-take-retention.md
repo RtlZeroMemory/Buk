@@ -58,7 +58,7 @@ A capsule's summary is re-derived by MirTakeRetention (where type facts exist; C
 runs before them) and reported as BKI253 (CO-R119). Named limit: a well-formed summary of a source-free non-capsule
 function is trusted, like BackedBy facts. End to end in tests: a re-signed capsule whose row is weakened or dropped is
 BKI253 while its twin runs, and a bundle with a missing, extra, out-of-range or truncated row is refused at admission
-(TakeRetentionTests).
+(TakeRetentionImportTrustTests in tests/Buk.Tests/TrustBoundaryTests.fs; the decode cells are in TakeRetentionTests).
 **Verification verdicts (WIP follow-ups).** A failure payload is not a hand-back: an imported fallible callee
 that returns the owner only in its payload (Std `StringMap.Add`) made the binder (type fallback) and HIR (summary)
 disagree (HIR049 on the retained-parameter twins). The producers set HandsBack only for the result and taint a
