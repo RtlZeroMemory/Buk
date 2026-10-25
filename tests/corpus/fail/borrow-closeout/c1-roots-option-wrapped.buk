@@ -1,0 +1,23 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM351 @ 16:5
+// soundness #21 (CO-R174, rev-c1-5 F2 c09): a span wrapped in an Option and bound out of its payload writes the array it views; SEM351 (base run 1).
+module Main;
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Clob(): i32 { let q: [u8; 64] = [7; 64]; return i32.From(q[3]); }
+func PutS(x: Span[u8], z: Span[u8]): [Span[u8]; 1] {
+    var s: [Span[u8]; 1] = [z];
+    let o: Option[MutableSpan[Span[u8]]] = .Some(s.AsMutableSpan());
+    match o { .Some(m0) => { var m = m0; var it = m.Mut(); while it.Next() is .Some(v) { v.Replace(x); } }, .None => {}, };
+    return s;
+}
+func Make(z: Span[u8]): [Span[u8]; 1] {
+    let a: [u8; 4] = [1; 4];
+    return PutS(a.AsSpan(), z);
+}
+export func Main(in storage: Allocator): i32 {
+    let zz: [u8; 1] = [42; 1];
+    let t = Make(zz.AsSpan());
+    let c = Clob();
+    return i32.From(Head(t[0])) + c - 7;
+}

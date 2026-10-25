@@ -1,0 +1,26 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM351 @ 19:5
+// soundness #21 (CO-R174, rev-c1-5 F2 c06): a span held in a constructed struct, bound out and written through, writes the array it views; SEM351 (base run 1).
+module Main;
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Clob(): i32 { let q: [u8; 64] = [7; 64]; return i32.From(q[3]); }
+struct H { M: MutableSpan[Span[u8]]; }
+func PutS(x: Span[u8], z: Span[u8]): [Span[u8]; 1] {
+    var s: [Span[u8]; 1] = [z];
+    var h = H { M: s.AsMutableSpan() };
+    var mm = h.M;
+    var it = mm.Mut();
+    while it.Next() is .Some(v) { v.Replace(x); }
+    return s;
+}
+func Make(z: Span[u8]): [Span[u8]; 1] {
+    let a: [u8; 4] = [1; 4];
+    return PutS(a.AsSpan(), z);
+}
+export func Main(in storage: Allocator): i32 {
+    let zz: [u8; 1] = [42; 1];
+    let t = Make(zz.AsSpan());
+    let c = Clob();
+    return i32.From(Head(t[0])) + c - 7;
+}

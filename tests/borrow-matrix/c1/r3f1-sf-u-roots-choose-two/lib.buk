@@ -1,0 +1,12 @@
+module Lib;
+func Choose(c: bool, take l: MutableSpan[Span[u8]], take r: MutableSpan[Span[u8]]): MutableSpan[Span[u8]] { return match c { true => l, false => r, }; }
+export func PutS(x: Span[u8], z: Span[u8]): [Span[u8]; 1] {
+    var s: [Span[u8]; 1] = [z];
+    var u: [Span[u8]; 1] = [z];
+    let ms = s.AsMutableSpan();
+    let mu = u.AsMutableSpan();
+    var m = Choose(true, take ms, take mu);
+    var it = m.Mut();
+    while it.Next() is .Some(v) { v.Replace(x); }
+    return s;
+}

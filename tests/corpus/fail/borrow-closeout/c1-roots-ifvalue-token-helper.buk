@@ -1,0 +1,24 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM329 @ 18:5
+// soundness #20 (CO-R174, rev-c1-5 F1 b13): a value-`if` token passed to a writing helper stores a scratch Box into the returned array; SEM329 (base oracle poison read).
+module Main;
+struct Pair { A: i32; B: Box[i32]; }
+func SetB(a: MutView[Pair], take t: Box[i32]) { a.B = take t; }
+func PutD(take t: Box[i32], c: bool, in storage: Allocator): [Pair; 1] {
+    var s: [Pair; 1] = [Pair { A: 0, B: Box[i32].Create(1, in: storage) catch { _ => trap, } }];
+    var u: [Pair; 1] = [Pair { A: 0, B: Box[i32].Create(1, in: storage) catch { _ => trap, } }];
+    var m = if c { s.AsMutableSpan() } else { u.AsMutableSpan() };
+    match m.GetMutChecked(0) { .Some(w) => SetB(w, take t), .None => trap, };
+    return s;
+}
+export func Main(in storage: Allocator): i32
+{
+    var keep: [Pair; 1] = [Pair { A: 0, B: Box[i32].Create(0, in: storage) catch { _ => trap, } }];
+    scratch 256 as temp
+    {
+        let t = Box[i32].Create(41, in: temp) catch { _ => trap, };
+        keep = PutD(take t, true, in: storage);
+    }
+    return keep[0].B.Get() + 1;
+}

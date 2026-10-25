@@ -1,0 +1,8 @@
+module Lib;
+func First(take m: MutableSpan[Span[u8]]): Option[MutView[Span[u8]]] { return m.GetMutChecked(0); }
+export func PutS(x: Span[u8], z: Span[u8]): [Span[u8]; 1] {
+    var s: [Span[u8]; 1] = [z];
+    let m = s.AsMutableSpan();
+    match First(take m) { .Some(w) => { w.Replace(x); }, .None => {}, };
+    return s;
+}

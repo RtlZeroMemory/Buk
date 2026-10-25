@@ -1,0 +1,10 @@
+module Lib;
+export func PutS(x: Span[u8], z: Span[u8]): [Span[u8]; 1] {
+    var s: [Span[u8]; 1] = [z];
+    var u: [Span[u8]; 1] = [z];
+    let c = z.Count() > 0;
+    var m = if c { s.AsMutableSpan() } else { u.AsMutableSpan() };
+    var it = m.Mut();
+    while it.Next() is .Some(v) { v.Replace(x); }
+    return s;
+}

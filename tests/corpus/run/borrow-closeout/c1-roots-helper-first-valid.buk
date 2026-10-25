@@ -1,0 +1,23 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+// soundness #22 valid twin (CO-R174): the BackedBy helper token write of a caller-lived view runs 42.
+module Main;
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Clob(): i32 { let q: [u8; 64] = [7; 64]; return i32.From(q[3]); }
+func First(take m: MutableSpan[Span[u8]]): Option[MutView[Span[u8]]] { return m.GetMutChecked(0); }
+func PutS(x: Span[u8], z: Span[u8]): [Span[u8]; 1] {
+    var s: [Span[u8]; 1] = [z];
+    let m = s.AsMutableSpan();
+    match First(take m) { .Some(w) => { w.Replace(x); }, .None => {}, };
+    return s;
+}
+func Make(z: Span[u8]): [Span[u8]; 1] {
+    return PutS(z, z);
+}
+export func Main(in storage: Allocator): i32 {
+    let zz: [u8; 1] = [42; 1];
+    let t = Make(zz.AsSpan());
+    let c = Clob();
+    return i32.From(Head(t[0])) + c - 7;
+}

@@ -1,0 +1,25 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM351 @ 18:5
+// soundness #20 (CO-R174, rev-c1-5 F1 a14): a span reassigned inside a loop after the write roots at both arrays; SEM351 (base run 1).
+module Main;
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Clob(): i32 { let q: [u8; 64] = [7; 64]; return i32.From(q[3]); }
+func PutS(x: Span[u8], z: Span[u8]): [Span[u8]; 1] {
+    var s: [Span[u8]; 1] = [z];
+    var u: [Span[u8]; 1] = [z];
+    var k = 0;
+    var m = u.AsMutableSpan();
+    while k < 2 { if k == 0 { var it = m.Mut(); while it.Next() is .Some(v) { v.Replace(x); } } m = s.AsMutableSpan(); k = k + 1; }
+    return u;
+}
+func Make(z: Span[u8]): [Span[u8]; 1] {
+    let a: [u8; 4] = [1; 4];
+    return PutS(a.AsSpan(), z);
+}
+export func Main(in storage: Allocator): i32 {
+    let zz: [u8; 1] = [42; 1];
+    let t = Make(zz.AsSpan());
+    let c = Clob();
+    return i32.From(Head(t[0])) + c - 7;
+}

@@ -1,0 +1,22 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+// soundness #21 valid twin (CO-R174): the Option-wrapped span write of a caller-lived view runs 42.
+module Main;
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Clob(): i32 { let q: [u8; 64] = [7; 64]; return i32.From(q[3]); }
+func PutS(x: Span[u8], z: Span[u8]): [Span[u8]; 1] {
+    var s: [Span[u8]; 1] = [z];
+    let o: Option[MutableSpan[Span[u8]]] = .Some(s.AsMutableSpan());
+    match o { .Some(m0) => { var m = m0; var it = m.Mut(); while it.Next() is .Some(v) { v.Replace(x); } }, .None => {}, };
+    return s;
+}
+func Make(z: Span[u8]): [Span[u8]; 1] {
+    return PutS(z, z);
+}
+export func Main(in storage: Allocator): i32 {
+    let zz: [u8; 1] = [42; 1];
+    let t = Make(zz.AsSpan());
+    let c = Clob();
+    return i32.From(Head(t[0])) + c - 7;
+}

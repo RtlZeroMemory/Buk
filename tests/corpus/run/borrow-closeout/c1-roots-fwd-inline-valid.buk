@@ -1,0 +1,24 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+// soundness #22 valid twin (CO-R174, rev-c1-5 v04): the forwarded token helper storing a storage Box runs 42.
+module Main;
+struct Pair { A: i32; B: Box[i32]; }
+func SetB(a: MutView[Pair], take t: Box[i32]) { a.B = take t; }
+func Fwd(take a: MutView[Pair]): MutView[Pair] { return a; }
+func PutD(take t: Box[i32], in storage: Allocator): [Pair; 1] {
+    var s: [Pair; 1] = [Pair { A: 0, B: Box[i32].Create(1, in: storage) catch { _ => trap, } }];
+    var m = s.AsMutableSpan();
+    match m.GetMutChecked(0) { .Some(w) => SetB(Fwd(take w), take t), .None => trap, };
+    return s;
+}
+export func Main(in storage: Allocator): i32
+{
+    var keep: [Pair; 1] = [Pair { A: 0, B: Box[i32].Create(0, in: storage) catch { _ => trap, } }];
+    scratch 256 as temp
+    {
+        let t = Box[i32].Create(41, in: storage) catch { _ => trap, };
+        keep = PutD(take t, in: storage);
+    }
+    return keep[0].B.Get() + 1;
+}

@@ -1,0 +1,12 @@
+module Lib;
+struct H { L: MutableSpan[Span[u8]]; R: MutableSpan[Span[u8]]; }
+func Pick(change h: H, flag: bool): MutableSpan[Span[u8]] { return match flag { true => h.L, false => h.R, }; }
+export func PutS(x: Span[u8], z: Span[u8]): [Span[u8]; 1] {
+    var s: [Span[u8]; 1] = [z];
+    var u: [Span[u8]; 1] = [z];
+    var h = H { L: s.AsMutableSpan(), R: u.AsMutableSpan() };
+    var m = Pick(change h, true);
+    var it = m.Mut();
+    while it.Next() is .Some(v) { v.Replace(x); }
+    return s;
+}

@@ -1,0 +1,3 @@
+module Lib;
+export struct Pair { A: i32; B: Box[i32]; }
+export func SetB(a: MutView[Pair], take t: Box[i32]) { a.B = take t; }
