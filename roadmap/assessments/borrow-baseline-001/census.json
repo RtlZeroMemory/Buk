@@ -9484,8 +9484,8 @@
       "kind": "file",
       "path": "tests/corpus/fail/control/fallible-take-sound-false-rejections.buk",
       "variant": "retained",
-      "inputSha256": "5d425ceb26e124e377b2dc31aef410a0fef00b322706e1c77c43b72fc2b4e611",
-      "sourceSha256": "3a38d17648be5186633fd2dd0e2474fb3b8be9581702f78a32aa9a9b37e3ae36",
+      "inputSha256": "b8a0eafd86535d6f7ce0db2931dc37d49716f6f92c83c8b80eeaedce54dee1a5",
+      "sourceSha256": "e757e655aa76a63493fd524da353ad2d0f72c138cc501b2f833f855d82ed7cbf",
       "header": {
         "stage": null,
         "deps": [
@@ -38761,54 +38761,6 @@
       "execution": null
     },
     {
-      "id": "tests/corpus/fail/borrow-closeout-gates/gates-bb1-u1-receiver-change-keep.buk",
-      "kind": "file",
-      "path": "tests/corpus/fail/borrow-closeout-gates/gates-bb1-u1-receiver-change-keep.buk",
-      "variant": "retained",
-      "inputSha256": "e70e880f0ef581ef7cd2af1f05aca25e637c07e430009784d7227498ab1826a6",
-      "sourceSha256": "b8eb82223dd8af5c95ea08867bba2663a810b359b246732116be0bfacbbff3cb",
-      "header": {
-        "stage": null,
-        "deps": [
-          "Std.Kernel"
-        ],
-        "verdict": null,
-        "holes": [],
-        "knownFailure": null,
-        "matrix": null,
-        "twinOf": null,
-        "rewrite": null,
-        "problems": []
-      },
-      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~gates-bb1-u1-receiver-change-keep\"",
-      "route": "source",
-      "execution": null
-    },
-    {
-      "id": "tests/corpus/fail/borrow-closeout-gates/gates-bb1-u6-write-token-keep.buk",
-      "kind": "file",
-      "path": "tests/corpus/fail/borrow-closeout-gates/gates-bb1-u6-write-token-keep.buk",
-      "variant": "retained",
-      "inputSha256": "b50fc90413feb2ef861fb505248545b62dcf89a551dffd3e91e1701dcdb454ec",
-      "sourceSha256": "a46492c86164075076c6aa614487e910a7d7235f5ccc41264136a8ee56a4a197",
-      "header": {
-        "stage": null,
-        "deps": [
-          "Std.Kernel"
-        ],
-        "verdict": null,
-        "holes": [],
-        "knownFailure": null,
-        "matrix": null,
-        "twinOf": null,
-        "rewrite": null,
-        "problems": []
-      },
-      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~gates-bb1-u6-write-token-keep\"",
-      "route": "source",
-      "execution": null
-    },
-    {
       "id": "tests/corpus/fail/borrow-closeout-gates/gates-crs1-p10-confref-forwarded-scratch-return.buk",
       "kind": "file",
       "path": "tests/corpus/fail/borrow-closeout-gates/gates-crs1-p10-confref-forwarded-scratch-return.buk",
@@ -39137,30 +39089,6 @@
         "problems": []
       },
       "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~fallible-take-use-hand-back-let\"",
-      "route": "source",
-      "execution": null
-    },
-    {
-      "id": "tests/corpus/fail/control/fallible-take-use-hand-back-local-change.buk",
-      "kind": "file",
-      "path": "tests/corpus/fail/control/fallible-take-use-hand-back-local-change.buk",
-      "variant": "retained",
-      "inputSha256": "aee4acec007e5de0b92b492c3802f1df229903f50c7046e34d8a00c9dbbaa2eb",
-      "sourceSha256": "7d6a9b9871660c7a89815c3e6f2097a49792b739267faa84c7ce8f6497b35387",
-      "header": {
-        "stage": null,
-        "deps": [
-          "Std.Kernel"
-        ],
-        "verdict": null,
-        "holes": [],
-        "knownFailure": null,
-        "matrix": null,
-        "twinOf": null,
-        "rewrite": null,
-        "problems": []
-      },
-      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~fallible-take-use-hand-back-local-change\"",
       "route": "source",
       "execution": null
     },
@@ -41086,36 +41014,12 @@
       "execution": null
     },
     {
-      "id": "tests/corpus/fail/fallible-take-routes/bb1-u1-receiver-change-keep.buk",
-      "kind": "file",
-      "path": "tests/corpus/fail/fallible-take-routes/bb1-u1-receiver-change-keep.buk",
-      "variant": "retained",
-      "inputSha256": "64610db1b2807a170538d3a06045197bcee56dea003fd5ab97f942c684755964",
-      "sourceSha256": "57b195189c897d45934d865482e2f3c816f9862d742dde46d1becdfdf00155e4",
-      "header": {
-        "stage": null,
-        "deps": [
-          "Std.Kernel"
-        ],
-        "verdict": null,
-        "holes": [],
-        "knownFailure": null,
-        "matrix": null,
-        "twinOf": null,
-        "rewrite": null,
-        "problems": []
-      },
-      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bb1-u1-receiver-change-keep\"",
-      "route": "source",
-      "execution": null
-    },
-    {
       "id": "tests/corpus/fail/fallible-take-routes/bb1-u5-change-closure-capture-keep.buk",
       "kind": "file",
       "path": "tests/corpus/fail/fallible-take-routes/bb1-u5-change-closure-capture-keep.buk",
       "variant": "retained",
-      "inputSha256": "ba3d85afdbff2799d6ab0927708268259bdcaab9471f81d211bc355d9652ecf7",
-      "sourceSha256": "3270f98d279abe4e4aadf1f2b22f520827c78ecf2f3c004b26621fab138f1ee7",
+      "inputSha256": "30efcacce9f93ad636af1166c03fde178c20193f4a554300592c403250d9bb5c",
+      "sourceSha256": "56e51a39179305fb46a068936b9d548d0dd37d7c81351100f2c923702111dad5",
       "header": {
         "stage": null,
         "deps": [
@@ -41134,36 +41038,12 @@
       "execution": null
     },
     {
-      "id": "tests/corpus/fail/fallible-take-routes/bb1-u6-write-token-keep.buk",
-      "kind": "file",
-      "path": "tests/corpus/fail/fallible-take-routes/bb1-u6-write-token-keep.buk",
-      "variant": "retained",
-      "inputSha256": "d4f4006d5940dfe3e482e53f7c0b3cdd4c3b48364bc5ed2ecfdb113fd54905be",
-      "sourceSha256": "34dcdc39afe93f79f5c56f510d239625d65a1d57d0334312699a79a2019be20d",
-      "header": {
-        "stage": null,
-        "deps": [
-          "Std.Kernel"
-        ],
-        "verdict": null,
-        "holes": [],
-        "knownFailure": null,
-        "matrix": null,
-        "twinOf": null,
-        "rewrite": null,
-        "problems": []
-      },
-      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bb1-u6-write-token-keep\"",
-      "route": "source",
-      "execution": null
-    },
-    {
       "id": "tests/corpus/fail/fallible-take-routes/hands-back-carrier-twins.buk",
       "kind": "file",
       "path": "tests/corpus/fail/fallible-take-routes/hands-back-carrier-twins.buk",
       "variant": "retained",
-      "inputSha256": "b4bdd48d6c00e584a20cd113486d48ae8f4b24c4b70547555a6405162835d0d9",
-      "sourceSha256": "f7fd677c1ae2c15feb4e35e6f204d170ccb9a50316611128512b27c2cca15bde",
+      "inputSha256": "344575bb7cde15e3794caafaeb4fb744d8d96f9e34657ab29bef7f0d7c71cc44",
+      "sourceSha256": "5f3725f8a40b13256262da02854f9cb6d2b8ead36712b26097bc46c12c92b33d",
       "header": {
         "stage": null,
         "deps": [
@@ -41522,8 +41402,8 @@
       "kind": "file",
       "path": "tests/corpus/fail/partial-move/join-whole-use.buk",
       "variant": "retained",
-      "inputSha256": "4b49bf7ee7bcad32e90e9aacbb272ba7094701acc02e2a452fc62ef6b161c371",
-      "sourceSha256": "924ba05770da4d8e24b6441878d5c90253d99bdc193fd11e4608e7e28df740bc",
+      "inputSha256": "6c3bb1a6a73b206727bead29c3b3581bb3cbb5e315f8d2bdfb129a97277c5aa9",
+      "sourceSha256": "2e7e48261cd6fc1c5c1b12ce8f141a210de49707b97d2fcd967117edad30e99e",
       "header": {
         "stage": null,
         "deps": [
@@ -42520,201 +42400,6 @@
         "problems": []
       },
       "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~list-next-fail-exit\"",
-      "route": "source",
-      "execution": null
-    },
-    {
-      "id": "tests/corpus/fail/control/fallible-take-use-hand-back-param-change-store.buk",
-      "kind": "file",
-      "path": "tests/corpus/fail/control/fallible-take-use-hand-back-param-change-store.buk",
-      "variant": "retained",
-      "inputSha256": "e6feb66827aa54d652a04b75acc4e1fb6760eb974cb71fdb868c2d2467fb5bc9",
-      "sourceSha256": "8517f569ef0e1458c1fb5d05278a40e9eb3cedf6f23b7d3e7275579e9a7ad79a",
-      "header": {
-        "stage": null,
-        "deps": [
-          "Std.Kernel",
-          "Std.Memory"
-        ],
-        "verdict": null,
-        "holes": [],
-        "knownFailure": null,
-        "matrix": null,
-        "twinOf": null,
-        "rewrite": null,
-        "problems": []
-      },
-      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~fallible-take-use-hand-back-param-change-store\"",
-      "route": "source",
-      "execution": null
-    },
-    {
-      "id": "tests/corpus/fail/control/fallible-take-use-hand-back-param-change.buk",
-      "kind": "file",
-      "path": "tests/corpus/fail/control/fallible-take-use-hand-back-param-change.buk",
-      "variant": "retained",
-      "inputSha256": "42ce10ef4713a7acadd4987314f08234fd05065651c81fcb21d346467fe4ce98",
-      "sourceSha256": "bc25f1c5f474784e1a1594054726abfd6894015024ce5c030c783b86daf6b724",
-      "header": {
-        "stage": null,
-        "deps": [
-          "Std.Kernel",
-          "Std.Memory"
-        ],
-        "verdict": null,
-        "holes": [],
-        "knownFailure": null,
-        "matrix": null,
-        "twinOf": null,
-        "rewrite": null,
-        "problems": []
-      },
-      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~fallible-take-use-hand-back-param-change\"",
-      "route": "source",
-      "execution": null
-    },
-    {
-      "id": "tests/corpus/fail/control/fallible-take-use-handed-back-owner.buk",
-      "kind": "file",
-      "path": "tests/corpus/fail/control/fallible-take-use-handed-back-owner.buk",
-      "variant": "retained",
-      "inputSha256": "c001544d5c56dd9bddd23fabbb1a2a5ffcef3d1cd27021d53f36aa63e07eab45",
-      "sourceSha256": "585abb21e187c5331a811738f7da55dbfb2427a63cd03a13403e88535446bf1e",
-      "header": {
-        "stage": null,
-        "deps": [
-          "Std.Kernel",
-          "Std.Sync"
-        ],
-        "verdict": null,
-        "holes": [],
-        "knownFailure": null,
-        "matrix": null,
-        "twinOf": null,
-        "rewrite": null,
-        "problems": []
-      },
-      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~fallible-take-use-handed-back-owner\"",
-      "route": "source",
-      "execution": null
-    },
-    {
-      "id": "tests/corpus/fail/fallible-take-routes/b11-carrier-divert-into-change-param.buk",
-      "kind": "file",
-      "path": "tests/corpus/fail/fallible-take-routes/b11-carrier-divert-into-change-param.buk",
-      "variant": "retained",
-      "inputSha256": "f42ca38f0575a38ea8f8ed5036e5f7ad2424ac1a95f7552ed9601dde8af94096",
-      "sourceSha256": "926b1696f64c23ba012e1d7aab4c67d5591d6a4e03379352f2e4232a99ea5e59",
-      "header": {
-        "stage": null,
-        "deps": [
-          "Std.Kernel"
-        ],
-        "verdict": null,
-        "holes": [],
-        "knownFailure": null,
-        "matrix": null,
-        "twinOf": null,
-        "rewrite": null,
-        "problems": []
-      },
-      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~b11-carrier-divert-into-change-param\"",
-      "route": "source",
-      "execution": null
-    },
-    {
-      "id": "tests/corpus/fail/fallible-take-routes/bb1-u2-change-param-keep.buk",
-      "kind": "file",
-      "path": "tests/corpus/fail/fallible-take-routes/bb1-u2-change-param-keep.buk",
-      "variant": "retained",
-      "inputSha256": "8001e41fd856cbc63ab9067a11f2b01272ca0a20657d2f5d3a968a0c67f68b8d",
-      "sourceSha256": "6487e77d743cb9152c3f8edbea6d8bebb92339e95475ebb83810e7a1b77c4123",
-      "header": {
-        "stage": null,
-        "deps": [
-          "Std.Kernel"
-        ],
-        "verdict": null,
-        "holes": [],
-        "knownFailure": null,
-        "matrix": null,
-        "twinOf": null,
-        "rewrite": null,
-        "problems": []
-      },
-      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bb1-u2-change-param-keep\"",
-      "route": "source",
-      "execution": null
-    },
-    {
-      "id": "tests/corpus/fail/fallible-take-routes/bb1-u3-change-receiver-param-keep.buk",
-      "kind": "file",
-      "path": "tests/corpus/fail/fallible-take-routes/bb1-u3-change-receiver-param-keep.buk",
-      "variant": "retained",
-      "inputSha256": "1d0e8321e45c17c92437da30e1f59f957c2c1edae61414e561605d48daa08074",
-      "sourceSha256": "eb140729dc2fc0b8384e824dfbd4e4d70eddb9cb3023b1576db70e99101c88a7",
-      "header": {
-        "stage": null,
-        "deps": [
-          "Std.Kernel"
-        ],
-        "verdict": null,
-        "holes": [],
-        "knownFailure": null,
-        "matrix": null,
-        "twinOf": null,
-        "rewrite": null,
-        "problems": []
-      },
-      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bb1-u3-change-receiver-param-keep\"",
-      "route": "source",
-      "execution": null
-    },
-    {
-      "id": "tests/corpus/fail/fallible-take-routes/bb1-u7-change-param-divert.buk",
-      "kind": "file",
-      "path": "tests/corpus/fail/fallible-take-routes/bb1-u7-change-param-divert.buk",
-      "variant": "retained",
-      "inputSha256": "35c1d882c028be49e2b488fa268d9d54e689a8cb485f73159fc929b46256185a",
-      "sourceSha256": "d11bbf73431fefc577973713e120b031e146ccb342691c08944a7ae3d45c6342",
-      "header": {
-        "stage": null,
-        "deps": [
-          "Std.Kernel"
-        ],
-        "verdict": null,
-        "holes": [],
-        "knownFailure": null,
-        "matrix": null,
-        "twinOf": null,
-        "rewrite": null,
-        "problems": []
-      },
-      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bb1-u7-change-param-divert\"",
-      "route": "source",
-      "execution": null
-    },
-    {
-      "id": "tests/corpus/fail/fallible-take-routes/bb1-u8-receiver-param-divert.buk",
-      "kind": "file",
-      "path": "tests/corpus/fail/fallible-take-routes/bb1-u8-receiver-param-divert.buk",
-      "variant": "retained",
-      "inputSha256": "52228e7f22315d9f9d538ab5c8f6588fc61115ab6517bd541a65d69d5e9a2070",
-      "sourceSha256": "3e07dba63cf34a8be38eb62ae614c8070d8d247585843f879e42e4096e8204ff",
-      "header": {
-        "stage": null,
-        "deps": [
-          "Std.Kernel"
-        ],
-        "verdict": null,
-        "holes": [],
-        "knownFailure": null,
-        "matrix": null,
-        "twinOf": null,
-        "rewrite": null,
-        "problems": []
-      },
-      "reproductionCommand": "pwsh ./tools/buk.ps1 test -Filter \"Category=Corpus&DisplayName~bb1-u8-receiver-param-divert\"",
       "route": "source",
       "execution": null
     },
@@ -113370,21 +113055,9 @@
           "reviewed": false
         },
         {
-          "caseId": "tests/corpus/fail/fallible-take-routes/bb1-u1-receiver-change-keep.buk",
-          "mechanism": "BORROW-CLOSEOUT-002 C6 (PARTIAL-MOVE-RECLAIM-001, BB1 general disposition tracking)",
-          "distinction": "change receiver on a caller-local (SEM174)",
-          "reviewed": false
-        },
-        {
           "caseId": "tests/corpus/fail/fallible-take-routes/bb1-u5-change-closure-capture-keep.buk",
           "mechanism": "BORROW-CLOSEOUT-002 C6 (PARTIAL-MOVE-RECLAIM-001, BB1 general disposition tracking)",
           "distinction": "a closure capturing the owner (SEM174)",
-          "reviewed": false
-        },
-        {
-          "caseId": "tests/corpus/fail/fallible-take-routes/bb1-u6-write-token-keep.buk",
-          "mechanism": "BORROW-CLOSEOUT-002 C6 (PARTIAL-MOVE-RECLAIM-001, BB1 general disposition tracking)",
-          "distinction": "a write token over a caller-local (SEM174)",
           "reviewed": false
         },
         {
@@ -113501,9 +113174,12 @@
       "censusKind": "false-rejection",
       "rowKind": "production",
       "caseRefs": [
-        "tests/corpus/fail/control/fallible-take-use-handed-back-owner.buk",
+        "tests/corpus/run/control/fallible-take-use-handed-back-owner.buk",
         "tests/corpus/run/control/fallible-take-use-handed-back-owner-mutex.buk",
-        "tests/corpus/run/control/fallible-take-use-constructor-result-owner.buk"
+        "tests/corpus/run/control/fallible-take-use-constructor-result-owner.buk",
+        "tests/corpus/run/control/fallible-take-use-hand-back-local-change.buk",
+        "tests/corpus/run/fallible-take-routes/bb1-u1-receiver-change-keep.buk",
+        "tests/corpus/run/fallible-take-routes/bb1-u6-write-token-keep.buk"
       ],
       "historicalPins": [],
       "contractArgument": {
@@ -113538,29 +113214,23 @@
           "reviewed": true
         },
         {
-          "caseId": "tests/corpus/fail/control/fallible-take-use-hand-back-local-change.buk",
+          "caseId": "tests/corpus/fail/fallible-take-routes/bb1-u1-store.buk",
           "mechanism": "FALLIBLE-TAKE-RECLAIM-001 / BB1",
-          "distinction": "hand-back boundary named by the valid case (local-change): SEM174 (rev-gates-3 r1 F3)",
-          "reviewed": true
+          "distinction": "the owner stored through a caller-local place (SEM174)",
+          "reviewed": false
         },
         {
-          "caseId": "tests/corpus/fail/borrow-closeout-gates/gates-bb1-u1-receiver-change-keep.buk",
+          "caseId": "tests/corpus/fail/fallible-take-routes/bb1-u6-store.buk",
           "mechanism": "FALLIBLE-TAKE-RECLAIM-001 / BB1",
-          "distinction": "the hand-back callee is a change method on a caller-local receiver that may keep the owner (SEM174; rev-gates-3 r1 F3)",
-          "reviewed": true
-        },
-        {
-          "caseId": "tests/corpus/fail/borrow-closeout-gates/gates-bb1-u6-write-token-keep.buk",
-          "mechanism": "FALLIBLE-TAKE-RECLAIM-001 / BB1",
-          "distinction": "the hand-back callee receives a write token over a caller-local array beside the owner (SEM174; rev-gates-3 r1 F3)",
-          "reviewed": true
+          "distinction": "the owner kept behind a write token into caller-local storage (SEM174)",
+          "reviewed": false
         }
       ],
       "partition": "programme-owned",
       "owner": "FALLIBLE-TAKE-RECLAIM-001 / BB1",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "Executed on the final integration tree a7763b7dc4d8acfb6ae102af1319f46a0ca2617a (commit 9d4f8c57fd0f7235328b55afe42f81fe37bc3426): The three hand-back shapes run 42 natively and in the oracle build. Executed: fallible-take-use-handed-back-owner.buk accepted, oracle-build exit 42, native ran:42; fallible-take-use-handed-back-owner-mutex.buk accepted, oracle-build exit 42, native ran:42; fallible-take-use-constructor-result-owner.buk accepted, oracle-build exit 42, native ran:42; join-a-p-assign.buk rejected SEM174. Evidence: roadmap/assessments/borrow-closeout-001/evidence/cases.json (oracle-build snapshot, shadow-assert, + native runs). Earlier reason: BB1 priority shape (BP-R87, BP-R94): `use x = Keep(take owner)` and `use x = T.Create(take owner)` with an infallible hand-back callee publish Discharged(cleanup of the registered value), derived identically by the binder, HIR and MIR; a fallible callee, a caller-local `change` argument, a `let` binding and a registration after the failure point stay SEM174. Flipped pins: tests/corpus/run/control/fallible-take-use-handed-back-owner.buk, tests/corpus/run/control/fallible-take-use-handed-back-owner-mutex.buk, tests/corpus/run/control/fallible-take-use-constructor-result-owner.buk. Record: roadmap/assessments/borrow-precision-001/members/ownership.md. Earlier reason: `use lock = Keep(take incoming)`, where Keep hands its Take parameter back, is sound but SEM174: recognising a handed-back owner needs a call-result identity fact (BP-R51). Soundness integration (BP-R87): the constructor-result form `use x = T.Create(take owner)` inside a fallible Take function is the same class and a common async/Std idiom; BB1 must treat it as a priority shape. CLOSEOUT-002 gate batch 3 review (roadmap/assessments/borrow-closeout-002/gates/reviews/rev-gates-3-r1.md): argument and twins corrected to the reviewer's findings; awaiting the delta recheck. CLOSEOUT-002 gate batch 3 review (roadmap/assessments/borrow-closeout-002/gates/reviews/rev-gates-3-r1.md, roadmap/assessments/borrow-closeout-002/gates/reviews/rev-gates-3-r2.md): accepted; argument recorded, twins reviewed. BORROW-CLOSEOUT-002 C6-3 (CO-R50, merge of 1c2679acf): the RwLock[Cell] form `use lock = Keep(take incoming)` is SEM174 again (the owner carries its own write authority, so the hands-back call is no disposition, CLOSEOUT-C6-HANDBACK1); its pin moved to fail/control. The mutex and constructor-result forms still run. Re-admission needs the TakeConsumption summary (residual/BB1/take-consumption-summary).",
+        "reason": "Executed on the final integration tree a7763b7dc4d8acfb6ae102af1319f46a0ca2617a (commit 9d4f8c57fd0f7235328b55afe42f81fe37bc3426): The three hand-back shapes run 42 natively and in the oracle build. Executed: fallible-take-use-handed-back-owner.buk accepted, oracle-build exit 42, native ran:42; fallible-take-use-handed-back-owner-mutex.buk accepted, oracle-build exit 42, native ran:42; fallible-take-use-constructor-result-owner.buk accepted, oracle-build exit 42, native ran:42; join-a-p-assign.buk rejected SEM174. Evidence: roadmap/assessments/borrow-closeout-001/evidence/cases.json (oracle-build snapshot, shadow-assert, + native runs). Earlier reason: BB1 priority shape (BP-R87, BP-R94): `use x = Keep(take owner)` and `use x = T.Create(take owner)` with an infallible hand-back callee publish Discharged(cleanup of the registered value), derived identically by the binder, HIR and MIR; a fallible callee, a caller-local `change` argument, a `let` binding and a registration after the failure point stay SEM174. Flipped pins: tests/corpus/run/control/fallible-take-use-handed-back-owner.buk, tests/corpus/run/control/fallible-take-use-handed-back-owner-mutex.buk, tests/corpus/run/control/fallible-take-use-constructor-result-owner.buk. Record: roadmap/assessments/borrow-precision-001/members/ownership.md. Earlier reason: `use lock = Keep(take incoming)`, where Keep hands its Take parameter back, is sound but SEM174: recognising a handed-back owner needs a call-result identity fact (BP-R51). Soundness integration (BP-R87): the constructor-result form `use x = T.Create(take owner)` inside a fallible Take function is the same class and a common async/Std idiom; BB1 must treat it as a priority shape. CLOSEOUT-002 gate batch 3 review (roadmap/assessments/borrow-closeout-002/gates/reviews/rev-gates-3-r1.md): argument and twins corrected to the reviewer's findings; awaiting the delta recheck. CLOSEOUT-002 gate batch 3 review (roadmap/assessments/borrow-closeout-002/gates/reviews/rev-gates-3-r1.md, roadmap/assessments/borrow-closeout-002/gates/reviews/rev-gates-3-r2.md): accepted; argument recorded, twins reviewed. BORROW-CLOSEOUT-002 C6-3 (CO-R50, merge of 1c2679acf): the RwLock[Cell] form `use lock = Keep(take incoming)` is SEM174 again (the owner carries its own write authority, so the hands-back call is no disposition, CLOSEOUT-C6-HANDBACK1); its pin moved to fail/control. The mutex and constructor-result forms still run. Re-admission needs the TakeConsumption summary (residual/BB1/take-consumption-summary). BORROW-CLOSEOUT-002 C6 phase 2 (merge of 90ff6da3c, CLOSEOUT-C6-RETENTION1, CO-R106): the TakeRetention summary re-admits handed-back-owner (Discharged, RetainedIn = []) and the former reviewed twins hand-back-local-change, bb1-u1-receiver-change-keep and bb1-u6-write-token-keep (the callee retains the owner nowhere, so the caller-local change argument cannot hold it); their pins moved fail -> run (42 native and oracle, C6 matrix B2) and the storing twins bb1-u1-store and bb1-u6-store replace them. The two CO-INT gate fail pins of the u1/u6 shapes (code byte-identical to the run pins) left the tree (CO-R173).",
         "trigger": "BORROW-CLOSEOUT-001 CENSUS-TRIAGE",
         "stdImpact": "none"
       },
@@ -126704,13 +126374,13 @@
       "rowKind": "production",
       "caseRefs": [
         "tests/corpus/fail/control/fallible-take-sound-false-rejections.buk",
-        "tests/corpus/fail/fallible-take-routes/bb1-u2-change-param-keep.buk",
-        "tests/corpus/fail/fallible-take-routes/bb1-u3-change-receiver-param-keep.buk",
-        "tests/corpus/fail/fallible-take-routes/bb1-u7-change-param-divert.buk",
-        "tests/corpus/fail/fallible-take-routes/bb1-u8-receiver-param-divert.buk",
-        "tests/corpus/fail/control/fallible-take-use-handed-back-owner.buk",
-        "tests/corpus/fail/control/fallible-take-use-hand-back-param-change.buk",
-        "tests/corpus/fail/control/fallible-take-use-hand-back-param-change-store.buk",
+        "tests/corpus/run/fallible-take-routes/bb1-u2-change-param-keep.buk",
+        "tests/corpus/run/fallible-take-routes/bb1-u3-change-receiver-param-keep.buk",
+        "tests/corpus/run/fallible-take-routes/bb1-u7-change-param-divert.buk",
+        "tests/corpus/run/fallible-take-routes/bb1-u8-receiver-param-divert.buk",
+        "tests/corpus/run/control/fallible-take-use-handed-back-owner.buk",
+        "tests/corpus/run/control/fallible-take-use-hand-back-param-change.buk",
+        "tests/corpus/run/control/fallible-take-use-hand-back-param-change-store.buk",
         "tests/corpus/run/control/fallible-take-retained-parameter-twins.buk",
         "tests/corpus/run/fallible-take-routes/take-retention-payload-callee.buk",
         "tests/corpus/run/fallible-take-routes/take-retention-local-view-over-parameter.buk",
@@ -126942,18 +126612,25 @@
       "censusKind": "soundness",
       "rowKind": "production",
       "caseRefs": [
-        "tests/corpus/fail/fallible-take-routes/b11-carrier-divert-into-change-param.buk",
-        "tests/corpus/fail/fallible-take-routes/bb1-u7-change-param-divert.buk",
-        "tests/corpus/fail/fallible-take-routes/bb1-u8-receiver-param-divert.buk"
+        "tests/corpus/run/fallible-take-routes/b11-carrier-divert-into-change-param.buk",
+        "tests/corpus/run/fallible-take-routes/bb1-u7-change-param-divert.buk",
+        "tests/corpus/run/fallible-take-routes/bb1-u8-receiver-param-divert.buk"
       ],
       "historicalPins": [],
       "contractArgument": null,
-      "unsafeTwinRefs": [],
+      "unsafeTwinRefs": [
+        {
+          "caseId": "tests/corpus/fail/fallible-take-routes/take-retention-mixed-callee.buk",
+          "mechanism": "BORROW-CLOSEOUT-002 C6-3",
+          "distinction": "a callee handing back and retaining stays SEM174",
+          "reviewed": false
+        }
+      ],
       "partition": "programme-owned",
       "owner": "BORROW-CLOSEOUT-002 C6-3",
       "mechanism": {
         "verdict": "REPAIR",
-        "reason": "A hands-back call beside any write-capable argument, parameter-reached included, is no Discharged disposition until a callee summary (TakeConsumption) proves non-retention; MIR flow checks carrier locals at failure edges. C6-3 fixes it (CO-R42). Fixed by BORROW-CLOSEOUT-002 C6-3 (05b172a47, c7f882bec, merge of 1c2679acf; CO-R50, decision CLOSEOUT-C6-HANDBACK1): one writeCapable predicate (binder FunctionSummaries, HIR HirCallContracts, MIR MirCallContracts) makes a hands-back call beside an argument reaching write authority, the owner's own included, no disposition; b11, bb1-u7 and bb1-u8 are SEM174. F4 (MIR re-derivation at failure exits) is carried NEW as residual/mir-hands-back-carrier-failure-exit (C6 matrix F3, F4).",
+        "reason": "A hands-back call beside any write-capable argument, parameter-reached included, is no Discharged disposition until a callee summary (TakeConsumption) proves non-retention; MIR flow checks carrier locals at failure edges. C6-3 fixes it (CO-R42). Fixed by BORROW-CLOSEOUT-002 C6-3 (05b172a47, c7f882bec, merge of 1c2679acf; CO-R50, decision CLOSEOUT-C6-HANDBACK1): one writeCapable predicate (binder FunctionSummaries, HIR HirCallContracts, MIR MirCallContracts) makes a hands-back call beside an argument reaching write authority, the owner's own included, no disposition; b11, bb1-u7 and bb1-u8 are SEM174. F4 (MIR re-derivation at failure exits) is carried NEW as residual/mir-hands-back-carrier-failure-exit (C6 matrix F3, F4). BORROW-CLOSEOUT-002 C6 phase 2 (merge of 90ff6da3c, CLOSEOUT-C6-RETENTION1): the false Discharged fact stays repaired; b11, bb1-u7 and bb1-u8 are re-admitted with their true fact (Committed: the TakeRetention summary names where the diverting callee keeps the owner) and run 42 native and oracle (C6 matrix B2), so their pins moved fail -> run; a callee that hands back and retains stays SEM174 (take-retention-mixed-callee).",
         "trigger": "BORROW-CLOSEOUT-002 C6 member review rev-c6-1 r1 (CO-R42)",
         "stdImpact": "none"
       },
@@ -129354,6 +129031,57 @@
         "reviewEvidence": null
       },
       "historicalObservations": []
+    },
+    {
+      "id": "internal-error/take-retention-element-of-take-result-MIR057",
+      "sourceKey": "internal-error/take-retention-element-of-take-result-MIR057",
+      "sourceRecord": {
+        "sourceKey": "internal-error/take-retention-element-of-take-result-MIR057",
+        "sourcePath": "roadmap/assessments/borrow-closeout-002/README.md",
+        "historicalDescription": "Found by CO-INT-9 at the C6 merge (52532d753): the valid integration pin gates-c1-i01 (`FirstSmall(take s: SmallList[Box[i32], 2]): Option[Box[i32]] { var it = s.IntoIter(); return it.Next(); }`, 42 before the merge) is CompilerInvariantFailure MIR057 in Production and shadow-assert: published handsBack=False retainedIn=[], derived handsBack=True retainedIn=[] at position 0. The binder TakeRetention and the MIR re-derivation disagree on an element moved out of a Take parameter (C1/C11 element backing, absent from the C6 branch).",
+        "historicalTree": null,
+        "historicalDiagnosticIds": []
+      },
+      "censusKind": "internal-error",
+      "rowKind": "production",
+      "caseRefs": [
+        "tests/corpus/run/borrow-closeout-gates/gates-c1-i01-small-list-intoiter-direct-return-valid.buk"
+      ],
+      "historicalPins": [],
+      "contractArgument": null,
+      "unsafeTwinRefs": [],
+      "partition": "programme-owned",
+      "owner": "BORROW-CLOSEOUT-002 C6",
+      "mechanism": {
+        "verdict": "REPAIR",
+        "reason": "REPAIR (owner C6, CO-R173): MIR's derivation is the reference (an element moved out of a taken container keeps that container's backing, C1 element facts); the binder TakeRetention must reach the same answer for element-of-take results. Never carried.",
+        "trigger": "BORROW-CLOSEOUT-002 CO-INT-9 at the C6 merge (CO-R173)",
+        "stdImpact": "none"
+      },
+      "status": "open",
+      "openGaps": [
+        "repair-owner-BORROW-CLOSEOUT-002-C6"
+      ],
+      "observations": [],
+      "shrinkage": null,
+      "sourceInspection": {
+        "tree": null,
+        "kind": "source-inspection",
+        "actualExecution": null,
+        "baseCommit": "3cf422e1c",
+        "sourceChanges": true,
+        "baseTree": "44546c1957bfb5ddbbff06d8ad28e2ac44a0c4a6"
+      },
+      "applicability": {
+        "state": "pending",
+        "candidateKind": "internal-error",
+        "censusRefs": [
+          "internal-error/take-retention-element-of-take-result-MIR057"
+        ],
+        "reason": "Member record row (BORROW-CLOSEOUT-002), open until the integration observes it.",
+        "reviewEvidence": null
+      },
+      "historicalObservations": []
     }
   ],
   "evidenceAnchors": [
@@ -130232,10 +129960,10 @@
   "baselineCommit": "687f1f3037a2a1b83632aedea38258c6294467be",
   "provisionalAccounting": {
     "meaning": "Post-performance census counters, recomputed by the ledger test on every run (the block keeps its schema name). Counts are source rows, canonical cases and open links; they are not executed diagnoses. Every row stays open unless adjudicated, and open links may later converge through reviewed canonical reconciliation.",
-    "sourceRows": 725,
-    "canonicalCases": 2162,
-    "applicableOpenSourceRows": 443,
-    "linkedOpenObligationIds": 443,
+    "sourceRows": 726,
+    "canonicalCases": 2149,
+    "applicableOpenSourceRows": 444,
+    "linkedOpenObligationIds": 444,
     "nonCensusSourceRows": 164,
     "candidateSourceRowsByKind": {
       "control": 32,
@@ -130243,12 +129971,12 @@
       "experiment": 2,
       "false-rejection": 166,
       "historical": 164,
-      "internal-error": 102,
+      "internal-error": 103,
       "soundness": 88,
       "unclassified": 110
     },
     "partitionCounts": {
-      "programme-owned": 242,
+      "programme-owned": 243,
       "residual": 62,
       "shrinkage": 0,
       "unassigned": 421
