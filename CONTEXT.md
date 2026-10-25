@@ -53,7 +53,9 @@
 > [PR #85](https://github.com/RtlZeroMemory/Buk/pull/85) (one integration,
 > [BORROW-FINAL-INTEGRATION-001](roadmap/slices/BORROW-FINAL-INTEGRATION-001.md); S3 stdlib-core passed). The
 > [dated record](roadmap/assessments/borrow-qualify-001/README.md) (all exit gates open; no qualification claimed)
-> holds the gates' executed results and the named limits. **Next work: [BORROW-CLOSEOUT-002](roadmap/slices/BORROW-CLOSEOUT-002.md)**, the close-out
+> holds the gates' executed results and the named limits. **Next work: [BORROW-CLOSEOUT-002](roadmap/slices/BORROW-CLOSEOUT-002.md)**, landing as Stage 0 of
+> [BORROW-FOUNDATION-001](roadmap/slices/BORROW-FOUNDATION-001.md) (the October 2026 [borrow audit](roadmap/assessments/borrow-audit-2026-10/README.md):
+> every one of the sprint's 22 accepted-wrong-code defects is on main today; decision FOUNDATION-1 proposed), the close-out
 > sprint for every carried residual; then the Std rewrite, following the cemented [Std rewrite plan](roadmap/stdlib-rewrite-plan.md),
 > starting with [STD-REWRITE-OWNERS-001](roadmap/slices/STD-REWRITE-OWNERS-001.md); today's `lib/` Std is replaced by it
 > (decision CLOSEOUT-NEXT2). The [roadmap](roadmap/roadmap.md) owns the full order.
@@ -128,7 +130,7 @@ holds the conflict decisions and the bugs the wave fixed.
 | L2: types and data | [NEVER-VALUE-001](roadmap/slices/NEVER-VALUE-001.md) (PR67 landed PATTERN-ALTERNATIVE-001) |
 | S: standard library in Buk | [TEXT-DEBUG-001](roadmap/slices/TEXT-DEBUG-001.md), a readiness row of the [Std rewrite plan](roadmap/stdlib-rewrite-plan.md); the plan starts after BORROW-CLOSEOUT-002 with [STD-REWRITE-OWNERS-001](roadmap/slices/STD-REWRITE-OWNERS-001.md) |
 | M: Std system layer (Sys, Platform, IO, Sync, Thread, Runtime) | [FILE-ERROR-KIND-001](roadmap/slices/FILE-ERROR-KIND-001.md) |
-| C: compiler core | [BORROW-CLOSEOUT-002](roadmap/slices/BORROW-CLOSEOUT-002.md), the borrow close-out sprint (the [Final Borrow Checker plan](roadmap/borrow-final-plan.md), Sprints 1-5, landed; Sprints 3-5 at `819d2461c` via PR #85; [MEMORY-SAFETY-003](roadmap/slices/MEMORY-SAFETY-003.md) landed via PR66) (PR65 review tiers landed; [RECURSIVE-STORAGE-001](roadmap/slices/RECURSIVE-STORAGE-001.md) and [CALLABLE-ENV-DROP-001](roadmap/slices/CALLABLE-ENV-DROP-001.md) landed with the ERA1 wave) |
+| C: compiler core | [BORROW-CLOSEOUT-002](roadmap/slices/BORROW-CLOSEOUT-002.md) landing as Stage 0 of [BORROW-FOUNDATION-001](roadmap/slices/BORROW-FOUNDATION-001.md) (the audit's plan: contract, catalog, generator, one owner per judgment, independent verifier, gates, then the carried rows and the dated qualification), the borrow close-out sprint (the [Final Borrow Checker plan](roadmap/borrow-final-plan.md), Sprints 1-5, landed; Sprints 3-5 at `819d2461c` via PR #85; [MEMORY-SAFETY-003](roadmap/slices/MEMORY-SAFETY-003.md) landed via PR66) (PR65 review tiers landed; [RECURSIVE-STORAGE-001](roadmap/slices/RECURSIVE-STORAGE-001.md) and [CALLABLE-ENV-DROP-001](roadmap/slices/CALLABLE-ENV-DROP-001.md) landed with the ERA1 wave) |
 | G: generics and iterator foundation | [CONST-HEAD-DISPATCH-001](roadmap/slices/CONST-HEAD-DISPATCH-001.md) (PR63 delivered call anchors and inline arrays) |
 | H: harness, tests and tooling | [HARNESS-TRAIN-002](roadmap/slices/HARNESS-TRAIN-002.md) ([BUILD-RUNTIME-PATCH-001](roadmap/slices/BUILD-RUNTIME-PATCH-001.md) first, see the delivery order) |
 | F: flagship application | [FLAGSHIP-001](roadmap/slices/FLAGSHIP-001.md): `dogfood/bsum` stage 0 landed (file summaries, five modules); friction in [PAIN-POINTS](dogfood/bsum/PAIN-POINTS.md) |
