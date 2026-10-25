@@ -1,0 +1,26 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM351 @ 19:5
+// soundness #17 (CO-R164, rev-c1-4 F1 p20): a SplitAtMut iterator write of a frame view into a Change parameter array; SEM351 (was accepted with stale reads).
+module Main;
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Clob(): i32 { let q: [u8; 64] = [7; 64]; return i32.From(q[3]); }
+
+func PutP(change s: [Span[u8]; 2], x: Span[u8]) {
+    var m = s.AsMutableSpan();
+    let (hh, tt) = m.SplitAtMut(1);
+    var it = hh.Mut();
+    while it.Next() is .Some(v) { v.Replace(x); }
+}
+func Make(z: Span[u8]): [Span[u8]; 2] {
+    let a: [u8; 4] = [1; 4];
+    var s: [Span[u8]; 2] = [z, z];
+    PutP(change s, a.AsSpan());
+    return s;
+}
+export func Main(in storage: Allocator): i32 {
+    let zz: [u8; 1] = [42; 1];
+    let t = Make(zz.AsSpan());
+    let c = Clob();
+    return i32.From(Head(t[0])) + c - 7;
+}

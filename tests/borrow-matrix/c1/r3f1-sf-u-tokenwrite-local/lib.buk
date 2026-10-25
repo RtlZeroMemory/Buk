@@ -1,0 +1,9 @@
+module Lib;
+export struct Pair { A: i32; B: Box[i32]; }
+func SetB(a: MutView[Pair], take t: Box[i32]) { a.B = take t; }
+export func PutD(take t: Box[i32], in storage: Allocator): [Pair; 1] {
+    var s: [Pair; 1] = [Pair { A: 0, B: Box[i32].Create(1, in: storage) catch { _ => trap, } }];
+    var m = s.AsMutableSpan();
+    match m.GetMutChecked(0) { .Some(w) => SetB(w, take t), .None => trap, };
+    return s;
+}

@@ -1,0 +1,10 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: accept 42
+module Main;
+import Lib.{Pair, PutD};
+export func Main(in storage: Allocator): i32
+{
+    let t = Box[i32].Create(41, in: storage) catch { _ => trap, };
+    let keep = PutD(take t, in: storage);
+    return keep[0].B.Get() + 1;
+}

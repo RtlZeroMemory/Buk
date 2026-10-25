@@ -1256,10 +1256,16 @@ module internal BorrowCalls =
         // is their type's) and the trusted callback-scope function are Buk contracts: false
         // keeps their declared relations, the conservative reading.
         let isForeign =
-            match BorrowForms.call value, target with
-            | ValueCall.ScopeCall _, _ -> false
-            | _, Some target -> Map.tryFind target imports |> Option.exists (fun callee -> callee.Ffi.IsSome)
-            | _, None -> false
+            match BorrowForms.call value with
+            | ValueCall.ScopeCall _ -> false
+            | ValueCall.DirectCall _
+            | ValueCall.InvokedCall _
+            | ValueCall.InterfaceCall _
+            | ValueCall.CallableCall _
+            | ValueCall.NotACall ->
+                target
+                |> Option.exists (fun target ->
+                    Map.tryFind target imports |> Option.exists (fun callee -> callee.Ffi.IsSome))
 
         // A body of this program has no access summary while relations are inferred (the
         // scheduler derives it after them), and a re-derivation must read what inference

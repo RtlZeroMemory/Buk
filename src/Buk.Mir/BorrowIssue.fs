@@ -372,6 +372,13 @@ module internal BorrowIssue =
     // index or another exclusive compiler-known view of a place stands for that place (the
     // whole array, for an element), and a borrowing call's result for each argument place
     // its exclusive result relation names.
+    // The operand a partition (a split's halves, a disjoint token array) divides: its parts
+    // view that operand's storage, as an exclusive view of it would (CO-R164).
+    let private partitionOperand typeDefinitions (value: MirValue) =
+        MirOperation.valueClassification typeDefinitions value
+        |> Option.filter (fun usage -> usage.Classification.ExclusiveUse = ExclusivePartitionUse)
+        |> Option.map _.Operand
+
     let private valueViews (origins: BorrowOriginFacts) =
         let typeDefinitions = origins.Boundary.Calls.Definitions
 
@@ -496,14 +503,7 @@ module internal BorrowIssue =
                     | Some operand, _ -> viewed projections operand
                     | None, Some(operand, kinds, _) when List.contains ExclusiveLoan kinds -> placeOf operand
                     | None, Some _ -> []
-                    // A partition's parts (a split's halves, a disjoint token array) view the
-                    // partitioned operand's storage, as its exclusive view would (CO-R164).
-                    | None, None ->
-                        match MirOperation.valueClassification typeDefinitions value with
-                        | Some usage when usage.Classification.ExclusiveUse = ExclusivePartitionUse ->
-                            placeOf usage.Operand
-                        | Some _
-                        | None -> []
+                    | None, None -> partitionOperand typeDefinitions value |> Option.toList |> List.collect placeOf
                 // Every other form forms no exclusive view of a place: the view local itself
                 // is what a store into it writes.
                 | (MirLoadLocal _ | MirConstantParameter _ | MirScalarConstantRecipe _ | MirInt32Constant _ | MirFloatConstant _ | MirInt64Constant _ | MirUnsignedConstant _ | MirStringConstant _ | MirBooleanConstant _ | MirUnitConstant | MirFunctionAddress _ | MirInterfaceMethodAddress _ | MirClosedThunk _ | MirOpaquePack _ | MirErasedPack _ | MirAtomicOperation _ | MirIntegerNamed _ | MirFloatOperation _ | MirStructuredCallbackScope _ | MirCaseTest _ | MirInvokeFailure _ | MirScratchAllocator _) ->

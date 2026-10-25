@@ -510,11 +510,52 @@ module internal MirRelationInference =
         | Hidden
         | BackingOnlyCalls
 
+    // CO-R171: a call that may write through a write token argument (BorrowModel.callWrites,
+    // the loan check's rule) may store any of its other inputs into the token's referent,
+    // an element write of the storage the token views (elementRoot), as a payload write
+    // through the token is. A Look token is no retention target, so no relation states it.
+    // Under the backing-only selection only a Change input is a source (CRS1).
+    let private tokenWriteFlows
+        (typeDefinitions: Map<TypeId, MirTypeDefinition>)
+        (canHold: TypeId -> bool)
+        (elementRoot: LocalId -> LocalId)
+        backingOnlyCalls
+        (signature: BoundarySignature)
+        (reading: InferenceCallFacts)
+        (arguments: MirValue list)
+        =
+        let inputs = List.truncate signature.ParameterModes.Length arguments
+
+        // A referent whose type carries no relation (`MutableSpan[u8]`) keeps nothing.
+        let referentHolds (token: MirValue) =
+            match Map.tryFind token.Type typeDefinitions with
+            | Some { Kind = MirMutView referent }
+            | Some { Kind = MirMutableSpan referent } -> canHold referent
+            | Some _
+            | None -> false
+
+        [ for index, token in List.indexed inputs do
+              if
+                  MirParameterPassing.writeToken typeDefinitions token.Type
+                  && referentHolds token
+                  && BorrowModel.callWrites signature reading.Access index
+              then
+                  match rootLocal token with
+                  | Some local ->
+                      for other, input in List.indexed inputs do
+                          if
+                              other <> index
+                              && canHold input.Type
+                              && (not backingOnlyCalls || BorrowForms.passingMode input = Change)
+                          then
+                              yield elementRoot local, input
+                  | None -> () ]
+
     // Retention flows (CARRIED-LOAN-CONTAINERS-001, BA8): the values a body stores into
     // a local other than by the local's whole stores, as (root local, stored value):
     // field stores, container mutators (MirFacts.mutatorRetention), calls whose
-    // contract retains an argument into another (RelationDescriptor.retentions), and the
-    // captures a closure or a deferred block holds by Change, which its body may store
+    // contract retains an argument into another (RelationDescriptor.retentions) or that
+    // write through a token argument (tokenWriteFlows), and the captures a closure or a deferred block holds by Change, which its body may store
     // into each other. `canHold` says whether a type's values can carry what a flow
     // moves; a capture flows only between captures whose types can.
     let private partialRetentionFlowsAt
@@ -543,38 +584,8 @@ module internal MirRelationInference =
             else
                 callFlows call
 
-        // CO-R171: a call that may write through a write token argument (BorrowModel.callWrites,
-        // the loan check's rule) may store any of its other inputs into the token's referent,
-        // an element write of the storage the token views (elementRoot), as a payload write
-        // through the token is. A Look token is no retention target, so no relation states it.
-        // Under the backing-only selection only a Change input is a source (CRS1).
-        let tokenWriteFlows (signature: BoundarySignature) (reading: InferenceCallFacts) (arguments: MirValue list) =
-            let inputs = List.truncate signature.ParameterModes.Length arguments
-
-            // A referent whose type carries no relation (`MutableSpan[u8]`) keeps nothing.
-            let referentHolds (token: MirValue) =
-                match Map.tryFind token.Type typeDefinitions with
-                | Some { Kind = MirMutView referent }
-                | Some { Kind = MirMutableSpan referent } -> canHold referent
-                | Some _
-                | None -> false
-
-            [ for index, token in List.indexed inputs do
-                  if
-                      MirParameterPassing.writeToken typeDefinitions token.Type
-                      && referentHolds token
-                      && BorrowModel.callWrites signature reading.Access index
-                  then
-                      match rootLocal token with
-                      | Some local ->
-                          for other, input in List.indexed inputs do
-                              if
-                                  other <> index
-                                  && canHold input.Type
-                                  && (not backingOnlyCalls || BorrowForms.passingMode input = Change)
-                              then
-                                  yield elementRoot local, input
-                      | None -> () ]
+        let tokenWriteFlows =
+            tokenWriteFlows typeDefinitions canHold elementRoot backingOnlyCalls
 
         let payloadFlows roots =
             [ if not backingOnlyCalls then

@@ -1,0 +1,25 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM351 @ 18:5
+// soundness #17 class (CO-R164, rev-c1-4 F3): a frame view written through a mutable span slice's iterator token into a local fixed array returned to the caller; SEM351 (was run 1).
+module Main;
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Clob(): i32 { let q: [u8; 64] = [7; 64]; return i32.From(q[3]); }
+func PutSl(x: Span[u8], z: Span[u8]): [Span[u8]; 2] {
+    var s: [Span[u8]; 2] = [z, z];
+    var m = s.AsMutableSpan();
+    var sl = (change m)[0..1];
+    var it = sl.Mut();
+    while it.Next() is .Some(v) { v.Replace(x); }
+    return s;
+}
+func Make(z: Span[u8]): [Span[u8]; 2] {
+    let a: [u8; 4] = [1; 4];
+    return PutSl(a.AsSpan(), z);
+}
+export func Main(in storage: Allocator): i32 {
+    let zz: [u8; 1] = [42; 1];
+    let t = Make(zz.AsSpan());
+    let c = Clob();
+    return i32.From(Head(t[0])) + c - 7;
+}

@@ -1,0 +1,29 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM351 @ 18:5
+// soundness #17 (CO-R164, rev-c1-4 F1 p19b): a SplitAtMut checked-token write into a local array, then an element copy into a Change slot in the same function; SEM351 (was run 47).
+module Main;
+func Text(bytes: Span[u8]): StringView
+{
+    unsafe "the fixture supplies initialized ASCII bytes" { return StringView.FromTrustedUtf8(bytes); }
+}
+func Fill(change slot: Option[StringView], seed: u8, in storage: Allocator)
+{
+    var bytes: [u8; 2] = [40, seed];
+    var arr: [StringView; 2] = ["zz"; 2];
+    var m = arr.AsMutableSpan();
+    let (hh, tt) = m.SplitAtMut(1);
+    let c = match hh.GetMutChecked(0) { .Some(e) => e, .None => trap, };
+    let old = c.Replace(Text(bytes.AsSpan()));
+    slot = Option[StringView].Some(arr[0]);
+}
+export func Main(in storage: Allocator): i32
+{
+    var slot1: Option[StringView] = .None;
+    var slot2: Option[StringView] = .None;
+    Fill(change slot1, 2, in: storage);
+    Fill(change slot2, 7, in: storage);
+    let seen = match slot1 { .None => "", .Some(v) => v, };
+    let b: u8 = match seen.AsBytes().GetChecked(1) { .None => 0, .Some(value) => value, };
+    return i32.From(b) + 40;
+}

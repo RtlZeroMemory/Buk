@@ -1,0 +1,26 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM351 @ 19:5
+// soundness #17 (CO-R164, rev-c1-4 F1 p01): a frame view written through a SplitAtMut half's iterator token into a local fixed array escapes by returning the array; SEM351 (was run 1, not 42).
+module Main;
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Clob(): i32 { let q: [u8; 64] = [7; 64]; return i32.From(q[3]); }
+
+func PutS(x: Span[u8], z: Span[u8]): [Span[u8]; 2] {
+    var s: [Span[u8]; 2] = [z, z];
+    var m = s.AsMutableSpan();
+    let (hh, tt) = m.SplitAtMut(1);
+    var it = hh.Mut();
+    while it.Next() is .Some(v) { v.Replace(x); }
+    return s;
+}
+func Make(z: Span[u8]): [Span[u8]; 2] {
+    let a: [u8; 4] = [1; 4];
+    return PutS(a.AsSpan(), z);
+}
+export func Main(in storage: Allocator): i32 {
+    let zz: [u8; 1] = [42; 1];
+    let t = Make(zz.AsSpan());
+    let c = Clob();
+    return i32.From(Head(t[0])) + c - 7;
+}

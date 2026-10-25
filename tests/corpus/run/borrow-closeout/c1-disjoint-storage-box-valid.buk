@@ -1,0 +1,21 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+// soundness #18 valid twin (CO-R164): a storage Box written through a GetDisjointMut token into a returned local array runs 42.
+module Main;
+struct Pair { A: i32; B: Box[i32]; }
+func SetB(a: MutView[Pair], take t: Box[i32]) { a.B = take t; }
+func PutD(take t: Box[i32], in storage: Allocator): [Pair; 1] {
+    var s: [Pair; 1] = [Pair { A: 0, B: Box[i32].Create(1, in: storage) catch { _ => trap, } }];
+    var m = s.AsMutableSpan();
+    let ind: [usize; 1] = [0];
+    var arr = m.GetDisjointMut(ind) catch { _ => trap, };
+    SetB(arr[0], take t);
+    return s;
+}
+export func Main(in storage: Allocator): i32
+{
+    let t = Box[i32].Create(41, in: storage) catch { _ => trap, };
+    let keep = PutD(take t, in: storage);
+    return keep[0].B.Get() + 1;
+}

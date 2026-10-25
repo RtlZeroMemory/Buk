@@ -113,7 +113,7 @@ module internal FactProducerGateAllowlist =
               "valueBoundaryAt/direct", 1, fallsBack
               "valueBoundaryAt", 1, fallsBack
               "staticBoundary/literal", 1, fallsBack
-              "inferenceCall/isForeign", 1, absent
+              "inferenceCall/target", 1, absent
               "retainingCalls/unverifiedCall", 1, absent
               "retentionTargetPlace", 2, all [ absent; fallsBack ] ]
         @ inFile
@@ -221,7 +221,7 @@ module internal FactProducerGateAllowlist =
               "retentionConstantIndex/immutable", 1, selects
               "retentionInputsAt", 2, all [ fallsBack; delegates ]
               "mayChangeLocal", 2, selects
-              "elementRootOf/elementRoots", 1, absent
+              "elementRootOf/sources", 1, absent
               "storageView", 1, absent
               "inferFrom/derivedMode", 2, fallsBack
               "inferRetentions/wholeStores", 1, selects

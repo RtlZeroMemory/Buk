@@ -1,0 +1,20 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+// soundness #19 valid twin (CO-R171): a storage Box stored by a helper through a SplitAtMut half's checked token into a returned local array runs 42.
+module Main;
+struct Pair { A: i32; B: Box[i32]; }
+func SetB(a: MutView[Pair], take t: Box[i32]) { a.B = take t; }
+func PutD(take t: Box[i32], in storage: Allocator): [Pair; 1] {
+    var s: [Pair; 1] = [Pair { A: 0, B: Box[i32].Create(1, in: storage) catch { _ => trap, } }];
+    var m = s.AsMutableSpan();
+    let (hh, rest) = m.SplitAtMut(1);
+    match hh.GetMutChecked(0) { .Some(w) => SetB(w, take t), .None => trap, };
+    return s;
+}
+export func Main(in storage: Allocator): i32
+{
+    let t = Box[i32].Create(41, in: storage) catch { _ => trap, };
+    let keep = PutD(take t, in: storage);
+    return keep[0].B.Get() + 1;
+}
