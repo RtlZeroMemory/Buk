@@ -25,7 +25,8 @@ In scope:
    two-phase `change` arguments and the reborrowing of exclusive views.
 3. The diagnostics ZK0114, ZK0120–ZK0128, ZK0140–ZK0142, ZK0150 and ZK0180,
    with their JSON `facts`, and the exact `from(...)` fix-it.
-4. The hard-case corpus (H1–H23 and the reviewers' counterexamples) and the
+4. The hard-case corpus (H1–H23 from 04 §4.11, H24 for decision D-36, and the
+   reviewers' counterexamples) and the
    soundness plan: the Zaken-0 calculus, the generated lattice and the dynamic
    oracle.
 
@@ -126,9 +127,11 @@ pub struct WriteBack { pub into: ParamIdx, pub flows: SmallVec<[ParamDep; 2]> } 
 pub enum Passing { ByValue, ByRef }                       // R10
 ```
 
-## 4. The Zaken-0 construct table
+## 4. Data structures
 
-### 4.1 The rules
+### 4.1 The Zaken-0 construct table (`rules.toml`)
+
+#### Rules
 
 "Checked by" names the single producer of the verdict: SIG (`zaken_sema::sig`,
 S3), TYP (body type checking, S4), BCK (this document, S6), ANL (07-analyses,
@@ -168,7 +171,7 @@ S6), RT (Std runtime check). Lattice axes are those of §10.2.
 (N8) is a type property and an ANL analysis, not a view rule. It appears in
 §10.1 with ANL as its owner.
 
-### 4.2 Rule examples
+#### Rule examples
 
 Statements on one line are separated with `;`. A block end drops its locals.
 `s`, `tmp` and `text` are `String`s; `list` is a `List[str]`.
@@ -203,7 +206,7 @@ Statements on one line are separated with `;`. A block end drops its locals.
 | R26 | H23 arena graph through `Cell[?view Node]` | H9: `let n = arena.New(Node{}); arena.Reset(); Visit(n)` (ZK0180); N7 (ZK0170) |
 | R27 | H5b: `let buf = …; scope { spawn Fill(change buf) }` | F8: `scope { let buf = …; spawn Use(change buf) }` (ZK0141); N3 (ZK0140) |
 
-## 5. Data structures
+### 4.2 Analysis data structures
 
 All per-function data lives in one `zaken_base::Arena` that is dropped when
 the function's check ends. IDs are `u32` newtypes. Nothing in the hot path
@@ -291,7 +294,7 @@ empty sets omitted.
 is a holder, live from `ScopeEnter` to `ScopeJoin` on every edge, and its
 storage ends right after the join.
 
-## 6. Invariants
+## 5. Invariants
 
 | ID | Invariant | Checked by |
 | --- | --- | --- |
@@ -302,13 +305,13 @@ storage ends right after the join.
 | INV-BCK-5 | No match on `MirOp`. Transfer functions are driven by `OpRow` fields. No catch-all arm appears over `mir::StatementKind` or `TerminatorKind` (INV-X-4). | The source lint |
 | INV-BCK-6 | Deterministic: loans are numbered in RPO order, diagnostics are sorted by (span, code), and no hash-map iteration reaches output (INV-X-1). | Double-run and randomized-thread tests |
 | INV-BCK-7 | `Source` loans never conflict. `Region` loans conflict only with the token's storage end. | Unit tests on the transfer table |
-| INV-BCK-8 | Every program BCK accepts, in the corpus and the lattice, runs with no violation under the oracle ([08](08-interp-meta.md) INV-INT-3). | The oracle harness (TEST) |
+| INV-BCK-8 | Every program BCK accepts, in the corpus and the lattice, runs with the verdict `Clean`, or its expected `Abort`, under the oracle ([08](08-interp-meta.md) §7.4; the oracle's sensitivity is INV-INT-3). | The oracle harness (TEST) |
 | INV-BCK-9 | For an accepted function, the `ComputedDeps` of its returns and `change`-parameter exits are covered by its `DepSpec` and `WriteBack`. | Debug mode over the corpus |
 | INV-BCK-10 | The `from(...)` fix-it is exact and verified: re-checking the function with it applied removes ZK0114 or ZK0125 and adds no diagnostic in that function. Applying it twice changes nothing. | The fix-it harness (AF-C3) |
 | INV-BCK-11 | BCK never reads a kind or property it computed itself. Every type property comes from `PropsLookup`. | Architecture test (INV-X-3) |
 | INV-BCK-12 | BCK output is a function of (MIR hash, the signature `api` hashes read, the property hashes read, the catalog version). | Key-completeness test (INV-X-2) |
 
-## 7. Requirements
+## 6. Requirements
 
 | ID | Requirement | Measure |
 | --- | --- | --- |
@@ -331,19 +334,19 @@ that, because REQ-BCK-5 bounds how often it runs. The 10,000-statement fixture
 has at most a few thousand loans. Its loan-liveness matrix is about 10⁴ × 3·10³
 bits, roughly 3.75 MB, and the scans are word-parallel, so 20 ms is the bound.
 
-## 8. Algorithms
+## 7. Algorithms
 
-### 8.1 Setup (one linear pass)
+### 7.1 Setup (one linear pass)
 
 1. Number the points in RPO. Build the place trie from every place that a
    catalog row marks as borrowed, written, moved or dropped.
-2. Select the holders (§5).
+2. Select the holders (§4.2).
 3. Create `Src(p)` (kind `Source`, place `p`) for every source-capable
    parameter (R5). The entry holds of `p` are `{Src(p)}`.
 4. Walk the statements in RPO and **create the loans** from the catalog rows:
    - a `Borrow { kind, place }` row gives one loan, two-phase when it is a
      `change` argument;
-   - a call gives the loans of §8.5;
+   - a call gives the loans of §7.5;
    - a capture gives one loan per look or `change` capture;
    - a `Spawn` gives the spawn loans;
    - a `ScopeEnter` gives a `Region` loan for each `Task` produced in that
@@ -353,26 +356,26 @@ bits, roughly 3.75 MB, and the scans are word-parallel, so 20 ms is the bound.
 
 The cost is O(statements + places · depth).
 
-### 8.2 Transfer functions
+### 7.2 Transfer functions
 
 The rows below are the semantics of each catalog effect class. The catalog
 row of an operation lists its effect classes, and BCK has no per-operation
 code (INV-BCK-5).
 
-| Effect class | Holds update | Access checked (§8.4) |
+| Effect class | Holds update | Access checked (§7.4) |
 | --- | --- | --- |
 | `Assign(dst, rvalue)` to a whole holder | `holds[dst] := loans(rvalue)`: a strong update in tier 2, a union in tier 1 | reads of the operands |
 | `Assign` to a projection of a holder (`dst.f = v`, `dst[i] = v`, `*dst = v`) | `holds[base(dst)] ∪= loans(v)`, a weak update; through a view, also into the holders of the places in that view's loan set (assignment through a view behaves like R12 inside the body) | exclusive access to `dst` (R16) |
 | `Borrow(kind, p)` | the new value holds `{L} ∪ holds[base(p)]` (R15) | shared or exclusive access to `p`, deferred for a two-phase loan |
 | `Copy(p)`, `Move(p)` | the destination takes `holds[base(p)]` | read of `p`; for `Move`, a move of `p` (R18), and R21 if `p` has a `Deref` or is a look/`change` parameter |
-| `Call` | §8.5 | the argument accesses, then activation of the two-phase loans |
+| `Call` | §7.5 | the argument accesses, then activation of the two-phase loans |
 | `Drop(p)`, `StorageDead(p)` | none | drop of `p` through `drop_overlapping` (R18) |
 | `Capture(lambda, mode, p)` | the lambda value holds the capture loans and the captured value's holds | access to `p` in the capture mode |
-| `Spawn(scope, call)` | `holds[t_s] ∪= loans of the call's arguments and captures`; the resulting `Task` holds `{Region(t_s)}` | R27 owner check (§8.7) |
+| `Spawn(scope, call)` | `holds[t_s] ∪= loans of the call's arguments and captures`; the resulting `Task` holds `{Region(t_s)}` | R27 owner check (§7.7) |
 | `ScopeJoin(t_s)` | none (a use of `t_s`) | none |
-| `Return(v)` | none | the return check (§8.6) |
+| `Return(v)` | none | the return check (§7.6) |
 
-### 8.3 Liveness
+### 7.3 Liveness
 
 Use- and drop-liveness are a standard backward gen/kill dataflow over holders,
 O(blocks · holders / 64) per iteration, and converge in loop-nesting depth
@@ -382,10 +385,10 @@ in the result's holder (R17). `ScopeJoin` is a use of `t_s` on every exit
 edge, because MIR lowering places the join on every exit before the block's
 drops (05-mir, RT).
 
-### 8.4 Tier 1: location-insensitive (the fast path)
+### 7.4 Tier 1: location-insensitive (the fast path)
 
 Tier 1 is the Polonius "location-insensitive" idea without region variables.
-1. **May-holds.** Solve the subset constraints of §8.2 flow-insensitively: an
+1. **May-holds.** Solve the subset constraints of §7.2 flow-insensitively: an
    assignment `dst := v` gives `may[dst] ⊇ loans(v)`. The worklist runs over
    holders, with each `LoanSet` union counted as one step. The cost is
    O(constraints · loans / 64) per pass. The constraint graph is acyclic
@@ -401,7 +404,7 @@ Tier 1 is the Polonius "location-insensitive" idea without region variables.
    `overlapping(q)` (or `drop_overlapping`). Each loan `L` in it that is
    live at `x` and conflicts by R18 is reported, unless `L ∈ must[v]` for the
    view `v` that the access goes through (R16). Run the return and exit checks
-   of §8.6 with `may` sets.
+   of §7.6 with `may` sets.
 5. **Verdict.** No report means accept, and BCK is done. Any report means BCK
    runs tier 2 on this function. Only tier-2 reports become diagnostics. By
    INV-BCK-2, a tier-1 acceptance is a tier-2 acceptance.
@@ -410,7 +413,7 @@ The exclusion in step 4 uses `must`, never `may`. Excluding loans from the
 larger set could hide a conflict and break INV-BCK-2. This is the one place
 where a careless tier 1 would be unsound.
 
-### 8.5 Call-site rules (R6–R12)
+### 7.5 Call-site rules (R6–R12)
 
 For a call `dst = f(a₁ … aₙ)` with signature `S`:
 1. **Arguments.**
@@ -452,7 +455,7 @@ For a call `dst = f(a₁ … aₙ)` with signature `S`:
 6. **Generic calls.** The rule-G entries are already in `S.dep` as `Inherit`
    (SIG). BCK does not look at type arguments.
 
-### 8.6 The return check and the W1 exit check (R11, R22)
+### 7.6 The return check and the W1 exit check (R11, R22)
 
 At `Return(v)`, every `a ∈ holds[v]` must be covered by the dependency:
 - `Src(p)` is covered by any entry for `p`;
@@ -471,7 +474,7 @@ bodies use R8 as their dependency: every source-capable parameter, plus
 parameters whose `Src`, or whose rooted loans, occur in `holds[v]`. Their
 union over every return is the dependency the body really has.
 
-### 8.7 Scopes (R27)
+### 7.7 Scopes (R27)
 
 At a `Spawn` in scope `s`, every loan the child receives is checked first. Its
 place's base local must be declared outside `s`'s source scope, otherwise
@@ -485,10 +488,10 @@ its captures' loans join `t_s` at that point. `StorageDead(t_s)` after the
 join conflicts with a live `Region` loan, that is a `Task` used after its
 scope (ZK0142).
 
-### 8.8 Tier 2: location-sensitive (the specification pass)
+### 7.8 Tier 2: location-sensitive (the specification pass)
 
 Tier 2 is a forward dataflow whose state is a `HoldMap`. It uses the
-transfers of §8.2 with strong updates for whole-holder assignments, and union
+transfers of §7.2 with strong updates for whole-holder assignments, and union
 at joins. The lattice is finite (holders × loans) and the transfers are
 monotone, so it converges. For loops it takes at most loop depth + 2 passes in
 RPO, and each pass costs O(statements + Σ|changed sets| / 64).
@@ -497,13 +500,13 @@ Then:
 - a loan `L` is live at `x` iff some holder `h` is use-live, or drop-live, at
   `x` with `L ∈ holds_x(h)`;
 - the exclusion in R16 uses `holds_x(v)` exactly;
-- the checks of §8.4 step 4 and §8.6 run with the exact sets.
+- the checks of §7.4 step 4 and §7.6 run with the exact sets.
 
 Tier 2 is the executable form of the rule table. Its reports are the
 diagnostics. Tier 1 exists only to skip tier 2 on the many functions where
 nothing conflicts.
 
-### 8.9 Reborrowing exclusive views
+### 7.9 Reborrowing exclusive views
 
 `change *r`, `change r[..]`, and any value derived through a `change` view
 (R9, R19), creates a loan on a place under `r`'s `Deref`, together with
@@ -519,7 +522,7 @@ when the call returns unless the result keeps it (E2/E1). This is what makes
 F1 fail: each `w.Get()` takes a fresh exclusive loan on `w`, and the first is
 still held by `a`.
 
-### 8.10 Rejected alternatives
+### 7.10 Rejected alternatives
 
 | Alternative | Why rejected |
 | --- | --- |
@@ -530,9 +533,9 @@ still held by `a`.
 | One loan set per field | It buys precision the rules do not grant (one dependency set per view value) at a large memory cost. |
 | Untyped write-back | It is unsound, or it freezes every buffer passed to `Write` (review N2). |
 
-## 9. Diagnostics
+### 7.11 Diagnostics
 
-### 9.1 Codes
+#### 7.11.1 Codes
 
 | Code | Meaning | Rule | Producer |
 | --- | --- | --- | --- |
@@ -568,7 +571,7 @@ conforms to the `Allocator` lang item, because the help text differs: copy the
 node out, or finish before the reset. ZK0140 relates to ZK0120 in the same
 way, for loans held by a scope token. The class count is unchanged.
 
-### 9.2 `facts` fields
+#### 7.11.2 `facts` fields
 
 | Field | Values |
 | --- | --- |
@@ -585,7 +588,7 @@ The secondary spans are the loan's creation, the holder's binding and the
 last use. They are taken from the tier-2 path that witnesses liveness: the
 first path in RPO from the access to a use of the holder.
 
-### 9.3 Example renderings
+#### 7.11.3 Example renderings
 
 ```
 error[ZK0120]: `list.Clear()` needs exclusive access to `list`, but `e` still borrows it   [R9]
@@ -636,12 +639,12 @@ error[ZK0150]: `s` is dropped while `g` still needs it: `Guard`'s `Drop` reads i
   = help: declare `s` before `g`, so that `g` is dropped first
 ```
 
-### 9.4 The exact `from(...)` fix-it
+#### 7.11.4 The exact `from(...)` fix-it
 
 1. Run tier 2 on the body against the **union** of all sources. This is
    internal and never reported, and it is the M-A union default, used only to
    compute the fix.
-2. Collect `ComputedDeps` (§8.6) over every return.
+2. Collect `ComputedDeps` (§7.6) over every return.
    - If any return holds a loan rooted at a local, there is no fix, and the
      diagnostic is ZK0126.
    - If every return holds only an empty set, the fix is `from()`.
@@ -657,6 +660,39 @@ error[ZK0150]: `s` is dropped while `g` still needs it: `Guard`'s `Drop` reads i
 
 While ZK0114 is unresolved, callers are checked with the union dependency, so
 one missing `from` produces one error, not a cascade.
+
+## 8. Failure modes
+
+| ID | Failure | Class | Detection | Response |
+| --- | --- | --- | --- | --- |
+| FAIL-BCK-1 | BCK accepts a program that violates memory safety: a missing loan, a wrong mode, a wrong overlap or a wrong exclusion | wrong code | The oracle on corpus and lattice (INV-BCK-8); INV-BCK-3 assertions | Stop the line, and add a regression in the same change. A second defect of the same class means a rule-table amendment, not a route fix (00 §10). |
+| FAIL-BCK-2 | Tier 1 hides a conflict that tier 2 would report, for example an R16 exclusion taken from `may` | wrong code | INV-BCK-2 comparison in debug mode | Fix tier 1. Tier 2 is the specification. |
+| FAIL-BCK-3 | A catalog row declares the wrong loans or effects, and BCK believes it | wrong code | The oracle's catalog observer (08 INV-INT-4) | Fix the row (05-mir); regression |
+| FAIL-BCK-4 | BCK rejects a program the rules accept | false rejection | Must-accept corpus; lattice expectations; flagship friction log | Fix, or record the case as a 04 §4.9 loss through an amendment |
+| FAIL-BCK-5 | A route fix: a special case for one Std function or one syntactic shape is added instead of a rule (Buk's audit RC1/RC2) | false rejection or wrong code over time | Review checklist; every diagnostic carries one `RuleId` (INV-BCK-1) | Reject the change, and write a design amendment |
+| FAIL-BCK-6 | Unexpected MIR shape, for example a new projection or effect class | internal error | Fuzzing of MIR shapes; exhaustive effect-class tables | Regression in the same change (INV-X-7) |
+| FAIL-BCK-7 | Tier 2 is too slow on huge functions, or tier 2 runs too often | performance cliff | REQ-BCK-4/5/7 counters on the E-suite and the pathology fixtures | Sparse sets, a better tier-1 `must`, or a better holder choice. Never a rejection for size. |
+| FAIL-BCK-8 | The `from(...)` fix-it is wrong or not idempotent | false rejection (an agent loop) | The fix-it harness (INV-BCK-10) | The fix is demoted to `alternatives` until repaired |
+| FAIL-BCK-9 | Diagnostic order or text varies between runs | internal (determinism) | Double-run test (INV-BCK-6) | Fix the iteration order |
+
+## 9. Deliverables
+
+| ID | Milestone | Deliverable | Acceptance |
+| --- | --- | --- | --- |
+| DEL-BCK-M0-1 | M0 | This rule table as a first draft, and `rules.toml` with R1–R27 | The repository check counts ≤ 30 rows |
+| DEL-BCK-M0-2 | M0 | ZK01xx codes registered in `zaken_diag`, with `explain` stubs | The code-budget check passes |
+| DEL-BCK-M1-1 | M1 | The Zaken-0 rule table **frozen**, with §12 resolved | Owner ratification; ≤ 30 rows |
+| DEL-BCK-M1-2 | M1 | A prototype checker (tiers 1 and 2) over the toy IR, with the same module split as §2 | §10.1 verdicts at 100%; INV-BCK-2 and INV-BCK-3 hold |
+| DEL-BCK-M1-3 | M1 | `lattice/expect.toml`, and a lattice run under the toy oracle | 0 unsound acceptances; every false rejection triaged |
+| DEL-BCK-M2-1 | M2 | Place trie, loan table and liveness on real MIR types; the `DepSpec`/`WriteBack` contract agreed with RES | Unit tests; RES and BCK reviewers both sign |
+| DEL-BCK-M3-1 | M3 | Full BCK on real MIR (tiers 1 and 2, calls, exits, scopes) | REQ-BCK-1 to REQ-BCK-5 |
+| DEL-BCK-M3-2 | M3 | Diagnostics with `facts`, and the verified `from` fix-it | REQ-BCK-8 and REQ-BCK-9; the fix-it harness is green |
+| DEL-BCK-M3-3 | M3 | The lattice and the oracle on real MIR | REQ-BCK-2 at M3; T1–T3 met with BCK included |
+| DEL-BCK-M4-1 | M4 | Std layer 1 checked; every `@may_dangle` and `@interior` in Std audited with a reason | Oracle runs Std's tests clean |
+| DEL-BCK-M4-2 | M4 | Flagship 1 borrow-friction log, with each entry naming a rule | No entry older than two milestones |
+| DEL-BCK-M5-1 | M5 | `loans-at` query; BCK over generated code (`.zaken/gen`) | Query tests; derive and splice corpus |
+| DEL-BCK-M6-1 | M6 | Daemon incremental BCK and editor latency | T11 met with BCK in the path |
+| DEL-BCK-M7-1 | M7 | Lean mechanization of Zaken-0 with every formal rule citing its row | Proof checked in CI; the table is frozen for the edition |
 
 ## 10. Tests
 
@@ -778,7 +814,7 @@ A disagreement between BCK and `expect.toml` is triaged against the oracle:
 - **Families.** These directories live under `tests/corpus/borrow/`:
   `kinds/` (R1–R4), `boundary/` (R5–R10), `writeback/` (R11–R13), `body/`
   (R14–R22), `drop/` (R23), `lambda/` (R24), `dyn/` (R25), `arena/` (R26),
-  `scope/` (R27), `hard/` (§10.1) and `fixit/` (§9.4).
+  `scope/` (R27), `hard/` (§10.1) and `fixit/` (§7.11.4).
 - **Benchmarks** ([../12-performance.md](../12-performance.md) §12.6):
   - E2 means one BCK function run;
   - E6 means BCK runs only on readers of the edited signature;
@@ -815,7 +851,7 @@ for the compiler.
 **2. The generated lattice** (§10.2) runs at M1 on the toy IR and at M3 on
 real MIR.
 
-**3. The dynamic oracle** ([08-interp-meta](08-interp-meta.md) §8.3) runs
+**3. The dynamic oracle** ([08-interp-meta](08-interp-meta.md) §7.4–7.5) runs
 every accepted corpus and lattice program. **Independence argument:**
 - **It shares only the IR.** The oracle reads MIR taken **before** drop
   elaboration and keeps its own dynamic drop flags. So it never consumes
@@ -836,26 +872,7 @@ every accepted corpus and lattice program. **Independence argument:**
   ([../11-compiler.md](../11-compiler.md) §11.7) and by MIR-level unit tests in
   05-mir.
 
-## 11. Deliverables
-
-| ID | Milestone | Deliverable | Acceptance |
-| --- | --- | --- | --- |
-| DEL-BCK-M0-1 | M0 | This rule table as a first draft, and `rules.toml` with R1–R27 | The repository check counts ≤ 30 rows |
-| DEL-BCK-M0-2 | M0 | ZK01xx codes registered in `zaken_diag`, with `explain` stubs | The code-budget check passes |
-| DEL-BCK-M1-1 | M1 | The Zaken-0 rule table **frozen**, with §12 resolved | Owner ratification; ≤ 30 rows |
-| DEL-BCK-M1-2 | M1 | A prototype checker (tiers 1 and 2) over the toy IR, with the same module split as §2 | §10.1 verdicts at 100%; INV-BCK-2 and INV-BCK-3 hold |
-| DEL-BCK-M1-3 | M1 | `lattice/expect.toml`, and a lattice run under the toy oracle | 0 unsound acceptances; every false rejection triaged |
-| DEL-BCK-M2-1 | M2 | Place trie, loan table and liveness on real MIR types; the `DepSpec`/`WriteBack` contract agreed with RES | Unit tests; RES and BCK reviewers both sign |
-| DEL-BCK-M3-1 | M3 | Full BCK on real MIR (tiers 1 and 2, calls, exits, scopes) | REQ-BCK-1 to REQ-BCK-5 |
-| DEL-BCK-M3-2 | M3 | Diagnostics with `facts`, and the verified `from` fix-it | REQ-BCK-8 and REQ-BCK-9; the fix-it harness is green |
-| DEL-BCK-M3-3 | M3 | The lattice and the oracle on real MIR | REQ-BCK-2 at M3; T1–T3 met with BCK included |
-| DEL-BCK-M4-1 | M4 | Std layer 1 checked; every `@may_dangle` and `@interior` in Std audited with a reason | Oracle runs Std's tests clean |
-| DEL-BCK-M4-2 | M4 | Flagship 1 borrow-friction log, with each entry naming a rule | No entry older than two milestones |
-| DEL-BCK-M5-1 | M5 | `loans-at` query; BCK over generated code (`.zaken/gen`) | Query tests; derive and splice corpus |
-| DEL-BCK-M6-1 | M6 | Daemon incremental BCK and editor latency | T11 met with BCK in the path |
-| DEL-BCK-M7-1 | M7 | Lean mechanization of Zaken-0 with every formal rule citing its row | Proof checked in CI; the table is frozen for the edition |
-
-## 12. Review checklist
+## 11. Review checklist
 
 - [ ] The change names its `DEL`, `INV` and `REQ` IDs, and every new diagnostic
       names one rule.
@@ -871,7 +888,7 @@ every accepted corpus and lattice program. **Independence argument:**
 - [ ] No body of another function is read.
 - [ ] Allocation and time counters are unchanged or improved on the E-suite.
 
-## 13. Open items
+## 12. Open items
 
 Each item names the decision needed. The default is the proposed rule, and it
 is already reflected in the table above.

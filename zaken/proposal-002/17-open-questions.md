@@ -77,6 +77,18 @@ still resolve.
 | D-44 | Type-function projections are opaque in body checking, even with concrete arguments. When a type is both `Iterator` and `Cursor`, `for` uses `Iterator`. |
 | D-45 | The temporaries of `$"…"` live until the end of the enclosing block, so `let line: fmt.Text = $"…"` is valid |
 | D-46 | A package may list `targets = [...]` in `[package]`; the default is the four 1.0 targets. `const if` arms and target files are checked against this list (D-Q11). A value derived from `build.Options` may not appear in any exported signature, constant or layout; one derived from `build.Target` may, only in platform-named modules. |
+| D-47 | In a `view struct` that owns non-Copy fields, `from(self)` defaults to **borrow**; a method returning only views of the struct's view fields may opt into inherit with `like(self)` ([design/06-borrowck](design/06-borrowck.md) R1–R2) |
+| D-48 | A generic instance is Copy only if the generic type is Copy and all its arguments are Copy (`List[str]` is move-only) |
+| D-49 | Rule F depends on every source-capable argument, each in its mode; only borrow-mode sources are passed by reference |
+| D-50 | W3's subset check reads "covered by a loan on the same or an enclosing place", so arena nodes (each its own loan on the arena) pass |
+| D-51 | A `(A) => R` parameter accepts only non-mutating lambdas; a mutating lambda needs a `change (A) => R` parameter. Owned `take` lambdas may not mutate their captures in 1.0 (counters use `Cell`). |
+| D-52 | Two-phase `change` arguments: `list.Push(list.Len())` is accepted; the exclusive loan activates when the call starts ([design/06-borrowck](design/06-borrowck.md)) |
+| D-53 | Bare `any I` means `view any I`, except as a `change` parameter; `Box[any I]` is the owned form |
+| D-54 | The bound "has no user `Drop`" is spelled `T: NoDrop`; arena allocation requires it |
+| D-55 | A `const` of a type that needs drop is rejected; Std types offer `static view` forms for constant data |
+| D-56 | Layouts are produced in `zaken_mir::layout`; scope regions are a borrow-checker rule; the operation catalog holds static columns only |
+| D-57 | Minimal reflection and `quote` arrive at M4 with basic derive, so `@derive(Eq, Hash, Copy, Debug)` is Std code from the start; M5 adds module splices, json derive and the build program |
+| D-58 | Compile-time evaluation runs without full borrow tracking (for speed); the oracle mode runs it in tests. The meta intrinsics `meta_query`, `meta_emit` and `build_declare` count toward the 25-intrinsic budget. |
 
 ## 17.4 What remains uncertain, and why it does not block starting
 
