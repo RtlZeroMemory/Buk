@@ -1045,19 +1045,22 @@ func Mw2Escape(in alloc) fails zkcb.Error {
 }
 ```
 
-#### 7.10.5 Contract C10 (amendment A5 to 10-runtime §3.3, Tier 3)
+#### 7.10.5 Contract C10 ([10-runtime](10-runtime.md) §3.3, Tier 3, D-145)
 
-A call from C into a Zaken `extern "C"` function has two cases:
+C10 is defined in 10-runtime; this is the FFI-side explanation. A call from C into a Zaken `extern "C"` function has
+two cases:
 1. **On a runtime worker, inside a foreign call** (a nested callback): the prologue increments the FFI counter (it
-   becomes even) and the epilogue increments it again (INV-FFI-11). The task's callback depth (a `TaskHeader` field)
-   rises by one; a park while it is above zero behaves like `PinToThread` for the rest of the callback, so the task
-   resumes on this OS thread (INV-FFI-12). If the monitor already took the slot, the worker is in exactly this state.
+   becomes even) and the task's callback depth; the epilogue decrements the depth and increments the counter again
+   (INV-FFI-11). A park while the depth is above zero hands the slot to a spare and resumes the task on this OS thread
+   (a pinned park), so C frames, locks and TLS stay on their thread (INV-FFI-12, INV-RT-1). If the monitor already
+   took the slot, the worker is in exactly this state.
 2. **On a foreign thread** (the worker word is null): code may compute, allocate through an explicit allocator and
    call non-blocking Std. A park, `scope`, `task.Local` or `CurrentTask` aborts with "blocking operation outside a
    task: wrap the callback body in task.Enter". `task.Enter[T](f: () => T): T` starts the runtime once if needed (the
-   `staticlib`/`dylib` case), places a `TaskHeader` and `TaskRecord` **in its own frame on the foreign thread's stack**
-   (no heap: D-93, D-96), registers the thread as a pinned worker without a slot, runs `f` (parks block the thread on
-   its futex), then joins and detaches. `Enter` on a thread that already has a task calls `f` directly. Its cost is
+   `staticlib`/`dylib` case) and builds a slotless task (10 §7.9, C11): a `TaskHeader` and `TaskRecord` **in `Enter`'s
+   own frame on the foreign thread's stack**, whose guard is the OS's. They give the trace ring (C9), the cancellation
+   flag and the frame stack. Nothing is allocated from `mem.Heap`, which D-93 makes unreachable from here (D-96). It
+   runs `f` (parks block the thread on its futex), then joins and detaches. `Enter` on a thread that already has a task calls `f` directly. Its cost is
    one registration and one deregistration per call (U); a thread that enters often amortizes it by entering once
    around its loop.
 

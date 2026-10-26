@@ -1157,9 +1157,10 @@ func Render(rows: Row[], change out: io.Writer) fails io.IoError {
 | DEL-RT-M4-3 | M4 | Freestanding and single-thread modes; lazy start | REQ-RT-10, REQ-RT-11, REQ-RT-15 |
 | DEL-RT-M4-4 | M4 | Budgets on the Zaken runtime | REQ-RT-1, -2, -5, -6, -12, -14 met (gate); REQ-RT-3, -8, -13 reported |
 | DEL-RT-M4-5 | M4 | Task scratch and `ShieldGuard`; the panic abort protocol | `runtime/scratch` (INV-RT-16) and `runtime/panic` cases green |
+| DEL-RT-M4-6 | M4 | Contract C10 with `task.Enter` and the pinned park for foreign frames (D-293), so the FFI safe-generator gate (DEL-FFI-M4-3, fixture F2) can run at M4 | `ffi/callback/` cases, including foreign-thread entry |
 | DEL-RT-M5-1 | M5 | Network I/O on all pollers (TCP, UDP, accept, connect) and kqueue on macOS; Linux aarch64 and macOS aarch64 stacks and switch | REQ-RT-9 on the four targets; flagship 2 serves 10K connections |
 | DEL-RT-M5-2 | M5 | Public timers: `time.Sleep`, `Within`, `WithinOrFail`, deadlines in `Select` | REQ-RT-7; the deadline cells of TEST-L5 |
-| DEL-RT-M5-3 | M5 | `PinToThread`, `Unpin`, task-local storage, contract C10 with `task.Enter` | `runtime/pin`, `runtime/local` and `ffi/callback/` cases |
+| DEL-RT-M5-3 | M5 | `PinToThread`, `Unpin`, task-local storage | `runtime/pin` and `runtime/local` cases |
 | DEL-RT-M5-4 | M5 | 100K-task accept-and-echo on the Zaken runtime, Windows and Linux | REQ-RT-4 |
 | DEL-RT-M5-5 | M5 | Channels (`Bounded`, `Rendezvous`, `Unbounded`) and `Select` per the table of §7.5 | One corpus case per table row; INV-RT-14 stress |
 | DEL-RT-M6-1 | M6 | io_uring backend, adopted only if it beats epoll by ≥ 10% on the file and echo benchmarks | Measured decision recorded |

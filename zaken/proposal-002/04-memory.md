@@ -23,7 +23,7 @@ the table governs.
 
 | Concept | Rule | Static or dynamic |
 | --- | --- | --- |
-| Ownership | Every value has one owner: a variable, a field, an element or a task. Owners drop their values on every exit. | static |
+| Ownership | Every value has one owner: a variable, a field, an element or a task. Owners drop their values on every non-panic exit. | static |
 | Modes | Parameters are look (default), `change` or `take`. The call site writes `change` and `take`. | static |
 | Moves | A named non-Copy value moves only with `take`, except in `return`. Use after move is an error. | static |
 | Views | `T[]`, `str`, `view struct`s, lambdas that borrow, and generic instances that hold any of these, including containers over a borrowed allocator. Views refer to storage owned elsewhere. | static |
@@ -49,14 +49,15 @@ Buk's three modes survive unchanged in meaning ([03-language](03-language.md) §
 | Write tokens: Look on a `MutView` lends exclusive authority (`ownership.md:9-12`) | No write tokens. A changeable view is a `change` view, and reaching it through look access makes it read-only. | Mode words keep one meaning |
 
 **Drops.** A type may conform to `Drop` (`func Drop(take self)`). The compiler
-inserts drops for every owned value on every exit: falling off the end,
+inserts drops for every owned value on every non-panic exit: falling off the end,
 `return`, a propagated failure and cancellation. Drops run in reverse
 declaration order, and a drop cannot fail. Drops and `defer` expressions run
 in one reverse order, with cancellation masked. This replaces Buk's StorageReclaim,
 the `use` registration, `@cleanup` and the five failure dispositions with the
 rule C++ and Rust programmers already know. It also removes Buk's per-edge
 disposition proof (`language/ownership.md:173-194`). The compiler needs no proof
-because every exit runs the same destructors.
+because every non-panic exit runs the same destructors. A panic runs no cleanup
+at all ([05-errors](05-errors.md) §5.15).
 
 **Must-finish types.** Some resources have a meaningful close that can fail: a
 buffered writer's flush, a transaction's commit, a child process's exit status.
@@ -68,24 +69,27 @@ with one attribute:
 // Zaken proposal
 @must_finish
 export struct FileWriter {
-    file: os.File
+    file: os.File                        // a temporary file beside the destination
+    tempPath: String
+    destPath: String
     buffer: List[byte]
 
     // The meaningful, fallible close. Callers must reach it on the success path.
     export func Finish(take self) fails io.IoError {
         try self.file.WriteAll(self.buffer.AsSlice())
         try self.file.Sync()
-    }                                   // fields drop here: the file handle closes
+        try fs.Rename(self.tempPath, self.destPath)      // the commit: the destination changes only here
+    }
 }
 
-// Abandonment: runs on error exits and cancellation. Cannot fail.
+// Abandonment: runs on error exits and cancellation. Cannot fail. Masked, so ZK0419 does not apply (07-analyses §7.4).
 extend FileWriter: Drop {
-    func Drop(take self) { }            // the file field closes itself
+    func Drop(take self) { _ = attempt fs.Remove(self.tempPath) }   // the destination was never touched
 }
 
 func Save(path: str, data: byte[], in alloc) fails io.IoError {
     var w = try FileWriter.Create(path)
-    try w.WriteAll(data)                // on failure here, Drop runs: no flush, no partial commit
+    try w.WriteAll(data)                // on failure here, Drop runs: no flush, and the destination is untouched (the safe class, 05 §5.16)
     try w.Finish()                      // success path: required
 }
 ```
@@ -95,7 +99,8 @@ path, without being moved or passed to a `take self` method declared in its
 type's own module, is a compile error.** On early exits (failure, cancellation)
 its `Drop` runs. The check is local to one function body; it is the same flow
 analysis that finds use after move. It makes a forgotten flush (Rust's silent
-`BufWriter` drop) a compile error, without Buk's disposition vocabulary. A
+`BufWriter` drop) a compile error, without Buk's disposition vocabulary. Std's
+real type is `fs.AtomicFile` (D-139). A
 `take self` method declared outside the type's module, in an `extend` block of
 another module, runs `Drop` at its end and discharges nothing (D-117), so no
 outside code can skip a flush or an unlock.
