@@ -1,0 +1,105 @@
+zaken_check: 52 Markdown files, 1 HTML files under F:\Buk-worktrees\zaken-proposal-002\zaken\proposal-002
+  IDs defined: 816; referenced: 284; defined but never referenced: 535
+  decisions defined: 91
+  Zaken code blocks: 117; without corpus marker: 117; inline prefix spellings: 134
+  budgets: reserved keywords 36/36; intrinsic identities 25/25; lang-item identities 20/20; view rules 27/30
+  ERROR: X-1 undefined ID DEL-RT-M4 referenced at design/12-std.md:1020
+  ERROR: X-1 undefined ID REQ-DRV-E referenced at design/01-driver-query-cache.md:674
+  ERROR: X-1 undefined ID REQ-STD-n referenced at design/13-testing.md:248
+  ERROR: X-1 undefined decision D-17 at design/14-process.md:210
+  ERROR: X-7 prefix array spelling in Zaken code at 03-language.md:24: export func Main(args: []str, in alloc): int fails io.IoError {
+  ERROR: X-7 prefix array spelling in Zaken code at 03-language.md:114: type Grid = [16][16]u8             // alias
+  ERROR: X-7 prefix array spelling in Zaken code at 03-language.md:366: func MapEach[T, R, E](items: []T, f: (T) => R fails E, in alloc): List[R] fails E {
+  ERROR: X-7 prefix array spelling in Zaken code at 03-language.md:403: func Write(change self, bytes: []u8): int fails io.IoError
+  ERROR: X-7 prefix array spelling in Zaken code at 03-language.md:404: func WriteAll(change self, bytes: []u8) fails io.IoError {       // default method
+  ERROR: X-7 prefix array spelling in Zaken code at 03-language.md:411: func Write(change self, bytes: []u8): int fails io.IoError { … }
+  ERROR: X-7 prefix array spelling in Zaken code at 03-language.md:414: func Report[W: Writer](change out: W, lines: []str) fails io.IoError { … }   // static dis
+  ERROR: X-7 prefix array spelling in Zaken code at 04-memory.md:82: func Save(path: str, data: []byte, in alloc) fails io.IoError {
+  ERROR: X-7 prefix array spelling in Zaken code at 04-memory.md:239: export func FirstWordMut(change buf: []byte): change []byte { … }   // E2, borrow (exclusi
+  ERROR: X-7 prefix array spelling in Zaken code at 04-memory.md:551: export func ReadInto(fd: os.Fd, change buf: []byte): int fails io.IoError {
+  ERROR: X-7 prefix array spelling in Zaken code at 04-memory.md:629: export func GetDisjointMut[T, const K: int](change span: []T, indices: [K]int): ?[K]change
+  ERROR: X-7 prefix array spelling in Zaken code at 05-errors.md:194: export func MapEach[T, U, E](items: []T, f: (T) => U fails E, in alloc): List[U] fails E {
+  ERROR: X-7 prefix array spelling in Zaken code at 05-errors.md:388: func Run(args: []str, in alloc): int fails io.ConsoleError {
+  ERROR: X-7 prefix array spelling in Zaken code at 05-errors.md:396: export func Main(args: []str, in alloc): int {
+  ERROR: X-7 prefix array spelling in Zaken code at 06-types.md:149: export func Sum[T: Number](xs: []T): T {
+  ERROR: X-7 prefix array spelling in Zaken code at 06-types.md:156: cells: [R][C]f64
+  ERROR: X-7 prefix array spelling in Zaken code at 06-types.md:160: export func Dot[const N: int](a: [N]f32, b: [N]f32): f32 { … }
+  ERROR: X-7 prefix array spelling in Zaken code at 06-types.md:236: export func Render(widgets: []any Widget, change out: any Writer) fails io.IoError {
+  ERROR: X-7 prefix array spelling in Zaken code at 07-concurrency.md:92: func FetchAll(urls: []Url, in alloc): List[Page] fails net.HttpError {
+  ERROR: X-7 prefix array spelling in Zaken code at 08-metaprogramming.md:54: func MakeCrcTable(): [256]u32 {
+  ERROR: X-7 prefix array spelling in Zaken code at 08-metaprogramming.md:55: var table = [256]u32{}
+  ERROR: X-7 prefix array spelling in Zaken code at 08-metaprogramming.md:65: const Logo: []byte = embed("assets/logo.png")
+  ERROR: X-7 prefix array spelling in Zaken code at 08-metaprogramming.md:114: export func Dot[const N: int](a: [N]f32, b: [N]f32): f32 { … }
+  ERROR: X-7 prefix array spelling in Zaken code at 08-metaprogramming.md:118: export func Sum(xs: []f32): f32 {
+  ERROR: X-7 prefix array spelling in Zaken code at 10-stdlib.md:154: export func Dot(a: []f32, b: []f32): f32 {
+  ERROR: X-7 prefix array spelling in Zaken code at 10-stdlib.md:168: export func Sum(xs: []f32): f32 {
+  ERROR: X-7 prefix array spelling in Zaken code at 14-comparison.md:189: export func Largest[T: Ordered](items: []T): ?view T {
+  ERROR: X-7 prefix array spelling in Zaken code at 14-comparison.md:262: func Save(path: str, data: []byte, in alloc) fails io.IoError {
+  ERROR: X-7 prefix array spelling in Zaken code at 15-edge-cases.md:47: out: change []byte          // borrowed from the frame buffer
+  ERROR: X-7 prefix array spelling in Zaken code at 19-borrowing-impact.md:79: cells: []Cell                    // borrowed: one dependency set (the input)
+  ERROR: X-7 prefix array spelling in Zaken code at 19-borrowing-impact.md:176: struct FuncInfo { name: static str; docs: static str; params: static []ParamInfo }
+  ERROR: X-7 prefix array spelling in Zaken code at 19-borrowing-impact.md:177: const Funcs: static []FuncInfo = [ … ]
+  ERROR: X-7 prefix array spelling in Zaken code at 20-ffi-unsafe.md:143: export func CStrView(p: [*:0]u8, owner: CBuffer): str from(owner) {
+  ERROR: X-7 prefix array spelling in Zaken code at design/10-runtime.md:112: @lang(.RuntimeStart) export func Start[E: Error](kind: EntryKind, name: str, body: (args: 
+  ERROR: X-7 prefix array spelling in Zaken code at design/10-runtime.md:213: slots: []Slot
+  ERROR: X-7 prefix array spelling in Zaken code at design/11-diagnostics-tooling.md:401: export func Parse(bytes: []byte, in alloc): Request fails ParseError
+  ERROR: X-7 prefix array spelling in Zaken code at design/12-std.md:330: export interface Hasher { func Write(change self, bytes: []u8)
+  ERROR: X-7 prefix array spelling in Zaken code at design/12-std.md:351: func Slice(self, r: Range[int]): []Item
+  ERROR: X-7 prefix array spelling in Zaken code at design/12-std.md:365: static func FromArray[const N: int](take items: [N]Item, in alloc): Self
+  ERROR: X-7 prefix array spelling in Zaken code at design/12-std.md:413: extend[T] []T {                                               // builtin slices
+  ERROR: X-7 prefix array spelling in Zaken code at design/12-std.md:419: export func SplitAt(self, i: int): ([]T, []T)
+  ERROR: X-7 prefix array spelling in Zaken code at design/12-std.md:420: export func First(self, n: int): []T                       // min(n, Len) items
+  ERROR: X-7 prefix array spelling in Zaken code at design/12-std.md:423: extend[T] change []T {
+  ERROR: X-7 prefix array spelling in Zaken code at design/12-std.md:425: export func GetDisjointMut[const K: int](change self, indices: [K]int): ?[K]change T
+  ERROR: X-7 prefix array spelling in Zaken code at design/12-std.md:431: export func Bytes(self): []u8
+  ERROR: X-7 prefix array spelling in Zaken code at design/12-std.md:438: export func FromBytes(bytes: []u8): str fails Utf8Error from(bytes)
+  ERROR: X-7 prefix array spelling in Zaken code at design/12-std.md:452: export func Load(src: []T): Self                           // panics if src.Len() < N
+  ERROR: X-7 prefix array spelling in Zaken code at design/12-std.md:453: export func Store(self, change dst: []T)
+  ERROR: X-7 prefix array spelling in Zaken code at design/12-std.md:547: export func From(items: []T, in alloc): List[T] requires T: Copy
+  ERROR: X-7 prefix array spelling in Zaken code at design/12-std.md:561: export func AsSlice(self): []T
+  ERROR: X-7 prefix array spelling in Zaken code at design/12-std.md:562: export func AsSliceMut(change self): change []T
+  ERROR: X-7 prefix array spelling in Zaken code at design/12-std.md:563: export func First(self, n: int): []T                       // 03 §3.1 uses `top.First(10)`
+  ERROR: X-7 prefix array spelling in Zaken code at design/12-std.md:652: export func FromPlan(plan: view Plan, args: []view any Display): Text
+  ERROR: X-7 prefix array spelling in Zaken code at design/12-std.md:687: func Read(change self, change buf: []u8): int fails IoError     // 0 at the end
+  ERROR: X-7 prefix array spelling in Zaken code at design/12-std.md:690: func Write(change self, bytes: []u8): int fails IoError
+  ERROR: X-7 prefix array spelling in Zaken code at design/12-std.md:691: func WriteAll(change self, bytes: []u8) fails IoError { … }    // default (03 §3.10)
+  ERROR: X-7 prefix array spelling in Zaken code at design/12-std.md:715: export func WriteAll(path: str, data: []u8) fails io.IoError
+  ERROR: X-7 prefix array spelling in Zaken code at design/12-std.md:753: export func Main(args: []str, in alloc): int                     // called by the driver-g
+  ERROR: X-7 prefix array spelling in Zaken code at design/13-testing.md:198: export func Main(args: []str, in alloc): int {
+  ERROR: X-7 prefix array spelling in Zaken code at design/15-ffi-unsafe.md:708: @link_name("zk_3f1a_open_1") extern "C" func open_1(path: ?[*:0]u8, flags: c_int, mode: c_
+  ERROR: X-7 prefix array spelling in Zaken code at design/15-ffi-unsafe.md:744: export func Read(change self, change buf: []u8): int fails io.IoError {
+  ERROR: X-7 prefix array spelling in Zaken code at design/15-ffi-unsafe.md:758: var buf = [4096]u8{}
+  ERROR: X-7 prefix array spelling in Zaken code at design/15-ffi-unsafe.md:840: export func ReadFile(self, change buf: []u8): int fails windows.Win32Error { … }   // retu
+  ERROR: X-7 prefix array spelling in Zaken code at design/15-ffi-unsafe.md:843: var buf = [8192]u8{}
+  ERROR: X-7 prefix array spelling in Zaken code at design/15-ffi-unsafe.md:917: extern "C" func zkTrampExec(ctx: ?*change ffi.Void, argc: c_int, argv: ?[*]?[*:0]u8, cols:
+  ERROR: X-7 prefix array spelling in Zaken code at design/15-ffi-unsafe.md:1124: export unsafe func FromRawParts[T](p: [*]T, n: int): []T from() { … }
+  ERROR: X-7 prefix array spelling in Zaken code at research/09-borrow-impact-census.md:399: keywords: static []static str
+  ERROR: X-7 prefix array spelling in deck Zaken code at presentation.html:389: export func Main(args: []str, in alloc): int fails io.IoError {
+  ERROR: X-7 prefix array spelling in deck Zaken code at presentation.html:463: func Run(args: []str, in alloc): int fails io.ConsoleError {
+  ERROR: X-7 prefix array spelling in deck Zaken code at presentation.html:471: export func Main(args: []str, in alloc): int {
+  ERROR: X-7 prefix array spelling in deck Zaken code at presentation.html:484: export func GetDisjointMut[T, const K: int](change span: []T, indices: [K]int): ?[K]change
+  ERROR: X-7 prefix array spelling in deck Zaken code at presentation.html:520: func Save(path: str, data: []byte, in alloc) fails io.IoError {
+  ERROR: X-7 prefix array spelling in deck Zaken code at presentation.html:759: export func Main(args: []str, in alloc): int {
+  ERROR: X-7 prefix array spelling in deck Zaken code at presentation.html:841: var buf = [8]u8{}                              // zeroed fixed array
+  ERROR: X-7 prefix array spelling in deck Zaken code at presentation.html:913: func Write(change self, bytes: []u8): int fails io.IoError
+  ERROR: X-7 prefix array spelling in deck Zaken code at presentation.html:914: func WriteAll(change self, bytes: []u8) fails io.IoError {   // default method
+  ERROR: X-7 prefix array spelling in deck Zaken code at presentation.html:921: func Write(change self, bytes: []u8): int fails io.IoError { … }
+  ERROR: X-7 prefix array spelling in deck Zaken code at presentation.html:924: func Report[W: Writer](change out: W, lines: []str) fails io.IoError { … }  // static
+  ERROR: X-7 prefix array spelling in deck Zaken code at presentation.html:929: export func Sum[T: Number](xs: []T): T {
+  ERROR: X-7 prefix array spelling in deck Zaken code at presentation.html:986: func MakeCrcTable(): [256]u32 {
+  ERROR: X-7 prefix array spelling in deck Zaken code at presentation.html:987: var table = [256]u32{}
+  ERROR: X-7 prefix array spelling in deck Zaken code at presentation.html:1064: export func ReadInto(fd: os.Fd, change buf: []byte): int fails io.IoError {
+  ERROR: X-7 prefix array spelling in deck Zaken code at presentation.html:1149: cells: []Cell                    // borrowed: the one dependency set
+  ERROR: X-7 prefix array spelling in deck Zaken code at presentation.html:1316: struct FuncInfo { name: static str; docs: static str; params: static []ParamInfo }
+  ERROR: X-7 prefix array spelling in deck Zaken code at presentation.html:1317: const Funcs: static []FuncInfo = [ … ]
+  ERROR: X-7 prefix array spelling in deck Zaken code at presentation.html:1523: export func Render(widgets: []any Widget, change out: any Writer) fails io.IoError {
+  ERROR: X-7 prefix array spelling in deck Zaken code at presentation.html:1572: func FetchAll(urls: []Url, in alloc): List[Page] fails net.HttpError {
+  ERROR: X-7 prefix array spelling in deck Zaken code at presentation.html:1996: export func Dot(a: []f32, b: []f32): f32 {
+  ERROR: X-7 prefix array spelling in deck Zaken code at presentation.html:2009: export func Sum(xs: []f32): f32 {
+  ERROR: X-7 prefix array spelling in deck Zaken code at presentation.html:2498: export func CStrView(p: [*:0]u8, owner: CBuffer): str from(owner) {
+  ERROR: X-7 prefix array spelling in deck Zaken code at presentation.html:2659: export func Largest[T: Ordered](items: []T): ?view T {
+  ERROR: X-7 prefix array spelling in deck Zaken code at presentation.html:2702: func Save(path: str, data: []byte, in alloc) fails io.IoError {
+  ERROR: X-7 prefix array spelling in deck Zaken code at presentation.html:2727: func FetchAll(urls: []Url, in alloc): List[Page] fails net.HttpError {
+  ERROR: X-7 prefix array spelling in deck Zaken code at presentation.html:2753: export func Dot(a: []f32, b: []f32): f32 {
+  ERROR: X-7 prefix array spelling in deck Zaken code at presentation.html:2813: export func ReadInto(fd: os.Fd, change buf: []byte): int fails io.IoError {
+zaken_check: 99 error(s), 251 warning(s)
