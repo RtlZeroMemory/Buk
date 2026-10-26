@@ -112,17 +112,17 @@ versus place-preserving loans and `operand_is_storage_owner` (-11, +3); (3) `der
 place-preserving loans (-4, +1); (4) `elementStorageCore` versus loan-creating operations (-22, +4 pointer
 wrappers); (5) `mutablePlace` (-4, +1); (6) the four partition name lists versus `ExclusivePartitionUse` and
 `result_views`; (7) the `payloadObservation`/recovery payload-read triple; (8) `valueViews` override arms —
-not a K-3 landing: owned by V-2 in S4 (the K-3.x tokens are 1-7 and 9, eight landings); (9) `compilerKnownLoanSource`'s narrowing (a span element token borrows the
+not a K-3 landing: owned by V-2 in S4 (the K-3.x tokens are 1-7 and 9, eight sub-tasks in three batches); (9) `compilerKnownLoanSource`'s narrowing (a span element token borrows the
 whole span: a precision decision, pinned). Each sub-task: regenerate the set difference with `probes/W7/w7gen.py`
 (copied into `tests/` tooling or re-implemented as a test), write one probe per differing operation (an element
 whose backing is a parameter's scoped region reaches the recovery or inference list without the store-side rule
 firing first, the W7 note), run native and oracle on the pre-change tree, decide, replace the list, rerun.
 
 **Acceptance cells.** Per sub-task: the differing operations' probes with recorded verdicts before and after;
-zero moved verdicts elsewhere (E-B after the last sub-task; E-A per sub-task); the W7 inventory count of functions
+zero moved verdicts elsewhere (E-B per batch, measured at each sub-task's commit; E-A per sub-task); the W7 inventory count of functions
 enumerating operator names outside `MirModel.fs` drops by the list's functions (the K-4 gate's ratchet).
 
-**Evidence.** E-A per sub-task; E-B once at the end (matrix sample, corpus shadow, BP-R233 sets of C1/C2/FIX-1 and
+**Evidence.** E-A per sub-task; E-B per batch (matrix sample, corpus shadow, BP-R233 sets of C1/C2/FIX-1 and
 the rev-c1-* probes). **Stop conditions.** A difference whose correct value is not derivable from the owner
 documents (QUESTION with both verdicts and the probe); a sub-task that moves a verdict outside its differing set
 (stop, do not widen). **Done when.** The nine lists are gone and the K-4 ratchet is at zero for these files.

@@ -80,8 +80,8 @@ Why serial, from CLOSEOUT-002's measured record (W6): the integration writer alo
 reviewer. The cards are not file-disjoint (`MirRelationInference.fs` is edited by cards of five members,
 `BorrowIssue.fs` and `BorrowForwarding.fs` by four each), so parallel writers buy merge defects, not speed.
 
-The only parallelism kept: (a) one reviewer-run on the previous landed card while the writer starts the next —
-findings return as the next card's first input or as a fix card inserted at the head of the queue; (b) long
+The only parallelism kept: (a) one reviewer-run on the previous landed batch while the writer starts the next —
+findings return as the next batch's first input or as a fix card inserted at the head of the queue; (b) long
 measurement runs (full generated families, matrix snapshot, soak) in the background at full machine power.
 
 Writer/reviewer mechanics: cards are the specification and verification units; **landings are batches**.
@@ -124,7 +124,7 @@ Q-1(T) ◆S8=T: full Std rewrite starts → R-1 → R-2 → R-3 → R-4 → R-5 
 (pull-driven by Std after T) ◆S9 → G-7 → Q-2 → Q-3 → Q-4 → Q-5 ◆S10`
 
 Batches (each `[…]` is one writer-run, one review, one landing; unlisted cards are solo landings;
-45 landings to T for 70 sprint cards + E0b (A-4 is checkpoint duty, not a landing card), 31 of them after Stage 0):
+46 landings to T for 70 sprint cards + E0b (A-4 is checkpoint duty, not a landing card), 32 of them after Stage 0):
 
 `[H-1 H-2 H-3] ◆ | L-0 | L-1 | L-2 | L-3 | L-4 | L-4b | L-5 | L-6 | L-7 | L-8 | [L-9 L-10] | [L-11 L-12] |
 [L-13 L-14] ◆S0 | E0b | Q-0 | [C-1 C-2] | [C-3 C-4] | C-5 ◆S1 | [K-1 K-2] | [A-1 K-4] ◆S2 |
@@ -279,7 +279,7 @@ rotations and integration, all removed by §4.
 | S0 Stage 0 (incl. L-0 replication, L-4b) | 16 (13) | 13-17 (merges stay solo; L-11's 512 golden re-captures run through `buk.ps1 goldens` classification; the C1 re-merge is one conflict hunk by merge simulation) | 13 + 3 final Tier-C surfaces | 1 full at freeze (integration-branch cards need no per-card S3) |
 | E0b + S1 CONTRACT (+Q-0) | 7 (5) | 5 | 5 | docs profile (seconds) |
 | S2 CATALOG subset + GATES rules | 4 (2) | 2-3 | 2 | 2 building |
-| S3 GENERATOR + G-4 + K-3.1-K-3.9 + K-5 | 15 (7) | 7-9 | 7 | 7 building |
+| S3 GENERATOR + G-4 + K-3.1-K-3.9 + K-5 | 15 (8) | 8-10 | 8 | 7 building + G-0 docs profile |
 | S4 VIEWED-STORAGE + P-1 (critical path K-1 → V-1 → V-2 → V-3, solo) | 6 (5) | 5-7 | 5 (highest effort) | 5 building |
 | S5 PROVENANCE rest | 6 (3) | 3-4 | 3 | 3 building |
 | S6 VERIFIERS + G-5a/G-5b/K-6/K-7 | 10 (6) | 6-8 | 6 | 6 building |
@@ -287,8 +287,8 @@ rotations and integration, all removed by §4.
 | S8 = T (Std rewrite starts) | 1 (1) | 1-2 | 3 surfaces | 1 full + snapshot + soak + parity (≈100 min) |
 | S9 RESIDUALS (Std-pull after T, solo by default) | 11 (11) | 11-16 | 11 | 11 building |
 | S10 full QUALIFY G1-G16 | 5 (3) | 3-4 | 3 + 3 surfaces | 1 full set (≈100 min) |
-| **Total to T (S8)** | **71 cards, 45 landings (incl. E0b)** | **≈45-60 writer-runs** | **53 reviewer-runs** | **26 building S3 + 2 full freezes** |
-| **Total to S10** | **87 cards, 59 landings (incl. E0b)** | **≈59-80 writer-runs** | **70 reviewer-runs** | **≈37 building S3 + 3 full freezes** |
+| **Total to T (S8)** | **71 cards, 46 landings (incl. E0b)** | **≈46-60 writer-runs** | **54 reviewer-runs** | **26 building S3 + 2 full freezes** |
+| **Total to S10** | **87 cards, 60 landings (incl. E0b)** | **≈60-80 writer-runs** | **71 reviewer-runs** | **≈37 building S3 + 3 full freezes** |
 
 Each building S3 is 37-38 compute-minutes on the single S3 slot; serial landings never queue behind another
 member of this sprint. Fix-round allowance is inside the run ranges: the second-P1 rule (§5) converts a

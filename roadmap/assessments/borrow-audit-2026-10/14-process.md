@@ -10,7 +10,7 @@ the durable rules move into `development/orchestration.md`, `development/slice-r
 - **Serial, batched landings.** One writer lands one bounded-context batch at a time (one commit per card,
   one review and one S3 per batch; core Ls and Stage-0 merges solo; sprint spec §4) before the next starts;
   Stage 0 lands once from its integration branch. The only parallelism kept: a reviewer-run
-  on the previous landed card, and background measurement runs at full machine power.
+  on the previous landed batch, and background measurement runs at full machine power.
 - **Design first per mechanism.** A NEW mechanism has a design note (at most 60 lines: invariant in one sentence,
   owning functions, data flow, inputs from other members, risks, kill plan, evidence plan), a ruling, and its
   contract and catalog rows before any writer touches checker code (CO-R155 generalized; the contract's §7
