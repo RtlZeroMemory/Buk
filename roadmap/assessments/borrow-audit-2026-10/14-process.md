@@ -45,11 +45,11 @@ minutes (sprint spec §10), never in calendar units.
 ## 3. Review policy and the recheck rule
 
 Tiers by the policy: C for borrow semantics, verifiers, projection and `language/`; A for tests, roadmap,
-assessments and proven measurement tools. Every card with a code change gets one review at the highest effort
-on the card head before landing; rechecks are delta-scoped and resume the same reviewer-run. **Blocking: a P1
-(wrong code, internal error, mode disagreement) blocks; P2 and P3 land with the card and open a follow-up
+assessments and proven measurement tools. Every batch with a code change gets one review at the highest effort
+on the batch head before landing (each card's cells reviewed per commit inside it); rechecks are delta-scoped and resume the same reviewer-run. **Blocking: a P1
+(wrong code, internal error, mode disagreement) blocks; P2 and P3 land with the batch and open a follow-up
 card** (eight of 25 blocks in CLOSEOUT-002 carried no P1; CO-R58's rejection-only rule generalized). The
-`check` hygiene pre-gate (whitespace, pins, records) is green before any reviewer sees a card. Stage 0, T and
+`check` hygiene pre-gate (whitespace, pins, records) is green before any reviewer sees a batch. Stage 0, T and
 the final qualification get three surfaces (soundness against the contract; verification and trust; evidence
 and harness).
 
@@ -82,5 +82,5 @@ parallel edits of one owner file (`MirSummaryScheduler.fs`, `MirRelationInferenc
 conflicts in 2-3 merge rows each and five interaction defects arrived through clean auto-merges); blocking on
 P3s; the integration branch and its writer (19.5% of writer time in CLOSEOUT-002); member heavy runs cut by
 CO-R5 are restored as E-B (the card's lattice slice and matrix sample before FIXED, since the audit found the
-integrated full run caught zero wrong code); per-card run records replace per-member token accounting (the
-coordinator records writer-runs and reviewer-runs per card, since CLOSEOUT-002's tokens could not be apportioned).
+integrated full run caught zero wrong code); per-batch run records replace per-member token accounting (the
+coordinator records writer-runs and reviewer-runs per batch and per card inside it, since CLOSEOUT-002's tokens could not be apportioned).

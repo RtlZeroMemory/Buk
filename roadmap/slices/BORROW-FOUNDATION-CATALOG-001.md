@@ -99,7 +99,7 @@ pin. **Done when.** The agreement test covers §6 and passes.
 | --- | --- |
 | Member / owner role | CATALOG / writer |
 | Depends on | K-1 |
-| Size | L (one sub-task per list; land each alone) |
+| Size | L in total; per sub-task: (1) M, (2) M, (3) S, (4) M, (5) S, (6) M, (7) S, (9) S; landed in three batches [K-3.1 K-3.2], [K-3.3 K-3.4 K-3.5], [K-3.6 K-3.7 K-3.9] (sprint §4 budget) |
 | Review tier / surface | C / inference and recovery |
 | Files and functions | `src/Buk.Mir/MirRelationInference.fs` (`(|TransparentBorrow|_|)` :1414-1426, `storageView` :974-978, `derivedMode` :1696, `operandOrigin` :31-40 and the pointer-wrapper triples :1726-1734, :2833, :3040, `splitResult` :1642, `payloadObservation` :1197, the partition name lists :38, :1732, :2238), `src/Buk.Mir/BorrowRecovery.fs` (`elementStorageCore` :1737-1850, :2889-2890), `src/Buk.Mir/MirFacts.fs` (`mutablePlace` :1335-1339, `isElementAddress`/`elementStorage` :2064-2324), `src/Buk.Mir/BorrowIssue.fs` (`valueViews` override arms :478-492 and the partition fallback :493-499; `partitionSplitAt`/`partitionGetDisjointMut`/`partitionNext` :2050-2085 stay as issuance but read the catalog's `result_views`), `src/Buk.Mir/BorrowForwarding.fs` (:1810 partition names), `src/Buk.Mir/BorrowCalls.fs` (`compilerKnownLoanSource` :566-569) |
 

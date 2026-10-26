@@ -53,7 +53,7 @@ does not reproduce corrects the audit record and the 22-count first. Cost: 1 wri
 | --- | --- | --- | --- |
 | LANDING | L-0 replication, then the Stage-0 landing: C1 re-merge, MIR057 and bounded-template interactions, C3/C4b/C11 merges, C12 as a Shadow station, CONTRACT-4 conformance refusal, the landing checklist, pre-check, final review, S3, land; carry records | S0 | C |
 | CONTRACT | `compiler/borrow-contract.md` cemented; `language/` paragraphs; decision rows; the semantics-change checklist in the agent workflow; the reviewer surface | S1 | C (docs) |
-| CATALOG | S2 subset: every operation yielding a MutView/token/element-view gets a row, a new op without one fails `check`; S3: the eight hand lists deleted one landing each; S6 K-7 completion: every remaining operation decided, the undecided budget at zero; type-property agreement tests, the operator-name gate rule | S2, S3, S6 | C |
+| CATALOG | S2 subset: every operation yielding a MutView/token/element-view gets a row, a new op without one fails `check`; S3: the eight hand lists deleted in three batches; S6 K-7 completion: every remaining operation decided, the undecided budget at zero; type-property agreement tests, the operator-name gate rule | S2, S3, S6 | C |
 | GENERATOR | the `escape`, forwarding-chain and callable-contract families with contract-derived verdicts and the `wrong-contract` judge; value twins; S3 sample; seeded-defect runner; the pins of every audit witness | S3 | A/C |
 | VIEWED-STORAGE | `BorrowViewedStorage.fs` before inference, read by inference, loans, exports, diagnostics and MIR090; the BorrowIssue split; `BorrowPlaces` the only place walk; PROVENANCE P-1 (callee-first access, soundness) lands inside this step | S4 | C |
 | PROVENANCE | one caller default; one predicate per type-carry meaning; one closure-environment walk; one element-backing owner (P-1 is in S4) | S5 | C |
@@ -65,12 +65,12 @@ does not reproduce corrects the audit record and the 22-count first. Cost: 1 wri
 
 ## 4. Serial execution (FOUNDATION-9, owner-decided 2026-10-26)
 
-One writer. One card at a time. No waves, no wave runs, no end-of-wave re-pins. Landing target per step:
+One writer, one batch at a time (below). No waves, no wave runs, no end-of-wave re-pins. Landing target per step:
 Stage 0 (S0) executes its cards serially on the Stage-0 integration branch — its intermediate states are
 deliberately not landable on main (L-0 pins reproducing wrong-code before fixes exist; L-1 leaves the MIR057
 internal error for L-3) — and lands once, reviewed, at L-13/L-14. From E0b (S1) onward every card lands on
 `origin/main` through the ordinary slice flow (`slice-start`, `check`, one review, `validate`,
-`land -Rebase`) before the next card starts; no card from S1 on may carry a known-red acceptance state onto
+`land -Rebase`) before the next batch starts; no batch from S1 on may carry a known-red acceptance state onto
 main. This sprint is a scoped exemption from OR1's integration-branch default; OR1 is unchanged for
 independent work (the Std rewrite's packages, §6).
 
@@ -88,8 +88,10 @@ Writer/reviewer mechanics: cards are the specification and verification units; *
 One fresh writer-run executes one batch (below): a bounded context of consecutive cards sharing owner files
 and one mechanism, on one slice branch, with one commit per card, E-A per card inside the batch, E-B and one
 review and one S3 at the batch end. Batch budget: at most 1 L + 1 M, or 3 M, or 4-5 S (pure-move batches may
-pair two Ls: their proof is zero moved verdicts, not judgment). Core L cards (V-1, V-2, V-3, X-2, X-1) and
-every Stage-0 merge stay solo landings. No batch crosses a ◆ checkpoint, a design-note/QUESTION boundary or a
+pair two Ls: their proof is zero moved verdicts, not judgment). Core cards (V-1, V-2, X-2, X-1 at L; V-3 at M on the critical path) and
+every Stage-0 merge stay solo landings (the final Stage-0 `land -Rebase` at L-13/L-14 is the landing itself,
+not a merge under this rule). Stage-0 "landings" below and in §10 mean batch segments on the integration
+branch; Stage 0 still lands on main exactly once. No batch crosses a ◆ checkpoint, a design-note/QUESTION boundary or a
 `.bki` format step. A batch whose card fails E-A/E-B stops at that card: land the clear prefix, the rest
 re-queues at the head. One binding brief per role plus the batch's cards, nothing else; never rotate
 mid-batch (~200k-400k context guide by budget); reviewers at the highest effort for semantics surfaces until
@@ -109,25 +111,25 @@ VIEWED-STORAGE cards own `BorrowViewedStorage.fs` (new), `BorrowIssue.fs`, `MirR
 `TakeRetention.fs`, `MirCallContracts.fs`, X-1 after P-1) and the mode documents. `BorrowExports.fs` belongs
 to PROVENANCE/VERIFIERS cards only (V-2 has no `viewedPlace` readers there).
 
-Total serial order (87 sprint cards plus E0b, an existing docs slice; `◆` = checkpoint: `test -Affected` + A-4 floor + goldens re-captured via
+Total serial order (86 sprint cards to S10 plus E0b, an existing docs slice; A-4 is checkpoint duty inside its member, not a landing card; `◆` = checkpoint: `test -Affected` + A-4 floor + goldens re-captured via
 `buk.ps1 goldens`, never deferred — the audit's second-ranked bottleneck):
 
 `H-1 → H-2 → H-3 ◆ → L-0 → L-1 → L-2 → L-3 → L-4 → L-4b → L-5 → L-6 → L-7 → L-8 → L-9 → L-10(close) → L-11 →
 L-12 → L-13 → L-14 ◆S0 (Stage-0 cards serial on the integration branch; L-14 is the one landing) →
 E0b (STD-REWRITE-OWNERS-001, docs; an existing slice, not a sprint card) → Q-0 → C-1 → C-2 → C-3 → C-4 → C-5 ◆S1 → K-1(subset) → K-2 → A-1 → K-4 ◆S2 → G-0 →
 G-1 → G-2 → G-6 → G-3 → G-4 → K-3.1 → K-3.2 → K-3.3 → K-3.4 → K-3.5 → K-3.6 → K-3.7 → K-3.9 → K-5 ◆S3 (K-3's
-eight list deletions, one landing each; sub-task 8 is V-2) → V-1 → V-2 → V-3 → V-4 → V-5 → P-1 ◆S4 → P-2 → P-3 → P-4 → P-5 → P-6 → P-7 ◆S5 →
+eight list deletions in three batches; sub-task 8 is V-2) → V-1 → V-2 → V-3 → V-4 → V-5 → P-1 ◆S4 → P-2 → P-3 → P-4 → P-5 → P-6 → P-7 ◆S5 →
 G-5a → X-4 → X-2 → G-5b → K-6 → K-7 → X-1 → X-6 → X-3 → X-5 ◆S6 → A-3 → A-5 → A-2(close) ◆S7 →
 Q-1(T) ◆S8=T: full Std rewrite starts → R-1 → R-2 → R-3 → R-4 → R-5 → R-6 → R-7 → R-8a → R-8b → R-8c → R-9
 (pull-driven by Std after T) ◆S9 → G-7 → Q-2 → Q-3 → Q-4 → Q-5 ◆S10`
 
 Batches (each `[…]` is one writer-run, one review, one landing; unlisted cards are solo landings;
-43 landings to T for 72 sprint cards + E0b, 29 of them after Stage 0):
+45 landings to T for 70 sprint cards + E0b (A-4 is checkpoint duty, not a landing card), 31 of them after Stage 0):
 
-`[H-1 H-2 H-3] ◆ | L-0 | L-1 | L-2 | L-3 | L-4 | L-4b | L-5 | L-6 | L-7 | L-8 | [L-9 L-10 L-12] | L-11 |
+`[H-1 H-2 H-3] ◆ | L-0 | L-1 | L-2 | L-3 | L-4 | L-4b | L-5 | L-6 | L-7 | L-8 | [L-9 L-10] | [L-11 L-12] |
 [L-13 L-14] ◆S0 | E0b | Q-0 | [C-1 C-2] | [C-3 C-4] | C-5 ◆S1 | [K-1 K-2] | [A-1 K-4] ◆S2 |
-[G-0 G-1] | [G-2 G-6] | [G-3 G-4] | [K-3.1 K-3.2 K-3.3 K-3.4] | [K-3.5 K-3.6 K-3.7 K-3.9] | K-5 ◆S3 |
-V-1 | V-2 | V-3 | [V-4 V-5 P-1] ◆S4 | [P-2 P-3] | [P-4 P-5] | [P-6 P-7] ◆S5 |
+G-0 | [G-1] | [G-2 G-6] | [G-3 G-4] | [K-3.1 K-3.2] | [K-3.3 K-3.4 K-3.5] | [K-3.6 K-3.7 K-3.9] | K-5 ◆S3 |
+V-1 | V-2 | V-3 | [V-4 V-5] | P-1 ◆S4 | [P-2 P-3] | [P-4 P-5] | [P-6 P-7] ◆S5 |
 [G-5a X-4] | X-2 | [G-5b K-6] | K-7 | X-1 | [X-6 X-3 X-5] ◆S6 | [A-3 A-5] | A-2(close) ◆S7 | Q-1 ◆S8=T |
 R-* (solo by default after T; batch only cards one Std trigger pulls together, same budget) ◆S9 |
 [G-7 Q-2] | [Q-3 Q-4] | Q-5 ◆S10`
@@ -149,13 +151,14 @@ Standard evidence sets, named by the task cards:
   `BUK_RUNTIME_ORACLE=poison-quarantine-v1` in the probe's build environment; the focused test selection once
   in Production (`shadow-assert` runs at S3 only, per the harness routing — inner-loop runs never set it);
   `check` (the hygiene pre-gate: whitespace, pins and records are green before any reviewer sees the card).
-- **E-B (card heavy):** the card's generator lattice slice (its families' cells, both library modes, with the
+- **E-B (batch heavy, measured per commit):** each card's generator lattice slice (its families' cells, both library modes, with the
   `wrong-contract` judge) and the stack-oracle leg on cross-frame cells; the borrow-matrix sample in both library
   modes (the corpus shadow run is source-path only, so the library-mode cells are the member-level cover for a
   source-free-only move); one corpus shadow run with StdCore and dogfood; the BP-R233 rerun of every earlier probe
   set of the area (named in the card; the retired review worktrees' sets live under
   `F:/Buk/.buk/orchestration/borrow-closeout-002/archive/review-probes/<name>/.buk/rev/`, the rev-c1-4 and rev-c1-5 sets copied there on 25 October 2026, and GENERATOR G-6 pins them all) when a check is replaced or relaxed; zero
-  moved verdicts outside the card's cells, every moved verdict explained in the matrix.
+  moved verdicts outside the union of the batch's cells, measured at each card's own commit so a zero-move
+  card (V-4, V-5) is never masked by a later card in its batch, every moved verdict explained in the matrix.
 - **E-C (checkpoint, at each ◆ in §4):** `test -Affected` (full suite only at S0 and T freezes), the ledger in
   both modes, the goldens re-captured and classified by `buk.ps1 goldens` in the same checkpoint (never
   carried), the full matrix snapshot against the Stage-0 tree with every move attributed at S4-close and
@@ -236,7 +239,7 @@ ceiling), the reviews' P3s, the before-freeze list, and the seven defects #16-#2
 | FOUNDATION-6 | a callee-first access phase runs before relation inference (closes CO-R172's REPAIR) |
 | FOUNDATION-7 | MIR090 runs in Shadow with S3 as the gate by default; enabling Production needs a new decision row (mirWork delta and zero alarms as its evidence); independence is the origin dataflow for the forwarding/backing/retention classes, the catalog and the viewed-storage map are shared data it consumes |
 | FOUNDATION-8 | the Std rewrite (full): E0b serialized after Stage 0; Std code at qualification T (§6), not at G15; RESIDUALS pull-driven by Std after T (owner-decided 2026-10-26) |
-| FOUNDATION-9 | serial execution for this sprint: one writer, one card at a time onto `origin/main` through the ordinary slice flow; scoped exemption from OR1, which is unchanged for independent work (owner-decided 2026-10-26) |
+| FOUNDATION-9 | serial execution for this sprint: one writer, cards landed in bounded-context batches onto `origin/main` through the ordinary slice flow (Stage 0 once from its integration branch); scoped exemption from OR1, which is unchanged for independent work (owner-decided 2026-10-26) |
 | CONTRACT-1 | the soundness paragraph (contract §4) enters `language/constitution.md` (owner ratification) |
 | CONTRACT-2 | delete `RetainedUntil` and `GenerationBound`; keep `NoSuspendWhileLive` (stated only) and `CrossingRequirement` (type-derived) and say so |
 | CONTRACT-3 | the construct table (contract §2, w1-constructs) is normative in `language/borrowing.md` |
@@ -272,24 +275,24 @@ rotations and integration, all removed by §4.
 
 | Serial step | Cards (landings) | Writer-runs | Reviewer-runs | S3 runs (compute) |
 | --- | --- | --- | --- | --- |
-| H (harness residuals, one golden-machinery batch) | 3 (1) | 1-2 | 1 + Tier-C surfaces at H-close | 1 building |
+| H (harness residuals, one golden-machinery batch) | 3 (1) | 1-2 | 4 (1 batch + 3 H-close surfaces) | 1 building |
 | S0 Stage 0 (incl. L-0 replication, L-4b) | 16 (13) | 13-17 (merges stay solo; L-11's 512 golden re-captures run through `buk.ps1 goldens` classification; the C1 re-merge is one conflict hunk by merge simulation) | 13 + 3 final Tier-C surfaces | 1 full at freeze (integration-branch cards need no per-card S3) |
 | E0b + S1 CONTRACT (+Q-0) | 7 (5) | 5 | 5 | docs profile (seconds) |
 | S2 CATALOG subset + GATES rules | 4 (2) | 2-3 | 2 | 2 building |
-| S3 GENERATOR + G-4 + K-3.1-K-3.9 + K-5 | 15 (6) | 6-8 | 6 | 6 building |
-| S4 VIEWED-STORAGE + P-1 (critical path K-1 → V-1 → V-2 → V-3, solo) | 6 (4) | 4-6 | 4 (highest effort) | 4 building |
+| S3 GENERATOR + G-4 + K-3.1-K-3.9 + K-5 | 15 (7) | 7-9 | 7 | 7 building |
+| S4 VIEWED-STORAGE + P-1 (critical path K-1 → V-1 → V-2 → V-3, solo) | 6 (5) | 5-7 | 5 (highest effort) | 5 building |
 | S5 PROVENANCE rest | 6 (3) | 3-4 | 3 | 3 building |
 | S6 VERIFIERS + G-5a/G-5b/K-6/K-7 | 10 (6) | 6-8 | 6 | 6 building |
 | S7 GATES close | 3 (2) | 2 | 2 | 2 building |
 | S8 = T (Std rewrite starts) | 1 (1) | 1-2 | 3 surfaces | 1 full + snapshot + soak + parity (≈100 min) |
 | S9 RESIDUALS (Std-pull after T, solo by default) | 11 (11) | 11-16 | 11 | 11 building |
 | S10 full QUALIFY G1-G16 | 5 (3) | 3-4 | 3 + 3 surfaces | 1 full set (≈100 min) |
-| **Total to T (S8)** | **73 cards, 43 landings (incl. E0b)** | **≈43-58 writer-runs** | **≈54 reviewer-runs** | **≈25 building S3 + 2 full freezes** |
-| **Total to S10** | **88 cards, 57 landings (incl. E0b)** | **≈57-78 writer-runs** | **≈71 reviewer-runs** | **≈39 building S3 + 3 full freezes** |
+| **Total to T (S8)** | **71 cards, 45 landings (incl. E0b)** | **≈45-60 writer-runs** | **53 reviewer-runs** | **26 building S3 + 2 full freezes** |
+| **Total to S10** | **87 cards, 59 landings (incl. E0b)** | **≈59-80 writer-runs** | **70 reviewer-runs** | **≈37 building S3 + 3 full freezes** |
 
 Each building S3 is 37-38 compute-minutes on the single S3 slot; serial landings never queue behind another
 member of this sprint. Fix-round allowance is inside the run ranges: the second-P1 rule (§5) converts a
-third round into a re-design QUESTION instead of more runs.
+further route-fix round into a re-design QUESTION instead of more runs.
 
 ## 11. Risks and stop rules
 
